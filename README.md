@@ -32,7 +32,11 @@ The `.part` files in the old `../Library` are empty RTF placeholders from 2002.
 Press W (or the Wire tool) and click from point to point; wires route at
 right angles on the grid and finish on a pin or another wire, on a
 double-click, or with Return. Backspace removes the last corner, Esc cancels,
-Esc again leaves wire mode. Wires connect where a corner or end lands on a
+Esc again leaves wire mode. Wire ends snap to nearby pins, net labels and
+wire corners before the grid. Wires that meet end to end merge, and
+overlapping or duplicate pieces join; click a segment and press Delete to
+remove just that segment. Parts snap by their first pin so pins stay on the
+grid; Rotate turns 90° about a grid point (⌥⌘R for 45°). Wires connect where a corner or end lands on a
 pin, wire or net label (plain crossings don't connect); junction dots appear
 where three or more meet. Net labels name a net, and labels with the same
 name connect across pages. Moving a part drags its wire ends along.

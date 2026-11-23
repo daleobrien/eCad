@@ -316,6 +316,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     }
 
     @objc func rotateSelection(_ sender: Any?) { currentSheet?.rotateSelection() }
+    @objc func rotateSelection45(_ sender: Any?) { currentSheet?.rotateSelection(by: .pi / 4) }
     @objc func flipSelection(_ sender: Any?) { currentSheet?.flipSelection() }
     @objc func toggleFill(_ sender: Any?) { currentSheet?.toggleFill() }
     @objc func groupSelection(_ sender: Any?) { currentSheet?.groupSelection() }
@@ -453,7 +454,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let selected = currentSheet?.selectedParts ?? []
         switch menuItem.action {
-        case #selector(rotateSelection(_:)), #selector(flipSelection(_:)), #selector(addSelectionToLibrary(_:)):
+        case #selector(rotateSelection(_:)), #selector(rotateSelection45(_:)), #selector(flipSelection(_:)), #selector(addSelectionToLibrary(_:)):
             return !selected.isEmpty
         case #selector(toggleFill(_:)):
             return selected.flatMap(\.items).contains { $0.canFill }

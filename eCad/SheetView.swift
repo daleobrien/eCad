@@ -28,8 +28,14 @@ final class SheetView: NSView, NSMenuItemValidation {
     var fitsToWindow = true
 
     private(set) var selection = Set<UUID>() {
-        didSet { if selection != oldValue { onSelectionChange?() } }
+        didSet {
+            if let f = focusedSegment, selection != [f.part] { focusedSegment = nil }
+            if selection != oldValue { onSelectionChange?() }
+        }
     }
+
+    /// The wire segment last clicked: Delete removes just that segment.
+    private var focusedSegment: (part: UUID, index: Int)?
 
     private struct Hover: Equatable {
         var part: UUID
@@ -155,6 +161,17 @@ final class SheetView: NSView, NSMenuItemValidation {
                 let halo = (selected ? Self.selectionColor : Self.highlightColor).withAlphaComponent(selected ? 0.45 : 0.35)
                 for item in part.items { item.drawHalo(color: halo, width: 5 * px) }
             }
+        }
+
+        if !isPrinting, let f = focusedSegment, let wire = page.parts.first(where: { $0.id == f.part })?.items.first,
+           wire.kind == .wire, wire.points.indices.contains(f.index + 1) {
+            let segment = NSBezierPath()
+            segment.lineWidth = wire.lineWidth + 3 * px
+            segment.lineCapStyle = .round
+            segment.move(to: wire.points[f.index])
+            segment.line(to: wire.points[f.index + 1])
+            Self.selectionColor.withAlphaComponent(0.85).setStroke()
+            segment.stroke()
         }
 
         for part in page.parts {
@@ -323,7 +340,7 @@ final class SheetView: NSView, NSMenuItemValidation {
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         if isWireMode {
-            wireCursor = p.snapped(to: event.modifierFlags.contains(.option) ? 1 : gridPitch)
+            wireCursor = snapForWire(p, fine: event.modifierFlags.contains(.option))
             needsDisplay = true
             return
         }
@@ -345,7 +362,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         if isWireMode {
-            wireMouseDown(at: p.snapped(to: event.modifierFlags.contains(.option) ? 1 : gridPitch), clickCount: event.clickCount)
+            wireMouseDown(at: snapForWire(p, fine: event.modifierFlags.contains(.option)), clickCount: event.clickCount)
             return
         }
         let extend = event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)
@@ -376,6 +393,7 @@ final class SheetView: NSView, NSMenuItemValidation {
             } else {
                 if !selection.contains(hit.part) { selection = [hit.part] }
                 dragState = .moving(last: p)
+                if selection == [hit.part] { focusSegment(of: hit.part, near: p) }
             }
             if case .moving = dragState { attachWireEnds() }
         } else {
@@ -422,15 +440,21 @@ final class SheetView: NSView, NSMenuItemValidation {
                 let ref = first.referencePoint
                 moveSelection(by: ref.snapped(to: pitch) - ref)
             }
+            connectDroppedPins()
             tidyAttachedWires()
+            tidyAll()
             commitDrag("Move")
         case .control(let id, let index):
             liveMutate { page in
                 guard let i = page.parts.firstIndex(where: { $0.id == id }) else { return }
                 let item = page.parts[i].items[0]
                 guard item.snapsControlPoint(index) else { return }
-                page.parts[i].items[0].moveControlPoint(index, to: item.controlPoints[index].snapped(to: pitch))
+                let point = item.controlPoints[index]
+                let target = item.kind == .wire || item.kind == .pin
+                    ? connectionTarget(near: point, in: page, excluding: [id]) : nil
+                page.parts[i].items[0].moveControlPoint(index, to: target ?? point.snapped(to: pitch))
             }
+            tidyAll()
             commitDrag("Edit Shape")
         case .rubberBand, .idle:
             break
@@ -512,6 +536,77 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
     }
 
+    // MARK: - Snapping to connections
+
+    private var connectionTolerance: CGFloat { 8 * onePixel }
+
+    /// Nearest pin end, net label point or wire corner within the snapping
+    /// distance of `p`, ignoring the parts in `excluding`.
+    private func connectionTarget(near p: CGPoint, in page: Page, excluding: Set<UUID> = []) -> CGPoint? {
+        var best: CGPoint?
+        var bestDistance = connectionTolerance
+        func consider(_ q: CGPoint) {
+            let d = q.distance(to: p)
+            if d <= bestDistance {
+                best = q
+                bestDistance = d
+            }
+        }
+        for part in page.parts where !excluding.contains(part.id) {
+            for item in part.items {
+                switch item.kind {
+                case .pin, .netLabel: consider(item.points[0])
+                case .wire: item.points.forEach(consider)
+                default: break
+                }
+            }
+        }
+        return best
+    }
+
+    /// Wire drawing snaps to pins and wire corners first, then the grid.
+    private func snapForWire(_ p: CGPoint, fine: Bool) -> CGPoint {
+        if let page, let target = connectionTarget(near: p, in: page) { return target }
+        return p.snapped(to: fine ? 1 : gridPitch)
+    }
+
+    /// After a move, a pin that ended up just short of a pin end or wire
+    /// corner (off-grid parts) is pulled onto it, taking the selection along.
+    private func connectDroppedPins() {
+        guard let page else { return }
+        let moving = selection.union(attachedEnds.map { $0.part })
+        let pins = page.parts.filter { selection.contains($0.id) }
+            .flatMap { $0.items.filter { $0.kind == .pin }.map { $0.points[0] } }
+        for pin in pins {
+            if let target = connectionTarget(near: pin, in: page, excluding: moving), target.distance(to: pin) > Netlist.tolerance {
+                moveSelection(by: target - pin)
+                return
+            }
+        }
+    }
+
+    /// Merge and tidy the page's wires, keeping the selection on merged wires.
+    private func tidyAll() {
+        var merged: [UUID: UUID] = [:]
+        liveMutate { merged = $0.tidyWires() }
+        remapSelection(merged)
+    }
+
+    private func remapSelection(_ merged: [UUID: UUID]) {
+        guard !merged.isEmpty else { return }
+        selection = Set(selection.map { merged[$0] ?? $0 })
+    }
+
+    private func focusSegment(of id: UUID, near p: CGPoint) {
+        guard let part = page?.parts.first(where: { $0.id == id }), part.isPrimitive,
+              part.items[0].kind == .wire else { return }
+        let points = part.items[0].points
+        let distances = zip(points, points.dropFirst()).map { Geometry.distance(from: p, toSegment: $0, $1) }
+        if let best = distances.indices.min(by: { distances[$0] < distances[$1] }) {
+            focusedSegment = (id, best)
+        }
+    }
+
     // MARK: - Drawing wires
 
     func toggleWireMode() {
@@ -575,7 +670,12 @@ final class SheetView: NSView, NSMenuItemValidation {
             needsDisplay = true
             return
         }
-        mutatePage("Add Wire") { $0.parts.append(Part(items: [wire])) }
+        var merged: [UUID: UUID] = [:]
+        mutatePage("Add Wire") { page in
+            page.parts.append(Part(items: [wire]))
+            merged = page.tidyWires()
+        }
+        remapSelection(merged)
     }
 
     override func resetCursorRects() {
@@ -702,23 +802,57 @@ final class SheetView: NSView, NSMenuItemValidation {
 
     func deleteSelection() {
         guard !selection.isEmpty else { return }
+        if let f = focusedSegment, selection == [f.part], deleteSegment(f.part, f.index) { return }
         let ids = selection
-        mutatePage("Delete") { $0.parts.removeAll { ids.contains($0.id) } }
+        mutatePage("Delete") { page in
+            page.parts.removeAll { ids.contains($0.id) }
+            page.tidyWires()
+        }
         selection = []
     }
 
-    private var selectionCenter: CGPoint? {
-        let b = selectedParts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
-        return b.isNull ? nil : b.center
+    /// Remove one segment of a wire, splitting it in two. Returns false for a
+    /// single-segment wire, which is simply deleted.
+    private func deleteSegment(_ id: UUID, _ index: Int) -> Bool {
+        guard let part = page?.parts.first(where: { $0.id == id }), part.isPrimitive,
+              part.items[0].kind == .wire, part.items[0].points.count > 2,
+              part.items[0].points.indices.contains(index + 1) else { return false }
+        let points = part.items[0].points
+        let before = Array(points[0...index])
+        let after = Array(points[(index + 1)...])
+        mutatePage("Delete Wire Segment") { page in
+            guard let i = page.parts.firstIndex(where: { $0.id == id }) else { return }
+            var pieces: [Part] = []
+            for run in [before, after] where run.count >= 2 {
+                var piece = page.parts[i]
+                if !pieces.isEmpty { piece.id = UUID() }
+                piece.items[0].points = run
+                pieces.append(piece)
+            }
+            page.parts.replaceSubrange(i...i, with: pieces)
+            page.tidyWires()
+        }
+        selection = []
+        return true
     }
 
-    /// Rotate the selection 45° anticlockwise about its centre, as the
-    /// original Rotate button did.
-    func rotateSelection() {
+    /// Centre of the selection. With pins or wires selected it is moved onto
+    /// the grid, so 90° turns and flips keep pins on the grid.
+    private var selectionCenter: CGPoint? {
+        let parts = selectedParts
+        let b = parts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
+        guard !b.isNull else { return nil }
+        return parts.contains { $0.hasPinsOrWires } ? b.center.snapped(to: gridPitch) : b.center
+    }
+
+    /// Rotate the selection anticlockwise about its centre (90° from the
+    /// toolbar; the original Rotate button turned 45°).
+    func rotateSelection(by angle: CGFloat = .pi / 2) {
         guard let c = selectionCenter else { return }
         let ids = selection
         mutatePage("Rotate") { page in
-            for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].rotate(by: .pi / 4, about: c) }
+            for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].rotate(by: angle, about: c) }
+            page.tidyWires()
         }
     }
 
@@ -728,6 +862,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         let ids = selection
         mutatePage("Flip") { page in
             for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].mirror(aboutX: c.x) }
+            page.tidyWires()
         }
     }
 

@@ -154,7 +154,7 @@ struct Netlist {
 
     /// Points where three or more wire arms (or pins) meet.
     private static func junctionPoints(wires: [[CGPoint]], pins: [CGPoint]) -> [CGPoint] {
-        var candidates: [CGPoint] = []
+        var candidates: [CGPoint] = pins
         for path in wires {
             for end in [path[0], path[path.count - 1]] where !candidates.contains(where: { $0.distance(to: end) < tolerance }) {
                 candidates.append(end)

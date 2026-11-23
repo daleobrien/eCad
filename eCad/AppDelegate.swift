@@ -102,7 +102,8 @@ enum MainMenu {
                 add(m, "Place \(kind.title)", #selector(DocumentWindowController.placePrimitive(_:)), tag: kind.tag)
             }
             m.addItem(.separator())
-            add(m, "Rotate 45°", #selector(DocumentWindowController.rotateSelection(_:)), "r")
+            add(m, "Rotate 90°", #selector(DocumentWindowController.rotateSelection(_:)), "r")
+            add(m, "Rotate 45°", #selector(DocumentWindowController.rotateSelection45(_:)), "r", [.command, .option])
             add(m, "Flip Horizontally", #selector(DocumentWindowController.flipSelection(_:)), "f", [.command, .option])
             add(m, "Outline / Solid", #selector(DocumentWindowController.toggleFill(_:)), "l", [.command, .option])
             m.addItem(.separator())

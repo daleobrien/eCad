@@ -510,7 +510,15 @@ extension Part {
         items.append(label)
     }
 
-    var referencePoint: CGPoint { items.first?.points.first ?? .zero }
+    /// The point snapped to the grid when the part is moved: its first pin's
+    /// connection point if it has pins (so every pin stays on the grid),
+    /// otherwise its first item's first point.
+    var referencePoint: CGPoint {
+        if let pin = items.first(where: { $0.kind == .pin }) { return pin.points[0] }
+        return items.first?.points.first ?? .zero
+    }
+
+    var hasPinsOrWires: Bool { items.contains { $0.kind == .pin || $0.kind == .wire || $0.kind == .netLabel } }
 
     var bounds: CGRect { items.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) } }
 

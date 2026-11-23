@@ -1,0 +1,46 @@
+# The parts library
+
+The sidebar (the old drawer) shows a folder of `.ecadpart` files. Drag a part
+onto the sheet to place it; a blue outline shows where it will land. Its
+**Folder…** button picks the library folder, and dragging a part out to
+Finder copies the file.
+
+## The starter library
+
+`make library` writes the starter library to `../Library-eCad` (change it with
+`LIBRARY=...`), from `Tools/make_starter_library.py`. Every part has its
+reference, value, footprint and description filled in, and every pin end on
+the 10 mm grid.
+
+| Folder | Parts |
+| ------ | ----- |
+| Resistors | 100kΩ in 0402, 0603, 0805, 1206 |
+| Capacitors | 1nF to 22µF ceramics in 0402 to 1206, a 100µF electrolytic |
+| Inductors, Ferrite Beads, Fuses | 2.2µH to 10µH, 600Ω @ 100 MHz, 500mA and 2A |
+| Crystals | 32 MHz (2016), 32.768 kHz (2012) |
+| Diodes | 1N4148W, B5819W Schottky, BZT52C3V3 Zener, red and green LEDs |
+| Transistors, FET | BC817, BC846AB, BC807AB, BC856, M15N60 |
+| Switches | push buttons, toggle SPST, slide SPDT |
+| Connectors | 2.54 mm headers 1x01 to 2x10, Cortex SWD 2x05, JST PH, screw terminals |
+| ICs | Nordic nRF54L15 (QFN48), pins grouped by function |
+
+Check pinouts against the datasheet before ordering boards: the diodes put
+the cathode on pin 1, and the nRF54L15 pin numbers come from a published
+QFN48 board schematic. To build one part only, pass part of its path:
+`python3 Tools/make_starter_library.py ../Library-eCad nRF54`.
+
+## Linked parts
+
+Draw a symbol on the sheet, select it and choose
+**Design ▸ Save as Library Part…** (⌥⌘S). It is saved in the library folder,
+and the selection is replaced with a copy that refers to the library file.
+Placed library parts are linked the same way, and remember their position,
+rotation and flip.
+
+To change a part, select it and choose **Explode Part** (⇧⌘G). Edit the
+pieces, then either **Group** (⌘G) to put the part back as it was, or
+**Save as Library Part…** to update the library file (or save it under a new
+name). If other copies of that part are in the drawing, you are offered to
+update them too. **Update from Library** redraws the selected linked parts
+(or all of them) from the library; each copy keeps its place, reference
+number and value.

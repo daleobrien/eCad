@@ -1,0 +1,68 @@
+# Using eCad
+
+The sheet is both the schematic editor and the part editor: draw shapes,
+pins and wires on it, group them into parts, and save parts to the library.
+
+## Drawing and moving
+
+- The toolbar and **Design ▸ Place** add text (straight or on an arc), lines,
+  rectangles, 2 and 3 point circles and arcs, Bézier curves, pins, wires and
+  net labels.
+- Click, shift/⌘-click or drag a box to select. Drag a part to move it; it
+  moves in 10 mm grid steps (hold ⌥ for 1 mm), so pins stay on the grid.
+  Blue rings show which pins will connect where you drop.
+- Drag a handle to reshape. Wire and pin ends snap to nearby pins and wire
+  corners first, then the grid.
+- ⌘R rotates 90° (⌥⌘R 45°), Flip mirrors, Outline/Solid fills shapes, and the
+  toolbar sets line width and colour. Arrow keys nudge.
+- ⌘G groups, ⇧⌘G explodes a part into its pieces.
+- Pages are tabs along the bottom (**Page** menu). Pinch or use the toolbar to zoom.
+
+## Part details
+
+Select a part and press ⌥⌘I, or double-click it, for the details panel:
+reference (prefix + number, "Q?" until annotated), name, value, footprint,
+manufacturer, description, datasheet, extra fields, and a pin table
+(number, name, type). Checkboxes choose which fields show as labels on the
+sheet. **Design ▸ Annotate Parts** numbers everything, and
+**File ▸ Export Bill of Materials…** writes a CSV.
+
+## Editing text
+
+Double-click a text, net label, pin name or number, or a part's reference,
+value or name label to edit it right on the sheet (Return or click away to
+save, Esc to cancel). Typing "R12" or "R?" on a reference sets prefix and
+number. Labels always read left to right, or bottom to top when vertical,
+however a part is rotated.
+
+## Wiring
+
+Press W (or the Wire tool) and click from point to point. Wires route at
+right angles on the grid and finish on a pin or another wire, on a
+double-click, or with Return. Backspace removes the last corner, Esc cancels,
+Esc again leaves wire mode.
+
+- Wires connect where a corner or end lands on a pin, wire or net label;
+  plain crossings don't connect. Junction dots appear where three or more meet.
+- Wires that meet end to end merge, and overlapping pieces join. Click a
+  segment and press Delete to remove just that segment.
+- Drag the middle of a wire segment to slide it; neighbours stretch and
+  connected ends keep a short leg.
+- Moving a part drags its wire ends along. Pulling a part or net label away
+  from a pin it touches lays a wire between them.
+- Selecting a wire highlights its net and lists its pins in the details panel.
+  **File ▸ Export Netlist…** writes the connections out.
+
+## Net labels
+
+Net labels name a net, and labels with the same name connect across pages.
+In the details panel a net label has just a **Net Name** and a **Style**:
+Label, Power Bar, Power Arrow, Ground, Signal Ground or Chassis Ground. A
+single label rotates about the point where it connects.
+
+## Files
+
+Drawings (`.ecad`) and library parts (`.ecadpart`) are minified JSON,
+gzip-compressed; `gunzip -c file.ecad` shows one. Plain-JSON files from
+before compression still open. There is autosave and versions, undo and
+redo, cut, copy and paste, and printing (light ink prints black).

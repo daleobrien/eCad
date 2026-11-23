@@ -108,6 +108,21 @@ resistor becomes `Resistor_SMD:R_0402_1005Metric`, `SOT-23` becomes
 footprint written as `Library:Name` is passed through as it is, and anything
 else (the crystals, the nRF54L15) is left for you to assign in KiCad.
 
+## Importing from KiCad
+
+**File ▸ Import KiCad Schematic…** opens a KiCad 6 or later `.kicad_sch` as a
+new drawing: the symbols (with reference, value, footprint, datasheet and
+other fields), wires, net labels, text, no-connect flags (as ✕ on the pin) and
+the title block. Power and ground symbols become the matching net label
+styles. KiCad's 2.54 mm grid is scaled up to eCad's 10 mm grid, so an A4 KiCad
+page becomes a sheet of about 1169 × 827 mm. Buses, hierarchical sheets,
+images and drawn boxes or circles are left out, and the import says how many.
+A symbol with several units (a quad op-amp) comes in as one part per unit.
+
+**File ▸ Import KiCad Symbols…** adds the symbols of one or more `.kicad_sym`
+libraries to the parts library, in `KiCad/<library name>/`, one file per
+symbol (or per unit). Power symbols are skipped, since net labels do that job.
+
 ## Files
 
 Drawings (`.ecad`) and library parts (`.ecadpart`) are minified JSON,

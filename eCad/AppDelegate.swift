@@ -7,6 +7,7 @@
 //
 
 import AppKit
+import UniformTypeIdentifiers
 
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -26,6 +27,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
                          .foregroundColor: NSColor.secondaryLabelColor])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    // MARK: - KiCad import
+
+    /// Opens a KiCad schematic as a new, untitled drawing.
+    @objc func importKiCadSchematic(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "kicad_sch") ?? .data]
+        panel.message = "Choose a KiCad 6 or later schematic. It opens as a new eCad drawing."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let result = try KiCadImport.schematic(at: url)
+            let controller = NSDocumentController.shared
+            guard let doc = try controller.makeUntitledDocument(ofType: controller.defaultType ?? "com.daleobrien.ecad.drawing") as? Document else { return }
+            doc.drawing = result.drawing
+            controller.addDocument(doc)
+            doc.makeWindowControllers()
+            doc.showWindows()
+            doc.updateChangeCount(.changeDone)
+            if !result.notes.isEmpty, let window = doc.windowControllers.first?.window {
+                let alert = NSAlert()
+                alert.messageText = "Imported \(url.lastPathComponent)"
+                alert.informativeText = result.notes.joined(separator: "\n")
+                alert.beginSheetModal(for: window)
+            }
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    /// Adds the symbols of KiCad .kicad_sym files to the library, under KiCad/<file name>.
+    @objc func importKiCadSymbols(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "kicad_sym") ?? .data]
+        panel.allowsMultipleSelection = true
+        panel.message = "Choose KiCad symbol libraries. Their symbols are added to your parts library."
+        guard panel.runModal() == .OK else { return }
+        var written = 0
+        var failures: [String] = []
+        for url in panel.urls {
+            let folder = LibraryViewController.libraryURL.appendingPathComponent("KiCad", isDirectory: true)
+                .appendingPathComponent(url.deletingPathExtension().lastPathComponent, isDirectory: true)
+            do {
+                written += try KiCadImport.importSymbols(at: url, into: folder)
+            } catch {
+                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        NotificationCenter.default.post(name: LibraryViewController.libraryChanged, object: nil)
+        let alert = NSAlert()
+        alert.messageText = "Added \(written) part\(written == 1 ? "" : "s") to the library."
+        alert.informativeText = failures.isEmpty ? "They're in the KiCad folder of the library sidebar." : failures.joined(separator: "\n")
+        alert.runModal()
     }
 }
 
@@ -82,6 +136,9 @@ enum MainMenu {
             add(m, "Export Bill of Materials…", #selector(DocumentWindowController.exportBillOfMaterials(_:)))
             add(m, "Export Netlist…", #selector(DocumentWindowController.exportNetlist(_:)))
             add(m, "Export KiCad Netlist…", #selector(DocumentWindowController.exportKiCadNetlist(_:)))
+            m.addItem(.separator())
+            add(m, "Import KiCad Schematic…", #selector(AppDelegate.importKiCadSchematic(_:)))
+            add(m, "Import KiCad Symbols…", #selector(AppDelegate.importKiCadSymbols(_:)))
             add(m, "Export PDF…", #selector(DocumentWindowController.exportPDF(_:)), "e", [.command, .option])
             add(m, "Export PNG…", #selector(DocumentWindowController.exportPNG(_:)))
             m.addItem(.separator())

@@ -45,6 +45,9 @@ final class LibraryNode: NSObject {
 final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     static let partExtension = "ecadpart"
     static let partType = UTType(exportedAs: "com.daleobrien.ecad.part")
+    /// Posted when parts are added to the library from elsewhere.
+    static let libraryChanged = Notification.Name("eCadLibraryChanged")
+    private var libraryObserver: NSObjectProtocol?
 
     private let outline = NSOutlineView()
     private var root = LibraryNode(url: LibraryViewController.libraryURL, isFolder: true)
@@ -118,6 +121,9 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.outlineTableColumn = column
         outline.headerView = nil
         outline.style = .sourceList
+        libraryObserver = NotificationCenter.default.addObserver(forName: Self.libraryChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reload() }
+        }
         outline.dataSource = self
         outline.delegate = self
         // Parts are placed by dragging them onto the sheet (or copied to Finder).

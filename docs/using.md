@@ -79,6 +79,17 @@ In the details panel a net label has just a **Net Name** and a **Style**:
 Label, Power Bar, Power Arrow, Ground, Signal Ground or Chassis Ground. A
 single label rotates about the point where it connects.
 
+## Title block and export
+
+Every page has a title block in its bottom-right corner: title, page name,
+revision, date, who drew it, and "Sheet n of m". Double-click it, or choose
+**File ▸ Title Block…** (⌥⌘T), to fill it in; an empty title or date shows
+the file name and today's date.
+
+**File ▸ Export PDF…** (⌥⌘E) writes every page into one PDF at full size (A3),
+and **File ▸ Export PNG…** writes the current page as a picture at 10 pixels
+per millimetre. Both look like a print: white paper, black ink, no grid.
+
 ## Files
 
 Drawings (`.ecad`) and library parts (`.ecadpart`) are minified JSON,

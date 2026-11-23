@@ -298,11 +298,23 @@ struct Page: Codable, Equatable {
     var parts: [Part] = []
 }
 
+/// The title block's words. Empty title and date fall back to the
+/// document's name and today's date.
+struct TitleBlock: Codable, Equatable {
+    var title = ""
+    var revision = ""
+    var date = ""
+    var author = ""
+    var company = ""
+}
+
 struct Drawing: Codable, Equatable {
     var version = 1
     /// Sheet size in millimetres. The original sheets were A3 landscape.
     var sheetSize = CGSize(width: 420, height: 297)
     var pages: [Page]
+    /// Shown in the sheet's bottom-right corner; nil until first edited.
+    var titleBlock: TitleBlock?
 
     static func newDrawing() -> Drawing {
         Drawing(pages: [Page(name: "Page 1")])

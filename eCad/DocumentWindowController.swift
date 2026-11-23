@@ -137,6 +137,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                 sheet.onRequestPartInfo = { [weak self] in
                     self?.inspectorItem?.animator().isCollapsed = false
                 }
+                sheet.onRequestTitleBlock = { [weak self] in self?.editTitleBlock(nil) }
                 let item = NSTabViewItem(identifier: "page\(i)")
                 item.label = page.name
                 item.view = makeScrollView(for: sheet)
@@ -446,6 +447,87 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             } catch {
                 NSAlert(error: error).beginSheetModal(for: window)
             }
+        }
+    }
+
+    @objc func exportPDF(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let base = ((doc.displayName ?? "eCad") as NSString).deletingPathExtension
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = "\(base).pdf"
+        panel.message = "Every page, at full size."
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                guard let data = doc.pdfData() else { throw CocoaError(.fileWriteUnknown) }
+                try data.write(to: url, options: .atomic)
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
+            }
+        }
+    }
+
+    @objc func exportPNG(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let index = min(max(doc.currentPageIndex, 0), doc.drawing.pages.count - 1)
+        let base = ((doc.displayName ?? "eCad") as NSString).deletingPathExtension
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png]
+        panel.nameFieldStringValue = "\(base) – \(doc.drawing.pages[index].name).png"
+        panel.message = "This page, 10 pixels per millimetre."
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                guard let data = doc.pngData(page: index) else { throw CocoaError(.fileWriteUnknown) }
+                try data.write(to: url, options: .atomic)
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
+            }
+        }
+    }
+
+    /// Title, revision, date and names for the title block on every page.
+    @objc func editTitleBlock(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let block = doc.drawing.titleBlock ?? TitleBlock()
+        let name = ((doc.displayName ?? "Untitled") as NSString).deletingPathExtension
+        func field(_ value: String, _ placeholder: String) -> NSTextField {
+            let f = NSTextField(string: value)
+            f.placeholderString = placeholder
+            f.widthAnchor.constraint(equalToConstant: 240).isActive = true
+            return f
+        }
+        let title = field(block.title, name)
+        let revision = field(block.revision, "A")
+        let date = field(block.date, "Today's date")
+        let author = field(block.author, "Your name")
+        let company = field(block.company, "")
+        func label(_ s: String) -> NSTextField { NSTextField(labelWithString: s) }
+        let grid = NSGridView(views: [
+            [label("Title"), title], [label("Revision"), revision], [label("Date"), date],
+            [label("Drawn by"), author], [label("Company"), company],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.columnSpacing = 8
+        grid.rowSpacing = 6
+        grid.frame.size = grid.fittingSize
+
+        let alert = NSAlert()
+        alert.messageText = "Title Block"
+        alert.informativeText = "Shown in the corner of every page. Leave Title or Date empty to use the file name and today's date."
+        alert.accessoryView = grid
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = title
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            func clean(_ f: NSTextField) -> String { f.stringValue.trimmingCharacters(in: .whitespaces) }
+            let edited = TitleBlock(title: clean(title), revision: clean(revision), date: clean(date),
+                                    author: clean(author), company: clean(company))
+            guard edited != block else { return }
+            doc.perform("Edit Title Block") { $0.titleBlock = edited }
         }
     }
 

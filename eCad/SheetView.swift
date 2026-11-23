@@ -23,6 +23,8 @@ final class SheetView: NSView, NSMenuItemValidation {
     var onSelectionChange: (() -> Void)?
     /// Double-click on a part asks the window to show its details panel.
     var onRequestPartInfo: (() -> Void)?
+    /// Double-click on the title block asks the window to edit it.
+    var onRequestTitleBlock: (() -> Void)?
 
     /// The sheet keeps fitting the window as it resizes until the user zooms.
     var fitsToWindow = true
@@ -122,7 +124,7 @@ final class SheetView: NSView, NSMenuItemValidation {
     private var magnification: CGFloat { enclosingScrollView?.magnification ?? 1 }
 
     /// One screen point, in sheet units.
-    private var onePixel: CGFloat { 1 / magnification }
+    private var onePixel: CGFloat { isPrinting ? 0.2 : 1 / magnification }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -133,6 +135,58 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
 
     /// Called by the window after the document changed (undo, redo, edits).
+    // MARK: - Title block
+
+    /// The title block, in the bottom-right corner of the sheet.
+    var titleBlockRect: CGRect {
+        CGRect(x: bounds.maxX - 5 - 130, y: 5, width: 130, height: 30)
+    }
+
+    private func drawTitleBlock(px: CGFloat) {
+        guard let doc = document else { return }
+        let block = doc.drawing.titleBlock ?? TitleBlock()
+        let name = ((doc.displayName ?? "Untitled") as NSString).deletingPathExtension
+        let date: String = {
+            if !block.date.isEmpty { return block.date }
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd"
+            return f.string(from: Date())
+        }()
+        let r = titleBlockRect
+        let ink = NSColor.black
+        let lines = NSBezierPath(rect: r)
+        // Rows: title (14 mm), then two rows of 8 mm.
+        for y in [r.minY + 8, r.minY + 16] {
+            lines.move(to: CGPoint(x: r.minX, y: y))
+            lines.line(to: CGPoint(x: r.maxX, y: y))
+        }
+        for (x, y0) in [(r.minX + 60, r.minY + 8), (r.minX + 85, r.minY + 8), (r.minX + 90, r.minY)] {
+            lines.move(to: CGPoint(x: x, y: y0))
+            lines.line(to: CGPoint(x: x, y: y0 + 8))
+        }
+        lines.lineWidth = max(px, 0.35)
+        ink.setStroke()
+        lines.stroke()
+
+        let pageName = page?.name ?? ""
+        let people = [block.author, block.company].filter { !$0.isEmpty }.joined(separator: ", ")
+        let cells: [(caption: String, value: String, origin: CGPoint, size: CGFloat)] = [
+            ("Title", block.title.isEmpty ? name : block.title, CGPoint(x: r.minX, y: r.minY + 16), 6),
+            ("Page", pageName, CGPoint(x: r.minX, y: r.minY + 8), 3.5),
+            ("Rev", block.revision, CGPoint(x: r.minX + 60, y: r.minY + 8), 3.5),
+            ("Date", date, CGPoint(x: r.minX + 85, y: r.minY + 8), 3.5),
+            ("Drawn by", people, CGPoint(x: r.minX, y: r.minY), 3.5),
+            ("Sheet", "\(pageIndex + 1) of \(doc.drawing.pages.count)", CGPoint(x: r.minX + 90, y: r.minY), 3.5),
+        ]
+        let captionAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 2.2), .foregroundColor: NSColor.gray]
+        for cell in cells {
+            let top = cell.origin.y + (cell.size > 4 ? 14 : 8)
+            (cell.caption as NSString).draw(at: CGPoint(x: cell.origin.x + 1, y: top - 3), withAttributes: captionAttrs)
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: cell.size), .foregroundColor: ink]
+            (cell.value as NSString).draw(at: CGPoint(x: cell.origin.x + 1.5, y: cell.origin.y + 0.8), withAttributes: attrs)
+        }
+    }
+
     // MARK: - Check Design
 
     /// Findings of Check Design on this page, marked on the sheet.
@@ -203,6 +257,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         border.lineWidth = px
         (isPrinting ? NSColor.gray : Self.borderColor).setStroke()
         border.stroke()
+        drawTitleBlock(px: px)
 
         guard let page else { return }
 
@@ -452,6 +507,10 @@ final class SheetView: NSView, NSMenuItemValidation {
         contacts = []
 
         let hit = hitTest(at: p)
+        if event.clickCount == 2, hit == nil, titleBlockRect.contains(p) {
+            onRequestTitleBlock?()
+            return
+        }
         if event.clickCount == 2, let hit {
             selection = [hit.part]
             dragState = .idle

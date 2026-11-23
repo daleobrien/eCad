@@ -46,7 +46,9 @@ final class SheetView: NSView, NSMenuItemValidation {
 
     private enum DragState {
         case idle
-        case moving(last: CGPoint)
+        /// Moving the selection: where the mouse went down, the selection's
+        /// reference point then, and how far it has been moved (on the grid).
+        case moving(origin: CGPoint, reference: CGPoint, applied: CGPoint)
         case control(part: UUID, index: Int)
         case rubberBand(origin: CGPoint, current: CGPoint, base: Set<UUID>)
         case segment(part: UUID, index: Int, origin: CGPoint, original: [CGPoint], keepStart: Bool, keepEnd: Bool)
@@ -174,7 +176,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         if !isPrinting {
             for part in page.parts {
                 let selected = selection.contains(part.id)
-                let hovered = hover?.part == part.id && hover?.control == nil
+                let hovered = hover?.part == part.id && hover?.control == nil && !isDragging
                 guard selected || hovered else { continue }
                 let halo = (selected ? Self.selectionColor : Self.highlightColor).withAlphaComponent(selected ? 0.45 : 0.35)
                 for item in part.items { item.drawHalo(color: halo, width: 5 * px) }
@@ -216,6 +218,7 @@ final class SheetView: NSView, NSMenuItemValidation {
             drawWirePreview(px: px)
             drawControlPoints(page: page, px: px)
             for item in dropPreview { item.draw(color: Self.selectionColor.withAlphaComponent(0.6)) }
+            drawConnectionMarks(page: page, px: px)
             if case let .rubberBand(origin, current, _) = dragState {
                 let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
                 Self.selectionColor.withAlphaComponent(0.08).setFill()
@@ -411,14 +414,14 @@ final class SheetView: NSView, NSMenuItemValidation {
                     dragState = .idle
                 } else {
                     selection.insert(hit.part)
-                    dragState = .moving(last: p)
+                    dragState = startMoving(at: p)
                 }
             } else if let control = hit.control {
                 selection = [hit.part]
                 dragState = .control(part: hit.part, index: control)
             } else {
                 if !selection.contains(hit.part) { selection = [hit.part] }
-                dragState = .moving(last: p)
+                dragState = startMoving(at: p)
                 if selection == [hit.part] {
                     focusSegment(of: hit.part, near: p)
                     if let drag = segmentDrag(of: hit.part, from: p) { dragState = drag }
@@ -441,18 +444,34 @@ final class SheetView: NSView, NSMenuItemValidation {
         switch dragState {
         case .idle:
             return
-        case .moving(let last):
-            moveSelection(by: p - last)
-            updateContactWires()
-            dragState = .moving(last: p)
+        case let .moving(origin, reference, applied):
+            // Move in whole grid steps so pins stay on the grid as you drag.
+            let target = (reference + (p - origin)).snapped(to: snapPitch(event))
+            let delta = target - (reference + applied)
+            if delta != .zero {
+                moveSelection(by: delta)
+                updateContactWires()
+            }
+            dragState = .moving(origin: origin, reference: reference, applied: applied + delta)
+            NSCursor.closedHand.set()
         case .control(let id, let index):
+            let pitch = snapPitch(event)
             liveMutate { page in
-                if let i = page.parts.firstIndex(where: { $0.id == id }) {
-                    page.parts[i].items[0].moveControlPoint(index, to: p)
+                guard let i = page.parts.firstIndex(where: { $0.id == id }) else { return }
+                let item = page.parts[i].items[0]
+                var q = p
+                if item.snapsControlPoint(index) {
+                    let target = item.kind == .wire || item.kind == .pin
+                        ? connectionTarget(near: p, in: page, excluding: [id]) : nil
+                    q = target ?? p.snapped(to: pitch)
                 }
+                page.parts[i].items[0].moveControlPoint(index, to: q)
             }
         case let .segment(id, index, origin, original, keepStart, keepEnd):
-            applySegmentDrag(id, index, original, offset: p - origin, keepStart: keepStart, keepEnd: keepEnd)
+            let pitch = snapPitch(event)
+            let raw = p - origin
+            let offset = CGPoint(x: (raw.x / pitch).rounded() * pitch, y: (raw.y / pitch).rounded() * pitch)
+            applySegmentDrag(id, index, original, offset: offset, keepStart: keepStart, keepEnd: keepEnd)
         case .rubberBand(let origin, _, let base):
             dragState = .rubberBand(origin: origin, current: p, base: base)
             let band = CGRect(corner: origin, corner: p)
@@ -466,9 +485,22 @@ final class SheetView: NSView, NSMenuItemValidation {
         autoscroll(with: event)
     }
 
+    /// Option snaps to the fine 1 mm grid instead of the 10 mm grid.
+    private func snapPitch(_ event: NSEvent) -> CGFloat {
+        event.modifierFlags.contains(.option) ? 1 : gridPitch
+    }
+
+    private func startMoving(at p: CGPoint) -> DragState {
+        .moving(origin: p, reference: selectedParts.first?.referencePoint ?? p, applied: .zero)
+    }
+
+    private var isDragging: Bool {
+        if case .idle = dragState { return false }
+        return true
+    }
+
     override func mouseUp(with event: NSEvent) {
-        // Option snaps to the fine 1 mm grid instead of the 10 mm grid.
-        let pitch: CGFloat = event.modifierFlags.contains(.option) ? 1 : gridPitch
+        let pitch = snapPitch(event)
         switch dragState {
         case .moving:
             if let first = selectedParts.first {
@@ -513,6 +545,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         attachedEnds = []
         contacts = []
         needsDisplay = true
+        updateSegmentCursor(at: convert(event.locationInWindow, from: nil))
     }
 
     // MARK: - Wires following parts
@@ -743,12 +776,61 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
     }
 
-    /// Up/down or left/right arrows over a straight wire segment, showing
-    /// which way it can be dragged.
+    /// While dragging parts in or around: a ring on each pin or net label
+    /// that will connect where it is dropped.
+    private func drawConnectionMarks(page: Page, px: CGFloat) {
+        var points: [CGPoint] = []
+        var exclude = Set<UUID>()
+        if case .moving = dragState {
+            points = selectedParts.flatMap { $0.items.filter { $0.kind == .pin || $0.kind == .netLabel }.map { $0.points[0] } }
+            exclude = selection.union(attachedEnds.map { $0.part }).union(contacts.compactMap(\.wire))
+        }
+        points += dropPreview.filter { $0.kind == .pin || $0.kind == .netLabel }.map { $0.points[0] }
+        guard !points.isEmpty else { return }
+
+        func touches(_ q: CGPoint) -> Bool {
+            for part in page.parts where !exclude.contains(part.id) {
+                for item in part.items {
+                    switch item.kind {
+                    case .pin, .netLabel:
+                        if item.points[0].distance(to: q) < Netlist.tolerance { return true }
+                    case .wire:
+                        for (a, b) in zip(item.points, item.points.dropFirst())
+                        where Geometry.distance(from: q, toSegment: a, b) < Netlist.tolerance { return true }
+                    default:
+                        break
+                    }
+                }
+            }
+            return false
+        }
+
+        let r: CGFloat = 1.5
+        for q in points where touches(q) {
+            let ring = NSBezierPath(ovalIn: CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r))
+            Self.selectionColor.withAlphaComponent(0.25).setFill()
+            ring.fill()
+            ring.lineWidth = 2 * px
+            Self.selectionColor.setStroke()
+            ring.stroke()
+        }
+    }
+
+    /// The cursor shows what a drag will do: an open hand over a part, a
+    /// crosshair over a handle, and up/down or left/right arrows over a
+    /// straight wire segment.
     private func updateSegmentCursor(at p: CGPoint) {
-        guard let h = hover, h.control == nil, let part = page?.parts.first(where: { $0.id == h.part }),
-              part.isPrimitive, part.items[0].kind == .wire else {
+        guard let h = hover else {
             NSCursor.arrow.set()
+            return
+        }
+        if h.control != nil {
+            NSCursor.crosshair.set()
+            return
+        }
+        guard let part = page?.parts.first(where: { $0.id == h.part }),
+              part.isPrimitive, part.items[0].kind == .wire else {
+            NSCursor.openHand.set()
             return
         }
         let points = part.items[0].points

@@ -211,6 +211,74 @@ def diode(name, size, description, cathode="plain", led=False):
     return part(items, info("D", name=name, value=name, footprint=size, description=description))
 
 
+def contact(x, y):
+    return circle((x, y), 1.0)
+
+
+def push_button(value, footprint):
+    """Normally open push button: two contacts and a plunger bar above."""
+    body = [contact(-6, 0), contact(6, 0),
+            line((-7, 4), (7, 4)), line((0, 4), (0, 8)), line((-2, 8), (2, 8))]
+    return two_pin(body, "SW", value, footprint, "Push button, normally open",
+                   left=13, right=13, ref_at=(0, 13), value_at=(0, -6))
+
+
+def toggle_spst(value, footprint):
+    body = [contact(-6, 0), contact(6, 0), line((-5.1, 0.5), (6, 4.5))]
+    return two_pin(body, "SW", value, footprint, "Switch, SPST", left=13, right=13,
+                   ref_at=(0, 10), value_at=(0, -6))
+
+
+def switch_spdt(value, footprint):
+    """Common (pin 2) on the left, throws (pins 1 and 3) on the right."""
+    items = [
+        contact(-6, 0), contact(6, 10), contact(6, -10),
+        line((-5.1, 0.5), (5.2, 8.6)),
+        pin((-20, 0), 0, 13, 2, "COM"),
+        pin((20, 10), math.pi, 13, 1, "A"),
+        pin((20, -10), math.pi, 13, 3, "B"),
+        label("reference", "SW?", (0, 18)),
+        label("value", value, (0, -18)),
+    ]
+    return part(items, info("SW", value=value, footprint=footprint, description="Switch, SPDT"))
+
+
+def connector_1xn(n, value, footprint, description, screws=False, names=None):
+    """Single row: pins on the left, pin 1 at the top, 10 mm apart."""
+    bottom = -10 * (n - 1) - 5
+    items = [rect(-10, bottom, 0, 5)]
+    for i in range(n):
+        y = -10 * i
+        name = names[i] if names else ""
+        p = pin((-20, y), 0, 10, i + 1, name)
+        if names:
+            p["nameHidden"] = False
+        items.append(p)
+        if screws:
+            items.append(circle((-5, y), 2.5))
+            items.append(line((-6.8, y - 1.8), (-3.2, y + 1.8)))
+    items += [label("reference", "J?", (-5, 10)), label("value", value, (-5, bottom - 5))]
+    return part(items, info("J", value=value, footprint=footprint, description=description))
+
+
+def connector_2xn(n_rows, value, footprint, description, names=None):
+    """Two rows: odd pins on the left, even pins on the right, pin 1 top left."""
+    bottom = -10 * (n_rows - 1) - 5
+    items = [rect(-10, bottom, 10, 5)]
+    for r in range(n_rows):
+        y = -10 * r
+        for side, number in ((0, 2 * r + 1), (1, 2 * r + 2)):
+            name = names[number - 1] if names else ""
+            origin, angle = ((-20, y), 0) if side == 0 else ((20, y), math.pi)
+            p = pin(origin, angle, 10, number, name)
+            if names:
+                p["nameHidden"] = False
+                p["pinType"] = "passive"
+            items.append(p)
+    items += [label("reference", "J?", (0, 10)), label("value", value, (0, bottom - 5))]
+    return part(items, info("J", value=value, footprint=footprint, description=description))
+
+
 def pin_shown(origin, angle, length, number, name, pin_type):
     """An IC pin whose name shows inside the body."""
     return prim("pin", [origin], angle=float(angle), radius=float(length), number=number,
@@ -297,6 +365,34 @@ def main():
         "Diodes/Zener/BZT52C3V3": diode("BZT52C3V3", "SOD-123", "Zener diode, 3.3 V", "zener"),
         "Diodes/LED/LED Red.0603": diode("LED Red", "0603", "LED, red", led=True),
         "Diodes/LED/LED Green.0603": diode("LED Green", "0603", "LED, green", led=True),
+        "Switches/Push Button 6x6": push_button("Push button", "Tactile 6x6 mm"),
+        "Switches/Push Button 3x4 SMD": push_button("Push button", "Tactile 3x4 mm SMD"),
+        "Switches/Toggle SPST": toggle_spst("SPST", "Toggle SPST"),
+        "Switches/Slide SPDT": switch_spdt("SPDT", "Slide SPDT 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/1x01": connector_1xn(1, "1x01", "PinHeader_1x01_P2.54mm", "Pin header, 1 row, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/1x02": connector_1xn(2, "1x02", "PinHeader_1x02_P2.54mm", "Pin header, 1 row, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/1x03": connector_1xn(3, "1x03", "PinHeader_1x03_P2.54mm", "Pin header, 1 row, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/1x04": connector_1xn(4, "1x04", "PinHeader_1x04_P2.54mm", "Pin header, 1 row, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/1x05": connector_1xn(5, "1x05", "PinHeader_1x05_P2.54mm", "Pin header, 1 row, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/1x06": connector_1xn(6, "1x06", "PinHeader_1x06_P2.54mm", "Pin header, 1 row, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/1x08": connector_1xn(8, "1x08", "PinHeader_1x08_P2.54mm", "Pin header, 1 row, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/1x10": connector_1xn(10, "1x10", "PinHeader_1x10_P2.54mm", "Pin header, 1 row, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/2x02": connector_2xn(2, "2x02", "PinHeader_2x02_P2.54mm", "Pin header, 2 rows, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/2x03": connector_2xn(3, "2x03", "PinHeader_2x03_P2.54mm", "Pin header, 2 rows, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/2x04": connector_2xn(4, "2x04", "PinHeader_2x04_P2.54mm", "Pin header, 2 rows, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/2x05": connector_2xn(5, "2x05", "PinHeader_2x05_P2.54mm", "Pin header, 2 rows, 2.54 mm"),
+        "Connectors/Pin Header 2.54mm/2x10": connector_2xn(10, "2x10", "PinHeader_2x10_P2.54mm", "Pin header, 2 rows, 2.54 mm"),
+        "Connectors/Debug/Cortex SWD 2x05 1.27mm": connector_2xn(5, "Cortex Debug", "PinHeader_2x05_P1.27mm",
+            "ARM Cortex 10-pin SWD debug connector",
+            names=["VTref", "SWDIO", "GND", "SWDCLK", "GND", "SWO", "KEY", "NC", "GNDDetect", "nRESET"]),
+        "Connectors/JST PH/JST PH 2P": connector_1xn(2, "JST PH 2P", "JST_PH_B2B-PH-K_1x02_P2.00mm",
+            "JST PH 2.00 mm, 2 pins (battery)"),
+        "Connectors/JST PH/JST PH 3P": connector_1xn(3, "JST PH 3P", "JST_PH_B3B-PH-K_1x03_P2.00mm",
+            "JST PH 2.00 mm, 3 pins"),
+        "Connectors/Screw Terminal/Screw Terminal 2P": connector_1xn(2, "Terminal 2P", "TerminalBlock_1x02_P5.08mm",
+            "Screw terminal, 2 pins, 5.08 mm", screws=True),
+        "Connectors/Screw Terminal/Screw Terminal 3P": connector_1xn(3, "Terminal 3P", "TerminalBlock_1x03_P5.08mm",
+            "Screw terminal, 3 pins, 5.08 mm", screws=True),
     }
     # An optional second argument only writes parts whose path contains it.
     if len(sys.argv) > 2:

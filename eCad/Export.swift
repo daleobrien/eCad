@@ -42,12 +42,26 @@ extension Document {
         return rep.representation(using: .png, properties: [:])
     }
 
-    private func draw(page index: Int, in context: CGContext) {
+    /// The view that draws a page (its PCB too), set up for printing.
+    func printingView(page index: Int) -> SheetView {
         let view = SheetView(document: self, pageIndex: index)
         view.isPrinting = true
+        return view
+    }
+
+    private func draw(page index: Int, in context: CGContext) {
+        let view = printingView(page: index)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
         view.draw(view.bounds)
+        // Drawn by hand here, since nothing displays the subview.
+        if let board = view.boardView, board.bounds.width > 0 {
+            let t = NSAffineTransform()
+            t.translateX(by: board.frame.minX, yBy: board.frame.minY)
+            t.scaleX(by: board.frame.width / board.bounds.width, yBy: board.frame.height / board.bounds.height)
+            t.concat()
+            board.draw(board.bounds)
+        }
         NSGraphicsContext.restoreGraphicsState()
     }
 }

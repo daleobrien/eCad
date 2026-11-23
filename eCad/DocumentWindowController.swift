@@ -32,6 +32,12 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         return sheets.indices.contains(i) ? sheets[i] : nil
     }
 
+    /// The PCB on this page, when it is the one being worked in.
+    private var currentBoard: BoardView? {
+        guard let board = currentSheet?.boardView, window?.firstResponder === board else { return nil }
+        return board
+    }
+
     init(document: Document) {
         ecadDocument = document
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
@@ -138,6 +144,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                     self?.inspectorItem?.animator().isCollapsed = false
                 }
                 sheet.onRequestTitleBlock = { [weak self] in self?.editTitleBlock(nil) }
+                sheet.onRequestBoardSettings = { [weak self] in self?.boardSize(nil) }
                 let item = NSTabViewItem(identifier: "page\(i)")
                 item.label = page.name
                 item.view = makeScrollView(for: sheet)
@@ -187,9 +194,10 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
 
     private func reveal(_ issue: DesignIssue) {
         guard sheets.indices.contains(issue.page) else { return }
+        let sheet = sheets[issue.page]
         tabView.selectTabViewItem(at: issue.page)
         window?.makeKeyAndOrderFront(nil)
-        sheets[issue.page].reveal(issue)
+        sheet.reveal(issue)
     }
 
     @objc func toggleNoConnect(_ sender: Any?) { currentSheet?.toggleNoConnect() }
@@ -361,7 +369,9 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         currentSheet?.place(kind)
     }
 
-    @objc func rotateSelection(_ sender: Any?) { currentSheet?.rotateSelection() }
+    @objc func rotateSelection(_ sender: Any?) {
+        if let board = currentBoard { board.rotateSelection() } else { currentSheet?.rotateSelection() }
+    }
     @objc func rotateSelection45(_ sender: Any?) { currentSheet?.rotateSelection(by: .pi / 4) }
     @objc func flipSelection(_ sender: Any?) { currentSheet?.flipSelection() }
     @objc func toggleFill(_ sender: Any?) { currentSheet?.toggleFill() }
@@ -449,6 +459,118 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                 try doc.billOfMaterialsCSV().write(to: url, atomically: true, encoding: .utf8)
             } catch {
                 NSAlert(error: error).beginSheetModal(for: window)
+            }
+        }
+    }
+
+    // MARK: - PCB
+
+    /// Puts the PCB on this page (one per drawing; if it is on another page,
+    /// goes there), with every part's footprint lined up beside the board.
+    @objc func insertPCB(_ sender: Any?) {
+        guard let doc = ecadDocument, let sheet = currentSheet else { return }
+        if let index = doc.drawing.boardPageIndex {
+            tabView.selectTabViewItem(at: index)
+            return
+        }
+        let index = sheet.pageIndex
+        var result: (added: Int, removed: Int, missing: [String]) = (0, 0, [])
+        doc.perform("Insert PCB") { drawing in
+            guard drawing.pages.indices.contains(index) else { return }
+            drawing.pages[index].board = Board()
+            result = drawing.updateBoard()
+            guard var board = drawing.pages[index].board else { return }
+            // Put the box in clear space to the right of the schematic, near the
+            // top, and widen the sheet if it doesn't fit.
+            let parts = drawing.pages[index].parts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
+            let frame = board.frame
+            let left = parts.isNull ? 20 : parts.maxX + 20
+            let top = drawing.sheetSize.height - 20
+            let at = CGPoint(x: left, y: max(top - frame.height - 7, 40)).snapped(to: gridPitch)
+            board.origin = board.origin + (at - frame.origin)
+            drawing.pages[index].board = board
+            let needed = board.frame.maxX + 20
+            if needed > drawing.sheetSize.width {
+                drawing.sheetSize.width = (needed / gridPitch).rounded(.up) * gridPitch
+            }
+            let tall = board.frame.maxY + 7 + 10
+            if tall > drawing.sheetSize.height {
+                drawing.sheetSize.height = (tall / gridPitch).rounded(.up) * gridPitch
+            }
+        }
+        sheet.zoomToFit()
+        reportBoardUpdate(result)
+    }
+
+    /// Adds footprints for new parts, removes those of deleted parts.
+    @objc func updateBoard(_ sender: Any?) {
+        guard let doc = ecadDocument else { return }
+        var result: (added: Int, removed: Int, missing: [String]) = (0, 0, [])
+        doc.perform("Update PCB") { result = $0.updateBoard() }
+        if let index = doc.drawing.boardPageIndex { tabView.selectTabViewItem(at: index) }
+        reportBoardUpdate(result, always: true)
+    }
+
+    @objc func removePCB(_ sender: Any?) {
+        guard let doc = ecadDocument, let index = doc.drawing.boardPageIndex else { return }
+        doc.perform("Remove PCB") { $0.pages[index].board = nil }
+    }
+
+    private func reportBoardUpdate(_ result: (added: Int, removed: Int, missing: [String]), always: Bool = false) {
+        guard let window, always || !result.missing.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "Added \(result.added) footprint\(result.added == 1 ? "" : "s"), removed \(result.removed)."
+        alert.informativeText = result.missing.isEmpty ? "New footprints are lined up to the right of the board."
+            : "No footprint found for: " + result.missing.joined(separator: ", ")
+            + ". Set the part's Footprint to a name in the library's Footprints folder, then Update PCB again."
+        alert.beginSheetModal(for: window)
+    }
+
+    /// The board outline and how large the PCB is drawn on the sheet.
+    @objc func boardSize(_ sender: Any?) {
+        guard let doc = ecadDocument, let window, let index = doc.drawing.boardPageIndex,
+              let board = doc.drawing.pages[index].board else { return }
+        func field(_ value: CGFloat) -> NSTextField {
+            let f = NSTextField(string: String(format: "%g", Double(value)))
+            f.widthAnchor.constraint(equalToConstant: 80).isActive = true
+            return f
+        }
+        let current = board.outlineBounds
+        let width = field(current.width), height = field(current.height)
+        let scale = NSPopUpButton()
+        let scales: [CGFloat] = [1, 2, 3, 4, 5, 10]
+        for s in scales { scale.addItem(withTitle: String(format: "%g:1", Double(s))) }
+        scale.selectItem(at: scales.firstIndex(of: board.scale) ?? 1)
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Width (mm)"), width],
+            [NSTextField(labelWithString: "Height (mm)"), height],
+            [NSTextField(labelWithString: "Drawn at"), scale],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.frame.size = grid.fittingSize
+        let alert = NSAlert()
+        alert.messageText = "PCB Size and Scale"
+        alert.informativeText = "The board's width and height, from 5 to 500 mm (a shaped board is stretched to fit), and how many times larger the PCB is drawn on the sheet than real size. To change the shape, drag the board's corners; drag an edge to add a corner, double-click a corner to remove it."
+        alert.accessoryView = grid
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            func mm(_ f: NSTextField) -> CGFloat { min(max(CGFloat(f.doubleValue), 5), 500) }
+            let size = CGSize(width: mm(width), height: mm(height))
+            let chosen = scales[max(0, scale.indexOfSelectedItem)]
+            doc.perform("PCB Size") { drawing in
+                guard drawing.pages.indices.contains(index), var board = drawing.pages[index].board else { return }
+                let b = board.outlineBounds
+                if size != b.size, b.width > 0, b.height > 0 {
+                    board.outline = board.outline.map {
+                        CGPoint(x: b.minX + ($0.x - b.minX) * size.width / b.width,
+                                y: b.minY + ($0.y - b.minY) * size.height / b.height)
+                    }
+                }
+                board.scale = chosen
+                drawing.pages[index].board = board
             }
         }
     }
@@ -804,8 +926,12 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             let current = ecadDocument?.drawing.sheetSize ?? .zero
             menuItem.state = SheetSize.standard.contains { $0.size == current } ? .off : .on
             return true
-        case #selector(rotateSelection(_:)), #selector(rotateSelection45(_:)), #selector(flipSelection(_:)), #selector(saveSelectionAsLibraryPart(_:)):
+        case #selector(rotateSelection(_:)):
+            return !selected.isEmpty || (currentBoard?.hasSelection ?? false)
+        case #selector(rotateSelection45(_:)), #selector(flipSelection(_:)), #selector(saveSelectionAsLibraryPart(_:)):
             return !selected.isEmpty
+        case #selector(updateBoard(_:)), #selector(boardSize(_:)), #selector(removePCB(_:)):
+            return ecadDocument?.drawing.boardPageIndex != nil
         case #selector(toggleFill(_:)):
             return selected.flatMap(\.items).contains { $0.canFill }
         case #selector(groupSelection(_:)):

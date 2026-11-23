@@ -32,6 +32,10 @@ final class LibraryNode: NSObject {
         let nodes = urls.compactMap { child -> LibraryNode? in
             let folder = (try? child.resourceValues(forKeys: Set(keys)).isDirectory) ?? false
             guard folder || child.pathExtension == LibraryViewController.partExtension else { return nil }
+            // Footprints have their own folder; the sidebar lists parts.
+            if folder, child.lastPathComponent == "Footprints", url.standardizedFileURL == LibraryViewController.libraryURL.standardizedFileURL {
+                return nil
+            }
             return LibraryNode(url: child, isFolder: folder)
         }
         .sorted { a, b in

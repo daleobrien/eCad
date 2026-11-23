@@ -165,8 +165,7 @@ final class Document: NSDocument {
 
     override func printOperation(withSettings printSettings: [NSPrintInfo.AttributeKey: Any]) throws -> NSPrintOperation {
         let index = min(max(currentPageIndex, 0), drawing.pages.count - 1)
-        let view = SheetView(document: self, pageIndex: index)
-        view.isPrinting = true
+        let view = printingView(page: index)
         let info = (printInfo.copy() as? NSPrintInfo) ?? printInfo
         info.orientation = .landscape
         info.horizontalPagination = .fit

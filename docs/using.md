@@ -108,6 +108,35 @@ resistor becomes `Resistor_SMD:R_0402_1005Metric`, `SOT-23` becomes
 footprint written as `Library:Name` is passed through as it is, and anything
 else (the crystals, the nRF54L15) is left for you to assign in KiCad.
 
+## The PCB (first steps)
+
+The PCB sits on a schematic sheet, in its own box. **Page ▸ Insert PCB** (⌥⌘B)
+puts it in clear space to the right of the schematic (widening the sheet if
+needed): a board outline (80 × 50 mm to start) drawn 2:1 on its own 0.5 mm
+grid, with every part's footprint lined up to the right of the board. Drag the
+grey bar above the box to move it on the sheet; double-click the bar (or
+**Page ▸ PCB Size and Scale…**) to set the board's width and height and how
+large it is drawn (1:1 to 10:1). A drawing has one PCB; other pages stay
+ordinary schematic pages.
+
+The board can be any shape. Drag a corner (the small blue squares) to move
+it, drag anywhere along an edge to add a corner there, and double-click a
+corner to remove it. The box grows to fit.
+
+Inside the box, drag footprints onto the board; they move in 0.5 mm steps (⌥
+for 0.1 mm), R or ⌘R turns them 90°, and the arrow keys nudge. Thin blue
+ratsnest lines join the pads of each net by the shortest route.
+
+A part finds its footprint by its Footprint field, in the library's
+`Footprints` folder (`0603` → `Footprints/0603.ecadfoot`; a KiCad-style
+`Library:Name` looks up `Name`). `make footprints` builds the starter set:
+chip sizes 0201 to 2512, SOD-123, SOD-323, SOT-23, QFN-48, 2.54 mm and
+1.27 mm pin headers, JST PH, screw terminals, the 6 × 6 mm tactile switch and
+the 6.3 mm radial capacitor. **Page ▸ Update PCB from Schematic** (⌥⌘U) adds
+footprints for new parts and removes those of deleted ones; parts with no
+footprint found are listed. **Page ▸ Remove PCB** takes it off. Tracks, vias
+and Gerber output come next.
+
 ## Importing from KiCad
 
 **File ▸ Import KiCad Schematic…** opens a KiCad 6 or later `.kicad_sch` as a

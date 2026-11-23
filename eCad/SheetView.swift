@@ -14,7 +14,13 @@ final class SheetView: NSView, NSMenuItemValidation {
     let pageIndex: Int
 
     /// When printing: white paper, no grid, light ink printed black.
-    var isPrinting = false
+    var isPrinting = false {
+        didSet { boardView?.isPrinting = isPrinting }
+    }
+    /// The PCB box, when the PCB is on this page.
+    private(set) var boardView: BoardView?
+    /// Double-click on the PCB's title bar asks the window for its size and scale.
+    var onRequestBoardSettings: (() -> Void)?
 
     /// Style used for new parts (set from the toolbar).
     var inkColor = RGBA.defaultInk
@@ -53,6 +59,8 @@ final class SheetView: NSView, NSMenuItemValidation {
         case moving(origin: CGPoint, reference: CGPoint, applied: CGPoint)
         case control(part: UUID, index: Int)
         case rubberBand(origin: CGPoint, current: CGPoint, base: Set<UUID>)
+        /// Moving the PCB box by its title bar.
+        case boardMove(origin: CGPoint, start: CGPoint)
         case segment(part: UUID, index: Int, origin: CGPoint, original: [CGPoint], keepStart: Bool, keepEnd: Bool)
     }
 
@@ -106,6 +114,49 @@ final class SheetView: NSView, NSMenuItemValidation {
         self.pageIndex = pageIndex
         super.init(frame: NSRect(origin: .zero, size: document.drawing.sheetSize))
         registerForDraggedTypes([.fileURL])
+        layoutBoard()
+    }
+
+    // MARK: - PCB
+
+    /// Add, place or remove the PCB box to match the page.
+    private func layoutBoard() {
+        guard page?.board != nil, let doc = document else {
+            boardView?.removeFromSuperview()
+            boardView = nil
+            return
+        }
+        if boardView == nil {
+            let board = BoardView(document: doc, pageIndex: pageIndex)
+            board.isPrinting = isPrinting
+            board.onActivate = { [weak self] in self?.selection = [] }
+            board.onSelectionChange = { [weak self] in self?.onSelectionChange?() }
+            addSubview(board)
+            boardView = board
+        }
+        boardView?.layoutInSheet()
+    }
+
+    /// The bar above the PCB box: drag it to move the PCB on the sheet.
+    private func boardHeaderRect(_ board: Board) -> CGRect {
+        CGRect(x: board.frame.minX, y: board.frame.maxY, width: board.frame.width, height: 7)
+    }
+
+    private func drawBoardHeader(px: CGFloat) {
+        guard let board = page?.board else { return }
+        let r = boardHeaderRect(board)
+        let bar = NSBezierPath(rect: r)
+        NSColor(white: isPrinting ? 1 : 0.92, alpha: 1).setFill()
+        bar.fill()
+        bar.lineWidth = px
+        NSColor(white: 0.7, alpha: 1).setStroke()
+        bar.stroke()
+        func mm(_ v: CGFloat) -> String { String(format: "%g", Double(v)) }
+        let size = board.outlineBounds.size
+        var title = "PCB  \(mm(size.width)) × \(mm(size.height)) mm  ·  scale \(mm(board.scale)):1"
+        if !isPrinting { title += "  —  drag here to move, double-click for size and scale" }
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 3.5), .foregroundColor: NSColor.black]
+        (title as NSString).draw(at: CGPoint(x: r.minX + 2, y: r.minY + 1.3), withAttributes: attrs)
     }
 
     required init?(coder: NSCoder) {
@@ -256,6 +307,7 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
 
     func documentDidChange() {
+        layoutBoard()
         // The sheet size can change (Page ▸ Sheet Size).
         if let size = document?.drawing.sheetSize, frame.size != size {
             setFrameSize(size)
@@ -335,6 +387,7 @@ final class SheetView: NSView, NSMenuItemValidation {
                 }
             }
         }
+        drawBoardHeader(px: px)
         if !isPrinting { drawTextEdit(page: page, px: px) }
 
         if let dots = netlist?.junctions[pageIndex], !dots.isEmpty {
@@ -529,6 +582,17 @@ final class SheetView: NSView, NSMenuItemValidation {
         dragSnapshot = document?.drawing
         attachedEnds = []
         contacts = []
+        boardView?.clearSelection()
+
+        if let board = page?.board, boardHeaderRect(board).contains(p) {
+            if event.clickCount == 2 {
+                onRequestBoardSettings?()
+            } else {
+                selection = []
+                dragState = .boardMove(origin: p, start: board.origin)
+            }
+            return
+        }
 
         let hit = hitTest(at: p)
         if event.clickCount == 2, hit == nil, titleBlockRect.contains(p) {
@@ -581,6 +645,11 @@ final class SheetView: NSView, NSMenuItemValidation {
         switch dragState {
         case .idle:
             return
+        case let .boardMove(origin, start):
+            let to = (start + (p - origin)).snapped(to: snapPitch(event))
+            liveMutate { $0.board?.origin = to }
+            layoutBoard()
+            NSCursor.closedHand.set()
         case let .moving(origin, reference, applied):
             // Move in whole grid steps so pins stay on the grid as you drag.
             let target = (reference + (p - origin)).snapped(to: snapPitch(event))
@@ -674,6 +743,8 @@ final class SheetView: NSView, NSMenuItemValidation {
             focusedSegment = nil
             tidyAll()
             commitDrag("Move Wire Segment")
+        case .boardMove:
+            commitDrag("Move PCB")
         case .rubberBand, .idle:
             break
         }
@@ -1153,6 +1224,8 @@ final class SheetView: NSView, NSMenuItemValidation {
         guard let item = selectedParts.first?.items.first else { return nil }
         return (item.lineWidth, item.color)
     }
+
+    var visibleCenterPoint: CGPoint { visibleCenter }
 
     private var visibleCenter: CGPoint {
         visibleRect.intersection(bounds).center.snapped(to: gridPitch)

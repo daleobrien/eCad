@@ -299,6 +299,8 @@ struct ExplodedPart: Codable, Equatable {
 struct Page: Codable, Equatable {
     var name: String
     var parts: [Part] = []
+    /// The PCB, if it has been inserted on this page (one per drawing).
+    var board: Board?
 }
 
 /// The title block's words. Empty title and date fall back to the

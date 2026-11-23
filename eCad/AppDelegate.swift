@@ -187,6 +187,11 @@ enum MainMenu {
             add(m, "Rename Page…", #selector(DocumentWindowController.renamePage(_:)))
             add(m, "Delete Page", #selector(DocumentWindowController.deletePage(_:)))
             m.addItem(.separator())
+            add(m, "Insert PCB", #selector(DocumentWindowController.insertPCB(_:)), "b", [.command, .option])
+            add(m, "Update PCB from Schematic", #selector(DocumentWindowController.updateBoard(_:)), "u", [.command, .option])
+            add(m, "PCB Size and Scale…", #selector(DocumentWindowController.boardSize(_:)))
+            add(m, "Remove PCB", #selector(DocumentWindowController.removePCB(_:)))
+            m.addItem(.separator())
             let sizes = NSMenu(title: "Sheet Size")
             for (i, sheet) in SheetSize.standard.enumerated() {
                 add(sizes, "\(sheet.name)  (\(Int(sheet.size.width)) × \(Int(sheet.size.height)) mm)",

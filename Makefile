@@ -3,7 +3,7 @@
 # starter library is written (default: Library, in this repo).
 
 .DEFAULT_GOAL := help
-.PHONY: help build run open library cover clean
+.PHONY: help build run open library footprints cover clean
 
 LIBRARY ?= Library
 APP := build/Release/eCad.app
@@ -15,6 +15,7 @@ help:
 	@echo "  make run        build, then open the app"
 	@echo "  make open       open the project in Xcode"
 	@echo "  make library    write the starter parts library to $(LIBRARY)"
+	@echo "  make footprints write the starter footprints to $(LIBRARY)/Footprints"
 	@echo "  make cover      redraw docs/cover.png from that library (needs Pillow)"
 	@echo "  make clean      remove build/"
 
@@ -26,6 +27,8 @@ open:
 	open eCad.xcodeproj
 library:
 	python3 Tools/make_starter_library.py $(LIBRARY)
+footprints:
+	python3 Tools/make_footprints.py $(LIBRARY)
 cover:
 	python3 docs/cover.py $(LIBRARY) docs/cover.png
 clean:

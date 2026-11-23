@@ -21,14 +21,16 @@ small schematics, and a PCB editor may join it on the same sheet later.
 ## Quick start
 
 ```bash
-make library      # write the starter parts library to ../Library-eCad
+make library      # rebuild the starter parts library in Library/
 make run          # build with xcodebuild and open the app
 make open         # or open the project in Xcode and press Run
 make              # list every task
 ```
 
-It needs macOS 14 or later and has no dependencies. In the app, point the
-library sidebar's **Folder…** at `Library-eCad`, then drag parts onto the sheet.
+It needs macOS 14 or later and has no dependencies. The parts library is in
+`Library/`, and the app uses it unless you pick another folder with the
+sidebar's **Folder…**. Drag parts onto the sheet; each new part gets the next
+free reference (U1, U2, R1…).
 
 ## Documents
 

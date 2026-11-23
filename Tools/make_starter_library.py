@@ -5,7 +5,7 @@ It follows the folder layout and part names of the 2002 Library folder,
 whose .part files were empty placeholders. Each part is one group: a
 schematic symbol with numbered pins whose outer ends sit on the 10 mm grid.
 
-Usage: make_starter_library.py <output folder> [only parts whose path contains this]
+Usage: make_starter_library.py [output folder, default ../Library] [only parts whose path contains this]
 """
 
 import gzip
@@ -333,7 +333,7 @@ def nrf54l15():
 
 
 def main():
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "Library-eCad")
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "Library"
     parts = {
         "Resistors/0402/100kΩ.0402": resistor("100kΩ", "0402"),
         "Resistors/0603/100kΩ.0603": resistor("100kΩ", "0603"),

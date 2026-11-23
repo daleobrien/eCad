@@ -49,11 +49,24 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
     private let outline = NSOutlineView()
     private var root = LibraryNode(url: LibraryViewController.libraryURL, isFolder: true)
 
+    /// The Library folder of the source tree this copy was built from.
+    private static let repositoryLibrary = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Library", isDirectory: true)
+
+    /// The folder chosen with Folder… if it still exists, else the repo's
+    /// Library folder, else Application Support.
     static var libraryURL: URL {
         get {
-            if let path = UserDefaults.standard.string(forKey: "LibraryPath") {
-                return URL(fileURLWithPath: path, isDirectory: true)
+            func isFolder(_ url: URL) -> Bool {
+                var folder: ObjCBool = false
+                return FileManager.default.fileExists(atPath: url.path, isDirectory: &folder) && folder.boolValue
             }
+            if let path = UserDefaults.standard.string(forKey: "LibraryPath") {
+                let chosen = URL(fileURLWithPath: path, isDirectory: true)
+                if isFolder(chosen) { return chosen }
+            }
+            if isFolder(repositoryLibrary) { return repositoryLibrary }
             let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSHomeDirectory())
             return support.appendingPathComponent("eCad/Library", isDirectory: true)

@@ -1,11 +1,11 @@
 # Convenience wrapper around xcodebuild and the library/cover scripts.
 # Run `make` (or `make help`) for the list. LIBRARY=... sets where the
-# starter library is written (default: ../Library-eCad).
+# starter library is written (default: Library, in this repo).
 
 .DEFAULT_GOAL := help
 .PHONY: help build run open library cover clean
 
-LIBRARY ?= ../Library-eCad
+LIBRARY ?= Library
 APP := build/Release/eCad.app
 
 help:

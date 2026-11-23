@@ -24,7 +24,8 @@ Select a part and press ⌥⌘I, or double-click it, for the details panel:
 reference (prefix + number, "Q?" until annotated), name, value, footprint,
 manufacturer, description, datasheet, extra fields, and a pin table
 (number, name, type). Checkboxes choose which fields show as labels on the
-sheet. **Design ▸ Annotate Parts** numbers everything, and
+sheet. New parts, placed or pasted, get the next free number for their
+prefix (U1, U2, R1…); **Design ▸ Annotate Parts** numbers any left as "R?", and
 **File ▸ Export Bill of Materials…** writes a CSV.
 
 ## Editing text

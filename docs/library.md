@@ -1,14 +1,15 @@
 # The parts library
 
 The sidebar (the old drawer) shows a folder of `.ecadpart` files. Drag a part
-onto the sheet to place it; a blue outline shows where it will land. Its
-**Folder…** button picks the library folder, and dragging a part out to
-Finder copies the file.
+onto the sheet to place it; a blue outline shows where it will land, and it
+gets the next free reference number (the first U is U1, the next U2). The
+library is the repo's `Library/` folder unless **Folder…** picks another one;
+dragging a part out to Finder copies the file.
 
 ## The starter library
 
-`make library` writes the starter library to `../Library-eCad` (change it with
-`LIBRARY=...`), from `Tools/make_starter_library.py`. Every part has its
+`make library` rebuilds the starter library in `Library/` (or `LIBRARY=...`)
+from `Tools/make_starter_library.py`. Every part has its
 reference, value, footprint and description filled in, and every pin end on
 the 10 mm grid.
 
@@ -27,7 +28,7 @@ the 10 mm grid.
 Check pinouts against the datasheet before ordering boards: the diodes put
 the cathode on pin 1, and the nRF54L15 pin numbers come from a published
 QFN48 board schematic. To build one part only, pass part of its path:
-`python3 Tools/make_starter_library.py ../Library-eCad nRF54`.
+`python3 Tools/make_starter_library.py Library nRF54`.
 
 ## Linked parts
 

@@ -1056,8 +1056,10 @@ final class SheetView: NSView, NSMenuItemValidation {
             copy.syncLabels()
             return copy
         }
-        mutatePage(actionName) { $0.parts.append(contentsOf: copies) }
-        selection = Set(copies.map(\.id))
+        var numbered = copies
+        numberNewParts(&numbered)
+        mutatePage(actionName) { $0.parts.append(contentsOf: numbered) }
+        selection = Set(numbered.map(\.id))
     }
 
     func deleteSelection() {
@@ -1232,6 +1234,9 @@ final class SheetView: NSView, NSMenuItemValidation {
                         link: link.path.isEmpty ? nil : link)
         part.info?.index = draft.index
         part.syncLabels()
+        var numbered = [part]
+        numberNewParts(&numbered)
+        part = numbered[0]
         let ids = selection
         mutatePage(actionName) { page in
             let at = page.parts.firstIndex { ids.contains($0.id) } ?? page.parts.endIndex
@@ -1249,9 +1254,18 @@ final class SheetView: NSView, NSMenuItemValidation {
                         link: path == nil ? nil : link)
         part.info?.index = nil
         part.syncLabels()
+        var numbered = [part]
+        numberNewParts(&numbered)
+        part = numbered[0]
         isWireMode = false
         mutatePage("Insert Part") { $0.parts.append(part) }
         selection = [part.id]
+    }
+
+    /// Number new parts from the next free reference: R?, R? → R1, R2.
+    private func numberNewParts(_ parts: inout [Part]) {
+        guard var used = document?.drawing.usedIndices else { return }
+        parts.number(using: &used)
     }
 
     // MARK: - Dropping library parts

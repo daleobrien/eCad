@@ -119,25 +119,9 @@ final class Document: NSDocument {
     /// from the highest number already used for that prefix.
     func annotate() {
         perform("Annotate Parts") { drawing in
-            var used: [String: Set<Int>] = [:]
-            for page in drawing.pages {
-                for part in page.parts {
-                    if let info = part.info, let index = info.index {
-                        used[info.prefix.uppercased(), default: []].insert(index)
-                    }
-                }
-            }
+            var used = drawing.usedIndices
             for p in drawing.pages.indices {
-                for q in drawing.pages[p].parts.indices {
-                    guard var info = drawing.pages[p].parts[q].info, info.index == nil else { continue }
-                    let key = info.prefix.uppercased()
-                    var n = 1
-                    while used[key, default: []].contains(n) { n += 1 }
-                    used[key, default: []].insert(n)
-                    info.index = n
-                    drawing.pages[p].parts[q].info = info
-                    drawing.pages[p].parts[q].syncLabels()
-                }
+                drawing.pages[p].parts.number(using: &used)
             }
         }
     }
@@ -185,5 +169,39 @@ final class Document: NSDocument {
         let operation = NSPrintOperation(view: view, printInfo: info)
         operation.jobTitle = "\(displayName ?? "eCad") – \(drawing.pages[index].name)"
         return operation
+    }
+}
+
+// MARK: - Reference numbers
+
+extension Drawing {
+    /// Reference numbers in use on every page, by prefix (R, C, U…).
+    var usedIndices: [String: Set<Int>] {
+        var used: [String: Set<Int>] = [:]
+        for page in pages {
+            for part in page.parts {
+                if let info = part.info, let index = info.index {
+                    used[info.prefix.uppercased(), default: []].insert(index)
+                }
+            }
+        }
+        return used
+    }
+}
+
+extension Array where Element == Part {
+    /// Give each unnumbered part ("R?") the lowest free number for its
+    /// prefix, so the first U is U1 and the next U2.
+    mutating func number(using used: inout [String: Set<Int>]) {
+        for i in indices {
+            guard var info = self[i].info, info.index == nil else { continue }
+            let key = info.prefix.uppercased()
+            var n = 1
+            while used[key, default: []].contains(n) { n += 1 }
+            used[key, default: []].insert(n)
+            info.index = n
+            self[i].info = info
+            self[i].syncLabels()
+        }
     }
 }

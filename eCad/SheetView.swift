@@ -1,0 +1,658 @@
+//
+//  SheetView.swift
+//  eCad
+//
+//  One page of the drawing (the original OSSheetView). Draws the navy sheet
+//  with its alignment dots, the parts, selection and control points, and
+//  handles picking, dragging, rubber-band selection and snapping to the grid.
+//
+
+import AppKit
+
+final class SheetView: NSView, NSMenuItemValidation {
+    weak var document: Document?
+    let pageIndex: Int
+
+    /// When printing: white paper, no grid, light ink printed black.
+    var isPrinting = false
+
+    /// Style used for new parts (set from the toolbar).
+    var inkColor = RGBA.defaultInk
+    var inkWidth: CGFloat = 0.5
+
+    var onSelectionChange: (() -> Void)?
+    /// Double-click on a part asks the window to show its details.
+    var onRequestPartInfo: (() -> Void)?
+
+    /// The sheet keeps fitting the window as it resizes until the user zooms.
+    var fitsToWindow = true
+
+    private(set) var selection = Set<UUID>() {
+        didSet { if selection != oldValue { onSelectionChange?() } }
+    }
+
+    private struct Hover: Equatable {
+        var part: UUID
+        var control: Int?
+    }
+
+    private var hover: Hover?
+
+    private enum DragState {
+        case idle
+        case moving(last: CGPoint)
+        case control(part: UUID, index: Int)
+        case rubberBand(origin: CGPoint, current: CGPoint, base: Set<UUID>)
+    }
+
+    private var dragState = DragState.idle
+    private var dragSnapshot: Drawing?
+
+    static let sheetColor = NSColor(srgbRed: 15 / 255, green: 17 / 255, blue: 55 / 255, alpha: 1)
+    static let borderColor = NSColor(srgbRed: 0.35, green: 0.4, blue: 0.7, alpha: 1)
+    static let majorDotColor = NSColor(srgbRed: 0.25, green: 0.25, blue: 0.45, alpha: 1)
+    static let minorDotColor = NSColor(srgbRed: 0.35, green: 0.35, blue: 0.45, alpha: 1)
+    static let selectionColor = NSColor(srgbRed: 1, green: 0.3, blue: 0.2, alpha: 1)
+    static let highlightColor = NSColor(srgbRed: 1, green: 0, blue: 0.2, alpha: 1)
+    static let preselectColor = NSColor(srgbRed: 1, green: 0, blue: 0.4, alpha: 1)
+
+    static let partsPasteboardType = NSPasteboard.PasteboardType("com.daleobrien.ecad.parts")
+
+    init(document: Document, pageIndex: Int) {
+        self.document = document
+        self.pageIndex = pageIndex
+        super.init(frame: NSRect(origin: .zero, size: document.drawing.sheetSize))
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("SheetView is created in code")
+    }
+
+    override var isOpaque: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    var page: Page? {
+        guard let doc = document, doc.drawing.pages.indices.contains(pageIndex) else { return nil }
+        return doc.drawing.pages[pageIndex]
+    }
+
+    private var magnification: CGFloat { enclosingScrollView?.magnification ?? 1 }
+
+    /// One screen point, in sheet units.
+    private var onePixel: CGFloat { 1 / magnification }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero,
+                                       options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    /// Called by the window after the document changed (undo, redo, edits).
+    func documentDidChange() {
+        let ids = Set(page?.parts.map(\.id) ?? [])
+        selection.formIntersection(ids)
+        if let h = hover, !ids.contains(h.part) { hover = nil }
+        needsDisplay = true
+    }
+
+    // MARK: - Drawing
+
+    override func draw(_ dirtyRect: NSRect) {
+        (isPrinting ? NSColor.white : Self.sheetColor).setFill()
+        dirtyRect.fill()
+        if !isPrinting { drawGrid(in: dirtyRect) }
+
+        let px = onePixel
+        let border = NSBezierPath(rect: bounds.insetBy(dx: px / 2, dy: px / 2))
+        border.lineWidth = px
+        (isPrinting ? NSColor.gray : Self.borderColor).setStroke()
+        border.stroke()
+
+        guard let page else { return }
+
+        if !isPrinting {
+            for part in page.parts {
+                let selected = selection.contains(part.id)
+                let hovered = hover?.part == part.id && hover?.control == nil
+                guard selected || hovered else { continue }
+                let halo = (selected ? Self.selectionColor : Self.highlightColor).withAlphaComponent(selected ? 0.45 : 0.35)
+                for item in part.items { item.drawHalo(color: halo, width: 5 * px) }
+            }
+        }
+
+        for part in page.parts {
+            for item in part.items {
+                if isPrinting && item.color.luminance > 0.7 {
+                    item.draw(color: .black)
+                } else {
+                    item.draw()
+                }
+            }
+        }
+
+        if !isPrinting {
+            drawControlPoints(page: page, px: px)
+            if case let .rubberBand(origin, current, _) = dragState {
+                let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
+                NSColor(white: 0, alpha: 0.33).setFill()
+                band.fill()
+                band.lineWidth = px
+                band.setLineDash([4 * px, 4 * px], count: 2, phase: 0)
+                NSColor(srgbRed: 0, green: 1, blue: 1, alpha: 0.8).setStroke()
+                band.stroke()
+            }
+        }
+    }
+
+    private func drawControlPoints(page: Page, px: CGFloat) {
+        for part in page.parts where part.isPrimitive && (selection.contains(part.id) || hover?.part == part.id) {
+            let item = part.items[0]
+            if item.kind == .bezier && selection.contains(part.id) {
+                let handles = NSBezierPath()
+                handles.move(to: item.points[0])
+                handles.line(to: item.points[1])
+                handles.move(to: item.points[3])
+                handles.line(to: item.points[2])
+                handles.lineWidth = px
+                handles.setLineDash([3 * px, 3 * px], count: 2, phase: 0)
+                Self.selectionColor.withAlphaComponent(0.7).setStroke()
+                handles.stroke()
+            }
+            for (i, cp) in item.controlPoints.enumerated() {
+                let r = 3 * px
+                let circle = NSBezierPath(ovalIn: CGRect(x: cp.x - r, y: cp.y - r, width: 2 * r, height: 2 * r))
+                circle.lineWidth = px
+                let hot = hover?.part == part.id && hover?.control == i
+                (hot ? Self.preselectColor : Self.sheetColor).setFill()
+                circle.fill()
+                Self.selectionColor.setStroke()
+                circle.stroke()
+            }
+        }
+    }
+
+    /// Alignment dots every 10 mm, plus 1 mm dots when zoomed in far enough
+    /// (the original only drew them past a magnification threshold too).
+    private func drawGrid(in rect: NSRect) {
+        let area = rect.intersection(bounds)
+        guard !area.isEmpty else { return }
+        let mag = magnification
+        let dot = 1.5 / mag
+
+        func dots(pitch: CGFloat, color: NSColor, skipEvery: Int?) {
+            guard pitch * mag >= 8 else { return }
+            let i0 = Int((area.minX / pitch).rounded(.up)), i1 = Int((area.maxX / pitch).rounded(.down))
+            let j0 = Int((area.minY / pitch).rounded(.up)), j1 = Int((area.maxY / pitch).rounded(.down))
+            guard i1 >= i0, j1 >= j0, (i1 - i0 + 1) * (j1 - j0 + 1) < 250_000 else { return }
+            let path = NSBezierPath()
+            for j in j0...j1 {
+                for i in i0...i1 {
+                    if let n = skipEvery, i % n == 0, j % n == 0 { continue }
+                    path.appendRect(NSRect(x: CGFloat(i) * pitch - dot / 2, y: CGFloat(j) * pitch - dot / 2, width: dot, height: dot))
+                }
+            }
+            color.setFill()
+            path.fill()
+        }
+
+        dots(pitch: 1, color: Self.minorDotColor, skipEvery: Int(gridPitch))
+        dots(pitch: gridPitch, color: Self.majorDotColor, skipEvery: nil)
+    }
+
+    // MARK: - Zoom
+
+    func zoomToFit() {
+        guard let scrollView = enclosingScrollView else { return }
+        let avail = scrollView.contentSize
+        guard avail.width > 10, avail.height > 10 else { return }
+        let m = min(avail.width / bounds.width, avail.height / bounds.height) * 0.94
+        scrollView.magnification = min(max(m, scrollView.minMagnification), scrollView.maxMagnification)
+        fitsToWindow = true
+        needsDisplay = true
+    }
+
+    func zoom(by factor: CGFloat) {
+        guard let scrollView = enclosingScrollView else { return }
+        let target = min(max(scrollView.magnification * factor, scrollView.minMagnification), scrollView.maxMagnification)
+        scrollView.setMagnification(target, centeredAt: visibleRect.center)
+        fitsToWindow = false
+        needsDisplay = true
+    }
+
+    // MARK: - Hit testing
+
+    private struct Hit {
+        var part: UUID
+        var control: Int?
+        var distance: CGFloat
+    }
+
+    private func hitTest(at p: CGPoint) -> Hit? {
+        guard let page else { return nil }
+        let tolerance = 6 * onePixel
+        var hits: [Hit] = []
+        // Topmost first, so ties go to the part drawn last.
+        for part in page.parts.reversed() {
+            if part.isPrimitive,
+               let nearest = part.items[0].controlPoints.enumerated().min(by: { $0.element.distance(to: p) < $1.element.distance(to: p) }) {
+                let d = nearest.element.distance(to: p)
+                if d <= tolerance {
+                    hits.append(Hit(part: part.id, control: nearest.offset, distance: d))
+                    continue
+                }
+            }
+            let d = part.distance(to: p)
+            if d <= tolerance { hits.append(Hit(part: part.id, control: nil, distance: d)) }
+        }
+        // Control points win over plain hits, then the closest.
+        let controls = hits.filter { $0.control != nil }
+        return (controls.isEmpty ? hits : controls).min { $0.distance < $1.distance }
+    }
+
+    // MARK: - Mouse
+
+    override func mouseMoved(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        let newHover = hitTest(at: p).map { Hover(part: $0.part, control: $0.control) }
+        if newHover != hover {
+            hover = newHover
+            needsDisplay = true
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hover != nil {
+            hover = nil
+            needsDisplay = true
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let p = convert(event.locationInWindow, from: nil)
+        let extend = event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)
+        dragSnapshot = document?.drawing
+
+        let hit = hitTest(at: p)
+        if event.clickCount == 2, let hit {
+            selection = [hit.part]
+            dragState = .idle
+            needsDisplay = true
+            if !editText(ofPart: hit.part) { onRequestPartInfo?() }
+            return
+        }
+
+        if let hit {
+            if extend {
+                if selection.contains(hit.part) {
+                    selection.remove(hit.part)
+                    dragState = .idle
+                } else {
+                    selection.insert(hit.part)
+                    dragState = .moving(last: p)
+                }
+            } else if let control = hit.control {
+                selection = [hit.part]
+                dragState = .control(part: hit.part, index: control)
+            } else {
+                if !selection.contains(hit.part) { selection = [hit.part] }
+                dragState = .moving(last: p)
+            }
+        } else {
+            let base = extend ? selection : []
+            selection = base
+            dragState = .rubberBand(origin: p, current: p, base: base)
+        }
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        switch dragState {
+        case .idle:
+            return
+        case .moving(let last):
+            let d = p - last
+            let ids = selection
+            liveMutate { page in
+                for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].move(by: d) }
+            }
+            dragState = .moving(last: p)
+        case .control(let id, let index):
+            liveMutate { page in
+                if let i = page.parts.firstIndex(where: { $0.id == id }) {
+                    page.parts[i].items[0].moveControlPoint(index, to: p)
+                }
+            }
+        case .rubberBand(let origin, _, let base):
+            dragState = .rubberBand(origin: origin, current: p, base: base)
+            let band = CGRect(corner: origin, corner: p)
+            var newSelection = base
+            for part in page?.parts ?? [] where band.contains(part.bounds) {
+                newSelection.insert(part.id)
+            }
+            selection = newSelection
+            needsDisplay = true
+        }
+        autoscroll(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        // Option snaps to the fine 1 mm grid instead of the 10 mm grid.
+        let pitch: CGFloat = event.modifierFlags.contains(.option) ? 1 : gridPitch
+        switch dragState {
+        case .moving:
+            let ids = selection
+            liveMutate { page in
+                let chosen = page.parts.indices.filter { ids.contains(page.parts[$0].id) }
+                guard let first = chosen.first else { return }
+                let ref = page.parts[first].referencePoint
+                let d = ref.snapped(to: pitch) - ref
+                for i in chosen { page.parts[i].move(by: d) }
+            }
+            commitDrag("Move")
+        case .control(let id, let index):
+            liveMutate { page in
+                guard let i = page.parts.firstIndex(where: { $0.id == id }) else { return }
+                let item = page.parts[i].items[0]
+                guard item.snapsControlPoint(index) else { return }
+                page.parts[i].items[0].moveControlPoint(index, to: item.controlPoints[index].snapped(to: pitch))
+            }
+            commitDrag("Edit Shape")
+        case .rubberBand, .idle:
+            break
+        }
+        dragState = .idle
+        dragSnapshot = nil
+        needsDisplay = true
+    }
+
+    private func liveMutate(_ body: (inout Page) -> Void) {
+        guard let doc = document, doc.drawing.pages.indices.contains(pageIndex) else { return }
+        body(&doc.drawing.pages[pageIndex])
+        needsDisplay = true
+    }
+
+    private func commitDrag(_ actionName: String) {
+        guard let doc = document, let snapshot = dragSnapshot, doc.drawing != snapshot else { return }
+        doc.registerUndo(restoring: snapshot, actionName: actionName)
+        doc.onChange?()
+    }
+
+    // MARK: - Keyboard
+
+    override func keyDown(with event: NSEvent) {
+        guard let scalar = event.charactersIgnoringModifiers?.unicodeScalars.first else {
+            super.keyDown(with: event)
+            return
+        }
+        let step: CGFloat = event.modifierFlags.contains(.option) ? 1 : gridPitch
+        switch Int(scalar.value) {
+        case 0x7f, NSDeleteFunctionKey:
+            deleteSelection()
+        case 0x1b:
+            selection = []
+            needsDisplay = true
+        case NSLeftArrowFunctionKey: nudge(CGPoint(x: -step, y: 0))
+        case NSRightArrowFunctionKey: nudge(CGPoint(x: step, y: 0))
+        case NSUpArrowFunctionKey: nudge(CGPoint(x: 0, y: step))
+        case NSDownArrowFunctionKey: nudge(CGPoint(x: 0, y: -step))
+        default:
+            super.keyDown(with: event)
+        }
+    }
+
+    private func nudge(_ d: CGPoint) {
+        guard !selection.isEmpty else { return }
+        let ids = selection
+        mutatePage("Move") { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].move(by: d) }
+        }
+    }
+
+    // MARK: - Editing
+
+    func mutatePage(_ actionName: String, coalescing: Bool = false, _ body: (inout Page) -> Void) {
+        guard let doc = document else { return }
+        let index = pageIndex
+        doc.perform(actionName, coalescing: coalescing) { drawing in
+            guard drawing.pages.indices.contains(index) else { return }
+            body(&drawing.pages[index])
+        }
+        needsDisplay = true
+    }
+
+    var selectedParts: [Part] {
+        (page?.parts ?? []).filter { selection.contains($0.id) }
+    }
+
+    /// Width and colour of the first selected primitive, for the toolbar.
+    var selectedStyle: (width: CGFloat, color: RGBA)? {
+        guard let item = selectedParts.first?.items.first else { return nil }
+        return (item.lineWidth, item.color)
+    }
+
+    private var visibleCenter: CGPoint {
+        visibleRect.intersection(bounds).center.snapped(to: gridPitch)
+    }
+
+    func place(_ kind: PrimitiveKind) {
+        var item = Primitive.template(kind)
+        item.lineWidth = inkWidth
+        item.color = inkColor
+        item.move(by: visibleCenter)
+        let part = Part(items: [item])
+        mutatePage("Add \(kind.title)") { $0.parts.append(part) }
+        selection = [part.id]
+    }
+
+    /// Insert copies of `parts` (from the library or the clipboard) with fresh
+    /// identities, moved by `offset` or, if nil, centred in the view.
+    func insert(parts: [Part], offset: CGPoint? = nil, actionName: String) {
+        guard !parts.isEmpty else { return }
+        let bounds = parts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
+        let shift = offset ?? (visibleCenter - bounds.center.snapped(to: gridPitch))
+        let copies: [Part] = parts.map { part in
+            var copy = part
+            copy.id = UUID()
+            copy.move(by: shift)
+            // A copy is a new component: it needs its own reference number.
+            copy.info?.index = nil
+            copy.syncLabels()
+            return copy
+        }
+        mutatePage(actionName) { $0.parts.append(contentsOf: copies) }
+        selection = Set(copies.map(\.id))
+    }
+
+    func deleteSelection() {
+        guard !selection.isEmpty else { return }
+        let ids = selection
+        mutatePage("Delete") { $0.parts.removeAll { ids.contains($0.id) } }
+        selection = []
+    }
+
+    private var selectionCenter: CGPoint? {
+        let b = selectedParts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
+        return b.isNull ? nil : b.center
+    }
+
+    /// Rotate the selection 45° anticlockwise about its centre, as the
+    /// original Rotate button did.
+    func rotateSelection() {
+        guard let c = selectionCenter else { return }
+        let ids = selection
+        mutatePage("Rotate") { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].rotate(by: .pi / 4, about: c) }
+        }
+    }
+
+    /// Mirror the selection left to right about its centre.
+    func flipSelection() {
+        guard let c = selectionCenter else { return }
+        let ids = selection
+        mutatePage("Flip") { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].mirror(aboutX: c.x) }
+        }
+    }
+
+    /// Switch selected shapes between outline and solid.
+    func toggleFill() {
+        let ids = selection
+        let anyOutline = selectedParts.flatMap(\.items).contains { $0.canFill && !$0.filled }
+        mutatePage(anyOutline ? "Fill" : "Outline") { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) {
+                for j in page.parts[i].items.indices where page.parts[i].items[j].canFill {
+                    page.parts[i].items[j].filled = anyOutline
+                }
+            }
+        }
+    }
+
+    func groupSelection() {
+        guard selection.count > 1 else { return }
+        let ids = selection
+        let group = Part(items: selectedParts.flatMap(\.items))
+        mutatePage("Group") { page in
+            page.parts.removeAll { ids.contains($0.id) }
+            page.parts.append(group)
+        }
+        selection = [group.id]
+    }
+
+    func ungroupSelection() {
+        let groups = selectedParts.filter { !$0.isPrimitive }
+        guard !groups.isEmpty else { return }
+        var newIDs = Set<UUID>()
+        mutatePage("Ungroup") { page in
+            for group in groups {
+                guard let i = page.parts.firstIndex(where: { $0.id == group.id }) else { continue }
+                let pieces = group.items.map { Part(items: [$0]) }
+                newIDs.formUnion(pieces.map(\.id))
+                page.parts.replaceSubrange(i...i, with: pieces)
+            }
+        }
+        selection = newIDs.union(selection.subtracting(groups.map(\.id)))
+    }
+
+    func applyLineWidth(_ width: CGFloat) {
+        let ids = selection
+        guard !ids.isEmpty else { return }
+        mutatePage("Line Width", coalescing: true) { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) {
+                for j in page.parts[i].items.indices { page.parts[i].items[j].lineWidth = width }
+            }
+        }
+    }
+
+    func applyColor(_ color: RGBA) {
+        let ids = selection
+        guard !ids.isEmpty else { return }
+        mutatePage("Colour", coalescing: true) { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) {
+                for j in page.parts[i].items.indices { page.parts[i].items[j].color = color }
+            }
+        }
+    }
+
+    /// Double-click on a lone text or pin to change its words. Returns false
+    /// when the part isn't one, so the caller can show the part's details.
+    private func editText(ofPart id: UUID) -> Bool {
+        guard let window, let part = page?.parts.first(where: { $0.id == id }), part.isPrimitive else { return false }
+        let item = part.items[0]
+        guard (item.kind == .text && item.field == nil) || item.kind == .pin else { return false }
+
+        let alert = NSAlert()
+        alert.messageText = item.kind == .text ? "Edit Text" : "Edit Pin"
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+
+        let nameField = NSTextField(string: item.text)
+        nameField.placeholderString = item.kind == .text ? "Text" : "Pin name"
+        let numberField = NSTextField(string: "\(item.number)")
+        numberField.placeholderString = "Pin number"
+
+        let height: CGFloat = item.kind == .pin ? 54 : 24
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: height))
+        nameField.frame = NSRect(x: 0, y: height - 22, width: 260, height: 22)
+        accessory.addSubview(nameField)
+        if item.kind == .pin {
+            numberField.frame = NSRect(x: 0, y: 0, width: 80, height: 22)
+            accessory.addSubview(numberField)
+        }
+        alert.accessoryView = accessory
+        alert.window.initialFirstResponder = nameField
+
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let newText = nameField.stringValue
+            let newNumber = Int(numberField.stringValue) ?? item.number
+            self.mutatePage(item.kind == .text ? "Edit Text" : "Edit Pin") { page in
+                guard let i = page.parts.firstIndex(where: { $0.id == id }) else { return }
+                page.parts[i].items[0].text = newText
+                page.parts[i].items[0].number = newNumber
+            }
+        }
+        return true
+    }
+
+    /// The single selected part, for the part details panel.
+    var singleSelectedPart: Part? {
+        let parts = selectedParts
+        return parts.count == 1 ? parts[0] : nil
+    }
+
+    /// Change the single selected part (from the part details panel).
+    func updateSelectedPart(_ actionName: String, _ change: (inout Part) -> Void) {
+        guard selection.count == 1, let id = selection.first else { return }
+        mutatePage(actionName, coalescing: true) { page in
+            if let i = page.parts.firstIndex(where: { $0.id == id }) { change(&page.parts[i]) }
+        }
+    }
+
+    // MARK: - Edit menu
+
+    @objc func copy(_ sender: Any?) {
+        let parts = selectedParts
+        guard !parts.isEmpty, let data = try? JSONEncoder().encode(parts) else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setData(data, forType: Self.partsPasteboardType)
+    }
+
+    @objc func cut(_ sender: Any?) {
+        copy(sender)
+        deleteSelection()
+    }
+
+    @objc func paste(_ sender: Any?) {
+        guard let data = NSPasteboard.general.data(forType: Self.partsPasteboardType),
+              let parts = try? JSONDecoder().decode([Part].self, from: data) else { return }
+        insert(parts: parts, offset: CGPoint(x: gridPitch, y: -gridPitch), actionName: "Paste")
+    }
+
+    @objc func delete(_ sender: Any?) {
+        deleteSelection()
+    }
+
+    override func selectAll(_ sender: Any?) {
+        selection = Set(page?.parts.map(\.id) ?? [])
+        needsDisplay = true
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
+            return !selection.isEmpty
+        case #selector(paste(_:)):
+            return NSPasteboard.general.availableType(from: [Self.partsPasteboardType]) != nil
+        case #selector(selectAll(_:)):
+            return !(page?.parts.isEmpty ?? true)
+        default:
+            return true
+        }
+    }
+}

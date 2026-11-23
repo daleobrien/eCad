@@ -1,0 +1,148 @@
+//
+//  Document.swift
+//  eCad
+//
+//  The original saved to a fixed ~/Desktop/OctopusArchive.txt with
+//  NSArchiver. This is a normal NSDocument saving JSON (.ecad), with
+//  autosave, versions and snapshot-based undo.
+//
+
+import AppKit
+
+final class Document: NSDocument {
+    var drawing = Drawing.newDrawing()
+
+    /// The page shown in the window, used for printing.
+    var currentPageIndex = 0
+
+    /// Called after any undoable change so the window can refresh.
+    var onChange: (() -> Void)?
+
+    private var lastCoalesced: (name: String, time: Date)?
+
+    override class var autosavesInPlace: Bool { true }
+
+    override func makeWindowControllers() {
+        addWindowController(DocumentWindowController(document: self))
+    }
+
+    override func data(ofType typeName: String) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(drawing)
+    }
+
+    override func read(from data: Data, ofType typeName: String) throws {
+        var loaded = try JSONDecoder().decode(Drawing.self, from: data)
+        if loaded.pages.isEmpty { loaded.pages = [Page(name: "Page 1")] }
+        drawing = loaded
+    }
+
+    // MARK: - Changes and undo
+
+    /// Apply an undoable change. With `coalescing`, rapid repeats of the same
+    /// action (dragging in the colour panel, say) become one undo step.
+    func perform(_ actionName: String, coalescing: Bool = false, _ body: (inout Drawing) -> Void) {
+        let before = drawing
+        body(&drawing)
+        guard drawing != before else { return }
+
+        let now = Date()
+        if coalescing, let last = lastCoalesced, last.name == actionName, now.timeIntervalSince(last.time) < 1.5 {
+            lastCoalesced = (actionName, now)
+            updateChangeCount(.changeDone)
+        } else {
+            lastCoalesced = coalescing ? (actionName, now) : nil
+            registerUndo(restoring: before, actionName: actionName)
+        }
+        onChange?()
+    }
+
+    /// Record that `old` is what undo should go back to. Used directly after
+    /// live mouse drags, which change `drawing` as they go.
+    func registerUndo(restoring old: Drawing, actionName: String) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { doc in
+            let current = doc.drawing
+            doc.drawing = old
+            doc.lastCoalesced = nil
+            doc.registerUndo(restoring: current, actionName: actionName)
+            doc.onChange?()
+        }
+        undoManager.setActionName(actionName)
+    }
+
+    // MARK: - Parts
+
+    /// Number every part that has no reference yet (R?, Q? …), continuing
+    /// from the highest number already used for that prefix.
+    func annotate() {
+        perform("Annotate Parts") { drawing in
+            var used: [String: Set<Int>] = [:]
+            for page in drawing.pages {
+                for part in page.parts {
+                    if let info = part.info, let index = info.index {
+                        used[info.prefix.uppercased(), default: []].insert(index)
+                    }
+                }
+            }
+            for p in drawing.pages.indices {
+                for q in drawing.pages[p].parts.indices {
+                    guard var info = drawing.pages[p].parts[q].info, info.index == nil else { continue }
+                    let key = info.prefix.uppercased()
+                    var n = 1
+                    while used[key, default: []].contains(n) { n += 1 }
+                    used[key, default: []].insert(n)
+                    info.index = n
+                    drawing.pages[p].parts[q].info = info
+                    drawing.pages[p].parts[q].syncLabels()
+                }
+            }
+        }
+    }
+
+    /// Bill of materials as CSV: identical parts on one line with their references.
+    func billOfMaterialsCSV() -> String {
+        struct Key: Hashable {
+            var name, value, footprint, manufacturer, description, datasheet: String
+        }
+        var groups: [Key: [String]] = [:]
+        var order: [Key] = []
+        for page in drawing.pages {
+            for part in page.parts {
+                guard let info = part.info else { continue }
+                let key = Key(name: info.name, value: info.value, footprint: info.footprint,
+                              manufacturer: info.manufacturer, description: info.description, datasheet: info.datasheet)
+                if groups[key] == nil { order.append(key) }
+                groups[key, default: []].append(info.reference)
+            }
+        }
+        func csv(_ s: String) -> String {
+            s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
+        }
+        var lines = ["Quantity,References,Name,Value,Footprint,Manufacturer,Description,Datasheet"]
+        for key in order {
+            let refs = (groups[key] ?? []).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            lines.append([String(refs.count), refs.joined(separator: " "), key.name, key.value, key.footprint,
+                          key.manufacturer, key.description, key.datasheet].map(csv).joined(separator: ","))
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: - Printing
+
+    override func printOperation(withSettings printSettings: [NSPrintInfo.AttributeKey: Any]) throws -> NSPrintOperation {
+        let index = min(max(currentPageIndex, 0), drawing.pages.count - 1)
+        let view = SheetView(document: self, pageIndex: index)
+        view.isPrinting = true
+        let info = (printInfo.copy() as? NSPrintInfo) ?? printInfo
+        info.orientation = .landscape
+        info.horizontalPagination = .fit
+        info.verticalPagination = .fit
+        info.isHorizontallyCentered = true
+        info.isVerticallyCentered = true
+        let operation = NSPrintOperation(view: view, printInfo: info)
+        operation.jobTitle = "\(displayName ?? "eCad") – \(drawing.pages[index].name)"
+        return operation
+    }
+}

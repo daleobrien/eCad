@@ -1,0 +1,199 @@
+//
+//  Model.swift
+//  eCad
+//
+//  The drawing model. The original kept NSBezierPath subclasses (OSGraphic*)
+//  inside OSPart objects; here everything is plain Codable values so that
+//  saving, undo and copy/paste come for free.
+//
+
+import AppKit
+
+/// Grid pitch in sheet units (the original `konst_m`). One unit is a millimetre.
+let gridPitch: CGFloat = 10
+
+struct RGBA: Codable, Equatable {
+    var r: CGFloat
+    var g: CGFloat
+    var b: CGFloat
+    var a: CGFloat
+
+    init(r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat = 1) {
+        self.r = r; self.g = g; self.b = b; self.a = a
+    }
+
+    init(_ color: NSColor) {
+        let c = color.usingColorSpace(.sRGB) ?? NSColor.white
+        self.init(r: c.redComponent, g: c.greenComponent, b: c.blueComponent, a: c.alphaComponent)
+    }
+
+    var nsColor: NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: a) }
+
+    var luminance: CGFloat { 0.2126 * r + 0.7152 * g + 0.0722 * b }
+
+    /// Default ink, chosen to read well on the navy sheet.
+    static let defaultInk = RGBA(r: 0.88, g: 0.92, b: 1.0)
+}
+
+enum PrimitiveKind: String, Codable, CaseIterable {
+    case text, line, rectangle, circle3pt, circle2pt, arc3pt, arc2pt, bezier, pin
+
+    var title: String {
+        switch self {
+        case .text: return "Text"
+        case .line: return "Line"
+        case .rectangle: return "Rectangle"
+        case .circle3pt: return "3 Point Circle"
+        case .circle2pt: return "2 Point Circle"
+        case .arc3pt: return "3 Point Arc"
+        case .arc2pt: return "2 Point Arc"
+        case .bezier: return "Curve"
+        case .pin: return "Pin"
+        }
+    }
+
+    var tag: Int { PrimitiveKind.allCases.firstIndex(of: self) ?? 0 }
+
+    static func from(tag: Int) -> PrimitiveKind? {
+        allCases.indices.contains(tag) ? allCases[tag] : nil
+    }
+}
+
+/// One drawable element.
+///
+/// `points` holds the control points:
+/// - line: [start, end]
+/// - rectangle: four corners, in order
+/// - circle2pt: [centre, point on rim]
+/// - circle3pt / arc3pt: three points on the circle (arc runs first → last through the middle one)
+/// - arc2pt: [centre, start, end] (anticlockwise from start to end)
+/// - bezier: [p0, control1, control2, p3]
+/// - text / pin: [origin]
+struct Primitive: Codable, Equatable {
+    var kind: PrimitiveKind
+    var points: [CGPoint]
+    var lineWidth: CGFloat = 0.5
+    var color: RGBA = .defaultInk
+    var filled = false
+    /// Text string, or a pin's name.
+    var text = ""
+    /// Pin number.
+    var number = 1
+    /// Text: angle of the text's middle, clockwise from straight up (as in OSText).
+    /// Pin: direction of the pin, anticlockwise from +x.
+    var angle: CGFloat = 0
+    /// Text: radius of the arc the text sits on (0 for straight text). Pin: length.
+    var radius: CGFloat = 0
+    /// Text that shows one of the part's fields (its reference, value…).
+    /// Part.syncLabels() keeps it up to date.
+    var field: LabelField?
+    /// Electrical type of a pin.
+    var pinType: PinType?
+    /// Pin name hidden on the sheet (it still appears in the pin table).
+    var nameHidden: Bool?
+}
+
+/// Part fields that can be shown as a label on the sheet.
+enum LabelField: String, Codable, CaseIterable {
+    case reference, value, name, footprint
+
+    var title: String {
+        switch self {
+        case .reference: return "Reference"
+        case .value: return "Value"
+        case .name: return "Name"
+        case .footprint: return "Footprint"
+        }
+    }
+}
+
+enum PinType: String, Codable, CaseIterable {
+    case passive, input, output, bidirectional, power, openCollector, noConnect
+
+    var title: String {
+        switch self {
+        case .passive: return "Passive"
+        case .input: return "Input"
+        case .output: return "Output"
+        case .bidirectional: return "Bidirectional"
+        case .power: return "Power"
+        case .openCollector: return "Open Collector"
+        case .noConnect: return "Not Connected"
+        }
+    }
+}
+
+/// A user-defined extra field, such as tolerance or voltage rating.
+struct PartField: Codable, Equatable {
+    var name: String
+    var value: String
+}
+
+/// What a part is, as opposed to what it looks like (the original
+/// OSPartInfo panel: prefix, index, value and part name).
+struct PartInfo: Codable, Equatable {
+    /// Reference designator prefix: R, C, Q, U…
+    var prefix = "U"
+    /// Reference number; nil until the part is annotated (shown as "?").
+    var index: Int?
+    /// Part number, e.g. BC817.
+    var name = ""
+    /// Value, e.g. 100kΩ or 10µF.
+    var value = ""
+    /// PCB footprint / package, e.g. SOT-23 or 0805.
+    var footprint = ""
+    var manufacturer = ""
+    var description = ""
+    var datasheet = ""
+    var fields: [PartField] = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        prefix = try c.decodeIfPresent(String.self, forKey: .prefix) ?? "U"
+        index = try c.decodeIfPresent(Int.self, forKey: .index)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        value = try c.decodeIfPresent(String.self, forKey: .value) ?? ""
+        footprint = try c.decodeIfPresent(String.self, forKey: .footprint) ?? ""
+        manufacturer = try c.decodeIfPresent(String.self, forKey: .manufacturer) ?? ""
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        datasheet = try c.decodeIfPresent(String.self, forKey: .datasheet) ?? ""
+        fields = try c.decodeIfPresent([PartField].self, forKey: .fields) ?? []
+    }
+
+    var reference: String { prefix + (index.map { String($0) } ?? "?") }
+
+    func text(for field: LabelField) -> String {
+        switch field {
+        case .reference: return reference
+        case .value: return value
+        case .name: return name
+        case .footprint: return footprint
+        }
+    }
+}
+
+struct Part: Codable, Equatable {
+    var id = UUID()
+    /// More than one item means a group (made with Group, split with Ungroup).
+    var items: [Primitive]
+    /// Reference, value, footprint and so on; nil for plain drawing.
+    var info: PartInfo?
+}
+
+struct Page: Codable, Equatable {
+    var name: String
+    var parts: [Part] = []
+}
+
+struct Drawing: Codable, Equatable {
+    var version = 1
+    /// Sheet size in millimetres. The original sheets were A3 landscape.
+    var sheetSize = CGSize(width: 420, height: 297)
+    var pages: [Page]
+
+    static func newDrawing() -> Drawing {
+        Drawing(pages: [Page(name: "Page 1")])
+    }
+}

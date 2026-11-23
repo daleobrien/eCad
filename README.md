@@ -1,0 +1,34 @@
+# eCad (Swift)
+
+A Swift/AppKit rewrite of Octopus eCad, the 2002–2006 Objective-C schematic
+editor. The original source is in `../eCad` (svn rev 258). `../zCad` is an older
+CVS copy with a half-finished SSE port, and `../xCad` is an empty template.
+All three are left untouched.
+
+Open `eCad.xcodeproj` and press Run. It needs macOS 14 or later and has no
+dependencies.
+
+## What carried over
+- Primitives: text on an arc, line, rectangle, 2 and 3 point circles, 2 and 3 point arcs, Bézier curve, pin
+- Hover highlight, click, shift/⌘-click and rubber-band selection, dragging parts or control points
+- Snapping to the 10 mm grid on release (hold ⌥ for 1 mm), arrow-key nudges
+- Rotate 45°, flip, outline/solid, group/ungroup, line width and colour
+- Multiple pages as bottom tabs, a navy A3 sheet with alignment dots, zoom and pinch-zoom
+- Parts library sidebar (the old drawer): Design ▸ Add Selection to Library…, then double-click a part to place it
+
+## Part details
+Select a part and press ⌥⌘I (or double-click it) for the details panel:
+reference (prefix + number, "Q?" until annotated), name, value, footprint,
+manufacturer, description, datasheet, extra fields, and a pin table
+(number, name, type). Checkboxes choose which fields show as labels on the
+sheet. Design ▸ Annotate Parts numbers everything; File ▸ Export Bill of
+Materials… writes a CSV.
+
+A starter library is in `../Library-eCad` (made by
+`Tools/make_starter_library.py`); point the library sidebar's Folder… at it.
+The `.part` files in the old `../Library` are empty RTF placeholders from 2002.
+
+## New
+- Real documents (`.ecad`, JSON) with autosave and versions, undo/redo, cut/copy/paste
+- Printing (white paper, light ink printed black)
+- Double-click text or a pin to edit it

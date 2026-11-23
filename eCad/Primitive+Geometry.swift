@@ -334,6 +334,18 @@ extension Primitive {
         let out = CGPoint(x: cos(-angle), y: sin(-angle))
         let rotation = Geometry.readable(-angle)
         let dir = CGPoint(x: cos(rotation), y: sin(rotation))
+        if let symbol = netSymbol {
+            // Power and ground symbols: the name sits centred past the symbol.
+            let height = sizes.map(\.height).max() ?? 0
+            let centre = points[0] + symbol.axis * (symbol.textDistance + 1 + height / 2)
+            var s = -total / 2
+            var glyphs: [Glyph] = []
+            for (ch, size) in zip(chars, sizes) {
+                glyphs.append(Glyph(string: ch, center: centre + dir * (s + size.width / 2), rotation: rotation, size: size))
+                s += size.width
+            }
+            return glyphs
+        }
         let up = CGPoint(x: -dir.y, y: dir.x)
         let turned = dir.dot(out) < 0
         let start = points[0] + out * (turned ? 1 + total : 1)
@@ -345,6 +357,58 @@ extension Primitive {
             s += size.width
         }
         return glyphs
+    }
+
+    /// The lines of a power or ground symbol, and how far from the wire its
+    /// name starts. Nil for a plain label.
+    struct NetSymbol {
+        var segments: [(CGPoint, CGPoint)] = []
+        /// Closed shapes drawn solid (the power arrow's head).
+        var solid: [[CGPoint]] = []
+        var textDistance: CGFloat = 0
+        /// Unit vector from the attachment point along the symbol.
+        var axis: CGPoint = .zero
+    }
+
+    var netSymbol: NetSymbol? {
+        let style = netStyle ?? .label
+        guard kind == .netLabel, style != .label else { return nil }
+        let out = CGPoint(x: cos(-angle), y: sin(-angle))
+        let axis = style.pointsUp ? CGPoint(x: -out.y, y: out.x) : CGPoint(x: out.y, y: -out.x)
+        let o = points[0]
+        let stem: CGFloat = 4
+        func at(_ along: CGFloat, _ across: CGFloat) -> CGPoint { o + axis * along + out * across }
+        func outline(_ corners: [CGPoint]) -> [(CGPoint, CGPoint)] {
+            Array(zip(corners, corners.dropFirst() + corners.prefix(1)))
+        }
+        var symbol = NetSymbol(segments: [(o, at(stem, 0))], textDistance: stem, axis: axis)
+        switch style {
+        case .label:
+            return nil
+        case .powerBar:
+            symbol.segments.append((at(stem, -3), at(stem, 3)))
+        case .powerArrow:
+            let head = [at(stem, -1.5), at(stem + 2.5, 0), at(stem, 1.5)]
+            symbol.segments += outline(head)
+            symbol.solid.append(head)
+            symbol.textDistance = stem + 2.5
+        case .ground:
+            for (i, half) in [3.0, 2.0, 1.0].enumerated() {
+                let d = stem + 1.2 * CGFloat(i)
+                symbol.segments.append((at(d, -half), at(d, half)))
+            }
+            symbol.textDistance = stem + 2.4
+        case .signalGround:
+            symbol.segments += outline([at(stem, -3), at(stem, 3), at(stem + 3, 0)])
+            symbol.textDistance = stem + 3
+        case .chassis:
+            symbol.segments.append((at(stem, -3), at(stem, 3)))
+            for x: CGFloat in [-3, 0, 3] {
+                symbol.segments.append((at(stem, x), at(stem + 2, x - 1.5)))
+            }
+            symbol.textDistance = stem + 2
+        }
+        return symbol
     }
 
     /// Length of the underline drawn beneath a net label's name.
@@ -389,7 +453,11 @@ extension Primitive {
             return textGlyphs.reduce(CGRect(x: o.x, y: o.y, width: 0, height: 0)) { $0.union($1.outline.bounds) }
         case .netLabel:
             let o = points[0]
-            return netLabelGlyphs.reduce(CGRect(x: o.x, y: o.y, width: 0, height: 0)) { $0.union($1.outline.bounds) }
+            var r = CGRect(x: o.x, y: o.y, width: 0, height: 0)
+            for (a, b) in netSymbol?.segments ?? [] {
+                r = r.union(CGRect(corner: a, corner: b).insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2))
+            }
+            return netLabelGlyphs.reduce(r) { $0.union($1.outline.bounds) }
         case .pin:
             let layout = pinLayout
             var r = CGRect(corner: points[0], corner: pinEnd).insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2)
@@ -411,7 +479,8 @@ extension Primitive {
             raw = zip(points, points.dropFirst()).map { Geometry.distance(from: p, toSegment: $0, $1) }.min() ?? p.distance(to: points[0])
         case .netLabel:
             let glyphDistance = netLabelGlyphs.map { max(0, p.distance(to: $0.center) - $0.radius) }.min() ?? .greatestFiniteMagnitude
-            return min(glyphDistance, p.distance(to: points[0]))
+            let lineDistance = (netSymbol?.segments ?? []).map { Geometry.distance(from: p, toSegment: $0.0, $0.1) }.min() ?? .greatestFiniteMagnitude
+            return min(glyphDistance, lineDistance, p.distance(to: points[0]))
         case .rectangle:
             if filled && path.contains(p) { return 0 }
             raw = (0..<4).map { Geometry.distance(from: p, toSegment: points[$0], points[($0 + 1) % 4]) }.min() ?? .greatestFiniteMagnitude
@@ -480,7 +549,8 @@ extension Part {
 
     /// Refresh label text from the part's fields.
     mutating func syncLabels() {
-        let info = self.info ?? PartInfo()
+        // Pieces of an exploded part keep showing the part's details.
+        let info = self.info ?? explodedFrom?.info ?? PartInfo()
         for i in items.indices {
             if let field = items[i].field { items[i].text = info.text(for: field) }
         }
@@ -538,13 +608,16 @@ extension Part {
 
     mutating func move(by d: CGPoint) {
         for i in items.indices { items[i].move(by: d) }
+        link?.move(by: d)
     }
 
     mutating func rotate(by a: CGFloat, about c: CGPoint) {
         for i in items.indices { items[i].rotate(by: a, about: c) }
+        link?.rotate(by: a, about: c)
     }
 
     mutating func mirror(aboutX cx: CGFloat) {
         for i in items.indices { items[i].mirror(aboutX: cx) }
+        link?.mirror(aboutX: cx)
     }
 }

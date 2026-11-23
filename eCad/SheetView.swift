@@ -56,6 +56,17 @@ final class SheetView: NSView, NSMenuItemValidation {
     private var dragSnapshot: Drawing?
     /// Wire ends that follow the parts being dragged (wire part, corner index).
     private var attachedEnds: [(part: UUID, vertex: Int)] = []
+    /// Pins and net labels of the selection that touch an unselected pin or
+    /// net label directly. Pulling them apart lays a wire between the two.
+    private var contacts: [Contact] = []
+
+    private struct Contact {
+        var fixed: CGPoint
+        var part: UUID
+        var item: Int
+        var horizontalFirst: Bool
+        var wire: UUID?
+    }
     /// Other wires branching off a dragged segment, with their points when
     /// the drag began and which end touches the segment.
     private var segmentFollowers: [(part: UUID, original: [CGPoint], atStart: Bool)] = []
@@ -377,6 +388,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         let extend = event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)
         dragSnapshot = document?.drawing
         attachedEnds = []
+        contacts = []
 
         let hit = hitTest(at: p)
         if event.clickCount == 2, let hit {
@@ -407,7 +419,10 @@ final class SheetView: NSView, NSMenuItemValidation {
                     if let drag = segmentDrag(of: hit.part, from: p) { dragState = drag }
                 }
             }
-            if case .moving = dragState { attachWireEnds() }
+            if case .moving = dragState {
+                attachWireEnds()
+                findContacts()
+            }
         } else {
             let base = extend ? selection : []
             selection = base
@@ -423,6 +438,7 @@ final class SheetView: NSView, NSMenuItemValidation {
             return
         case .moving(let last):
             moveSelection(by: p - last)
+            updateContactWires()
             dragState = .moving(last: p)
         case .control(let id, let index):
             liveMutate { page in
@@ -455,6 +471,8 @@ final class SheetView: NSView, NSMenuItemValidation {
                 moveSelection(by: ref.snapped(to: pitch) - ref)
             }
             connectDroppedPins()
+            updateContactWires()
+            finishContactWires()
             tidyAttachedWires()
             tidyAll()
             commitDrag("Move")
@@ -488,6 +506,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         dragState = .idle
         dragSnapshot = nil
         attachedEnds = []
+        contacts = []
         needsDisplay = true
     }
 
@@ -499,7 +518,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         attachedEnds = []
         guard let page else { return }
         let pinPoints = page.parts.filter { selection.contains($0.id) }
-            .flatMap { $0.items.filter { $0.kind == .pin }.map { $0.points[0] } }
+            .flatMap { $0.items.filter { $0.kind == .pin || $0.kind == .netLabel }.map { $0.points[0] } }
         guard !pinPoints.isEmpty else { return }
         var ends: [(UUID, Int)] = []
         var splits: [UUID] = []
@@ -552,6 +571,63 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
     }
 
+    // MARK: - Wires from pulled-apart connections
+
+    private func findContacts() {
+        contacts = []
+        guard let page else { return }
+        let fixed = page.parts.filter { !selection.contains($0.id) }
+            .flatMap { $0.items.filter { $0.kind == .pin || $0.kind == .netLabel } }
+        guard !fixed.isEmpty else { return }
+        for part in page.parts where selection.contains(part.id) {
+            for (j, item) in part.items.enumerated() where item.kind == .pin || item.kind == .netLabel {
+                guard let other = fixed.first(where: { $0.points[0].distance(to: item.points[0]) < Netlist.tolerance }) else { continue }
+                // Leave a pin in line with it.
+                let pin = other.kind == .pin ? other : (item.kind == .pin ? item : nil)
+                let horizontal = pin.map { abs(cos($0.angle)) >= abs(sin($0.angle)) } ?? true
+                contacts.append(Contact(fixed: other.points[0], part: part.id, item: j, horizontalFirst: horizontal))
+            }
+        }
+    }
+
+    /// Lay (or re-lay) a wire from each fixed connection to the moved one.
+    private func updateContactWires() {
+        guard !contacts.isEmpty else { return }
+        var updated = contacts
+        let width = inkWidth, color = inkColor
+        liveMutate { page in
+            for k in updated.indices {
+                let c = updated[k]
+                guard let pi = page.parts.firstIndex(where: { $0.id == c.part }),
+                      page.parts[pi].items.indices.contains(c.item) else { continue }
+                let end = page.parts[pi].items[c.item].points[0]
+                let corner = c.horizontalFirst ? CGPoint(x: end.x, y: c.fixed.y) : CGPoint(x: c.fixed.x, y: end.y)
+                let points = [c.fixed, corner, end]
+                if let id = c.wire, let wi = page.parts.firstIndex(where: { $0.id == id }) {
+                    page.parts[wi].items[0].points = points
+                } else if c.wire == nil, end.distance(to: c.fixed) > Netlist.tolerance {
+                    var wire = Primitive(kind: .wire, points: points)
+                    wire.lineWidth = width
+                    wire.color = color
+                    let part = Part(items: [wire])
+                    page.parts.append(part)
+                    updated[k].wire = part.id
+                }
+            }
+        }
+        contacts = updated
+    }
+
+    /// Tidy the new wires, dropping any that ended up with no length.
+    private func finishContactWires() {
+        let ids = Set(contacts.compactMap(\.wire))
+        guard !ids.isEmpty else { return }
+        liveMutate { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].items[0].simplifyWire() }
+            page.parts.removeAll { ids.contains($0.id) && $0.items[0].points.count < 2 }
+        }
+    }
+
     private func tidyAttachedWires() {
         let ids = Set(attachedEnds.map { $0.part })
         guard !ids.isEmpty else { return }
@@ -600,7 +676,7 @@ final class SheetView: NSView, NSMenuItemValidation {
     /// corner (off-grid parts) is pulled onto it, taking the selection along.
     private func connectDroppedPins() {
         guard let page else { return }
-        let moving = selection.union(attachedEnds.map { $0.part })
+        let moving = selection.union(attachedEnds.map { $0.part }).union(contacts.compactMap(\.wire))
         let pins = page.parts.filter { selection.contains($0.id) }
             .flatMap { $0.items.filter { $0.kind == .pin }.map { $0.points[0] } }
         for pin in pins {
@@ -877,10 +953,17 @@ final class SheetView: NSView, NSMenuItemValidation {
         guard !parts.isEmpty else { return }
         let bounds = parts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
         let shift = offset ?? (visibleCenter - bounds.center.snapped(to: gridPitch))
+        // Pasted pieces of an exploded part form a new explosion of their own.
+        var explosions: [UUID: UUID] = [:]
         let copies: [Part] = parts.map { part in
             var copy = part
             copy.id = UUID()
             copy.move(by: shift)
+            if let group = copy.explodedFrom?.group {
+                let fresh = explosions[group] ?? UUID()
+                explosions[group] = fresh
+                copy.explodedFrom?.group = fresh
+            }
             // A copy is a new component: it needs its own reference number.
             copy.info?.index = nil
             copy.syncLabels()
@@ -932,6 +1015,10 @@ final class SheetView: NSView, NSMenuItemValidation {
         let parts = selectedParts
         let b = parts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
         guard !b.isNull else { return nil }
+        // A lone net label turns about the point where it connects.
+        if parts.count == 1, parts[0].items.count == 1, parts[0].items[0].kind == .netLabel {
+            return parts[0].items[0].points[0]
+        }
         return parts.contains { $0.hasPinsOrWires } ? b.center.snapped(to: gridPitch) : b.center
     }
 
@@ -969,7 +1056,20 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
     }
 
+    /// The selection is all the pieces of one exploded part.
+    var selectionIsOneExplosion: Bool {
+        let parts = selectedParts
+        guard let group = parts.first?.explodedFrom?.group else { return false }
+        return parts.allSatisfy { $0.explodedFrom?.group == group }
+    }
+
+    /// Group the selection. The pieces of an exploded part go back together
+    /// as that part, keeping its details and library link.
     func groupSelection() {
+        if selectionIsOneExplosion, let draft = partFromSelection() {
+            replaceSelection(with: draft, link: draft.link, actionName: "Group")
+            return
+        }
         guard selection.count > 1 else { return }
         let ids = selection
         let group = Part(items: selectedParts.flatMap(\.items))
@@ -980,19 +1080,90 @@ final class SheetView: NSView, NSMenuItemValidation {
         selection = [group.id]
     }
 
-    func ungroupSelection() {
-        let groups = selectedParts.filter { !$0.isPrimitive }
-        guard !groups.isEmpty else { return }
+    /// Split parts into their pieces for editing. The pieces remember the
+    /// part, so Group or Save as Library Part can put it back together.
+    func explodeSelection() {
+        let targets = selectedParts.filter { !$0.isPrimitive || $0.link != nil }
+        guard !targets.isEmpty else { return }
         var newIDs = Set<UUID>()
-        mutatePage("Ungroup") { page in
-            for group in groups {
-                guard let i = page.parts.firstIndex(where: { $0.id == group.id }) else { continue }
-                let pieces = group.items.map { Part(items: [$0]) }
+        mutatePage("Explode") { page in
+            for part in targets {
+                guard let i = page.parts.firstIndex(where: { $0.id == part.id }) else { continue }
+                let origin = (part.info != nil || part.link != nil)
+                    ? ExplodedPart(group: UUID(), link: part.link, info: part.info) : nil
+                let pieces = part.items.map { Part(items: [$0], explodedFrom: origin) }
                 newIDs.formUnion(pieces.map(\.id))
                 page.parts.replaceSubrange(i...i, with: pieces)
             }
         }
-        selection = newIDs.union(selection.subtracting(groups.map(\.id)))
+        selection = newIDs.union(selection.subtracting(targets.map(\.id)))
+    }
+
+    // MARK: - Library parts
+
+    /// A part made from the selection: its drawing in library coordinates,
+    /// where it sits on the sheet, and the library file it came from (if any).
+    struct PartDraft {
+        var definition: Part
+        var link: LibraryLink
+        var index: Int?
+    }
+
+    func partFromSelection() -> PartDraft? {
+        let parts = selectedParts
+        guard !parts.isEmpty else { return nil }
+        var link: LibraryLink?
+        var info: PartInfo?
+        if selectionIsOneExplosion, let origin = parts.first?.explodedFrom {
+            link = origin.link
+            info = origin.info
+        } else if parts.count == 1 {
+            link = parts[0].link
+            info = parts[0].info
+        } else {
+            info = parts.first { $0.info != nil }?.info
+        }
+        var placement = link ?? LibraryLink(path: "")
+        var items = parts.flatMap(\.items).map { placement.unapply($0) }
+        if link == nil {
+            // A new part is stored centred on the origin, on the grid.
+            let centre = Part(items: items).bounds.center.snapped(to: gridPitch)
+            for i in items.indices { items[i].move(by: CGPoint.zero - centre) }
+            placement.offset = centre
+        }
+        let index = info?.index
+        var definition = Part(items: items, info: info)
+        definition.info?.index = nil
+        definition.syncLabels()
+        return PartDraft(definition: definition, link: placement, index: index)
+    }
+
+    /// Swap the selection for one copy of `draft`, placed by `link`
+    /// (an empty path means not linked to the library).
+    func replaceSelection(with draft: PartDraft, link: LibraryLink, actionName: String) {
+        var part = Part(items: draft.definition.items.map { link.apply($0) }, info: draft.definition.info,
+                        link: link.path.isEmpty ? nil : link)
+        part.info?.index = draft.index
+        part.syncLabels()
+        let ids = selection
+        mutatePage(actionName) { page in
+            let at = page.parts.firstIndex { ids.contains($0.id) } ?? page.parts.endIndex
+            page.parts.removeAll { ids.contains($0.id) }
+            page.parts.insert(part, at: min(at, page.parts.endIndex))
+        }
+        selection = [part.id]
+    }
+
+    /// Place a copy of a library part in the middle of the view.
+    func placeLibraryPart(_ definition: Part, path: String?) {
+        let link = LibraryLink(path: path ?? "", offset: visibleCenter)
+        var part = Part(items: definition.items.map { link.apply($0) }, info: definition.info,
+                        link: path == nil ? nil : link)
+        part.info?.index = nil
+        part.syncLabels()
+        isWireMode = false
+        mutatePage("Insert Part") { $0.parts.append(part) }
+        selection = [part.id]
     }
 
     func applyLineWidth(_ width: CGFloat) {

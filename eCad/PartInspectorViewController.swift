@@ -18,6 +18,8 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
     private var part: Part?
     private var selectedCount = 0
     private var netSummary: String?
+    /// The selected wire or net label, when the inspector shows a net.
+    private var netPart: Part?
 
     private enum Tag: Int {
         case prefix = 1, index, name, value, footprint, manufacturer, description, datasheet
@@ -31,6 +33,12 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
     ]
 
     private let titleLabel = NSTextField(wrappingLabelWithString: "No part selected")
+    private let libraryLabel = NSTextField(wrappingLabelWithString: "")
+    /// Part details; hidden for wires and net labels, which only have a net name.
+    private let partStack = NSStackView()
+    private let netGrid = NSGridView()
+    private let netNameField = NSTextField()
+    private let netStylePopUp = NSPopUpButton()
     private let prefixField = NSTextField()
     private let indexField = NSTextField()
     private let nameField = NSTextField()
@@ -63,6 +71,10 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
 
         titleLabel.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         stack.addArrangedSubview(titleLabel)
+        libraryLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        libraryLabel.textColor = .secondaryLabelColor
+        libraryLabel.isHidden = true
+        stack.addArrangedSubview(libraryLabel)
 
         // Fields
         setUp(prefixField, .prefix, placeholder: "U")
@@ -145,7 +157,34 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
         allControls += [addFieldButton, removeFieldButton]
         stack.addArrangedSubview(NSStackView(views: [addFieldButton, removeFieldButton]))
 
-        for view in [titleLabel, grid, pinsScroll, fieldsScroll] {
+        // Everything above is part details; nets get just a name instead.
+        partStack.orientation = .vertical
+        partStack.alignment = .leading
+        partStack.spacing = 10
+        for view in stack.arrangedSubviews where view !== titleLabel && view !== libraryLabel {
+            stack.removeArrangedSubview(view)
+            partStack.addArrangedSubview(view)
+        }
+        stack.addArrangedSubview(partStack)
+
+        netNameField.placeholderString = "e.g. VCC"
+        netNameField.target = self
+        netNameField.action = #selector(netNameEdited(_:))
+        netGrid.addRow(with: [label("Net Name"), netNameField])
+        for style in NetStyle.allCases {
+            netStylePopUp.addItem(withTitle: style.title)
+            netStylePopUp.lastItem?.representedObject = style.rawValue
+        }
+        netStylePopUp.target = self
+        netStylePopUp.action = #selector(netStyleChosen(_:))
+        netGrid.addRow(with: [label("Style"), netStylePopUp])
+        netGrid.column(at: 0).xPlacement = .trailing
+        netGrid.rowAlignment = .firstBaseline
+        netGrid.columnSpacing = 8
+        netGrid.isHidden = true
+        stack.addArrangedSubview(netGrid)
+
+        for view in [titleLabel, libraryLabel, partStack, grid, pinsScroll, fieldsScroll, netGrid] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24).isActive = true
         }
 
@@ -217,12 +256,24 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
     /// part selected. Fields being typed in are left alone.
     /// For a selected wire or net label, `netSummary` describes its net and
     /// the part fields are disabled.
-    func show(part: Part?, selectedCount: Int, netSummary: String? = nil) {
-        let part = netSummary == nil ? part : nil
+    func show(part: Part?, selectedCount: Int, netSummary: String? = nil, libraryNote: String? = nil) {
+        libraryLabel.stringValue = libraryNote ?? ""
+        libraryLabel.isHidden = libraryNote == nil
+        let isNet = netSummary != nil
+        netPart = isNet ? part : nil
+        let part = isNet ? nil : part
         self.part = part
         self.selectedCount = selectedCount
         self.netSummary = netSummary
         guard isViewLoaded else { return }
+        partStack.isHidden = isNet
+        netGrid.isHidden = !isNet
+        let netLabel = netPart?.items.first { $0.kind == .netLabel }
+        netNameField.isEnabled = netLabel != nil
+        netStylePopUp.isEnabled = netLabel != nil
+        netStylePopUp.selectItem(at: NetStyle.allCases.firstIndex(of: netLabel?.netStyle ?? .label) ?? 0)
+        netNameField.placeholderString = netLabel == nil ? "Add a net label to name this net" : "e.g. VCC"
+        set(netNameField, netLabel?.text ?? "")
         let enabled = part != nil
         for control in allControls { control.isEnabled = enabled }
         removeFieldButton.isEnabled = enabled && !(part?.info?.fields.isEmpty ?? true)
@@ -311,6 +362,30 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
             guard text != current.datasheet else { return }
             editInfo("Change Datasheet") { $0.datasheet = text }
         }
+    }
+
+    /// The net name is the text of the selected net label.
+    @objc private func netNameEdited(_ sender: NSTextField) {
+        let name = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let current = netPart?.items.first(where: { $0.kind == .netLabel })?.text,
+              !name.isEmpty, name != current else { return }
+        onEdit?("Rename Net", { part in
+            for i in part.items.indices where part.items[i].kind == .netLabel { part.items[i].text = name }
+        })
+    }
+
+    @objc private func netStyleChosen(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String, let style = NetStyle(rawValue: raw),
+              let current = netPart?.items.first(where: { $0.kind == .netLabel }),
+              style != (current.netStyle ?? .label) else { return }
+        // Swap a default name for the new style's default; keep real names.
+        let defaults = Set(NetStyle.allCases.map(\.defaultName))
+        onEdit?("Change Net Style", { part in
+            for i in part.items.indices where part.items[i].kind == .netLabel {
+                part.items[i].netStyle = style == .label ? nil : style
+                if defaults.contains(part.items[i].text) { part.items[i].text = style.defaultName }
+            }
+        })
     }
 
     @objc private func labelToggled(_ sender: NSButton) {

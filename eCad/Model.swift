@@ -96,6 +96,37 @@ struct Primitive: Codable, Equatable {
     var pinType: PinType?
     /// Pin name hidden on the sheet (it still appears in the pin table).
     var nameHidden: Bool?
+    /// How a net label is drawn; nil is a plain label.
+    var netStyle: NetStyle?
+}
+
+/// Ways of drawing a net label. All of them name the net they touch.
+enum NetStyle: String, Codable, CaseIterable {
+    case label, powerBar, powerArrow, ground, signalGround, chassis
+
+    var title: String {
+        switch self {
+        case .label: return "Label"
+        case .powerBar: return "Power Bar"
+        case .powerArrow: return "Power Arrow"
+        case .ground: return "Ground"
+        case .signalGround: return "Signal Ground"
+        case .chassis: return "Chassis Ground"
+        }
+    }
+
+    /// Power symbols point up from the wire, grounds point down.
+    var pointsUp: Bool { self == .powerBar || self == .powerArrow }
+
+    /// A net name to start with when switching to this style.
+    var defaultName: String {
+        switch self {
+        case .label: return "NET"
+        case .powerBar, .powerArrow: return "VCC"
+        case .ground, .signalGround: return "GND"
+        case .chassis: return "CHASSIS"
+        }
+    }
 }
 
 /// Part fields that can be shown as a label on the sheet.
@@ -195,6 +226,68 @@ struct Part: Codable, Equatable {
     /// More than one item means a group (made with Group, split with Ungroup).
     var items: [Primitive]
     /// Reference, value, footprint and so on; nil for plain drawing.
+    var info: PartInfo?
+    /// For a copy of a library part: which part, and where this copy sits.
+    var link: LibraryLink?
+    /// For a piece of an exploded part: what it came from, so the pieces can
+    /// be put back together or saved as the updated library part.
+    var explodedFrom: ExplodedPart?
+}
+
+/// Which library part a part is a copy of, and how the copy is placed:
+/// the library drawing is flipped (if `mirrored`), turned by `rotation`
+/// about its origin, then moved to `offset`.
+struct LibraryLink: Codable, Equatable {
+    /// Library file, relative to the library folder.
+    var path: String
+    var offset: CGPoint = .zero
+    var rotation: CGFloat = 0
+    var mirrored = false
+
+    var name: String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
+
+    /// A library item placed in the drawing.
+    func apply(_ item: Primitive) -> Primitive {
+        var p = item
+        if mirrored { p.mirror(aboutX: 0) }
+        p.rotate(by: rotation, about: .zero)
+        p.move(by: offset)
+        return p
+    }
+
+    /// A drawing item taken back into library coordinates.
+    func unapply(_ item: Primitive) -> Primitive {
+        var p = item
+        p.move(by: CGPoint.zero - offset)
+        p.rotate(by: -rotation, about: .zero)
+        if mirrored { p.mirror(aboutX: 0) }
+        return p
+    }
+
+    /// Where a library point ends up in the drawing.
+    func transform(_ q: CGPoint) -> CGPoint {
+        let flipped = mirrored ? CGPoint(x: -q.x, y: q.y) : q
+        return flipped.rotated(by: rotation, about: .zero) + offset
+    }
+
+    mutating func move(by d: CGPoint) { offset += d }
+
+    mutating func rotate(by a: CGFloat, about c: CGPoint) {
+        offset = offset.rotated(by: a, about: c)
+        rotation += a
+    }
+
+    mutating func mirror(aboutX cx: CGFloat) {
+        mirrored.toggle()
+        rotation = -rotation
+        offset.x = 2 * cx - offset.x
+    }
+}
+
+struct ExplodedPart: Codable, Equatable {
+    /// Shared by all the pieces of one explosion.
+    var group: UUID
+    var link: LibraryLink?
     var info: PartInfo?
 }
 

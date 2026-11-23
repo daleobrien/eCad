@@ -14,9 +14,25 @@ extension Primitive {
             Primitive.drawGlyphs(textGlyphs, fontSize: Primitive.textFontSize, color: ink)
         case .netLabel:
             Primitive.drawGlyphs(netLabelGlyphs, fontSize: Primitive.netLabelFontSize, color: ink)
+            if let symbol = netSymbol {
+                let lines = NSBezierPath()
+                lines.lineWidth = lineWidth
+                lines.lineCapStyle = .round
+                lines.lineJoinStyle = .round
+                for (a, b) in symbol.segments {
+                    lines.move(to: a)
+                    lines.line(to: b)
+                }
+                ink.setStroke()
+                lines.stroke()
+                ink.setFill()
+                for shape in symbol.solid { Primitive.polygon(shape).fill() }
+                break
+            }
             let dir = CGPoint(x: cos(-angle), y: sin(-angle))
             let underline = NSBezierPath()
-            underline.lineWidth = 0.3
+            underline.lineWidth = lineWidth
+            underline.lineCapStyle = .round
             underline.move(to: points[0])
             underline.line(to: points[0] + dir * netLabelLength)
             ink.setStroke()
@@ -51,6 +67,16 @@ extension Primitive {
         switch kind {
         case .netLabel:
             for g in netLabelGlyphs { g.outline.fill() }
+            if let symbol = netSymbol {
+                let lines = NSBezierPath()
+                lines.lineWidth = lineWidth + width
+                lines.lineCapStyle = .round
+                for (a, b) in symbol.segments {
+                    lines.move(to: a)
+                    lines.line(to: b)
+                }
+                lines.stroke()
+            }
             NSBezierPath(ovalIn: CGRect(x: points[0].x - width / 2, y: points[0].y - width / 2, width: width, height: width)).fill()
         case .text:
             for g in textGlyphs { g.outline.fill() }
@@ -71,6 +97,15 @@ extension Primitive {
             if filled && canFill { p.fill() }
             p.stroke()
         }
+    }
+
+    static func polygon(_ corners: [CGPoint]) -> NSBezierPath {
+        let p = NSBezierPath()
+        guard let first = corners.first else { return p }
+        p.move(to: first)
+        for c in corners.dropFirst() { p.line(to: c) }
+        p.close()
+        return p
     }
 
     static func drawGlyphs(_ glyphs: [Glyph], fontSize: CGFloat, color: NSColor) {

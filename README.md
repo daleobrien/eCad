@@ -35,6 +35,21 @@ save, Esc to cancel). Typing "R12" or "R?" on a reference sets prefix and
 number. Labels always read left to right, or bottom to top when vertical,
 however a part is rotated.
 
+## Library parts
+
+The sheet doubles as the part editor: draw a symbol, select it and choose
+**Design ▸ Save as Library Part…** (⌥⌘S). It is saved in the library folder,
+and the selection is replaced with a copy that refers to the library file.
+Parts placed from the library sidebar are linked the same way, and remember
+their position, rotation and flip.
+
+To change a part, select it and choose **Explode Part** (⇧⌘G). Edit the pieces,
+then either **Group** (⌘G) to put the part back as it was linked, or **Save as
+Library Part…** to update the library file (or save it under a new name). If
+other copies of that part are in the drawing, you are offered to update them
+too. **Update from Library** redraws the selected linked parts (or all of them)
+from the library; each copy keeps its place, reference number and value.
+
 ## Wiring
 Press W (or the Wire tool) and click from point to point; wires route at
 right angles on the grid and finish on a pin or another wire, on a
@@ -51,6 +66,10 @@ where three or more meet. Net labels name a net, and labels with the same
 name connect across pages. Moving a part drags its wire ends along.
 Selecting a wire highlights its net and lists its pins in the details panel;
 File ▸ Export Netlist… writes the connections out.
+
+Net labels come in several styles, chosen in the inspector (⌥⌘I) when one is
+selected: Label, Power Bar, Power Arrow, Ground, Signal Ground and Chassis
+Ground. Every style names its net, and the name is edited the same way.
 
 ## New
 - Real documents (`.ecad`: minified JSON, gzip-compressed; `gunzip -c file.ecad` shows it) with autosave and versions, undo/redo, cut/copy/paste. Plain-JSON files from before compression still open. Library parts (`.ecadpart`) use the same format.

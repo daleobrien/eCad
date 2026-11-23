@@ -108,12 +108,13 @@ enum MainMenu {
             add(m, "Outline / Solid", #selector(DocumentWindowController.toggleFill(_:)), "l", [.command, .option])
             m.addItem(.separator())
             add(m, "Group", #selector(DocumentWindowController.groupSelection(_:)), "g")
-            add(m, "Ungroup", #selector(DocumentWindowController.ungroupSelection(_:)), "g", [.command, .shift])
+            add(m, "Explode Part", #selector(DocumentWindowController.explodeSelection(_:)), "g", [.command, .shift])
             m.addItem(.separator())
             add(m, "Part Details", #selector(NSSplitViewController.toggleInspector(_:)), "i", [.command, .option])
             add(m, "Annotate Parts", #selector(DocumentWindowController.annotateParts(_:)))
             m.addItem(.separator())
-            add(m, "Add Selection to Library…", #selector(DocumentWindowController.addSelectionToLibrary(_:)))
+            add(m, "Save as Library Part…", #selector(DocumentWindowController.saveSelectionAsLibraryPart(_:)), "s", [.command, .option])
+            add(m, "Update from Library", #selector(DocumentWindowController.updateFromLibrary(_:)))
         }
 
         _ = submenu("Page") { m in

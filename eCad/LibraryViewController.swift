@@ -46,7 +46,8 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
     static let partExtension = "ecadpart"
     static let partType = UTType(exportedAs: "com.daleobrien.ecad.part")
 
-    var onInsert: (([Part]) -> Void)?
+    /// Double-clicking a part file asks for it to be placed.
+    var onInsert: ((URL) -> Void)?
 
     private let outline = NSOutlineView()
     private var root = LibraryNode(url: LibraryViewController.libraryURL, isFolder: true)
@@ -67,23 +68,34 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
 
     // MARK: - Files
 
-    static func save(parts: [Part], to url: URL) throws {
-        // Store the parts centred on the origin so they drop in neatly.
-        let bounds = parts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
-        let shift = CGPoint.zero - bounds.center.snapped(to: gridPitch)
-        let normalised = parts.map { part -> Part in
-            var copy = part
-            copy.move(by: shift)
-            return copy
-        }
+    /// A library part file holds one part (older files may hold several,
+    /// which are combined), drawn the right way up around the origin.
+    static func saveDefinition(_ part: Part, to url: URL) throws {
+        var definition = part
+        definition.link = nil
+        definition.explodedFrom = nil
+        definition.info?.index = nil
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try Gzip.compress(encoder.encode(normalised)).write(to: url, options: .atomic)
+        try Gzip.compress(encoder.encode([definition])).write(to: url, options: .atomic)
     }
 
-    /// Reads gzip-compressed or plain JSON parts.
-    static func loadParts(from url: URL) throws -> [Part] {
-        try JSONDecoder().decode([Part].self, from: Gzip.unwrap(Data(contentsOf: url)))
+    /// Reads gzip-compressed or plain JSON part files.
+    static func loadDefinition(at url: URL) throws -> Part {
+        let parts = try JSONDecoder().decode([Part].self, from: Gzip.unwrap(Data(contentsOf: url)))
+        return Part(items: parts.flatMap(\.items), info: parts.first { $0.info != nil }?.info)
+    }
+
+    /// Path of a file inside the library folder, relative to it.
+    static func relativePath(of url: URL) -> String? {
+        let root = libraryURL.standardizedFileURL.resolvingSymlinksInPath().path
+        let file = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        return file.hasPrefix(prefix) ? String(file.dropFirst(prefix.count)) : nil
+    }
+
+    static func url(forPath path: String) -> URL {
+        libraryURL.appendingPathComponent(path)
     }
 
     // MARK: - View
@@ -176,11 +188,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
 
     @objc private func insertClicked(_ sender: Any?) {
         guard let node = outline.item(atRow: outline.clickedRow) as? LibraryNode, !node.isFolder else { return }
-        do {
-            onInsert?(try Self.loadParts(from: node.url))
-        } catch {
-            if let window = view.window { NSAlert(error: error).beginSheetModal(for: window) }
-        }
+        onInsert?(node.url)
     }
 
     // MARK: - Outline

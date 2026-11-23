@@ -62,6 +62,45 @@ final class Document: NSDocument {
 
     /// Record that `old` is what undo should go back to. Used directly after
     /// live mouse drags, which change `drawing` as they go.
+    /// Redraw linked parts from their library files, as one undo step.
+    /// Each copy keeps its place, reference number and value.
+    @discardableResult
+    func updateLinkedParts(only ids: Set<UUID>? = nil, path: String? = nil) -> (updated: Int, missing: [String]) {
+        var cache: [String: Part?] = [:]
+        func definition(_ path: String) -> Part? {
+            if let cached = cache[path] { return cached }
+            let loaded = try? LibraryViewController.loadDefinition(at: LibraryViewController.url(forPath: path))
+            cache[path] = .some(loaded)
+            return loaded
+        }
+        var updated = 0
+        var missing = Set<String>()
+        var result = drawing
+        for p in result.pages.indices {
+            for i in result.pages[p].parts.indices {
+                let part = result.pages[p].parts[i]
+                guard let link = part.link, ids?.contains(part.id) ?? true,
+                      path == nil || link.path == path else { continue }
+                guard let source = definition(link.path) else {
+                    missing.insert(link.path)
+                    continue
+                }
+                var fresh = Part(id: part.id, items: source.items.map { link.apply($0) }, info: source.info, link: link)
+                if fresh.info != nil, let old = part.info {
+                    fresh.info?.index = old.index
+                    if !old.value.isEmpty { fresh.info?.value = old.value }
+                }
+                fresh.syncLabels()
+                if fresh != part {
+                    result.pages[p].parts[i] = fresh
+                    updated += 1
+                }
+            }
+        }
+        if updated > 0 { perform("Update from Library") { $0 = result } }
+        return (updated, missing.sorted())
+    }
+
     func registerUndo(restoring old: Drawing, actionName: String) {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: self) { doc in

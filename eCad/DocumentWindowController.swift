@@ -57,8 +57,14 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     // MARK: - Layout
 
     private func setUpContent() {
-        libraryController.onInsert = { [weak self] parts in
-            self?.currentSheet?.insert(parts: parts, actionName: "Insert Part")
+        libraryController.onInsert = { [weak self] url in
+            guard let self else { return }
+            do {
+                let definition = try LibraryViewController.loadDefinition(at: url)
+                self.currentSheet?.placeLibraryPart(definition, path: LibraryViewController.relativePath(of: url))
+            } catch {
+                if let window = self.window { NSAlert(error: error).beginSheetModal(for: window) }
+            }
         }
         let sidebar = NSSplitViewItem(sidebarWithViewController: libraryController)
         sidebar.minimumThickness = 180
@@ -172,7 +178,16 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                 netSummary = "Not connected"
             }
         }
-        inspectorController.show(part: part, selectedCount: sheet?.selection.count ?? 0, netSummary: netSummary)
+        var libraryNote: String?
+        if let sheet, sheet.selectionIsOneExplosion, let origin = sheet.selectedParts.first?.explodedFrom {
+            let name = origin.link?.name ?? origin.info?.name ?? "a part"
+            libraryNote = "Exploded from \(name.isEmpty ? "a part" : name). Group (⌘G) to put it back together, "
+                + "or Save as Library Part… to update the library."
+        } else if let link = part?.link {
+            libraryNote = "Library part: \(link.path)"
+        }
+        inspectorController.show(part: part, selectedCount: sheet?.selection.count ?? 0,
+                                 netSummary: netSummary, libraryNote: libraryNote)
     }
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
@@ -270,7 +285,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         case ToolbarID.group:
             return button(id, label: "Group", image: ToolbarIcons.symbol("square.on.square"), action: #selector(groupSelection(_:)))
         case ToolbarID.ungroup:
-            return button(id, label: "Ungroup", image: ToolbarIcons.symbol("square.on.square.dashed"), action: #selector(ungroupSelection(_:)))
+            return button(id, label: "Explode", image: ToolbarIcons.symbol("square.on.square.dashed"), action: #selector(explodeSelection(_:)))
         case ToolbarID.zoomIn:
             return button(id, label: "Zoom In", image: ToolbarIcons.symbol("plus.magnifyingglass"), action: #selector(zoomInSheet(_:)))
         case ToolbarID.zoomOut:
@@ -320,7 +335,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     @objc func flipSelection(_ sender: Any?) { currentSheet?.flipSelection() }
     @objc func toggleFill(_ sender: Any?) { currentSheet?.toggleFill() }
     @objc func groupSelection(_ sender: Any?) { currentSheet?.groupSelection() }
-    @objc func ungroupSelection(_ sender: Any?) { currentSheet?.ungroupSelection() }
+    @objc func explodeSelection(_ sender: Any?) { currentSheet?.explodeSelection() }
     @objc func zoomInSheet(_ sender: Any?) { currentSheet?.zoom(by: 1.5) }
     @objc func zoomOutSheet(_ sender: Any?) { currentSheet?.zoom(by: 1 / 1.5) }
     @objc func zoomToFitSheet(_ sender: Any?) { currentSheet?.zoomToFit() }
@@ -424,44 +439,99 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         }
     }
 
-    @objc func addSelectionToLibrary(_ sender: Any?) {
-        guard let sheet = currentSheet, let window else { return }
-        let parts = sheet.selectedParts
-        guard !parts.isEmpty else {
+    /// Save the selection (or an exploded part) to the library, and make
+    /// the drawing use that library part in its place.
+    @objc func saveSelectionAsLibraryPart(_ sender: Any?) {
+        guard let sheet = currentSheet, let window, let draft = sheet.partFromSelection() else {
             NSSound.beep()
             return
         }
         let library = LibraryViewController.libraryURL
         try? FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
         let panel = NSSavePanel()
-        panel.directoryURL = library
-        panel.nameFieldStringValue = "New Part"
         panel.allowedContentTypes = [LibraryViewController.partType]
         panel.canCreateDirectories = true
-        panel.message = "Save the selected parts to your library."
+        panel.message = "Save as a library part. The drawing will use the library part in place of the selection."
+        if !draft.link.path.isEmpty {
+            let existing = LibraryViewController.url(forPath: draft.link.path)
+            panel.directoryURL = existing.deletingLastPathComponent()
+            panel.nameFieldStringValue = existing.lastPathComponent
+        } else {
+            panel.directoryURL = library
+            let info = draft.definition.info
+            panel.nameFieldStringValue = [info?.name, info?.value].compactMap { $0 }.first { !$0.isEmpty } ?? "New Part"
+        }
         panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
+            guard let self, response == .OK, let url = panel.url else { return }
+            guard let path = LibraryViewController.relativePath(of: url) else {
+                let alert = NSAlert()
+                alert.messageText = "Library parts must be saved in the library folder."
+                alert.informativeText = library.path
+                alert.beginSheetModal(for: window)
+                return
+            }
+            let overwriting = FileManager.default.fileExists(atPath: url.path)
             do {
-                try LibraryViewController.save(parts: parts, to: url)
-                self?.libraryController.reload()
-                self?.sidebarItem?.animator().isCollapsed = false
+                try LibraryViewController.saveDefinition(draft.definition, to: url)
             } catch {
                 NSAlert(error: error).beginSheetModal(for: window)
+                return
             }
+            var link = draft.link
+            link.path = path
+            sheet.replaceSelection(with: draft, link: link, actionName: "Save as Library Part")
+            self.libraryController.reload()
+            self.sidebarItem?.animator().isCollapsed = false
+            self.offerToUpdateOtherCopies(of: path, overwriting: overwriting, in: window)
         }
+    }
+
+    private func offerToUpdateOtherCopies(of path: String, overwriting: Bool, in window: NSWindow) {
+        guard overwriting, let doc = ecadDocument else { return }
+        let keep = Set(currentSheet?.selection ?? [])
+        let others = doc.drawing.pages.flatMap(\.parts).filter { $0.link?.path == path && !keep.contains($0.id) }
+        guard !others.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "Update the other \(others.count) cop\(others.count == 1 ? "y" : "ies") of this part?"
+        alert.informativeText = "They will be redrawn from the library part, keeping their place, reference and value."
+        alert.addButton(withTitle: "Update")
+        alert.addButton(withTitle: "Not Now")
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            doc.updateLinkedParts(only: Set(others.map(\.id)))
+        }
+    }
+
+    /// Redraw the selected library parts (or all of them) from the library.
+    @objc func updateFromLibrary(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let linked = (currentSheet?.selectedParts ?? []).filter { $0.link != nil }
+        let result = doc.updateLinkedParts(only: linked.isEmpty ? nil : Set(linked.map(\.id)))
+        let alert = NSAlert()
+        if !result.missing.isEmpty {
+            alert.messageText = "Some library parts couldn’t be found."
+            alert.informativeText = result.missing.joined(separator: "\n")
+        } else if result.updated == 0 {
+            alert.messageText = "Everything is up to date."
+        } else {
+            return
+        }
+        alert.beginSheetModal(for: window)
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let selected = currentSheet?.selectedParts ?? []
         switch menuItem.action {
-        case #selector(rotateSelection(_:)), #selector(rotateSelection45(_:)), #selector(flipSelection(_:)), #selector(addSelectionToLibrary(_:)):
+        case #selector(rotateSelection(_:)), #selector(rotateSelection45(_:)), #selector(flipSelection(_:)), #selector(saveSelectionAsLibraryPart(_:)):
             return !selected.isEmpty
         case #selector(toggleFill(_:)):
             return selected.flatMap(\.items).contains { $0.canFill }
         case #selector(groupSelection(_:)):
-            return selected.count > 1
-        case #selector(ungroupSelection(_:)):
-            return selected.contains { !$0.isPrimitive }
+            return selected.count > 1 || (currentSheet?.selectionIsOneExplosion ?? false)
+        case #selector(explodeSelection(_:)):
+            return selected.contains { !$0.isPrimitive || $0.link != nil }
+        case #selector(updateFromLibrary(_:)):
+            return ecadDocument?.drawing.pages.contains { $0.parts.contains { $0.link != nil } } ?? false
         case #selector(deletePage(_:)):
             return (ecadDocument?.drawing.pages.count ?? 0) > 1
         case #selector(nextPage(_:)):

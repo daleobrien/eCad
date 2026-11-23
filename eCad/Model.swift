@@ -245,6 +245,9 @@ struct LibraryLink: Codable, Equatable {
     var offset: CGPoint = .zero
     var rotation: CGFloat = 0
     var mirrored = false
+    /// Fingerprint of the library file when this copy was drawn from it;
+    /// a different one now means the library part has changed since.
+    var revision: String?
 
     var name: String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
 

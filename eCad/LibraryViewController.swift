@@ -14,9 +14,10 @@ final class LibraryNode: NSObject {
     let isFolder: Bool
     private var cachedChildren: [LibraryNode]?
 
-    init(url: URL, isFolder: Bool) {
+    init(url: URL, isFolder: Bool, children: [LibraryNode]? = nil) {
         self.url = url
         self.isFolder = isFolder
+        self.cachedChildren = children
     }
 
     var name: String {
@@ -51,6 +52,37 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
 
     private let outline = NSOutlineView()
     private var root = LibraryNode(url: LibraryViewController.libraryURL, isFolder: true)
+    private let search = NSSearchField()
+    private let preview = PartPreviewView()
+    private let previewCaption = NSTextField(wrappingLabelWithString: "")
+
+    // MARK: - Revisions
+
+    private static var revisions: [String: (date: Date, revision: String)] = [:]
+
+    /// A fingerprint of a library file's contents (FNV-1a), cached until the
+    /// file changes.
+    static func revision(of url: URL) -> String? {
+        let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        if let cached = revisions[url.path], cached.date == date { return cached.revision }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in data {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        let revision = String(hash, radix: 16)
+        revisions[url.path] = (date, revision)
+        return revision
+    }
+
+    static func revision(ofPath path: String) -> String? { revision(of: url(forPath: path)) }
+
+    /// True when a placed copy was drawn from an older version of its library part.
+    static func isOutdated(_ link: LibraryLink) -> Bool {
+        guard let placed = link.revision, let current = revision(ofPath: link.path) else { return false }
+        return placed != current
+    }
 
     /// The Library folder of the source tree this copy was built from.
     private static let repositoryLibrary = URL(fileURLWithPath: #filePath)
@@ -130,6 +162,18 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.setDraggingSourceOperationMask(.copy, forLocal: true)
         outline.setDraggingSourceOperationMask(.copy, forLocal: false)
 
+        search.placeholderString = "Search parts"
+        search.sendsSearchStringImmediately = true
+        search.target = self
+        search.action = #selector(searchChanged(_:))
+        search.controlSize = .small
+        search.translatesAutoresizingMaskIntoConstraints = false
+
+        preview.translatesAutoresizingMaskIntoConstraints = false
+        previewCaption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        previewCaption.textColor = .secondaryLabelColor
+        previewCaption.translatesAutoresizingMaskIntoConstraints = false
+
         let scroll = NSScrollView()
         scroll.documentView = outline
         scroll.hasVerticalScroller = true
@@ -153,14 +197,22 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         buttons.spacing = 4
         buttons.translatesAutoresizingMaskIntoConstraints = false
 
-        container.addSubview(scroll)
-        container.addSubview(hint)
-        container.addSubview(buttons)
+        for view in [search, scroll, preview, previewCaption, hint, buttons] as [NSView] { container.addSubview(view) }
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor),
+            search.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 6),
+            search.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
+            search.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            scroll.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 6),
             scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            hint.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
+            preview.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
+            preview.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
+            preview.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            preview.heightAnchor.constraint(equalToConstant: 130),
+            previewCaption.topAnchor.constraint(equalTo: preview.bottomAnchor, constant: 4),
+            previewCaption.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
+            previewCaption.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
+            hint.topAnchor.constraint(equalTo: previewCaption.bottomAnchor, constant: 6),
             hint.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
             hint.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
             buttons.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 6),
@@ -178,8 +230,46 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     func reload() {
-        root = LibraryNode(url: Self.libraryURL, isFolder: true)
+        let term = search.stringValue.trimmingCharacters(in: .whitespaces)
+        if term.isEmpty {
+            root = LibraryNode(url: Self.libraryURL, isFolder: true)
+        } else {
+            root = LibraryNode(url: Self.libraryURL, isFolder: true, children: Self.parts(matching: term))
+        }
         outline.reloadData()
+        showPreview(nil)
+    }
+
+    /// Every part file whose name or folder contains all the words searched for.
+    private static func parts(matching term: String) -> [LibraryNode] {
+        let words = term.lowercased().split(separator: " ").map(String.init)
+        guard let walker = FileManager.default.enumerator(at: libraryURL, includingPropertiesForKeys: nil,
+                                                          options: [.skipsHiddenFiles]) else { return [] }
+        var found: [LibraryNode] = []
+        for case let url as URL in walker where url.pathExtension == partExtension {
+            let haystack = (relativePath(of: url) ?? url.lastPathComponent).lowercased()
+            if words.allSatisfy({ haystack.contains($0) }) { found.append(LibraryNode(url: url, isFolder: false)) }
+        }
+        return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    @objc private func searchChanged(_ sender: Any?) { reload() }
+
+    private func showPreview(_ node: LibraryNode?) {
+        guard let node, !node.isFolder, let part = try? Self.loadDefinition(at: node.url) else {
+            preview.part = nil
+            previewCaption.stringValue = ""
+            return
+        }
+        preview.part = part
+        let info = part.info
+        let pins = part.items.filter { $0.kind == .pin }.count
+        previewCaption.stringValue = [info?.description, info?.footprint, pins > 0 ? "\(pins) pin\(pins == 1 ? "" : "s")" : nil]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    func outlineViewSelectionDidChange(_ notification: Notification) {
+        showPreview(outline.item(atRow: outline.selectedRow) as? LibraryNode)
     }
 
     @objc private func refreshClicked(_ sender: Any?) { reload() }
@@ -227,6 +317,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         let id = NSUserInterfaceItemIdentifier("LibraryCell")
         let cell = (outlineView.makeView(withIdentifier: id, owner: self) as? NSTableCellView) ?? makeCell(id)
         cell.textField?.stringValue = node.name
+        cell.toolTip = Self.relativePath(of: node.url)
         cell.imageView?.image = NSImage(systemSymbolName: node.isFolder ? "folder" : "cpu",
                                         accessibilityDescription: nil)
         return cell
@@ -254,5 +345,33 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
             text.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         return cell
+    }
+}
+
+/// A part drawn to fit a small box, for the library sidebar.
+final class PartPreviewView: NSView {
+    var part: Part? {
+        didSet { needsDisplay = true }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.white.setFill()
+        let frame = NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6)
+        frame.fill()
+        NSColor.separatorColor.setStroke()
+        frame.stroke()
+        guard let part, !part.items.isEmpty else { return }
+        let b = part.bounds
+        guard b.width > 0 || b.height > 0 else { return }
+        let inset = bounds.insetBy(dx: 10, dy: 10)
+        let scale = min(inset.width / max(b.width, 1), inset.height / max(b.height, 1), 4)
+        NSGraphicsContext.saveGraphicsState()
+        let t = NSAffineTransform()
+        t.translateX(by: inset.midX, yBy: inset.midY)
+        t.scale(by: scale)
+        t.translateX(by: -b.midX, yBy: -b.midY)
+        t.concat()
+        for item in part.items { item.draw(color: .black) }
+        NSGraphicsContext.restoreGraphicsState()
     }
 }

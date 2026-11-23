@@ -6,6 +6,10 @@ gets the next free reference number (the first U is U1, the next U2). The
 library is the repo's `Library/` folder unless **Folder…** picks another one;
 dragging a part out to Finder copies the file.
 
+The search field at the top lists every part whose name or folder contains
+all the words typed (`0603 cap`, `nrf`). Selecting a part shows a preview of
+its symbol below the list, with its description, footprint and pin count.
+
 ## The starter library
 
 `make library` rebuilds the starter library in `Library/` (or `LIBRARY=...`)
@@ -60,3 +64,8 @@ name). If other copies of that part are in the drawing, you are offered to
 update them too. **Update from Library** redraws the selected linked parts
 (or all of them) from the library; each copy keeps its place, reference
 number and value.
+
+A copy whose library file has changed since it was placed or last updated
+shows a small orange ↻ at its top-right corner, and the details panel says so.
+Copies placed before this was added carry no fingerprint, so they get the
+badge only after their first update.

@@ -85,7 +85,9 @@ final class Document: NSDocument {
                     missing.insert(link.path)
                     continue
                 }
-                var fresh = Part(id: part.id, items: source.items.map { link.apply($0) }, info: source.info, link: link)
+                var current = link
+                current.revision = LibraryViewController.revision(ofPath: link.path)
+                var fresh = Part(id: part.id, items: source.items.map { link.apply($0) }, info: source.info, link: current)
                 if fresh.info != nil, let old = part.info {
                     fresh.info?.index = old.index
                     if !old.value.isEmpty { fresh.info?.value = old.value }

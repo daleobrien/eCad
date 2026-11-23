@@ -213,6 +213,9 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                 + "or Save as Library Part… to update the library."
         } else if let link = part?.link {
             libraryNote = "Library part: \(link.path)"
+            if LibraryViewController.isOutdated(link) {
+                libraryNote! += " — changed in the library since it was placed; Design ▸ Update from Library redraws it."
+            }
         }
         inspectorController.show(part: part, selectedCount: sheet?.selection.count ?? 0,
                                  netSummary: netSummary, libraryNote: libraryNote)
@@ -748,6 +751,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             }
             var link = draft.link
             link.path = path
+            link.revision = LibraryViewController.revision(of: url)
             sheet.replaceSelection(with: draft, link: link, actionName: "Save as Library Part")
             self.libraryController.reload()
             self.sidebarItem?.animator().isCollapsed = false

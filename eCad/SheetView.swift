@@ -194,6 +194,24 @@ final class SheetView: NSView, NSMenuItemValidation {
         didSet { needsDisplay = true }
     }
 
+    /// A small orange ↻ on copies whose library part has changed since they
+    /// were placed (Design ▸ Update from Library brings them up to date).
+    private func drawOutdatedBadges(page: Page, px: CGFloat) {
+        for part in page.parts {
+            guard let link = part.link, LibraryViewController.isOutdated(link) else { continue }
+            let r = max(2, 8 * px)
+            let b = part.bounds
+            let c = CGPoint(x: b.maxX, y: b.maxY)
+            let dot = NSBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+            NSColor.systemOrange.setFill()
+            dot.fill()
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: r * 1.4), .foregroundColor: NSColor.white]
+            let mark = "↻" as NSString
+            let size = mark.size(withAttributes: attrs)
+            mark.draw(at: CGPoint(x: c.x - size.width / 2, y: c.y - size.height / 2), withAttributes: attrs)
+        }
+    }
+
     private func drawIssues(px: CGFloat) {
         for issue in issues {
             let r = max(2.5, 7 * px)
@@ -332,6 +350,7 @@ final class SheetView: NSView, NSMenuItemValidation {
             for item in dropPreview { item.draw(color: Self.selectionColor.withAlphaComponent(0.6)) }
             drawConnectionMarks(page: page, px: px)
             drawIssues(px: px)
+            drawOutdatedBadges(page: page, px: px)
             if case let .rubberBand(origin, current, _) = dragState {
                 let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
                 Self.selectionColor.withAlphaComponent(0.08).setFill()
@@ -1369,7 +1388,8 @@ final class SheetView: NSView, NSMenuItemValidation {
     /// Place a copy of a library part at `point` (on the grid), or in the
     /// middle of the view.
     func placeLibraryPart(_ definition: Part, path: String?, at point: CGPoint? = nil) {
-        let link = LibraryLink(path: path ?? "", offset: point?.snapped(to: gridPitch) ?? visibleCenter)
+        var link = LibraryLink(path: path ?? "", offset: point?.snapped(to: gridPitch) ?? visibleCenter)
+        if let path { link.revision = LibraryViewController.revision(ofPath: path) }
         var part = Part(items: definition.items.map { link.apply($0) }, info: definition.info,
                         link: path == nil ? nil : link)
         part.info?.index = nil

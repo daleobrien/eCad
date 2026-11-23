@@ -32,6 +32,59 @@ extension Page {
         return false
     }
 
+    /// True if a pin, net label or wire other than `id` connects at `p`.
+    func isConnected(at p: CGPoint, excluding id: UUID) -> Bool {
+        hasOtherConnection(at: p, excluding: id, id)
+    }
+
+    /// Slide segment `i` of a wire by `offset`: straight across for
+    /// horizontal and vertical segments, freely for slanted ones. The
+    /// neighbouring segments stretch to follow. An end segment whose end is
+    /// connected keeps that end where it is and grows a short leg to it.
+    static func draggingSegment(_ points: [CGPoint], index i: Int, by offset: CGPoint,
+                                keepStart: Bool, keepEnd: Bool) -> [CGPoint] {
+        guard points.indices.contains(i + 1) else { return points }
+        let a = points[i], b = points[i + 1]
+        let d = segmentOffset(a, b, offset)
+        var moved = points
+        moved[i] += d
+        moved[i + 1] += d
+        if i + 1 == points.count - 1 && keepEnd { moved.append(b) }
+        if i == 0 && keepStart { moved.insert(a, at: 0) }
+        return moved
+    }
+
+    /// The part of `offset` a segment from `a` to `b` moves by: across only,
+    /// for horizontal and vertical segments.
+    static func segmentOffset(_ a: CGPoint, _ b: CGPoint, _ offset: CGPoint) -> CGPoint {
+        let horizontal = abs(a.y - b.y) < Netlist.tolerance
+        let vertical = abs(a.x - b.x) < Netlist.tolerance
+        if horizontal && !vertical { return CGPoint(x: 0, y: offset.y) }
+        if vertical && !horizontal { return CGPoint(x: offset.x, y: 0) }
+        return offset
+    }
+
+    /// Move one end of a wire by `d`, keeping its last leg horizontal or
+    /// vertical. A straight two-point wire gets a bend in the middle.
+    static func movingEnd(_ points: [CGPoint], atStart: Bool, by d: CGPoint) -> [CGPoint] {
+        var p = points
+        if p.count == 2 {
+            let mid = CGPoint(x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2)
+            p = [p[0], mid, mid, p[1]]
+        }
+        let v = atStart ? 0 : p.count - 1
+        let n = atStart ? 1 : p.count - 2
+        let horizontal = abs(p[v].y - p[n].y) < Netlist.tolerance
+        let vertical = abs(p[v].x - p[n].x) < Netlist.tolerance
+        p[v] += d
+        if horizontal && !vertical {
+            p[n].y += d.y
+        } else if vertical && !horizontal {
+            p[n].x += d.x
+        }
+        return p
+    }
+
     /// Tidy every wire on the page. Returns which wire each removed wire was
     /// merged into, so a selection can follow it.
     @discardableResult

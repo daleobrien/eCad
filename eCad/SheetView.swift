@@ -49,12 +49,16 @@ final class SheetView: NSView, NSMenuItemValidation {
         case moving(last: CGPoint)
         case control(part: UUID, index: Int)
         case rubberBand(origin: CGPoint, current: CGPoint, base: Set<UUID>)
+        case segment(part: UUID, index: Int, origin: CGPoint, original: [CGPoint], keepStart: Bool, keepEnd: Bool)
     }
 
     private var dragState = DragState.idle
     private var dragSnapshot: Drawing?
     /// Wire ends that follow the parts being dragged (wire part, corner index).
     private var attachedEnds: [(part: UUID, vertex: Int)] = []
+    /// Other wires branching off a dragged segment, with their points when
+    /// the drag began and which end touches the segment.
+    private var segmentFollowers: [(part: UUID, original: [CGPoint], atStart: Bool)] = []
 
     /// Wire drawing: click from point to point, finishing on a pin or wire,
     /// with a double-click, or with Return. Esc cancels, Esc again (or W) stops.
@@ -349,6 +353,7 @@ final class SheetView: NSView, NSMenuItemValidation {
             hover = newHover
             needsDisplay = true
         }
+        updateSegmentCursor(at: p)
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -393,7 +398,10 @@ final class SheetView: NSView, NSMenuItemValidation {
             } else {
                 if !selection.contains(hit.part) { selection = [hit.part] }
                 dragState = .moving(last: p)
-                if selection == [hit.part] { focusSegment(of: hit.part, near: p) }
+                if selection == [hit.part] {
+                    focusSegment(of: hit.part, near: p)
+                    if let drag = segmentDrag(of: hit.part, from: p) { dragState = drag }
+                }
             }
             if case .moving = dragState { attachWireEnds() }
         } else {
@@ -418,6 +426,8 @@ final class SheetView: NSView, NSMenuItemValidation {
                     page.parts[i].items[0].moveControlPoint(index, to: p)
                 }
             }
+        case let .segment(id, index, origin, original, keepStart, keepEnd):
+            applySegmentDrag(id, index, original, offset: p - origin, keepStart: keepStart, keepEnd: keepEnd)
         case .rubberBand(let origin, _, let base):
             dragState = .rubberBand(origin: origin, current: p, base: base)
             let band = CGRect(corner: origin, corner: p)
@@ -456,6 +466,18 @@ final class SheetView: NSView, NSMenuItemValidation {
             }
             tidyAll()
             commitDrag("Edit Shape")
+        case let .segment(id, index, origin, original, keepStart, keepEnd):
+            let raw = convert(event.locationInWindow, from: nil) - origin
+            let offset = CGPoint(x: (raw.x / pitch).rounded() * pitch, y: (raw.y / pitch).rounded() * pitch)
+            applySegmentDrag(id, index, original, offset: offset, keepStart: keepStart, keepEnd: keepEnd)
+            let moved = Set([id] + segmentFollowers.map { $0.part })
+            liveMutate { page in
+                for i in page.parts.indices where moved.contains(page.parts[i].id) { page.parts[i].items[0].simplifyWire() }
+            }
+            segmentFollowers = []
+            focusedSegment = nil
+            tidyAll()
+            commitDrag("Move Wire Segment")
         case .rubberBand, .idle:
             break
         }
@@ -595,6 +617,66 @@ final class SheetView: NSView, NSMenuItemValidation {
     private func remapSelection(_ merged: [UUID: UUID]) {
         guard !merged.isEmpty else { return }
         selection = Set(selection.map { merged[$0] ?? $0 })
+    }
+
+    /// Dragging the middle of a lone selected wire moves that segment.
+    private func segmentDrag(of id: UUID, from p: CGPoint) -> DragState? {
+        guard let page, let f = focusedSegment, f.part == id,
+              let part = page.parts.first(where: { $0.id == id }), part.isPrimitive,
+              part.items[0].kind == .wire else { return nil }
+        let points = part.items[0].points
+        guard points.indices.contains(f.index + 1) else { return nil }
+        // Wires whose end sits on this segment (a T-junction) follow it.
+        let a = points[f.index], b = points[f.index + 1]
+        segmentFollowers = []
+        for other in page.parts where other.id != id && other.isPrimitive && other.items[0].kind == .wire {
+            let q = other.items[0].points
+            guard q.count >= 2 else { continue }
+            if Geometry.distance(from: q[0], toSegment: a, b) < Netlist.tolerance {
+                segmentFollowers.append((other.id, q, true))
+            } else if Geometry.distance(from: q[q.count - 1], toSegment: a, b) < Netlist.tolerance {
+                segmentFollowers.append((other.id, q, false))
+            }
+        }
+        return .segment(part: id, index: f.index, origin: p, original: points,
+                        keepStart: page.isConnected(at: points[0], excluding: id),
+                        keepEnd: page.isConnected(at: points[points.count - 1], excluding: id))
+    }
+
+    private func applySegmentDrag(_ id: UUID, _ index: Int, _ original: [CGPoint], offset: CGPoint,
+                                  keepStart: Bool, keepEnd: Bool) {
+        let points = Page.draggingSegment(original, index: index, by: offset, keepStart: keepStart, keepEnd: keepEnd)
+        let d = Page.segmentOffset(original[index], original[index + 1], offset)
+        let followers = segmentFollowers
+        liveMutate { page in
+            if let i = page.parts.firstIndex(where: { $0.id == id }) { page.parts[i].items[0].points = points }
+            for f in followers {
+                if let i = page.parts.firstIndex(where: { $0.id == f.part }) {
+                    page.parts[i].items[0].points = Page.movingEnd(f.original, atStart: f.atStart, by: d)
+                }
+            }
+        }
+    }
+
+    /// Up/down or left/right arrows over a straight wire segment, showing
+    /// which way it can be dragged.
+    private func updateSegmentCursor(at p: CGPoint) {
+        guard let h = hover, h.control == nil, let part = page?.parts.first(where: { $0.id == h.part }),
+              part.isPrimitive, part.items[0].kind == .wire else {
+            NSCursor.arrow.set()
+            return
+        }
+        let points = part.items[0].points
+        let distances = zip(points, points.dropFirst()).map { Geometry.distance(from: p, toSegment: $0, $1) }
+        guard let i = distances.indices.min(by: { distances[$0] < distances[$1] }) else { return }
+        let a = points[i], b = points[i + 1]
+        if abs(a.y - b.y) < Netlist.tolerance {
+            NSCursor.resizeUpDown.set()
+        } else if abs(a.x - b.x) < Netlist.tolerance {
+            NSCursor.resizeLeftRight.set()
+        } else {
+            NSCursor.openHand.set()
+        }
     }
 
     private func focusSegment(of id: UUID, near p: CGPoint) {

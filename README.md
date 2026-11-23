@@ -35,7 +35,9 @@ double-click, or with Return. Backspace removes the last corner, Esc cancels,
 Esc again leaves wire mode. Wire ends snap to nearby pins, net labels and
 wire corners before the grid. Wires that meet end to end merge, and
 overlapping or duplicate pieces join; click a segment and press Delete to
-remove just that segment. Parts snap by their first pin so pins stay on the
+remove just that segment. Drag the middle of a lone wire's segment to
+slide it (neighbours stretch, connected ends keep a short leg, branching wires
+follow); use the arrow keys to move a whole wire. Parts snap by their first pin so pins stay on the
 grid; Rotate turns 90° about a grid point (⌥⌘R for 45°). Wires connect where a corner or end lands on a
 pin, wire or net label (plain crossings don't connect); junction dots appear
 where three or more meet. Net labels name a net, and labels with the same

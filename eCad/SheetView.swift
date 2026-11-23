@@ -120,6 +120,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         let ids = Set(page?.parts.map(\.id) ?? [])
         selection.formIntersection(ids)
         if let h = hover, !ids.contains(h.part) { hover = nil }
+        if let edit = textEdit, !ids.contains(edit.part) { textEdit = nil }
         needsDisplay = true
     }
 
@@ -179,7 +180,8 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
 
         for part in page.parts {
-            for item in part.items {
+            for (index, original) in part.items.enumerated() {
+                let item = displayed(original, part: part.id, index: index)
                 if isPrinting && item.color.luminance > 0.7 {
                     item.draw(color: .black)
                 } else {
@@ -187,6 +189,7 @@ final class SheetView: NSView, NSMenuItemValidation {
                 }
             }
         }
+        if !isPrinting { drawTextEdit(page: page, px: px) }
 
         if let dots = netlist?.junctions[pageIndex], !dots.isEmpty {
             let junctions = NSBezierPath()
@@ -364,6 +367,7 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if textEdit != nil { finishTextEdit(commit: true) }
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         if isWireMode {
@@ -379,7 +383,7 @@ final class SheetView: NSView, NSMenuItemValidation {
             selection = [hit.part]
             dragState = .idle
             needsDisplay = true
-            if !editText(ofPart: hit.part) { onRequestPartInfo?() }
+            if !beginEditing(partID: hit.part, at: p) { onRequestPartInfo?() }
             return
         }
 
@@ -779,6 +783,10 @@ final class SheetView: NSView, NSMenuItemValidation {
     // MARK: - Keyboard
 
     override func keyDown(with event: NSEvent) {
+        if textEdit != nil {
+            interpretKeyEvents([event])
+            return
+        }
         guard let scalar = event.charactersIgnoringModifiers?.unicodeScalars.first else {
             super.keyDown(with: event)
             return
@@ -1007,45 +1015,293 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
     }
 
-    /// Double-click on a lone text or pin to change its words. Returns false
-    /// when the part isn't one, so the caller can show the part's details.
-    private func editText(ofPart id: UUID) -> Bool {
-        guard let window, let part = page?.parts.first(where: { $0.id == id }), part.isPrimitive else { return false }
-        let item = part.items[0]
-        guard (item.kind == .text && item.field == nil) || item.kind == .pin || item.kind == .netLabel else { return false }
+    // MARK: - Editing text in place
 
-        let alert = NSAlert()
-        alert.messageText = item.kind == .pin ? "Edit Pin" : (item.kind == .netLabel ? "Net Name" : "Edit Text")
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
+    /// Double-click: edit the words under the pointer in place, whether a
+    /// text, a net label, a pin's name or number, or a part's reference,
+    /// value or name label. Returns false when there is nothing to edit
+    /// there, so the caller can show the part's details instead.
+    private func beginEditing(partID id: UUID, at p: CGPoint) -> Bool {
+        guard let part = page?.parts.first(where: { $0.id == id }), !part.items.isEmpty else { return false }
+        let i = part.items.indices.min { part.items[$0].distance(to: p) < part.items[$1].distance(to: p) } ?? 0
+        let item = part.items[i]
 
-        let nameField = NSTextField(string: item.text)
-        nameField.placeholderString = item.kind == .text ? "Text" : "Pin name"
-        let numberField = NSTextField(string: "\(item.number)")
-        numberField.placeholderString = "Pin number"
-
-        let height: CGFloat = item.kind == .pin ? 54 : 24
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: height))
-        nameField.frame = NSRect(x: 0, y: height - 22, width: 260, height: 22)
-        accessory.addSubview(nameField)
-        if item.kind == .pin {
-            numberField.frame = NSRect(x: 0, y: 0, width: 80, height: 22)
-            accessory.addSubview(numberField)
-        }
-        alert.accessoryView = accessory
-        alert.window.initialFirstResponder = nameField
-
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn, let self else { return }
-            let newText = nameField.stringValue
-            let newNumber = Int(numberField.stringValue) ?? item.number
-            self.mutatePage(item.kind == .text ? "Edit Text" : "Edit Pin") { page in
-                guard let i = page.parts.firstIndex(where: { $0.id == id }) else { return }
-                page.parts[i].items[0].text = newText
-                page.parts[i].items[0].number = newNumber
+        switch item.kind {
+        case .text:
+            if let field = item.field {
+                let info = part.info ?? PartInfo()
+                startTextEdit(id, i, .text, info.text(for: field)) { [weak self] value in
+                    self?.setField(field, of: id, to: value)
+                }
+            } else {
+                startTextEdit(id, i, .text, item.text) { [weak self] value in
+                    self?.editItem(id, i, "Edit Text") { $0.text = value }
+                }
             }
+        case .netLabel:
+            startTextEdit(id, i, .text, item.text) { [weak self] value in
+                let name = value.trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty else { return }
+                self?.editItem(id, i, "Rename Net") { $0.text = name }
+            }
+        case .pin:
+            let labels = item.pinLayout.labels
+            // labels[0] is the number; labels[1], if there, the name.
+            let editingName = labels.count > 1 && p.distance(to: labels[1].center) < p.distance(to: labels[0].center)
+            if editingName {
+                startTextEdit(id, i, .pinName, item.text) { [weak self] value in
+                    self?.editItem(id, i, "Change Pin Name") { $0.text = value.trimmingCharacters(in: .whitespaces) }
+                }
+            } else {
+                startTextEdit(id, i, .pinNumber, "\(item.number)") { [weak self] value in
+                    guard let number = Int(value.trimmingCharacters(in: .whitespaces)) else { return }
+                    self?.editItem(id, i, "Change Pin Number") { $0.number = number }
+                }
+            }
+        default:
+            return false
         }
         return true
+    }
+
+    private func editItem(_ id: UUID, _ index: Int, _ actionName: String, _ change: (inout Primitive) -> Void) {
+        mutatePage(actionName) { page in
+            guard let p = page.parts.firstIndex(where: { $0.id == id }), page.parts[p].items.indices.contains(index) else { return }
+            change(&page.parts[p].items[index])
+        }
+    }
+
+    /// Set a part field from its label. A reference like "R12" or "R?" sets
+    /// the prefix and number.
+    private func setField(_ field: LabelField, of id: UUID, to value: String) {
+        let text = value.trimmingCharacters(in: .whitespaces)
+        mutatePage("Change \(field.title)") { page in
+            guard let p = page.parts.firstIndex(where: { $0.id == id }) else { return }
+            var info = page.parts[p].info ?? PartInfo()
+            switch field {
+            case .reference:
+                guard let reference = PartInfo.parseReference(text) else { return }
+                info.prefix = reference.prefix
+                info.index = reference.index
+            case .value: info.value = text
+            case .name: info.name = text
+            case .footprint: info.footprint = text
+            }
+            page.parts[p].info = info
+            page.parts[p].syncLabels()
+        }
+    }
+
+    /// Text being edited directly on the sheet.
+    private struct TextEdit {
+        enum Target { case text, pinName, pinNumber }
+        var part: UUID
+        var item: Int
+        var target: Target
+        var buffer: [Character]
+        var caret: Int
+        /// Everything selected: the next character typed replaces it all.
+        var allSelected = true
+        var commit: (String) -> Void
+
+        var string: String { String(buffer) }
+    }
+
+    private var textEdit: TextEdit?
+
+    private func startTextEdit(_ id: UUID, _ index: Int, _ target: TextEdit.Target, _ text: String,
+                               commit: @escaping (String) -> Void) {
+        finishTextEdit(commit: true)
+        textEdit = TextEdit(part: id, item: index, target: target, buffer: Array(text), caret: text.count, commit: commit)
+        window?.makeFirstResponder(self)
+        needsDisplay = true
+    }
+
+    /// Stop editing, saving the text when `commit` is true.
+    func finishTextEdit(commit: Bool) {
+        guard let edit = textEdit else { return }
+        textEdit = nil
+        needsDisplay = true
+        if commit { edit.commit(edit.string) }
+    }
+
+    /// The item as it should be drawn: with the text being typed, if it is
+    /// the one being edited.
+    private func displayed(_ item: Primitive, part: UUID, index: Int) -> Primitive {
+        guard let edit = textEdit, edit.part == part, edit.item == index else { return item }
+        var shown = item
+        switch edit.target {
+        case .text:
+            shown.text = edit.string
+        case .pinName:
+            shown.text = edit.string
+            shown.nameHidden = nil
+        case .pinNumber:
+            shown.number = Int(edit.string) ?? item.number
+        }
+        return shown
+    }
+
+    /// Selection highlight and caret for the text being edited.
+    private func drawTextEdit(page: Page, px: CGFloat) {
+        guard let edit = textEdit, let part = page.parts.first(where: { $0.id == edit.part }),
+              part.items.indices.contains(edit.item) else { return }
+        let item = displayed(part.items[edit.item], part: edit.part, index: edit.item)
+
+        let glyphs: [Primitive.Glyph]
+        var perCharacter = true
+        var fontSize = Primitive.textFontSize
+        switch edit.target {
+        case .text where item.kind == .netLabel:
+            glyphs = item.netLabelGlyphs
+            fontSize = Primitive.netLabelFontSize
+        case .text:
+            glyphs = item.textGlyphs
+        case .pinName:
+            let labels = item.pinLayout.labels
+            glyphs = labels.count > 1 ? [labels[1]] : []
+            perCharacter = false
+            fontSize = Primitive.pinFontSize
+        case .pinNumber:
+            glyphs = Array(item.pinLayout.labels.prefix(1))
+            perCharacter = false
+            fontSize = Primitive.pinFontSize
+        }
+
+        if edit.allSelected && !edit.buffer.isEmpty {
+            NSColor.selectedTextBackgroundColor.withAlphaComponent(0.6).setFill()
+            for g in glyphs { g.outline.fill() }
+        }
+
+        // Caret: a line across the text at the insertion point.
+        let base: CGPoint
+        let rotation: CGFloat
+        let height: CGFloat
+        if let g = perCharacter ? (edit.caret < glyphs.count ? Optional(glyphs[edit.caret]) : glyphs.last) : glyphs.first {
+            let dir = CGPoint(x: cos(g.rotation), y: sin(g.rotation))
+            if perCharacter {
+                base = edit.caret < glyphs.count ? g.center - dir * (g.size.width / 2) : g.center + dir * (g.size.width / 2)
+            } else {
+                let attrs = Primitive.textAttributes(size: fontSize)
+                let before = (String(edit.buffer.prefix(edit.caret)) as NSString).size(withAttributes: attrs).width
+                base = g.center - dir * (g.size.width / 2) + dir * before
+            }
+            rotation = g.rotation
+            height = g.size.height
+        } else {
+            // Nothing typed yet: put the caret where the text will start.
+            switch item.kind {
+            case .netLabel: base = item.points[0] + CGPoint(x: 1, y: fontSize * 0.7)
+            case .pin: base = item.pinEnd + CGPoint(polarRadius: 1.5, angle: item.angle)
+            default: base = item.radius < 0.5 ? item.points[0] : item.textAnchor
+            }
+            rotation = 0
+            height = fontSize * 1.2
+        }
+        let up = CGPoint(x: -sin(rotation), y: cos(rotation))
+        let caret = NSBezierPath()
+        caret.lineWidth = max(0.3, 1.5 * px)
+        caret.move(to: base - up * (height / 2))
+        caret.line(to: base + up * (height / 2))
+        NSColor.controlAccentColor.setStroke()
+        caret.stroke()
+    }
+
+    // MARK: Typing (sent by interpretKeyEvents while editing)
+
+    private func editBuffer(_ change: (inout TextEdit) -> Void) {
+        guard var edit = textEdit else { return }
+        change(&edit)
+        edit.caret = min(max(edit.caret, 0), edit.buffer.count)
+        textEdit = edit
+        needsDisplay = true
+    }
+
+    private func insert(_ text: String) {
+        editBuffer { edit in
+            if edit.allSelected {
+                edit.buffer = []
+                edit.caret = 0
+                edit.allSelected = false
+            }
+            let characters = Array(text.filter { $0 != "\n" && $0 != "\r" })
+            if edit.target == .pinNumber && !characters.allSatisfy({ $0.isNumber }) { return }
+            edit.buffer.insert(contentsOf: characters, at: edit.caret)
+            edit.caret += characters.count
+        }
+    }
+
+    override func insertText(_ insertString: Any) {
+        guard textEdit != nil else { return super.insertText(insertString) }
+        if let s = insertString as? String {
+            insert(s)
+        } else if let s = insertString as? NSAttributedString {
+            insert(s.string)
+        }
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        editBuffer { edit in
+            if edit.allSelected {
+                edit.buffer = []
+                edit.allSelected = false
+            } else if edit.caret > 0 {
+                edit.buffer.remove(at: edit.caret - 1)
+                edit.caret -= 1
+            }
+        }
+    }
+
+    override func deleteForward(_ sender: Any?) {
+        editBuffer { edit in
+            if edit.allSelected {
+                edit.buffer = []
+                edit.allSelected = false
+            } else if edit.caret < edit.buffer.count {
+                edit.buffer.remove(at: edit.caret)
+            }
+        }
+    }
+
+    override func moveLeft(_ sender: Any?) {
+        editBuffer { edit in
+            edit.caret = edit.allSelected ? 0 : edit.caret - 1
+            edit.allSelected = false
+        }
+    }
+
+    override func moveRight(_ sender: Any?) {
+        editBuffer { edit in
+            edit.caret = edit.allSelected ? edit.buffer.count : edit.caret + 1
+            edit.allSelected = false
+        }
+    }
+
+    override func moveToBeginningOfLine(_ sender: Any?) {
+        editBuffer { edit in
+            edit.caret = 0
+            edit.allSelected = false
+        }
+    }
+
+    override func moveToEndOfLine(_ sender: Any?) {
+        editBuffer { edit in
+            edit.caret = edit.buffer.count
+            edit.allSelected = false
+        }
+    }
+
+    override func moveUp(_ sender: Any?) { moveToBeginningOfLine(sender) }
+    override func moveDown(_ sender: Any?) { moveToEndOfLine(sender) }
+    override func insertNewline(_ sender: Any?) { finishTextEdit(commit: true) }
+    override func insertTab(_ sender: Any?) { finishTextEdit(commit: true) }
+
+    override func cancelOperation(_ sender: Any?) {
+        if textEdit != nil {
+            finishTextEdit(commit: false)
+        } else {
+            super.cancelOperation(sender)
+        }
     }
 
     /// The single selected part, for the part details panel.
@@ -1065,6 +1321,11 @@ final class SheetView: NSView, NSMenuItemValidation {
     // MARK: - Edit menu
 
     @objc func copy(_ sender: Any?) {
+        if let edit = textEdit {
+            NSPasteboard.general.clearContents()
+            _ = NSPasteboard.general.setString(edit.allSelected ? edit.string : "", forType: .string)
+            return
+        }
         let parts = selectedParts
         guard !parts.isEmpty, let data = try? JSONEncoder().encode(parts) else { return }
         let pb = NSPasteboard.general
@@ -1073,11 +1334,20 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
 
     @objc func cut(_ sender: Any?) {
+        if textEdit != nil {
+            copy(sender)
+            if textEdit?.allSelected == true { deleteBackward(sender) }
+            return
+        }
         copy(sender)
         deleteSelection()
     }
 
     @objc func paste(_ sender: Any?) {
+        if textEdit != nil {
+            if let text = NSPasteboard.general.string(forType: .string) { insert(text) }
+            return
+        }
         guard let data = NSPasteboard.general.data(forType: Self.partsPasteboardType),
               let parts = try? JSONDecoder().decode([Part].self, from: data) else { return }
         insert(parts: parts, offset: CGPoint(x: gridPitch, y: -gridPitch), actionName: "Paste")
@@ -1088,15 +1358,22 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
 
     override func selectAll(_ sender: Any?) {
+        if textEdit != nil {
+            editBuffer { $0.allSelected = true }
+            return
+        }
         selection = Set(page?.parts.map(\.id) ?? [])
         needsDisplay = true
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
-            return !selection.isEmpty
+        case #selector(copy(_:)), #selector(cut(_:)):
+            return textEdit.map { $0.allSelected && !$0.buffer.isEmpty } ?? !selection.isEmpty
+        case #selector(delete(_:)):
+            return textEdit == nil && !selection.isEmpty
         case #selector(paste(_:)):
+            if textEdit != nil { return NSPasteboard.general.string(forType: .string) != nil }
             return NSPasteboard.general.availableType(from: [Self.partsPasteboardType]) != nil
         case #selector(selectAll(_:)):
             return !(page?.parts.isEmpty ?? true)

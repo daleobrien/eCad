@@ -169,6 +169,17 @@ struct PartInfo: Codable, Equatable {
 
     var reference: String { prefix + (index.map { String($0) } ?? "?") }
 
+    /// "R12" → ("R", 12); "R?" or "R" → ("R", nil). Nil if there's no prefix.
+    static func parseReference(_ text: String) -> (prefix: String, index: Int?)? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        let prefix = String(t.prefix { !$0.isNumber && $0 != "?" })
+        guard !prefix.isEmpty else { return nil }
+        let rest = t.dropFirst(prefix.count)
+        if rest.isEmpty || rest == "?" { return (prefix, nil) }
+        guard let number = Int(rest) else { return nil }
+        return (prefix, number)
+    }
+
     func text(for field: LabelField) -> String {
         switch field {
         case .reference: return reference

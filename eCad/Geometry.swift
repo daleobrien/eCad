@@ -69,6 +69,19 @@ enum Geometry {
         return r < 0 ? r + twoPi : r
     }
 
+    /// The direction to draw text at so it reads left to right, or bottom to
+    /// top when vertical: `r` turned by half a turn if needed, into (-π/2, π/2].
+    static func readable(_ r: CGFloat) -> CGFloat {
+        var a = r.truncatingRemainder(dividingBy: twoPi)
+        if a <= -.pi { a += twoPi } else if a > .pi { a -= twoPi }
+        if a > .pi / 2 + 1e-6 {
+            a -= .pi
+        } else if a <= -.pi / 2 + 1e-6 {
+            a += .pi
+        }
+        return a
+    }
+
     static func distance(from p: CGPoint, toSegment a: CGPoint, _ b: CGPoint) -> CGFloat {
         let ab = b - a
         let len2 = ab.dot(ab)

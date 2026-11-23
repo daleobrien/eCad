@@ -28,6 +28,13 @@ A starter library is in `../Library-eCad` (made by
 `Tools/make_starter_library.py`); point the library sidebar's Folder… at it.
 The `.part` files in the old `../Library` are empty RTF placeholders from 2002.
 
+## Editing text
+Double-click a text, net label, pin name or number, or a part's reference,
+value or name label to edit it right on the sheet (Return or click away to
+save, Esc to cancel). Typing "R12" or "R?" on a reference sets prefix and
+number. Labels always read left to right, or bottom to top when vertical,
+however a part is rotated.
+
 ## Wiring
 Press W (or the Wire tool) and click from point to point; wires route at
 right angles on the grid and finish on a pin or another wire, on a

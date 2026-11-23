@@ -292,12 +292,14 @@ extension Primitive {
         let sizes = chars.map { ($0 as NSString).size(withAttributes: attrs) }
         let total = sizes.reduce(0) { $0 + $1.width }
         if radius < 0.5 {
-            // Radius 0: straight text centred on the origin, turned clockwise by `angle`.
-            let dir = CGPoint(x: cos(-angle), y: sin(-angle))
+            // Radius 0: straight text centred on the origin, turned clockwise
+            // by `angle` but never upside down.
+            let rotation = Geometry.readable(-angle)
+            let dir = CGPoint(x: cos(rotation), y: sin(rotation))
             var s = -total / 2
             var glyphs: [Glyph] = []
             for (ch, size) in zip(chars, sizes) {
-                glyphs.append(Glyph(string: ch, center: points[0] + dir * (s + size.width / 2), rotation: -angle, size: size))
+                glyphs.append(Glyph(string: ch, center: points[0] + dir * (s + size.width / 2), rotation: rotation, size: size))
                 s += size.width
             }
             return glyphs
@@ -323,14 +325,23 @@ extension Primitive {
     /// attachment point and turned clockwise by `angle`.
     var netLabelGlyphs: [Glyph] {
         let attrs = Primitive.textAttributes(size: Primitive.netLabelFontSize)
-        let dir = CGPoint(x: cos(-angle), y: sin(-angle))
+        let chars = text.map { String($0) }
+        let sizes = chars.map { ($0 as NSString).size(withAttributes: attrs) }
+        let total = sizes.reduce(0) { $0 + $1.width }
+        // The name always runs away from the attachment point along `angle`;
+        // when that would read upside down it is turned over, so it is read
+        // from the far end back towards the point.
+        let out = CGPoint(x: cos(-angle), y: sin(-angle))
+        let rotation = Geometry.readable(-angle)
+        let dir = CGPoint(x: cos(rotation), y: sin(rotation))
         let up = CGPoint(x: -dir.y, y: dir.x)
-        var s: CGFloat = 1
+        let turned = dir.dot(out) < 0
+        let start = points[0] + out * (turned ? 1 + total : 1)
+        var s: CGFloat = 0
         var glyphs: [Glyph] = []
-        for ch in text.map({ String($0) }) {
-            let size = (ch as NSString).size(withAttributes: attrs)
-            let center = points[0] + dir * (s + size.width / 2) + up * (size.height / 2 + 0.3)
-            glyphs.append(Glyph(string: ch, center: center, rotation: -angle, size: size))
+        for (ch, size) in zip(chars, sizes) {
+            let center = start + dir * (s + size.width / 2) + up * (size.height / 2 + 0.3)
+            glyphs.append(Glyph(string: ch, center: center, rotation: rotation, size: size))
             s += size.width
         }
         return glyphs
@@ -355,8 +366,7 @@ extension Primitive {
         let dir = CGPoint(polarRadius: 1, angle: angle)
         let end = o + dir * length
         let attrs = Primitive.textAttributes(size: Primitive.pinFontSize)
-        let normalized = Geometry.normalize(angle)
-        let readable = (normalized > .pi / 2 && normalized < 3 * .pi / 2) ? angle + .pi : angle
+        let readable = Geometry.readable(angle)
 
         let numberString = "\(number)"
         let numberSize = (numberString as NSString).size(withAttributes: attrs)

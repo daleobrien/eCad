@@ -30,6 +30,21 @@ the cathode on pin 1, and the nRF54L15 pin numbers come from a published
 QFN48 board schematic. To build one part only, pass part of its path:
 `python3 Tools/make_starter_library.py Library nRF54`.
 
+## New ICs from a pin table
+
+**Design ▸ New IC from Pin Table…** (⇧⌘I) builds a symbol from a pin list
+pasted from a datasheet: one pin per line, number and name, then optionally a
+type (`in`, `out`, `io`, `power`, `passive`, `nc`, `oc`) and a side (`L`, `R`,
+`T`, `B`), separated by tabs, commas or spaces. Header lines are skipped, and
+without a type, supply and ground names (VDD, GND, VBAT…) become power pins
+and NC becomes not connected.
+
+Pins without a side are laid out one of three ways: power and ground on the
+left with the rest on the right; half and half in table order; or around four
+sides like the package, pin 1 at the top left. The box is sized to fit the
+names, every pin end lands on the grid, and the part is placed on the sheet,
+ready for **Save as Library Part…**.
+
 ## Linked parts
 
 Draw a symbol on the sheet, select it and choose

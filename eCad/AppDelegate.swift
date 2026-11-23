@@ -116,6 +116,7 @@ enum MainMenu {
             add(m, "Explode Part", #selector(DocumentWindowController.explodeSelection(_:)), "g", [.command, .shift])
             m.addItem(.separator())
             add(m, "Part Details", #selector(NSSplitViewController.toggleInspector(_:)), "i", [.command, .option])
+            add(m, "New IC from Pin Table…", #selector(DocumentWindowController.newICFromPinTable(_:)), "i", [.command, .shift])
             add(m, "Annotate Parts", #selector(DocumentWindowController.annotateParts(_:)))
             add(m, "Check Design", #selector(DocumentWindowController.checkDesign(_:)), "e", [.command, .shift])
             add(m, "Mark Pin Not Connected (Q)", #selector(DocumentWindowController.toggleNoConnect(_:)))

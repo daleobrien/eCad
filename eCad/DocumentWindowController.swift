@@ -495,6 +495,83 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         for sheet in sheets { sheet.zoomToFit() }
     }
 
+    // MARK: - New IC from a pin table
+
+    @objc func newICFromPinTable(_ sender: Any?) {
+        guard let window, currentSheet != nil else { return }
+        func field(_ placeholder: String, width: CGFloat) -> NSTextField {
+            let f = NSTextField()
+            f.placeholderString = placeholder
+            f.widthAnchor.constraint(equalToConstant: width).isActive = true
+            return f
+        }
+        let name = field("e.g. nRF54L15", width: 220)
+        let prefix = field("U", width: 60)
+        let footprint = field("e.g. QFN-48", width: 220)
+        let layout = NSPopUpButton()
+        for option in PinTable.Layout.allCases { layout.addItem(withTitle: option.title) }
+
+        let table = NSTextView(frame: NSRect(x: 0, y: 0, width: 460, height: 220))
+        table.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        table.isRichText = false
+        table.isAutomaticQuoteSubstitutionEnabled = false
+        table.isAutomaticDashSubstitutionEnabled = false
+        table.autoresizingMask = [.width]
+        table.string = "1\tVDD\tpower\n2\tP0.00\tio\n3\tP0.01\tio\n4\tnRESET\tin\n5\tGND\tpower\n"
+        table.selectAll(nil)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 460, height: 220))
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.widthAnchor.constraint(equalToConstant: 460).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
+
+        func label(_ s: String) -> NSTextField { NSTextField(labelWithString: s) }
+        let grid = NSGridView(views: [
+            [label("Name"), name], [label("Prefix"), prefix], [label("Footprint"), footprint],
+            [label("Layout"), layout], [label("Pins"), scroll],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.row(at: 4).yPlacement = .top
+        grid.rowSpacing = 6
+        grid.columnSpacing = 8
+        grid.frame.size = grid.fittingSize
+
+        let alert = NSAlert()
+        alert.messageText = "New IC from Pin Table"
+        alert.informativeText = "Paste one pin per line: number and name, then optionally a type "
+            + "(in, out, io, power, passive, nc, oc) and a side (L, R, T, B), separated by tabs, commas or spaces. "
+            + "Rows copied from a datasheet table usually paste as tabs."
+        alert.accessoryView = grid
+        alert.addButton(withTitle: "Make Part")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons[0].keyEquivalent = ""     // Return types a new line in the table
+        alert.window.initialFirstResponder = table
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            let rows = PinTable.parse(table.string)
+            guard !rows.isEmpty else {
+                let none = NSAlert()
+                none.messageText = "No pins found."
+                none.informativeText = "Each line needs a pin number and a name."
+                none.beginSheetModal(for: window)
+                return
+            }
+            let part = PinTable.makePart(rows, name: name.stringValue.trimmingCharacters(in: .whitespaces),
+                                         prefix: prefix.stringValue.trimmingCharacters(in: .whitespaces),
+                                         footprint: footprint.stringValue.trimmingCharacters(in: .whitespaces),
+                                         layout: PinTable.Layout(rawValue: layout.indexOfSelectedItem) ?? .powerLeft)
+            self?.currentSheet?.placeLibraryPart(part, path: nil)
+            let duplicates = Dictionary(grouping: rows, by: \.number).filter { $0.value.count > 1 }.keys.sorted()
+            if !duplicates.isEmpty {
+                let warn = NSAlert()
+                warn.messageText = "Some pin numbers appear more than once: " + duplicates.map(String.init).joined(separator: ", ")
+                warn.beginSheetModal(for: window)
+            }
+        }
+    }
+
     @objc func exportPDF(_ sender: Any?) {
         guard let doc = ecadDocument, let window else { return }
         let base = ((doc.displayName ?? "eCad") as NSString).deletingPathExtension

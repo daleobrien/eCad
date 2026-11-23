@@ -28,7 +28,7 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
     private static let footprints = [
         "0201", "0402", "0603", "0805", "1206", "1210", "2512",
         "SOD-123", "SOD-323", "SOT-23", "SOT-23-5", "SOT-23-6", "SOT-223", "SOT-89",
-        "SO-8", "SO-14", "SO-16", "TSSOP-14", "TSSOP-20", "QFN-16", "QFN-32",
+        "SO-8", "SO-14", "SO-16", "TSSOP-14", "TSSOP-20", "QFN-16", "QFN-32", "QFN-40", "QFN-48",
         "DIP-8", "DIP-14", "DIP-16", "TO-92", "TO-220", "TO-247", "DPAK", "D2PAK",
     ]
 

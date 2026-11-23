@@ -103,7 +103,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         scrollView.allowsMagnification = true
         scrollView.minMagnification = 0.2
         scrollView.maxMagnification = 64
-        scrollView.backgroundColor = NSColor(white: 0.09, alpha: 1)
+        scrollView.backgroundColor = NSColor(white: 0.78, alpha: 1)
         scrollView.drawsBackground = true
         scrollView.documentView = sheet
 

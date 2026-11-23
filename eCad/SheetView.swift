@@ -82,15 +82,16 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
     private var pendingWire: [CGPoint]?
     private var wireCursor: CGPoint?
-    static let wireColor = NSColor(srgbRed: 0, green: 1, blue: 1, alpha: 0.85)
+    /// Black on white, like paper. Selection and hover keep their colours.
+    static let wireColor = NSColor(white: 0, alpha: 0.6)
 
-    static let sheetColor = NSColor(srgbRed: 15 / 255, green: 17 / 255, blue: 55 / 255, alpha: 1)
-    static let borderColor = NSColor(srgbRed: 0.35, green: 0.4, blue: 0.7, alpha: 1)
-    static let majorDotColor = NSColor(srgbRed: 0.25, green: 0.25, blue: 0.45, alpha: 1)
-    static let minorDotColor = NSColor(srgbRed: 0.35, green: 0.35, blue: 0.45, alpha: 1)
-    static let selectionColor = NSColor(srgbRed: 1, green: 0.3, blue: 0.2, alpha: 1)
-    static let highlightColor = NSColor(srgbRed: 1, green: 0, blue: 0.2, alpha: 1)
-    static let preselectColor = NSColor(srgbRed: 1, green: 0, blue: 0.4, alpha: 1)
+    static let sheetColor = NSColor.white
+    static let borderColor = NSColor(white: 0.55, alpha: 1)
+    static let majorDotColor = NSColor(white: 0.6, alpha: 1)
+    static let minorDotColor = NSColor(white: 0.82, alpha: 1)
+    static let selectionColor = NSColor(srgbRed: 0.0, green: 0.45, blue: 1.0, alpha: 1)
+    static let highlightColor = NSColor(srgbRed: 0.35, green: 0.65, blue: 1.0, alpha: 1)
+    static let preselectColor = NSColor(srgbRed: 0.0, green: 0.3, blue: 0.85, alpha: 1)
 
     static let partsPasteboardType = NSPasteboard.PasteboardType("com.daleobrien.ecad.parts")
 
@@ -193,7 +194,8 @@ final class SheetView: NSView, NSMenuItemValidation {
         for part in page.parts {
             for (index, original) in part.items.enumerated() {
                 let item = displayed(original, part: part.id, index: index)
-                if isPrinting && item.color.luminance > 0.7 {
+                // Light ink from the old navy sheet would vanish on white.
+                if item.color.luminance > 0.7 {
                     item.draw(color: .black)
                 } else {
                     item.draw()
@@ -205,7 +207,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         if let dots = netlist?.junctions[pageIndex], !dots.isEmpty {
             let junctions = NSBezierPath()
             for p in dots { junctions.appendOval(in: CGRect(x: p.x - 1, y: p.y - 1, width: 2, height: 2)) }
-            (isPrinting ? NSColor.black : RGBA.defaultInk.nsColor).setFill()
+            NSColor.black.setFill()
             junctions.fill()
         }
 
@@ -214,11 +216,11 @@ final class SheetView: NSView, NSMenuItemValidation {
             drawControlPoints(page: page, px: px)
             if case let .rubberBand(origin, current, _) = dragState {
                 let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
-                NSColor(white: 0, alpha: 0.33).setFill()
+                Self.selectionColor.withAlphaComponent(0.08).setFill()
                 band.fill()
                 band.lineWidth = px
                 band.setLineDash([4 * px, 4 * px], count: 2, phase: 0)
-                NSColor(srgbRed: 0, green: 1, blue: 1, alpha: 0.8).setStroke()
+                Self.selectionColor.withAlphaComponent(0.7).setStroke()
                 band.stroke()
             }
         }

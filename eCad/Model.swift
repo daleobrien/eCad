@@ -31,8 +31,8 @@ struct RGBA: Codable, Equatable {
 
     var luminance: CGFloat { 0.2126 * r + 0.7152 * g + 0.0722 * b }
 
-    /// Default ink, chosen to read well on the navy sheet.
-    static let defaultInk = RGBA(r: 0.88, g: 0.92, b: 1.0)
+    /// Default ink: black on the white sheet.
+    static let defaultInk = RGBA(r: 0, g: 0, b: 0)
 }
 
 enum PrimitiveKind: String, Codable, CaseIterable {

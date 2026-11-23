@@ -21,7 +21,7 @@ final class SheetView: NSView, NSMenuItemValidation {
     var inkWidth: CGFloat = 0.5
 
     var onSelectionChange: (() -> Void)?
-    /// Double-click on a part asks the window to show its details.
+    /// Double-click on a part asks the window to show its details panel.
     var onRequestPartInfo: (() -> Void)?
 
     /// The sheet keeps fitting the window as it resizes until the user zooms.
@@ -99,6 +99,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         self.document = document
         self.pageIndex = pageIndex
         super.init(frame: NSRect(origin: .zero, size: document.drawing.sheetSize))
+        registerForDraggedTypes([.fileURL])
     }
 
     required init?(coder: NSCoder) {
@@ -214,6 +215,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         if !isPrinting {
             drawWirePreview(px: px)
             drawControlPoints(page: page, px: px)
+            for item in dropPreview { item.draw(color: Self.selectionColor.withAlphaComponent(0.6)) }
             if case let .rubberBand(origin, current, _) = dragState {
                 let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
                 Self.selectionColor.withAlphaComponent(0.08).setFill()
@@ -397,7 +399,8 @@ final class SheetView: NSView, NSMenuItemValidation {
             selection = [hit.part]
             dragState = .idle
             needsDisplay = true
-            if !beginEditing(partID: hit.part, at: p) { onRequestPartInfo?() }
+            _ = beginEditing(partID: hit.part, at: p)
+            onRequestPartInfo?()
             return
         }
 
@@ -1156,9 +1159,10 @@ final class SheetView: NSView, NSMenuItemValidation {
         selection = [part.id]
     }
 
-    /// Place a copy of a library part in the middle of the view.
-    func placeLibraryPart(_ definition: Part, path: String?) {
-        let link = LibraryLink(path: path ?? "", offset: visibleCenter)
+    /// Place a copy of a library part at `point` (on the grid), or in the
+    /// middle of the view.
+    func placeLibraryPart(_ definition: Part, path: String?, at point: CGPoint? = nil) {
+        let link = LibraryLink(path: path ?? "", offset: point?.snapped(to: gridPitch) ?? visibleCenter)
         var part = Part(items: definition.items.map { link.apply($0) }, info: definition.info,
                         link: path == nil ? nil : link)
         part.info?.index = nil
@@ -1166,6 +1170,59 @@ final class SheetView: NSView, NSMenuItemValidation {
         isWireMode = false
         mutatePage("Insert Part") { $0.parts.append(part) }
         selection = [part.id]
+    }
+
+    // MARK: - Dropping library parts
+
+    /// The part being dragged in from the library, and its outline under the pointer.
+    private var dropDefinition: (url: URL, part: Part)?
+    private var dropPreview: [Primitive] = []
+
+    private func partFile(in info: NSDraggingInfo) -> URL? {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                       options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return urls?.first { $0.pathExtension == LibraryViewController.partExtension }
+    }
+
+    private func loadDropDefinition(for url: URL) -> Part? {
+        if let cached = dropDefinition, cached.url == url { return cached.part }
+        guard let part = try? LibraryViewController.loadDefinition(at: url) else { return nil }
+        dropDefinition = (url, part)
+        return part
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let url = partFile(in: sender), let definition = loadDropDefinition(for: url) else { return [] }
+        let at = convert(sender.draggingLocation, from: nil).snapped(to: gridPitch)
+        let link = LibraryLink(path: "", offset: at)
+        dropPreview = definition.items.map { link.apply($0) }
+        needsDisplay = true
+        return .copy
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { clearDropPreview() }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) { clearDropPreview() }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let url = partFile(in: sender), let definition = loadDropDefinition(for: url) else { return false }
+        if textEdit != nil { finishTextEdit(commit: true) }
+        placeLibraryPart(definition, path: LibraryViewController.relativePath(of: url),
+                         at: convert(sender.draggingLocation, from: nil))
+        clearDropPreview()
+        window?.makeFirstResponder(self)
+        return true
+    }
+
+    private func clearDropPreview() {
+        guard !dropPreview.isEmpty || dropDefinition != nil else { return }
+        dropPreview = []
+        dropDefinition = nil
+        needsDisplay = true
     }
 
     func applyLineWidth(_ width: CGFloat) {

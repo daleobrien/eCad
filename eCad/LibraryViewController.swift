@@ -3,7 +3,7 @@
 //  eCad
 //
 //  The parts library (the original FSNodeInfo browser in the left drawer).
-//  Shows a folder of saved .ecadpart files; double-click one to place it.
+//  Shows a folder of saved .ecadpart files; drag one onto the sheet to place it.
 //
 
 import AppKit
@@ -45,9 +45,6 @@ final class LibraryNode: NSObject {
 final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     static let partExtension = "ecadpart"
     static let partType = UTType(exportedAs: "com.daleobrien.ecad.part")
-
-    /// Double-clicking a part file asks for it to be placed.
-    var onInsert: ((URL) -> Void)?
 
     private let outline = NSOutlineView()
     private var root = LibraryNode(url: LibraryViewController.libraryURL, isFolder: true)
@@ -110,8 +107,9 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.style = .sourceList
         outline.dataSource = self
         outline.delegate = self
-        outline.target = self
-        outline.doubleAction = #selector(insertClicked(_:))
+        // Parts are placed by dragging them onto the sheet (or copied to Finder).
+        outline.setDraggingSourceOperationMask(.copy, forLocal: true)
+        outline.setDraggingSourceOperationMask(.copy, forLocal: false)
 
         let scroll = NSScrollView()
         scroll.documentView = outline
@@ -119,7 +117,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         scroll.drawsBackground = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
 
-        let hint = NSTextField(wrappingLabelWithString: "Double-click a part to place it. Use Design ▸ Add Selection to Library to save parts here.")
+        let hint = NSTextField(wrappingLabelWithString: "Drag a part onto the sheet to place it. Use Design ▸ Save as Library Part… to save parts here.")
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         hint.textColor = .secondaryLabelColor
         hint.translatesAutoresizingMaskIntoConstraints = false
@@ -186,12 +184,12 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         }
     }
 
-    @objc private func insertClicked(_ sender: Any?) {
-        guard let node = outline.item(atRow: outline.clickedRow) as? LibraryNode, !node.isFolder else { return }
-        onInsert?(node.url)
-    }
-
     // MARK: - Outline
+
+    func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
+        guard let node = item as? LibraryNode, !node.isFolder else { return nil }
+        return node.url as NSURL
+    }
 
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
         ((item as? LibraryNode) ?? root).children.count

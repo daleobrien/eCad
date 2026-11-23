@@ -57,15 +57,6 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     // MARK: - Layout
 
     private func setUpContent() {
-        libraryController.onInsert = { [weak self] url in
-            guard let self else { return }
-            do {
-                let definition = try LibraryViewController.loadDefinition(at: url)
-                self.currentSheet?.placeLibraryPart(definition, path: LibraryViewController.relativePath(of: url))
-            } catch {
-                if let window = self.window { NSAlert(error: error).beginSheetModal(for: window) }
-            }
-        }
         let sidebar = NSSplitViewItem(sidebarWithViewController: libraryController)
         sidebar.minimumThickness = 180
         sidebar.maximumThickness = 400

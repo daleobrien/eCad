@@ -14,7 +14,7 @@ dependencies.
 - Snapping to the 10 mm grid on release (hold ⌥ for 1 mm), arrow-key nudges
 - Rotate 45°, flip, outline/solid, group/ungroup, line width and colour
 - Multiple pages as bottom tabs, a navy A3 sheet with alignment dots, zoom and pinch-zoom
-- Parts library sidebar (the old drawer): Design ▸ Add Selection to Library…, then double-click a part to place it
+- Parts library sidebar (the old drawer): Design ▸ Save as Library Part…, then drag a part onto the sheet to place it
 
 ## Part details
 Select a part and press ⌥⌘I (or double-click it) for the details panel:

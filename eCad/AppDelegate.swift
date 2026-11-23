@@ -112,6 +112,8 @@ enum MainMenu {
             m.addItem(.separator())
             add(m, "Part Details", #selector(NSSplitViewController.toggleInspector(_:)), "i", [.command, .option])
             add(m, "Annotate Parts", #selector(DocumentWindowController.annotateParts(_:)))
+            add(m, "Check Design", #selector(DocumentWindowController.checkDesign(_:)), "e", [.command, .shift])
+            add(m, "Mark Pin Not Connected (Q)", #selector(DocumentWindowController.toggleNoConnect(_:)))
             m.addItem(.separator())
             add(m, "Save as Library Part…", #selector(DocumentWindowController.saveSelectionAsLibraryPart(_:)), "s", [.command, .option])
             add(m, "Update from Library", #selector(DocumentWindowController.updateFromLibrary(_:)))

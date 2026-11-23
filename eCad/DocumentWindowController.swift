@@ -154,8 +154,44 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             }
         }
         for sheet in sheets { sheet.documentDidChange() }
+        if checkPanel?.isShowing == true { runCheck() }
         refreshInspector()
     }
+
+    // MARK: - Check Design
+
+    private var checkPanel: CheckPanelController?
+
+    @objc func checkDesign(_ sender: Any?) {
+        if checkPanel == nil {
+            let panel = CheckPanelController()
+            panel.onSelect = { [weak self] issue in self?.reveal(issue) }
+            panel.onClose = { [weak self] in self?.sheets.forEach { $0.issues = [] } }
+            if let frame = window?.frame, let panelWindow = panel.window {
+                panelWindow.setFrameTopLeftPoint(NSPoint(x: frame.maxX - panelWindow.frame.width - 20, y: frame.maxY - 80))
+            }
+            checkPanel = panel
+        }
+        runCheck()
+        checkPanel?.showWindow(nil)
+    }
+
+    /// Check again; while the panel is open this follows every edit.
+    private func runCheck() {
+        guard let doc = ecadDocument else { return }
+        let issues = DesignCheck.run(doc.drawing)
+        checkPanel?.show(issues)
+        for (i, sheet) in sheets.enumerated() { sheet.issues = issues.filter { $0.page == i } }
+    }
+
+    private func reveal(_ issue: DesignIssue) {
+        guard sheets.indices.contains(issue.page) else { return }
+        tabView.selectTabViewItem(at: issue.page)
+        window?.makeKeyAndOrderFront(nil)
+        sheets[issue.page].reveal(issue)
+    }
+
+    @objc func toggleNoConnect(_ sender: Any?) { currentSheet?.toggleNoConnect() }
 
     private func refreshInspector() {
         let sheet = currentSheet

@@ -46,6 +46,14 @@ extension Primitive {
                 p.move(to: a)
                 p.line(to: b)
             }
+            if noConnect == true {
+                // ✕ on the connection point: left open on purpose.
+                let o = points[0], r: CGFloat = 1.5
+                p.move(to: o + CGPoint(x: -r, y: -r))
+                p.line(to: o + CGPoint(x: r, y: r))
+                p.move(to: o + CGPoint(x: -r, y: r))
+                p.line(to: o + CGPoint(x: r, y: -r))
+            }
             ink.setStroke()
             p.stroke()
             Primitive.drawGlyphs(layout.labels, fontSize: Primitive.pinFontSize, color: ink)

@@ -54,6 +54,24 @@ Esc again leaves wire mode.
 - Selecting a wire highlights its net and lists its pins in the details panel.
   **File ▸ Export Netlist…** writes the connections out.
 
+## Checking a design
+
+**Design ▸ Check Design** (⇧⌘E) opens a small panel listing problems, and
+rings each one on the sheet in red (errors) or orange (warnings); click a line
+to go to it. While the panel is open it checks again after every edit. It
+looks for:
+
+- pins that aren't connected, or are the only pin on their net
+- a net driven by two or more output pins
+- power pins on a net with no power or ground symbol and no output pin
+- reference numbers used twice, or still "R?"
+- wire ends and net labels that touch nothing
+
+To leave a pin open on purpose, point at it and press Q (or
+**Design ▸ Mark Pin Not Connected**): it gets an ✕ and the check skips it.
+Press Q again to clear it. Pins typed "Not Connected" in the pin table are
+skipped too.
+
 ## Net labels
 
 Net labels name a net, and labels with the same name connect across pages.

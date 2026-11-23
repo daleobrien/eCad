@@ -83,6 +83,8 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
     }
     private var pendingWire: [CGPoint]?
+    /// Where the pointer last was over the sheet, for keyboard commands.
+    private var lastMouse: CGPoint?
     private var wireCursor: CGPoint?
     /// Black on white, like paper. Selection and hover keep their colours.
     static let wireColor = NSColor(white: 0, alpha: 0.6)
@@ -131,6 +133,56 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
 
     /// Called by the window after the document changed (undo, redo, edits).
+    // MARK: - Check Design
+
+    /// Findings of Check Design on this page, marked on the sheet.
+    var issues: [DesignIssue] = [] {
+        didSet { needsDisplay = true }
+    }
+
+    private func drawIssues(px: CGFloat) {
+        for issue in issues {
+            let r = max(2.5, 7 * px)
+            let ring = NSBezierPath(ovalIn: CGRect(x: issue.point.x - r, y: issue.point.y - r, width: 2 * r, height: 2 * r))
+            let color: NSColor = issue.severity == .error ? .systemRed : .systemOrange
+            color.withAlphaComponent(0.18).setFill()
+            ring.fill()
+            ring.lineWidth = 2 * px
+            color.setStroke()
+            ring.stroke()
+        }
+    }
+
+    /// Show an issue: select its part and scroll it into view.
+    func reveal(_ issue: DesignIssue) {
+        if let id = issue.part, page?.parts.contains(where: { $0.id == id }) == true { selection = [id] }
+        let r: CGFloat = 40
+        scrollToVisible(CGRect(x: issue.point.x - r, y: issue.point.y - r, width: 2 * r, height: 2 * r))
+        window?.makeFirstResponder(self)
+        needsDisplay = true
+    }
+
+    /// Mark (or unmark) the pin nearest `p` as left open on purpose.
+    func toggleNoConnect(at p: CGPoint? = nil) {
+        guard let page, let p = p ?? lastMouse else { return }
+        var best: (part: UUID, item: Int, distance: CGFloat)?
+        for part in page.parts {
+            for (i, item) in part.items.enumerated() where item.kind == .pin {
+                let d = item.points[0].distance(to: p)
+                if d <= max(3, 12 * onePixel), d < (best?.distance ?? .greatestFiniteMagnitude) { best = (part.id, i, d) }
+            }
+        }
+        guard let hit = best else {
+            NSSound.beep()
+            return
+        }
+        mutatePage("Not Connected") { page in
+            guard let i = page.parts.firstIndex(where: { $0.id == hit.part }) else { return }
+            let marked = page.parts[i].items[hit.item].noConnect == true
+            page.parts[i].items[hit.item].noConnect = marked ? nil : true
+        }
+    }
+
     func documentDidChange() {
         let ids = Set(page?.parts.map(\.id) ?? [])
         selection.formIntersection(ids)
@@ -219,6 +271,7 @@ final class SheetView: NSView, NSMenuItemValidation {
             drawControlPoints(page: page, px: px)
             for item in dropPreview { item.draw(color: Self.selectionColor.withAlphaComponent(0.6)) }
             drawConnectionMarks(page: page, px: px)
+            drawIssues(px: px)
             if case let .rubberBand(origin, current, _) = dragState {
                 let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
                 Self.selectionColor.withAlphaComponent(0.08).setFill()
@@ -364,6 +417,7 @@ final class SheetView: NSView, NSMenuItemValidation {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        lastMouse = p
         if isWireMode {
             wireCursor = snapForWire(p, fine: event.modifierFlags.contains(.option))
             needsDisplay = true
@@ -976,6 +1030,8 @@ final class SheetView: NSView, NSMenuItemValidation {
             if isWireMode { finishWire() } else { super.keyDown(with: event) }
         case 0x77 where event.modifierFlags.intersection([.command, .control, .option]).isEmpty:
             toggleWireMode()
+        case 0x71 where event.modifierFlags.intersection([.command, .control, .option]).isEmpty:
+            toggleNoConnect()
         case NSLeftArrowFunctionKey: nudge(CGPoint(x: -step, y: 0))
         case NSRightArrowFunctionKey: nudge(CGPoint(x: step, y: 0))
         case NSUpArrowFunctionKey: nudge(CGPoint(x: 0, y: step))

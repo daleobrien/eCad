@@ -90,6 +90,11 @@ final class Document: NSDocument {
                     fresh.info?.index = old.index
                     if !old.value.isEmpty { fresh.info?.value = old.value }
                 }
+                // Pins marked not connected on this copy stay marked.
+                let open = Set(part.items.filter { $0.kind == .pin && $0.noConnect == true }.map(\.number))
+                for j in fresh.items.indices where fresh.items[j].kind == .pin && open.contains(fresh.items[j].number) {
+                    fresh.items[j].noConnect = true
+                }
                 fresh.syncLabels()
                 if fresh != part {
                     result.pages[p].parts[i] = fresh

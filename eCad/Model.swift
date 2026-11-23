@@ -98,6 +98,8 @@ struct Primitive: Codable, Equatable {
     var nameHidden: Bool?
     /// How a net label is drawn; nil is a plain label.
     var netStyle: NetStyle?
+    /// A pin left open on purpose (drawn with ✕; Check Design skips it).
+    var noConnect: Bool?
 }
 
 /// Ways of drawing a net label. All of them name the net they touch.

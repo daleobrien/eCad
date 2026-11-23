@@ -17,6 +17,7 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
 
     private var part: Part?
     private var selectedCount = 0
+    private var netSummary: String?
 
     private enum Tag: Int {
         case prefix = 1, index, name, value, footprint, manufacturer, description, datasheet
@@ -29,7 +30,7 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
         "DIP-8", "DIP-14", "DIP-16", "TO-92", "TO-220", "TO-247", "DPAK", "D2PAK",
     ]
 
-    private let titleLabel = NSTextField(labelWithString: "No part selected")
+    private let titleLabel = NSTextField(wrappingLabelWithString: "No part selected")
     private let prefixField = NSTextField()
     private let indexField = NSTextField()
     private let nameField = NSTextField()
@@ -61,7 +62,6 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
         content.addSubview(stack)
 
         titleLabel.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        titleLabel.lineBreakMode = .byTruncatingTail
         stack.addArrangedSubview(titleLabel)
 
         // Fields
@@ -145,7 +145,7 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
         allControls += [addFieldButton, removeFieldButton]
         stack.addArrangedSubview(NSStackView(views: [addFieldButton, removeFieldButton]))
 
-        for view in [grid, pinsScroll, fieldsScroll] {
+        for view in [titleLabel, grid, pinsScroll, fieldsScroll] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24).isActive = true
         }
 
@@ -164,7 +164,7 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
         ])
         view = scroll
-        show(part: part, selectedCount: selectedCount)
+        show(part: part, selectedCount: selectedCount, netSummary: netSummary)
     }
 
     private func label(_ text: String) -> NSTextField {
@@ -215,9 +215,13 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
 
     /// Show `part`, or an empty disabled panel when there isn't exactly one
     /// part selected. Fields being typed in are left alone.
-    func show(part: Part?, selectedCount: Int) {
+    /// For a selected wire or net label, `netSummary` describes its net and
+    /// the part fields are disabled.
+    func show(part: Part?, selectedCount: Int, netSummary: String? = nil) {
+        let part = netSummary == nil ? part : nil
         self.part = part
         self.selectedCount = selectedCount
+        self.netSummary = netSummary
         guard isViewLoaded else { return }
         let enabled = part != nil
         for control in allControls { control.isEnabled = enabled }
@@ -233,6 +237,7 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
             }
         default: titleLabel.stringValue = "\(selectedCount) parts selected"
         }
+        if let netSummary { titleLabel.stringValue = netSummary }
 
         let info = part?.info
         set(prefixField, info?.prefix ?? "")

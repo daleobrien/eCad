@@ -86,6 +86,25 @@ enum ToolbarIcons {
                     .foregroundColor: NSColor.black,
                 ]
                 ("1" as NSString).draw(at: NSPoint(x: 10.3, y: 7.5), withAttributes: attrs)
+            case .wire:
+                p.move(to: NSPoint(x: 3, y: 6))
+                p.line(to: NSPoint(x: 13, y: 6))
+                p.line(to: NSPoint(x: 13, y: 18))
+                p.line(to: NSPoint(x: 21, y: 18))
+                p.stroke()
+                dot(13, 6)
+                dot(3, 6)
+                dot(21, 18)
+            case .netLabel:
+                p.move(to: NSPoint(x: 3, y: 7))
+                p.line(to: NSPoint(x: 21, y: 7))
+                p.stroke()
+                dot(3, 7)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 8, weight: .bold),
+                    .foregroundColor: NSColor.black,
+                ]
+                ("NET" as NSString).draw(at: NSPoint(x: 5, y: 8.5), withAttributes: attrs)
             }
             return true
         }

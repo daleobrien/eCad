@@ -77,12 +77,13 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
             return copy
         }
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(normalised).write(to: url, options: .atomic)
+        encoder.outputFormatting = [.sortedKeys]
+        try Gzip.compress(encoder.encode(normalised)).write(to: url, options: .atomic)
     }
 
+    /// Reads gzip-compressed or plain JSON parts.
     static func loadParts(from url: URL) throws -> [Part] {
-        try JSONDecoder().decode([Part].self, from: Data(contentsOf: url))
+        try JSONDecoder().decode([Part].self, from: Gzip.unwrap(Data(contentsOf: url)))
     }
 
     // MARK: - View

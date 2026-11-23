@@ -162,7 +162,17 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
 
     private func refreshInspector() {
         let sheet = currentSheet
-        inspectorController.show(part: sheet?.singleSelectedPart, selectedCount: sheet?.selection.count ?? 0)
+        let part = sheet?.singleSelectedPart
+        var netSummary: String?
+        if let part, part.isWiring, let doc = ecadDocument {
+            let netlist = Netlist(drawing: doc.drawing)
+            if let net = part.items.indices.compactMap({ netlist.netOf[ItemRef(part: part.id, item: $0)] }).first {
+                netSummary = netlist.summary(ofNet: net, in: doc.drawing)
+            } else {
+                netSummary = "Not connected"
+            }
+        }
+        inspectorController.show(part: part, selectedCount: sheet?.selection.count ?? 0, netSummary: netSummary)
     }
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
@@ -390,6 +400,23 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             guard response == .OK, let url = panel.url else { return }
             do {
                 try doc.billOfMaterialsCSV().write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
+            }
+        }
+    }
+
+    @objc func exportNetlist(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let base = ((doc.displayName ?? "eCad") as NSString).deletingPathExtension
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "\(base) netlist.txt"
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            let text = Netlist(drawing: doc.drawing).text(for: doc.drawing, title: base)
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
             } catch {
                 NSAlert(error: error).beginSheetModal(for: window)
             }

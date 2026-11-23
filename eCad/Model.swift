@@ -37,6 +37,7 @@ struct RGBA: Codable, Equatable {
 
 enum PrimitiveKind: String, Codable, CaseIterable {
     case text, line, rectangle, circle3pt, circle2pt, arc3pt, arc2pt, bezier, pin
+    case wire, netLabel
 
     var title: String {
         switch self {
@@ -49,6 +50,8 @@ enum PrimitiveKind: String, Codable, CaseIterable {
         case .arc2pt: return "2 Point Arc"
         case .bezier: return "Curve"
         case .pin: return "Pin"
+        case .wire: return "Wire"
+        case .netLabel: return "Net Label"
         }
     }
 
@@ -69,13 +72,15 @@ enum PrimitiveKind: String, Codable, CaseIterable {
 /// - arc2pt: [centre, start, end] (anticlockwise from start to end)
 /// - bezier: [p0, control1, control2, p3]
 /// - text / pin: [origin]
+/// - wire: the corners of the wire, end to end
+/// - netLabel: [the point where it attaches to a wire]
 struct Primitive: Codable, Equatable {
     var kind: PrimitiveKind
     var points: [CGPoint]
     var lineWidth: CGFloat = 0.5
     var color: RGBA = .defaultInk
     var filled = false
-    /// Text string, or a pin's name.
+    /// Text string, a pin's name, or a net label's net name.
     var text = ""
     /// Pin number.
     var number = 1

@@ -12,6 +12,15 @@ extension Primitive {
         switch kind {
         case .text:
             Primitive.drawGlyphs(textGlyphs, fontSize: Primitive.textFontSize, color: ink)
+        case .netLabel:
+            Primitive.drawGlyphs(netLabelGlyphs, fontSize: Primitive.netLabelFontSize, color: ink)
+            let dir = CGPoint(x: cos(-angle), y: sin(-angle))
+            let underline = NSBezierPath()
+            underline.lineWidth = 0.3
+            underline.move(to: points[0])
+            underline.line(to: points[0] + dir * netLabelLength)
+            ink.setStroke()
+            underline.stroke()
         case .pin:
             let layout = pinLayout
             let p = NSBezierPath()
@@ -40,6 +49,9 @@ extension Primitive {
         color.setStroke()
         color.setFill()
         switch kind {
+        case .netLabel:
+            for g in netLabelGlyphs { g.outline.fill() }
+            NSBezierPath(ovalIn: CGRect(x: points[0].x - width / 2, y: points[0].y - width / 2, width: width, height: width)).fill()
         case .text:
             for g in textGlyphs { g.outline.fill() }
             let dot = NSBezierPath(ovalIn: CGRect(x: points[0].x - width / 2, y: points[0].y - width / 2, width: width, height: width))

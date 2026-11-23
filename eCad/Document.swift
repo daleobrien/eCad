@@ -3,8 +3,8 @@
 //  eCad
 //
 //  The original saved to a fixed ~/Desktop/OctopusArchive.txt with
-//  NSArchiver. This is a normal NSDocument saving JSON (.ecad), with
-//  autosave, versions and snapshot-based undo.
+//  NSArchiver. This is a normal NSDocument saving gzip-compressed JSON
+//  (.ecad), with autosave, versions and snapshot-based undo.
 //
 
 import AppKit
@@ -26,14 +26,16 @@ final class Document: NSDocument {
         addWindowController(DocumentWindowController(document: self))
     }
 
+    /// Minified JSON, gzip-compressed.
     override func data(ofType typeName: String) throws -> Data {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(drawing)
+        encoder.outputFormatting = [.sortedKeys]
+        return try Gzip.compress(encoder.encode(drawing))
     }
 
+    /// Reads gzip-compressed or plain JSON (drawings saved before compression).
     override func read(from data: Data, ofType typeName: String) throws {
-        var loaded = try JSONDecoder().decode(Drawing.self, from: data)
+        var loaded = try JSONDecoder().decode(Drawing.self, from: Gzip.unwrap(data))
         if loaded.pages.isEmpty { loaded.pages = [Page(name: "Page 1")] }
         drawing = loaded
     }

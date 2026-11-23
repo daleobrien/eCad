@@ -80,6 +80,7 @@ enum MainMenu {
             add(m, "Move To…", #selector(NSDocument.move(_:)))
             add(m, "Revert to Saved", #selector(NSDocument.revertToSaved(_:)))
             add(m, "Export Bill of Materials…", #selector(DocumentWindowController.exportBillOfMaterials(_:)))
+            add(m, "Export Netlist…", #selector(DocumentWindowController.exportNetlist(_:)))
             m.addItem(.separator())
             add(m, "Page Setup…", #selector(NSDocument.runPageLayout(_:)), "p", [.command, .shift])
             add(m, "Print…", #selector(NSDocument.printDocument(_:)), "p")

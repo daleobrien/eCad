@@ -28,7 +28,18 @@ A starter library is in `../Library-eCad` (made by
 `Tools/make_starter_library.py`); point the library sidebar's Folder… at it.
 The `.part` files in the old `../Library` are empty RTF placeholders from 2002.
 
+## Wiring
+Press W (or the Wire tool) and click from point to point; wires route at
+right angles on the grid and finish on a pin or another wire, on a
+double-click, or with Return. Backspace removes the last corner, Esc cancels,
+Esc again leaves wire mode. Wires connect where a corner or end lands on a
+pin, wire or net label (plain crossings don't connect); junction dots appear
+where three or more meet. Net labels name a net, and labels with the same
+name connect across pages. Moving a part drags its wire ends along.
+Selecting a wire highlights its net and lists its pins in the details panel;
+File ▸ Export Netlist… writes the connections out.
+
 ## New
-- Real documents (`.ecad`, JSON) with autosave and versions, undo/redo, cut/copy/paste
+- Real documents (`.ecad`: minified JSON, gzip-compressed; `gunzip -c file.ecad` shows it) with autosave and versions, undo/redo, cut/copy/paste. Plain-JSON files from before compression still open. Library parts (`.ecadpart`) use the same format.
 - Printing (white paper, light ink printed black)
 - Double-click text or a pin to edit it

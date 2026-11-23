@@ -47,6 +47,21 @@ final class SheetView: NSView, NSMenuItemValidation {
 
     private var dragState = DragState.idle
     private var dragSnapshot: Drawing?
+    /// Wire ends that follow the parts being dragged (wire part, corner index).
+    private var attachedEnds: [(part: UUID, vertex: Int)] = []
+
+    /// Wire drawing: click from point to point, finishing on a pin or wire,
+    /// with a double-click, or with Return. Esc cancels, Esc again (or W) stops.
+    private(set) var isWireMode = false {
+        didSet {
+            pendingWire = nil
+            window?.invalidateCursorRects(for: self)
+            needsDisplay = true
+        }
+    }
+    private var pendingWire: [CGPoint]?
+    private var wireCursor: CGPoint?
+    static let wireColor = NSColor(srgbRed: 0, green: 1, blue: 1, alpha: 0.85)
 
     static let sheetColor = NSColor(srgbRed: 15 / 255, green: 17 / 255, blue: 55 / 255, alpha: 1)
     static let borderColor = NSColor(srgbRed: 0.35, green: 0.4, blue: 0.7, alpha: 1)
@@ -113,6 +128,25 @@ final class SheetView: NSView, NSMenuItemValidation {
 
         guard let page else { return }
 
+        let netlist = document.map { Netlist(drawing: $0.drawing) }
+
+        if !isPrinting, let netlist {
+            // The rest of the net of a selected wire or label.
+            let selectedNets = Set(page.parts.filter { selection.contains($0.id) }.flatMap { part in
+                part.items.indices.compactMap { netlist.netOf[ItemRef(part: part.id, item: $0)] }
+            })
+            if !selectedNets.isEmpty {
+                let netHalo = Self.selectionColor.withAlphaComponent(0.22)
+                for part in page.parts where !selection.contains(part.id) {
+                    for (i, item) in part.items.enumerated() where item.kind == .wire || item.kind == .netLabel || item.kind == .pin {
+                        if let net = netlist.netOf[ItemRef(part: part.id, item: i)], selectedNets.contains(net) {
+                            item.drawHalo(color: netHalo, width: 4 * px)
+                        }
+                    }
+                }
+            }
+        }
+
         if !isPrinting {
             for part in page.parts {
                 let selected = selection.contains(part.id)
@@ -133,7 +167,15 @@ final class SheetView: NSView, NSMenuItemValidation {
             }
         }
 
+        if let dots = netlist?.junctions[pageIndex], !dots.isEmpty {
+            let junctions = NSBezierPath()
+            for p in dots { junctions.appendOval(in: CGRect(x: p.x - 1, y: p.y - 1, width: 2, height: 2)) }
+            (isPrinting ? NSColor.black : RGBA.defaultInk.nsColor).setFill()
+            junctions.fill()
+        }
+
         if !isPrinting {
+            drawWirePreview(px: px)
             drawControlPoints(page: page, px: px)
             if case let .rubberBand(origin, current, _) = dragState {
                 let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
@@ -145,6 +187,30 @@ final class SheetView: NSView, NSMenuItemValidation {
                 band.stroke()
             }
         }
+    }
+
+    private func drawWirePreview(px: CGFloat) {
+        guard isWireMode, let cursor = wireCursor else { return }
+        if let pending = pendingWire, let last = pending.last {
+            let path = NSBezierPath()
+            path.lineWidth = inkWidth
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            path.move(to: pending[0])
+            for p in pending.dropFirst() + Self.route(from: last, to: cursor) { path.line(to: p) }
+            Self.wireColor.setStroke()
+            path.stroke()
+        }
+        // Crosshair at the snapped point.
+        let r = 4 * px
+        let cross = NSBezierPath()
+        cross.lineWidth = px
+        cross.move(to: CGPoint(x: cursor.x - r, y: cursor.y))
+        cross.line(to: CGPoint(x: cursor.x + r, y: cursor.y))
+        cross.move(to: CGPoint(x: cursor.x, y: cursor.y - r))
+        cross.line(to: CGPoint(x: cursor.x, y: cursor.y + r))
+        Self.wireColor.setStroke()
+        cross.stroke()
     }
 
     private func drawControlPoints(page: Page, px: CGFloat) {
@@ -256,6 +322,11 @@ final class SheetView: NSView, NSMenuItemValidation {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        if isWireMode {
+            wireCursor = p.snapped(to: event.modifierFlags.contains(.option) ? 1 : gridPitch)
+            needsDisplay = true
+            return
+        }
         let newHover = hitTest(at: p).map { Hover(part: $0.part, control: $0.control) }
         if newHover != hover {
             hover = newHover
@@ -273,8 +344,13 @@ final class SheetView: NSView, NSMenuItemValidation {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
+        if isWireMode {
+            wireMouseDown(at: p.snapped(to: event.modifierFlags.contains(.option) ? 1 : gridPitch), clickCount: event.clickCount)
+            return
+        }
         let extend = event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)
         dragSnapshot = document?.drawing
+        attachedEnds = []
 
         let hit = hitTest(at: p)
         if event.clickCount == 2, let hit {
@@ -301,6 +377,7 @@ final class SheetView: NSView, NSMenuItemValidation {
                 if !selection.contains(hit.part) { selection = [hit.part] }
                 dragState = .moving(last: p)
             }
+            if case .moving = dragState { attachWireEnds() }
         } else {
             let base = extend ? selection : []
             selection = base
@@ -315,11 +392,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         case .idle:
             return
         case .moving(let last):
-            let d = p - last
-            let ids = selection
-            liveMutate { page in
-                for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].move(by: d) }
-            }
+            moveSelection(by: p - last)
             dragState = .moving(last: p)
         case .control(let id, let index):
             liveMutate { page in
@@ -345,14 +418,11 @@ final class SheetView: NSView, NSMenuItemValidation {
         let pitch: CGFloat = event.modifierFlags.contains(.option) ? 1 : gridPitch
         switch dragState {
         case .moving:
-            let ids = selection
-            liveMutate { page in
-                let chosen = page.parts.indices.filter { ids.contains(page.parts[$0].id) }
-                guard let first = chosen.first else { return }
-                let ref = page.parts[first].referencePoint
-                let d = ref.snapped(to: pitch) - ref
-                for i in chosen { page.parts[i].move(by: d) }
+            if let first = selectedParts.first {
+                let ref = first.referencePoint
+                moveSelection(by: ref.snapped(to: pitch) - ref)
             }
+            tidyAttachedWires()
             commitDrag("Move")
         case .control(let id, let index):
             liveMutate { page in
@@ -367,7 +437,149 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
         dragState = .idle
         dragSnapshot = nil
+        attachedEnds = []
         needsDisplay = true
+    }
+
+    // MARK: - Wires following parts
+
+    /// Find unselected wires whose ends sit on the pins of the selected
+    /// parts. Two-point wires get two extra corners so they can bend.
+    private func attachWireEnds() {
+        attachedEnds = []
+        guard let page else { return }
+        let pinPoints = page.parts.filter { selection.contains($0.id) }
+            .flatMap { $0.items.filter { $0.kind == .pin }.map { $0.points[0] } }
+        guard !pinPoints.isEmpty else { return }
+        var ends: [(UUID, Int)] = []
+        var splits: [UUID] = []
+        for part in page.parts where !selection.contains(part.id) && part.isPrimitive && part.items[0].kind == .wire {
+            let points = part.items[0].points
+            guard points.count >= 2 else { continue }
+            let first = pinPoints.contains { $0.distance(to: points[0]) < Netlist.tolerance }
+            let last = pinPoints.contains { $0.distance(to: points[points.count - 1]) < Netlist.tolerance }
+            guard first || last else { continue }
+            let count = points.count == 2 ? 4 : points.count
+            if points.count == 2 { splits.append(part.id) }
+            if first { ends.append((part.id, 0)) }
+            if last { ends.append((part.id, count - 1)) }
+        }
+        if !splits.isEmpty {
+            liveMutate { page in
+                for i in page.parts.indices where splits.contains(page.parts[i].id) {
+                    let p = page.parts[i].items[0].points
+                    let mid = CGPoint(x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2)
+                    page.parts[i].items[0].points = [p[0], mid, mid, p[1]]
+                }
+            }
+        }
+        attachedEnds = ends.map { (part: $0.0, vertex: $0.1) }
+    }
+
+    /// Move the selection, dragging attached wire ends along and keeping the
+    /// wire's last leg horizontal or vertical.
+    private func moveSelection(by d: CGPoint) {
+        let ids = selection
+        let ends = attachedEnds
+        liveMutate { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) { page.parts[i].move(by: d) }
+            for end in ends {
+                guard let i = page.parts.firstIndex(where: { $0.id == end.part }) else { continue }
+                var points = page.parts[i].items[0].points
+                guard points.indices.contains(end.vertex), points.count >= 3 else { continue }
+                let v = end.vertex
+                let n = v == 0 ? 1 : points.count - 2
+                let horizontal = abs(points[v].y - points[n].y) < Netlist.tolerance
+                let vertical = abs(points[v].x - points[n].x) < Netlist.tolerance
+                points[v] += d
+                if horizontal && !vertical {
+                    points[n].y += d.y
+                } else if vertical && !horizontal {
+                    points[n].x += d.x
+                }
+                page.parts[i].items[0].points = points
+            }
+        }
+    }
+
+    private func tidyAttachedWires() {
+        let ids = Set(attachedEnds.map { $0.part })
+        guard !ids.isEmpty else { return }
+        liveMutate { page in
+            for i in page.parts.indices where ids.contains(page.parts[i].id) {
+                page.parts[i].items[0].simplifyWire()
+            }
+        }
+    }
+
+    // MARK: - Drawing wires
+
+    func toggleWireMode() {
+        isWireMode.toggle()
+        if isWireMode { selection = [] }
+    }
+
+    /// Right-angled route from `a` to `b`: along the longer direction first.
+    static func route(from a: CGPoint, to b: CGPoint) -> [CGPoint] {
+        if abs(a.x - b.x) < Netlist.tolerance || abs(a.y - b.y) < Netlist.tolerance { return [b] }
+        let corner = abs(b.x - a.x) >= abs(b.y - a.y) ? CGPoint(x: b.x, y: a.y) : CGPoint(x: a.x, y: b.y)
+        return [corner, b]
+    }
+
+    /// True if `p` is on a pin end, a net label, or an existing wire.
+    private func isConnectionPoint(_ p: CGPoint) -> Bool {
+        guard let page else { return false }
+        for part in page.parts {
+            for item in part.items {
+                switch item.kind {
+                case .pin, .netLabel:
+                    if item.points[0].distance(to: p) < Netlist.tolerance { return true }
+                case .wire:
+                    if Netlist.isOn(p, item.points) { return true }
+                default:
+                    break
+                }
+            }
+        }
+        return false
+    }
+
+    private func wireMouseDown(at q: CGPoint, clickCount: Int) {
+        wireCursor = q
+        guard var pending = pendingWire, let last = pending.last else {
+            pendingWire = [q]
+            needsDisplay = true
+            return
+        }
+        if clickCount >= 2 || last.distance(to: q) < Netlist.tolerance {
+            finishWire()
+            return
+        }
+        pending += Self.route(from: last, to: q)
+        pendingWire = pending
+        if isConnectionPoint(q) {
+            finishWire()
+        } else {
+            needsDisplay = true
+        }
+    }
+
+    private func finishWire() {
+        guard let pending = pendingWire else { return }
+        pendingWire = nil
+        var wire = Primitive(kind: .wire, points: pending)
+        wire.lineWidth = inkWidth
+        wire.color = inkColor
+        wire.simplifyWire()
+        guard wire.points.count >= 2 else {
+            needsDisplay = true
+            return
+        }
+        mutatePage("Add Wire") { $0.parts.append(Part(items: [wire])) }
+    }
+
+    override func resetCursorRects() {
+        if isWireMode { addCursorRect(visibleRect, cursor: .crosshair) }
     }
 
     private func liveMutate(_ body: (inout Page) -> Void) {
@@ -392,10 +604,25 @@ final class SheetView: NSView, NSMenuItemValidation {
         let step: CGFloat = event.modifierFlags.contains(.option) ? 1 : gridPitch
         switch Int(scalar.value) {
         case 0x7f, NSDeleteFunctionKey:
-            deleteSelection()
+            if isWireMode, var pending = pendingWire {
+                // Backspace while drawing removes the last corner.
+                pending.removeLast()
+                pendingWire = pending.isEmpty ? nil : pending
+                needsDisplay = true
+            } else {
+                deleteSelection()
+            }
         case 0x1b:
-            selection = []
-            needsDisplay = true
+            if isWireMode {
+                if pendingWire != nil { pendingWire = nil; needsDisplay = true } else { isWireMode = false }
+            } else {
+                selection = []
+                needsDisplay = true
+            }
+        case 0x0d, 0x03:
+            if isWireMode { finishWire() } else { super.keyDown(with: event) }
+        case 0x77 where event.modifierFlags.intersection([.command, .control, .option]).isEmpty:
+            toggleWireMode()
         case NSLeftArrowFunctionKey: nudge(CGPoint(x: -step, y: 0))
         case NSRightArrowFunctionKey: nudge(CGPoint(x: step, y: 0))
         case NSUpArrowFunctionKey: nudge(CGPoint(x: 0, y: step))
@@ -440,6 +667,11 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
 
     func place(_ kind: PrimitiveKind) {
+        if kind == .wire {
+            toggleWireMode()
+            return
+        }
+        isWireMode = false
         var item = Primitive.template(kind)
         item.lineWidth = inkWidth
         item.color = inkColor
@@ -563,10 +795,10 @@ final class SheetView: NSView, NSMenuItemValidation {
     private func editText(ofPart id: UUID) -> Bool {
         guard let window, let part = page?.parts.first(where: { $0.id == id }), part.isPrimitive else { return false }
         let item = part.items[0]
-        guard (item.kind == .text && item.field == nil) || item.kind == .pin else { return false }
+        guard (item.kind == .text && item.field == nil) || item.kind == .pin || item.kind == .netLabel else { return false }
 
         let alert = NSAlert()
-        alert.messageText = item.kind == .text ? "Edit Text" : "Edit Pin"
+        alert.messageText = item.kind == .pin ? "Edit Pin" : (item.kind == .netLabel ? "Net Name" : "Edit Text")
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
 

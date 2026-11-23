@@ -52,6 +52,12 @@ extension Primitive {
             p.number = 1
             p.radius = 2 * m
             return p
+        case .wire:
+            return Primitive(kind: .wire, points: [CGPoint(x: -m, y: 0), CGPoint(x: m, y: 0)])
+        case .netLabel:
+            var p = Primitive(kind: .netLabel, points: [.zero])
+            p.text = "NET"
+            return p
         }
     }
 
@@ -148,7 +154,7 @@ extension Primitive {
     mutating func rotate(by a: CGFloat, about c: CGPoint) {
         for i in points.indices { points[i] = points[i].rotated(by: a, about: c) }
         switch kind {
-        case .text: angle -= a
+        case .text, .netLabel: angle -= a
         case .pin: angle += a
         default: break
         }
@@ -158,7 +164,7 @@ extension Primitive {
         for i in points.indices { points[i] = points[i].mirrored(aboutX: cx) }
         switch kind {
         case .arc2pt: points.swapAt(1, 2)
-        case .text: angle = -angle
+        case .text, .netLabel: angle = -angle
         case .pin: angle = .pi - angle
         default: break
         }
@@ -242,13 +248,16 @@ extension Primitive {
         case .bezier:
             p.move(to: points[0])
             p.curve(to: points[3], controlPoint1: points[1], controlPoint2: points[2])
-        case .text, .pin:
+        case .wire:
+            p.move(to: points[0])
+            for pt in points.dropFirst() { p.line(to: pt) }
+        case .text, .pin, .netLabel:
             break
         }
         return p
     }
 
-    var canFill: Bool { kind != .line && kind != .text && kind != .pin }
+    var canFill: Bool { ![.line, .text, .pin, .wire, .netLabel].contains(kind) }
 
     // MARK: - Text and pin layout
 
@@ -308,6 +317,31 @@ extension Primitive {
         return glyphs
     }
 
+    static let netLabelFontSize: CGFloat = 4
+
+    /// A net label's name sits just above the wire, starting at its
+    /// attachment point and turned clockwise by `angle`.
+    var netLabelGlyphs: [Glyph] {
+        let attrs = Primitive.textAttributes(size: Primitive.netLabelFontSize)
+        let dir = CGPoint(x: cos(-angle), y: sin(-angle))
+        let up = CGPoint(x: -dir.y, y: dir.x)
+        var s: CGFloat = 1
+        var glyphs: [Glyph] = []
+        for ch in text.map({ String($0) }) {
+            let size = (ch as NSString).size(withAttributes: attrs)
+            let center = points[0] + dir * (s + size.width / 2) + up * (size.height / 2 + 0.3)
+            glyphs.append(Glyph(string: ch, center: center, rotation: -angle, size: size))
+            s += size.width
+        }
+        return glyphs
+    }
+
+    /// Length of the underline drawn beneath a net label's name.
+    var netLabelLength: CGFloat {
+        let attrs = Primitive.textAttributes(size: Primitive.netLabelFontSize)
+        return (text as NSString).size(withAttributes: attrs).width + 2
+    }
+
     struct PinLayout {
         var segments: [(CGPoint, CGPoint)]
         var labels: [Glyph]
@@ -343,6 +377,9 @@ extension Primitive {
         case .text:
             let o = points[0]
             return textGlyphs.reduce(CGRect(x: o.x, y: o.y, width: 0, height: 0)) { $0.union($1.outline.bounds) }
+        case .netLabel:
+            let o = points[0]
+            return netLabelGlyphs.reduce(CGRect(x: o.x, y: o.y, width: 0, height: 0)) { $0.union($1.outline.bounds) }
         case .pin:
             let layout = pinLayout
             var r = CGRect(corner: points[0], corner: pinEnd).insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2)
@@ -360,6 +397,11 @@ extension Primitive {
         switch kind {
         case .line:
             raw = Geometry.distance(from: p, toSegment: points[0], points[1])
+        case .wire:
+            raw = zip(points, points.dropFirst()).map { Geometry.distance(from: p, toSegment: $0, $1) }.min() ?? p.distance(to: points[0])
+        case .netLabel:
+            let glyphDistance = netLabelGlyphs.map { max(0, p.distance(to: $0.center) - $0.radius) }.min() ?? .greatestFiniteMagnitude
+            return min(glyphDistance, p.distance(to: points[0]))
         case .rectangle:
             if filled && path.contains(p) { return 0 }
             raw = (0..<4).map { Geometry.distance(from: p, toSegment: points[$0], points[($0 + 1) % 4]) }.min() ?? .greatestFiniteMagnitude
@@ -393,8 +435,33 @@ extension Primitive {
     }
 }
 
+extension Primitive {
+    /// Tidy a wire: drop repeated corners and corners in the middle of a
+    /// straight run.
+    mutating func simplifyWire() {
+        guard kind == .wire else { return }
+        var out: [CGPoint] = []
+        for p in points where out.last.map({ $0.distance(to: p) > Netlist.tolerance }) ?? true {
+            out.append(p)
+        }
+        var i = 1
+        while i + 1 < out.count {
+            let a = out[i] - out[i - 1], b = out[i + 1] - out[i]
+            let cross = a.x * b.y - a.y * b.x
+            if abs(cross) < 1e-6 && a.dot(b) > 0 {
+                out.remove(at: i)
+            } else {
+                i += 1
+            }
+        }
+        points = out.count >= 2 ? out : points
+    }
+}
+
 extension Part {
     var isPrimitive: Bool { items.count == 1 }
+
+    var isWiring: Bool { items.allSatisfy { $0.kind == .wire || $0.kind == .netLabel } }
 
     /// Indices of the pin items, in pin-number order.
     var pinIndices: [Int] {

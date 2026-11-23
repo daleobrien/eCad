@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a starter eCad parts library (.ecadpart files).
+"""Build a starter eCad parts library (.ecadpart files: gzip-compressed, minified JSON).
 
 It follows the folder layout and part names of the 2002 Library folder,
 whose .part files were empty placeholders. Each part is one group: a
@@ -8,6 +8,7 @@ schematic symbol with numbered pins whose outer ends sit on the 10 mm grid.
 Usage: make_starter_library.py <output folder>
 """
 
+import gzip
 import json
 import math
 import sys
@@ -148,7 +149,8 @@ def main():
     for rel, data in parts.items():
         path = out / (rel + ".ecadpart")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False))
+        raw = json.dumps(data, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()
+        path.write_bytes(gzip.compress(raw, mtime=0))
         print(path)
 
 

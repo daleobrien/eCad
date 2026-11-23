@@ -93,6 +93,21 @@ the file name and today's date.
 and **File ▸ Export PNG…** writes the current page as a picture at 10 pixels
 per millimetre. Both look like a print: white paper, black ink, no grid.
 
+## Laying out the board in KiCad
+
+Until eCad has its own PCB editor, **File ▸ Export KiCad Netlist…** writes a
+`.net` file for KiCad's PCB editor (**File ▸ Import ▸ Netlist**). It lists
+every numbered part with its value, footprint, datasheet and fields, and every
+net with its pins (number, name and type). Parts still "R?" are numbered first
+if you agree.
+
+Footprints from the starter library are turned into KiCad names: `0402` on a
+resistor becomes `Resistor_SMD:R_0402_1005Metric`, `SOT-23` becomes
+`Package_TO_SOT_SMD:SOT-23`, `PinHeader_1x04_P2.54mm` becomes
+`Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical`, and so on. A
+footprint written as `Library:Name` is passed through as it is, and anything
+else (the crystals, the nRF54L15) is left for you to assign in KiCad.
+
 ## Files
 
 Drawings (`.ecad`) and library parts (`.ecadpart`) are minified JSON,

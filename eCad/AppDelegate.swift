@@ -81,6 +81,7 @@ enum MainMenu {
             add(m, "Revert to Saved", #selector(NSDocument.revertToSaved(_:)))
             add(m, "Export Bill of Materials…", #selector(DocumentWindowController.exportBillOfMaterials(_:)))
             add(m, "Export Netlist…", #selector(DocumentWindowController.exportNetlist(_:)))
+            add(m, "Export KiCad Netlist…", #selector(DocumentWindowController.exportKiCadNetlist(_:)))
             add(m, "Export PDF…", #selector(DocumentWindowController.exportPDF(_:)), "e", [.command, .option])
             add(m, "Export PNG…", #selector(DocumentWindowController.exportPNG(_:)))
             m.addItem(.separator())

@@ -576,6 +576,44 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         }
     }
 
+    /// A KiCad netlist (.net) for laying out the board in KiCad. Parts still
+    /// "R?" are numbered first, if you agree, since KiCad needs references.
+    @objc func exportKiCadNetlist(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let unnumbered = doc.drawing.pages.flatMap(\.parts).contains { $0.info != nil && $0.info?.index == nil }
+        guard unnumbered else {
+            saveKiCadNetlist(doc, window)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Some parts aren't numbered yet."
+        alert.informativeText = "KiCad matches parts by reference, so \"R?\" won't do. Number them now (Annotate Parts)?"
+        alert.addButton(withTitle: "Annotate and Export")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            doc.annotate()
+            self?.saveKiCadNetlist(doc, window)
+        }
+    }
+
+    private func saveKiCadNetlist(_ doc: Document, _ window: NSWindow) {
+        let base = ((doc.displayName ?? "eCad") as NSString).deletingPathExtension
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "net") ?? .plainText]
+        panel.nameFieldStringValue = "\(base).net"
+        panel.message = "Open it in KiCad's PCB editor with File ▸ Import ▸ Netlist."
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            let text = Netlist(drawing: doc.drawing).kicadText(for: doc.drawing, title: base)
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
+            }
+        }
+    }
+
     @objc func exportNetlist(_ sender: Any?) {
         guard let doc = ecadDocument, let window else { return }
         let base = ((doc.displayName ?? "eCad") as NSString).deletingPathExtension

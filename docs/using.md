@@ -17,6 +17,9 @@ pins and wires on it, group them into parts, and save parts to the library.
   toolbar sets line width and colour. Arrow keys nudge.
 - ⌘G groups, ⇧⌘G explodes a part into its pieces.
 - Pages are tabs along the bottom (**Page** menu). Pinch or use the toolbar to zoom.
+- **Page ▸ Sheet Size** makes every page A4, A3 (the default), A2, A1 or A0,
+  all landscape, or a custom size in millimetres. Parts stay where they are, so
+  a bigger sheet adds room on the right and at the top; it can be undone.
 
 ## Part details
 

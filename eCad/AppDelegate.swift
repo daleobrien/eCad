@@ -128,6 +128,17 @@ enum MainMenu {
             add(m, "Rename Page…", #selector(DocumentWindowController.renamePage(_:)))
             add(m, "Delete Page", #selector(DocumentWindowController.deletePage(_:)))
             m.addItem(.separator())
+            let sizes = NSMenu(title: "Sheet Size")
+            for (i, sheet) in SheetSize.standard.enumerated() {
+                add(sizes, "\(sheet.name)  (\(Int(sheet.size.width)) × \(Int(sheet.size.height)) mm)",
+                    #selector(DocumentWindowController.setSheetSize(_:)), tag: i)
+            }
+            sizes.addItem(.separator())
+            add(sizes, "Custom…", #selector(DocumentWindowController.customSheetSize(_:)))
+            let sizeItem = NSMenuItem(title: "Sheet Size", action: nil, keyEquivalent: "")
+            sizeItem.submenu = sizes
+            m.addItem(sizeItem)
+            m.addItem(.separator())
             add(m, "Next Page", #selector(DocumentWindowController.nextPage(_:)), "}")
             add(m, "Previous Page", #selector(DocumentWindowController.previousPage(_:)), "{")
         }

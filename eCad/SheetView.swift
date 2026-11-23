@@ -238,6 +238,11 @@ final class SheetView: NSView, NSMenuItemValidation {
     }
 
     func documentDidChange() {
+        // The sheet size can change (Page ▸ Sheet Size).
+        if let size = document?.drawing.sheetSize, frame.size != size {
+            setFrameSize(size)
+            if fitsToWindow { zoomToFit() }
+        }
         let ids = Set(page?.parts.map(\.id) ?? [])
         selection.formIntersection(ids)
         if let h = hover, !ids.contains(h.part) { hover = nil }

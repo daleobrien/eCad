@@ -308,6 +308,21 @@ struct TitleBlock: Codable, Equatable {
     var company = ""
 }
 
+/// Standard landscape sheet sizes, in millimetres.
+enum SheetSize {
+    static let standard: [(name: String, size: CGSize)] = [
+        ("A4", CGSize(width: 297, height: 210)),
+        ("A3", CGSize(width: 420, height: 297)),
+        ("A2", CGSize(width: 594, height: 420)),
+        ("A1", CGSize(width: 841, height: 594)),
+        ("A0", CGSize(width: 1189, height: 841)),
+    ]
+
+    static func name(of size: CGSize) -> String {
+        standard.first { $0.size == size }?.name ?? "\(Int(size.width)) × \(Int(size.height)) mm"
+    }
+}
+
 struct Drawing: Codable, Equatable {
     var version = 1
     /// Sheet size in millimetres. The original sheets were A3 landscape.

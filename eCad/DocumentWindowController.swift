@@ -92,7 +92,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.allowsMagnification = true
-        scrollView.minMagnification = 0.2
+        scrollView.minMagnification = 0.05
         scrollView.maxMagnification = 64
         scrollView.backgroundColor = NSColor(white: 0.78, alpha: 1)
         scrollView.drawsBackground = true
@@ -450,6 +450,51 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         }
     }
 
+    // MARK: - Sheet size
+
+    @objc func setSheetSize(_ sender: NSMenuItem) {
+        guard SheetSize.standard.indices.contains(sender.tag) else { return }
+        resizeSheet(to: SheetSize.standard[sender.tag].size)
+    }
+
+    @objc func customSheetSize(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let current = doc.drawing.sheetSize
+        func field(_ value: CGFloat) -> NSTextField {
+            let f = NSTextField(string: "\(Int(value))")
+            f.widthAnchor.constraint(equalToConstant: 80).isActive = true
+            return f
+        }
+        let width = field(current.width), height = field(current.height)
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Width (mm)"), width],
+            [NSTextField(labelWithString: "Height (mm)"), height],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.frame.size = grid.fittingSize
+        let alert = NSAlert()
+        alert.messageText = "Sheet Size"
+        alert.informativeText = "For every page of this drawing, from 100 to 2000 mm a side."
+        alert.accessoryView = grid
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = width
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            func mm(_ f: NSTextField) -> CGFloat { min(max(CGFloat(f.doubleValue).rounded(), 100), 2000) }
+            self?.resizeSheet(to: CGSize(width: mm(width), height: mm(height)))
+        }
+    }
+
+    /// Every page shares the size. Parts keep their positions, so growing
+    /// adds room on the right and at the top.
+    private func resizeSheet(to size: CGSize) {
+        guard let doc = ecadDocument, doc.drawing.sheetSize != size else { return }
+        doc.perform("Sheet Size \(SheetSize.name(of: size))") { $0.sheetSize = size }
+        for sheet in sheets { sheet.zoomToFit() }
+    }
+
     @objc func exportPDF(_ sender: Any?) {
         guard let doc = ecadDocument, let window else { return }
         let base = ((doc.displayName ?? "eCad") as NSString).deletingPathExtension
@@ -631,6 +676,15 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let selected = currentSheet?.selectedParts ?? []
         switch menuItem.action {
+        case #selector(setSheetSize(_:)):
+            let current = ecadDocument?.drawing.sheetSize
+            menuItem.state = SheetSize.standard.indices.contains(menuItem.tag)
+                && SheetSize.standard[menuItem.tag].size == current ? .on : .off
+            return true
+        case #selector(customSheetSize(_:)):
+            let current = ecadDocument?.drawing.sheetSize ?? .zero
+            menuItem.state = SheetSize.standard.contains { $0.size == current } ? .off : .on
+            return true
         case #selector(rotateSelection(_:)), #selector(rotateSelection45(_:)), #selector(flipSelection(_:)), #selector(saveSelectionAsLibraryPart(_:)):
             return !selected.isEmpty
         case #selector(toggleFill(_:)):

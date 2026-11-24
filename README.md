@@ -24,6 +24,7 @@ small schematics, and a PCB editor may join it on the same sheet later.
 make library      # rebuild the starter parts library in Library/
 make run          # build with xcodebuild and open the app
 make open         # or open the project in Xcode and press Run
+make test         # run the unit tests
 make              # list every task
 ```
 

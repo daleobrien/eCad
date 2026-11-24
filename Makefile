@@ -3,7 +3,7 @@
 # starter library is written (default: Library, in this repo).
 
 .DEFAULT_GOAL := help
-.PHONY: help build run open library footprints cover git-diff clean
+.PHONY: help build test run open library footprints cover git-diff clean
 
 LIBRARY ?= Library
 APP := build/Release/eCad.app
@@ -12,6 +12,7 @@ help:
 	@echo "eCad — common tasks"
 	@echo
 	@echo "  make build      build $(APP) with xcodebuild"
+	@echo "  make test       run the unit tests (eCadTests)"
 	@echo "  make run        build, then open the app"
 	@echo "  make open       open the project in Xcode"
 	@echo "  make library    write the starter parts library to $(LIBRARY)"
@@ -22,6 +23,8 @@ help:
 
 build:
 	xcodebuild -project eCad.xcodeproj -target eCad -configuration Release SYMROOT=$(CURDIR)/build -quiet
+test:
+	xcodebuild test -project eCad.xcodeproj -scheme eCad -destination 'platform=macOS' -quiet
 run: build
 	open $(APP)
 open:

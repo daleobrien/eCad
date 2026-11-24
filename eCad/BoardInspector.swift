@@ -27,9 +27,19 @@ final class BoardInspectorView: NSView {
     private let width = NSTextField()
     private let viaSize = NSTextField()
     private let viaDrill = NSTextField()
+    private let boardWidth = NSTextField()
+    private let boardHeight = NSTextField()
+    private let scalePopUp = NSPopUpButton()
+    private let trackWidth = NSTextField()
+    private let clearance = NSTextField()
     private var grid = NSGridView()
 
-    private enum Row: Int { case footprint, side, rotation, x, y, layer, width, viaSize, viaDrill }
+    private static let scales: [CGFloat] = [1, 2, 3, 4, 5, 10]
+
+    private enum Row: Int {
+        case footprint, side, rotation, x, y, layer, width, viaSize, viaDrill
+        case boardWidth, boardHeight, scale, trackWidth, clearance
+    }
 
     init() {
         super.init(frame: .zero)
@@ -47,6 +57,15 @@ final class BoardInspectorView: NSView {
         }
         side.target = self
         side.action = #selector(sideChanged(_:))
+        for s in Self.scales { scalePopUp.addItem(withTitle: String(format: "%g:1", Double(s))) }
+        scalePopUp.target = self
+        scalePopUp.action = #selector(scaleChanged(_:))
+        for (field, action) in [(boardWidth, #selector(boardSizeChanged(_:))), (boardHeight, #selector(boardSizeChanged(_:))),
+                                (trackWidth, #selector(rulesChanged(_:))), (clearance, #selector(rulesChanged(_:)))] {
+            field.target = self
+            field.action = action
+            field.widthAnchor.constraint(equalToConstant: 80).isActive = true
+        }
         layerPopUp.target = self
         layerPopUp.action = #selector(layerChanged(_:))
         for field in [xField, yField, width, viaSize, viaDrill, rotation] as [NSTextField] {
@@ -63,6 +82,11 @@ final class BoardInspectorView: NSView {
             [label("Width (mm)"), width],
             [label("Via size (mm)"), viaSize],
             [label("Drill (mm)"), viaDrill],
+            [label("Board width (mm)"), boardWidth],
+            [label("Board height (mm)"), boardHeight],
+            [label("Drawn at"), scalePopUp],
+            [label("Track width (mm)"), trackWidth],
+            [label("Clearance (mm)"), clearance],
         ])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
@@ -86,8 +110,28 @@ final class BoardInspectorView: NSView {
 
     private static func mm(_ v: CGFloat) -> String { String(format: "%g", (Double(v) * 1000).rounded() / 1000) }
 
+    /// The PCB itself: its size, scale on the sheet, and routing rules.
+    func showBoard(_ board: Board) -> String {
+        placementIDs = []
+        trackIDs = []
+        viaIDs = []
+        for row in [Row.footprint, .side, .rotation, .x, .y, .layer, .width, .viaSize, .viaDrill] { showRow(row, false) }
+        for row in [Row.boardWidth, .boardHeight, .scale, .trackWidth, .clearance] { showRow(row, true) }
+        func set(_ field: NSTextField, _ value: CGFloat) {
+            if field.currentEditor() == nil { field.stringValue = Self.mm(value) }
+        }
+        let size = board.outlineBounds.size
+        set(boardWidth, size.width)
+        set(boardHeight, size.height)
+        set(trackWidth, board.trackWidth)
+        set(clearance, board.clearance)
+        scalePopUp.selectItem(at: Self.scales.firstIndex(of: board.scale) ?? 1)
+        return "PCB"
+    }
+
     /// Fill in the panel; returns a title for it.
     func show(placements: [BoardPlacement], tracks: [Track], vias: [Via], drawing: Drawing) -> String {
+        for row in [Row.boardWidth, .boardHeight, .scale, .trackWidth, .clearance] { showRow(row, false) }
         placementIDs = Set(placements.map(\.id))
         partIDs = Set(placements.map(\.part))
         trackIDs = Set(tracks.map(\.id))
@@ -208,6 +252,32 @@ final class BoardInspectorView: NSView {
         let ids = trackIDs
         editBoard("Track Width") { board in
             for i in board.tracks.indices where ids.contains(board.tracks[i].id) { board.tracks[i].width = CGFloat(w) }
+        }
+    }
+
+    /// A new width or height stretches the board's shape to fit.
+    @objc private func boardSizeChanged(_ sender: NSTextField) {
+        guard let w = Double(boardWidth.stringValue), let h = Double(boardHeight.stringValue) else { return }
+        let size = CGSize(width: min(max(w, 5), 500), height: min(max(h, 5), 500))
+        editBoard("PCB Size") { board in
+            let b = board.outlineBounds
+            guard b.width > 0, b.height > 0, size != b.size else { return }
+            board.outline = board.outline.map {
+                CGPoint(x: b.minX + ($0.x - b.minX) * size.width / b.width, y: b.minY + ($0.y - b.minY) * size.height / b.height)
+            }
+        }
+    }
+
+    @objc private func scaleChanged(_ sender: NSPopUpButton) {
+        let scale = Self.scales[max(0, sender.indexOfSelectedItem)]
+        editBoard("PCB Scale") { $0.scale = scale }
+    }
+
+    @objc private func rulesChanged(_ sender: NSTextField) {
+        let w = Double(trackWidth.stringValue), c = Double(clearance.stringValue)
+        editBoard("PCB Rules") { board in
+            if let w, w > 0 { board.trackWidth = min(CGFloat(w), 5) }
+            if let c, c > 0 { board.clearance = min(CGFloat(c), 5) }
         }
     }
 

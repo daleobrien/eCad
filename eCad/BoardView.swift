@@ -30,8 +30,21 @@ final class BoardView: NSView {
     var selectedTracks: [Track] { (board?.tracks ?? []).filter { selection.contains($0.id) } }
     var selectedVias: [Via] { (board?.vias ?? []).filter { selection.contains($0.id) } }
 
+    /// The PCB itself is selected (its settings show in the details panel).
+    private(set) var isBoardSelected = false {
+        didSet { if isBoardSelected != oldValue { onSelectionChange?(); needsDisplay = true } }
+    }
+
+    func selectBoard() {
+        selection = []
+        isBoardSelected = true
+    }
+
     private(set) var selection = Set<UUID>() {
-        didSet { if selection != oldValue { onSelectionChange?(); needsDisplay = true } }
+        didSet {
+            if !selection.isEmpty { isBoardSelected = false }
+            if selection != oldValue { onSelectionChange?(); needsDisplay = true }
+        }
     }
     private var hover: UUID?
 
@@ -81,7 +94,10 @@ final class BoardView: NSView {
 
     var hasSelection: Bool { !selection.isEmpty }
 
-    func clearSelection() { selection = [] }
+    func clearSelection() {
+        selection = []
+        isBoardSelected = false
+    }
 
     /// Size and place the box on the sheet; inside it, units are board mm.
     func layoutInSheet() {
@@ -130,8 +146,8 @@ final class BoardView: NSView {
 
         // The PCB's box on the sheet, and the board in it.
         let box = NSBezierPath(rect: bounds.insetBy(dx: px / 2, dy: px / 2))
-        box.lineWidth = px
-        NSColor(white: 0.7, alpha: 1).setStroke()
+        box.lineWidth = isBoardSelected && !isPrinting ? 2 * px : px
+        (isBoardSelected && !isPrinting ? SheetView.selectionColor : NSColor(white: 0.7, alpha: 1)).setStroke()
         box.stroke()
         let outline = board.outlinePath
         NSColor(white: 0.96, alpha: 1).setFill()
@@ -609,7 +625,10 @@ final class BoardView: NSView {
                 drag = .moving(origin: p, reference: hit.offset, applied: .zero)
             }
         } else {
-            if !(event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)) { selection = [] }
+            // A click on bare board selects the PCB itself: its settings show
+            // in the details panel. Dragging from there selects by box.
+            if !(event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)) { selectBoard() }
+            if event.clickCount == 2 { onRequestInfo?() }
             drag = .band(origin: p, current: p)
         }
         needsDisplay = true

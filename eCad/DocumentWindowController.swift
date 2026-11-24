@@ -212,6 +212,11 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                                           vias: board.selectedVias, drawing: doc.drawing)
             return
         }
+        if let board = currentSheet?.boardView, board.isBoardSelected, let doc = ecadDocument,
+           let index = doc.drawing.boardPageIndex, let settings = doc.drawing.pages[index].board {
+            inspectorController.showBoardSettings(settings)
+            return
+        }
         let sheet = currentSheet
         let part = sheet?.singleSelectedPart
         var netSummary: String?
@@ -622,58 +627,14 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         alert.beginSheetModal(for: window)
     }
 
-    /// The board outline and how large the PCB is drawn on the sheet.
+    /// The PCB's settings (size, scale, track width, clearance) in the
+    /// details panel: selects the PCB and opens the panel.
     @objc func boardSize(_ sender: Any?) {
-        guard let doc = ecadDocument, let window, let index = doc.drawing.boardPageIndex,
-              let board = doc.drawing.pages[index].board else { return }
-        func field(_ value: CGFloat) -> NSTextField {
-            let f = NSTextField(string: String(format: "%g", Double(value)))
-            f.widthAnchor.constraint(equalToConstant: 80).isActive = true
-            return f
-        }
-        let current = board.outlineBounds
-        let width = field(current.width), height = field(current.height)
-        let scale = NSPopUpButton()
-        let scales: [CGFloat] = [1, 2, 3, 4, 5, 10]
-        for s in scales { scale.addItem(withTitle: String(format: "%g:1", Double(s))) }
-        scale.selectItem(at: scales.firstIndex(of: board.scale) ?? 1)
-        let track = field(board.trackWidth), clearance = field(board.clearance)
-        let grid = NSGridView(views: [
-            [NSTextField(labelWithString: "Width (mm)"), width],
-            [NSTextField(labelWithString: "Height (mm)"), height],
-            [NSTextField(labelWithString: "Drawn at"), scale],
-            [NSTextField(labelWithString: "Track width (mm)"), track],
-            [NSTextField(labelWithString: "Clearance (mm)"), clearance],
-        ])
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.frame.size = grid.fittingSize
-        let alert = NSAlert()
-        alert.messageText = "PCB Settings"
-        alert.informativeText = "The board's width and height, from 5 to 500 mm (a shaped board is stretched to fit), and how many times larger the PCB is drawn on the sheet than real size. To change the shape, drag the board's corners; drag an edge to add a corner, double-click a corner to remove it."
-        alert.accessoryView = grid
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
-            func mm(_ f: NSTextField) -> CGFloat { min(max(CGFloat(f.doubleValue), 5), 500) }
-            let size = CGSize(width: mm(width), height: mm(height))
-            let chosen = scales[max(0, scale.indexOfSelectedItem)]
-            doc.perform("PCB Size") { drawing in
-                guard drawing.pages.indices.contains(index), var board = drawing.pages[index].board else { return }
-                let b = board.outlineBounds
-                if size != b.size, b.width > 0, b.height > 0 {
-                    board.outline = board.outline.map {
-                        CGPoint(x: b.minX + ($0.x - b.minX) * size.width / b.width,
-                                y: b.minY + ($0.y - b.minY) * size.height / b.height)
-                    }
-                }
-                board.scale = chosen
-                board.trackWidth = min(max(CGFloat(track.doubleValue), 0.1), 5)
-                board.clearance = min(max(CGFloat(clearance.doubleValue), 0.05), 5)
-                drawing.pages[index].board = board
-            }
-        }
+        guard let doc = ecadDocument, let index = doc.drawing.boardPageIndex, sheets.indices.contains(index) else { return }
+        if tabView.indexOfTabViewItem(tabView.selectedTabViewItem ?? NSTabViewItem()) != index { tabView.selectTabViewItem(at: index) }
+        sheets[index].boardView?.selectBoard()
+        inspectorItem?.animator().isCollapsed = false
+        refreshInspector()
     }
 
     // MARK: - Sheet size

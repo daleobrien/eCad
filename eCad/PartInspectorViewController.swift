@@ -264,6 +264,18 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
     /// part selected. Fields being typed in are left alone.
     /// For a selected wire or net label, `netSummary` describes its net and
     /// the part fields are disabled.
+    /// Show the PCB's own settings.
+    func showBoardSettings(_ board: Board) {
+        guard isViewLoaded else { return }
+        part = nil
+        netPart = nil
+        libraryLabel.isHidden = true
+        partStack.isHidden = true
+        netGrid.isHidden = true
+        boardInspector.isHidden = false
+        titleLabel.stringValue = boardInspector.showBoard(board)
+    }
+
     /// Show footprints, tracks or vias selected on the PCB.
     func showBoard(placements: [BoardPlacement], tracks: [Track], vias: [Via], drawing: Drawing) {
         guard isViewLoaded else { return }

@@ -114,9 +114,11 @@ The PCB sits on a schematic sheet, in its own box. **Page ▸ Insert PCB** (⌥�
 puts it in clear space to the right of the schematic (widening the sheet if
 needed): a board outline (80 × 50 mm to start) drawn 2:1 on its own 0.5 mm
 grid, with every part's footprint lined up to the right of the board. Drag the
-grey bar above the box to move it on the sheet; double-click the bar (or
-**Page ▸ PCB Settings…**) to set the board's width and height and how
-large it is drawn (1:1 to 10:1). A drawing has one PCB; other pages stay
+grey bar above the box to move it on the sheet. Clicking the bar or bare
+board selects the PCB (its box turns blue) and shows its settings in the
+details panel on the right: the board's width and height, how large it is
+drawn on the sheet (1:1 to 10:1), the width of new tracks and the clearance.
+Double-click, or **Page ▸ PCB Settings…**, opens the panel if it's closed. A drawing has one PCB; other pages stay
 ordinary schematic pages.
 
 The board can be any shape. Drag a corner (the small blue squares) to move
@@ -147,9 +149,8 @@ Bottom Layer** ⌥⌘2, or **L**) picks the layer new tracks go on: top (red) or
 bottom (blue); the other layer's tracks are shown faintly while you work in
 the PCB. While routing, **V** drops a via and carries on on the other layer. Backspace removes the last corner, Esc
 cancels the track, Esc again stops routing. Click a track or via (away from
-footprints) to select it, and Delete removes it. New tracks use the width set
-in **Page ▸ PCB Settings…** (0.25 mm to start), with the clearance between
-copper (0.2 mm).
+footprints) to select it, and Delete removes it. New tracks use the track width in the PCB's
+settings (0.25 mm to start), with the clearance between copper (0.2 mm).
 
 Double-click a footprint, track or via to open the details panel on it. For a
 footprint it shows the footprint name (changing it changes the part's

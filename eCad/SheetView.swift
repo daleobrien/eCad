@@ -601,10 +601,12 @@ final class SheetView: NSView, NSMenuItemValidation {
         boardView?.clearSelection()
 
         if let board = page?.board, boardHeaderRect(board).contains(p) {
+            // The bar selects the PCB (settings in the details panel) and moves it.
+            selection = []
+            boardView?.selectBoard()
             if event.clickCount == 2 {
                 onRequestBoardSettings?()
             } else {
-                selection = []
                 dragState = .boardMove(origin: p, start: board.origin)
             }
             return

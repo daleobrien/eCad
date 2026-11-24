@@ -23,7 +23,7 @@ final class BoardInspectorView: NSView {
     private let rotation = NSComboBox()
     private let xField = NSTextField()
     private let yField = NSTextField()
-    private let layer = NSPopUpButton()
+    private let layerPopUp = NSPopUpButton()
     private let width = NSTextField()
     private let viaSize = NSTextField()
     private let viaDrill = NSTextField()
@@ -34,7 +34,7 @@ final class BoardInspectorView: NSView {
     init() {
         super.init(frame: .zero)
         side.addItems(withTitles: ["Top", "Bottom"])
-        layer.addItems(withTitles: ["Top", "Bottom"])
+        layerPopUp.addItems(withTitles: ["Top", "Bottom"])
         rotation.addItems(withObjectValues: ["0", "90", "180", "270"])
         footprint.numberOfVisibleItems = 14
         footprint.completes = true
@@ -47,8 +47,8 @@ final class BoardInspectorView: NSView {
         }
         side.target = self
         side.action = #selector(sideChanged(_:))
-        layer.target = self
-        layer.action = #selector(layerChanged(_:))
+        layerPopUp.target = self
+        layerPopUp.action = #selector(layerChanged(_:))
         for field in [xField, yField, width, viaSize, viaDrill, rotation] as [NSTextField] {
             field.widthAnchor.constraint(equalToConstant: 80).isActive = true
         }
@@ -59,7 +59,7 @@ final class BoardInspectorView: NSView {
             [label("Rotation (°)"), rotation],
             [label("X (mm)"), xField],
             [label("Y (mm)"), yField],
-            [label("Layer"), layer],
+            [label("Layer"), layerPopUp],
             [label("Width (mm)"), width],
             [label("Via size (mm)"), viaSize],
             [label("Drill (mm)"), viaDrill],
@@ -121,7 +121,7 @@ final class BoardInspectorView: NSView {
 
         showRow(.layer, !tracks.isEmpty)
         showRow(.width, !tracks.isEmpty)
-        if let l = same(tracks.map(\.layer)) { layer.selectItem(at: l == .top ? 0 : 1) } else { layer.select(nil) }
+        if let l = same(tracks.map(\.layer)) { layerPopUp.selectItem(at: l == .top ? 0 : 1) } else { layerPopUp.select(nil) }
         set(width, same(tracks.map(\.width)).map(Self.mm))
 
         showRow(.viaSize, !vias.isEmpty)

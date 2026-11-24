@@ -45,6 +45,10 @@ final class BoardView: NSView {
         self.document = document
         self.pageIndex = pageIndex
         super.init(frame: .zero)
+        // Since macOS 14 a view isn't clipped by default and can be asked to
+        // draw outside its bounds; without this the white fill below would
+        // paint over the schematic around the box.
+        clipsToBounds = true
         layoutInSheet()
     }
 
@@ -131,7 +135,7 @@ final class BoardView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.white.setFill()
-        dirtyRect.fill()
+        bounds.intersection(dirtyRect).fill()
         guard let board else { return }
         let px = onePixel
         if !isPrinting { drawGrid(in: dirtyRect) }

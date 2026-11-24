@@ -114,6 +114,7 @@ final class SheetView: NSView, NSMenuItemValidation {
         self.pageIndex = pageIndex
         super.init(frame: NSRect(origin: .zero, size: document.drawing.sheetSize))
         registerForDraggedTypes([.fileURL])
+        clipsToBounds = true
         layoutBoard()
     }
 

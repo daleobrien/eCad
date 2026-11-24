@@ -57,6 +57,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Adds KiCad footprints (.kicad_mod files or .pretty folders) to the library's Footprints folder.
+    @objc func importKiCadFootprints(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "kicad_mod") ?? .data, .folder]
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.message = "Choose KiCad footprints (.kicad_mod) or footprint libraries (.pretty folders)."
+        guard panel.runModal() == .OK else { return }
+        let result = KiCadImport.importFootprints(from: panel.urls)
+        let alert = NSAlert()
+        alert.messageText = "Added \(result.written) footprint\(result.written == 1 ? "" : "s") to the library."
+        alert.informativeText = result.failed.isEmpty
+            ? "Set a part's Footprint to a footprint's name to use it on the PCB."
+            : "Couldn't read: " + result.failed.prefix(10).joined(separator: "\n")
+        alert.runModal()
+    }
+
     /// Adds the symbols of KiCad .kicad_sym files to the library, under KiCad/<file name>.
     @objc func importKiCadSymbols(_ sender: Any?) {
         let panel = NSOpenPanel()
@@ -140,6 +157,7 @@ enum MainMenu {
             m.addItem(.separator())
             add(m, "Import KiCad Schematic…", #selector(AppDelegate.importKiCadSchematic(_:)))
             add(m, "Import KiCad Symbols…", #selector(AppDelegate.importKiCadSymbols(_:)))
+            add(m, "Import KiCad Footprints…", #selector(AppDelegate.importKiCadFootprints(_:)))
             add(m, "Export PDF…", #selector(DocumentWindowController.exportPDF(_:)), "e", [.command, .option])
             add(m, "Export PNG…", #selector(DocumentWindowController.exportPNG(_:)))
             m.addItem(.separator())

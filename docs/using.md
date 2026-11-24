@@ -219,6 +219,14 @@ page becomes a sheet of about 1169 × 827 mm. Buses, hierarchical sheets,
 images and drawn boxes or circles are left out, and the import says how many.
 A symbol with several units (a quad op-amp) comes in as one part per unit.
 
+**File ▸ Import KiCad Footprints…** adds KiCad footprints to the library's
+`Footprints` folder: pick `.kicad_mod` files, or whole `.pretty` folders such
+as the ones in KiCad's footprint library. Footprints are real size, so they
+come in 1:1 with their pads (shape, size, rotation, drill) and the F.SilkS
+silkscreen; pads named with letters (an exposed pad called "EP") become pad 0,
+with no net. A footprint is used by giving a part's Footprint field its name,
+or the KiCad `Library:Name` form a KiCad schematic already carries.
+
 **File ▸ Import KiCad Symbols…** adds the symbols of one or more `.kicad_sym`
 libraries to the parts library, in `KiCad/<library name>/`, one file per
 symbol (or per unit). Power symbols are skipped, since net labels do that job.

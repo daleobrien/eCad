@@ -4,7 +4,9 @@
 //
 //  Reads KiCad 6 and later files: File ▸ Import KiCad Schematic… (.kicad_sch)
 //  makes a new drawing, File ▸ Import KiCad Symbols… (.kicad_sym) adds the
-//  symbols to the library.
+//  symbols to the library, and File ▸ Import KiCad Footprints… (.kicad_mod
+//  files or .pretty folders) adds footprints. Footprints are real size, so
+//  they come in 1:1; only symbols and schematics are scaled.
 //
 //  KiCad draws on a 2.54 mm (100 mil) grid and eCad on a 10 mm grid, so
 //  everything is scaled by 10 / 2.54: pins land on eCad's grid, a 2.54 mm pin
@@ -96,13 +98,14 @@ indirect enum SExpr {
 
 enum KiCadImport {
     enum ImportError: LocalizedError {
-        case malformed, notSchematic, notSymbolLibrary
+        case malformed, notSchematic, notSymbolLibrary, notFootprint
 
         var errorDescription: String? {
             switch self {
             case .malformed: return "The file isn't a readable KiCad file."
             case .notSchematic: return "The file isn't a KiCad 6 or later schematic (.kicad_sch)."
             case .notSymbolLibrary: return "The file isn't a KiCad 6 or later symbol library (.kicad_sym)."
+            case .notFootprint: return "The file isn't a KiCad footprint (.kicad_mod)."
             }
         }
     }
@@ -494,5 +497,112 @@ enum KiCadImport {
             }
         }
         return written
+    }
+
+    // MARK: Footprints
+
+    /// A KiCad footprint (.kicad_mod), in millimetres with y turned up. Pads
+    /// keep their numbers (a name that isn't a number becomes 0, no net); the
+    /// silkscreen comes from the F.SilkS layer.
+    static func footprint(at url: URL) throws -> Footprint {
+        let root = try SExpr.parse(String(contentsOf: url, encoding: .utf8))
+        guard root.head == "footprint" || root.head == "module" else { throw ImportError.notFootprint }
+        func xy(_ e: SExpr?) -> CGPoint? {
+            guard let e, let x = e.number(1), let y = e.number(2) else { return nil }
+            return CGPoint(x: x, y: -y)
+        }
+        var pads: [Pad] = []
+        var silk: [Primitive] = []
+        for item in root.items {
+            switch item.head {
+            case "pad":
+                guard let at = item.child("at"), let center = xy(at),
+                      let w = item.child("size")?.number(1), let h = item.child("size")?.number(2) else { continue }
+                let shape: Pad.Shape
+                switch item.atom(3) {
+                case "circle": shape = .circle
+                case "oval": shape = .oval
+                case "roundrect": shape = .roundRect
+                default: shape = .rect
+                }
+                var drill: CGFloat?
+                if let d = item.child("drill") {
+                    // (drill 0.8) or (drill oval 1.0 1.6): the narrower size.
+                    let sizes = d.items.dropFirst().compactMap { e -> CGFloat? in
+                        if case .atom(let a) = e, let v = Double(a) { return CGFloat(v) }
+                        return nil
+                    }
+                    drill = sizes.min()
+                }
+                let kind = item.atom(2) ?? "smd"
+                if kind == "smd" || kind == "connect" { drill = nil }
+                pads.append(Pad(number: Int(item.atom(1) ?? "") ?? 0, shape: shape, center: center,
+                                size: CGSize(width: w, height: h), rotation: (at.number(3) ?? 0) * .pi / 180,
+                                drill: kind == "np_thru_hole" ? nil : drill))
+            case "fp_line", "fp_circle", "fp_arc", "fp_rect", "fp_poly":
+                guard item.child("layer")?.atom(1) == "F.SilkS" else { continue }
+                let width = max(item.child("stroke")?.child("width")?.number(1) ?? item.child("width")?.number(1) ?? 0.12, 0.05)
+                func make(_ kind: PrimitiveKind, _ points: [CGPoint]) -> Primitive {
+                    var p = Primitive(kind: kind, points: points)
+                    p.lineWidth = width
+                    p.color = .defaultInk
+                    return p
+                }
+                switch item.head {
+                case "fp_line":
+                    if let a = xy(item.child("start")), let b = xy(item.child("end")) { silk.append(make(.line, [a, b])) }
+                case "fp_circle":
+                    if let c = xy(item.child("center")), let e = xy(item.child("end")) { silk.append(make(.circle2pt, [c, e])) }
+                case "fp_arc":
+                    if let a = xy(item.child("start")), let m = xy(item.child("mid")), let b = xy(item.child("end")) {
+                        silk.append(make(.arc3pt, [a, m, b]))
+                    }
+                case "fp_rect":
+                    if let a = xy(item.child("start")), let b = xy(item.child("end")) {
+                        let corners = [a, CGPoint(x: b.x, y: a.y), b, CGPoint(x: a.x, y: b.y)]
+                        for (p, q) in zip(corners, corners.dropFirst() + corners.prefix(1)) { silk.append(make(.line, [p, q])) }
+                    }
+                default:
+                    let pts = (item.child("pts")?.children("xy") ?? []).compactMap(xy)
+                    for (p, q) in zip(pts, pts.dropFirst() + pts.prefix(1)) where pts.count > 1 { silk.append(make(.line, [p, q])) }
+                }
+            default:
+                break
+            }
+        }
+        let name = root.atom(1).map { String($0.split(separator: ":").last ?? Substring($0)) } ?? url.deletingPathExtension().lastPathComponent
+        return Footprint(name: name, pads: pads, silk: silk, description: root.child("descr")?.atom(1) ?? "")
+    }
+
+    /// Adds .kicad_mod files, and every .kicad_mod in .pretty folders, to the
+    /// library's Footprints folder. Returns how many were written and the
+    /// files that couldn't be read.
+    static func importFootprints(from urls: [URL]) -> (written: Int, failed: [String]) {
+        var files: [URL] = []
+        for url in urls {
+            if url.pathExtension == "kicad_mod" {
+                files.append(url)
+            } else if let inside = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
+                files += inside.filter { $0.pathExtension == "kicad_mod" }
+            }
+        }
+        let folder = FootprintLibrary.folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var written = 0
+        var failed: [String] = []
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        for file in files {
+            do {
+                let imported = try Self.footprint(at: file)
+                let safe = imported.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+                let out = folder.appendingPathComponent(safe).appendingPathExtension(FootprintLibrary.fileExtension)
+                try Gzip.compress(encoder.encode(imported)).write(to: out, options: .atomic)
+                written += 1
+            } catch {
+                failed.append("\(file.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        return (written, failed)
     }
 }

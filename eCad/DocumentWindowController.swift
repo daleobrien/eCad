@@ -9,7 +9,8 @@
 import AppKit
 import UniformTypeIdentifiers
 
-final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NSTabViewDelegate, NSMenuItemValidation {
+final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NSTabViewDelegate, NSMenuItemValidation,
+                                      NSToolbarItemValidation {
     private weak var ecadDocument: Document?
     private let splitViewController = NSSplitViewController()
     private let libraryController = LibraryViewController()
@@ -269,6 +270,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         static let ungroup = NSToolbarItem.Identifier("ungroup")
         static let layer = NSToolbarItem.Identifier("pcbLayer")
         static let route = NSToolbarItem.Identifier("pcbRoute")
+        static let via = NSToolbarItem.Identifier("pcbVia")
         static let flipSide = NSToolbarItem.Identifier("pcbFlipSide")
         static let deletePCB = NSToolbarItem.Identifier("pcbDelete")
         static let addFill = NSToolbarItem.Identifier("pcbAddFill")
@@ -309,61 +311,75 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         colorWell.target = self
         colorWell.action = #selector(colourChanged(_:))
 
-        let toolbar = NSToolbar(identifier: "eCadToolbar")
-        toolbar.delegate = self
-        // The middle of the toolbar follows what you're working on, so it
-        // isn't customisable.
-        toolbar.allowsUserCustomization = false
-        toolbar.autosavesConfiguration = false
-        toolbar.displayMode = .iconOnly
-        window?.toolbar = toolbar
+        window?.toolbar = schematicToolbar
         window?.toolbarStyle = .unified
+    }
+
+    /// Two toolbars, swapped as you move between the schematic and the PCB.
+    /// Each can be customised (right-click it) and keeps its own layout.
+    private lazy var schematicToolbar = makeToolbar("eCadSchematicToolbar")
+    private lazy var pcbToolbar = makeToolbar("eCadPCBToolbar")
+
+    private func makeToolbar(_ identifier: String) -> NSToolbar {
+        let toolbar = NSToolbar(identifier: identifier)
+        toolbar.delegate = self
+        toolbar.allowsUserCustomization = true
+        toolbar.autosavesConfiguration = true
+        toolbar.displayMode = .iconOnly
+        return toolbar
     }
 
     private static let leadingItems: [NSToolbarItem.Identifier] = [.toggleSidebar, .sidebarTrackingSeparator]
     private static let trailingItems: [NSToolbarItem.Identifier] = [.flexibleSpace, ToolbarID.zoomOut, ToolbarID.zoomIn,
                                                                     .inspectorTrackingSeparator, .toggleInspector]
+    private static let schematicItems: [NSToolbarItem.Identifier] = PrimitiveKind.allCases.map(ToolbarID.place)
+        + [.space, ToolbarID.rotate, ToolbarID.flip, ToolbarID.fill, ToolbarID.group, ToolbarID.ungroup,
+           .space, ToolbarID.width, ToolbarID.colour]
+    private static let pcbItems: [NSToolbarItem.Identifier] = [
+        ToolbarID.route, ToolbarID.via, ToolbarID.layer, .space,
+        ToolbarID.rotate, ToolbarID.flipSide, ToolbarID.deletePCB, .space,
+        ToolbarID.addFill, ToolbarID.updatePCB, ToolbarID.pcbSettings,
+    ]
 
-    /// The tools for what you're working on: drawing tools on a schematic,
-    /// with editing tools when something is selected; routing tools in the PCB,
-    /// with footprint tools when something there is selected.
-    private var contextItems: [NSToolbarItem.Identifier] {
-        if let board = currentSheet?.boardView,
-           window?.firstResponder === board || board.isBoardSelected || board.hasSelection {
-            return [ToolbarID.route, ToolbarID.layer, .space]
-                + (board.hasSelection ? [ToolbarID.rotate, ToolbarID.flipSide, ToolbarID.deletePCB]
-                    : [ToolbarID.addFill, ToolbarID.updatePCB, ToolbarID.pcbSettings])
-        }
-        let selected = !(currentSheet?.selection.isEmpty ?? true)
-        return PrimitiveKind.allCases.map(ToolbarID.place) + [.space]
-            + (selected ? [ToolbarID.rotate, ToolbarID.flip, ToolbarID.fill, ToolbarID.group, ToolbarID.ungroup, .space] : [])
-            + [ToolbarID.width, ToolbarID.colour]
+    /// True while working in the PCB: clicked into it, or it or something on it selected.
+    private var inPCB: Bool {
+        guard let board = currentSheet?.boardView else { return false }
+        return window?.firstResponder === board || board.isBoardSelected || board.hasSelection
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.leadingItems + contextItems + Self.trailingItems
+        Self.leadingItems + (toolbar === pcbToolbar ? Self.pcbItems : Self.schematicItems) + Self.trailingItems
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.leadingItems + PrimitiveKind.allCases.map(ToolbarID.place)
-            + [ToolbarID.rotate, ToolbarID.flip, ToolbarID.fill, ToolbarID.group, ToolbarID.ungroup, ToolbarID.width,
-               ToolbarID.colour, ToolbarID.route, ToolbarID.layer, ToolbarID.flipSide, ToolbarID.deletePCB,
-               ToolbarID.addFill, ToolbarID.updatePCB, ToolbarID.pcbSettings, .space, .flexibleSpace, .print]
-            + Self.trailingItems
+        let shared: [NSToolbarItem.Identifier] = [.space, .flexibleSpace, .print, ToolbarID.zoomOut,
+                                                  ToolbarID.zoomIn, .toggleSidebar, .sidebarTrackingSeparator,
+                                                  .inspectorTrackingSeparator, .toggleInspector]
+        return (toolbar === pcbToolbar ? Self.pcbItems : Self.schematicItems) + shared
     }
 
-    /// Swap the middle of the toolbar when the context changes.
+    /// Show the schematic or the PCB toolbar.
     private func updateToolbar() {
         updateLayerControl()
-        guard let toolbar = window?.toolbar else { return }
-        let wanted = contextItems
-        let lead = Self.leadingItems.count, trail = Self.trailingItems.count
-        let items = toolbar.items
-        guard items.count >= lead + trail else { return }
-        let current = items[lead..<(items.count - trail)].map(\.itemIdentifier)
-        guard current != wanted else { return }
-        for i in stride(from: items.count - trail - 1, through: lead, by: -1) { toolbar.removeItem(at: i) }
-        for (offset, id) in wanted.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: lead + offset) }
+        let wanted = inPCB ? pcbToolbar : schematicToolbar
+        if window?.toolbar !== wanted { window?.toolbar = wanted }
+        window?.toolbar?.validateVisibleItems()
+    }
+
+    /// Toolbar buttons are enabled by the same rules as their menu items.
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        guard let action = item.action else { return true }
+        switch action {
+        case #selector(flipBoardSide(_:)):
+            return !(currentSheet?.boardView?.selectedPlacements.isEmpty ?? true)
+        case #selector(deleteBoardItems(_:)):
+            guard let board = currentSheet?.boardView else { return false }
+            return !board.selectedTracks.isEmpty || !board.selectedVias.isEmpty
+        case #selector(rotateSelection(_:)) where inPCB:
+            return currentSheet?.boardView?.hasSelection ?? false
+        default:
+            return validateMenuItem(NSMenuItem(title: "", action: action, keyEquivalent: ""))
+        }
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -393,6 +409,8 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         case ToolbarID.route:
             return button(id, label: "Route", image: ToolbarIcons.symbol("point.topleft.down.to.point.bottomright.curvepath"),
                           action: #selector(toggleRouting(_:)))
+        case ToolbarID.via:
+            return button(id, label: "Via", image: ToolbarIcons.symbol("smallcircle.filled.circle"), action: #selector(placeVias(_:)))
         case ToolbarID.flipSide:
             return button(id, label: "Other Side", image: ToolbarIcons.symbol("square.2.layers.3d"), action: #selector(flipBoardSide(_:)))
         case ToolbarID.deletePCB:
@@ -571,6 +589,18 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         }
         let current = currentSheet?.boardView?.routeLayer ?? .top
         layerControl.selectedSegment = layers.firstIndex(of: current) ?? 0
+    }
+
+    @objc func placeVias(_ sender: Any?) {
+        guard let board = currentSheet?.boardView ?? pcbBoardView else { return NSSound.beep() }
+        window?.makeFirstResponder(board)
+        board.togglePlacingVias()
+    }
+
+    /// The PCB's view, on whichever page it is.
+    private var pcbBoardView: BoardView? {
+        guard let i = ecadDocument?.drawing.boardPageIndex, sheets.indices.contains(i) else { return nil }
+        return sheets[i].boardView
     }
 
     @objc func toggleRouting(_ sender: Any?) {

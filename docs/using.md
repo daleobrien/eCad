@@ -126,11 +126,15 @@ Inner 1 (green) and Inner 2 (purple) for tracks and fills (an inner layer
 filled with GND makes a ground plane); going back to 2 layers removes what was
 on the inner ones.
 
-The toolbar follows what you're working on. On a schematic it has the
-drawing tools, plus rotate, flip, fill, group and explode when something is
-selected. In the PCB it has Route and the layer control, plus Rotate, Other
-Side and Delete when footprints, tracks or vias are selected, or Ground Fill,
-Update PCB and PCB Settings when nothing is. A drawing has one PCB; other pages stay
+The toolbar follows what you're working on: the schematic toolbar has the
+drawing and editing tools; clicking into the PCB swaps in the PCB toolbar,
+with Route, Via, the layer control, Rotate, Other Side, Delete, Ground Fill,
+Update PCB and PCB Settings. Tools that don't apply to the selection are
+greyed out. Each toolbar can be customised on its own (right-click it and
+choose Customize Toolbar…) and keeps its own layout.
+
+The **Via** tool (or **Page ▸ Place Vias**) drops a via wherever you click,
+snapped like a track corner, until you press Esc. A drawing has one PCB; other pages stay
 ordinary schematic pages.
 
 The board can be any shape. Drag a corner (the small blue squares) to move

@@ -238,7 +238,10 @@ final class BoardView: NSView {
         drawTracks(.top, board: board, px: px)
         drawVias(board: board, px: px)
         if let copper { drawRatsnest(copper, px: px) }
-        if !isPrinting { drawRoutePreview(board: board, px: px) }
+        if !isPrinting {
+            drawRoutePreview(board: board, px: px)
+            drawViaPreview(px: px)
+        }
 
         if case let .band(origin, current) = drag {
             let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
@@ -361,11 +364,34 @@ final class BoardView: NSView {
 
     // MARK: - Routing
 
-    private var isRouting = false {
+    private(set) var isRouting = false {
         didSet {
             if !isRouting { pendingRoute = nil }
+            if isRouting { isPlacingVias = false }
             needsDisplay = true
         }
+    }
+
+    /// Via tool: each click drops a via (snapped like a track corner).
+    private(set) var isPlacingVias = false {
+        didSet {
+            if isPlacingVias { isRouting = false }
+            needsDisplay = true
+        }
+    }
+
+    func togglePlacingVias() { isPlacingVias.toggle() }
+
+    private func drawViaPreview(px: CGFloat) {
+        guard isPlacingVias, let at = routeCursor else { return }
+        let r = 0.3, d = 0.15
+        NSColor(white: 0.55, alpha: 0.5).setFill()
+        NSBezierPath(ovalIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)).fill()
+        NSColor.white.setFill()
+        NSBezierPath(ovalIn: CGRect(x: at.x - d, y: at.y - d, width: 2 * d, height: 2 * d)).fill()
+        let note = "Placing vias — click to drop one, Esc stops"
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11 * px), .foregroundColor: NSColor.darkGray]
+        (note as NSString).draw(at: CGPoint(x: bounds.minX + 6 * px, y: bounds.maxY - 18 * px), withAttributes: attrs)
     }
     /// The layer new tracks go on.
     var routeLayer = CopperLayer.top {
@@ -552,7 +578,7 @@ final class BoardView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        if isRouting {
+        if isRouting || isPlacingVias {
             routeCursor = routeSnap(p, event)
             NSCursor.crosshair.set()
             needsDisplay = true
@@ -600,6 +626,13 @@ final class BoardView: NSView {
         let p = convert(event.locationInWindow, from: nil)
         if isRouting {
             routeMouseDown(p, event)
+            return
+        }
+        if isPlacingVias {
+            let at = routeSnap(p, event)
+            perform("Add Via") { board in
+                if !board.vias.contains(where: { $0.at.distance(to: at) < 0.01 }) { board.vias.append(Via(at: at)) }
+            }
             return
         }
         snapshot = document?.drawing
@@ -741,7 +774,9 @@ final class BoardView: NSView {
         case 0x72 where plain:
             rotateSelection()
         case 0x1b:
-            if isRouting {
+            if isPlacingVias {
+                isPlacingVias = false
+            } else if isRouting {
                 if pendingRoute != nil { pendingRoute = nil; needsDisplay = true } else { isRouting = false }
             } else {
                 selection = []

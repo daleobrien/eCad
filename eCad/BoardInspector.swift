@@ -1,0 +1,224 @@
+//
+//  BoardInspector.swift
+//  eCad
+//
+//  The details panel for things on the PCB: a footprint's footprint name,
+//  side (top or bottom), rotation and position; a track's layer and width;
+//  a via's size. Several selected at once can be changed together.
+//
+
+import AppKit
+
+final class BoardInspectorView: NSView {
+    /// Apply a change to the drawing as one undoable step.
+    var onEdit: ((String, (inout Drawing) -> Void) -> Void)?
+
+    private var placementIDs: Set<UUID> = []
+    private var partIDs: Set<UUID> = []
+    private var trackIDs: Set<UUID> = []
+    private var viaIDs: Set<UUID> = []
+
+    private let footprint = NSComboBox()
+    private let side = NSPopUpButton()
+    private let rotation = NSComboBox()
+    private let xField = NSTextField()
+    private let yField = NSTextField()
+    private let layer = NSPopUpButton()
+    private let width = NSTextField()
+    private let viaSize = NSTextField()
+    private let viaDrill = NSTextField()
+    private var grid = NSGridView()
+
+    private enum Row: Int { case footprint, side, rotation, x, y, layer, width, viaSize, viaDrill }
+
+    init() {
+        super.init(frame: .zero)
+        side.addItems(withTitles: ["Top", "Bottom"])
+        layer.addItems(withTitles: ["Top", "Bottom"])
+        rotation.addItems(withObjectValues: ["0", "90", "180", "270"])
+        footprint.numberOfVisibleItems = 14
+        footprint.completes = true
+        for (control, action) in [(footprint, #selector(footprintChanged(_:))), (rotation, #selector(rotationChanged(_:))),
+                                  (xField, #selector(positionChanged(_:))), (yField, #selector(positionChanged(_:))),
+                                  (width, #selector(widthChanged(_:))), (viaSize, #selector(viaChanged(_:))),
+                                  (viaDrill, #selector(viaChanged(_:)))] as [(NSTextField, Selector)] {
+            control.target = self
+            control.action = action
+        }
+        side.target = self
+        side.action = #selector(sideChanged(_:))
+        layer.target = self
+        layer.action = #selector(layerChanged(_:))
+        for field in [xField, yField, width, viaSize, viaDrill, rotation] as [NSTextField] {
+            field.widthAnchor.constraint(equalToConstant: 80).isActive = true
+        }
+        func label(_ s: String) -> NSTextField { NSTextField(labelWithString: s) }
+        grid = NSGridView(views: [
+            [label("Footprint"), footprint],
+            [label("Side"), side],
+            [label("Rotation (°)"), rotation],
+            [label("X (mm)"), xField],
+            [label("Y (mm)"), yField],
+            [label("Layer"), layer],
+            [label("Width (mm)"), width],
+            [label("Via size (mm)"), viaSize],
+            [label("Drill (mm)"), viaDrill],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.rowSpacing = 6
+        grid.columnSpacing = 8
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(grid)
+        NSLayoutConstraint.activate([
+            grid.topAnchor.constraint(equalTo: topAnchor),
+            grid.leadingAnchor.constraint(equalTo: leadingAnchor),
+            grid.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            grid.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("BoardInspectorView is created in code")
+    }
+
+    private func showRow(_ row: Row, _ shown: Bool) { grid.row(at: row.rawValue).isHidden = !shown }
+
+    private static func mm(_ v: CGFloat) -> String { String(format: "%g", (Double(v) * 1000).rounded() / 1000) }
+
+    /// Fill in the panel; returns a title for it.
+    func show(placements: [BoardPlacement], tracks: [Track], vias: [Via], drawing: Drawing) -> String {
+        placementIDs = Set(placements.map(\.id))
+        partIDs = Set(placements.map(\.part))
+        trackIDs = Set(tracks.map(\.id))
+        viaIDs = Set(vias.map(\.id))
+        var references: [UUID: String] = [:]
+        for part in drawing.boardParts { references[part.id] = part.info?.reference }
+
+        let names = FootprintLibrary.names()
+        if footprint.numberOfItems != names.count {
+            footprint.removeAllItems()
+            footprint.addItems(withObjectValues: names)
+        }
+        func same<T: Equatable>(_ values: [T]) -> T? { values.allSatisfy { $0 == values.first } ? values.first : nil }
+        func set(_ field: NSTextField, _ value: String?) {
+            if field.currentEditor() == nil { field.stringValue = value ?? "" }
+        }
+
+        let hasPlacements = !placements.isEmpty
+        for row in [Row.footprint, .side, .rotation] { showRow(row, hasPlacements) }
+        showRow(.x, placements.count == 1)
+        showRow(.y, placements.count == 1)
+        set(footprint, same(placements.map(\.footprint)))
+        if let s = same(placements.map(\.isBottom)) { side.selectItem(at: s ? 1 : 0) } else { side.select(nil) }
+        func degrees(_ p: BoardPlacement) -> Int {
+            let d = Double(p.rotation) * 180 / .pi
+            return Int(((d.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)).rounded()) % 360
+        }
+        set(rotation, same(placements.map(degrees)).map { String($0) })
+        set(xField, placements.first.map { Self.mm($0.offset.x) })
+        set(yField, placements.first.map { Self.mm($0.offset.y) })
+
+        showRow(.layer, !tracks.isEmpty)
+        showRow(.width, !tracks.isEmpty)
+        if let l = same(tracks.map(\.layer)) { layer.selectItem(at: l == .top ? 0 : 1) } else { layer.select(nil) }
+        set(width, same(tracks.map(\.width)).map(Self.mm))
+
+        showRow(.viaSize, !vias.isEmpty)
+        showRow(.viaDrill, !vias.isEmpty)
+        set(viaSize, same(vias.map(\.diameter)).map(Self.mm))
+        set(viaDrill, same(vias.map(\.drill)).map(Self.mm))
+
+        let count = placements.count + tracks.count + vias.count
+        if count > 1 { return "\(count) PCB items selected" }
+        if let p = placements.first { return "\(references[p.part] ?? "?") on the PCB" }
+        if let t = tracks.first { return "Track on the \(t.layer.title.lowercased()) layer" }
+        return "Via"
+    }
+
+    // MARK: - Edits
+
+    private func editBoard(_ name: String, _ body: (inout Board) -> Void) {
+        onEdit?(name, { drawing in
+            guard let b = drawing.boardPageIndex, var board = drawing.pages[b].board else { return }
+            body(&board)
+            drawing.pages[b].board = board
+        })
+    }
+
+    @objc private func footprintChanged(_ sender: NSComboBox) {
+        let name = sender.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        let placements = placementIDs, parts = partIDs
+        // The part's Footprint field changes too, so Update PCB keeps it.
+        onEdit?("Change Footprint", { drawing in
+            for p in drawing.pages.indices {
+                for i in drawing.pages[p].parts.indices where parts.contains(drawing.pages[p].parts[i].id) {
+                    drawing.pages[p].parts[i].info?.footprint = name
+                }
+                guard var board = drawing.pages[p].board else { continue }
+                for i in board.placements.indices where placements.contains(board.placements[i].id) {
+                    board.placements[i].footprint = name
+                }
+                drawing.pages[p].board = board
+            }
+        })
+    }
+
+    @objc private func sideChanged(_ sender: NSPopUpButton) {
+        let bottom = sender.indexOfSelectedItem == 1
+        let ids = placementIDs
+        editBoard(bottom ? "Move to Bottom" : "Move to Top") { board in
+            for i in board.placements.indices where ids.contains(board.placements[i].id) {
+                board.placements[i].side = bottom ? .bottom : nil
+            }
+        }
+    }
+
+    @objc private func rotationChanged(_ sender: NSTextField) {
+        guard let degrees = Double(sender.stringValue.trimmingCharacters(in: .whitespaces)) else { return }
+        let ids = placementIDs
+        editBoard("Rotate") { board in
+            for i in board.placements.indices where ids.contains(board.placements[i].id) {
+                board.placements[i].rotation = CGFloat(degrees) * .pi / 180
+            }
+        }
+    }
+
+    @objc private func positionChanged(_ sender: NSTextField) {
+        guard let x = Double(xField.stringValue), let y = Double(yField.stringValue) else { return }
+        let ids = placementIDs
+        editBoard("Move Footprint") { board in
+            for i in board.placements.indices where ids.contains(board.placements[i].id) {
+                board.placements[i].offset = CGPoint(x: x, y: y)
+            }
+        }
+    }
+
+    @objc private func layerChanged(_ sender: NSPopUpButton) {
+        let layer: CopperLayer = sender.indexOfSelectedItem == 1 ? .bottom : .top
+        let ids = trackIDs
+        editBoard("Change Layer") { board in
+            for i in board.tracks.indices where ids.contains(board.tracks[i].id) { board.tracks[i].layer = layer }
+        }
+    }
+
+    @objc private func widthChanged(_ sender: NSTextField) {
+        guard let w = Double(sender.stringValue), w > 0 else { return }
+        let ids = trackIDs
+        editBoard("Track Width") { board in
+            for i in board.tracks.indices where ids.contains(board.tracks[i].id) { board.tracks[i].width = CGFloat(w) }
+        }
+    }
+
+    @objc private func viaChanged(_ sender: NSTextField) {
+        let size = Double(viaSize.stringValue), drill = Double(viaDrill.stringValue)
+        let ids = viaIDs
+        editBoard("Via Size") { board in
+            for i in board.vias.indices where ids.contains(board.vias[i].id) {
+                if let size, size > 0 { board.vias[i].diameter = CGFloat(size) }
+                if let drill, drill > 0 { board.vias[i].drill = CGFloat(drill) }
+            }
+        }
+    }
+}

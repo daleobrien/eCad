@@ -14,6 +14,12 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
     /// Apply a change to the inspected part. The window controller routes it
     /// to the sheet as an undoable edit.
     var onEdit: ((String, (inout Part) -> Void) -> Void)?
+    /// Changes made in the PCB section.
+    var onBoardEdit: ((String, (inout Drawing) -> Void) -> Void)? {
+        get { boardInspector.onEdit }
+        set { boardInspector.onEdit = newValue }
+    }
+    private let boardInspector = BoardInspectorView()
 
     private var part: Part?
     private var selectedCount = 0
@@ -183,6 +189,8 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
         netGrid.columnSpacing = 8
         netGrid.isHidden = true
         stack.addArrangedSubview(netGrid)
+        boardInspector.isHidden = true
+        stack.addArrangedSubview(boardInspector)
 
         for view in [titleLabel, libraryLabel, partStack, grid, pinsScroll, fieldsScroll, netGrid] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24).isActive = true
@@ -256,7 +264,20 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
     /// part selected. Fields being typed in are left alone.
     /// For a selected wire or net label, `netSummary` describes its net and
     /// the part fields are disabled.
+    /// Show footprints, tracks or vias selected on the PCB.
+    func showBoard(placements: [BoardPlacement], tracks: [Track], vias: [Via], drawing: Drawing) {
+        guard isViewLoaded else { return }
+        part = nil
+        netPart = nil
+        libraryLabel.isHidden = true
+        partStack.isHidden = true
+        netGrid.isHidden = true
+        boardInspector.isHidden = false
+        titleLabel.stringValue = boardInspector.show(placements: placements, tracks: tracks, vias: vias, drawing: drawing)
+    }
+
     func show(part: Part?, selectedCount: Int, netSummary: String? = nil, libraryNote: String? = nil) {
+        boardInspector.isHidden = true
         libraryLabel.stringValue = libraryNote ?? ""
         libraryLabel.isHidden = libraryNote == nil
         let isNet = netSummary != nil

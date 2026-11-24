@@ -141,13 +141,22 @@ footprint found are listed. **Page ▸ Remove PCB** takes it off.
 
 Click in the PCB, then press **W** to route. Click on a pad (or anywhere) to
 start a track, click to add corners (tracks run straight, then at 45°), and
-click a pad to finish, or press Return or double-click. **L** switches between
-the top layer (red) and the bottom layer (blue); while routing, **V** drops a
-via and carries on on the other layer. Backspace removes the last corner, Esc
+click a pad to finish, or press Return or double-click. The **PCB Layer**
+control in the toolbar (or **Page ▸ Route on Top Layer** ⌥⌘1 / **Route on
+Bottom Layer** ⌥⌘2, or **L**) picks the layer new tracks go on: top (red) or
+bottom (blue); the other layer's tracks are shown faintly while you work in
+the PCB. While routing, **V** drops a via and carries on on the other layer. Backspace removes the last corner, Esc
 cancels the track, Esc again stops routing. Click a track or via (away from
 footprints) to select it, and Delete removes it. New tracks use the width set
 in **Page ▸ PCB Settings…** (0.25 mm to start), with the clearance between
 copper (0.2 mm).
+
+Double-click a footprint, track or via to open the details panel on it. For a
+footprint it shows the footprint name (changing it changes the part's
+Footprint field too), the side it sits on (**Bottom** mirrors it, puts its
+surface-mount pads on the bottom copper and its outline in grey), its rotation
+and its position; for tracks, the layer and width; for vias, the size and
+drill. With several selected, the changes apply to all of them.
 
 The ratsnest only shows connections still to route. **Check Design** also
 checks the PCB: copper of different nets closer than the clearance, nets with
@@ -170,8 +179,8 @@ covers the whole board; islands cut off by tracks aren't removed yet.
 | ---- | ---------- |
 | `-F_Cu.gbr`, `-B_Cu.gbr` | Top and bottom copper, with the fills |
 | `-F_Mask.gbr`, `-B_Mask.gbr` | Solder mask openings over the pads (vias stay covered) |
-| `-F_Paste.gbr` | Solder paste for the surface-mount pads |
-| `-F_SilkS.gbr` | Silkscreen: the footprint outlines |
+| `-F_Paste.gbr`, `-B_Paste.gbr` | Solder paste for the surface-mount pads (bottom only if parts are there) |
+| `-F_SilkS.gbr`, `-B_SilkS.gbr` | Silkscreen: footprint outlines and references (bottom mirrored) |
 | `-Edge_Cuts.gbr` | The board shape |
 | `.drl` | Excellon drill file for pad holes and vias |
 | `-gerbers.zip` | All of the above, ready to upload to a board maker |

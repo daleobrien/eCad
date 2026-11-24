@@ -78,6 +78,9 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         inspectorController.onEdit = { [weak self] actionName, change in
             self?.currentSheet?.updateSelectedPart(actionName, change)
         }
+        inspectorController.onBoardEdit = { [weak self] actionName, change in
+            self?.ecadDocument?.perform(actionName) { change(&$0) }
+        }
         let inspector = NSSplitViewItem(inspectorWithViewController: inspectorController)
         inspector.minimumThickness = 280
         inspector.maximumThickness = 420
@@ -145,6 +148,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                 }
                 sheet.onRequestTitleBlock = { [weak self] in self?.editTitleBlock(nil) }
                 sheet.onRequestBoardSettings = { [weak self] in self?.boardSize(nil) }
+                sheet.onBoardLayerChange = { [weak self] layer in self?.showLayer(layer) }
                 let item = NSTabViewItem(identifier: "page\(i)")
                 item.label = page.name
                 item.view = makeScrollView(for: sheet)
@@ -203,6 +207,11 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     @objc func toggleNoConnect(_ sender: Any?) { currentSheet?.toggleNoConnect() }
 
     private func refreshInspector() {
+        if let board = currentSheet?.boardView, board.hasSelection, let doc = ecadDocument {
+            inspectorController.showBoard(placements: board.selectedPlacements, tracks: board.selectedTracks,
+                                          vias: board.selectedVias, drawing: doc.drawing)
+            return
+        }
         let sheet = currentSheet
         let part = sheet?.singleSelectedPart
         var netSummary: String?
@@ -252,6 +261,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         static let fill = NSToolbarItem.Identifier("outlineToSolid")
         static let group = NSToolbarItem.Identifier("group")
         static let ungroup = NSToolbarItem.Identifier("ungroup")
+        static let layer = NSToolbarItem.Identifier("pcbLayer")
         static let width = NSToolbarItem.Identifier("lineWidth")
         static let colour = NSToolbarItem.Identifier("colour")
         static let zoomIn = NSToolbarItem.Identifier("zoomIn")
@@ -300,7 +310,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         [.toggleSidebar, .sidebarTrackingSeparator]
             + PrimitiveKind.allCases.map(ToolbarID.place)
             + [.space, ToolbarID.rotate, ToolbarID.flip, ToolbarID.fill, ToolbarID.group, ToolbarID.ungroup,
-               .space, ToolbarID.width, ToolbarID.colour, .flexibleSpace, ToolbarID.zoomOut, ToolbarID.zoomIn,
+               .space, ToolbarID.width, ToolbarID.colour, .space, ToolbarID.layer, .flexibleSpace, ToolbarID.zoomOut, ToolbarID.zoomIn,
                .inspectorTrackingSeparator, .toggleInspector]
     }
 
@@ -325,6 +335,13 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             return button(id, label: "Group", image: ToolbarIcons.symbol("square.on.square"), action: #selector(groupSelection(_:)))
         case ToolbarID.ungroup:
             return button(id, label: "Explode", image: ToolbarIcons.symbol("square.on.square.dashed"), action: #selector(explodeSelection(_:)))
+        case ToolbarID.layer:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = "PCB Layer"
+            item.paletteLabel = "PCB Layer"
+            item.toolTip = "The PCB layer new tracks go on (L switches)"
+            item.view = layerControl
+            return item
         case ToolbarID.zoomIn:
             return button(id, label: "Zoom In", image: ToolbarIcons.symbol("plus.magnifyingglass"), action: #selector(zoomInSheet(_:)))
         case ToolbarID.zoomOut:
@@ -464,6 +481,38 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     }
 
     // MARK: - PCB
+
+    private lazy var layerControl: NSSegmentedControl = {
+        let control = NSSegmentedControl(labels: ["Top", "Bottom"], trackingMode: .selectOne,
+                                         target: self, action: #selector(layerChosen(_:)))
+        control.selectedSegment = 0
+        control.controlSize = .small
+        return control
+    }()
+
+    @objc func layerChosen(_ sender: NSSegmentedControl) {
+        setRouteLayer(sender.selectedSegment == 1 ? .bottom : .top)
+    }
+
+    @objc func routeOnTopLayer(_ sender: Any?) { setRouteLayer(.top) }
+    @objc func routeOnBottomLayer(_ sender: Any?) { setRouteLayer(.bottom) }
+
+    /// Sets the layer new tracks go on, and puts the keyboard in the PCB.
+    private func setRouteLayer(_ layer: CopperLayer) {
+        guard let doc = ecadDocument, let index = doc.drawing.boardPageIndex, sheets.indices.contains(index) else {
+            NSSound.beep()
+            return
+        }
+        if tabView.indexOfTabViewItem(tabView.selectedTabViewItem ?? NSTabViewItem()) != index { tabView.selectTabViewItem(at: index) }
+        guard let board = sheets[index].boardView else { return }
+        board.routeLayer = layer
+        window?.makeFirstResponder(board)
+        showLayer(layer)
+    }
+
+    private func showLayer(_ layer: CopperLayer) {
+        layerControl.selectedSegment = layer == .top ? 0 : 1
+    }
 
     /// Puts the PCB on this page (one per drawing; if it is on another page,
     /// goes there), with every part's footprint lined up beside the board.
@@ -1083,6 +1132,11 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             return !selected.isEmpty || (currentBoard?.hasSelection ?? false)
         case #selector(rotateSelection45(_:)), #selector(flipSelection(_:)), #selector(saveSelectionAsLibraryPart(_:)):
             return !selected.isEmpty
+        case #selector(routeOnTopLayer(_:)), #selector(routeOnBottomLayer(_:)):
+            guard let i = ecadDocument?.drawing.boardPageIndex, sheets.indices.contains(i) else { return false }
+            let layer = sheets[i].boardView?.routeLayer ?? .top
+            menuItem.state = (menuItem.action == #selector(routeOnTopLayer(_:))) == (layer == .top) ? .on : .off
+            return true
         case #selector(removeGroundFills(_:)):
             guard let i = ecadDocument?.drawing.boardPageIndex else { return false }
             return !(ecadDocument?.drawing.pages[i].board?.zones.isEmpty ?? true)

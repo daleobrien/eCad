@@ -62,6 +62,7 @@ struct Via: Codable, Equatable {
 struct BoardCopper {
     struct PadSite {
         var placement: UUID
+        var bottom = false
         var part: UUID
         var reference: String
         var pad: Pad
@@ -124,10 +125,10 @@ struct BoardCopper {
                         return placement.world(pad.center + r)
                     }
                 }
-                pads.append(PadSite(placement: placement.id, part: placement.part,
+                pads.append(PadSite(placement: placement.id, bottom: placement.isBottom, part: placement.part,
                                     reference: parts[placement.part]?.info?.reference ?? "?", pad: pad,
                                     center: center, corners: corners, radius: min(pad.size.width, pad.size.height) / 2,
-                                    layers: pad.drill == nil ? [.top] : [.top, .bottom],
+                                    layers: pad.drill == nil ? [placement.side ?? .top] : [.top, .bottom],
                                     net: pad.number == 0 ? nil : netOfPin[placement.part]?[pad.number]))
             }
         }

@@ -20,6 +20,15 @@ final class BoardView: NSView {
     var onSelectionChange: (() -> Void)?
     /// Clicking in the PCB asks the sheet to drop its own selection.
     var onActivate: (() -> Void)?
+    /// Double-click on a footprint, track or via asks for the details panel.
+    var onRequestInfo: (() -> Void)?
+    /// The routing layer changed (L, the toolbar or the menu).
+    var onLayerChange: ((CopperLayer) -> Void)?
+
+    // What is selected, for the details panel.
+    var selectedPlacements: [BoardPlacement] { (board?.placements ?? []).filter { selection.contains($0.id) } }
+    var selectedTracks: [Track] { (board?.tracks ?? []).filter { selection.contains($0.id) } }
+    var selectedVias: [Via] { (board?.vias ?? []).filter { selection.contains($0.id) } }
 
     private(set) var selection = Set<UUID>() {
         didSet { if selection != oldValue { onSelectionChange?(); needsDisplay = true } }
@@ -165,10 +174,12 @@ final class BoardView: NSView {
             let t = NSAffineTransform()
             t.translateX(by: placement.offset.x, yBy: placement.offset.y)
             t.rotate(byRadians: placement.rotation)
+            if placement.isBottom { t.scaleX(by: -1, yBy: 1) }
             t.concat()
-            for item in footprint.silk { item.draw(color: .black) }
+            // Bottom-side parts are drawn mirrored, greyed, with blue pads.
+            for item in footprint.silk { item.draw(color: placement.isBottom ? NSColor(white: 0.55, alpha: 1) : .black) }
             for pad in footprint.pads {
-                Self.copper.setFill()
+                (placement.isBottom && pad.drill == nil ? CopperLayer.bottom.color : Self.copper).setFill()
                 pad.path.fill()
                 if let drill = pad.drill {
                     NSColor.white.setFill()
@@ -263,7 +274,9 @@ final class BoardView: NSView {
                 SheetView.selectionColor.withAlphaComponent(0.4).setStroke()
                 halo.stroke()
             }
-            layer.color.setStroke()
+            // While working in the PCB, the other layer is shown faintly.
+            let faint = !isPrinting && window?.firstResponder === self && layer != routeLayer
+            layer.color.withAlphaComponent(faint ? 0.3 : layer.color.alphaComponent).setStroke()
             track.path.stroke()
         }
     }
@@ -317,7 +330,13 @@ final class BoardView: NSView {
             needsDisplay = true
         }
     }
-    private var routeLayer = CopperLayer.top
+    /// The layer new tracks go on.
+    var routeLayer = CopperLayer.top {
+        didSet {
+            if routeLayer != oldValue { onLayerChange?(routeLayer) }
+            needsDisplay = true
+        }
+    }
     private var pendingRoute: [CGPoint]?
     private var routeCursor: CGPoint?
 
@@ -547,6 +566,12 @@ final class BoardView: NSView {
             return
         }
         snapshot = document?.drawing
+        if event.clickCount == 2, let id = placement(at: p)?.id ?? copper(at: p) {
+            selection = [id]
+            drag = .idle
+            onRequestInfo?()
+            return
+        }
         // Tracks and vias are picked where they aren't over a footprint.
         if placement(at: p) == nil, let id = copper(at: p) {
             if event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command) {

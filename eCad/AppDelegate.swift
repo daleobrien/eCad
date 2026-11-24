@@ -193,6 +193,8 @@ enum MainMenu {
             add(m, "Insert PCB", #selector(DocumentWindowController.insertPCB(_:)), "b", [.command, .option])
             add(m, "Update PCB from Schematic", #selector(DocumentWindowController.updateBoard(_:)), "u", [.command, .option])
             add(m, "PCB Settings…", #selector(DocumentWindowController.boardSize(_:)))
+            add(m, "Route on Top Layer", #selector(DocumentWindowController.routeOnTopLayer(_:)), "1", [.command, .option])
+            add(m, "Route on Bottom Layer", #selector(DocumentWindowController.routeOnBottomLayer(_:)), "2", [.command, .option])
             add(m, "Add Ground Fill…", #selector(DocumentWindowController.addGroundFill(_:)))
             add(m, "Remove Ground Fill", #selector(DocumentWindowController.removeGroundFills(_:)))
             add(m, "Remove PCB", #selector(DocumentWindowController.removePCB(_:)))

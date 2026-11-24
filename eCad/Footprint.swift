@@ -70,6 +70,13 @@ enum FootprintLibrary {
 
     private static var cache: [String: (date: Date, footprint: Footprint)] = [:]
 
+    /// Every footprint in the library, by name.
+    static func names() -> [String] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == fileExtension }.map { $0.deletingPathExtension().lastPathComponent }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     static func footprint(named name: String) -> Footprint? {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
@@ -102,10 +109,17 @@ struct BoardPlacement: Codable, Equatable {
     var offset: CGPoint
     /// Anticlockwise, radians.
     var rotation: CGFloat = 0
+    /// Which side of the board it sits on; nil is the top.
+    var side: CopperLayer?
 
+    var isBottom: Bool { side == .bottom }
+
+    /// A footprint point on the board. On the bottom the footprint is seen
+    /// from above, so it is mirrored left to right before it is turned.
     func world(_ p: CGPoint) -> CGPoint {
-        CGPoint(x: p.x * cos(rotation) - p.y * sin(rotation) + offset.x,
-                y: p.x * sin(rotation) + p.y * cos(rotation) + offset.y)
+        let q = isBottom ? CGPoint(x: -p.x, y: p.y) : p
+        return CGPoint(x: q.x * cos(rotation) - q.y * sin(rotation) + offset.x,
+                       y: q.x * sin(rotation) + q.y * cos(rotation) + offset.y)
     }
 }
 

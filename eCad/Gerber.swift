@@ -110,7 +110,7 @@ final class GerberWriter {
 
     /// Filled text: letters as dark regions, the holes in them (the middle of
     /// an O) cleared.
-    func drawText(_ string: String, size: CGFloat, center: CGPoint) {
+    func drawText(_ string: String, size: CGFloat, center: CGPoint, mirrored: Bool = false) {
         let font = CTFontCreateWithName("Helvetica-Bold" as CFString, size, nil)
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: [.font: font]))
         let path = CGMutablePath()
@@ -129,7 +129,13 @@ final class GerberWriter {
         let box = path.boundingBoxOfPath
         guard !box.isNull else { return }
         let shift = CGPoint(x: center.x - box.midX, y: center.y - box.midY)
-        let contours = ManufacturingExport.polylines(NSBezierPath(cgPath: path)).map { $0.map { $0 + shift } }
+        // Bottom-side text reads correctly from underneath, so it is mirrored here.
+        let contours = ManufacturingExport.polylines(NSBezierPath(cgPath: path)).map { run in
+            run.map { p -> CGPoint in
+                let q = p + shift
+                return mirrored ? CGPoint(x: 2 * center.x - q.x, y: q.y) : q
+            }
+        }
         // A contour inside an odd number of others is a hole.
         func depth(_ c: [CGPoint]) -> Int {
             contours.filter { $0 != c && BoardCopper.polygon($0, contains: c[0]) }.count
@@ -203,20 +209,26 @@ enum ManufacturingExport {
             for site in copper.pads where site.layers.contains(layer) { g.pad(site, rotation: rotation(site), grow: 0.05) }
             files["\(name)-\(file).gbr"] = g.text
         }
-        let paste = GerberWriter(function: "Paste,Top")
-        for site in copper.pads where site.pad.drill == nil { paste.pad(site, rotation: rotation(site)) }
-        files["\(name)-F_Paste.gbr"] = paste.text
+        for (bottom, file, function) in [(false, "F_Paste", "Paste,Top"), (true, "B_Paste", "Paste,Bot")] {
+            let paste = GerberWriter(function: function)
+            for site in copper.pads where site.pad.drill == nil && site.bottom == bottom { paste.pad(site, rotation: rotation(site)) }
+            if bottom && !copper.pads.contains(where: { $0.bottom }) { continue }
+            files["\(name)-\(file).gbr"] = paste.text
+        }
 
         // Silkscreen: the footprints' outlines, and each reference in the
         // middle of its footprint, as on screen.
-        let silk = GerberWriter(function: "Legend,Top")
+        let topSilk = GerberWriter(function: "Legend,Top")
+        let bottomSilk = GerberWriter(function: "Legend,Bot")
         for placement in board.placements {
             guard let footprint = FootprintLibrary.footprint(named: placement.footprint) else { continue }
+            let silk = placement.isBottom ? bottomSilk : topSilk
             for item in footprint.silk {
                 for run in polylines(item.path) { silk.line(run.map(placement.world), width: item.lineWidth) }
             }
         }
         for placement in board.placements {
+            let silk = placement.isBottom ? bottomSilk : topSilk
             guard let footprint = FootprintLibrary.footprint(named: placement.footprint),
                   let reference = parts[placement.part]?.info?.reference else { continue }
             let fb = footprint.bounds
@@ -226,9 +238,11 @@ enum ManufacturingExport {
             let width = (xs.max() ?? 0) - (xs.min() ?? 0), height = (ys.max() ?? 0) - (ys.min() ?? 0)
             let size = max(0.8, min(1.5, min(width, height) * 0.45))
             silk.drawText(reference, size: size,
-                      center: CGPoint(x: ((xs.max() ?? 0) + (xs.min() ?? 0)) / 2, y: ((ys.max() ?? 0) + (ys.min() ?? 0)) / 2))
+                          center: CGPoint(x: ((xs.max() ?? 0) + (xs.min() ?? 0)) / 2, y: ((ys.max() ?? 0) + (ys.min() ?? 0)) / 2),
+                          mirrored: placement.isBottom)
         }
-        files["\(name)-F_SilkS.gbr"] = silk.text
+        files["\(name)-F_SilkS.gbr"] = topSilk.text
+        if board.placements.contains(where: \.isBottom) { files["\(name)-B_SilkS.gbr"] = bottomSilk.text }
 
         let edge = GerberWriter(function: "Profile,NP")
         edge.line(board.outline + board.outline.prefix(1), width: 0.1)
@@ -262,7 +276,7 @@ enum ManufacturingExport {
             var degrees = (placement.rotation * 180 / .pi).truncatingRemainder(dividingBy: 360)
             if degrees < 0 { degrees += 360 }
             positions.append([info.reference, String(format: "%.3fmm", Double(placement.offset.x)),
-                              String(format: "%.3fmm", Double(placement.offset.y)), "Top",
+                              String(format: "%.3fmm", Double(placement.offset.y)), placement.isBottom ? "Bottom" : "Top",
                               String(format: "%.0f", Double(degrees))].map(csv).joined(separator: ","))
             let comment = info.value.isEmpty ? info.name : info.value
             let lcsc = info.fields.first { ["lcsc", "lcsc part #", "lcsc part"].contains($0.name.lowercased()) }?.value ?? ""

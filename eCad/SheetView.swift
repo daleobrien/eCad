@@ -21,6 +21,8 @@ final class SheetView: NSView, NSMenuItemValidation {
     private(set) var boardView: BoardView?
     /// Double-click on the PCB's title bar asks the window for its size and scale.
     var onRequestBoardSettings: (() -> Void)?
+    /// The PCB's routing layer changed.
+    var onBoardLayerChange: ((CopperLayer) -> Void)?
 
     /// Style used for new parts (set from the toolbar).
     var inkColor = RGBA.defaultInk
@@ -132,6 +134,8 @@ final class SheetView: NSView, NSMenuItemValidation {
             board.isPrinting = isPrinting
             board.onActivate = { [weak self] in self?.selection = [] }
             board.onSelectionChange = { [weak self] in self?.onSelectionChange?() }
+            board.onRequestInfo = { [weak self] in self?.onRequestPartInfo?() }
+            board.onLayerChange = { [weak self] layer in self?.onBoardLayerChange?(layer) }
             addSubview(board)
             boardView = board
         }

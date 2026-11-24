@@ -1901,7 +1901,12 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
         guard let data = NSPasteboard.general.data(forType: Self.partsPasteboardType),
               let parts = try? JSONDecoder().decode([Part].self, from: data) else { return }
-        insert(parts: parts, offset: CGPoint(x: gridPitch, y: -gridPitch), actionName: "Paste")
+        // Beside the originals when they're in view (copying within a sheet);
+        // otherwise, as when pasting from another page or document, in the
+        // middle of the view.
+        let original = parts.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }
+        let nearby = visibleRect.intersects(original)
+        insert(parts: parts, offset: nearby ? CGPoint(x: gridPitch, y: -gridPitch) : nil, actionName: "Paste")
     }
 
     @objc func delete(_ sender: Any?) {

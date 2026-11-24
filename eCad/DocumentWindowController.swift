@@ -1149,8 +1149,9 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             guard let self, response == .OK, let url = panel.url else { return }
             guard let path = LibraryViewController.relativePath(of: url) else {
                 let alert = NSAlert()
-                alert.messageText = "Library parts must be saved in the library folder."
-                alert.informativeText = library.path
+                alert.messageText = "Library parts must be saved in one of the library folders."
+                alert.informativeText = LibraryViewController.libraryURLs.map(\.path).joined(separator: "\n")
+                    + "\n\nAdd a folder to the library sidebar with its + button."
                 alert.beginSheetModal(for: window)
                 return
             }

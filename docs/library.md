@@ -3,8 +3,18 @@
 The sidebar (the old drawer) shows a folder of `.ecadpart` files. Drag a part
 onto the sheet to place it; a blue outline shows where it will land, and it
 gets the next free reference number (the first U is U1, the next U2). The
-library is the repo's `Library/` folder unless **Folder…** picks another one;
-dragging a part out to Finder copies the file.
+library is the repo's `Library/` folder to start with; dragging a part out to
+Finder copies the file.
+
+The sidebar can show several library folders: **+** adds folders (your own
+parts, a team library, imported KiCad parts), and **−** takes the selected one
+out of the list without touching its files. With more than one, each shows as
+its own top-level folder. The first is the main library: **Save as Library
+Part…** starts there, and imported KiCad symbols and footprints go there,
+though a part can be saved into any of them. Search covers them all, and a
+footprint is found in any library's `Footprints` folder. A placed part
+remembers its path within its library, so two libraries holding the same path
+would both answer to it (the first in the list wins).
 
 The search field at the top lists every part whose name or folder contains
 all the words typed (`0603 cap`, `nrf`). Selecting a part shows a preview of

@@ -14,6 +14,11 @@ final class LibraryNode: NSObject {
     let isFolder: Bool
     private var cachedChildren: [LibraryNode]?
 
+    /// Shown instead of the folder's name (for a library at the top of the list).
+    var title: String?
+    /// A library folder at the top of the sidebar.
+    var isLibrary = false
+
     init(url: URL, isFolder: Bool, children: [LibraryNode]? = nil) {
         self.url = url
         self.isFolder = isFolder
@@ -21,7 +26,7 @@ final class LibraryNode: NSObject {
     }
 
     var name: String {
-        isFolder ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+        title ?? (isFolder ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent)
     }
 
     var children: [LibraryNode] {
@@ -33,7 +38,8 @@ final class LibraryNode: NSObject {
             let folder = (try? child.resourceValues(forKeys: Set(keys)).isDirectory) ?? false
             guard folder || child.pathExtension == LibraryViewController.partExtension else { return nil }
             // Footprints have their own folder; the sidebar lists parts.
-            if folder, child.lastPathComponent == "Footprints", url.standardizedFileURL == LibraryViewController.libraryURL.standardizedFileURL {
+            if folder, child.lastPathComponent == "Footprints",
+               LibraryViewController.libraryURLs.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) {
                 return nil
             }
             return LibraryNode(url: child, isFolder: folder)
@@ -93,27 +99,33 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         .deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Library", isDirectory: true)
 
-    /// The folder chosen with Folder… if it still exists, else the repo's
-    /// Library folder, else Application Support.
-    static var libraryURL: URL {
+    private static func isFolder(_ url: URL) -> Bool {
+        var folder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &folder) && folder.boolValue
+    }
+
+    /// The library folders shown in the sidebar, in order (those that still
+    /// exist). With none chosen: the repo's Library folder, else Application
+    /// Support. The first is the main library: new library parts, imported
+    /// symbols and footprints go there.
+    static var libraryURLs: [URL] {
         get {
-            func isFolder(_ url: URL) -> Bool {
-                var folder: ObjCBool = false
-                return FileManager.default.fileExists(atPath: url.path, isDirectory: &folder) && folder.boolValue
-            }
-            if let path = UserDefaults.standard.string(forKey: "LibraryPath") {
-                let chosen = URL(fileURLWithPath: path, isDirectory: true)
-                if isFolder(chosen) { return chosen }
-            }
-            if isFolder(repositoryLibrary) { return repositoryLibrary }
+            var paths = UserDefaults.standard.stringArray(forKey: "LibraryPaths") ?? []
+            if paths.isEmpty, let old = UserDefaults.standard.string(forKey: "LibraryPath") { paths = [old] }
+            let chosen = paths.map { URL(fileURLWithPath: $0, isDirectory: true) }.filter(isFolder)
+            if !chosen.isEmpty { return chosen }
+            if isFolder(repositoryLibrary) { return [repositoryLibrary] }
             let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSHomeDirectory())
-            return support.appendingPathComponent("eCad/Library", isDirectory: true)
+            return [support.appendingPathComponent("eCad/Library", isDirectory: true)]
         }
         set {
-            UserDefaults.standard.set(newValue.path, forKey: "LibraryPath")
+            UserDefaults.standard.set(newValue.map(\.path), forKey: "LibraryPaths")
         }
     }
+
+    /// The main library (the first in the sidebar).
+    static var libraryURL: URL { libraryURLs[0] }
 
     // MARK: - Files
 
@@ -135,16 +147,24 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         return Part(items: parts.flatMap(\.items), info: parts.first { $0.info != nil }?.info)
     }
 
-    /// Path of a file inside the library folder, relative to it.
+    /// Path of a file inside one of the library folders, relative to it.
     static func relativePath(of url: URL) -> String? {
-        let root = libraryURL.standardizedFileURL.resolvingSymlinksInPath().path
         let file = url.standardizedFileURL.resolvingSymlinksInPath().path
-        let prefix = root.hasSuffix("/") ? root : root + "/"
-        return file.hasPrefix(prefix) ? String(file.dropFirst(prefix.count)) : nil
+        for library in libraryURLs {
+            let root = library.standardizedFileURL.resolvingSymlinksInPath().path
+            let prefix = root.hasSuffix("/") ? root : root + "/"
+            if file.hasPrefix(prefix) { return String(file.dropFirst(prefix.count)) }
+        }
+        return nil
     }
 
+    /// The file for a library path: in the first library folder that has it.
     static func url(forPath path: String) -> URL {
-        libraryURL.appendingPathComponent(path)
+        for library in libraryURLs {
+            let candidate = library.appendingPathComponent(path)
+            if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+        }
+        return libraryURL.appendingPathComponent(path)
     }
 
     // MARK: - View
@@ -189,11 +209,16 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         hint.textColor = .secondaryLabelColor
         hint.translatesAutoresizingMaskIntoConstraints = false
 
-        let choose = NSButton(title: "Folder…", target: self, action: #selector(chooseFolder(_:)))
+        let choose = NSButton(image: NSImage(systemSymbolName: "plus", accessibilityDescription: "Add a library folder") ?? NSImage(),
+                              target: self, action: #selector(chooseFolder(_:)))
+        choose.toolTip = "Add a library folder"
+        let remove = NSButton(image: NSImage(systemSymbolName: "minus", accessibilityDescription: "Remove the selected library") ?? NSImage(),
+                              target: self, action: #selector(removeLibrary(_:)))
+        remove.toolTip = "Take the selected library folder out of the list (its files stay)"
         let reveal = NSButton(title: "Show in Finder", target: self, action: #selector(revealFolder(_:)))
         let refresh = NSButton(image: NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh") ?? NSImage(),
                                target: self, action: #selector(refreshClicked(_:)))
-        for button in [choose, reveal, refresh] {
+        for button in [choose, remove, reveal, refresh] {
             button.bezelStyle = .accessoryBarAction
             button.controlSize = .small
         }
@@ -236,23 +261,44 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
     func reload() {
         let term = search.stringValue.trimmingCharacters(in: .whitespaces)
         if term.isEmpty {
-            root = LibraryNode(url: Self.libraryURL, isFolder: true)
+            // One library: its contents at the top. Several: one folder each.
+            let libraries = Self.libraryURLs
+            if libraries.count == 1 {
+                root = LibraryNode(url: libraries[0], isFolder: true)
+            } else {
+                let names = libraries.map(\.lastPathComponent)
+                let nodes = libraries.map { url -> LibraryNode in
+                    let node = LibraryNode(url: url, isFolder: true)
+                    node.isLibrary = true
+                    // Two libraries with the same name show their parent folder too.
+                    if names.filter({ $0 == url.lastPathComponent }).count > 1 {
+                        node.title = "\(url.lastPathComponent) (\(url.deletingLastPathComponent().lastPathComponent))"
+                    }
+                    return node
+                }
+                root = LibraryNode(url: libraries[0], isFolder: true, children: nodes)
+            }
         } else {
             root = LibraryNode(url: Self.libraryURL, isFolder: true, children: Self.parts(matching: term))
         }
         outline.reloadData()
+        if Self.libraryURLs.count > 1 {
+            for node in root.children { outline.expandItem(node) }
+        }
         showPreview(nil)
     }
 
     /// Every part file whose name or folder contains all the words searched for.
     private static func parts(matching term: String) -> [LibraryNode] {
         let words = term.lowercased().split(separator: " ").map(String.init)
-        guard let walker = FileManager.default.enumerator(at: libraryURL, includingPropertiesForKeys: nil,
-                                                          options: [.skipsHiddenFiles]) else { return [] }
         var found: [LibraryNode] = []
-        for case let url as URL in walker where url.pathExtension == partExtension {
-            let haystack = (relativePath(of: url) ?? url.lastPathComponent).lowercased()
-            if words.allSatisfy({ haystack.contains($0) }) { found.append(LibraryNode(url: url, isFolder: false)) }
+        for library in libraryURLs {
+            guard let walker = FileManager.default.enumerator(at: library, includingPropertiesForKeys: nil,
+                                                              options: [.skipsHiddenFiles]) else { continue }
+            for case let url as URL in walker where url.pathExtension == partExtension {
+                let haystack = (relativePath(of: url) ?? url.lastPathComponent).lowercased()
+                if words.allSatisfy({ haystack.contains($0) }) { found.append(LibraryNode(url: url, isFolder: false)) }
+            }
         }
         return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -278,23 +324,44 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
 
     @objc private func refreshClicked(_ sender: Any?) { reload() }
 
+    /// The selected item's folder (or file), else the main library.
     @objc private func revealFolder(_ sender: Any?) {
-        NSWorkspace.shared.activateFileViewerSelecting([Self.libraryURL])
+        let node = outline.item(atRow: outline.selectedRow) as? LibraryNode
+        NSWorkspace.shared.activateFileViewerSelecting([node?.url ?? Self.libraryURL])
     }
 
+    /// Adds library folders to the sidebar.
     @objc private func chooseFolder(_ sender: Any?) {
         guard let window = view.window else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.directoryURL = Self.libraryURL
-        panel.message = "Choose the folder that holds your eCad parts library."
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
-            Self.libraryURL = url
-            self?.reload()
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = Self.libraryURL.deletingLastPathComponent()
+        panel.message = "Choose folders of eCad parts to add to the library sidebar."
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK else { return }
+            var libraries = Self.libraryURLs
+            for url in panel.urls where !libraries.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) {
+                libraries.append(url)
+            }
+            Self.libraryURLs = libraries
+            NotificationCenter.default.post(name: Self.libraryChanged, object: nil)
         }
+    }
+
+    /// Takes the selected library folder out of the sidebar; its files stay.
+    @objc private func removeLibrary(_ sender: Any?) {
+        var libraries = Self.libraryURLs
+        guard libraries.count > 1, let node = outline.item(atRow: outline.selectedRow) as? LibraryNode,
+              let i = libraries.firstIndex(where: { node.url.standardizedFileURL.path.hasPrefix($0.standardizedFileURL.path) }) else {
+            NSSound.beep()
+            return
+        }
+        libraries.remove(at: i)
+        Self.libraryURLs = libraries
+        NotificationCenter.default.post(name: Self.libraryChanged, object: nil)
     }
 
     // MARK: - Outline
@@ -321,8 +388,8 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         let id = NSUserInterfaceItemIdentifier("LibraryCell")
         let cell = (outlineView.makeView(withIdentifier: id, owner: self) as? NSTableCellView) ?? makeCell(id)
         cell.textField?.stringValue = node.name
-        cell.toolTip = Self.relativePath(of: node.url)
-        cell.imageView?.image = NSImage(systemSymbolName: node.isFolder ? "folder" : "cpu",
+        cell.toolTip = node.isLibrary ? node.url.path : Self.relativePath(of: node.url)
+        cell.imageView?.image = NSImage(systemSymbolName: node.isLibrary ? "books.vertical" : node.isFolder ? "folder" : "cpu",
                                         accessibilityDescription: nil)
         return cell
     }

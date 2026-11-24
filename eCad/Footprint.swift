@@ -64,16 +64,22 @@ struct Footprint: Codable, Equatable {
 enum FootprintLibrary {
     static let fileExtension = "ecadfoot"
 
+    /// Where new footprints go: the main library's Footprints folder.
     static var folder: URL {
         LibraryViewController.libraryURL.appendingPathComponent("Footprints", isDirectory: true)
+    }
+
+    /// Footprints folders of every library, main library first.
+    static var folders: [URL] {
+        LibraryViewController.libraryURLs.map { $0.appendingPathComponent("Footprints", isDirectory: true) }
     }
 
     private static var cache: [String: (date: Date, footprint: Footprint)] = [:]
 
     /// Every footprint in the library, by name.
     static func names() -> [String] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == fileExtension }.map { $0.deletingPathExtension().lastPathComponent }
+        let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
+        return Array(Set(files.filter { $0.pathExtension == fileExtension }.map { $0.deletingPathExtension().lastPathComponent }))
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
@@ -82,9 +88,12 @@ enum FootprintLibrary {
         guard !trimmed.isEmpty else { return nil }
         // "Library:Name" (KiCad style) looks up Name.
         let base = String(trimmed.split(separator: ":").last ?? Substring(trimmed))
-        var url = folder.appendingPathComponent(base).appendingPathExtension(fileExtension)
-        if !FileManager.default.fileExists(atPath: url.path) {
-            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let exact = folders.map { $0.appendingPathComponent(base).appendingPathExtension(fileExtension) }
+        var url: URL
+        if let found = exact.first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+            url = found
+        } else {
+            let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
             guard let match = files.first(where: {
                 $0.pathExtension == fileExtension && $0.deletingPathExtension().lastPathComponent.caseInsensitiveCompare(base) == .orderedSame
             }) else { return nil }

@@ -749,6 +749,63 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         }
     }
 
+    // MARK: - Find
+
+    private var lastFind = ""
+
+    /// Finds a part by reference (U1), a net by name (SDA: its wires and
+    /// labels), or parts by value or name (100nF), and shows them.
+    @objc func findInDrawing(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let field = NSTextField(string: lastFind)
+        field.placeholderString = "U1, SDA, 100nF…"
+        field.frame = NSRect(x: 0, y: 0, width: 240, height: 22)
+        let alert = NSAlert()
+        alert.messageText = "Find"
+        alert.informativeText = "A reference, a net name, or a part's value or name."
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Find")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            let term = field.stringValue.trimmingCharacters(in: .whitespaces)
+            guard !term.isEmpty else { return }
+            self.lastFind = term
+            let drawing = doc.drawing
+            func show(_ page: Int, _ ids: Set<UUID>) {
+                guard self.sheets.indices.contains(page) else { return }
+                self.tabView.selectTabViewItem(at: page)
+                self.sheets[page].reveal(parts: ids)
+            }
+            // A reference.
+            for (p, page) in drawing.pages.enumerated() {
+                let hits = page.parts.filter { $0.info?.reference.caseInsensitiveCompare(term) == .orderedSame }
+                if !hits.isEmpty { show(p, Set(hits.map(\.id))); return }
+            }
+            // A net: its wires and labels on the first page it's on.
+            let netlist = Netlist(drawing: drawing)
+            if let n = netlist.nets.firstIndex(where: { $0.name.caseInsensitiveCompare(term) == .orderedSame }) {
+                let refs = netlist.nets[n].wires + netlist.nets[n].labels
+                for (p, page) in drawing.pages.enumerated() {
+                    let ids = Set(page.parts.map(\.id)).intersection(refs.map(\.part))
+                    if !ids.isEmpty { show(p, ids); return }
+                }
+            }
+            // Parts by value or name.
+            for (p, page) in drawing.pages.enumerated() {
+                let hits = page.parts.filter { part in
+                    guard let info = part.info else { return false }
+                    return info.value.localizedCaseInsensitiveContains(term) || info.name.localizedCaseInsensitiveContains(term)
+                }
+                if !hits.isEmpty { show(p, Set(hits.map(\.id))); return }
+            }
+            let none = NSAlert()
+            none.messageText = "Nothing called \"\(term)\" was found."
+            none.beginSheetModal(for: window)
+        }
+    }
+
     /// Gerbers, drill, positions and BOM in a folder, plus a zip of the
     /// Gerbers and drill file ready to upload to a board maker.
     @objc func exportManufacturingFiles(_ sender: Any?) {

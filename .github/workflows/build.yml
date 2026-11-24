@@ -1,0 +1,16 @@
+# Builds the app on every push and pull request, so compile errors show up
+# on GitHub. Free for public repositories; private ones use the account's
+# macOS minutes (counted 10x).
+name: Build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make build

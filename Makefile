@@ -3,7 +3,7 @@
 # starter library is written (default: Library, in this repo).
 
 .DEFAULT_GOAL := help
-.PHONY: help build run open library footprints cover clean
+.PHONY: help build run open library footprints cover git-diff clean
 
 LIBRARY ?= Library
 APP := build/Release/eCad.app
@@ -17,6 +17,7 @@ help:
 	@echo "  make library    write the starter parts library to $(LIBRARY)"
 	@echo "  make footprints write the starter footprints to $(LIBRARY)/Footprints"
 	@echo "  make cover      redraw docs/cover.png from that library (needs Pillow)"
+	@echo "  make git-diff   let git diff show eCad files as JSON (this clone only)"
 	@echo "  make clean      remove build/"
 
 build:
@@ -31,5 +32,8 @@ footprints:
 	python3 Tools/make_footprints.py $(LIBRARY)
 cover:
 	python3 docs/cover.py $(LIBRARY) docs/cover.png
+git-diff:
+	git config diff.ecad.textconv "$(CURDIR)/Tools/ecad-textconv"
+	git config diff.ecad.cachetextconv true
 clean:
 	rm -rf build

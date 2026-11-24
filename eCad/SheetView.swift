@@ -277,6 +277,17 @@ final class SheetView: NSView, NSMenuItemValidation {
         }
     }
 
+    /// Select these parts and scroll them into view.
+    func reveal(parts ids: Set<UUID>) {
+        let found = (page?.parts ?? []).filter { ids.contains($0.id) }
+        guard !found.isEmpty else { return }
+        selection = Set(found.map(\.id))
+        let area = found.reduce(CGRect.null) { $0.unionOrSelf($1.bounds) }.insetBy(dx: -20, dy: -20)
+        scrollToVisible(area)
+        window?.makeFirstResponder(self)
+        needsDisplay = true
+    }
+
     /// Show an issue: select its part and scroll it into view.
     func reveal(_ issue: DesignIssue) {
         if let id = issue.part, page?.parts.contains(where: { $0.id == id }) == true { selection = [id] }

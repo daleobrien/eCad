@@ -158,6 +158,8 @@ enum MainMenu {
             add(m, "Paste", #selector(SheetView.paste(_:)), "v")
             add(m, "Delete", #selector(SheetView.delete(_:)))
             add(m, "Select All", #selector(SheetView.selectAll(_:)), "a")
+            m.addItem(.separator())
+            add(m, "Find…", #selector(DocumentWindowController.findInDrawing(_:)), "f")
         }
 
         _ = submenu("Design") { m in

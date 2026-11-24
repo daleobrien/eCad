@@ -1,0 +1,5 @@
+# eCad files are gzip-compressed JSON. With `make git-diff` set up, git diff
+# shows them as pretty-printed JSON instead of "Binary files differ".
+*.ecad      diff=ecad
+*.ecadpart  diff=ecad
+*.ecadfoot  diff=ecad

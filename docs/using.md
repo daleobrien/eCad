@@ -201,3 +201,11 @@ Drawings (`.ecad`) and library parts (`.ecadpart`) are minified JSON,
 gzip-compressed; `gunzip -c file.ecad` shows one. Plain-JSON files from
 before compression still open. There is autosave and versions, undo and
 redo, cut, copy and paste, and printing (light ink prints black).
+
+**Edit ▸ Find…** (⌘F) goes to a part by reference (`U1`), a net by name
+(`SDA`: its wires and labels are selected), or parts by value or name
+(`100nF`).
+
+Run `make git-diff` once in a clone and `git diff` shows changes to `.ecad`,
+`.ecadpart` and `.ecadfoot` files as pretty-printed JSON. The GitHub workflow
+in `.github/workflows/build.yml` builds the app on every push.

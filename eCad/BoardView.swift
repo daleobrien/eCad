@@ -82,7 +82,7 @@ final class BoardView: NSView {
             frame = board.frame
             bounds = content
         }
-        selection.formIntersection(Set(board.placements.map(\.id)))
+        selection.formIntersection(Set(board.placements.map(\.id) + board.tracks.map(\.id) + board.vias.map(\.id)))
         needsDisplay = true
     }
 
@@ -108,27 +108,6 @@ final class BoardView: NSView {
     private func placement(at p: CGPoint) -> BoardPlacement? {
         let tolerance = 4 * onePixel
         return board?.placements.reversed().first { bounds(of: $0).insetBy(dx: -tolerance, dy: -tolerance).contains(p) }
-    }
-
-    /// Pads of every placement with the net each one is on.
-    private func padNets() -> [(net: Int, point: CGPoint)] {
-        guard let doc = document, let board else { return [] }
-        let netlist = Netlist(drawing: doc.drawing)
-        var netOfPin: [UUID: [Int: Int]] = [:]
-        for part in doc.drawing.boardParts {
-            for (i, item) in part.items.enumerated() where item.kind == .pin {
-                if let net = netlist.netOf[ItemRef(part: part.id, item: i)] { netOfPin[part.id, default: [:]][item.number] = net }
-            }
-        }
-        var result: [(Int, CGPoint)] = []
-        for placement in board.placements {
-            guard let footprint = FootprintLibrary.footprint(named: placement.footprint),
-                  let nets = netOfPin[placement.part] else { continue }
-            for pad in footprint.pads {
-                if let net = nets[pad.number] { result.append((net, placement.world(pad.center))) }
-            }
-        }
-        return result
     }
 
     // MARK: - Drawing
@@ -165,6 +144,7 @@ final class BoardView: NSView {
             }
         }
 
+        drawTracks(.bottom, board: board, px: px)
         let parts = partsByID
         for placement in board.placements {
             guard let footprint = FootprintLibrary.footprint(named: placement.footprint) else { continue }
@@ -200,7 +180,10 @@ final class BoardView: NSView {
             (reference as NSString).draw(at: CGPoint(x: b.midX - s.width / 2, y: b.midY - s.height / 2), withAttributes: attrs)
         }
 
-        drawRatsnest(px: px)
+        drawTracks(.top, board: board, px: px)
+        drawVias(board: board, px: px)
+        if let doc = document { drawRatsnest(BoardCopper(drawing: doc.drawing), px: px) }
+        if !isPrinting { drawRoutePreview(board: board, px: px) }
 
         if case let .band(origin, current) = drag {
             let band = NSBezierPath(rect: CGRect(corner: origin, corner: current))
@@ -213,32 +196,186 @@ final class BoardView: NSView {
         }
     }
 
-    /// For each net, the shortest set of straight lines joining its pads.
-    private func drawRatsnest(px: CGFloat) {
-        let pads = padNets()
-        let byNet = Dictionary(grouping: pads, by: \.net)
+    /// Straight lines for the connections still to route, as few as join each net.
+    private func drawRatsnest(_ copper: BoardCopper, px: CGFloat) {
         let path = NSBezierPath()
-        for (_, members) in byNet where members.count > 1 {
-            let points = members.map(\.point)
-            var inTree = [true] + Array(repeating: false, count: points.count - 1)
-            var best = points.map { $0.distance(to: points[0]) }
-            var from = Array(repeating: 0, count: points.count)
-            for _ in 1..<points.count {
-                guard let next = points.indices.filter({ !inTree[$0] }).min(by: { best[$0] < best[$1] }) else { break }
-                inTree[next] = true
-                if best[next] > 0.01 {
-                    path.move(to: points[from[next]])
-                    path.line(to: points[next])
-                }
-                for j in points.indices where !inTree[j] {
-                    let d = points[j].distance(to: points[next])
-                    if d < best[j] { best[j] = d; from[j] = next }
-                }
-            }
+        for line in copper.unrouted {
+            path.move(to: line.0)
+            path.line(to: line.1)
         }
         path.lineWidth = max(px, 0.05)
         Self.ratsnest.setStroke()
         path.stroke()
+    }
+
+    private func drawTracks(_ layer: CopperLayer, board: Board, px: CGFloat) {
+        for track in board.tracks where track.layer == layer {
+            if !isPrinting, selection.contains(track.id) {
+                let halo = track.path
+                halo.lineWidth = track.width + 6 * px
+                SheetView.selectionColor.withAlphaComponent(0.4).setStroke()
+                halo.stroke()
+            }
+            layer.color.setStroke()
+            track.path.stroke()
+        }
+    }
+
+    private func drawVias(board: Board, px: CGFloat) {
+        for via in board.vias {
+            let r = via.diameter / 2
+            if !isPrinting, selection.contains(via.id) {
+                SheetView.selectionColor.withAlphaComponent(0.4).setFill()
+                NSBezierPath(ovalIn: CGRect(x: via.at.x - r - 4 * px, y: via.at.y - r - 4 * px,
+                                            width: 2 * (r + 4 * px), height: 2 * (r + 4 * px))).fill()
+            }
+            NSColor(white: 0.55, alpha: 1).setFill()
+            NSBezierPath(ovalIn: CGRect(x: via.at.x - r, y: via.at.y - r, width: 2 * r, height: 2 * r)).fill()
+            NSColor.white.setFill()
+            let d = via.drill / 2
+            NSBezierPath(ovalIn: CGRect(x: via.at.x - d, y: via.at.y - d, width: 2 * d, height: 2 * d)).fill()
+        }
+    }
+
+    /// The track being drawn, and a note on how routing works.
+    private func drawRoutePreview(board: Board, px: CGFloat) {
+        guard isRouting else { return }
+        if let pending = pendingRoute, let last = pending.last, let cursor = routeCursor {
+            let preview = Track(layer: routeLayer, width: board.trackWidth, points: pending + Self.route45(from: last, to: cursor))
+            routeLayer.color.withAlphaComponent(0.5).setStroke()
+            preview.path.stroke()
+        }
+        if let cursor = routeCursor {
+            let cross = NSBezierPath()
+            let r = 8 * px
+            cross.move(to: CGPoint(x: cursor.x - r, y: cursor.y))
+            cross.line(to: CGPoint(x: cursor.x + r, y: cursor.y))
+            cross.move(to: CGPoint(x: cursor.x, y: cursor.y - r))
+            cross.line(to: CGPoint(x: cursor.x, y: cursor.y + r))
+            cross.lineWidth = px
+            routeLayer.color.setStroke()
+            cross.stroke()
+        }
+        let note = "Routing on the \(routeLayer.title) layer — click to add corners, Return or a pad to finish, "
+            + "L changes layer, V adds a via, Esc stops"
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11 * px), .foregroundColor: routeLayer.color]
+        (note as NSString).draw(at: CGPoint(x: bounds.minX + 6 * px, y: bounds.maxY - 18 * px), withAttributes: attrs)
+    }
+
+    // MARK: - Routing
+
+    private var isRouting = false {
+        didSet {
+            if !isRouting { pendingRoute = nil }
+            needsDisplay = true
+        }
+    }
+    private var routeLayer = CopperLayer.top
+    private var pendingRoute: [CGPoint]?
+    private var routeCursor: CGPoint?
+
+    /// Straight, then 45°: the usual way tracks bend.
+    static func route45(from a: CGPoint, to b: CGPoint) -> [CGPoint] {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let ax = abs(dx), ay = abs(dy)
+        if ax < 0.001 || ay < 0.001 || abs(ax - ay) < 0.001 { return [b] }
+        let d = min(ax, ay)
+        let corner = ax > ay ? CGPoint(x: a.x + (dx > 0 ? 1 : -1) * (ax - d), y: a.y)
+            : CGPoint(x: a.x, y: a.y + (dy > 0 ? 1 : -1) * (ay - d))
+        return [corner, b]
+    }
+
+    /// Pad centres and track corners first, then the grid.
+    private func routeSnap(_ p: CGPoint, _ event: NSEvent) -> CGPoint {
+        guard let doc = document, let board else { return p }
+        let reach = 8 * onePixel
+        var best: CGPoint?
+        var bestDistance = reach
+        let copper = BoardCopper(drawing: doc.drawing)
+        for pad in copper.pads where pad.layers.contains(routeLayer) && pad.contains(p) {
+            return pad.center
+        }
+        let corners = board.tracks.filter { $0.layer == routeLayer }.flatMap(\.points) + board.vias.map(\.at)
+        for q in corners where q.distance(to: p) < bestDistance {
+            best = q
+            bestDistance = q.distance(to: p)
+        }
+        return best ?? p.snapped(to: pitch(event))
+    }
+
+    func toggleRouting() {
+        isRouting.toggle()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    private func finishRoute() {
+        guard let pending = pendingRoute, let board else { pendingRoute = nil; return }
+        pendingRoute = nil
+        var track = Track(layer: routeLayer, width: board.trackWidth, points: pending)
+        var clean: [CGPoint] = []
+        for p in track.points where clean.last.map({ $0.distance(to: p) > 0.001 }) ?? true { clean.append(p) }
+        track.points = clean
+        guard track.points.count >= 2 else { needsDisplay = true; return }
+        perform("Route Track") { $0.tracks.append(track) }
+    }
+
+    /// Ends the track here with a via and carries on from it on the other layer.
+    private func addVia() {
+        guard let pending = pendingRoute, let at = pending.last else {
+            routeLayer = routeLayer.other
+            needsDisplay = true
+            return
+        }
+        finishRoute()
+        perform("Add Via") { board in
+            if !board.vias.contains(where: { $0.at.distance(to: at) < 0.01 }) { board.vias.append(Via(at: at)) }
+        }
+        routeLayer = routeLayer.other
+        pendingRoute = [at]
+    }
+
+    private func routeMouseDown(_ p: CGPoint, _ event: NSEvent) {
+        guard let doc = document else { return }
+        let q = routeSnap(p, event)
+        guard var pending = pendingRoute, let last = pending.last else {
+            pendingRoute = [q]
+            needsDisplay = true
+            return
+        }
+        pending += Self.route45(from: last, to: q)
+        pendingRoute = pending
+        // Ending on a pad (other than where the track began) finishes it.
+        let copper = BoardCopper(drawing: doc.drawing)
+        let onPad = copper.pads.contains { $0.layers.contains(routeLayer) && $0.contains(q) && !$0.contains(pending[0]) }
+        if onPad || event.clickCount == 2 { finishRoute() }
+        needsDisplay = true
+    }
+
+    private func deleteSelectedCopper() {
+        let ids = selection
+        guard let board, board.tracks.contains(where: { ids.contains($0.id) }) || board.vias.contains(where: { ids.contains($0.id) }) else {
+            NSSound.beep()
+            return
+        }
+        perform("Delete Tracks") { board in
+            board.tracks.removeAll { ids.contains($0.id) }
+            board.vias.removeAll { ids.contains($0.id) }
+        }
+    }
+
+    /// The track or via under the pointer, top layer first.
+    private func copper(at p: CGPoint) -> UUID? {
+        guard let board else { return nil }
+        let reach = 4 * onePixel
+        if let via = board.vias.first(where: { $0.at.distance(to: p) <= $0.diameter / 2 + reach }) { return via.id }
+        for layer in [CopperLayer.top, .bottom] {
+            for track in board.tracks.reversed() where track.layer == layer {
+                if track.segments.contains(where: { Geometry.distance(from: p, toSegment: $0.0, $0.1) <= track.width / 2 + reach }) {
+                    return track.id
+                }
+            }
+        }
+        return nil
     }
 
     /// Dots every millimetre when zoomed in, and every 5 mm.
@@ -312,6 +449,12 @@ final class BoardView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        if isRouting {
+            routeCursor = routeSnap(p, event)
+            NSCursor.crosshair.set()
+            needsDisplay = true
+            return
+        }
         let hot = corner(at: p)
         let id = hot == nil ? placement(at: p)?.id : nil
         if id != hover || hot != hoverCorner {
@@ -352,7 +495,21 @@ final class BoardView: NSView {
         window?.makeFirstResponder(self)
         onActivate?()
         let p = convert(event.locationInWindow, from: nil)
+        if isRouting {
+            routeMouseDown(p, event)
+            return
+        }
         snapshot = document?.drawing
+        // Tracks and vias are picked where they aren't over a footprint.
+        if placement(at: p) == nil, let id = copper(at: p) {
+            if event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command) {
+                if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
+            } else {
+                selection = [id]
+            }
+            drag = .idle
+            return
+        }
         if let i = corner(at: p) {
             if event.clickCount == 2, (board?.outline.count ?? 0) > 3 {
                 perform("Remove Board Corner") { $0.outline.remove(at: i) }
@@ -447,11 +604,33 @@ final class BoardView: NSView {
                 for i in board.placements.indices where ids.contains(board.placements[i].id) { board.placements[i].offset += d }
             }
         }
+        let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
         switch Int(scalar.value) {
-        case 0x72 where event.modifierFlags.intersection([.command, .control, .option]).isEmpty:
+        case 0x77 where plain:
+            toggleRouting()
+        case 0x6c where plain:
+            routeLayer = routeLayer.other
+            needsDisplay = true
+        case 0x76 where plain && isRouting:
+            addVia()
+        case 0x0d, 0x03:
+            if isRouting { finishRoute() }
+        case 0x7f, NSDeleteFunctionKey:
+            if isRouting, var pending = pendingRoute {
+                pending.removeLast()
+                pendingRoute = pending.isEmpty ? nil : pending
+                needsDisplay = true
+            } else {
+                deleteSelectedCopper()
+            }
+        case 0x72 where plain:
             rotateSelection()
         case 0x1b:
-            selection = []
+            if isRouting {
+                if pendingRoute != nil { pendingRoute = nil; needsDisplay = true } else { isRouting = false }
+            } else {
+                selection = []
+            }
         case NSLeftArrowFunctionKey: nudge(CGPoint(x: -step, y: 0))
         case NSRightArrowFunctionKey: nudge(CGPoint(x: step, y: 0))
         case NSUpArrowFunctionKey: nudge(CGPoint(x: 0, y: step))

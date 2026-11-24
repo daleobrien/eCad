@@ -189,7 +189,7 @@ enum MainMenu {
             m.addItem(.separator())
             add(m, "Insert PCB", #selector(DocumentWindowController.insertPCB(_:)), "b", [.command, .option])
             add(m, "Update PCB from Schematic", #selector(DocumentWindowController.updateBoard(_:)), "u", [.command, .option])
-            add(m, "PCB Size and Scale…", #selector(DocumentWindowController.boardSize(_:)))
+            add(m, "PCB Settings…", #selector(DocumentWindowController.boardSize(_:)))
             add(m, "Remove PCB", #selector(DocumentWindowController.removePCB(_:)))
             m.addItem(.separator())
             let sizes = NSMenu(title: "Sheet Size")

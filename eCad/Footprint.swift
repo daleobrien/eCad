@@ -119,6 +119,11 @@ struct Board: Codable, Equatable {
     var origin: CGPoint = .zero
     /// Sheet millimetres per board millimetre.
     var scale: CGFloat = 2
+    var tracks: [Track] = []
+    var vias: [Via] = []
+    /// Width of new tracks, and the least copper-to-copper spacing allowed.
+    var trackWidth: CGFloat = 0.25
+    var clearance: CGFloat = 0.2
 
     static let margin: CGFloat = 5
     /// Room to the right of the board for parts not yet placed on it.
@@ -137,6 +142,10 @@ struct Board: Codable, Equatable {
         placements = try c.decodeIfPresent([BoardPlacement].self, forKey: .placements) ?? []
         origin = try c.decodeIfPresent(CGPoint.self, forKey: .origin) ?? .zero
         scale = try c.decodeIfPresent(CGFloat.self, forKey: .scale) ?? 2
+        tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
+        vias = try c.decodeIfPresent([Via].self, forKey: .vias) ?? []
+        trackWidth = try c.decodeIfPresent(CGFloat.self, forKey: .trackWidth) ?? 0.25
+        clearance = try c.decodeIfPresent(CGFloat.self, forKey: .clearance) ?? 0.2
     }
 
     var outlineBounds: CGRect {
@@ -162,6 +171,7 @@ struct Board: Codable, Equatable {
     var content: CGRect {
         var r = outlineBounds
         for p in placements { r = r.union(CGRect(x: p.offset.x - 5, y: p.offset.y - 5, width: 10, height: 10)) }
+        for t in tracks { for q in t.points { r = r.union(CGRect(x: q.x - 1, y: q.y - 1, width: 2, height: 2)) } }
         r.size.width = max(r.width, outlineBounds.maxX + Board.staging - r.minX)
         return r.insetBy(dx: -Board.margin, dy: -Board.margin)
     }

@@ -142,6 +142,16 @@ enum DesignCheck {
             }
         }
 
+        // The PCB: spacing, unrouted connections, parts and tracks off the board.
+        if let b = drawing.boardPageIndex, let board = drawing.pages[b].board {
+            let copper = BoardCopper(drawing: drawing)
+            for problem in copper.problems(board: board, netName: { netlist.nets.indices.contains($0) ? netlist.nets[$0].name : "?" }) {
+                let onSheet = board.origin + CGPoint(x: problem.at.x * board.scale, y: problem.at.y * board.scale)
+                issues.append(DesignIssue(severity: problem.error ? .error : .warning, message: "PCB: " + problem.message,
+                                          page: b, point: onSheet, part: nil))
+            }
+        }
+
         return issues.sorted {
             if $0.severity != $1.severity { return $0.severity == .error }
             if $0.page != $1.page { return $0.page < $1.page }

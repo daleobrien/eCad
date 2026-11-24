@@ -541,16 +541,19 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         let scales: [CGFloat] = [1, 2, 3, 4, 5, 10]
         for s in scales { scale.addItem(withTitle: String(format: "%g:1", Double(s))) }
         scale.selectItem(at: scales.firstIndex(of: board.scale) ?? 1)
+        let track = field(board.trackWidth), clearance = field(board.clearance)
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: "Width (mm)"), width],
             [NSTextField(labelWithString: "Height (mm)"), height],
             [NSTextField(labelWithString: "Drawn at"), scale],
+            [NSTextField(labelWithString: "Track width (mm)"), track],
+            [NSTextField(labelWithString: "Clearance (mm)"), clearance],
         ])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
         grid.frame.size = grid.fittingSize
         let alert = NSAlert()
-        alert.messageText = "PCB Size and Scale"
+        alert.messageText = "PCB Settings"
         alert.informativeText = "The board's width and height, from 5 to 500 mm (a shaped board is stretched to fit), and how many times larger the PCB is drawn on the sheet than real size. To change the shape, drag the board's corners; drag an edge to add a corner, double-click a corner to remove it."
         alert.accessoryView = grid
         alert.addButton(withTitle: "OK")
@@ -570,6 +573,8 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                     }
                 }
                 board.scale = chosen
+                board.trackWidth = min(max(CGFloat(track.doubleValue), 0.1), 5)
+                board.clearance = min(max(CGFloat(clearance.doubleValue), 0.05), 5)
                 drawing.pages[index].board = board
             }
         }

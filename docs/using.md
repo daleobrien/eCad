@@ -115,7 +115,7 @@ puts it in clear space to the right of the schematic (widening the sheet if
 needed): a board outline (80 × 50 mm to start) drawn 2:1 on its own 0.5 mm
 grid, with every part's footprint lined up to the right of the board. Drag the
 grey bar above the box to move it on the sheet; double-click the bar (or
-**Page ▸ PCB Size and Scale…**) to set the board's width and height and how
+**Page ▸ PCB Settings…**) to set the board's width and height and how
 large it is drawn (1:1 to 10:1). A drawing has one PCB; other pages stay
 ordinary schematic pages.
 
@@ -134,8 +134,24 @@ chip sizes 0201 to 2512, SOD-123, SOD-323, SOT-23, QFN-48, 2.54 mm and
 1.27 mm pin headers, JST PH, screw terminals, the 6 × 6 mm tactile switch and
 the 6.3 mm radial capacitor. **Page ▸ Update PCB from Schematic** (⌥⌘U) adds
 footprints for new parts and removes those of deleted ones; parts with no
-footprint found are listed. **Page ▸ Remove PCB** takes it off. Tracks, vias
-and Gerber output come next.
+footprint found are listed. **Page ▸ Remove PCB** takes it off.
+
+### Routing
+
+Click in the PCB, then press **W** to route. Click on a pad (or anywhere) to
+start a track, click to add corners (tracks run straight, then at 45°), and
+click a pad to finish, or press Return or double-click. **L** switches between
+the top layer (red) and the bottom layer (blue); while routing, **V** drops a
+via and carries on on the other layer. Backspace removes the last corner, Esc
+cancels the track, Esc again stops routing. Click a track or via (away from
+footprints) to select it, and Delete removes it. New tracks use the width set
+in **Page ▸ PCB Settings…** (0.25 mm to start), with the clearance between
+copper (0.2 mm).
+
+The ratsnest only shows connections still to route. **Check Design** also
+checks the PCB: copper of different nets closer than the clearance, nets with
+connections still to route, footprints off the board, and tracks running off
+it. Gerber output comes next.
 
 ## Importing from KiCad
 

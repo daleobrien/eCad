@@ -207,6 +207,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     @objc func toggleNoConnect(_ sender: Any?) { currentSheet?.toggleNoConnect() }
 
     private func refreshInspector() {
+        updateToolbar()
         if let board = currentSheet?.boardView, board.hasSelection, let doc = ecadDocument {
             inspectorController.showBoard(placements: board.selectedPlacements, tracks: board.selectedTracks,
                                           vias: board.selectedVias, drawing: doc.drawing)
@@ -267,6 +268,12 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         static let group = NSToolbarItem.Identifier("group")
         static let ungroup = NSToolbarItem.Identifier("ungroup")
         static let layer = NSToolbarItem.Identifier("pcbLayer")
+        static let route = NSToolbarItem.Identifier("pcbRoute")
+        static let flipSide = NSToolbarItem.Identifier("pcbFlipSide")
+        static let deletePCB = NSToolbarItem.Identifier("pcbDelete")
+        static let addFill = NSToolbarItem.Identifier("pcbAddFill")
+        static let updatePCB = NSToolbarItem.Identifier("pcbUpdate")
+        static let pcbSettings = NSToolbarItem.Identifier("pcbSettings")
         static let width = NSToolbarItem.Identifier("lineWidth")
         static let colour = NSToolbarItem.Identifier("colour")
         static let zoomIn = NSToolbarItem.Identifier("zoomIn")
@@ -304,23 +311,59 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
 
         let toolbar = NSToolbar(identifier: "eCadToolbar")
         toolbar.delegate = self
-        toolbar.allowsUserCustomization = true
-        toolbar.autosavesConfiguration = true
+        // The middle of the toolbar follows what you're working on, so it
+        // isn't customisable.
+        toolbar.allowsUserCustomization = false
+        toolbar.autosavesConfiguration = false
         toolbar.displayMode = .iconOnly
         window?.toolbar = toolbar
         window?.toolbarStyle = .unified
     }
 
+    private static let leadingItems: [NSToolbarItem.Identifier] = [.toggleSidebar, .sidebarTrackingSeparator]
+    private static let trailingItems: [NSToolbarItem.Identifier] = [.flexibleSpace, ToolbarID.zoomOut, ToolbarID.zoomIn,
+                                                                    .inspectorTrackingSeparator, .toggleInspector]
+
+    /// The tools for what you're working on: drawing tools on a schematic,
+    /// with editing tools when something is selected; routing tools in the PCB,
+    /// with footprint tools when something there is selected.
+    private var contextItems: [NSToolbarItem.Identifier] {
+        if let board = currentSheet?.boardView,
+           window?.firstResponder === board || board.isBoardSelected || board.hasSelection {
+            return [ToolbarID.route, ToolbarID.layer, .space]
+                + (board.hasSelection ? [ToolbarID.rotate, ToolbarID.flipSide, ToolbarID.deletePCB]
+                    : [ToolbarID.addFill, ToolbarID.updatePCB, ToolbarID.pcbSettings])
+        }
+        let selected = !(currentSheet?.selection.isEmpty ?? true)
+        return PrimitiveKind.allCases.map(ToolbarID.place) + [.space]
+            + (selected ? [ToolbarID.rotate, ToolbarID.flip, ToolbarID.fill, ToolbarID.group, ToolbarID.ungroup, .space] : [])
+            + [ToolbarID.width, ToolbarID.colour]
+    }
+
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator]
-            + PrimitiveKind.allCases.map(ToolbarID.place)
-            + [.space, ToolbarID.rotate, ToolbarID.flip, ToolbarID.fill, ToolbarID.group, ToolbarID.ungroup,
-               .space, ToolbarID.width, ToolbarID.colour, .space, ToolbarID.layer, .flexibleSpace, ToolbarID.zoomOut, ToolbarID.zoomIn,
-               .inspectorTrackingSeparator, .toggleInspector]
+        Self.leadingItems + contextItems + Self.trailingItems
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [.print, .flexibleSpace, .space]
+        Self.leadingItems + PrimitiveKind.allCases.map(ToolbarID.place)
+            + [ToolbarID.rotate, ToolbarID.flip, ToolbarID.fill, ToolbarID.group, ToolbarID.ungroup, ToolbarID.width,
+               ToolbarID.colour, ToolbarID.route, ToolbarID.layer, ToolbarID.flipSide, ToolbarID.deletePCB,
+               ToolbarID.addFill, ToolbarID.updatePCB, ToolbarID.pcbSettings, .space, .flexibleSpace, .print]
+            + Self.trailingItems
+    }
+
+    /// Swap the middle of the toolbar when the context changes.
+    private func updateToolbar() {
+        updateLayerControl()
+        guard let toolbar = window?.toolbar else { return }
+        let wanted = contextItems
+        let lead = Self.leadingItems.count, trail = Self.trailingItems.count
+        let items = toolbar.items
+        guard items.count >= lead + trail else { return }
+        let current = items[lead..<(items.count - trail)].map(\.itemIdentifier)
+        guard current != wanted else { return }
+        for i in stride(from: items.count - trail - 1, through: lead, by: -1) { toolbar.removeItem(at: i) }
+        for (offset, id) in wanted.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: lead + offset) }
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -347,6 +390,19 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             item.toolTip = "The PCB layer new tracks go on (L switches)"
             item.view = layerControl
             return item
+        case ToolbarID.route:
+            return button(id, label: "Route", image: ToolbarIcons.symbol("point.topleft.down.to.point.bottomright.curvepath"),
+                          action: #selector(toggleRouting(_:)))
+        case ToolbarID.flipSide:
+            return button(id, label: "Other Side", image: ToolbarIcons.symbol("square.2.layers.3d"), action: #selector(flipBoardSide(_:)))
+        case ToolbarID.deletePCB:
+            return button(id, label: "Delete", image: ToolbarIcons.symbol("trash"), action: #selector(deleteBoardItems(_:)))
+        case ToolbarID.addFill:
+            return button(id, label: "Ground Fill", image: ToolbarIcons.symbol("square.fill.on.square.fill"), action: #selector(addGroundFill(_:)))
+        case ToolbarID.updatePCB:
+            return button(id, label: "Update PCB", image: ToolbarIcons.symbol("arrow.triangle.2.circlepath"), action: #selector(updateBoard(_:)))
+        case ToolbarID.pcbSettings:
+            return button(id, label: "PCB Settings", image: ToolbarIcons.symbol("slider.horizontal.3"), action: #selector(boardSize(_:)))
         case ToolbarID.zoomIn:
             return button(id, label: "Zoom In", image: ToolbarIcons.symbol("plus.magnifyingglass"), action: #selector(zoomInSheet(_:)))
         case ToolbarID.zoomOut:
@@ -496,8 +552,46 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     }()
 
     @objc func layerChosen(_ sender: NSSegmentedControl) {
-        setRouteLayer(sender.selectedSegment == 1 ? .bottom : .top)
+        let layers = boardLayers
+        guard layers.indices.contains(sender.selectedSegment) else { return }
+        setRouteLayer(layers[sender.selectedSegment])
     }
+
+    private var boardLayers: [CopperLayer] {
+        guard let doc = ecadDocument, let i = doc.drawing.boardPageIndex else { return [.top, .bottom] }
+        return doc.drawing.pages[i].board?.layers ?? [.top, .bottom]
+    }
+
+    /// One segment per copper layer of the board.
+    private func updateLayerControl() {
+        let layers = boardLayers
+        if layerControl.segmentCount != layers.count {
+            layerControl.segmentCount = layers.count
+            for (i, layer) in layers.enumerated() { layerControl.setLabel(layer.title, forSegment: i) }
+        }
+        let current = currentSheet?.boardView?.routeLayer ?? .top
+        layerControl.selectedSegment = layers.firstIndex(of: current) ?? 0
+    }
+
+    @objc func toggleRouting(_ sender: Any?) {
+        guard let board = currentSheet?.boardView else { return NSSound.beep() }
+        window?.makeFirstResponder(board)
+        board.toggleRouting()
+    }
+
+    /// Move the selected footprints to the other side of the board.
+    @objc func flipBoardSide(_ sender: Any?) {
+        guard let ids = currentSheet?.boardView.map({ Set($0.selectedPlacements.map(\.id)) }), !ids.isEmpty else { return NSSound.beep() }
+        ecadDocument?.perform("Other Side") { drawing in
+            guard let b = drawing.boardPageIndex, var board = drawing.pages[b].board else { return }
+            for i in board.placements.indices where ids.contains(board.placements[i].id) {
+                board.placements[i].side = board.placements[i].isBottom ? nil : .bottom
+            }
+            drawing.pages[b].board = board
+        }
+    }
+
+    @objc func deleteBoardItems(_ sender: Any?) { currentSheet?.boardView?.deleteSelectedCopper() }
 
     @objc func routeOnTopLayer(_ sender: Any?) { setRouteLayer(.top) }
     @objc func routeOnBottomLayer(_ sender: Any?) { setRouteLayer(.bottom) }
@@ -516,7 +610,8 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     }
 
     private func showLayer(_ layer: CopperLayer) {
-        layerControl.selectedSegment = layer == .top ? 0 : 1
+        updateLayerControl()
+        layerControl.selectedSegment = boardLayers.firstIndex(of: layer) ?? 0
     }
 
     /// Puts the PCB on this page (one per drawing; if it is on another page,
@@ -581,8 +676,9 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         }
         let net = NSPopUpButton()
         net.addItems(withTitles: names)
+        let stack = doc.drawing.pages[index].board?.layers ?? [.top, .bottom]
         let layer = NSPopUpButton()
-        layer.addItems(withTitles: ["Bottom", "Top", "Both"])
+        layer.addItems(withTitles: stack.reversed().map(\.title) + ["All layers"])
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: "Net"), net],
             [NSTextField(labelWithString: "Layer"), layer],
@@ -592,13 +688,14 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         grid.frame.size = grid.fittingSize
         let alert = NSAlert()
         alert.messageText = "Add Ground Fill"
-        alert.informativeText = "Fills the whole board with copper on that net, kept the clearance away from everything else. It replaces any fill already on that layer."
+        alert.informativeText = "Fills the whole board with copper on that net, kept the clearance away from everything else. It replaces any fill already on that layer. On a 4-layer board, an inner layer filled with GND makes a ground plane."
         alert.accessoryView = grid
         alert.addButton(withTitle: "Add")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn, let name = net.titleOfSelectedItem else { return }
-            let layers: [CopperLayer] = [[.bottom], [.top], [.top, .bottom]][max(0, layer.indexOfSelectedItem)]
+            let choice = max(0, layer.indexOfSelectedItem)
+            let layers: [CopperLayer] = choice < stack.count ? [Array(stack.reversed())[choice]] : stack
             doc.perform("Add Ground Fill") { drawing in
                 guard drawing.pages.indices.contains(index) else { return }
                 drawing.pages[index].board?.zones.removeAll { layers.contains($0.layer) }

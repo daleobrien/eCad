@@ -80,6 +80,25 @@ final class BoardView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    // Working in the PCB changes the toolbar and the faint layers.
+    override func becomeFirstResponder() -> Bool {
+        focusChanged()
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        focusChanged()
+        return super.resignFirstResponder()
+    }
+
+    /// After the window has settled on its new first responder.
+    private func focusChanged() {
+        DispatchQueue.main.async { [weak self] in
+            self?.onSelectionChange?()
+            self?.needsDisplay = true
+        }
+    }
+
     private var board: Board? {
         guard let doc = document, doc.drawing.pages.indices.contains(pageIndex) else { return nil }
         return doc.drawing.pages[pageIndex].board
@@ -108,6 +127,7 @@ final class BoardView: NSView {
             bounds = content
         }
         selection.formIntersection(Set(board.placements.map(\.id) + board.tracks.map(\.id) + board.vias.map(\.id)))
+        if !board.layers.contains(routeLayer) { routeLayer = .top }
         needsDisplay = true
     }
 
@@ -170,10 +190,11 @@ final class BoardView: NSView {
         }
 
         let copper = document.map { BoardCopper(drawing: $0.drawing) }
-        if let copper {
-            for zone in board.zones where zone.layer == .bottom { drawZone(zone, board: board, copper: copper) }
+        // Bottom of the stack first, so the top layer is drawn on top.
+        for layer in board.layers.reversed() where layer != .top {
+            if let copper { for zone in board.zones where zone.layer == layer { drawZone(zone, board: board, copper: copper) } }
+            drawTracks(layer, board: board, px: px)
         }
-        drawTracks(.bottom, board: board, px: px)
         if let copper {
             for zone in board.zones where zone.layer == .top { drawZone(zone, board: board, copper: copper) }
         }
@@ -433,7 +454,7 @@ final class BoardView: NSView {
         needsDisplay = true
     }
 
-    private func deleteSelectedCopper() {
+    func deleteSelectedCopper() {
         let ids = selection
         guard let board, board.tracks.contains(where: { ids.contains($0.id) }) || board.vias.contains(where: { ids.contains($0.id) }) else {
             NSSound.beep()
@@ -450,7 +471,7 @@ final class BoardView: NSView {
         guard let board else { return nil }
         let reach = 4 * onePixel
         if let via = board.vias.first(where: { $0.at.distance(to: p) <= $0.diameter / 2 + reach }) { return via.id }
-        for layer in [CopperLayer.top, .bottom] {
+        for layer in board.layers {
             for track in board.tracks.reversed() where track.layer == layer {
                 if track.segments.contains(where: { Geometry.distance(from: p, toSegment: $0.0, $0.1) <= track.width / 2 + reach }) {
                     return track.id
@@ -700,7 +721,10 @@ final class BoardView: NSView {
         case 0x77 where plain:
             toggleRouting()
         case 0x6c where plain:
-            routeLayer = routeLayer.other
+            // L steps through the board's layers.
+            let layers = board?.layers ?? [.top, .bottom]
+            let i = layers.firstIndex(of: routeLayer) ?? 0
+            routeLayer = layers[(i + 1) % layers.count]
             needsDisplay = true
         case 0x76 where plain && isRouting:
             addVia()

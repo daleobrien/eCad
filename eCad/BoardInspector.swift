@@ -32,13 +32,29 @@ final class BoardInspectorView: NSView {
     private let scalePopUp = NSPopUpButton()
     private let trackWidth = NSTextField()
     private let clearance = NSTextField()
+    private let layerCount = NSPopUpButton()
+    private let thickness = NSPopUpButton()
+    private let copperWeight = NSPopUpButton()
+    private let maskColour = NSPopUpButton()
+    private let finish = NSPopUpButton()
+    /// The board's copper layers, top first, as listed in the layer pop-up.
+    private var stack: [CopperLayer] = [.top, .bottom]
     private var grid = NSGridView()
+
+    private static let thicknesses: [CGFloat] = [0.6, 0.8, 1.0, 1.2, 1.6, 2.0]
+    private static let weights = ["1 oz", "2 oz"]
+    private static let colours = ["Green", "Black", "White", "Blue", "Red", "Yellow", "Purple"]
+    private static let finishes = ["HASL (lead free)", "HASL", "ENIG"]
 
     private static let scales: [CGFloat] = [1, 2, 3, 4, 5, 10]
 
     private enum Row: Int {
         case footprint, side, rotation, x, y, layer, width, viaSize, viaDrill
         case boardWidth, boardHeight, scale, trackWidth, clearance
+        case layerCount, thickness, copperWeight, maskColour, finish
+
+        static let boardRows: [Row] = [.boardWidth, .boardHeight, .scale, .trackWidth, .clearance,
+                                       .layerCount, .thickness, .copperWeight, .maskColour, .finish]
     }
 
     init() {
@@ -58,6 +74,15 @@ final class BoardInspectorView: NSView {
         side.target = self
         side.action = #selector(sideChanged(_:))
         for s in Self.scales { scalePopUp.addItem(withTitle: String(format: "%g:1", Double(s))) }
+        layerCount.addItems(withTitles: ["2 layers", "4 layers"])
+        thickness.addItems(withTitles: Self.thicknesses.map { String(format: "%g mm", Double($0)) })
+        copperWeight.addItems(withTitles: Self.weights)
+        maskColour.addItems(withTitles: Self.colours)
+        finish.addItems(withTitles: Self.finishes)
+        for popUp in [layerCount, thickness, copperWeight, maskColour, finish] {
+            popUp.target = self
+            popUp.action = #selector(makeUpChanged(_:))
+        }
         scalePopUp.target = self
         scalePopUp.action = #selector(scaleChanged(_:))
         for (field, action) in [(boardWidth, #selector(boardSizeChanged(_:))), (boardHeight, #selector(boardSizeChanged(_:))),
@@ -87,6 +112,11 @@ final class BoardInspectorView: NSView {
             [label("Drawn at"), scalePopUp],
             [label("Track width (mm)"), trackWidth],
             [label("Clearance (mm)"), clearance],
+            [label("Copper layers"), layerCount],
+            [label("Thickness"), thickness],
+            [label("Copper weight"), copperWeight],
+            [label("Solder mask"), maskColour],
+            [label("Surface finish"), finish],
         ])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
@@ -116,7 +146,12 @@ final class BoardInspectorView: NSView {
         trackIDs = []
         viaIDs = []
         for row in [Row.footprint, .side, .rotation, .x, .y, .layer, .width, .viaSize, .viaDrill] { showRow(row, false) }
-        for row in [Row.boardWidth, .boardHeight, .scale, .trackWidth, .clearance] { showRow(row, true) }
+        for row in Row.boardRows { showRow(row, true) }
+        layerCount.selectItem(at: board.layerCount >= 4 ? 1 : 0)
+        thickness.selectItem(at: Self.thicknesses.firstIndex(where: { abs($0 - board.thickness) < 0.01 }) ?? 4)
+        copperWeight.selectItem(withTitle: board.copperWeight)
+        maskColour.selectItem(withTitle: board.maskColour)
+        finish.selectItem(withTitle: board.finish)
         func set(_ field: NSTextField, _ value: CGFloat) {
             if field.currentEditor() == nil { field.stringValue = Self.mm(value) }
         }
@@ -131,7 +166,12 @@ final class BoardInspectorView: NSView {
 
     /// Fill in the panel; returns a title for it.
     func show(placements: [BoardPlacement], tracks: [Track], vias: [Via], drawing: Drawing) -> String {
-        for row in [Row.boardWidth, .boardHeight, .scale, .trackWidth, .clearance] { showRow(row, false) }
+        for row in Row.boardRows { showRow(row, false) }
+        stack = drawing.boardPageIndex.flatMap { drawing.pages[$0].board?.layers } ?? [.top, .bottom]
+        if layerPopUp.numberOfItems != stack.count {
+            layerPopUp.removeAllItems()
+            layerPopUp.addItems(withTitles: stack.map(\.title))
+        }
         placementIDs = Set(placements.map(\.id))
         partIDs = Set(placements.map(\.part))
         trackIDs = Set(tracks.map(\.id))
@@ -165,7 +205,7 @@ final class BoardInspectorView: NSView {
 
         showRow(.layer, !tracks.isEmpty)
         showRow(.width, !tracks.isEmpty)
-        if let l = same(tracks.map(\.layer)) { layerPopUp.selectItem(at: l == .top ? 0 : 1) } else { layerPopUp.select(nil) }
+        if let l = same(tracks.map(\.layer)), let i = stack.firstIndex(of: l) { layerPopUp.selectItem(at: i) } else { layerPopUp.select(nil) }
         set(width, same(tracks.map(\.width)).map(Self.mm))
 
         showRow(.viaSize, !vias.isEmpty)
@@ -240,7 +280,8 @@ final class BoardInspectorView: NSView {
     }
 
     @objc private func layerChanged(_ sender: NSPopUpButton) {
-        let layer: CopperLayer = sender.indexOfSelectedItem == 1 ? .bottom : .top
+        guard stack.indices.contains(sender.indexOfSelectedItem) else { return }
+        let layer = stack[sender.indexOfSelectedItem]
         let ids = trackIDs
         editBoard("Change Layer") { board in
             for i in board.tracks.indices where ids.contains(board.tracks[i].id) { board.tracks[i].layer = layer }
@@ -278,6 +319,26 @@ final class BoardInspectorView: NSView {
         editBoard("PCB Rules") { board in
             if let w, w > 0 { board.trackWidth = min(CGFloat(w), 5) }
             if let c, c > 0 { board.clearance = min(CGFloat(c), 5) }
+        }
+    }
+
+    /// Layers, thickness, copper, mask and finish. Going from 4 layers to 2
+    /// removes the tracks and fills on the inner layers (Undo brings them back).
+    @objc private func makeUpChanged(_ sender: NSPopUpButton) {
+        let count = layerCount.indexOfSelectedItem == 1 ? 4 : 2
+        let thick = Self.thicknesses[max(0, thickness.indexOfSelectedItem)]
+        let weight = copperWeight.titleOfSelectedItem ?? "1 oz"
+        let colour = maskColour.titleOfSelectedItem ?? "Green"
+        let surface = finish.titleOfSelectedItem ?? Self.finishes[0]
+        editBoard(sender === layerCount ? "Copper Layers" : "PCB Make-up") { board in
+            board.layerCount = count
+            let kept = Set(board.layers)
+            board.tracks.removeAll { !kept.contains($0.layer) }
+            board.zones.removeAll { !kept.contains($0.layer) }
+            board.thickness = thick
+            board.copperWeight = weight
+            board.maskColour = colour
+            board.finish = surface
         }
     }
 

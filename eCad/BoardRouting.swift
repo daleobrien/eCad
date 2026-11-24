@@ -11,15 +11,48 @@
 
 import AppKit
 
-enum CopperLayer: String, Codable {
-    case top, bottom
+enum CopperLayer: String, Codable, CaseIterable {
+    case top, inner1, inner2, bottom
 
-    var other: CopperLayer { self == .top ? .bottom : .top }
-    var title: String { self == .top ? "Top" : "Bottom" }
+    /// The copper layers of a board with `count` of them (2 or 4), top first.
+    static func stack(_ count: Int) -> [CopperLayer] { count >= 4 ? [.top, .inner1, .inner2, .bottom] : [.top, .bottom] }
+
+    /// Where a via takes a track: top and bottom swap, the inner two swap.
+    var other: CopperLayer {
+        switch self {
+        case .top: return .bottom
+        case .bottom: return .top
+        case .inner1: return .inner2
+        case .inner2: return .inner1
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .top: return "Top"
+        case .inner1: return "Inner 1"
+        case .inner2: return "Inner 2"
+        case .bottom: return "Bottom"
+        }
+    }
+
+    /// Gerber file suffix and function, as KiCad names them.
+    func gerber(of count: Int) -> (file: String, function: String) {
+        switch self {
+        case .top: return ("F_Cu", "Copper,L1,Top")
+        case .inner1: return ("In1_Cu", "Copper,L2,Inr")
+        case .inner2: return ("In2_Cu", "Copper,L3,Inr")
+        case .bottom: return ("B_Cu", "Copper,L\(count),Bot")
+        }
+    }
 
     var color: NSColor {
-        self == .top ? NSColor(srgbRed: 0.85, green: 0.20, blue: 0.20, alpha: 0.85)
-            : NSColor(srgbRed: 0.20, green: 0.40, blue: 0.85, alpha: 0.75)
+        switch self {
+        case .top: return NSColor(srgbRed: 0.85, green: 0.20, blue: 0.20, alpha: 0.85)
+        case .inner1: return NSColor(srgbRed: 0.20, green: 0.60, blue: 0.30, alpha: 0.75)
+        case .inner2: return NSColor(srgbRed: 0.65, green: 0.35, blue: 0.75, alpha: 0.75)
+        case .bottom: return NSColor(srgbRed: 0.20, green: 0.40, blue: 0.85, alpha: 0.75)
+        }
     }
 }
 
@@ -128,7 +161,7 @@ struct BoardCopper {
                 pads.append(PadSite(placement: placement.id, bottom: placement.isBottom, part: placement.part,
                                     reference: parts[placement.part]?.info?.reference ?? "?", pad: pad,
                                     center: center, corners: corners, radius: min(pad.size.width, pad.size.height) / 2,
-                                    layers: pad.drill == nil ? [placement.side ?? .top] : [.top, .bottom],
+                                    layers: pad.drill == nil ? [placement.side ?? .top] : Set(CopperLayer.stack(board.layerCount)),
                                     net: pad.number == 0 ? nil : netOfPin[placement.part]?[pad.number]))
             }
         }

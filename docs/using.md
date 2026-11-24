@@ -118,7 +118,19 @@ grey bar above the box to move it on the sheet. Clicking the bar or bare
 board selects the PCB (its box turns blue) and shows its settings in the
 details panel on the right: the board's width and height, how large it is
 drawn on the sheet (1:1 to 10:1), the width of new tracks and the clearance.
-Double-click, or **Page ▸ PCB Settings…**, opens the panel if it's closed. A drawing has one PCB; other pages stay
+Double-click, or **Page ▸ PCB Settings…**, opens the panel if it's closed.
+The panel also holds the board's make-up: 2 or 4 copper layers, thickness,
+copper weight, solder mask colour and surface finish. These go into a
+`-fabrication.txt` note with the manufacturing files. A 4-layer board adds
+Inner 1 (green) and Inner 2 (purple) for tracks and fills (an inner layer
+filled with GND makes a ground plane); going back to 2 layers removes what was
+on the inner ones.
+
+The toolbar follows what you're working on. On a schematic it has the
+drawing tools, plus rotate, flip, fill, group and explode when something is
+selected. In the PCB it has Route and the layer control, plus Rotate, Other
+Side and Delete when footprints, tracks or vias are selected, or Ground Fill,
+Update PCB and PCB Settings when nothing is. A drawing has one PCB; other pages stay
 ordinary schematic pages.
 
 The board can be any shape. Drag a corner (the small blue squares) to move
@@ -178,13 +190,14 @@ covers the whole board; islands cut off by tracks aren't removed yet.
 
 | File | What it is |
 | ---- | ---------- |
-| `-F_Cu.gbr`, `-B_Cu.gbr` | Top and bottom copper, with the fills |
+| `-F_Cu.gbr`, `-In1_Cu.gbr`, `-In2_Cu.gbr`, `-B_Cu.gbr` | Copper for each layer (inner ones on 4-layer boards), with the fills |
 | `-F_Mask.gbr`, `-B_Mask.gbr` | Solder mask openings over the pads (vias stay covered) |
 | `-F_Paste.gbr`, `-B_Paste.gbr` | Solder paste for the surface-mount pads (bottom only if parts are there) |
 | `-F_SilkS.gbr`, `-B_SilkS.gbr` | Silkscreen: footprint outlines and references (bottom mirrored) |
 | `-Edge_Cuts.gbr` | The board shape |
 | `.drl` | Excellon drill file for pad holes and vias |
 | `-gerbers.zip` | All of the above, ready to upload to a board maker |
+| `-fabrication.txt` | Size, layers, thickness, copper weight, mask colour, finish, smallest track and clearance |
 | `-positions.csv`, `-bom.csv` | Pick-and-place positions and a bill of materials in JLCPCB's layout; give a part an `LCSC` field to fill in its part number |
 
 Gerbers are X2 with millimetre coordinates; the silkscreen carries the

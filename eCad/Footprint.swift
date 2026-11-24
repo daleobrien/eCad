@@ -140,6 +140,15 @@ struct Board: Codable, Equatable {
     var clearance: CGFloat = 0.2
     /// Copper fills, at most one per layer.
     var zones: [Zone] = []
+    /// Copper layers: 2 (top and bottom) or 4 (with two inner layers).
+    var layerCount = 2
+    /// For the board maker.
+    var thickness: CGFloat = 1.6
+    var copperWeight = "1 oz"
+    var maskColour = "Green"
+    var finish = "HASL (lead free)"
+
+    var layers: [CopperLayer] { CopperLayer.stack(layerCount) }
 
     static let margin: CGFloat = 5
     /// Room to the right of the board for parts not yet placed on it.
@@ -163,6 +172,11 @@ struct Board: Codable, Equatable {
         trackWidth = try c.decodeIfPresent(CGFloat.self, forKey: .trackWidth) ?? 0.25
         clearance = try c.decodeIfPresent(CGFloat.self, forKey: .clearance) ?? 0.2
         zones = try c.decodeIfPresent([Zone].self, forKey: .zones) ?? []
+        layerCount = try c.decodeIfPresent(Int.self, forKey: .layerCount) ?? 2
+        thickness = try c.decodeIfPresent(CGFloat.self, forKey: .thickness) ?? 1.6
+        copperWeight = try c.decodeIfPresent(String.self, forKey: .copperWeight) ?? "1 oz"
+        maskColour = try c.decodeIfPresent(String.self, forKey: .maskColour) ?? "Green"
+        finish = try c.decodeIfPresent(String.self, forKey: .finish) ?? "HASL (lead free)"
     }
 
     var outlineBounds: CGRect {

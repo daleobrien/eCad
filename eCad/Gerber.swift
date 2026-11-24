@@ -180,7 +180,8 @@ enum ManufacturingExport {
         for part in drawing.boardParts { parts[part.id] = part }
 
         // Copper, with any fill.
-        for (layer, file, function) in [(CopperLayer.top, "F_Cu", "Copper,L1,Top"), (CopperLayer.bottom, "B_Cu", "Copper,L2,Bot")] {
+        for layer in board.layers {
+            let (file, function) = layer.gerber(of: board.layerCount)
             let g = GerberWriter(function: function)
             for (z, zone) in board.zones.enumerated() where zone.layer == layer {
                 let net = copper.zoneNets[z]
@@ -295,6 +296,18 @@ enum ManufacturingExport {
 
         let missing = drawing.boardParts.count - board.placements.count
         if missing > 0 { notes.append("\(missing) part\(missing == 1 ? " has" : "s have") no footprint on the PCB and aren't in these files.") }
+        // A note for the board maker with the stack-up and finish.
+        files["\(name)-fabrication.txt"] = [
+            "Board: \(name)",
+            "Size: \(String(format: "%.1f × %.1f mm", Double(board.outlineBounds.width), Double(board.outlineBounds.height)))",
+            "Copper layers: \(board.layerCount) (\(board.layers.map(\.title).joined(separator: ", ")))",
+            "Thickness: \(String(format: "%g", Double(board.thickness))) mm",
+            "Copper weight: \(board.copperWeight)",
+            "Solder mask: \(board.maskColour)",
+            "Surface finish: \(board.finish)",
+            "Smallest track: \(String(format: "%g", Double(([board.trackWidth] + board.tracks.map(\.width)).min() ?? board.trackWidth))) mm",
+            "Clearance: \(String(format: "%g", Double(board.clearance))) mm",
+        ].joined(separator: "\n") + "\n"
         if !copper.unrouted.isEmpty { notes.append("\(copper.unrouted.count) connection\(copper.unrouted.count == 1 ? " is" : "s are") not routed yet.") }
         let fabrication = files.keys.filter { $0.hasSuffix(".gbr") || $0.hasSuffix(".drl") }.sorted()
         return Output(files: files, fabrication: fabrication, notes: notes)

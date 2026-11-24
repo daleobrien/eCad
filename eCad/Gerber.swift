@@ -9,6 +9,7 @@
 //
 
 import AppKit
+import CoreText
 
 /// Writes one Gerber layer: apertures are collected as they are used.
 final class GerberWriter {
@@ -77,6 +78,10 @@ final class GerberWriter {
         let square = abs(turns - turns.rounded()) < 0.001
         if pad.shape == .circle || (pad.shape == .oval && abs(w - h) < 0.001) {
             circle(at: site.center, diameter: min(w, h))
+        } else if pad.shape == .roundRect || (pad.shape == .oval && !square) {
+            // Rounded corners as an outline, at any angle.
+            let radius = pad.shape == .oval ? min(w, h) / 2 : min(pad.size.width, pad.size.height) * 0.25 + grow
+            region(Self.roundedRectangle(center: site.center, width: w, height: h, radius: radius, rotation: rotation))
         } else if square {
             if Int(turns.rounded()) % 2 != 0 { swap(&w, &h) }
             select((pad.shape == .oval ? "O," : "R,") + "\(Self.n(w))X\(Self.n(h))")
@@ -85,6 +90,56 @@ final class GerberWriter {
             // Turned to an odd angle: drawn as its outline.
             let c = site.center
             region(corners.map { CGPoint(x: c.x + ($0.x - c.x) * w / pad.size.width, y: c.y + ($0.y - c.y) * h / pad.size.height) })
+        }
+    }
+
+    static func roundedRectangle(center: CGPoint, width: CGFloat, height: CGFloat, radius: CGFloat, rotation: CGFloat) -> [CGPoint] {
+        let r = min(radius, width / 2, height / 2)
+        let hx = width / 2 - r, hy = height / 2 - r
+        var points: [CGPoint] = []
+        for (i, corner) in [CGPoint(x: hx, y: hy), CGPoint(x: -hx, y: hy), CGPoint(x: -hx, y: -hy), CGPoint(x: hx, y: -hy)].enumerated() {
+            for step in 0...6 {
+                let a = CGFloat(i) * .pi / 2 + CGFloat(step) * .pi / 12
+                points.append(CGPoint(x: corner.x + r * cos(a), y: corner.y + r * sin(a)))
+            }
+        }
+        return points.map { p in
+            CGPoint(x: center.x + p.x * cos(rotation) - p.y * sin(rotation), y: center.y + p.x * sin(rotation) + p.y * cos(rotation))
+        }
+    }
+
+    /// Filled text: letters as dark regions, the holes in them (the middle of
+    /// an O) cleared.
+    func drawText(_ string: String, size: CGFloat, center: CGPoint) {
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, size, nil)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: [.font: font]))
+        let path = CGMutablePath()
+        for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
+            let count = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
+            CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
+            for i in 0..<count {
+                if let glyph = CTFontCreatePathForGlyph(font, glyphs[i], nil) {
+                    path.addPath(glyph, transform: CGAffineTransform(translationX: positions[i].x, y: positions[i].y))
+                }
+            }
+        }
+        let box = path.boundingBoxOfPath
+        guard !box.isNull else { return }
+        let shift = CGPoint(x: center.x - box.midX, y: center.y - box.midY)
+        let contours = ManufacturingExport.polylines(NSBezierPath(cgPath: path)).map { $0.map { $0 + shift } }
+        // A contour inside an odd number of others is a hole.
+        func depth(_ c: [CGPoint]) -> Int {
+            contours.filter { $0 != c && BoardCopper.polygon($0, contains: c[0]) }.count
+        }
+        let holes = contours.filter { depth($0) % 2 == 1 }
+        for c in contours where depth(c) % 2 == 0 { region(c) }
+        if !holes.isEmpty {
+            clear(true)
+            for c in holes { region(c) }
+            clear(false)
         }
     }
 
@@ -115,6 +170,8 @@ enum ManufacturingExport {
         func rotation(_ site: BoardCopper.PadSite) -> CGFloat { (rotationOf[site.placement] ?? 0) + site.pad.rotation }
         var files: [String: String] = [:]
         var notes: [String] = []
+        var parts: [UUID: Part] = [:]
+        for part in drawing.boardParts { parts[part.id] = part }
 
         // Copper, with any fill.
         for (layer, file, function) in [(CopperLayer.top, "F_Cu", "Copper,L1,Top"), (CopperLayer.bottom, "B_Cu", "Copper,L2,Bot")] {
@@ -150,13 +207,26 @@ enum ManufacturingExport {
         for site in copper.pads where site.pad.drill == nil { paste.pad(site, rotation: rotation(site)) }
         files["\(name)-F_Paste.gbr"] = paste.text
 
-        // Silkscreen: the footprints' outlines (references aren't written yet).
+        // Silkscreen: the footprints' outlines, and each reference in the
+        // middle of its footprint, as on screen.
         let silk = GerberWriter(function: "Legend,Top")
         for placement in board.placements {
             guard let footprint = FootprintLibrary.footprint(named: placement.footprint) else { continue }
             for item in footprint.silk {
                 for run in polylines(item.path) { silk.line(run.map(placement.world), width: item.lineWidth) }
             }
+        }
+        for placement in board.placements {
+            guard let footprint = FootprintLibrary.footprint(named: placement.footprint),
+                  let reference = parts[placement.part]?.info?.reference else { continue }
+            let fb = footprint.bounds
+            let corners = [CGPoint(x: fb.minX, y: fb.minY), CGPoint(x: fb.maxX, y: fb.maxY),
+                           CGPoint(x: fb.minX, y: fb.maxY), CGPoint(x: fb.maxX, y: fb.minY)].map(placement.world)
+            let xs = corners.map(\.x), ys = corners.map(\.y)
+            let width = (xs.max() ?? 0) - (xs.min() ?? 0), height = (ys.max() ?? 0) - (ys.min() ?? 0)
+            let size = max(0.8, min(1.5, min(width, height) * 0.45))
+            silk.drawText(reference, size: size,
+                      center: CGPoint(x: ((xs.max() ?? 0) + (xs.min() ?? 0)) / 2, y: ((ys.max() ?? 0) + (ys.min() ?? 0)) / 2))
         }
         files["\(name)-F_SilkS.gbr"] = silk.text
 
@@ -180,8 +250,6 @@ enum ManufacturingExport {
         files["\(name).drl"] = drill.joined(separator: "\n") + "\n"
 
         // Assembly: positions and a bill of materials, as JLCPCB lays them out.
-        var parts: [UUID: Part] = [:]
-        for part in drawing.boardParts { parts[part.id] = part }
         func csv(_ s: String) -> String {
             s.contains(where: { $0 == "," || $0 == "\"" }) ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
         }
@@ -214,7 +282,6 @@ enum ManufacturingExport {
         let missing = drawing.boardParts.count - board.placements.count
         if missing > 0 { notes.append("\(missing) part\(missing == 1 ? " has" : "s have") no footprint on the PCB and aren't in these files.") }
         if !copper.unrouted.isEmpty { notes.append("\(copper.unrouted.count) connection\(copper.unrouted.count == 1 ? " is" : "s are") not routed yet.") }
-        notes.append("Silkscreen has the footprint outlines but not the reference text yet.")
         let fabrication = files.keys.filter { $0.hasSuffix(".gbr") || $0.hasSuffix(".drl") }.sorted()
         return Output(files: files, fabrication: fabrication, notes: notes)
     }

@@ -130,9 +130,10 @@ ratsnest lines join the pads of each net by the shortest route.
 A part finds its footprint by its Footprint field, in the library's
 `Footprints` folder (`0603` → `Footprints/0603.ecadfoot`; a KiCad-style
 `Library:Name` looks up `Name`). `make footprints` builds the starter set:
-chip sizes 0201 to 2512, SOD-123, SOD-323, SOT-23, QFN-48, 2.54 mm and
-1.27 mm pin headers, JST PH, screw terminals, the 6 × 6 mm tactile switch and
-the 6.3 mm radial capacitor. **Page ▸ Update PCB from Schematic** (⌥⌘U) adds
+chip sizes 0201 to 2512, SOD-123, SOD-323, SOT-23, TO-220, QFN-48, 2.54 mm
+and 1.27 mm pin headers, JST PH, screw terminals, the 6 × 6 mm and 3 × 4 mm
+tactile switches, slide and toggle switches, the 2016 and 2012 crystals and
+the 6.3 mm radial capacitor: one for every part in the starter library. **Page ▸ Update PCB from Schematic** (⌥⌘U) adds
 footprints for new parts and removes those of deleted ones; parts with no
 footprint found are listed. **Page ▸ Remove PCB** takes it off.
 
@@ -176,9 +177,9 @@ covers the whole board; islands cut off by tracks aren't removed yet.
 | `-gerbers.zip` | All of the above, ready to upload to a board maker |
 | `-positions.csv`, `-bom.csv` | Pick-and-place positions and a bill of materials in JLCPCB's layout; give a part an `LCSC` field to fill in its part number |
 
-Gerbers are X2 with millimetre coordinates. Silkscreen reference text isn't
-written yet, and pads with rounded corners are written square-cornered. Look
-the files over in a Gerber viewer before ordering.
+Gerbers are X2 with millimetre coordinates; the silkscreen carries the
+footprint outlines and each part's reference, and rounded pads keep their
+rounded corners. Look the files over in a Gerber viewer before ordering.
 
 ## Importing from KiCad
 

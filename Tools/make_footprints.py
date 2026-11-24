@@ -155,6 +155,45 @@ def radial(name, pitch, diameter, drill):
     return footprint(name, pads, silk, f"Radial capacitor, {diameter} mm, {pitch} mm pitch; pad 1 = +")
 
 
+def crystal_2016():
+    """4-pad 2.0 x 1.6 mm crystal: the crystal runs corner to corner between
+    pad 1 (bottom left) and pad 2 (top right, the datasheet's pin 3, renumbered
+    to match the 2-pin symbol); the other two are case pads (0, no net)."""
+    x, y, w, h = 0.675, 0.525, 0.65, 0.55
+    pads = [pad(1, -x, -y, w, h), pad(2, x, y, w, h), pad(0, x, -y, w, h), pad(0, -x, y, w, h)]
+    return footprint("2016", pads, box(2.4, 2.0), "Crystal 2.0x1.6 mm, 4 pads; check which pads carry the crystal")
+
+
+def crystal_2012():
+    pads = [pad(1, -0.7, 0, 0.6, 1.2), pad(2, 0.7, 0, 0.6, 1.2)]
+    return footprint("2012", pads, [line((-0.3, 0.75), (0.3, 0.75)), line((-0.3, -0.75), (0.3, -0.75))],
+                     "Crystal 2.0x1.2 mm, 2 pads")
+
+
+def tactile_3x4_smd():
+    pads = [pad(1, -1.85, 1.0, 1.0, 0.75), pad(1, -1.85, -1.0, 1.0, 0.75),
+            pad(2, 1.85, 1.0, 1.0, 0.75), pad(2, 1.85, -1.0, 1.0, 0.75)]
+    return footprint("Tactile 3x4 mm SMD", pads, box(3.0, 4.0) + [circle((0, 0), 0.8)],
+                     "Tactile switch 4.2x3.2 mm SMD; pads 1 and 2 each twice; approximate, check the datasheet")
+
+
+def slide_spdt():
+    pads = [pad(1, -2.54, 0, 1.6, 1.6, "rect", 0.9), pad(2, 0, 0, 1.6, 1.6, "circle", 0.9),
+            pad(3, 2.54, 0, 1.6, 1.6, "circle", 0.9)]
+    return footprint("Slide SPDT 2.54 mm", pads, box(8.6, 3.6), "Slide switch SPDT, 2.54 mm pitch: 1 = A, 2 = common, 3 = B")
+
+
+def toggle_spst():
+    pads = [pad(1, -2.54, 0, 2.0, 2.0, "rect", 1.2), pad(2, 2.54, 0, 2.0, 2.0, "circle", 1.2)]
+    return footprint("Toggle SPST", pads, box(8.0, 6.0), "Toggle switch SPST, 5.08 mm pitch; approximate")
+
+
+def to220():
+    pads = [pad(i + 1, (i - 1) * 2.54, 0, 1.8, 2.4, "rect" if i == 0 else "oval", 1.1) for i in range(3)]
+    silk = box(10.2, 4.6, 0, 0.8) + [line((-5.1, 2.0), (5.1, 2.0))]
+    return footprint("TO-220", pads, silk, "TO-220 standing up: 1, 2, 3 left to right, 2.54 mm pitch")
+
+
 def main():
     lib = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "Library"
     out = lib / "Footprints"
@@ -178,6 +217,12 @@ def main():
         prints[f["name"]] = f
     prints["Tactile 6x6 mm"] = tactile_6x6()
     prints["Radial 6.3x11"] = radial("Radial 6.3x11", 2.5, 6.3, 0.8)
+    prints["2016"] = crystal_2016()
+    prints["2012"] = crystal_2012()
+    prints["Tactile 3x4 mm SMD"] = tactile_3x4_smd()
+    prints["Slide SPDT 2.54 mm"] = slide_spdt()
+    prints["Toggle SPST"] = toggle_spst()
+    prints["TO-220"] = to220()
 
     if len(sys.argv) > 2:
         prints = {k: v for k, v in prints.items() if sys.argv[2] in k}

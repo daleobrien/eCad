@@ -144,7 +144,14 @@ final class BoardView: NSView {
             }
         }
 
+        let copper = document.map { BoardCopper(drawing: $0.drawing) }
+        if let copper {
+            for zone in board.zones where zone.layer == .bottom { drawZone(zone, board: board, copper: copper) }
+        }
         drawTracks(.bottom, board: board, px: px)
+        if let copper {
+            for zone in board.zones where zone.layer == .top { drawZone(zone, board: board, copper: copper) }
+        }
         let parts = partsByID
         for placement in board.placements {
             guard let footprint = FootprintLibrary.footprint(named: placement.footprint) else { continue }
@@ -182,7 +189,7 @@ final class BoardView: NSView {
 
         drawTracks(.top, board: board, px: px)
         drawVias(board: board, px: px)
-        if let doc = document { drawRatsnest(BoardCopper(drawing: doc.drawing), px: px) }
+        if let copper { drawRatsnest(copper, px: px) }
         if !isPrinting { drawRoutePreview(board: board, px: px) }
 
         if case let .band(origin, current) = drag {
@@ -206,6 +213,46 @@ final class BoardView: NSView {
         path.lineWidth = max(px, 0.05)
         Self.ratsnest.setStroke()
         path.stroke()
+    }
+
+    /// The fill: the board shape in the layer's colour, cut back around
+    /// copper of other nets by the clearance.
+    private func drawZone(_ zone: Zone, board: Board, copper: BoardCopper) {
+        let net = copper.zoneNets[board.zones.firstIndex(of: zone) ?? 0]
+        NSGraphicsContext.saveGraphicsState()
+        board.outlinePath.addClip()
+        zone.layer.color.withAlphaComponent(0.22).setFill()
+        board.outlinePath.fill()
+        let gap = board.clearance
+        let background = NSColor(white: 0.96, alpha: 1)
+        background.setFill()
+        background.setStroke()
+        for pad in copper.pads where pad.layers.contains(zone.layer) && (pad.net == nil || pad.net != net) {
+            let shape: NSBezierPath
+            if let corners = pad.corners {
+                shape = NSBezierPath()
+                shape.move(to: corners[0])
+                for c in corners.dropFirst() { shape.line(to: c) }
+                shape.close()
+            } else {
+                shape = NSBezierPath(ovalIn: CGRect(x: pad.center.x - pad.radius, y: pad.center.y - pad.radius,
+                                                    width: 2 * pad.radius, height: 2 * pad.radius))
+            }
+            shape.fill()
+            shape.lineWidth = 2 * gap
+            shape.lineJoinStyle = .round
+            shape.stroke()
+        }
+        for (t, track) in copper.tracks.enumerated() where track.layer == zone.layer && (net == nil || copper.net(ofTrack: t) != net) {
+            let path = track.path
+            path.lineWidth = track.width + 2 * gap
+            path.stroke()
+        }
+        for (v, via) in copper.vias.enumerated() where net == nil || copper.net(ofVia: v) != net {
+            let r = via.diameter / 2 + gap
+            NSBezierPath(ovalIn: CGRect(x: via.at.x - r, y: via.at.y - r, width: 2 * r, height: 2 * r)).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private func drawTracks(_ layer: CopperLayer, board: Board, px: CGFloat) {

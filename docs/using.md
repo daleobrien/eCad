@@ -151,7 +151,34 @@ copper (0.2 mm).
 The ratsnest only shows connections still to route. **Check Design** also
 checks the PCB: copper of different nets closer than the clearance, nets with
 connections still to route, footprints off the board, and tracks running off
-it. Gerber output comes next.
+it.
+
+### Ground fill
+
+**Page ▸ Add Ground Fill…** floods the whole board with copper on one net
+(GND to start) on the bottom, top or both layers. It keeps the clearance away
+from copper of every other net, and joins the pads of its own net, so their
+ratsnest lines go. **Page ▸ Remove Ground Fill** takes it away. The fill
+covers the whole board; islands cut off by tracks aren't removed yet.
+
+### Making the board
+
+**File ▸ Export Manufacturing Files…** makes a folder with:
+
+| File | What it is |
+| ---- | ---------- |
+| `-F_Cu.gbr`, `-B_Cu.gbr` | Top and bottom copper, with the fills |
+| `-F_Mask.gbr`, `-B_Mask.gbr` | Solder mask openings over the pads (vias stay covered) |
+| `-F_Paste.gbr` | Solder paste for the surface-mount pads |
+| `-F_SilkS.gbr` | Silkscreen: the footprint outlines |
+| `-Edge_Cuts.gbr` | The board shape |
+| `.drl` | Excellon drill file for pad holes and vias |
+| `-gerbers.zip` | All of the above, ready to upload to a board maker |
+| `-positions.csv`, `-bom.csv` | Pick-and-place positions and a bill of materials in JLCPCB's layout; give a part an `LCSC` field to fill in its part number |
+
+Gerbers are X2 with millimetre coordinates. Silkscreen reference text isn't
+written yet, and pads with rounded corners are written square-cornered. Look
+the files over in a Gerber viewer before ordering.
 
 ## Importing from KiCad
 

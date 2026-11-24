@@ -43,6 +43,14 @@ struct Track: Codable, Equatable {
     var segments: [(CGPoint, CGPoint)] { Array(zip(points, points.dropFirst())) }
 }
 
+/// A copper fill over the whole board on one layer, joined to one net
+/// (usually GND) and kept `clearance` away from copper of other nets.
+struct Zone: Codable, Equatable {
+    var id = UUID()
+    var net: String
+    var layer: CopperLayer
+}
+
 struct Via: Codable, Equatable {
     var id = UUID()
     var at: CGPoint
@@ -83,6 +91,8 @@ struct BoardCopper {
     var pads: [PadSite] = []
     var tracks: [Track] = []
     var vias: [Via] = []
+    /// The net index of each zone of the board (nil if its net isn't in the schematic).
+    var zoneNets: [Int?] = []
     /// Connected group of each pad, track and via (pads first, then tracks, then vias).
     var group: [Int] = []
 
@@ -159,8 +169,21 @@ struct BoardCopper {
                 join(a, b)
             }
         }
+        // A fill joins the pads of its net that sit on the board on its layer.
+        for zone in board.zones {
+            let net = netlist.nets.firstIndex { $0.name == zone.net }
+            zoneNets.append(net)
+            guard let net else { continue }
+            let members = pads.indices.filter {
+                pads[$0].net == net && pads[$0].layers.contains(zone.layer) && BoardCopper.polygon(board.outline, contains: pads[$0].center)
+            }
+            for m in members.dropFirst() { join(members[0], m) }
+        }
         group = parent.indices.map(find)
     }
+
+    func net(ofTrack t: Int) -> Int? { netOfGroup[group[trackBase + t]] }
+    func net(ofVia v: Int) -> Int? { netOfGroup[group[viaBase + v]] }
 
     /// The net of each group, from the pads in it.
     var netOfGroup: [Int: Int] {

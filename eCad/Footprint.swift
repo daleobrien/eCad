@@ -124,6 +124,8 @@ struct Board: Codable, Equatable {
     /// Width of new tracks, and the least copper-to-copper spacing allowed.
     var trackWidth: CGFloat = 0.25
     var clearance: CGFloat = 0.2
+    /// Copper fills, at most one per layer.
+    var zones: [Zone] = []
 
     static let margin: CGFloat = 5
     /// Room to the right of the board for parts not yet placed on it.
@@ -146,6 +148,7 @@ struct Board: Codable, Equatable {
         vias = try c.decodeIfPresent([Via].self, forKey: .vias) ?? []
         trackWidth = try c.decodeIfPresent(CGFloat.self, forKey: .trackWidth) ?? 0.25
         clearance = try c.decodeIfPresent(CGFloat.self, forKey: .clearance) ?? 0.2
+        zones = try c.decodeIfPresent([Zone].self, forKey: .zones) ?? []
     }
 
     var outlineBounds: CGRect {

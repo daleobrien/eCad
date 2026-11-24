@@ -511,6 +511,53 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
         reportBoardUpdate(result, always: true)
     }
 
+    /// A copper fill over the board on one or both layers, joined to a net.
+    @objc func addGroundFill(_ sender: Any?) {
+        guard let doc = ecadDocument, let window, let index = doc.drawing.boardPageIndex else { return }
+        let names = Netlist(drawing: doc.drawing).nets.filter(\.isNamed).map(\.name).sorted {
+            if ($0 == "GND") != ($1 == "GND") { return $0 == "GND" }
+            return $0.localizedStandardCompare($1) == .orderedAscending
+        }
+        guard !names.isEmpty else {
+            let alert = NSAlert()
+            alert.messageText = "No named nets yet."
+            alert.informativeText = "A fill joins a net by name: add a Ground symbol or a net label (GND) to the schematic first."
+            alert.beginSheetModal(for: window)
+            return
+        }
+        let net = NSPopUpButton()
+        net.addItems(withTitles: names)
+        let layer = NSPopUpButton()
+        layer.addItems(withTitles: ["Bottom", "Top", "Both"])
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Net"), net],
+            [NSTextField(labelWithString: "Layer"), layer],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.frame.size = grid.fittingSize
+        let alert = NSAlert()
+        alert.messageText = "Add Ground Fill"
+        alert.informativeText = "Fills the whole board with copper on that net, kept the clearance away from everything else. It replaces any fill already on that layer."
+        alert.accessoryView = grid
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn, let name = net.titleOfSelectedItem else { return }
+            let layers: [CopperLayer] = [[.bottom], [.top], [.top, .bottom]][max(0, layer.indexOfSelectedItem)]
+            doc.perform("Add Ground Fill") { drawing in
+                guard drawing.pages.indices.contains(index) else { return }
+                drawing.pages[index].board?.zones.removeAll { layers.contains($0.layer) }
+                for l in layers { drawing.pages[index].board?.zones.append(Zone(net: name, layer: l)) }
+            }
+        }
+    }
+
+    @objc func removeGroundFills(_ sender: Any?) {
+        guard let doc = ecadDocument, let index = doc.drawing.boardPageIndex else { return }
+        doc.perform("Remove Ground Fill") { $0.pages[index].board?.zones = [] }
+    }
+
     @objc func removePCB(_ sender: Any?) {
         guard let doc = ecadDocument, let index = doc.drawing.boardPageIndex else { return }
         doc.perform("Remove PCB") { $0.pages[index].board = nil }
@@ -698,6 +745,50 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                 let warn = NSAlert()
                 warn.messageText = "Some pin numbers appear more than once: " + duplicates.map(String.init).joined(separator: ", ")
                 warn.beginSheetModal(for: window)
+            }
+        }
+    }
+
+    /// Gerbers, drill, positions and BOM in a folder, plus a zip of the
+    /// Gerbers and drill file ready to upload to a board maker.
+    @objc func exportManufacturingFiles(_ sender: Any?) {
+        guard let doc = ecadDocument, let window else { return }
+        let base = ((doc.displayName ?? "eCad") as NSString).deletingPathExtension
+        let safe = base.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: " ", with: "_")
+        guard let output = ManufacturingExport.make(doc.drawing, name: safe) else {
+            let alert = NSAlert()
+            alert.messageText = "There's no PCB yet."
+            alert.informativeText = "Use Page ▸ Insert PCB, place the footprints and route the board first."
+            alert.beginSheetModal(for: window)
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(base) manufacturing"
+        panel.message = "Makes a folder of Gerber, drill, position and BOM files, and a zip of the Gerbers and drill file."
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let folder = panel.url else { return }
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                for (file, text) in output.files {
+                    try text.write(to: folder.appendingPathComponent(file), atomically: true, encoding: .utf8)
+                }
+                let zip = folder.appendingPathComponent("\(safe)-gerbers.zip")
+                try? FileManager.default.removeItem(at: zip)
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+                process.currentDirectoryURL = folder
+                process.arguments = ["-q", zip.lastPathComponent] + output.fabrication
+                try process.run()
+                process.waitUntilExit()
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+                if !output.notes.isEmpty {
+                    let alert = NSAlert()
+                    alert.messageText = "Exported \(output.files.count) files and \(zip.lastPathComponent)."
+                    alert.informativeText = output.notes.joined(separator: "\n")
+                    alert.beginSheetModal(for: window)
+                }
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
             }
         }
     }
@@ -935,7 +1026,10 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             return !selected.isEmpty || (currentBoard?.hasSelection ?? false)
         case #selector(rotateSelection45(_:)), #selector(flipSelection(_:)), #selector(saveSelectionAsLibraryPart(_:)):
             return !selected.isEmpty
-        case #selector(updateBoard(_:)), #selector(boardSize(_:)), #selector(removePCB(_:)):
+        case #selector(removeGroundFills(_:)):
+            guard let i = ecadDocument?.drawing.boardPageIndex else { return false }
+            return !(ecadDocument?.drawing.pages[i].board?.zones.isEmpty ?? true)
+        case #selector(updateBoard(_:)), #selector(boardSize(_:)), #selector(removePCB(_:)), #selector(addGroundFill(_:)):
             return ecadDocument?.drawing.boardPageIndex != nil
         case #selector(toggleFill(_:)):
             return selected.flatMap(\.items).contains { $0.canFill }

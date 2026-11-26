@@ -160,8 +160,6 @@ struct Board: Codable, Equatable {
     var layers: [CopperLayer] { CopperLayer.stack(layerCount) }
 
     static let margin: CGFloat = 5
-    /// Room to the right of the board for parts not yet placed on it.
-    static let staging: CGFloat = 40
 
     static func rectangle(_ size: CGSize, at corner: CGPoint = .zero) -> [CGPoint] {
         [corner, CGPoint(x: corner.x + size.width, y: corner.y),
@@ -206,13 +204,12 @@ struct Board: Codable, Equatable {
     /// A plain rectangle, corners in the usual order.
     var isRectangle: Bool { outline == Board.rectangle(outlineBounds.size, at: outlineBounds.origin) }
 
-    /// What the box shows, in board millimetres: the board, footprints off
-    /// it, and room on the right for new ones.
+    /// What the box shows, in board millimetres: the board and anything drawn
+    /// off it, with an even margin all round.
     var content: CGRect {
         var r = outlineBounds
         for p in placements { r = r.union(CGRect(x: p.offset.x - 5, y: p.offset.y - 5, width: 10, height: 10)) }
         for t in tracks { for q in t.points { r = r.union(CGRect(x: q.x - 1, y: q.y - 1, width: 2, height: 2)) } }
-        r.size.width = max(r.width, outlineBounds.maxX + Board.staging - r.minX)
         return r.insetBy(dx: -Board.margin, dy: -Board.margin)
     }
 

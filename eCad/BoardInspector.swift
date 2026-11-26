@@ -27,6 +27,8 @@ final class BoardInspectorView: NSView {
     private let width = NSTextField()
     private let viaSize = NSTextField()
     private let viaDrill = NSTextField()
+    private let areaWidth = NSTextField()
+    private let areaHeight = NSTextField()
     private let boardWidth = NSTextField()
     private let boardHeight = NSTextField()
     private let scalePopUp = NSPopUpButton()
@@ -50,11 +52,16 @@ final class BoardInspectorView: NSView {
 
     private enum Row: Int {
         case footprint, side, rotation, x, y, layer, width, viaSize, viaDrill
-        case boardWidth, boardHeight, scale, trackWidth, clearance
+        case areaWidth, areaHeight, scale
+        case boardWidth, boardHeight, trackWidth, clearance
         case layerCount, thickness, copperWeight, maskColour, finish
 
-        static let boardRows: [Row] = [.boardWidth, .boardHeight, .scale, .trackWidth, .clearance,
-                                       .layerCount, .thickness, .copperWeight, .maskColour, .finish]
+        /// The board area's own panel: its size and the scale it is drawn at.
+        static let areaRows: [Row] = [.areaWidth, .areaHeight, .scale]
+        /// The PCB's panel: the board's size and make-up, and routing rules.
+        static let pcbRows: [Row] = [.boardWidth, .boardHeight, .trackWidth, .clearance,
+                                     .layerCount, .thickness, .copperWeight, .maskColour, .finish]
+        static let allBoardRows: [Row] = areaRows + pcbRows
     }
 
     init() {
@@ -85,6 +92,11 @@ final class BoardInspectorView: NSView {
         }
         scalePopUp.target = self
         scalePopUp.action = #selector(scaleChanged(_:))
+        for field in [areaWidth, areaHeight] as [NSTextField] {
+            field.isEditable = false
+            field.isSelectable = false
+            field.widthAnchor.constraint(equalToConstant: 80).isActive = true
+        }
         for (field, action) in [(boardWidth, #selector(boardSizeChanged(_:))), (boardHeight, #selector(boardSizeChanged(_:))),
                                 (trackWidth, #selector(rulesChanged(_:))), (clearance, #selector(rulesChanged(_:)))] {
             field.target = self
@@ -107,9 +119,11 @@ final class BoardInspectorView: NSView {
             [label("Width (mm)"), width],
             [label("Via size (mm)"), viaSize],
             [label("Drill (mm)"), viaDrill],
-            [label("Board width (mm)"), boardWidth],
-            [label("Board height (mm)"), boardHeight],
+            [label("Board width (mm)"), areaWidth],
+            [label("Board height (mm)"), areaHeight],
             [label("Drawn at"), scalePopUp],
+            [label("PCB width (mm)"), boardWidth],
+            [label("PCB height (mm)"), boardHeight],
             [label("Track width (mm)"), trackWidth],
             [label("Clearance (mm)"), clearance],
             [label("Copper layers"), layerCount],
@@ -140,13 +154,15 @@ final class BoardInspectorView: NSView {
 
     private static func mm(_ v: CGFloat) -> String { String(format: "%g", (Double(v) * 1000).rounded() / 1000) }
 
-    /// The PCB itself: its size, scale on the sheet, and routing rules.
+    /// The PCB itself: its size and make-up, and the routing rules.
     func showBoard(_ board: Board) -> String {
         placementIDs = []
         trackIDs = []
         viaIDs = []
-        for row in [Row.footprint, .side, .rotation, .x, .y, .layer, .width, .viaSize, .viaDrill] { showRow(row, false) }
-        for row in Row.boardRows { showRow(row, true) }
+        for row in [Row.footprint, .side, .rotation, .x, .y, .layer, .width, .viaSize, .viaDrill] + Row.areaRows {
+            showRow(row, false)
+        }
+        for row in Row.pcbRows { showRow(row, true) }
         layerCount.selectItem(at: board.layerCount >= 4 ? 1 : 0)
         thickness.selectItem(at: Self.thicknesses.firstIndex(where: { abs($0 - board.thickness) < 0.01 }) ?? 4)
         copperWeight.selectItem(withTitle: board.copperWeight)
@@ -160,13 +176,28 @@ final class BoardInspectorView: NSView {
         set(boardHeight, size.height)
         set(trackWidth, board.trackWidth)
         set(clearance, board.clearance)
-        scalePopUp.selectItem(at: Self.scales.firstIndex(of: board.scale) ?? 1)
         return "PCB"
+    }
+
+    /// The board area on the sheet: its size and the scale the PCB is drawn at.
+    func showArea(_ board: Board) -> String {
+        placementIDs = []
+        trackIDs = []
+        viaIDs = []
+        for row in [Row.footprint, .side, .rotation, .x, .y, .layer, .width, .viaSize, .viaDrill] + Row.pcbRows {
+            showRow(row, false)
+        }
+        for row in Row.areaRows { showRow(row, true) }
+        let size = board.content.size
+        if areaWidth.currentEditor() == nil { areaWidth.stringValue = Self.mm(size.width) }
+        if areaHeight.currentEditor() == nil { areaHeight.stringValue = Self.mm(size.height) }
+        scalePopUp.selectItem(at: Self.scales.firstIndex(of: board.scale) ?? 1)
+        return "Board area"
     }
 
     /// Fill in the panel; returns a title for it.
     func show(placements: [BoardPlacement], tracks: [Track], vias: [Via], drawing: Drawing) -> String {
-        for row in Row.boardRows { showRow(row, false) }
+        for row in Row.allBoardRows { showRow(row, false) }
         stack = drawing.boardPageIndex.flatMap { drawing.pages[$0].board?.layers } ?? [.top, .bottom]
         if layerPopUp.numberOfItems != stack.count {
             layerPopUp.removeAllItems()

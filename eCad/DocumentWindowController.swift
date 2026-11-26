@@ -148,7 +148,6 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
                     self?.inspectorItem?.animator().isCollapsed = false
                 }
                 sheet.onRequestTitleBlock = { [weak self] in self?.editTitleBlock(nil) }
-                sheet.onRequestBoardSettings = { [weak self] in self?.boardSize(nil) }
                 sheet.onBoardLayerChange = { [weak self] layer in self?.showLayer(layer) }
                 let item = NSTabViewItem(identifier: "page\(i)")
                 item.label = page.name
@@ -219,6 +218,11 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
             inspectorController.showBoardSettings(settings)
             return
         }
+        if let board = currentSheet?.boardView, board.isAreaSelected, let doc = ecadDocument,
+           let index = doc.drawing.boardPageIndex, let settings = doc.drawing.pages[index].board {
+            inspectorController.showBoardArea(settings)
+            return
+        }
         let sheet = currentSheet
         let part = sheet?.singleSelectedPart
         var netSummary: String?
@@ -255,6 +259,11 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate, NST
     private func selectionChanged(in sheet: SheetView) {
         guard sheet === currentSheet else { return }
         refreshInspector()
+        // Clicking the PCB opens its details (size, layers, make-up and rules);
+        // clicking the board area opens its size and drawn-at scale.
+        if sheet.boardView?.isBoardSelected == true || sheet.boardView?.isAreaSelected == true {
+            inspectorItem?.animator().isCollapsed = false
+        }
         guard let style = sheet.selectedStyle else { return }
         widthField.doubleValue = Double(style.width)
         colorWell.color = style.color.nsColor

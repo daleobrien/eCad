@@ -276,6 +276,18 @@ final class PartInspectorViewController: NSViewController, NSTableViewDataSource
         titleLabel.stringValue = boardInspector.showBoard(board)
     }
 
+    /// Show the board area's own size and the scale it is drawn at.
+    func showBoardArea(_ board: Board) {
+        guard isViewLoaded else { return }
+        part = nil
+        netPart = nil
+        libraryLabel.isHidden = true
+        partStack.isHidden = true
+        netGrid.isHidden = true
+        boardInspector.isHidden = false
+        titleLabel.stringValue = boardInspector.showArea(board)
+    }
+
     /// Show footprints, tracks or vias selected on the PCB.
     func showBoard(placements: [BoardPlacement], tracks: [Track], vias: [Via], drawing: Drawing) {
         guard isViewLoaded else { return }

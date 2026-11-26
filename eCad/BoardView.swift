@@ -32,17 +32,36 @@ final class BoardView: NSView {
 
     /// The PCB itself is selected (its settings show in the details panel).
     private(set) var isBoardSelected = false {
-        didSet { if isBoardSelected != oldValue { onSelectionChange?(); needsDisplay = true } }
+        didSet {
+            if isBoardSelected { isAreaSelected = false }
+            if isBoardSelected != oldValue { onSelectionChange?(); needsDisplay = true }
+        }
+    }
+
+    /// The board area (the panel around the PCB) is selected. Its size and the
+    /// scale the PCB is drawn at show in the details panel.
+    private(set) var isAreaSelected = false {
+        didSet {
+            if isAreaSelected { isBoardSelected = false }
+            if isAreaSelected != oldValue { onSelectionChange?(); needsDisplay = true }
+        }
     }
 
     func selectBoard() {
         selection = []
+        isAreaSelected = false
         isBoardSelected = true
+    }
+
+    func selectArea() {
+        selection = []
+        isBoardSelected = false
+        isAreaSelected = true
     }
 
     private(set) var selection = Set<UUID>() {
         didSet {
-            if !selection.isEmpty { isBoardSelected = false }
+            if !selection.isEmpty { isBoardSelected = false; isAreaSelected = false }
             if selection != oldValue { onSelectionChange?(); needsDisplay = true }
         }
     }
@@ -56,12 +75,22 @@ final class BoardView: NSView {
         case corner(Int)
         case moving(origin: CGPoint, reference: CGPoint, applied: CGPoint)
         case band(origin: CGPoint, current: CGPoint)
+        /// Dragging the board area on the sheet: the pointer when the drag
+        /// began (window points) and the area's origin then (sheet mm).
+        case areaMove(windowOrigin: CGPoint, start: CGPoint)
     }
     private var drag = Drag.idle
     private var snapshot: Drawing?
 
     static let copper = NSColor(srgbRed: 0.80, green: 0.45, blue: 0.20, alpha: 1)
     static let ratsnest = NSColor(srgbRed: 0.0, green: 0.45, blue: 1.0, alpha: 0.8)
+
+    /// The area the board sits in on the sheet: a cool canvas, distinct from
+    /// the white sheet and the board drawn on it.
+    static let areaFill = NSColor(srgbRed: 0.94, green: 0.955, blue: 0.98, alpha: 1)
+    static let areaBorder = NSColor(srgbRed: 0.55, green: 0.65, blue: 0.78, alpha: 1)
+    /// The board itself: a pale solder-mask green.
+    static let boardFill = NSColor(srgbRed: 0.90, green: 0.95, blue: 0.86, alpha: 1)
 
     init(document: Document, pageIndex: Int) {
         self.document = document
@@ -116,6 +145,7 @@ final class BoardView: NSView {
     func clearSelection() {
         selection = []
         isBoardSelected = false
+        isAreaSelected = false
     }
 
     /// Size and place the box on the sheet; inside it, units are board mm.
@@ -158,23 +188,32 @@ final class BoardView: NSView {
     // MARK: - Drawing
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.white.setFill()
+        (isPrinting ? NSColor.white : Self.areaFill).setFill()
         bounds.intersection(dirtyRect).fill()
         guard let board else { return }
         let px = onePixel
         if !isPrinting { drawGrid(in: dirtyRect) }
 
-        // The PCB's box on the sheet, and the board in it.
+        // The board area on the sheet, and the PCB in it: selecting the area
+        // outlines the panel, selecting the PCB outlines the board.
+        let pcbSelected = isBoardSelected && !isPrinting
+        let areaSelected = isAreaSelected && !isPrinting
         let box = NSBezierPath(rect: bounds.insetBy(dx: px / 2, dy: px / 2))
-        box.lineWidth = isBoardSelected && !isPrinting ? 2 * px : px
-        (isBoardSelected && !isPrinting ? SheetView.selectionColor : NSColor(white: 0.7, alpha: 1)).setStroke()
+        if areaSelected {
+            box.lineWidth = max(0.4, 2 * px)
+            SheetView.selectionColor.setStroke()
+        } else {
+            box.lineWidth = px
+            if !isPrinting { box.setLineDash([4 * px, 3 * px], count: 2, phase: 0) }
+            Self.areaBorder.setStroke()
+        }
         box.stroke()
         let outline = board.outlinePath
-        NSColor(white: 0.96, alpha: 1).setFill()
+        Self.boardFill.setFill()
         outline.fill()
-        outline.lineWidth = max(0.2, px)
+        outline.lineWidth = pcbSelected ? max(0.4, 2 * px) : max(0.2, px)
         outline.lineJoinStyle = .round
-        NSColor.black.setStroke()
+        (pcbSelected ? SheetView.selectionColor : NSColor.black).setStroke()
         outline.stroke()
         if !isPrinting {
             // Corner handles: drag to reshape, double-click to remove.
@@ -275,7 +314,7 @@ final class BoardView: NSView {
         zone.layer.color.withAlphaComponent(0.22).setFill()
         board.outlinePath.fill()
         let gap = board.clearance
-        let background = NSColor(white: 0.96, alpha: 1)
+        let background = Self.boardFill
         background.setFill()
         background.setStroke()
         for pad in copper.pads where pad.layers.contains(zone.layer) && (pad.net == nil || pad.net != net) {
@@ -678,12 +717,22 @@ final class BoardView: NSView {
             if selection.contains(hit.id) {
                 drag = .moving(origin: p, reference: hit.offset, applied: .zero)
             }
-        } else {
-            // A click on bare board selects the PCB itself: its settings show
-            // in the details panel. Dragging from there selects by box.
-            if !(event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)) { selectBoard() }
-            if event.clickCount == 2 { onRequestInfo?() }
+        } else if board?.outlinePath.contains(p) == true {
+            // The PCB itself: select it (its settings show) and rubber-band
+            // footprints by dragging inside it.
+            if !(event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)) {
+                selectBoard()
+                onRequestInfo?()
+            }
             drag = .band(origin: p, current: p)
+        } else {
+            // The board area around the PCB: select it (its size and drawn-at
+            // scale show) and drag any blank part of it to move it on the sheet.
+            if !(event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)) {
+                selectArea()
+                onRequestInfo?()
+            }
+            drag = .areaMove(windowOrigin: event.locationInWindow, start: board?.origin ?? .zero)
         }
         needsDisplay = true
     }
@@ -718,6 +767,15 @@ final class BoardView: NSView {
             let band = CGRect(corner: origin, corner: p)
             selection = Set((board?.placements ?? []).filter { band.contains(bounds(of: $0)) }.map(\.id))
             needsDisplay = true
+        case let .areaMove(windowOrigin, start):
+            // Move the area by the pointer's travel, which is in window points.
+            let mag = enclosingScrollView?.magnification ?? 1
+            let travel = event.locationInWindow - windowOrigin
+            let pitch = event.modifierFlags.contains(.option) ? 1 : gridPitch
+            let to = (start + CGPoint(x: travel.x / mag, y: travel.y / mag)).snapped(to: pitch)
+            live { $0.origin = to }
+            layoutInSheet()
+            NSCursor.closedHand.set()
         }
         autoscroll(with: event)
     }
@@ -727,6 +785,7 @@ final class BoardView: NSView {
             switch drag {
             case .moving: doc.registerUndo(restoring: old, actionName: "Move Footprints")
             case .corner: doc.registerUndo(restoring: old, actionName: "Reshape Board")
+            case .areaMove: doc.registerUndo(restoring: old, actionName: "Move Board Area")
             default: break
             }
             doc.onChange?()

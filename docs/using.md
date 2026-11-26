@@ -110,17 +110,21 @@ else (the crystals, the nRF54L15) is left for you to assign in KiCad.
 
 ## The PCB (first steps)
 
-The PCB sits on a schematic sheet, in its own box. **Page ▸ Insert PCB** (⌥⌘B)
-puts it in clear space to the right of the schematic (widening the sheet if
-needed): a board outline (80 × 50 mm to start) drawn 2:1 on its own 0.5 mm
-grid, with every part's footprint lined up to the right of the board. Drag the
-grey bar above the box to move it on the sheet. Clicking the bar or bare
-board selects the PCB (its box turns blue) and shows its settings in the
-details panel on the right: the board's width and height, how large it is
-drawn on the sheet (1:1 to 10:1), the width of new tracks and the clearance.
-Double-click, or **Page ▸ PCB Settings…**, opens the panel if it's closed.
-The panel also holds the board's make-up: 2 or 4 copper layers, thickness,
-copper weight, solder mask colour and surface finish. These go into a
+The PCB sits on a schematic sheet, in a board area: a tinted panel with a
+dashed frame. **Page ▸ Insert PCB** (⌥⌘B) puts it in clear space to the right
+of the schematic (widening the sheet if needed): a board outline (80 × 50 mm
+to start) drawn 2:1 on its own 0.5 mm grid, with every part's footprint lined
+up to the right of the board. Drag any blank part of the panel to move the
+area on the sheet.
+
+Clicking a blank part of the panel selects the area and shows its size in the
+details panel on the right: the board area's width and height (the whole
+panel, in board millimetres) and the scale it is drawn at (1:1 to 10:1).
+Clicking the PCB itself, inside the board outline, selects the PCB instead:
+the panel then shows the PCB's width and height, the width of new tracks, the
+clearance and the board's make-up (2 or 4 copper layers, thickness, copper
+weight, solder mask colour and surface finish). **Page ▸ PCB Settings…**
+selects the PCB and opens its panel. The make-up goes into a
 `-fabrication.txt` note with the manufacturing files. A 4-layer board adds
 Inner 1 (green) and Inner 2 (purple) for tracks and fills (an inner layer
 filled with GND makes a ground plane); going back to 2 layers removes what was

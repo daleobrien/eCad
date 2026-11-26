@@ -140,9 +140,8 @@ enum MainMenu {
         _ = submenu("File") { m in
             add(m, "New", #selector(NSDocumentController.newDocument(_:)), "n")
             add(m, "Open…", #selector(NSDocumentController.openDocument(_:)), "o")
-            let recent = NSMenu(title: "Open Recent")
-            recent.addItem(NSMenuItem(title: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: ""))
-            add(m, "Open Recent", nil).submenu = recent
+            // AppKit inserts and manages the "Open Recent" menu right after
+            // "Open…" for document-based apps, so adding our own duplicates it.
             m.addItem(.separator())
             add(m, "Close", #selector(NSWindow.performClose(_:)), "w")
             add(m, "Save…", #selector(NSDocument.save(_:)), "s")

@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use ecad_core::{
     number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, ItemRef, LabelField,
@@ -240,6 +241,9 @@ pub struct SheetView {
     page_index: usize,
     display_name: String,
     path: Option<PathBuf>,
+    /// Changes not yet saved to disk (drives autosave).
+    dirty: bool,
+    autosave_scheduled: bool,
     focus: FocusHandle,
 
     selection: HashSet<Uuid>,
@@ -293,6 +297,8 @@ impl SheetView {
             page_index: 0,
             display_name,
             path,
+            dirty: false,
+            autosave_scheduled: false,
             focus: cx.focus_handle(),
             selection: HashSet::new(),
             hover: None,
@@ -390,6 +396,7 @@ impl SheetView {
     }
 
     fn page_mut(&mut self) -> Option<&mut Page> {
+        self.dirty = true;
         let index = self.page_index;
         Arc::make_mut(&mut self.drawing).pages.get_mut(index)
     }
@@ -426,9 +433,10 @@ impl SheetView {
             self.undo.remove(0);
         }
         self.redo.clear();
+        self.dirty = true;
     }
 
-    fn undo(&mut self) {
+    pub(crate) fn undo(&mut self) {
         if let Some(previous) = self.undo.pop() {
             self.redo.push((*self.drawing).clone());
             self.drawing = Arc::new(previous);
@@ -436,7 +444,7 @@ impl SheetView {
         }
     }
 
-    fn redo(&mut self) {
+    pub(crate) fn redo(&mut self) {
         if let Some(next) = self.redo.pop() {
             self.undo.push((*self.drawing).clone());
             self.drawing = Arc::new(next);
@@ -456,6 +464,42 @@ impl SheetView {
         self.drag = Drag::Idle;
         self.editing = None;
         self.wire_cursor = None;
+        self.dirty = true;
+    }
+
+    /// Write the drawing to its file without touching the window title.
+    fn autosave(&mut self) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        match ecad_core::document::save_drawing(self.drawing.as_ref(), &path) {
+            Ok(()) => self.dirty = false,
+            Err(error) => eprintln!("autosave failed: {error:#}"),
+        }
+    }
+
+    /// After a change, save once the user pauses for a moment.
+    fn maybe_schedule_autosave(&mut self, cx: &mut Context<Self>) {
+        if self.path.is_none() || !self.dirty || self.autosave_scheduled {
+            return;
+        }
+        self.autosave_scheduled = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(1200))
+                .await;
+            cx.update(|app| {
+                this.update(app, |view, _cx| {
+                    view.autosave_scheduled = false;
+                    if view.dirty {
+                        view.autosave();
+                    }
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     // MARK: - Editing
@@ -1761,7 +1805,7 @@ impl SheetView {
             .into_any_element()
     }
 
-    fn start_find(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start_find(&mut self, cx: &mut Context<Self>) {
         self.drag = Drag::Idle;
         self.wire_mode = false;
         self.pending.clear();
@@ -2007,6 +2051,8 @@ impl SheetView {
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
+                self.dirty = false;
+                self.autosave_scheduled = false;
             }
             Err(error) => eprintln!("could not save {}: {error:#}", path.display()),
         }
@@ -2232,6 +2278,8 @@ impl SheetView {
                             view.routing = false;
                             view.route_pending.clear();
                             view.route_cursor = None;
+                            view.dirty = false;
+                            view.autosave_scheduled = false;
                             view.fits = true;
                         }
                         Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
@@ -2257,6 +2305,7 @@ impl SheetView {
     }
 
     fn board_mut(&mut self) -> Option<&mut ecad_core::Board> {
+        self.dirty = true;
         let index = self.page_index;
         Arc::make_mut(&mut self.drawing)
             .pages
@@ -2982,7 +3031,7 @@ impl SheetView {
         cx.notify();
     }
 
-    fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, ev: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = ev.keystroke.key.to_lowercase();
         let modifiers = &ev.keystroke.modifiers;
         let command = modifiers.platform;
@@ -3096,21 +3145,6 @@ impl SheetView {
             }
         }
         match key.as_str() {
-            "z" if command => {
-                if modifiers.shift {
-                    self.redo();
-                } else {
-                    self.undo();
-                }
-            }
-            "s" if command => {
-                if modifiers.shift {
-                    self.save_as(cx);
-                } else {
-                    self.save(window, cx);
-                }
-            }
-            "o" if command => self.open(cx),
             "a" if command => {
                 if let Some(page) = self.drawing.pages.get(self.page_index) {
                     self.selection = page.parts.iter().map(|p| p.id).collect();
@@ -3122,7 +3156,6 @@ impl SheetView {
                 self.delete_selection();
             }
             "v" if command => self.paste(cx),
-            "f" if command => self.start_find(cx),
             "escape" => {
                 if self.wire_mode {
                     if !self.pending.is_empty() {
@@ -3286,6 +3319,7 @@ fn collect_parts(root: &Path, dir: &Path, out: &mut Vec<LibraryEntry>) {
 
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.maybe_schedule_autosave(cx);
         let vp = window.viewport_size();
         let vw: f32 = vp.width.into();
         let vh: f32 = vp.height.into();

@@ -32,6 +32,9 @@ gpui::actions!(
         Annotate,
         Route,
         Upgrade,
+        Undo,
+        Redo,
+        Find,
     ]
 );
 
@@ -76,6 +79,33 @@ fn main() {
         cx.on_action(|_: &Upgrade, cx| {
             with_sheet(cx, |view, _window, cx| view.upgrade_library_files(cx));
         });
+        cx.on_action(|_: &Undo, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.undo();
+                cx.notify();
+            });
+        });
+        cx.on_action(|_: &Redo, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.redo();
+                cx.notify();
+            });
+        });
+        cx.on_action(|_: &Find, cx| {
+            with_sheet(cx, |view, _window, cx| view.start_find(cx));
+        });
+
+        // Key equivalents, shown beside the menu items on macOS.
+        cx.bind_keys([
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-n", NewWindow, None),
+            KeyBinding::new("cmd-o", Open, None),
+            KeyBinding::new("cmd-s", Save, None),
+            KeyBinding::new("shift-cmd-s", SaveAs, None),
+            KeyBinding::new("cmd-z", Undo, None),
+            KeyBinding::new("shift-cmd-z", Redo, None),
+            KeyBinding::new("cmd-f", Find, None),
+        ]);
 
         cx.set_menus(menus());
 
@@ -165,6 +195,15 @@ fn menus() -> Vec<Menu> {
                 }),
                 MenuItem::separator(),
                 MenuItem::action("Quit eCad", Quit),
+            ],
+        },
+        Menu {
+            name: "Edit".into(),
+            items: vec![
+                MenuItem::action("Undo", Undo),
+                MenuItem::action("Redo", Redo),
+                MenuItem::separator(),
+                MenuItem::action("Find…", Find),
             ],
         },
         Menu {

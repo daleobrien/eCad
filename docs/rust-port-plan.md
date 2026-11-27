@@ -143,8 +143,9 @@ Footprints come from `Library/Footprints` by name.
   ported from the Swift `ToolbarIcons`) with hover tooltips, replacing the text
   labels so the bar fits a narrow window. Less-used actions also live in the
   menus.
-- Native feel: autosave + debounce, undo/redo UI, print via PDF, app icon,
-  window autosave/restore, accessibility labels.
+- Native feel: **autosave + debounce (done)** and an **Edit menu with
+  Undo/Redo/Find and key equivalents (done)**; still to do: print via PDF, app
+  icon, window autosave/restore, accessibility labels.
 
 ### Later
 PCB editor, KiCad import/export, PDF/PNG/Gerber export, print, autosave,
@@ -335,3 +336,8 @@ App-bundle polish, then delete the Swift sources.
   toolbar no longer overflows a narrow window. Select/Wire, zoom ± / Fit, the
   place tools and the Library/Details/Check/Title/Board toggles are all icon
   buttons; line-width presets keep their numbers.
+- **2026-11-28 (autosave + shortcuts):** edits now save themselves about 1.2 s
+  after they stop (debounced, only for drawings that have a file path), and the
+  menus carry key equivalents (⌘Q, ⌘N, ⌘O, ⌘S, ⇧⌘S, ⌘Z, ⇧⌘Z, ⌘F) registered with
+  `cx.bind_keys`, plus a new **Edit** menu (Undo/Redo/Find). The duplicate
+  command-key handling in `on_key` was removed so a shortcut never fires twice.

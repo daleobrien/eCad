@@ -37,7 +37,8 @@ impl SheetView {
 
     // MARK: - Editing
 
-    pub(crate) fn write_to(&mut self, path: &Path) {
+    /// Write the drawing to `path`; true when it was saved.
+    pub(crate) fn write_to(&mut self, path: &Path) -> bool {
         match ecad_core::document::save_drawing(self.drawing.as_ref(), path) {
             Ok(()) => {
                 self.path = Some(path.to_path_buf());
@@ -48,15 +49,21 @@ impl SheetView {
                     .to_string();
                 self.dirty = false;
                 self.autosave_scheduled = false;
-                crate::add_recent(path);
+                crate::recent::add(path);
+                true
             }
-            Err(error) => eprintln!("could not save {}: {error:#}", path.display()),
+            Err(error) => {
+                eprintln!("could not save {}: {error:#}", path.display());
+                false
+            }
         }
     }
 
     pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = self.path.clone() {
-            self.write_to(&path);
+            if self.write_to(&path) {
+                crate::refresh_menus(cx);
+            }
             window.set_window_title(&format!("eCad — {}", self.display_name));
             cx.notify();
         } else {
@@ -80,7 +87,9 @@ impl SheetView {
             };
             cx.update(|app| {
                 this.update(app, |view, cx| {
-                    view.write_to(&path);
+                    if view.write_to(&path) {
+                        crate::refresh_menus(cx);
+                    }
                     cx.notify();
                 })
                 .ok();
@@ -442,7 +451,8 @@ impl SheetView {
                 self.dirty = false;
                 self.autosave_scheduled = false;
                 self.fits = true;
-                crate::add_recent(path);
+                crate::recent::add(path);
+                crate::refresh_menus(cx);
             }
             Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
         }

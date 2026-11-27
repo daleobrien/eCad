@@ -6,11 +6,11 @@
 //! make convert FILES=drawing.ecad && cargo run -p ecad-app -- drawing.ecad.new
 //! ```
 
+mod recent;
 mod render;
 mod sheet_view;
 
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 
 use ecad_core::Drawing;
 use gpui::prelude::*;
@@ -39,9 +39,17 @@ gpui::actions!(
         ImportKicadFootprint,
         ImportKicadSymbols,
         ImportKicadSchematic,
-        OpenRecent,
+        ClearRecent,
+        NoRecentFiles,
     ]
 );
+
+/// One entry of File ▸ Open Recent; the path makes each entry its own action.
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = ecad, no_json, no_register)]
+pub(crate) struct OpenRecentFile {
+    pub(crate) path: PathBuf,
+}
 
 fn main() {
     Application::new().run(|cx: &mut App| {
@@ -108,11 +116,13 @@ fn main() {
         cx.on_action(|_: &ImportKicadSchematic, cx| {
             with_sheet(cx, |view, _window, cx| view.import_kicad_schematic(cx));
         });
-        cx.on_action(|_: &OpenRecent, cx| {
-            match recent_files().into_iter().find(|path| path.is_file()) {
-                Some(path) => with_sheet(cx, move |view, _window, cx| view.load_path(&path, cx)),
-                None => eprintln!("no recent drawing to reopen"),
-            }
+        cx.on_action(|action: &OpenRecentFile, cx| {
+            let path = action.path.clone();
+            with_sheet(cx, move |view, _window, cx| view.load_path(&path, cx));
+        });
+        cx.on_action(|_: &ClearRecent, cx| {
+            recent::clear();
+            refresh_menus(cx);
         });
 
         // Key equivalents, shown beside the menu items on macOS.
@@ -127,12 +137,13 @@ fn main() {
             KeyBinding::new("cmd-f", Find, None),
         ]);
 
-        cx.set_menus(menus());
-
         let (drawing, name, path) = load_initial();
         if let Err(error) = open_window(cx, drawing, name, path) {
             eprintln!("could not open the eCad window: {error:#}");
         }
+
+        // After the initial drawing is loaded, so it heads the recent list.
+        cx.set_menus(menus());
 
         cx.activate(true);
     });
@@ -176,7 +187,7 @@ fn load_initial() -> (Drawing, String, Option<PathBuf>) {
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
-                add_recent(&path);
+                recent::add(&path);
                 return (drawing, name, Some(path));
             }
             Err(error) => eprintln!("could not open {arg}: {error:#}"),
@@ -213,53 +224,35 @@ pub(crate) fn app_support_dir() -> Option<PathBuf> {
     Some(PathBuf::from(home).join("Library/Application Support/eCad"))
 }
 
-fn recent_path() -> Option<PathBuf> {
-    app_support_dir().map(|dir| dir.join("recent.txt"))
+/// Rebuild the menus so File ▸ Open Recent shows the current list.
+pub(crate) fn refresh_menus(cx: &mut App) {
+    cx.defer(|cx| cx.set_menus(menus()));
 }
 
-fn recent_store() -> &'static Mutex<Vec<PathBuf>> {
-    static RECENT: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
-    RECENT.get_or_init(|| {
-        let mut list = Vec::new();
-        if let Some(path) = recent_path() {
-            if let Ok(text) = std::fs::read_to_string(path) {
-                for line in text.lines() {
-                    let line = line.trim();
-                    if !line.is_empty() {
-                        list.push(PathBuf::from(line));
-                    }
-                }
-            }
-        }
-        Mutex::new(list)
+/// File ▸ Open Recent, built from the stored list.
+fn open_recent_menu() -> MenuItem {
+    let files: Vec<PathBuf> = recent::files()
+        .into_iter()
+        .filter(|path| path.is_file())
+        .collect();
+    if files.is_empty() {
+        return MenuItem::submenu(Menu {
+            name: "Open Recent".into(),
+            items: vec![MenuItem::action("No Recent Files", NoRecentFiles)],
+        });
+    }
+
+    let mut items: Vec<MenuItem> = recent::labels(&files)
+        .into_iter()
+        .zip(files)
+        .map(|(label, path)| MenuItem::action(label, OpenRecentFile { path }))
+        .collect();
+    items.push(MenuItem::separator());
+    items.push(MenuItem::action("Clear Menu", ClearRecent));
+    MenuItem::submenu(Menu {
+        name: "Open Recent".into(),
+        items,
     })
-}
-
-pub(crate) fn recent_files() -> Vec<PathBuf> {
-    recent_store()
-        .lock()
-        .map(|list| list.clone())
-        .unwrap_or_default()
-}
-
-/// Remember a drawing at the top of the recent list (used by Open and Save).
-pub(crate) fn add_recent(path: &std::path::Path) {
-    if let Ok(mut list) = recent_store().lock() {
-        list.retain(|p| p != path);
-        list.insert(0, path.to_path_buf());
-        list.truncate(10);
-    }
-    if let Some(file) = recent_path() {
-        if let Some(dir) = file.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let text = recent_files()
-            .iter()
-            .map(|p| p.display().to_string())
-            .collect::<Vec<_>>()
-            .join("\n");
-        let _ = std::fs::write(file, text);
-    }
 }
 
 /// The window's saved size and position, or a sensible default.
@@ -297,7 +290,7 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("New Window", NewWindow),
                 MenuItem::separator(),
                 MenuItem::action("Open…", Open),
-                MenuItem::action("Open Recent", OpenRecent),
+                open_recent_menu(),
                 MenuItem::action("Save", Save),
                 MenuItem::action("Save As…", SaveAs),
                 MenuItem::separator(),

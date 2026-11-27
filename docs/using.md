@@ -84,10 +84,12 @@ and parts or tracks off the board.
 
 Open a drawing with **File ▸ Open…** (**⌘O**) or by passing a path on the
 command line; **Save** (**⌘S**) and **Save As…** (**⇧⌘S**). **File ▸ Open
-Recent** reopens the most recently opened or saved drawing. Edits are
-**autosaved** about a second after you stop, for drawings that have a file path.
+Recent** lists the ten most recently opened or saved drawings, most recent
+first; repeated file names also show their folder, and **Clear Menu** empties
+the list. Edits are **autosaved** about a second after you stop, for drawings
+that have a file path.
 
-The recent file is remembered between launches (in
+The recent list is remembered between launches (in
 `~/Library/Application Support/eCad/recent.txt`), alongside the saved window
 position.
 

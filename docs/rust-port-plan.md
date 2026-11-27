@@ -149,8 +149,10 @@ Footprints come from `Library/Footprints` by name.
   icon, accessibility labels.
 - **File menu commands (done):** menu clicks now reach the drawing window even
   when AppKit doesn't report an active window (the global action handlers fall
-  back to the single open window), and **File ▸ Open Recent** reopens the last
-  drawing opened or saved. Menu work is deferred to the end of the current
+  back to the single open window), and **File ▸ Open Recent** is a submenu of
+  the ten most recent drawings (its own action per path, since GPUI's `actions!`
+  only makes unit actions), with **Clear Menu** and a disabled "No Recent
+  Files" when empty. Menu work is deferred to the end of the current
   effect cycle, because GPUI dispatches actions from inside the active window's
   update, where re-entering that window fails. Failures are logged instead of
   silently doing nothing. The window title now follows the loaded drawing.

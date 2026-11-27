@@ -10,6 +10,7 @@ mod render;
 mod sheet_view;
 
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 
 use ecad_core::Drawing;
 use gpui::prelude::*;
@@ -38,6 +39,7 @@ gpui::actions!(
         ImportKicadFootprint,
         ImportKicadSymbols,
         ImportKicadSchematic,
+        OpenRecent,
     ]
 );
 
@@ -106,6 +108,12 @@ fn main() {
         cx.on_action(|_: &ImportKicadSchematic, cx| {
             with_sheet(cx, |view, _window, cx| view.import_kicad_schematic(cx));
         });
+        cx.on_action(|_: &OpenRecent, cx| {
+            match recent_files().into_iter().find(|path| path.is_file()) {
+                Some(path) => with_sheet(cx, move |view, _window, cx| view.load_path(&path, cx)),
+                None => eprintln!("no recent drawing to reopen"),
+            }
+        });
 
         // Key equivalents, shown beside the menu items on macOS.
         cx.bind_keys([
@@ -132,8 +140,21 @@ fn main() {
 
 /// Run `f` on the active window's [`SheetView`], if the active window is one.
 fn with_sheet(cx: &mut App, f: impl FnOnce(&mut SheetView, &mut Window, &mut Context<SheetView>)) {
-    if let Some(handle) = cx.active_window().and_then(|w| w.downcast::<SheetView>()) {
-        let _ = handle.update(cx, |view, window, cx| f(view, window, cx));
+    let handle = cx
+        .active_window()
+        .and_then(|w| w.downcast::<SheetView>())
+        .or_else(|| {
+            cx.windows()
+                .into_iter()
+                .find_map(|w| w.downcast::<SheetView>())
+        });
+    match handle {
+        Some(handle) => {
+            if let Err(error) = handle.update(cx, |view, window, cx| f(view, window, cx)) {
+                eprintln!("menu action failed: {error:#}");
+            }
+        }
+        None => eprintln!("no eCad window to act on"),
     }
 }
 
@@ -147,6 +168,7 @@ fn load_initial() -> (Drawing, String, Option<PathBuf>) {
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
+                add_recent(&path);
                 return (drawing, name, Some(path));
             }
             Err(error) => eprintln!("could not open {arg}: {error:#}"),
@@ -181,6 +203,55 @@ fn open_window(
 pub(crate) fn app_support_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join("Library/Application Support/eCad"))
+}
+
+fn recent_path() -> Option<PathBuf> {
+    app_support_dir().map(|dir| dir.join("recent.txt"))
+}
+
+fn recent_store() -> &'static Mutex<Vec<PathBuf>> {
+    static RECENT: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
+    RECENT.get_or_init(|| {
+        let mut list = Vec::new();
+        if let Some(path) = recent_path() {
+            if let Ok(text) = std::fs::read_to_string(path) {
+                for line in text.lines() {
+                    let line = line.trim();
+                    if !line.is_empty() {
+                        list.push(PathBuf::from(line));
+                    }
+                }
+            }
+        }
+        Mutex::new(list)
+    })
+}
+
+pub(crate) fn recent_files() -> Vec<PathBuf> {
+    recent_store()
+        .lock()
+        .map(|list| list.clone())
+        .unwrap_or_default()
+}
+
+/// Remember a drawing at the top of the recent list (used by Open and Save).
+pub(crate) fn add_recent(path: &std::path::Path) {
+    if let Ok(mut list) = recent_store().lock() {
+        list.retain(|p| p != path);
+        list.insert(0, path.to_path_buf());
+        list.truncate(10);
+    }
+    if let Some(file) = recent_path() {
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let text = recent_files()
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let _ = std::fs::write(file, text);
+    }
 }
 
 /// The window's saved size and position, or a sensible default.
@@ -218,6 +289,7 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("New Window", NewWindow),
                 MenuItem::separator(),
                 MenuItem::action("Open…", Open),
+                MenuItem::action("Open Recent", OpenRecent),
                 MenuItem::action("Save", Save),
                 MenuItem::action("Save As…", SaveAs),
                 MenuItem::separator(),

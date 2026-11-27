@@ -146,11 +146,19 @@ Footprints come from `Library/Footprints` by name.
   menus.
 - Native feel: **autosave + debounce (done)** and an **Edit menu with
   Undo/Redo/Find and key equivalents (done)**; still to do: print via PDF, app
-  icon, window autosave/restore, accessibility labels.
+  icon, accessibility labels.
+- **File menu commands (done):** menu clicks now reach the drawing window even
+  when AppKit doesn't report an active window (the global action handlers fall
+  back to the single open window), and **File ▸ Open Recent** reopens the last
+  drawing opened or saved. Failures are logged instead of silently doing
+  nothing.
+- **Window autosave/restore (done):** size and position are saved to
+  `~/Library/Application Support/eCad/window_state.txt`.
 
 ### Later
-PCB editor, KiCad import/export, PDF/PNG/Gerber export, print, autosave,
-App-bundle polish, then delete the Swift sources.
+PDF/PNG export, print, app icon, accessibility labels, App-bundle polish. The
+original Swift sources stay in the repository for reference; they are no
+longer built.
 
 ## Build and packaging
 

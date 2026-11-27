@@ -48,6 +48,7 @@ impl SheetView {
                     .to_string();
                 self.dirty = false;
                 self.autosave_scheduled = false;
+                crate::add_recent(path);
             }
             Err(error) => eprintln!("could not save {}: {error:#}", path.display()),
         }
@@ -415,6 +416,39 @@ impl SheetView {
         .detach();
     }
 
+    pub(crate) fn load_path(&mut self, path: &Path, cx: &mut Context<Self>) {
+        match ecad_core::document::load_drawing(path) {
+            Ok(drawing) => {
+                self.drawing = Arc::new(drawing);
+                self.path = Some(path.to_path_buf());
+                self.display_name = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Untitled")
+                    .to_string();
+                self.page_index = 0;
+                self.selection.clear();
+                self.hover = None;
+                self.drag = Drag::Idle;
+                self.editing = None;
+                self.undo.clear();
+                self.redo.clear();
+                self.board_selection.clear();
+                self.board_hover = None;
+                self.board_drag = BoardDrag::Idle;
+                self.routing = false;
+                self.route_pending.clear();
+                self.route_cursor = None;
+                self.dirty = false;
+                self.autosave_scheduled = false;
+                self.fits = true;
+                crate::add_recent(path);
+            }
+            Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
+        }
+        cx.notify();
+    }
+
     pub(crate) fn open(&mut self, cx: &mut Context<Self>) {
         let options = PathPromptOptions {
             files: true,
@@ -430,39 +464,8 @@ impl SheetView {
             let Some(path) = paths.into_iter().next() else {
                 return;
             };
-            let loaded = ecad_core::document::load_drawing(&path);
             cx.update(|app| {
-                this.update(app, |view, cx| {
-                    match &loaded {
-                        Ok(drawing) => {
-                            view.drawing = Arc::new(drawing.clone());
-                            view.path = Some(path.clone());
-                            view.display_name = path
-                                .file_stem()
-                                .and_then(|s| s.to_str())
-                                .unwrap_or("Untitled")
-                                .to_string();
-                            view.selection.clear();
-                            view.hover = None;
-                            view.drag = Drag::Idle;
-                            view.editing = None;
-                            view.undo.clear();
-                            view.redo.clear();
-                            view.board_selection.clear();
-                            view.board_hover = None;
-                            view.board_drag = BoardDrag::Idle;
-                            view.routing = false;
-                            view.route_pending.clear();
-                            view.route_cursor = None;
-                            view.dirty = false;
-                            view.autosave_scheduled = false;
-                            view.fits = true;
-                        }
-                        Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
-                    }
-                    cx.notify();
-                })
-                .ok();
+                this.update(app, |view, cx| view.load_path(&path, cx)).ok();
             })
             .ok();
         })

@@ -83,8 +83,13 @@ and parts or tracks off the board.
 ## Files and autosave
 
 Open a drawing with **File ▸ Open…** (**⌘O**) or by passing a path on the
-command line; **Save** (**⌘S**) and **Save As…** (**⇧⌘S**). Edits are
+command line; **Save** (**⌘S**) and **Save As…** (**⇧⌘S**). **File ▸ Open
+Recent** reopens the most recently opened or saved drawing. Edits are
 **autosaved** about a second after you stop, for drawings that have a file path.
+
+The recent file is remembered between launches (in
+`~/Library/Application Support/eCad/recent.txt`), alongside the saved window
+position.
 
 Files are a small versioned envelope around gzip-compressed JSON with snake_case
 keys. Older files (the old Swift format) are migrated on load; files newer than

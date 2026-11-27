@@ -12,3 +12,4 @@ path = "src/main.rs"
 [dependencies]
 ecad-core.workspace = true
 gpui.workspace = true
+uuid.workspace = true

@@ -16,7 +16,7 @@ help:
 	@echo
 	@echo "  make build      cargo build --workspace (debug)"
 	@echo "  make release    cargo build --release"
-	@echo "  make run        build and run the app"
+	@echo "  make run        build and run the app (make run FILE=drawing.ecad.new to open one)"
 	@echo "  make test       run the cargo tests"
 	@echo "  make check      cargo fmt --check, clippy and tests"
 	@echo "  make app        build $(APP) (a runnable macOS bundle)"
@@ -35,7 +35,7 @@ release:
 	cargo build --release -p ecad-app
 
 run:
-	cargo run -p ecad-app
+	cargo run -p ecad-app -- $(FILE)
 
 test:
 	cargo test --workspace

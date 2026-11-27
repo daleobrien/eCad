@@ -153,3 +153,17 @@ App-bundle polish, then delete the Swift sources.
 - **2026-11-27:** Workspace scaffolded; `ecad-core` geometry ported with tests;
   GPUI window draws the A3 sheet and grid; new-format converter added;
   `Makefile`, `Info.plist`, CI updated.
+- **2026-11-27 (Phase 2):** `ecad-core` now has the full schematic model, board
+  data types, primitive/part geometry, gzip, the versioned file envelope,
+  netlist, wire-tidying and pin tables. 40 tests pass (the Swift suite ported).
+- **2026-11-27 (Phase 3a):** the app loads a converted drawing (path argument)
+  and paints the page: sheet, 10 mm dot grid, border, title block, all
+  primitives (lines, rectangles, circles/arcs, Béziers, wires, pins, net labels
+  and their power/ground symbols) and text. Zoom is fit-to-window; interaction
+  (select/move/wire/pan/zoom) is next.
+- **2026-11-27 (Phase 3b):** interaction on the canvas: click / shift- or
+  ⌘-click selection, rubber-band selection, hover highlight, drag to move with
+  grid snapping (⌥ for 1 mm), arrow-key nudge, ⌘A select all, Delete, R rotate,
+  F flip, L toggle fill, scroll-wheel zoom at the cursor, middle-drag pan, 0 to
+  fit and ± to zoom. Undo, control-point dragging, wire mode, text editing and
+  the clipboard are still to come.

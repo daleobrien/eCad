@@ -1,0 +1,570 @@
+//! Drawing a page of a schematic with GPUI.
+//!
+//! The model is in millimetres with y increasing *up* (the Swift view was not
+//! flipped), so [`View`] flips y when it maps to the screen. Primitives are
+//! stroked/filled with `PathBuilder`; text is shaped with the GPUI text system
+//! and drawn as whole strings at their anchor (per-character arc layout and
+//! rotation are not reproduced yet).
+
+use ecad_core::primitive::{
+    approx_text_size, Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE,
+};
+use ecad_core::{Page, Primitive, PrimitiveKind, Pt, Rect, Size, TitleBlock, RGBA};
+use gpui::*;
+use std::collections::HashSet;
+use uuid::Uuid;
+
+/// Sheet millimetres <-> screen pixels.
+#[derive(Copy, Clone, Debug)]
+pub struct View {
+    /// Pixels per millimetre.
+    pub zoom: f32,
+    /// Screen position of the sheet's (0, 0) corner.
+    pub ox: f32,
+    pub oy: f32,
+    /// Sheet height in millimetres (for the y flip).
+    pub sheet_h: f32,
+}
+
+impl View {
+    /// A model point in screen pixels (y flipped).
+    pub fn sp(&self, p: Pt) -> Point<Pixels> {
+        point(
+            px(self.ox + p.x as f32 * self.zoom),
+            px(self.oy + (self.sheet_h - p.y as f32) * self.zoom),
+        )
+    }
+
+    pub fn len(&self, mm: f64) -> f32 {
+        mm as f32 * self.zoom
+    }
+}
+
+/// What the canvas highlights on top of the drawing.
+#[derive(Default)]
+pub struct Overlay {
+    pub selection: HashSet<Uuid>,
+    pub hover: Option<Uuid>,
+    pub band: Option<(Pt, Pt)>,
+}
+
+const SELECT: Rgba = Rgba {
+    r: 0.0,
+    g: 0.45,
+    b: 1.0,
+    a: 1.0,
+};
+
+const HOVER: Rgba = Rgba {
+    r: 0.35,
+    g: 0.65,
+    b: 1.0,
+    a: 1.0,
+};
+
+const INK: Rgba = Rgba {
+    r: 0.0,
+    g: 0.0,
+    b: 0.0,
+    a: 1.0,
+};
+
+fn gray(v: f32) -> Rgba {
+    Rgba {
+        r: v,
+        g: v,
+        b: v,
+        a: 1.0,
+    }
+}
+
+fn to_gpui(c: RGBA) -> Rgba {
+    Rgba {
+        r: c.r as f32,
+        g: c.g as f32,
+        b: c.b as f32,
+        a: c.a as f32,
+    }
+}
+
+/// Draw a whole page: paper, grid, border, title block, parts, junctions.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_page(
+    view: &View,
+    sheet: Size,
+    page: &Page,
+    page_index: usize,
+    page_count: usize,
+    title: Option<&TitleBlock>,
+    display_name: &str,
+    junctions: &[Pt],
+    overlay: &Overlay,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    draw_grid(view, sheet, window);
+    draw_border(view, sheet, window);
+    draw_title_block(
+        view,
+        sheet,
+        page,
+        page_index,
+        page_count,
+        title,
+        display_name,
+        window,
+        cx,
+    );
+
+    for part in &page.parts {
+        for item in &part.items {
+            // Light ink from the old navy sheet would vanish on white.
+            let color = if item.color.luminance() > 0.7 {
+                INK
+            } else {
+                to_gpui(item.color)
+            };
+            draw_primitive(item, color, view, window, cx);
+        }
+    }
+
+    for p in junctions {
+        fill_circle(view.sp(*p), view.len(1.0), INK, window);
+    }
+
+    draw_overlay(view, page, overlay, window);
+}
+
+fn draw_overlay(view: &View, page: &Page, overlay: &Overlay, window: &mut Window) {
+    for part in &page.parts {
+        if overlay.selection.contains(&part.id) {
+            let b = part.bounds().inset(1.0);
+            fill_rect_model(view, b, Rgba { a: 0.06, ..SELECT }, window);
+            stroke_rect_model(view, b, 1.5, Rgba { a: 0.9, ..SELECT }, window);
+        } else if overlay.hover == Some(part.id) {
+            let b = part.bounds().inset(1.0);
+            stroke_rect_model(view, b, 1.0, Rgba { a: 0.8, ..HOVER }, window);
+        }
+    }
+    if let Some((a, b)) = overlay.band {
+        let r = Rect::from_corners(a, b);
+        fill_rect_model(view, r, Rgba { a: 0.08, ..SELECT }, window);
+        stroke_rect_model(view, r, 1.0, Rgba { a: 0.7, ..SELECT }, window);
+    }
+}
+
+fn stroke_rect_model(view: &View, r: Rect, width: f32, color: Rgba, window: &mut Window) {
+    let corners = [
+        Pt::new(r.x, r.y),
+        Pt::new(r.max_x(), r.y),
+        Pt::new(r.max_x(), r.max_y()),
+        Pt::new(r.x, r.max_y()),
+    ];
+    stroke_poly(&corners, true, width, color, view, window);
+}
+
+fn fill_rect_model(view: &View, r: Rect, color: Rgba, window: &mut Window) {
+    let corners = [
+        Pt::new(r.x, r.y),
+        Pt::new(r.max_x(), r.y),
+        Pt::new(r.max_x(), r.max_y()),
+        Pt::new(r.x, r.max_y()),
+    ];
+    fill_poly(&corners, color, view, window);
+}
+
+// MARK: - Sheet furniture
+
+fn draw_grid(view: &View, sheet: Size, window: &mut Window) {
+    let dot = 1.5f32;
+    let columns = (sheet.0 / 10.0).floor() as i32;
+    let rows = (sheet.1 / 10.0).floor() as i32;
+    let mut path = PathBuilder::fill();
+    for i in 0..=columns {
+        for j in 0..=rows {
+            let center = view.sp(Pt::new(i as f64 * 10.0, j as f64 * 10.0));
+            let cx: f32 = center.x.into();
+            let cy: f32 = center.y.into();
+            let r = dot / 2.0;
+            path.move_to(point(px(cx - r), px(cy - r)));
+            path.line_to(point(px(cx + r), px(cy - r)));
+            path.line_to(point(px(cx + r), px(cy + r)));
+            path.line_to(point(px(cx - r), px(cy + r)));
+            path.close();
+        }
+    }
+    if let Ok(p) = path.build() {
+        window.paint_path(p, gray(0.6));
+    }
+}
+
+fn draw_border(view: &View, sheet: Size, window: &mut Window) {
+    let corners = [
+        Pt::new(0.0, 0.0),
+        Pt::new(sheet.0, 0.0),
+        Pt::new(sheet.0, sheet.1),
+        Pt::new(0.0, sheet.1),
+    ];
+    stroke_poly(&corners, true, 1.0, gray(0.55), view, window);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_title_block(
+    view: &View,
+    sheet: Size,
+    page: &Page,
+    page_index: usize,
+    page_count: usize,
+    title: Option<&TitleBlock>,
+    display_name: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let block = title.cloned().unwrap_or_default();
+    let x0 = sheet.0 - 5.0 - 130.0;
+    let y0 = 5.0;
+    let w = 130.0;
+    let h = 30.0;
+    let ink = gray(0.1);
+    let line = 0.35f32;
+
+    let rect = [
+        Pt::new(x0, y0),
+        Pt::new(x0 + w, y0),
+        Pt::new(x0 + w, y0 + h),
+        Pt::new(x0, y0 + h),
+    ];
+    stroke_poly(&rect, true, line, ink, view, window);
+    for y in [y0 + 8.0, y0 + 16.0] {
+        stroke_poly(
+            &[Pt::new(x0, y), Pt::new(x0 + w, y)],
+            false,
+            line,
+            ink,
+            view,
+            window,
+        );
+    }
+    stroke_poly(
+        &[Pt::new(x0 + 60.0, y0 + 8.0), Pt::new(x0 + 60.0, y0 + 16.0)],
+        false,
+        line,
+        ink,
+        view,
+        window,
+    );
+    stroke_poly(
+        &[Pt::new(x0 + 85.0, y0 + 8.0), Pt::new(x0 + 85.0, y0 + 16.0)],
+        false,
+        line,
+        ink,
+        view,
+        window,
+    );
+    stroke_poly(
+        &[Pt::new(x0 + 90.0, y0), Pt::new(x0 + 90.0, y0 + 8.0)],
+        false,
+        line,
+        ink,
+        view,
+        window,
+    );
+
+    let people = [block.author.as_str(), block.company.as_str()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let title_value = if block.title.is_empty() {
+        display_name.to_string()
+    } else {
+        block.title.clone()
+    };
+    let sheet_label = format!("{} of {}", page_index + 1, page_count);
+
+    let cells: [(&str, f64, f64, f64); 6] = [
+        (title_value.as_str(), x0, y0 + 16.0, 6.0),
+        (page.name.as_str(), x0, y0 + 8.0, 3.5),
+        (block.revision.as_str(), x0 + 60.0, y0 + 8.0, 3.5),
+        (block.date.as_str(), x0 + 85.0, y0 + 8.0, 3.5),
+        (people.as_str(), x0, y0, 3.5),
+        (sheet_label.as_str(), x0 + 90.0, y0, 3.5),
+    ];
+    for (text, x, y, size) in cells {
+        if text.is_empty() {
+            continue;
+        }
+        draw_text_left(
+            text,
+            view.sp(Pt::new(x + 1.5, y + size / 2.0)),
+            (size as f32) * view.zoom,
+            ink,
+            window,
+            cx,
+        );
+    }
+}
+
+// MARK: - Primitives
+
+fn draw_primitive(p: &Primitive, color: Rgba, view: &View, window: &mut Window, cx: &mut App) {
+    let width = view.len(p.line_width).max(1.0);
+    match p.kind {
+        PrimitiveKind::Line | PrimitiveKind::Wire => {
+            stroke_poly(&p.points, false, width, color, view, window);
+        }
+        PrimitiveKind::Rectangle => {
+            if p.filled && p.can_fill() {
+                fill_poly(&p.points, color, view, window);
+            }
+            stroke_poly(&p.points, true, width, color, view, window);
+        }
+        PrimitiveKind::Circle2pt
+        | PrimitiveKind::Circle3pt
+        | PrimitiveKind::Arc2pt
+        | PrimitiveKind::Arc3pt => match p.arc() {
+            Some(a) => {
+                let pts = sample_arc(&a, 96);
+                if p.filled && a.is_full_circle() {
+                    fill_poly(&pts, color, view, window);
+                }
+                stroke_poly(&pts, a.is_full_circle(), width, color, view, window);
+            }
+            None => stroke_poly(&p.points, false, width, color, view, window),
+        },
+        PrimitiveKind::Bezier => {
+            if p.points.len() >= 4 {
+                if p.filled {
+                    fill_bezier(&p.points, color, view, window);
+                }
+                stroke_bezier(&p.points, width, color, view, window);
+            }
+        }
+        PrimitiveKind::Pin => {
+            for (a, b) in p.pin_segments() {
+                stroke_poly(&[a, b], false, width, color, view, window);
+            }
+            let dir = Pt::polar(1.0, p.angle);
+            let length = p.radius.max(1.0);
+            let mid = p.points[0] + dir * (length / 2.0);
+            draw_text_centered(
+                &p.number.to_string(),
+                view.sp(mid),
+                (PIN_FONT_SIZE as f32) * view.zoom,
+                color,
+                window,
+                cx,
+            );
+            if !p.text.is_empty() && p.name_hidden != Some(true) {
+                let end = p.points[0] + dir * length;
+                let name_width = approx_text_size(&p.text, PIN_FONT_SIZE).0;
+                let center = end + dir * (1.5 + name_width / 2.0);
+                draw_text_centered(
+                    &p.text,
+                    view.sp(center),
+                    (PIN_FONT_SIZE as f32) * view.zoom,
+                    color,
+                    window,
+                    cx,
+                );
+            }
+        }
+        PrimitiveKind::Text => {
+            let center = if p.radius < 0.5 {
+                p.points[0]
+            } else {
+                p.text_anchor()
+            };
+            draw_text_centered(
+                &p.text,
+                view.sp(center),
+                (TEXT_FONT_SIZE as f32) * view.zoom,
+                color,
+                window,
+                cx,
+            );
+        }
+        PrimitiveKind::NetLabel => draw_net_label(p, color, width, view, window, cx),
+    }
+}
+
+fn draw_net_label(
+    p: &Primitive,
+    color: Rgba,
+    width: f32,
+    view: &View,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let size_px = (NET_LABEL_FONT_SIZE as f32) * view.zoom;
+    if let Some(symbol) = p.net_symbol() {
+        for (a, b) in &symbol.segments {
+            stroke_poly(&[*a, *b], false, width, color, view, window);
+        }
+        for shape in &symbol.solid {
+            fill_poly(shape, color, view, window);
+        }
+        let height = approx_text_size(&p.text, NET_LABEL_FONT_SIZE).1;
+        let center = p.points[0] + symbol.axis * (symbol.text_distance + 1.0 + height / 2.0);
+        draw_text_centered(&p.text, view.sp(center), size_px, color, window, cx);
+        return;
+    }
+    // Plain label: an underline running away from the attachment point.
+    let dir = Pt::new((-p.angle).cos(), (-p.angle).sin());
+    let length = p.net_label_length();
+    let a = p.points[0];
+    let b = a + dir * length;
+    stroke_poly(&[a, b], false, width, color, view, window);
+    let up = Pt::new(-dir.y, dir.x);
+    let center = a + dir * (length / 2.0) + up * 3.0;
+    draw_text_centered(&p.text, view.sp(center), size_px, color, window, cx);
+}
+
+// MARK: - Path helpers
+
+fn stroke_poly(pts: &[Pt], close: bool, width: f32, color: Rgba, view: &View, window: &mut Window) {
+    if pts.len() < 2 {
+        return;
+    }
+    let mut pb = PathBuilder::stroke(px(width));
+    pb.move_to(view.sp(pts[0]));
+    for p in &pts[1..] {
+        pb.line_to(view.sp(*p));
+    }
+    if close {
+        pb.close();
+    }
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+}
+
+fn fill_poly(pts: &[Pt], color: Rgba, view: &View, window: &mut Window) {
+    if pts.len() < 3 {
+        return;
+    }
+    let mut pb = PathBuilder::fill();
+    pb.move_to(view.sp(pts[0]));
+    for p in &pts[1..] {
+        pb.line_to(view.sp(*p));
+    }
+    pb.close();
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+}
+
+fn stroke_bezier(pts: &[Pt], width: f32, color: Rgba, view: &View, window: &mut Window) {
+    let mut pb = PathBuilder::stroke(px(width));
+    pb.move_to(view.sp(pts[0]));
+    pb.cubic_bezier_to(view.sp(pts[3]), view.sp(pts[1]), view.sp(pts[2]));
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+}
+
+fn fill_bezier(pts: &[Pt], color: Rgba, view: &View, window: &mut Window) {
+    let mut pb = PathBuilder::fill();
+    pb.move_to(view.sp(pts[0]));
+    pb.cubic_bezier_to(view.sp(pts[3]), view.sp(pts[1]), view.sp(pts[2]));
+    pb.close();
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+}
+
+fn fill_circle(center: Point<Pixels>, radius: f32, color: Rgba, window: &mut Window) {
+    let cx: f32 = center.x.into();
+    let cy: f32 = center.y.into();
+    let steps = 16;
+    let mut pb = PathBuilder::fill();
+    for k in 0..steps {
+        let a = k as f32 / steps as f32 * std::f32::consts::TAU;
+        let p = point(px(cx + radius * a.cos()), px(cy + radius * a.sin()));
+        if k == 0 {
+            pb.move_to(p);
+        } else {
+            pb.line_to(p);
+        }
+    }
+    pb.close();
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+}
+
+fn sample_arc(a: &Arc, steps: usize) -> Vec<Pt> {
+    (0..=steps)
+        .map(|k| {
+            let ang = a.start + a.sweep * (k as f64 / steps as f64);
+            a.center + Pt::polar(a.radius, ang)
+        })
+        .collect()
+}
+
+// MARK: - Text
+
+fn text_run(text: &str, color: Hsla) -> TextRun {
+    TextRun {
+        len: text.len(),
+        font: gpui::font(".SystemUIFont"),
+        color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    }
+}
+
+fn draw_text_centered(
+    text: &str,
+    center: Point<Pixels>,
+    size_px: f32,
+    color: Rgba,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if text.is_empty() || size_px < 2.0 {
+        return;
+    }
+    let run = text_run(text, color.into());
+    let layout =
+        window
+            .text_system()
+            .layout_line(text, px(size_px), std::slice::from_ref(&run), None);
+    let width: f32 = layout.width.into();
+    let ascent: f32 = layout.ascent.into();
+    let descent: f32 = layout.descent.into();
+    let line_height = (ascent + descent).max(size_px);
+    let cx_f: f32 = center.x.into();
+    let cy_f: f32 = center.y.into();
+    let origin = point(px(cx_f - width / 2.0), px(cy_f - line_height / 2.0));
+    let shared: SharedString = text.to_string().into();
+    let shaped =
+        window
+            .text_system()
+            .shape_line(shared, px(size_px), std::slice::from_ref(&run), None);
+    let _ = shaped.paint(origin, px(line_height), window, cx);
+}
+
+fn draw_text_left(
+    text: &str,
+    left: Point<Pixels>,
+    size_px: f32,
+    color: Rgba,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if text.is_empty() || size_px < 2.0 {
+        return;
+    }
+    let run = text_run(text, color.into());
+    let lx: f32 = left.x.into();
+    let ly: f32 = left.y.into();
+    let origin = point(px(lx), px(ly - size_px / 2.0));
+    let shared: SharedString = text.to_string().into();
+    let shaped =
+        window
+            .text_system()
+            .shape_line(shared, px(size_px), std::slice::from_ref(&run), None);
+    let _ = shaped.paint(origin, px(size_px), window, cx);
+}

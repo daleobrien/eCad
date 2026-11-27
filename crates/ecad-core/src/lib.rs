@@ -2,11 +2,26 @@
 //!
 //! This crate is UI-agnostic: it holds everything that does not need a window,
 //! so it can be unit-tested and reused by the GPUI app (and, one day, by the
-//! board editor). The first slice is the geometry that the rest builds on.
+//! board editor).
 
+pub mod board;
+pub mod document;
 pub mod geometry;
+pub mod gzip;
+pub mod model;
+pub mod netlist;
+pub mod pintable;
+pub mod primitive;
+pub mod wiretidy;
 
-pub use geometry::Pt;
+pub use board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via, Zone};
+pub use geometry::{Geometry, Pt, Rect};
+pub use model::{
+    number_parts, Drawing, ExplodedPart, LabelField, LibraryLink, NetStyle, Page, Part, PartField,
+    PartInfo, PinType, Primitive, PrimitiveKind, SheetSize, Size, TitleBlock, RGBA,
+};
+pub use netlist::{ItemRef, Net, Netlist};
+pub use pintable::{Layout as PinLayout, PinRow, PinSide, PinTable};
 
 /// Grid pitch in sheet units (one unit is a millimetre).
 pub const GRID_PITCH: f64 = 10.0;

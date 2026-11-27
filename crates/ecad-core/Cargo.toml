@@ -6,7 +6,8 @@ license.workspace = true
 description = "eCad schematic model, geometry, netlist and file formats (UI-agnostic)."
 
 [dependencies]
+anyhow.workspace = true
 serde.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
+uuid.workspace = true
+flate2.workspace = true

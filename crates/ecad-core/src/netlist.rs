@@ -1,0 +1,389 @@
+//! Works out which pins are wired together.
+//!
+//! Wires connect where a wire's corner or end lands on a pin, on another wire,
+//! or on a net label; wires that merely cross do not connect. Net labels with
+//! the same name join their nets, across pages too.
+
+use std::collections::HashMap;
+
+use uuid::Uuid;
+
+use crate::geometry::{Geometry, Pt};
+use crate::model::{Drawing, PrimitiveKind};
+
+/// How close two points must be to count as the same point, in millimetres.
+pub const TOLERANCE: f64 = 0.01;
+
+/// One item inside a part.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ItemRef {
+    pub part: Uuid,
+    pub item: usize,
+}
+
+/// A net: everything joined together.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Net {
+    pub name: String,
+    /// True when the name comes from a net label rather than being made up.
+    pub is_named: bool,
+    pub wires: Vec<ItemRef>,
+    pub labels: Vec<ItemRef>,
+    pub pins: Vec<ItemRef>,
+}
+
+/// The nets of a drawing, and the junction dots to draw for it.
+#[derive(Clone, Debug, Default)]
+pub struct Netlist {
+    pub nets: Vec<Net>,
+    /// Net index for every wire, label and connected pin.
+    pub net_of: HashMap<ItemRef, usize>,
+    /// Junction dots for each page.
+    pub junctions: HashMap<usize, Vec<Pt>>,
+}
+
+impl Netlist {
+    pub fn new(drawing: &Drawing) -> Netlist {
+        let mut parent: HashMap<ItemRef, ItemRef> = HashMap::new();
+        let mut labels_by_name: HashMap<String, Vec<ItemRef>> = HashMap::new();
+        let mut kinds: HashMap<ItemRef, PrimitiveKind> = HashMap::new();
+        let mut order: Vec<ItemRef> = Vec::new();
+        let mut junctions: HashMap<usize, Vec<Pt>> = HashMap::new();
+
+        for (page_index, page) in drawing.pages.iter().enumerate() {
+            let mut wires: Vec<(ItemRef, Vec<Pt>)> = Vec::new();
+            let mut points: Vec<(ItemRef, Pt)> = Vec::new(); // pins and labels
+
+            for part in &page.parts {
+                for (i, item) in part.items.iter().enumerate() {
+                    let r = ItemRef {
+                        part: part.id,
+                        item: i,
+                    };
+                    match item.kind {
+                        PrimitiveKind::Wire if item.points.len() >= 2 => {
+                            wires.push((r, item.points.clone()));
+                        }
+                        PrimitiveKind::Pin => {
+                            if let Some(p) = item.points.first() {
+                                points.push((r, *p));
+                            }
+                        }
+                        PrimitiveKind::NetLabel => {
+                            if let Some(p) = item.points.first() {
+                                points.push((r, *p));
+                            }
+                            let name = item.text.trim().to_string();
+                            if !name.is_empty() {
+                                labels_by_name.entry(name).or_default().push(r);
+                            }
+                        }
+                        _ => continue,
+                    }
+                    parent.insert(r, r);
+                    kinds.insert(r, item.kind);
+                    order.push(r);
+                }
+            }
+
+            // Wire to wire: a corner or end of one on the other.
+            for a in 0..wires.len() {
+                for b in (a + 1)..wires.len() {
+                    let (ra, pa) = &wires[a];
+                    let (rb, pb) = &wires[b];
+                    if pa.iter().any(|p| Self::is_on(*p, pb))
+                        || pb.iter().any(|p| Self::is_on(*p, pa))
+                    {
+                        union(&mut parent, *ra, *rb);
+                    }
+                }
+            }
+            // Pins and labels: on a wire, or on each other.
+            for (r, p) in &points {
+                for (wire, path) in &wires {
+                    if Self::is_on(*p, path) {
+                        union(&mut parent, *r, *wire);
+                    }
+                }
+            }
+            for a in 0..points.len() {
+                for b in (a + 1)..points.len() {
+                    if points[a].1.distance(points[b].1) < TOLERANCE {
+                        union(&mut parent, points[a].0, points[b].0);
+                    }
+                }
+            }
+
+            let pin_points: Vec<Pt> = points
+                .iter()
+                .filter(|(r, _)| kinds.get(r) == Some(&PrimitiveKind::Pin))
+                .map(|(_, p)| *p)
+                .collect();
+            let wire_paths: Vec<Vec<Pt>> = wires.iter().map(|(_, p)| p.clone()).collect();
+            junctions.insert(page_index, junction_points(&wire_paths, &pin_points));
+        }
+
+        // Same-named labels join, on any page.
+        for refs in labels_by_name.values() {
+            for r in refs.iter().skip(1) {
+                union(&mut parent, refs[0], *r);
+            }
+        }
+
+        // Collect nets: anything with a wire or label, or two pins touching.
+        let mut groups: HashMap<ItemRef, Net> = HashMap::new();
+        let mut group_order: Vec<ItemRef> = Vec::new();
+        for r in &order {
+            let root = find(&mut parent, *r);
+            if !groups.contains_key(&root) {
+                groups.insert(root, Net::default());
+                group_order.push(root);
+            }
+            let net = groups.get_mut(&root).unwrap();
+            match kinds.get(r).copied().unwrap_or(PrimitiveKind::Pin) {
+                PrimitiveKind::Wire => net.wires.push(*r),
+                PrimitiveKind::NetLabel => net.labels.push(*r),
+                _ => net.pins.push(*r),
+            }
+        }
+
+        let mut label_text: HashMap<ItemRef, String> = HashMap::new();
+        for (name, refs) in &labels_by_name {
+            for r in refs {
+                label_text.insert(*r, name.clone());
+            }
+        }
+
+        let mut nets: Vec<Net> = Vec::new();
+        let mut net_of: HashMap<ItemRef, usize> = HashMap::new();
+        let mut unnamed = 0;
+        for root in group_order {
+            let Some(mut net) = groups.remove(&root) else {
+                continue;
+            };
+            if net.wires.is_empty() && net.labels.is_empty() && net.pins.len() <= 1 {
+                continue;
+            }
+            let mut names: Vec<&String> = net
+                .labels
+                .iter()
+                .filter_map(|r| label_text.get(r))
+                .collect();
+            names.sort();
+            if let Some(name) = names.first() {
+                net.name = (*name).clone();
+                net.is_named = true;
+            } else {
+                unnamed += 1;
+                net.name = format!("N{}", unnamed);
+            }
+            let index = nets.len();
+            for r in net.wires.iter().chain(&net.labels).chain(&net.pins) {
+                net_of.insert(*r, index);
+            }
+            nets.push(net);
+        }
+
+        Netlist {
+            nets,
+            net_of,
+            junctions,
+        }
+    }
+
+    // MARK: - Geometry
+
+    /// True if `p` lies on the polyline `path`.
+    pub fn is_on(p: Pt, path: &[Pt]) -> bool {
+        path.windows(2)
+            .any(|w| Geometry::distance_to_segment(p, w[0], w[1]) < TOLERANCE)
+    }
+
+    /// "R1-2" or "Q1-3 (C)" for a pin.
+    pub fn pin_name(r: ItemRef, drawing: &Drawing) -> String {
+        for page in &drawing.pages {
+            if let Some(part) = page.parts.iter().find(|p| p.id == r.part) {
+                if let Some(pin) = part.items.get(r.item) {
+                    let reference = part
+                        .info
+                        .as_ref()
+                        .map(|i| i.reference())
+                        .unwrap_or_else(|| "?".to_string());
+                    return if pin.text.is_empty() {
+                        format!("{}-{}", reference, pin.number)
+                    } else {
+                        format!("{}-{} ({})", reference, pin.number, pin.text)
+                    };
+                }
+            }
+        }
+        "?".to_string()
+    }
+
+    pub fn summary(&self, net_index: usize, drawing: &Drawing) -> String {
+        let Some(net) = self.nets.get(net_index) else {
+            return String::new();
+        };
+        let mut pins: Vec<String> = net
+            .pins
+            .iter()
+            .map(|r| Netlist::pin_name(*r, drawing))
+            .collect();
+        pins.sort_by(|a, b| a.cmp(b));
+        if pins.is_empty() {
+            format!("Net {}: not connected to any pins", net.name)
+        } else {
+            format!("Net {}: {}", net.name, pins.join(", "))
+        }
+    }
+
+    /// Plain-text netlist, one net per line.
+    pub fn text(&self, drawing: &Drawing, title: &str) -> String {
+        let mut lines = vec![
+            format!("# eCad netlist: {}", title),
+            "# net: pins (reference-pin)".to_string(),
+        ];
+        let mut nets: Vec<&Net> = self.nets.iter().collect();
+        nets.sort_by(|a, b| a.name.cmp(&b.name));
+        for net in nets {
+            let mut pins: Vec<String> = net
+                .pins
+                .iter()
+                .map(|r| Netlist::pin_name(*r, drawing))
+                .collect();
+            pins.sort_by(|a, b| a.cmp(b));
+            lines.push(format!("{}: {}", net.name, pins.join(" ")));
+        }
+        lines.join("\n") + "\n"
+    }
+}
+
+fn find(parent: &mut HashMap<ItemRef, ItemRef>, x: ItemRef) -> ItemRef {
+    let mut root = x;
+    while let Some(&p) = parent.get(&root) {
+        if p == root {
+            break;
+        }
+        root = p;
+    }
+    // Path compression.
+    let mut node = x;
+    while let Some(&p) = parent.get(&node) {
+        if p == root {
+            break;
+        }
+        parent.insert(node, root);
+        node = p;
+    }
+    root
+}
+
+fn union(parent: &mut HashMap<ItemRef, ItemRef>, a: ItemRef, b: ItemRef) {
+    let ra = find(parent, a);
+    let rb = find(parent, b);
+    if ra != rb {
+        parent.insert(ra, rb);
+    }
+}
+
+/// Points where three or more wire arms (or pins) meet.
+fn junction_points(wires: &[Vec<Pt>], pins: &[Pt]) -> Vec<Pt> {
+    let mut candidates: Vec<Pt> = pins.to_vec();
+    for path in wires {
+        for end in [path.first(), path.last()].into_iter().flatten() {
+            if !candidates.iter().any(|c| c.distance(*end) < TOLERANCE) {
+                candidates.push(*end);
+            }
+        }
+    }
+    candidates
+        .into_iter()
+        .filter(|p| {
+            let mut arms = pins.iter().filter(|q| q.distance(*p) < TOLERANCE).count() as i32;
+            for path in wires {
+                let (Some(first), Some(last)) = (path.first(), path.last()) else {
+                    continue;
+                };
+                if first.distance(*p) < TOLERANCE || last.distance(*p) < TOLERANCE {
+                    arms += 1;
+                } else if Netlist::is_on(*p, path) {
+                    arms += 2;
+                }
+            }
+            arms >= 3
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Page, Part};
+
+    fn pt(x: f64, y: f64) -> Pt {
+        Pt::new(x, y)
+    }
+
+    fn wire(points: Vec<Pt>) -> Part {
+        Part::new(
+            vec![crate::model::Primitive::new(PrimitiveKind::Wire, points)],
+            None,
+        )
+    }
+
+    #[test]
+    fn crossing_wires_do_not_connect() {
+        let drawing = Drawing {
+            pages: vec![Page {
+                name: "1".into(),
+                parts: vec![
+                    wire(vec![pt(0.0, 0.0), pt(100.0, 0.0)]),
+                    wire(vec![pt(50.0, -50.0), pt(50.0, 50.0)]),
+                ],
+                board: None,
+            }],
+            ..Drawing::default()
+        };
+        let netlist = Netlist::new(&drawing);
+        // Each wire becomes its own net (no pins), so two nets.
+        assert_eq!(netlist.nets.len(), 2);
+    }
+
+    #[test]
+    fn same_labels_join_across_pages() {
+        let pin_a = Part::new(
+            vec![{
+                let mut p = crate::model::Primitive::new(PrimitiveKind::Pin, vec![pt(0.0, 0.0)]);
+                p.number = 1;
+                p
+            }],
+            None,
+        );
+        let mut label_a = crate::model::Primitive::new(PrimitiveKind::NetLabel, vec![pt(0.0, 0.0)]);
+        label_a.text = "SDA".into();
+        let label_b = label_a.clone();
+        let drawing = Drawing {
+            pages: vec![
+                Page {
+                    name: "1".into(),
+                    parts: vec![pin_a.clone(), Part::new(vec![label_a], None)],
+                    board: None,
+                },
+                Page {
+                    name: "2".into(),
+                    parts: vec![Part::new(vec![label_b], None)],
+                    board: None,
+                },
+            ],
+            ..Drawing::default()
+        };
+        let netlist = Netlist::new(&drawing);
+        let sda = netlist
+            .nets
+            .iter()
+            .find(|n| n.name == "SDA")
+            .expect("SDA net");
+        assert!(sda.is_named);
+        assert_eq!(sda.labels.len(), 2);
+    }
+}

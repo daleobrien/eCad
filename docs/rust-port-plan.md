@@ -120,8 +120,8 @@ Footprints come from `Library/Footprints` by name.
 - **5b (placement, done):** select and drag footprints (grid snap, ⌥ fine),
   rotate (R / ⌘R), flip to the bottom, drag board-outline corners, band select,
   and the board details panel (size, scale, stack-up).
-- **5c (routing):** route tracks with 45° bends, switch layer (L), drop vias
-  (V), snap to pads and corners; track width and clearance.
+- **5c (routing, done):** route tracks with 45° bends, switch layer (L), drop
+  vias (V), snap to pads and corners; track width and clearance.
 - **5d (copper + checks):** port `BoardCopper` connectivity, the ratsnest, copper
   zones/fill, and board DRC (clearance/shorts).
 - **5e (manufacturing):** Gerber + drill + BOM export (`ManufacturingExport`),
@@ -281,3 +281,9 @@ App-bundle polish, then delete the Swift sources.
   to move the board on the sheet. Selected footprints get a halo and hover is
   shown; a right-panel **Board** tab lists size, scale, layers, stack-up and
   counts. Moves, reshapes and rotations are undoable.
+- **2026-11-28 (Phase 5c):** **Route** (second toolbar row) turns on the router:
+  clicks drop corners with 45° bends, snapping to pads, track corners and vias;
+  the pending track previews faintly with a cross cursor. While routing **L**
+  cycles the copper layer, **V** adds a via and switches layer, **Enter**
+  finishes the track, **Backspace** removes the last corner, and **Esc** / **W**
+  stop. Tracks use the board's width and finished routes are undoable.

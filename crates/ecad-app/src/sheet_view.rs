@@ -6,16 +6,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ecad_core::{
-    number_parts, DesignCheck, DesignIssue, Drawing, Footprint, ItemRef, LabelField, LibraryLink,
-    Netlist, Page, Part, PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect,
-    Severity, TitleBlock, GRID_PITCH, RGBA,
+    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, ItemRef, LabelField,
+    LibraryLink, Netlist, Page, Part, PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt,
+    Rect, Severity, TitleBlock, GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
 use uuid::Uuid;
 
 use crate::render::{
-    paint_board, paint_page, title_cell, title_cell_at, EditOverlay, Overlay, TitleCell, View,
+    paint_board, paint_page, title_cell, title_cell_at, BoardOverlay, EditOverlay, Overlay,
+    TitleCell, View,
 };
 
 const MIN_ZOOM: f32 = 0.05;
@@ -261,6 +262,11 @@ pub struct SheetView {
     board_selection: HashSet<Uuid>,
     board_hover: Option<Uuid>,
     board_drag: BoardDrag,
+    /// Routing tracks: pending corners and cursor in board millimetres.
+    routing: bool,
+    route_layer: CopperLayer,
+    route_pending: Vec<Pt>,
+    route_cursor: Option<Pt>,
 
     wire_mode: bool,
     pending: Vec<Pt>,
@@ -306,6 +312,10 @@ impl SheetView {
             board_selection: HashSet::new(),
             board_hover: None,
             board_drag: BoardDrag::Idle,
+            routing: false,
+            route_layer: CopperLayer::Top,
+            route_pending: Vec::new(),
+            route_cursor: None,
             wire_mode: false,
             pending: Vec::new(),
             wire_cursor: None,
@@ -1525,6 +1535,9 @@ impl SheetView {
         self.board_selection.clear();
         self.board_hover = None;
         self.board_drag = BoardDrag::Idle;
+        self.routing = false;
+        self.route_pending.clear();
+        self.route_cursor = None;
         cx.notify();
     }
 
@@ -1562,6 +1575,9 @@ impl SheetView {
         self.board_selection.clear();
         self.board_hover = None;
         self.board_drag = BoardDrag::Idle;
+        self.routing = false;
+        self.route_pending.clear();
+        self.route_cursor = None;
         cx.notify();
     }
 
@@ -2122,6 +2138,9 @@ impl SheetView {
                             view.board_selection.clear();
                             view.board_hover = None;
                             view.board_drag = BoardDrag::Idle;
+                            view.routing = false;
+                            view.route_pending.clear();
+                            view.route_cursor = None;
                             view.fits = true;
                         }
                         Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
@@ -2442,6 +2461,168 @@ impl SheetView {
         }
     }
 
+    fn toggle_routing(&mut self, cx: &mut Context<Self>) {
+        self.routing = !self.routing;
+        self.route_pending.clear();
+        self.route_cursor = None;
+        self.selection.clear();
+        self.board_selection.clear();
+        self.drag = Drag::Idle;
+        self.board_drag = BoardDrag::Idle;
+        self.wire_mode = false;
+        if let Some(board) = self.board_ref() {
+            if !board.layers().contains(&self.route_layer) {
+                self.route_layer = CopperLayer::Top;
+            }
+        }
+        cx.notify();
+    }
+
+    /// The nearest connectable point to a board point, on the route layer.
+    fn route_snap(&self, bp: Pt, alt: bool) -> Pt {
+        let Some(board) = self.board_ref() else {
+            return bp.snapped(0.5);
+        };
+        if let Some(center) = self.pad_under(bp, self.route_layer) {
+            return center;
+        }
+        let reach = 8.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        let mut best: Option<Pt> = None;
+        let mut best_distance = reach;
+        for track in &board.tracks {
+            if track.layer != self.route_layer {
+                continue;
+            }
+            for q in &track.points {
+                let d = q.distance(bp);
+                if d < best_distance {
+                    best_distance = d;
+                    best = Some(*q);
+                }
+            }
+        }
+        for via in &board.vias {
+            let d = via.at.distance(bp);
+            if d < best_distance {
+                best_distance = d;
+                best = Some(via.at);
+            }
+        }
+        best.unwrap_or_else(|| bp.snapped(if alt { 0.1 } else { 0.5 }))
+    }
+
+    /// A pad centre on `layer` whose copper contains `bp`, if any.
+    fn pad_under(&self, bp: Pt, layer: CopperLayer) -> Option<Pt> {
+        let board = self.board_ref()?;
+        for placement in board.placements.iter().rev() {
+            let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) else {
+                continue;
+            };
+            let pad_layer = if placement.is_bottom() {
+                CopperLayer::Bottom
+            } else {
+                CopperLayer::Top
+            };
+            for pad in &footprint.pads {
+                let matches = pad.drill.is_some() || pad_layer == layer;
+                if !matches {
+                    continue;
+                }
+                let center = placement.world(pad.center);
+                let r = pad.size.0.max(pad.size.1) / 2.0;
+                if center.distance(bp) <= r + 0.01 {
+                    return Some(center);
+                }
+            }
+        }
+        None
+    }
+
+    fn route_click(&mut self, sheet: Pt, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let Some(bp) = self.board_point(sheet) else {
+            return;
+        };
+        let q = self.route_snap(bp, ev.modifiers.alt);
+        if self.route_pending.is_empty() {
+            self.route_pending = vec![q];
+            self.route_cursor = Some(q);
+            cx.notify();
+            return;
+        }
+        let last = *self.route_pending.last().unwrap();
+        if last.distance(q) > 1e-6 {
+            self.route_pending.extend(route45(last, q));
+        }
+        self.route_cursor = Some(q);
+        let start = self.route_pending.first().copied().unwrap_or(q);
+        let on_pad = self.pad_under(bp, self.route_layer).is_some() && q.distance(start) > 1e-6;
+        if on_pad || ev.click_count >= 2 {
+            self.finish_route(cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    fn finish_route(&mut self, cx: &mut Context<Self>) {
+        let points = std::mem::take(&mut self.route_pending);
+        self.route_cursor = None;
+        let mut clean: Vec<Pt> = Vec::new();
+        for p in points {
+            if clean.last().is_none_or(|l| l.distance(p) > 0.001) {
+                clean.push(p);
+            }
+        }
+        if clean.len() >= 2 {
+            let width = self.board_ref().map(|b| b.track_width).unwrap_or(0.25);
+            let layer = self.route_layer;
+            self.push_undo();
+            if let Some(board) = self.board_mut() {
+                board
+                    .tracks
+                    .push(ecad_core::Track::new(layer, width, clean));
+            }
+        }
+        cx.notify();
+    }
+
+    fn add_via(&mut self, cx: &mut Context<Self>) {
+        let Some(last) = self.route_pending.last().copied() else {
+            self.route_layer = self.route_layer.other();
+            cx.notify();
+            return;
+        };
+        self.finish_route(cx);
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            if !board.vias.iter().any(|v| v.at.distance(last) < 0.01) {
+                board.vias.push(ecad_core::Via {
+                    id: Uuid::new_v4(),
+                    at: last,
+                    diameter: 0.6,
+                    drill: 0.3,
+                });
+            }
+        }
+        self.route_layer = self.route_layer.other();
+        self.route_pending = vec![last];
+        self.route_cursor = Some(last);
+        cx.notify();
+    }
+
+    fn cycle_route_layer(&mut self, cx: &mut Context<Self>) {
+        let layers = self
+            .board_ref()
+            .map(|b| b.layers())
+            .unwrap_or_else(|| vec![CopperLayer::Top, CopperLayer::Bottom]);
+        let i = layers
+            .iter()
+            .position(|l| *l == self.route_layer)
+            .unwrap_or(0);
+        self.route_layer = layers[(i + 1) % layers.len()];
+        cx.notify();
+    }
+
     /// True when `position` is over the toolbar, the page tabs, or an open
     /// panel, where the drawing must not react.
     fn in_chrome(&self, position: Point<Pixels>) -> bool {
@@ -2473,7 +2654,11 @@ impl SheetView {
 
         if ev.button == MouseButton::Left {
             if self.board_contains(p) {
-                self.board_mouse_down(p, ev, cx);
+                if self.routing {
+                    self.route_click(p, ev, cx);
+                } else {
+                    self.board_mouse_down(p, ev, cx);
+                }
                 return;
             }
             if !self.board_selection.is_empty() || !matches!(self.board_drag, BoardDrag::Idle) {
@@ -2565,6 +2750,13 @@ impl SheetView {
         }
         {
             let sheet = self.model_at(ev.position);
+            if self.routing {
+                if let Some(bp) = self.board_point(sheet) {
+                    self.route_cursor = Some(self.route_snap(bp, ev.modifiers.alt));
+                    cx.notify();
+                }
+                return;
+            }
             if !matches!(self.board_drag, BoardDrag::Idle) || self.board_contains(sheet) {
                 self.board_mouse_move(ev, cx);
                 return;
@@ -2744,6 +2936,48 @@ impl SheetView {
             return;
         }
 
+        if self.routing {
+            match key.as_str() {
+                "escape" => {
+                    if !self.route_pending.is_empty() {
+                        self.route_pending.clear();
+                        self.route_cursor = None;
+                    } else {
+                        self.routing = false;
+                    }
+                    cx.notify();
+                    return;
+                }
+                "enter" | "return" => {
+                    self.finish_route(cx);
+                    return;
+                }
+                "l" if !command => {
+                    self.cycle_route_layer(cx);
+                    return;
+                }
+                "v" if !command => {
+                    self.add_via(cx);
+                    return;
+                }
+                "w" if !command => {
+                    self.routing = false;
+                    self.route_pending.clear();
+                    self.route_cursor = None;
+                    cx.notify();
+                    return;
+                }
+                "backspace" | "delete" => {
+                    self.route_pending.pop();
+                    if self.route_pending.is_empty() {
+                        self.route_cursor = None;
+                    }
+                    cx.notify();
+                    return;
+                }
+                _ => {}
+            }
+        }
         if !self.board_selection.is_empty() {
             let step = if modifiers.alt { 0.1 } else { 0.5 };
             match key.as_str() {
@@ -2863,6 +3097,24 @@ fn append_route(points: &mut Vec<Pt>, from: Pt, to: Pt) {
         points.push(Pt::new(to.x, from.y));
     }
     points.push(to);
+}
+
+/// Straight, then 45°: the usual way tracks bend.
+fn route45(from: Pt, to: Pt) -> Vec<Pt> {
+    let dx = to.x - from.x;
+    let dy = to.y - from.y;
+    let ax = dx.abs();
+    let ay = dy.abs();
+    if ax < 0.001 || ay < 0.001 || (ax - ay).abs() < 0.001 {
+        return vec![to];
+    }
+    let d = ax.min(ay);
+    let corner = if ax > ay {
+        Pt::new(from.x + dx.signum() * (ax - d), from.y)
+    } else {
+        Pt::new(from.x, from.y + dy.signum() * (ay - d))
+    };
+    vec![corner, to]
 }
 
 fn rect_intersects(a: Rect, b: Rect) -> bool {
@@ -3097,6 +3349,27 @@ impl Render for SheetView {
         }
         let board_selection: HashSet<Uuid> = self.board_selection.clone();
         let board_hover: Option<Uuid> = self.board_hover;
+        let route_layer = self.route_layer;
+        let route_cursor = if self.routing {
+            self.route_cursor
+        } else {
+            None
+        };
+        let route_points: Option<Vec<Pt>> = if self.routing {
+            let mut pts = self.route_pending.clone();
+            if let Some(cursor) = self.route_cursor {
+                match pts.last().copied() {
+                    Some(last) if last.distance(cursor) > 1e-6 => {
+                        pts.extend(route45(last, cursor));
+                    }
+                    None => pts.push(cursor),
+                    _ => {}
+                }
+            }
+            Some(pts)
+        } else {
+            None
+        };
         let check_issues: Vec<DesignIssue> = if self.show_right && self.right_tab == RightTab::Check
         {
             DesignCheck::run(self.drawing.as_ref())
@@ -3346,6 +3619,12 @@ impl Render for SheetView {
                 cx.notify();
             }));
 
+        let route_active = self.routing;
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Route", route_active, |this, cx| {
+                this.toggle_routing(cx)
+            }));
+
         style_bar_children =
             style_bar_children.child(tool_button(cx, "Annotate", false, |this, cx| {
                 this.annotate(cx)
@@ -3484,13 +3763,19 @@ impl Render for SheetView {
                                 cx,
                             );
                             if let Some(board) = page.board.as_ref() {
+                                let board_overlay = BoardOverlay {
+                                    selection: &board_selection,
+                                    hover: board_hover,
+                                    route: route_points.as_deref(),
+                                    route_layer,
+                                    route_cursor,
+                                };
                                 paint_board(
                                     &view,
                                     board,
                                     &board_footprints,
                                     &board_refs,
-                                    &board_selection,
-                                    board_hover,
+                                    &board_overlay,
                                     window,
                                     cx,
                                 );

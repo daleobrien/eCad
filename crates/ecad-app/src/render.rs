@@ -846,13 +846,24 @@ fn layer_color(layer: CopperLayer) -> Rgba {
 }
 
 /// The PCB box on the sheet: area panel, board shape, footprints, tracks, vias.
+/// Extra board state drawn on top: selection, hover and the routing preview.
+pub struct BoardOverlay<'a> {
+    pub selection: &'a HashSet<Uuid>,
+    pub hover: Option<Uuid>,
+    /// The track being routed, in board millimetres (already including the
+    /// cursor), drawn faintly on `route_layer`.
+    pub route: Option<&'a [Pt]>,
+    pub route_layer: CopperLayer,
+    /// The snapped cursor, drawn as a cross while routing.
+    pub route_cursor: Option<Pt>,
+}
+
 pub fn paint_board(
     view: &View,
     board: &Board,
     footprints: &HashMap<String, Footprint>,
     references: &HashMap<Uuid, String>,
-    selection: &HashSet<Uuid>,
-    hover: Option<Uuid>,
+    overlay: &BoardOverlay,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -961,7 +972,7 @@ pub fn paint_board(
         let corner_a = bs.pt(Pt::new(world.x, world.y));
         let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
         let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
-        if selection.contains(&placement.id) {
+        if overlay.selection.contains(&placement.id) {
             fill_rect_model(
                 view,
                 halo,
@@ -973,7 +984,7 @@ pub fn paint_board(
                 },
                 window,
             );
-        } else if hover == Some(placement.id) {
+        } else if overlay.hover == Some(placement.id) {
             stroke_rect_model(
                 view,
                 halo,
@@ -1077,6 +1088,26 @@ pub fn paint_board(
             },
             window,
         );
+    }
+
+    // The track being routed, faint on its layer, with a cross at the cursor.
+    if let Some(route) = overlay.route {
+        if route.len() >= 2 {
+            let pts: Vec<Pt> = route.iter().map(|p| bs.pt(*p)).collect();
+            let width = view.len(board.track_width * board.scale).max(1.0);
+            let mut color = layer_color(overlay.route_layer);
+            color.a = 0.5;
+            stroke_poly(&pts, false, width, color, view, window);
+        }
+    }
+    if let Some(cursor) = overlay.route_cursor {
+        let center = view.sp(bs.pt(cursor));
+        let x: f32 = center.x.into();
+        let y: f32 = center.y.into();
+        let r = 8.0;
+        let color = layer_color(overlay.route_layer);
+        stroke_screen_line(x - r, y, x + r, y, 1.0, color, window);
+        stroke_screen_line(x, y - r, x, y + r, 1.0, color, window);
     }
 }
 

@@ -1,4 +1,4 @@
-//! eCad — a schematic editor for macOS, built on GPUI.
+//! eCad — a schematic editor for macOS, built with GPUI.
 //!
 //! Pass a converted `.ecad` file as the first argument to open it:
 //!
@@ -16,13 +16,65 @@ use gpui::prelude::*;
 use gpui::*;
 use sheet_view::SheetView;
 
-gpui::actions!(ecad, [Quit, NewWindow]);
+gpui::actions!(
+    ecad,
+    [
+        Quit,
+        NewWindow,
+        Open,
+        Save,
+        SaveAs,
+        ExportBom,
+        ExportNetlist,
+        ExportSvg,
+        ExportManufacturing,
+        NewIc,
+        Annotate,
+        Route,
+        Upgrade,
+    ]
+);
 
 fn main() {
     Application::new().run(|cx: &mut App| {
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_action(|_: &NewWindow, cx| {
             let _ = open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
+        });
+
+        // Menu actions act on the active window's sheet.
+        cx.on_action(|_: &Open, cx| {
+            with_sheet(cx, |view, _window, cx| view.open(cx));
+        });
+        cx.on_action(|_: &Save, cx| {
+            with_sheet(cx, |view, window, cx| view.save(window, cx));
+        });
+        cx.on_action(|_: &SaveAs, cx| {
+            with_sheet(cx, |view, _window, cx| view.save_as(cx));
+        });
+        cx.on_action(|_: &ExportBom, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_bom(cx));
+        });
+        cx.on_action(|_: &ExportNetlist, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_netlist(cx));
+        });
+        cx.on_action(|_: &ExportSvg, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_svg(cx));
+        });
+        cx.on_action(|_: &ExportManufacturing, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
+        });
+        cx.on_action(|_: &NewIc, cx| {
+            with_sheet(cx, |view, window, cx| view.open_pin_dialog(window, cx));
+        });
+        cx.on_action(|_: &Annotate, cx| {
+            with_sheet(cx, |view, _window, cx| view.annotate(cx));
+        });
+        cx.on_action(|_: &Route, cx| {
+            with_sheet(cx, |view, _window, cx| view.toggle_routing(cx));
+        });
+        cx.on_action(|_: &Upgrade, cx| {
+            with_sheet(cx, |view, _window, cx| view.upgrade_library_files(cx));
         });
 
         cx.set_menus(menus());
@@ -34,6 +86,13 @@ fn main() {
 
         cx.activate(true);
     });
+}
+
+/// Run `f` on the active window's [`SheetView`], if the active window is one.
+fn with_sheet(cx: &mut App, f: impl FnOnce(&mut SheetView, &mut Window, &mut Context<SheetView>)) {
+    if let Some(handle) = cx.active_window().and_then(|w| w.downcast::<SheetView>()) {
+        let _ = handle.update(cx, |view, window, cx| f(view, window, cx));
+    }
 }
 
 fn load_initial() -> (Drawing, String, Option<PathBuf>) {
@@ -91,7 +150,32 @@ fn menus() -> Vec<Menu> {
             items: vec![
                 MenuItem::action("New Window", NewWindow),
                 MenuItem::separator(),
+                MenuItem::action("Open…", Open),
+                MenuItem::action("Save", Save),
+                MenuItem::action("Save As…", SaveAs),
+                MenuItem::separator(),
+                MenuItem::submenu(Menu {
+                    name: "Export".into(),
+                    items: vec![
+                        MenuItem::action("BOM (CSV)", ExportBom),
+                        MenuItem::action("KiCad Netlist", ExportNetlist),
+                        MenuItem::action("SVG", ExportSvg),
+                        MenuItem::action("Manufacturing Files…", ExportManufacturing),
+                    ],
+                }),
+                MenuItem::separator(),
                 MenuItem::action("Quit eCad", Quit),
+            ],
+        },
+        Menu {
+            name: "Tools".into(),
+            items: vec![
+                MenuItem::action("New IC…", NewIc),
+                MenuItem::action("Annotate Parts", Annotate),
+                MenuItem::separator(),
+                MenuItem::action("Route Tracks", Route),
+                MenuItem::separator(),
+                MenuItem::action("Upgrade Files…", Upgrade),
             ],
         },
     ]

@@ -872,7 +872,7 @@ impl SheetView {
         cx.notify();
     }
 
-    fn open_pin_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_pin_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dialog = Some(PinDialog {
             name: String::new(),
             prefix: "U".to_string(),
@@ -1912,7 +1912,7 @@ impl SheetView {
         }
     }
 
-    fn annotate(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn annotate(&mut self, cx: &mut Context<Self>) {
         let mut used = self.drawing.used_indices();
         self.push_undo();
         let drawing = Arc::make_mut(&mut self.drawing);
@@ -2012,7 +2012,7 @@ impl SheetView {
         }
     }
 
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = self.path.clone() {
             self.write_to(&path);
             window.set_window_title(&format!("eCad — {}", self.display_name));
@@ -2022,7 +2022,7 @@ impl SheetView {
         }
     }
 
-    fn save_as(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
         let directory = self
             .path
             .as_ref()
@@ -2048,18 +2048,18 @@ impl SheetView {
         .detach();
     }
 
-    fn export_bom(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn export_bom(&mut self, cx: &mut Context<Self>) {
         let csv = ecad_core::Bom::csv(self.drawing.as_ref());
         self.export_text("csv", csv, cx);
     }
 
-    fn export_netlist(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn export_netlist(&mut self, cx: &mut Context<Self>) {
         let netlist = Netlist::new(self.drawing.as_ref());
         let text = netlist.kicad_netlist(self.drawing.as_ref(), &self.display_name);
         self.export_text("net", text, cx);
     }
 
-    fn export_svg(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn export_svg(&mut self, cx: &mut Context<Self>) {
         let drawing = self.drawing.clone();
         let page_index = self.page_index;
         let Some(page) = drawing.pages.get(page_index) else {
@@ -2076,7 +2076,7 @@ impl SheetView {
         self.export_text("svg", svg, cx);
     }
 
-    fn export_manufacturing(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn export_manufacturing(&mut self, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
         let footprints: HashMap<String, Footprint> = self
             .footprint_cache
@@ -2116,7 +2116,7 @@ impl SheetView {
         .detach();
     }
 
-    fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {
         let mut parts = 0;
         let mut footprints = 0;
         let mut drawings = 0;
@@ -2193,7 +2193,7 @@ impl SheetView {
         .detach();
     }
 
-    fn open(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn open(&mut self, cx: &mut Context<Self>) {
         let options = PathPromptOptions {
             files: true,
             directories: false,
@@ -2552,7 +2552,7 @@ impl SheetView {
         }
     }
 
-    fn toggle_routing(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_routing(&mut self, cx: &mut Context<Self>) {
         self.routing = !self.routing;
         self.route_pending.clear();
         self.route_cursor = None;
@@ -3690,10 +3690,6 @@ impl Render for SheetView {
                 this.fits = true;
                 cx.notify();
             }));
-        style_bar_children =
-            style_bar_children.child(tool_button(cx, "Upgrade", false, |this, cx| {
-                this.upgrade_library_files(cx)
-            }));
         let details_active = self.show_right && self.right_tab == RightTab::Details;
         style_bar_children =
             style_bar_children.child(tool_button(cx, "Details", details_active, |this, cx| {
@@ -3743,48 +3739,6 @@ impl Render for SheetView {
                 this.fits = true;
                 cx.notify();
             }));
-
-        let route_active = self.routing;
-        style_bar_children =
-            style_bar_children.child(tool_button(cx, "Route", route_active, |this, cx| {
-                this.toggle_routing(cx)
-            }));
-        style_bar_children = style_bar_children.child(tool_button(cx, "Fab", false, |this, cx| {
-            this.export_manufacturing(cx)
-        }));
-
-        style_bar_children =
-            style_bar_children.child(tool_button(cx, "Annotate", false, |this, cx| {
-                this.annotate(cx)
-            }));
-
-        style_bar_children = style_bar_children.child(
-            div()
-                .px(px(8.0))
-                .py(px(3.0))
-                .rounded(px(4.0))
-                .border_1()
-                .border_color(rgb(0x9a9a9a))
-                .bg(rgb(0xffffff))
-                .child("New IC")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _ev: &MouseDownEvent, window, cx| {
-                        this.open_pin_dialog(window, cx)
-                    }),
-                ),
-        );
-
-        style_bar_children = style_bar_children.child(tool_button(cx, "BOM", false, |this, cx| {
-            this.export_bom(cx)
-        }));
-        style_bar_children =
-            style_bar_children.child(tool_button(cx, "Netlist", false, |this, cx| {
-                this.export_netlist(cx)
-            }));
-        style_bar_children = style_bar_children.child(tool_button(cx, "SVG", false, |this, cx| {
-            this.export_svg(cx)
-        }));
 
         let style_bar = div()
             .absolute()

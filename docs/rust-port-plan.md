@@ -140,7 +140,8 @@ Footprints come from `Library/Footprints` by name.
 
 - **Toolbar icons + tooltips:** replace the text labels with vector icons (port
   the Swift `ToolbarIcons` drawing, or embed SVGs via an `AssetSource`) and add
-  hover tooltips; keep text labels as accessibility fallbacks.
+  hover tooltips; keep text labels as accessibility fallbacks. (Menus now carry
+  the less-used actions — see the menu commit — so the toolbar has room again.)
 - Native feel: autosave + debounce, undo/redo UI, print via PDF, app icon,
   window autosave/restore, accessibility labels.
 
@@ -321,3 +322,9 @@ App-bundle polish, then delete the Swift sources.
   if its file isn't current. This also fixed a latent bug: library part files
   hold an *array* of parts, which the reader now accepts (and writes back as an
   array), so placing from the library works again.
+- **2026-11-28 (menus):** moved the crowded second toolbar row's less-used
+  actions into the macOS menubar so the toolbar fits a narrow window: **File**
+  (Open, Save, Save As, and **Export ▸** BOM / KiCad Netlist / SVG /
+  Manufacturing Files), and **Tools** (New IC, Annotate Parts, Route Tracks,
+  Upgrade Files). Menu items dispatch GPUI actions handled by the active
+  window's sheet.

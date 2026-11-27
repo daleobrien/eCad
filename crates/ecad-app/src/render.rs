@@ -10,8 +10,8 @@ use ecad_core::primitive::{
     approx_text_size, Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE,
 };
 use ecad_core::{
-    Board, BoardPlacement, CopperLayer, Footprint, Page, Primitive, PrimitiveKind, Pt, Rect, Size,
-    TitleBlock, RGBA,
+    Board, BoardPlacement, CopperLayer, Footprint, Page, Primitive, PrimitiveKind, Pt,
+    RatsnestLine, Rect, Size, TitleBlock, RGBA,
 };
 use gpui::*;
 use std::collections::{HashMap, HashSet};
@@ -856,6 +856,8 @@ pub struct BoardOverlay<'a> {
     pub route_layer: CopperLayer,
     /// The snapped cursor, drawn as a cross while routing.
     pub route_cursor: Option<Pt>,
+    /// Connections still to route, drawn as the ratsnest.
+    pub ratsnest: &'a [RatsnestLine],
 }
 
 pub fn paint_board(
@@ -1086,6 +1088,25 @@ pub fn paint_board(
                 b: 1.0,
                 a: 1.0,
             },
+            window,
+        );
+    }
+
+    // The ratsnest: connections still to route.
+    for line in overlay.ratsnest {
+        let a = bs.pt(line.from);
+        let b = bs.pt(line.to);
+        stroke_poly(
+            &[a, b],
+            false,
+            1.0,
+            Rgba {
+                r: 0.0,
+                g: 0.45,
+                b: 1.0,
+                a: 0.8,
+            },
+            view,
             window,
         );
     }

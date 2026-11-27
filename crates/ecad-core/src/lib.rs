@@ -5,6 +5,7 @@
 //! board editor).
 
 pub mod board;
+pub mod board_copper;
 pub mod bom;
 pub mod design_check;
 pub mod document;
@@ -19,6 +20,7 @@ pub mod svg;
 pub mod wiretidy;
 
 pub use board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via, Zone};
+pub use board_copper::{BoardCopper, PadSite, Problem, RatsnestLine};
 pub use bom::{Bom, BomRow};
 pub use design_check::{DesignCheck, DesignIssue, Severity};
 pub use geometry::{Geometry, Pt, Rect};

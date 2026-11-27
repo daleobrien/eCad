@@ -122,8 +122,8 @@ Footprints come from `Library/Footprints` by name.
   and the board details panel (size, scale, stack-up).
 - **5c (routing, done):** route tracks with 45° bends, switch layer (L), drop
   vias (V), snap to pads and corners; track width and clearance.
-- **5d (copper + checks):** port `BoardCopper` connectivity, the ratsnest, copper
-  zones/fill, and board DRC (clearance/shorts).
+- **5d (copper + checks, done):** ported `BoardCopper` connectivity, the
+  ratsnest, and board DRC (clearance/shorts); zone-fill rendering still to come.
 - **5e (manufacturing):** Gerber + drill + BOM export (`ManufacturingExport`),
   and the board inspector (stack-up, mask colour, finish).
 
@@ -287,3 +287,10 @@ App-bundle polish, then delete the Swift sources.
   cycles the copper layer, **V** adds a via and switches layer, **Enter**
   finishes the track, **Backspace** removes the last corner, and **Esc** / **W**
   stop. Tracks use the board's width and finished routes are undoable.
+- **2026-11-28 (Phase 5d):** ported the copper model to `ecad-core`
+  (`BoardCopper`): pad→net sites, track/via/pad connectivity (union-find), the
+  per-net spanning-tree **ratsnest**, and board DRC — copper spacing between
+  different nets, unrouted nets, and parts/tracks off the board. The PCB draws
+  the blue **ratsnest** of connections still to route, and the board DRC issues
+  appear in the **Check** panel (mapped to sheet coordinates, so clicking one
+  reveals the spot). Zone-fill rendering is still to come.

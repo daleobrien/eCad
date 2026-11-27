@@ -3370,12 +3370,42 @@ impl Render for SheetView {
         } else {
             None
         };
-        let check_issues: Vec<DesignIssue> = if self.show_right && self.right_tab == RightTab::Check
-        {
-            DesignCheck::run(self.drawing.as_ref())
-        } else {
-            Vec::new()
-        };
+        let mut check_issues: Vec<DesignIssue> =
+            if self.show_right && self.right_tab == RightTab::Check {
+                DesignCheck::run(self.drawing.as_ref())
+            } else {
+                Vec::new()
+            };
+        if self.show_right && self.right_tab == RightTab::Check {
+            if let Some(board) = drawing.pages.get(page_index).and_then(|p| p.board.as_ref()) {
+                let copper = ecad_core::BoardCopper::new(drawing.as_ref(), &board_footprints);
+                let netlist = Netlist::new(drawing.as_ref());
+                let problems = copper.problems(board, |n| {
+                    netlist
+                        .nets
+                        .get(n)
+                        .map(|net| net.name.clone())
+                        .unwrap_or_default()
+                });
+                for problem in problems {
+                    let point = Pt::new(
+                        board.origin.x + problem.at.x * board.scale,
+                        board.origin.y + problem.at.y * board.scale,
+                    );
+                    check_issues.push(DesignIssue {
+                        severity: if problem.error {
+                            Severity::Error
+                        } else {
+                            Severity::Warning
+                        },
+                        message: problem.message,
+                        page: page_index,
+                        point,
+                        part: None,
+                    });
+                }
+            }
+        }
         let issue_marks: Vec<(Pt, bool)> = check_issues
             .iter()
             .filter(|issue| issue.page == page_index)
@@ -3763,12 +3793,16 @@ impl Render for SheetView {
                                 cx,
                             );
                             if let Some(board) = page.board.as_ref() {
+                                let copper =
+                                    ecad_core::BoardCopper::new(&drawing, &board_footprints);
+                                let ratsnest = copper.unrouted();
                                 let board_overlay = BoardOverlay {
                                     selection: &board_selection,
                                     hover: board_hover,
                                     route: route_points.as_deref(),
                                     route_layer,
                                     route_cursor,
+                                    ratsnest: &ratsnest,
                                 };
                                 paint_board(
                                     &view,

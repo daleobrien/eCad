@@ -239,6 +239,8 @@ pub struct UpgradeReport {
     pub parts: usize,
     /// Footprint files re-saved.
     pub footprints: usize,
+    /// Drawing files re-saved.
+    pub drawings: usize,
     /// Files whose bytes actually changed.
     pub changed: usize,
     pub failed: Vec<(PathBuf, String)>,
@@ -246,13 +248,13 @@ pub struct UpgradeReport {
 
 impl UpgradeReport {
     pub fn total(&self) -> usize {
-        self.parts + self.footprints
+        self.parts + self.footprints + self.drawings
     }
 }
 
-/// Re-save every `.ecadpart` and `.ecadfoot` beneath `root` in the current
-/// format and version. Files already on the current version are rewritten
-/// unchanged; older or bare files are migrated as they are read.
+/// Re-save every `.ecad`, `.ecadpart` and `.ecadfoot` beneath `root` in the
+/// current format and version. Files already on the current version are
+/// rewritten unchanged; older or bare files are migrated as they are read.
 pub fn upgrade_library(root: &Path) -> Result<UpgradeReport> {
     if !root.is_dir() {
         bail!("{} is not a folder", root.display());
@@ -265,6 +267,7 @@ pub fn upgrade_library(root: &Path) -> Result<UpgradeReport> {
 enum Kind {
     Part,
     Footprint,
+    Drawing,
 }
 
 fn upgrade_dir(dir: &Path, report: &mut UpgradeReport) {
@@ -278,6 +281,7 @@ fn upgrade_dir(dir: &Path, report: &mut UpgradeReport) {
             continue;
         }
         match path.extension().and_then(|e| e.to_str()) {
+            Some("ecad") => re_save(&path, Kind::Drawing, report),
             Some("ecadpart") => re_save(&path, Kind::Part, report),
             Some("ecadfoot") => re_save(&path, Kind::Footprint, report),
             _ => {}
@@ -296,6 +300,7 @@ fn re_save(path: &Path, kind: Kind, report: &mut UpgradeReport) {
     let upgraded = match kind {
         Kind::Part => read_part(&bytes).and_then(|part| write_part(&part)),
         Kind::Footprint => read_footprint(&bytes).and_then(|footprint| write_footprint(&footprint)),
+        Kind::Drawing => read_drawing(&bytes).and_then(|drawing| write_drawing(&drawing)),
     };
     let out = match upgraded {
         Ok(out) => out,
@@ -314,6 +319,7 @@ fn re_save(path: &Path, kind: Kind, report: &mut UpgradeReport) {
     match kind {
         Kind::Part => report.parts += 1,
         Kind::Footprint => report.footprints += 1,
+        Kind::Drawing => report.drawings += 1,
     }
     if changed {
         report.changed += 1;
@@ -419,9 +425,22 @@ mod tests {
         let bare = serde_json::to_vec(&value["body"]).unwrap();
         std::fs::write(dir.join("bare.ecadpart"), &bare).unwrap();
 
+        // An old (v1 camelCase) drawing.
+        std::fs::write(
+            dir.join("old.ecad"),
+            br#"{"version":1,"sheetSize":[100,50],"pages":[]}"#,
+        )
+        .unwrap();
+
         let report = upgrade_library(&dir).unwrap();
         assert_eq!(report.parts, 2);
+        assert_eq!(report.drawings, 1);
         assert!(report.failed.is_empty());
+
+        // The old drawing is now a current envelope.
+        let drawing_info = inspect(&std::fs::read(dir.join("old.ecad")).unwrap()).unwrap();
+        assert_eq!(drawing_info.format.as_deref(), Some(FORMAT_DRAWING));
+        assert_eq!(drawing_info.version, DRAWING_VERSION);
 
         // The bare file is now a proper versioned envelope.
         let info = inspect(&std::fs::read(dir.join("bare.ecadpart")).unwrap()).unwrap();

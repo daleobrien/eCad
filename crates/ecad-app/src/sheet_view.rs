@@ -2117,28 +2117,53 @@ impl SheetView {
     }
 
     fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = default_library_root() else {
-            eprintln!("no library folder found");
-            return;
-        };
-        match ecad_core::document::upgrade_library(&root) {
-            Ok(report) => {
-                eprintln!(
-                    "library re-saved: {} files ({} parts, {} footprints), {} changed, {} failed",
-                    report.total(),
-                    report.parts,
-                    report.footprints,
-                    report.changed,
-                    report.failed.len()
-                );
-                for (path, error) in &report.failed {
-                    eprintln!("  {}: {error}", path.display());
+        let mut parts = 0;
+        let mut footprints = 0;
+        let mut drawings = 0;
+        let mut changed = 0;
+        let mut failed = 0;
+        if let Some(root) = default_library_root() {
+            match ecad_core::document::upgrade_library(&root) {
+                Ok(report) => {
+                    parts = report.parts;
+                    footprints = report.footprints;
+                    drawings = report.drawings;
+                    changed = report.changed;
+                    failed = report.failed.len();
+                    for (path, error) in &report.failed {
+                        eprintln!("  {}: {error}", path.display());
+                    }
+                    self.library = None;
+                    self.footprint_cache.clear();
                 }
-                self.library = None;
-                self.footprint_cache.clear();
+                Err(error) => eprintln!("could not re-save the library: {error:#}"),
             }
-            Err(error) => eprintln!("could not re-save the library: {error:#}"),
+        } else {
+            eprintln!("no library folder found");
         }
+
+        // The drawing that is open, if its file isn't already current.
+        if let Some(path) = self.path.clone() {
+            let needs_upgrade = match std::fs::read(&path) {
+                Ok(bytes) => match ecad_core::document::inspect(&bytes) {
+                    Ok(info) => {
+                        info.format.as_deref() != Some(ecad_core::document::FORMAT_DRAWING)
+                            || info.version != ecad_core::document::DRAWING_VERSION
+                    }
+                    Err(_) => true,
+                },
+                Err(_) => false,
+            };
+            if needs_upgrade {
+                self.write_to(&path);
+                drawings += 1;
+            }
+        }
+
+        eprintln!(
+            "upgrade: {drawings} drawings, {footprints} footprints, {parts} parts re-saved; \
+             {changed} bytes changed; {failed} failed"
+        );
         cx.notify();
     }
 
@@ -3666,7 +3691,7 @@ impl Render for SheetView {
                 cx.notify();
             }));
         style_bar_children =
-            style_bar_children.child(tool_button(cx, "Upgrade Lib", false, |this, cx| {
+            style_bar_children.child(tool_button(cx, "Upgrade", false, |this, cx| {
                 this.upgrade_library_files(cx)
             }));
         let details_active = self.show_right && self.right_tab == RightTab::Details;

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ecad_core::{
-    Drawing, LabelField, Netlist, Page, Part, PartInfo, Primitive, PrimitiveKind, Pt, Rect,
-    GRID_PITCH, RGBA,
+    number_parts, Drawing, LabelField, LibraryLink, Netlist, Page, Part, PartInfo, Primitive,
+    PrimitiveKind, Pt, Rect, GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -19,6 +19,13 @@ const MIN_ZOOM: f32 = 0.05;
 const MAX_ZOOM: f32 = 64.0;
 const PICK_PIXELS: f32 = 6.0;
 const UNDO_LIMIT: usize = 200;
+
+// Chrome geometry, in window pixels, used to keep pointer events that land on
+// the toolbar, page tabs or panels from reaching the drawing underneath.
+const TOP_CHROME: f32 = 84.0;
+const BOTTOM_CHROME: f32 = 34.0;
+const LIBRARY_WIDTH: f32 = 240.0;
+const INSPECTOR_WIDTH: f32 = 280.0;
 
 enum Drag {
     Idle,
@@ -45,11 +52,36 @@ enum Drag {
     },
 }
 
-/// The label currently being edited in place.
+/// A part detail that can be edited in the inspector.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum InspectorField {
+    Prefix,
+    Index,
+    Name,
+    Value,
+    Footprint,
+    Manufacturer,
+    Description,
+    Datasheet,
+}
+
+/// What the in-place editor is editing.
+enum EditTarget {
+    Item { part: Uuid, item: usize },
+    Field { part: Uuid, field: InspectorField },
+}
+
+/// The label or field currently being edited.
 struct EditState {
-    part: Uuid,
-    item: usize,
+    target: EditTarget,
     buffer: String,
+}
+
+/// One part found in the parts library.
+#[derive(Clone)]
+struct LibraryEntry {
+    rel: String,
+    path: PathBuf,
 }
 
 pub struct SheetView {
@@ -68,6 +100,9 @@ pub struct SheetView {
     editing: Option<EditState>,
     ink_color: RGBA,
     ink_width: f64,
+    show_library: bool,
+    show_inspector: bool,
+    library: Option<Vec<LibraryEntry>>,
 
     wire_mode: bool,
     pending: Vec<Pt>,
@@ -104,6 +139,9 @@ impl SheetView {
             editing: None,
             ink_color: RGBA::INK,
             ink_width: 0.5,
+            show_library: false,
+            show_inspector: true,
+            library: None,
             wire_mode: false,
             pending: Vec::new(),
             wire_cursor: None,
@@ -378,7 +416,10 @@ impl SheetView {
             self.wire_mode = false;
             self.pending.clear();
             self.wire_cursor = None;
-            self.editing = Some(EditState { part, item, buffer });
+            self.editing = Some(EditState {
+                target: EditTarget::Item { part, item },
+                buffer,
+            });
             cx.notify();
         }
     }
@@ -390,46 +431,97 @@ impl SheetView {
         let buffer = edit.buffer;
         self.push_undo();
         let mut changed = false;
-        if let Some(page) = self.page_mut() {
-            if let Some(part) = page.parts.iter_mut().find(|p| p.id == edit.part) {
-                let field = part.items.get(edit.item).and_then(|it| it.field);
-                match field {
-                    Some(LabelField::Reference) => {
-                        if let Some((prefix, index)) = PartInfo::parse_reference(&buffer) {
-                            if let Some(info) = part.info.as_mut() {
-                                changed = info.prefix != prefix || info.index != index;
-                                info.prefix = prefix;
-                                info.index = index;
+        match edit.target {
+            EditTarget::Item { part, item } => {
+                if let Some(page) = self.page_mut() {
+                    if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
+                        let field = p.items.get(item).and_then(|it| it.field);
+                        match field {
+                            Some(LabelField::Reference) => {
+                                if let Some((prefix, index)) = PartInfo::parse_reference(&buffer) {
+                                    if let Some(info) = p.info.as_mut() {
+                                        changed = info.prefix != prefix || info.index != index;
+                                        info.prefix = prefix;
+                                        info.index = index;
+                                    }
+                                }
+                            }
+                            Some(LabelField::Value) => {
+                                if let Some(info) = p.info.as_mut() {
+                                    changed = info.value != buffer;
+                                    info.value = buffer.clone();
+                                }
+                            }
+                            Some(LabelField::Name) => {
+                                if let Some(info) = p.info.as_mut() {
+                                    changed = info.name != buffer;
+                                    info.name = buffer.clone();
+                                }
+                            }
+                            Some(LabelField::Footprint) => {
+                                if let Some(info) = p.info.as_mut() {
+                                    changed = info.footprint != buffer;
+                                    info.footprint = buffer.clone();
+                                }
+                            }
+                            None => {
+                                if let Some(it) = p.items.get_mut(item) {
+                                    changed = it.text != buffer;
+                                    it.text = buffer.clone();
+                                }
                             }
                         }
-                    }
-                    Some(LabelField::Value) => {
-                        if let Some(info) = part.info.as_mut() {
-                            changed = info.value != buffer;
-                            info.value = buffer.clone();
-                        }
-                    }
-                    Some(LabelField::Name) => {
-                        if let Some(info) = part.info.as_mut() {
-                            changed = info.name != buffer;
-                            info.name = buffer.clone();
-                        }
-                    }
-                    Some(LabelField::Footprint) => {
-                        if let Some(info) = part.info.as_mut() {
-                            changed = info.footprint != buffer;
-                            info.footprint = buffer.clone();
-                        }
-                    }
-                    None => {
-                        if let Some(item) = part.items.get_mut(edit.item) {
-                            changed = item.text != buffer;
-                            item.text = buffer.clone();
+                        if changed {
+                            p.sync_labels();
                         }
                     }
                 }
-                if changed {
-                    part.sync_labels();
+            }
+            EditTarget::Field { part, field } => {
+                if let Some(page) = self.page_mut() {
+                    if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
+                        let value = buffer.trim().to_string();
+                        if let Some(info) = p.info.as_mut() {
+                            match field {
+                                InspectorField::Prefix => {
+                                    changed = info.prefix != value;
+                                    info.prefix = value;
+                                }
+                                InspectorField::Index => {
+                                    let index = value.parse::<i32>().ok();
+                                    changed = info.index != index;
+                                    info.index = index;
+                                }
+                                InspectorField::Name => {
+                                    changed = info.name != value;
+                                    info.name = value;
+                                }
+                                InspectorField::Value => {
+                                    changed = info.value != value;
+                                    info.value = value;
+                                }
+                                InspectorField::Footprint => {
+                                    changed = info.footprint != value;
+                                    info.footprint = value;
+                                }
+                                InspectorField::Manufacturer => {
+                                    changed = info.manufacturer != value;
+                                    info.manufacturer = value;
+                                }
+                                InspectorField::Description => {
+                                    changed = info.description != value;
+                                    info.description = value;
+                                }
+                                InspectorField::Datasheet => {
+                                    changed = info.datasheet != value;
+                                    info.datasheet = value;
+                                }
+                            }
+                        }
+                        if changed {
+                            p.sync_labels();
+                        }
+                    }
                 }
             }
         }
@@ -437,6 +529,388 @@ impl SheetView {
             self.undo.pop();
         }
         cx.notify();
+    }
+
+    fn start_field_edit(&mut self, part: Uuid, field: InspectorField, cx: &mut Context<Self>) {
+        let buffer = self
+            .drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.parts.iter().find(|p| p.id == part))
+            .and_then(|p| p.info.as_ref())
+            .map(|info| match field {
+                InspectorField::Prefix => info.prefix.clone(),
+                InspectorField::Index => info.index.map(|n| n.to_string()).unwrap_or_default(),
+                InspectorField::Name => info.name.clone(),
+                InspectorField::Value => info.value.clone(),
+                InspectorField::Footprint => info.footprint.clone(),
+                InspectorField::Manufacturer => info.manufacturer.clone(),
+                InspectorField::Description => info.description.clone(),
+                InspectorField::Datasheet => info.datasheet.clone(),
+            });
+        if let Some(buffer) = buffer {
+            self.selection.clear();
+            self.selection.insert(part);
+            self.drag = Drag::Idle;
+            self.wire_mode = false;
+            self.pending.clear();
+            self.wire_cursor = None;
+            self.editing = Some(EditState {
+                target: EditTarget::Field { part, field },
+                buffer,
+            });
+            cx.notify();
+        }
+    }
+
+    fn toggle_label(&mut self, part: Uuid, field: LabelField, cx: &mut Context<Self>) {
+        self.push_undo();
+        let mut changed = false;
+        if let Some(page) = self.page_mut() {
+            if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
+                let visible = p.shows_label(field);
+                p.set_label(field, !visible);
+                if !visible {
+                    p.sync_labels();
+                }
+                changed = true;
+            }
+        }
+        if !changed {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    fn toggle_pin_names(&mut self, part: Uuid, cx: &mut Context<Self>) {
+        self.push_undo();
+        let mut changed = false;
+        if let Some(page) = self.page_mut() {
+            if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
+                let visible = p.shows_pin_names();
+                p.set_pin_names(!visible);
+                changed = true;
+            }
+        }
+        if !changed {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    // MARK: - Parts library
+
+    fn ensure_library(&mut self) {
+        if self.library.is_some() {
+            return;
+        }
+        self.library = Some(scan_library(default_library_root()));
+    }
+
+    fn place_from_library(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(entry) = self.library.as_ref().and_then(|e| e.get(index)).cloned() else {
+            return;
+        };
+        let definition = match ecad_core::document::load_part(&entry.path) {
+            Ok(part) => part,
+            Err(error) => {
+                eprintln!("could not load {}: {error:#}", entry.path.display());
+                return;
+            }
+        };
+        let centre = self
+            .model_at(point(px(self.viewport_w / 2.0), px(self.viewport_h / 2.0)))
+            .snapped(GRID_PITCH);
+        let link = LibraryLink::new(entry.rel.clone(), centre);
+        let items = definition
+            .items
+            .iter()
+            .map(|item| link.apply(item))
+            .collect();
+        let mut placed = Part::new(items, definition.info.clone());
+        placed.link = Some(link);
+        let mut used = self.drawing.used_indices();
+        let mut one = vec![placed];
+        number_parts(&mut one, &mut used);
+        let mut placed = one.pop().unwrap();
+        placed.sync_labels();
+        let id = placed.id;
+        self.push_undo();
+        if let Some(page) = self.page_mut() {
+            page.parts.push(placed);
+        }
+        self.selection.clear();
+        self.selection.insert(id);
+        self.wire_mode = false;
+        self.pending.clear();
+        self.wire_cursor = None;
+        cx.notify();
+    }
+
+    fn library_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if !self.show_library {
+            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
+        }
+        self.ensure_library();
+        let count = self.library.as_ref().map(|v| v.len()).unwrap_or(0);
+        let entries: Vec<(usize, String)> = self
+            .library
+            .as_ref()
+            .map(|v| {
+                v.iter()
+                    .enumerate()
+                    .map(|(i, e)| (i, e.rel.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut rows = div().flex().flex_col().gap(px(1.0));
+        for (i, label) in entries {
+            rows = rows.child(
+                div()
+                    .text_sm()
+                    .px(px(4.0))
+                    .py(px(2.0))
+                    .rounded(px(3.0))
+                    .child(label)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                            this.place_from_library(i, cx)
+                        }),
+                    ),
+            );
+        }
+        div()
+            .id("ecad-library")
+            .absolute()
+            .top(px(92.0))
+            .bottom(px(34.0))
+            .left(px(0.0))
+            .w(px(240.0))
+            .bg(rgb(0xfafafa))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .overflow_y_scroll()
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .p(px(6.0))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child(format!("Library ({count})")),
+                    )
+                    .child(rows),
+            )
+            .into_any_element()
+    }
+
+    fn inspector_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if !self.show_inspector {
+            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
+        }
+        let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
+        content = content.child(div().font_weight(FontWeight::BOLD).child("Part Details"));
+
+        let selected: Vec<Uuid> = self.selection.iter().copied().collect();
+        if selected.len() != 1 {
+            let text = if selected.is_empty() {
+                "No selection".to_string()
+            } else {
+                format!("{} selected", selected.len())
+            };
+            content = content.child(div().text_sm().child(text));
+        } else if let Some(part) = self
+            .drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.parts.iter().find(|p| p.id == selected[0]))
+        {
+            let id = part.id;
+            if let Some(info) = part.info.clone() {
+                content = content.child(div().text_sm().child(info.reference()));
+
+                let rows: [(&str, InspectorField, String); 8] = [
+                    ("Prefix", InspectorField::Prefix, info.prefix.clone()),
+                    (
+                        "Index",
+                        InspectorField::Index,
+                        info.index.map(|n| n.to_string()).unwrap_or_default(),
+                    ),
+                    ("Name", InspectorField::Name, info.name.clone()),
+                    ("Value", InspectorField::Value, info.value.clone()),
+                    (
+                        "Footprint",
+                        InspectorField::Footprint,
+                        info.footprint.clone(),
+                    ),
+                    (
+                        "Manufacturer",
+                        InspectorField::Manufacturer,
+                        info.manufacturer.clone(),
+                    ),
+                    (
+                        "Description",
+                        InspectorField::Description,
+                        info.description.clone(),
+                    ),
+                    (
+                        "Datasheet",
+                        InspectorField::Datasheet,
+                        info.datasheet.clone(),
+                    ),
+                ];
+                for (label, field, value) in rows {
+                    let editing_buffer = match &self.editing {
+                        Some(state) => match &state.target {
+                            EditTarget::Field { part, field: f } if *part == id && *f == field => {
+                                Some(state.buffer.clone())
+                            }
+                            _ => None,
+                        },
+                        None => None,
+                    };
+                    let editing = editing_buffer.is_some();
+                    let shown = editing_buffer.unwrap_or(value);
+                    let bg = if editing {
+                        rgb(0xd6e4ff)
+                    } else {
+                        rgb(0xffffff)
+                    };
+                    let row = div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(div().w(px(84.0)).text_sm().child(label))
+                        .child(
+                            div()
+                                .flex_1()
+                                .px(px(4.0))
+                                .py(px(2.0))
+                                .border_1()
+                                .border_color(rgb(0xcccccc))
+                                .bg(bg)
+                                .child(shown),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                                this.start_field_edit(id, field, cx)
+                            }),
+                        );
+                    content = content.child(row);
+                }
+
+                content = content.child(
+                    div()
+                        .mt(px(4.0))
+                        .text_sm()
+                        .font_weight(FontWeight::BOLD)
+                        .child("Labels"),
+                );
+                let mut label_row = div().flex().items_center().gap(px(4.0));
+                for field in LabelField::ALL {
+                    let on = part.shows_label(field);
+                    let text = format!("{} {}", if on { "✓" } else { "·" }, field.title());
+                    let bg = if on { rgb(0xd6e4ff) } else { rgb(0xffffff) };
+                    label_row = label_row.child(
+                        div()
+                            .px(px(6.0))
+                            .py(px(2.0))
+                            .rounded(px(3.0))
+                            .border_1()
+                            .border_color(rgb(0x9a9a9a))
+                            .bg(bg)
+                            .text_sm()
+                            .child(text)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                                    this.toggle_label(id, field, cx)
+                                }),
+                            ),
+                    );
+                }
+                let on = part.shows_pin_names();
+                let bg = if on { rgb(0xd6e4ff) } else { rgb(0xffffff) };
+                label_row = label_row.child(
+                    div()
+                        .px(px(6.0))
+                        .py(px(2.0))
+                        .rounded(px(3.0))
+                        .border_1()
+                        .border_color(rgb(0x9a9a9a))
+                        .bg(bg)
+                        .text_sm()
+                        .child(format!("{} Pin names", if on { "✓" } else { "·" }))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                                this.toggle_pin_names(id, cx)
+                            }),
+                        ),
+                );
+                content = content.child(label_row);
+
+                let pins: Vec<(i32, String, String)> = part
+                    .items
+                    .iter()
+                    .filter(|i| i.kind == PrimitiveKind::Pin)
+                    .map(|i| {
+                        (
+                            i.number,
+                            i.text.clone(),
+                            i.pin_type
+                                .map(|t| t.title().to_string())
+                                .unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                if !pins.is_empty() {
+                    content = content.child(
+                        div()
+                            .mt(px(4.0))
+                            .text_sm()
+                            .font_weight(FontWeight::BOLD)
+                            .child("Pins"),
+                    );
+                    for (number, name, ty) in pins {
+                        content = content.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .text_sm()
+                                .child(div().w(px(28.0)).child(number.to_string()))
+                                .child(div().flex_1().child(name))
+                                .child(div().w(px(96.0)).child(ty)),
+                        );
+                    }
+                }
+            } else {
+                content = content.child(div().text_sm().child("(no details)"));
+            }
+        } else {
+            content = content.child(div().text_sm().child("(missing)"));
+        }
+
+        div()
+            .id("ecad-inspector")
+            .absolute()
+            .top(px(92.0))
+            .bottom(px(34.0))
+            .right(px(0.0))
+            .w(px(280.0))
+            .bg(rgb(0xfafafa))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .overflow_y_scroll()
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(content)
+            .into_any_element()
     }
 
     fn place(&mut self, kind: PrimitiveKind, cx: &mut Context<Self>) {
@@ -679,7 +1153,27 @@ impl SheetView {
 
     // MARK: - Event handlers
 
+    /// True when `position` is over the toolbar, the page tabs, or an open
+    /// panel, where the drawing must not react.
+    fn in_chrome(&self, position: Point<Pixels>) -> bool {
+        let x: f32 = position.x.into();
+        let y: f32 = position.y.into();
+        if y < TOP_CHROME || y > self.viewport_h - BOTTOM_CHROME {
+            return true;
+        }
+        if self.show_library && x < LIBRARY_WIDTH {
+            return true;
+        }
+        if self.show_inspector && x > self.viewport_w - INSPECTOR_WIDTH {
+            return true;
+        }
+        false
+    }
+
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.in_chrome(ev.position) {
+            return;
+        }
         window.focus(&self.focus);
 
         if self.editing.is_some() {
@@ -760,6 +1254,12 @@ impl SheetView {
     }
 
     fn on_mouse_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if matches!(self.drag, Drag::Idle) && self.in_chrome(ev.position) {
+            if self.hover.take().is_some() {
+                cx.notify();
+            }
+            return;
+        }
         if self.wire_mode && matches!(self.drag, Drag::Idle) {
             self.wire_cursor = Some(self.model_at(ev.position).snapped(GRID_PITCH));
             cx.notify();
@@ -867,6 +1367,9 @@ impl SheetView {
     }
 
     fn on_scroll(&mut self, ev: &ScrollWheelEvent, cx: &mut Context<Self>) {
+        if self.in_chrome(ev.position) {
+            return;
+        }
         let dy = match ev.delta {
             ScrollDelta::Lines(p) => p.y,
             ScrollDelta::Pixels(p) => {
@@ -1023,6 +1526,53 @@ fn rect_contains(r: Rect, p: Pt) -> bool {
     p.x >= r.x && p.x <= r.max_x() && p.y >= r.y && p.y <= r.max_y()
 }
 
+fn default_library_root() -> Option<PathBuf> {
+    if let Some(repo) = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+    {
+        let library = repo.join("Library");
+        if library.is_dir() {
+            return Some(library);
+        }
+    }
+    let home = std::env::var_os("HOME")?;
+    let support = PathBuf::from(home).join("Library/Application Support/eCad/Library");
+    support.is_dir().then_some(support)
+}
+
+fn scan_library(root: Option<PathBuf>) -> Vec<LibraryEntry> {
+    let Some(root) = root else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    collect_parts(&root, &root, &mut entries);
+    entries.sort_by(|a, b| a.rel.cmp(&b.rel));
+    entries
+}
+
+fn collect_parts(root: &Path, dir: &Path, out: &mut Vec<LibraryEntry>) {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in read.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if path.file_name().and_then(|n| n.to_str()) == Some("Footprints") {
+                continue;
+            }
+            collect_parts(root, &path, out);
+        } else if path.extension().and_then(|x| x.to_str()) == Some("ecadpart") {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .to_string();
+            out.push(LibraryEntry { rel, path });
+        }
+    }
+}
+
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let vp = window.viewport_size();
@@ -1034,16 +1584,17 @@ impl Render for SheetView {
         let sheet = self.drawing.sheet_size;
         self.sheet_h = sheet.1 as f32;
         if self.fits || self.zoom <= 0.0 {
-            let side = 24.0;
+            let left = if self.show_library { 240.0 } else { 24.0 };
+            let right = if self.show_inspector { 280.0 } else { 24.0 };
             let top = 92.0;
             let bottom = 44.0;
             let sw = (sheet.0 as f32).max(1.0);
             let sh = (sheet.1 as f32).max(1.0);
-            let avail_w = (vw - 2.0 * side).max(1.0);
+            let avail_w = (vw - left - right).max(1.0);
             let avail_h = (vh - top - bottom).max(1.0);
             let zoom = (avail_w / sw).min(avail_h / sh).clamp(MIN_ZOOM, MAX_ZOOM);
             self.zoom = zoom;
-            self.ox = side + (avail_w - sw * zoom) / 2.0;
+            self.ox = left + (avail_w - sw * zoom) / 2.0;
             self.oy = top + (avail_h - sh * zoom) / 2.0;
         }
         let view = View {
@@ -1086,11 +1637,15 @@ impl Render for SheetView {
             (None, None)
         };
 
-        // The in-place text editor box.
+        // The in-place text editor box (only for on-sheet labels).
         let edit = self.editing.as_ref().and_then(|state| {
+            let (part_id, item_index) = match &state.target {
+                EditTarget::Item { part, item } => (*part, *item),
+                EditTarget::Field { .. } => return None,
+            };
             let page = self.drawing.pages.get(self.page_index)?;
-            let part = page.parts.iter().find(|p| p.id == state.part)?;
-            let item = part.items.get(state.item)?;
+            let part = page.parts.iter().find(|p| p.id == part_id)?;
+            let item = part.items.get(item_index)?;
             let b = item.bounds();
             let top_left = view.sp(Pt::new(b.x, b.max_y()));
             let x: f32 = top_left.x.into();
@@ -1287,6 +1842,23 @@ impl Render for SheetView {
                 }));
         }
 
+        style_bar_children =
+            style_bar_children.child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)));
+        let library_active = self.show_library;
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Library", library_active, |this, cx| {
+                this.show_library = !this.show_library;
+                this.fits = true;
+                cx.notify();
+            }));
+        let details_active = self.show_inspector;
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Details", details_active, |this, cx| {
+                this.show_inspector = !this.show_inspector;
+                this.fits = true;
+                cx.notify();
+            }));
+
         let style_bar = div()
             .absolute()
             .top(px(44.0))
@@ -1397,6 +1969,9 @@ impl Render for SheetView {
                 .size_full(),
             );
 
+        let library_panel = self.library_panel(cx);
+        let inspector_panel = self.inspector_panel(cx);
+
         div()
             .size_full()
             .relative()
@@ -1409,6 +1984,8 @@ impl Render for SheetView {
             .child(canvas_area)
             .child(toolbar)
             .child(style_bar)
+            .child(library_panel)
+            .child(inspector_panel)
             .child(tab_bar)
     }
 }

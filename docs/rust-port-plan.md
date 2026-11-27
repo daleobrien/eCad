@@ -193,3 +193,15 @@ App-bundle polish, then delete the Swift sources.
   label) that inserts a template centred in the view and selects it, plus line
   width presets and a colour palette that set the ink for new items and restyle
   the current selection. New wires use the current ink.
+- **2026-11-27 (Phase 4c):** a left **Library** sidebar (toolbar toggle
+  "Library") lists the `.ecadpart` files under the repo `Library` folder (or
+  Application Support), and clicking one places a linked, automatically numbered
+  copy at the view centre. A right **Part Details** inspector (toggle "Details")
+  shows the selected part's reference, editable fields (prefix, index, name,
+  value, footprint, manufacturer, description, datasheet) edited in place,
+  label-visibility toggles (reference/value/name/footprint and pin names) and
+  the pin table. Fit insets account for whichever panels are open.
+- **2026-11-27 (fix):** the drawing now ignores pointer and scroll events that
+  land on the toolbar, the page tabs or an open panel, so clicking in the
+  sidebar, inspector or their scrollers no longer changes the schematic (a drag
+  that begins on the sheet still completes normally).

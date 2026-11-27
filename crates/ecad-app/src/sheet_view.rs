@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use ecad_core::{
     Drawing, LabelField, Netlist, Page, Part, PartInfo, Primitive, PrimitiveKind, Pt, Rect,
-    GRID_PITCH,
+    GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -66,6 +66,8 @@ pub struct SheetView {
     redo: Vec<Drawing>,
     clipboard: Vec<Part>,
     editing: Option<EditState>,
+    ink_color: RGBA,
+    ink_width: f64,
 
     wire_mode: bool,
     pending: Vec<Pt>,
@@ -100,6 +102,8 @@ impl SheetView {
             redo: Vec::new(),
             clipboard: Vec::new(),
             editing: None,
+            ink_color: RGBA::INK,
+            ink_width: 0.5,
             wire_mode: false,
             pending: Vec::new(),
             wire_cursor: None,
@@ -435,6 +439,89 @@ impl SheetView {
         cx.notify();
     }
 
+    fn place(&mut self, kind: PrimitiveKind, cx: &mut Context<Self>) {
+        if kind == PrimitiveKind::Wire {
+            self.set_wire_mode(true, cx);
+            return;
+        }
+        let centre = self
+            .model_at(point(px(self.viewport_w / 2.0), px(self.viewport_h / 2.0)))
+            .snapped(GRID_PITCH);
+        self.push_undo();
+        let mut item = Primitive::template(kind);
+        item.color = self.ink_color;
+        item.line_width = self.ink_width;
+        item.move_by(centre);
+        let part = Part::new(vec![item], None);
+        let id = part.id;
+        if let Some(page) = self.page_mut() {
+            page.parts.push(part);
+        }
+        self.selection.clear();
+        self.selection.insert(id);
+        self.wire_mode = false;
+        self.pending.clear();
+        self.wire_cursor = None;
+        cx.notify();
+    }
+
+    fn set_ink_width(&mut self, width: f64, cx: &mut Context<Self>) {
+        self.ink_width = width;
+        if !self.selection.is_empty() {
+            let selection = self.selection.clone();
+            self.push_undo();
+            if let Some(page) = self.page_mut() {
+                for part in page.parts.iter_mut() {
+                    if selection.contains(&part.id) {
+                        for item in &mut part.items {
+                            item.line_width = width;
+                        }
+                    }
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn set_ink_color(&mut self, color: RGBA, cx: &mut Context<Self>) {
+        self.ink_color = color;
+        if !self.selection.is_empty() {
+            let selection = self.selection.clone();
+            self.push_undo();
+            if let Some(page) = self.page_mut() {
+                for part in page.parts.iter_mut() {
+                    if selection.contains(&part.id) {
+                        for item in &mut part.items {
+                            item.color = color;
+                        }
+                    }
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn set_wire_mode(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.wire_mode = on;
+        self.pending.clear();
+        self.wire_cursor = None;
+        cx.notify();
+    }
+
+    fn set_page(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index >= self.drawing.pages.len() {
+            return;
+        }
+        self.page_index = index;
+        self.selection.clear();
+        self.hover = None;
+        self.editing = None;
+        self.drag = Drag::Idle;
+        self.pending.clear();
+        self.wire_cursor = None;
+        cx.notify();
+    }
+
     fn zoom_by(&mut self, factor: f32) {
         let cx = self.viewport_w / 2.0;
         let cy = self.viewport_h / 2.0;
@@ -479,6 +566,8 @@ impl SheetView {
         if self.pending.len() >= 2 {
             self.push_undo();
             let mut item = Primitive::new(PrimitiveKind::Wire, self.pending.clone());
+            item.color = self.ink_color;
+            item.line_width = self.ink_width;
             item.simplify_wire();
             let part = Part::new(vec![item], None);
             if let Some(page) = self.page_mut() {
@@ -945,15 +1034,17 @@ impl Render for SheetView {
         let sheet = self.drawing.sheet_size;
         self.sheet_h = sheet.1 as f32;
         if self.fits || self.zoom <= 0.0 {
-            let margin = 24.0;
+            let side = 24.0;
+            let top = 92.0;
+            let bottom = 44.0;
             let sw = (sheet.0 as f32).max(1.0);
             let sh = (sheet.1 as f32).max(1.0);
-            let zoom = ((vw - 2.0 * margin) / sw)
-                .min((vh - 2.0 * margin) / sh)
-                .clamp(MIN_ZOOM, MAX_ZOOM);
+            let avail_w = (vw - 2.0 * side).max(1.0);
+            let avail_h = (vh - top - bottom).max(1.0);
+            let zoom = (avail_w / sw).min(avail_h / sh).clamp(MIN_ZOOM, MAX_ZOOM);
             self.zoom = zoom;
-            self.ox = (vw - sw * zoom) / 2.0;
-            self.oy = (vh - sh * zoom) / 2.0;
+            self.ox = side + (avail_w - sw * zoom) / 2.0;
+            self.oy = top + (avail_h - sh * zoom) / 2.0;
         }
         let view = View {
             zoom: self.zoom,
@@ -1042,11 +1133,219 @@ impl Render for SheetView {
             edit,
         };
 
-        div()
-            .size_full()
-            .bg(rgb(0xffffff))
-            .id("ecad-sheet")
-            .track_focus(&self.focus)
+        let idle_bg = rgb(0xffffff);
+        let active_bg = rgb(0xd6e4ff);
+        let button_border = rgb(0x9a9a9a);
+        let wire_active = self.wire_mode;
+        let select_bg = if wire_active { idle_bg } else { active_bg };
+        let wire_bg = if wire_active { active_bg } else { idle_bg };
+
+        let toolbar = div()
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+            .w_full()
+            .h(px(44.0))
+            .bg(rgb(0xf2f2f2))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(8.0))
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(
+                div()
+                    .px(px(10.0))
+                    .py(px(3.0))
+                    .rounded(px(4.0))
+                    .border_1()
+                    .border_color(button_border)
+                    .bg(select_bg)
+                    .child("Select")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                            this.set_wire_mode(false, cx)
+                        }),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(10.0))
+                    .py(px(3.0))
+                    .rounded(px(4.0))
+                    .border_1()
+                    .border_color(button_border)
+                    .bg(wire_bg)
+                    .child("Wire")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                            this.set_wire_mode(true, cx)
+                        }),
+                    ),
+            )
+            .child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)))
+            .child(
+                div()
+                    .px(px(10.0))
+                    .py(px(3.0))
+                    .rounded(px(4.0))
+                    .border_1()
+                    .border_color(button_border)
+                    .child("−")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                            this.zoom_by(1.0 / 1.2);
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(10.0))
+                    .py(px(3.0))
+                    .rounded(px(4.0))
+                    .border_1()
+                    .border_color(button_border)
+                    .child("+")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                            this.zoom_by(1.2);
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(10.0))
+                    .py(px(3.0))
+                    .rounded(px(4.0))
+                    .border_1()
+                    .border_color(button_border)
+                    .child("Fit")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                            this.fits = true;
+                            cx.notify();
+                        }),
+                    ),
+            );
+
+        let mut style_bar_children = div().flex().items_center().gap(px(6.0));
+
+        // Place tools.
+        for kind in PrimitiveKind::ALL {
+            if kind == PrimitiveKind::Wire {
+                continue;
+            }
+            let k = kind;
+            style_bar_children = style_bar_children.child(tool_button(
+                cx,
+                kind_label(kind),
+                false,
+                move |this, cx| this.place(k, cx),
+            ));
+        }
+        style_bar_children =
+            style_bar_children.child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)));
+
+        // Line widths.
+        for width in [0.25f64, 0.5, 1.0, 2.0] {
+            let active = (self.ink_width - width).abs() < 1e-9;
+            let label = if (width - 1.0).abs() < 1e-9 {
+                "1".to_string()
+            } else {
+                format!("{width}")
+            };
+            style_bar_children =
+                style_bar_children.child(tool_button(cx, &label, active, move |this, cx| {
+                    this.set_ink_width(width, cx)
+                }));
+        }
+        style_bar_children =
+            style_bar_children.child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)));
+
+        // Colours.
+        let palette = [
+            RGBA::INK,
+            RGBA::new(0.85, 0.20, 0.20, 1.0),
+            RGBA::new(0.20, 0.60, 0.30, 1.0),
+            RGBA::new(0.20, 0.40, 0.85, 1.0),
+            RGBA::new(0.95, 0.55, 0.10, 1.0),
+            RGBA::new(0.65, 0.35, 0.75, 1.0),
+        ];
+        for color in palette {
+            let active = self.ink_color == color;
+            style_bar_children =
+                style_bar_children.child(swatch_button(cx, color, active, move |this, cx| {
+                    this.set_ink_color(color, cx)
+                }));
+        }
+
+        let style_bar = div()
+            .absolute()
+            .top(px(44.0))
+            .left(px(0.0))
+            .w_full()
+            .h(px(40.0))
+            .bg(rgb(0xf7f7f7))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(8.0))
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(style_bar_children);
+
+        let mut tabs: Vec<AnyElement> = Vec::new();
+        for (i, page) in self.drawing.pages.iter().enumerate() {
+            let active = i == self.page_index;
+            let bg = if active { active_bg } else { idle_bg };
+            let name = page.name.clone();
+            let tab = div()
+                .px(px(10.0))
+                .py(px(3.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(button_border)
+                .bg(bg)
+                .child(name)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                        this.set_page(i, cx)
+                    }),
+                );
+            tabs.push(tab.into_any_element());
+        }
+        let tab_bar = div()
+            .absolute()
+            .bottom(px(0.0))
+            .left(px(0.0))
+            .w_full()
+            .h(px(34.0))
+            .bg(rgb(0xf2f2f2))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(8.0))
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .children(tabs);
+
+        let canvas_area = div()
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+            .w_full()
+            .h_full()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, ev: &MouseDownEvent, window, cx| {
@@ -1073,9 +1372,6 @@ impl Render for SheetView {
             .on_scroll_wheel(
                 cx.listener(|this, ev: &ScrollWheelEvent, _window, cx| this.on_scroll(ev, cx)),
             )
-            .on_key_down(
-                cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)),
-            )
             .child(
                 canvas(
                     move |_bounds, _window, _cx| (),
@@ -1099,6 +1395,78 @@ impl Render for SheetView {
                     },
                 )
                 .size_full(),
+            );
+
+        div()
+            .size_full()
+            .relative()
+            .bg(rgb(0xffffff))
+            .id("ecad-sheet")
+            .track_focus(&self.focus)
+            .on_key_down(
+                cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)),
             )
+            .child(canvas_area)
+            .child(toolbar)
+            .child(style_bar)
+            .child(tab_bar)
     }
+}
+
+fn kind_label(kind: PrimitiveKind) -> &'static str {
+    match kind {
+        PrimitiveKind::Text => "T",
+        PrimitiveKind::Line => "Line",
+        PrimitiveKind::Rectangle => "Rect",
+        PrimitiveKind::Circle2pt => "C2",
+        PrimitiveKind::Circle3pt => "C3",
+        PrimitiveKind::Arc2pt => "A2",
+        PrimitiveKind::Arc3pt => "A3",
+        PrimitiveKind::Bezier => "Curve",
+        PrimitiveKind::Pin => "Pin",
+        PrimitiveKind::Wire => "Wire",
+        PrimitiveKind::NetLabel => "NET",
+    }
+}
+
+fn tool_button<F>(cx: &Context<SheetView>, label: &str, active: bool, on: F) -> Div
+where
+    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+{
+    let bg = if active { rgb(0xd6e4ff) } else { rgb(0xffffff) };
+    div()
+        .px(px(8.0))
+        .py(px(3.0))
+        .rounded(px(4.0))
+        .border_1()
+        .border_color(rgb(0x9a9a9a))
+        .bg(bg)
+        .child(label.to_string())
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
+        )
+}
+
+fn swatch_button<F>(cx: &Context<SheetView>, color: RGBA, active: bool, on: F) -> Div
+where
+    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+{
+    let border = if active { rgb(0x0b74ff) } else { rgb(0x9a9a9a) };
+    div()
+        .w(px(18.0))
+        .h(px(18.0))
+        .rounded(px(3.0))
+        .border_1()
+        .border_color(border)
+        .bg(Rgba {
+            r: color.r as f32,
+            g: color.g as f32,
+            b: color.b as f32,
+            a: color.a as f32,
+        })
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
+        )
 }

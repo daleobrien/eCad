@@ -184,3 +184,12 @@ App-bundle polish, then delete the Swift sources.
   cancels, Backspace deletes; a reference is parsed and the part's fields are
   re-synced). In-window clipboard: ⌘C / ⌘X / ⌘V copy, cut and paste the
   selection, with pasted copies offset by a grid step and selected.
+- **2026-11-27 (Phase 4a):** window chrome begins: a top toolbar (Select / Wire
+  mode toggle, zoom − / +, Fit) and a bottom row of page tabs to switch pages,
+  laid over the canvas; fit now leaves room for both bars. Switching pages
+  clears the selection, any text edit and the wire state.
+- **2026-11-27 (Phase 4b):** a second toolbar row adds a Place button for each
+  primitive (text, line, rectangle, 2/3-point circle and arc, curve, pin, net
+  label) that inserts a template centred in the view and selects it, plus line
+  width presets and a colour palette that set the ink for new items and restyle
+  the current selection. New wires use the current ink.

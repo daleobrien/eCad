@@ -54,6 +54,16 @@ impl CopperLayer {
             CopperLayer::Bottom => "Bottom",
         }
     }
+
+    /// Gerber file suffix and function, as KiCad names them.
+    pub fn gerber(self, count: u32) -> (String, String) {
+        match self {
+            CopperLayer::Top => ("F_Cu".to_string(), "Copper,L1,Top".to_string()),
+            CopperLayer::Inner1 => ("In1_Cu".to_string(), "Copper,L2,Inr".to_string()),
+            CopperLayer::Inner2 => ("In2_Cu".to_string(), "Copper,L3,Inr".to_string()),
+            CopperLayer::Bottom => ("B_Cu".to_string(), format!("Copper,L{count},Bot")),
+        }
+    }
 }
 
 /// A routed track on one copper layer.

@@ -124,8 +124,9 @@ Footprints come from `Library/Footprints` by name.
   vias (V), snap to pads and corners; track width and clearance.
 - **5d (copper + checks, done):** ported `BoardCopper` connectivity, the
   ratsnest, and board DRC (clearance/shorts); zone-fill rendering still to come.
-- **5e (manufacturing):** Gerber + drill + BOM export (`ManufacturingExport`),
-  and the board inspector (stack-up, mask colour, finish).
+- **5e (manufacturing, done):** Gerber X2 copper/mask/paste/silk/edge, an
+  Excellon drill file, positions + BOM CSVs and a fabrication note; the board
+  inspector shows the stack-up (editing is still to come).
 
 ### Phase 7 — Polish
 
@@ -294,3 +295,9 @@ App-bundle polish, then delete the Swift sources.
   the blue **ratsnest** of connections still to route, and the board DRC issues
   appear in the **Check** panel (mapped to sheet coordinates, so clicking one
   reveals the spot). Zone-fill rendering is still to come.
+- **2026-11-28 (Phase 5e):** **Fab** (second toolbar row) prompts for a folder and
+  writes the manufacturing set: Gerber X2 copper per layer (with zone fill),
+  solder mask, paste, silkscreen outlines and board edge; an Excellon drill
+  file; JLCPCB-style positions and BOM CSVs; and a fabrication note. It all
+  lives in `ecad-core::gerber` (pure and tested). Silkscreen reference text is
+  left out of the Gerber, since that needs font glyph outlines.

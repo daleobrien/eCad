@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via};
 use crate::geometry::{Geometry, Pt};
-use crate::model::{Drawing, PrimitiveKind};
+use crate::model::{Drawing, PrimitiveKind, Size};
 use crate::netlist::{ItemRef, Netlist};
 
 fn layer_bit(layer: CopperLayer) -> u8 {
@@ -33,6 +33,13 @@ pub struct PadSite {
     /// Bitmask of the copper layers the pad is on.
     pub layers: u8,
     pub net: Option<usize>,
+    /// Pad shape and size, for drawing and for Gerber apertures.
+    pub shape: PadShape,
+    pub size: Size,
+    /// Placement rotation plus the pad's own rotation, radians.
+    pub rotation: f64,
+    pub drill: Option<f64>,
+    pub bottom: bool,
 }
 
 impl PadSite {
@@ -508,6 +515,11 @@ fn pad_site(
         radius: pad.size.0.min(pad.size.1) / 2.0,
         layers,
         net,
+        shape: pad.shape,
+        size: pad.size,
+        rotation: placement.rotation + pad.rotation,
+        drill: pad.drill,
+        bottom: placement.is_bottom(),
     }
 }
 
@@ -610,6 +622,11 @@ mod tests {
             radius: 1.0,
             layers: layer_bit(CopperLayer::Top),
             net: Some(0),
+            shape: PadShape::Circle,
+            size: Size::new(2.0, 2.0),
+            rotation: 0.0,
+            drill: None,
+            bottom: false,
         };
         assert!(pad.contains(Pt::new(0.5, 0.0)));
         assert!(!pad.contains(Pt::new(2.0, 0.0)));

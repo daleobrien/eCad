@@ -11,6 +11,7 @@ pub mod design_check;
 pub mod document;
 pub mod footprints;
 pub mod geometry;
+pub mod gerber;
 pub mod gzip;
 pub mod model;
 pub mod netlist;

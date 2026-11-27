@@ -2076,6 +2076,46 @@ impl SheetView {
         self.export_text("svg", svg, cx);
     }
 
+    fn export_manufacturing(&mut self, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let footprints: HashMap<String, Footprint> = self
+            .footprint_cache
+            .iter()
+            .filter_map(|(name, found)| found.clone().map(|f| (name.clone(), f)))
+            .collect();
+        let Some(output) = ecad_core::gerber::manufacturing(
+            self.drawing.as_ref(),
+            &footprints,
+            &self.display_name,
+        ) else {
+            return;
+        };
+        let options = PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose a folder for the manufacturing files".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |_this, _cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(dir) = paths.into_iter().next() else {
+                return;
+            };
+            for (name, content) in &output.files {
+                if let Err(error) = std::fs::write(dir.join(name), content.as_bytes()) {
+                    eprintln!("could not write {name}: {error:#}");
+                }
+            }
+            for note in &output.notes {
+                eprintln!("{note}");
+            }
+        })
+        .detach();
+    }
+
     /// Prompt for a path and write `content` there (used by the exporters).
     fn export_text(&mut self, ext: &str, content: String, cx: &mut Context<Self>) {
         let directory = self
@@ -3654,6 +3694,9 @@ impl Render for SheetView {
             style_bar_children.child(tool_button(cx, "Route", route_active, |this, cx| {
                 this.toggle_routing(cx)
             }));
+        style_bar_children = style_bar_children.child(tool_button(cx, "Fab", false, |this, cx| {
+            this.export_manufacturing(cx)
+        }));
 
         style_bar_children =
             style_bar_children.child(tool_button(cx, "Annotate", false, |this, cx| {

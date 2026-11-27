@@ -159,6 +159,42 @@ impl TitleField {
     }
 }
 
+/// An editable board setting.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum BoardField {
+    Scale,
+    Width,
+    Height,
+}
+
+impl BoardField {
+    fn label(self) -> &'static str {
+        match self {
+            BoardField::Scale => "Scale",
+            BoardField::Width => "Width",
+            BoardField::Height => "Height",
+        }
+    }
+}
+
+/// An editable placement setting.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum PlacementField {
+    Rotation,
+    X,
+    Y,
+}
+
+impl PlacementField {
+    fn label(self) -> &'static str {
+        match self {
+            PlacementField::Rotation => "Rotation",
+            PlacementField::X => "X",
+            PlacementField::Y => "Y",
+        }
+    }
+}
+
 /// Which tab the right panel shows.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum RightTab {
@@ -173,6 +209,8 @@ enum EditTarget {
     Item { part: Uuid, item: usize },
     Field { part: Uuid, field: InspectorField },
     TitleField(TitleField),
+    BoardField(BoardField),
+    PlacementField { id: Uuid, field: PlacementField },
     Find,
 }
 
@@ -762,6 +800,52 @@ impl SheetView {
                         .get_or_insert_with(TitleBlock::default);
                     field.set(block, value);
                     changed = true;
+                }
+            }
+            EditTarget::BoardField(field) => {
+                let value = buffer.trim().parse::<f64>().ok();
+                if let Some(v) = value.filter(|v| v.is_finite()) {
+                    changed = match field {
+                        BoardField::Scale => {
+                            if v > 0.0 {
+                                if let Some(board) = self.board_mut() {
+                                    board.scale = v;
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        BoardField::Width => self.resize_board(Some(v), None),
+                        BoardField::Height => self.resize_board(None, Some(v)),
+                    };
+                }
+            }
+            EditTarget::PlacementField { id, field } => {
+                if let Some(board) = self.board_mut() {
+                    if let Some(placement) = board.placements.iter_mut().find(|p| p.id == id) {
+                        match field {
+                            PlacementField::Rotation => {
+                                if let Ok(deg) = buffer.trim().parse::<f64>() {
+                                    placement.rotation =
+                                        deg.to_radians().rem_euclid(std::f64::consts::TAU);
+                                    changed = true;
+                                }
+                            }
+                            PlacementField::X => {
+                                if let Ok(v) = buffer.trim().parse::<f64>() {
+                                    placement.offset.x = v;
+                                    changed = true;
+                                }
+                            }
+                            PlacementField::Y => {
+                                if let Ok(v) = buffer.trim().parse::<f64>() {
+                                    placement.offset.y = v;
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
                 }
             }
             EditTarget::Find => {}
@@ -1753,44 +1837,272 @@ impl SheetView {
             .into_any_element()
     }
 
-    fn board_panel(&mut self, _cx: &mut Context<Self>) -> AnyElement {
+    fn start_board_field_edit(&mut self, field: BoardField, cx: &mut Context<Self>) {
+        let buffer = self
+            .board_ref()
+            .map(|board| match field {
+                BoardField::Scale => format!("{}", board.scale),
+                BoardField::Width => format!("{}", board.outline_bounds().w),
+                BoardField::Height => format!("{}", board.outline_bounds().h),
+            })
+            .unwrap_or_default();
+        self.drag = Drag::Idle;
+        self.editing = Some(EditState {
+            target: EditTarget::BoardField(field),
+            buffer,
+        });
+        cx.notify();
+    }
+
+    fn start_placement_field_edit(
+        &mut self,
+        id: Uuid,
+        field: PlacementField,
+        cx: &mut Context<Self>,
+    ) {
+        let buffer = self
+            .board_ref()
+            .and_then(|board| board.placements.iter().find(|p| p.id == id))
+            .map(|placement| match field {
+                PlacementField::Rotation => {
+                    format!("{:.1}", placement.rotation.to_degrees().rem_euclid(360.0))
+                }
+                PlacementField::X => format!("{:.3}", placement.offset.x),
+                PlacementField::Y => format!("{:.3}", placement.offset.y),
+            })
+            .unwrap_or_default();
+        self.drag = Drag::Idle;
+        self.editing = Some(EditState {
+            target: EditTarget::PlacementField { id, field },
+            buffer,
+        });
+        cx.notify();
+    }
+
+    /// Resize the board's outline to `w`×`h`, keeping its top-left corner.
+    fn resize_board(&mut self, w: Option<f64>, h: Option<f64>) -> bool {
+        if w.is_some_and(|v| v <= 0.0) || h.is_some_and(|v| v <= 0.0) {
+            return false;
+        }
+        let Some(board) = self.board_mut() else {
+            return false;
+        };
+        let b = board.outline_bounds();
+        let nw = w.unwrap_or(b.w);
+        let nh = h.unwrap_or(b.h);
+        if (nw - b.w).abs() < 1e-9 && (nh - b.h).abs() < 1e-9 {
+            return false;
+        }
+        if board.is_rectangle() {
+            board.outline =
+                ecad_core::Board::rectangle(ecad_core::Size::new(nw, nh), Pt::new(b.x, b.y));
+        } else {
+            let sx = nw / b.w.max(1e-9);
+            let sy = nh / b.h.max(1e-9);
+            for p in &mut board.outline {
+                p.x = b.x + (p.x - b.x) * sx;
+                p.y = b.y + (p.y - b.y) * sy;
+            }
+        }
+        true
+    }
+
+    fn set_placement_side(&mut self, id: Uuid, bottom: bool, cx: &mut Context<Self>) {
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            if let Some(placement) = board.placements.iter_mut().find(|p| p.id == id) {
+                placement.side = if bottom {
+                    Some(CopperLayer::Bottom)
+                } else {
+                    None
+                };
+            }
+        }
+        cx.notify();
+    }
+
+    fn board_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_right || self.right_tab != RightTab::Board {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
         content = content.child(div().font_weight(FontWeight::BOLD).child("Board"));
-        let rows: Option<[(&str, String); 10]> = self.board_ref().map(|board| {
-            let area = board.content();
-            [
-                ("Size", format!("{:.1} × {:.1} mm", area.w, area.h)),
-                ("Scale", format!("{:.2}×", board.scale)),
-                ("Layers", format!("{}", board.layer_count)),
-                ("Thickness", format!("{:.2} mm", board.thickness)),
-                ("Copper", board.copper_weight.clone()),
-                ("Mask", board.mask_colour.clone()),
-                ("Finish", board.finish.clone()),
-                ("Footprints", format!("{}", board.placements.len())),
-                ("Tracks", format!("{}", board.tracks.len())),
-                ("Vias", format!("{}", board.vias.len())),
-            ]
-        });
-        match rows {
-            Some(rows) => {
-                for (label, value) in rows {
+
+        let Some(board) = self.board_ref().cloned() else {
+            content = content.child(div().text_sm().child("No PCB on this page."));
+            return div()
+                .id("ecad-board")
+                .absolute()
+                .top(px(92.0))
+                .bottom(px(34.0))
+                .right(px(0.0))
+                .w(px(INSPECTOR_WIDTH))
+                .bg(rgb(0xfafafa))
+                .border_1()
+                .border_color(rgb(0xcccccc))
+                .overflow_y_scroll()
+                .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
+                .child(content)
+                .into_any_element();
+        };
+
+        let bounds = board.outline_bounds();
+        let fields = [
+            (BoardField::Scale, format!("{}", board.scale)),
+            (BoardField::Width, format!("{}", bounds.w)),
+            (BoardField::Height, format!("{}", bounds.h)),
+        ];
+        for (field, value) in fields {
+            let editing_buffer = match &self.editing {
+                Some(state) => match &state.target {
+                    EditTarget::BoardField(f) if *f == field => Some(state.buffer.clone()),
+                    _ => None,
+                },
+                None => None,
+            };
+            let editing = editing_buffer.is_some();
+            let shown = editing_buffer.unwrap_or(value);
+            let bg = if editing {
+                rgb(0xd6e4ff)
+            } else {
+                rgb(0xffffff)
+            };
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().w(px(90.0)).text_sm().child(field.label()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .px(px(4.0))
+                            .py(px(2.0))
+                            .border_1()
+                            .border_color(rgb(0xcccccc))
+                            .bg(bg)
+                            .child(shown),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, _w, cx| {
+                            this.start_board_field_edit(field, cx)
+                        }),
+                    ),
+            );
+        }
+
+        for (label, value) in [
+            ("Layers", format!("{}", board.layer_count)),
+            ("Thickness", format!("{:.2} mm", board.thickness)),
+            ("Copper", board.copper_weight.clone()),
+            ("Mask", board.mask_colour.clone()),
+            ("Finish", board.finish.clone()),
+            ("Footprints", format!("{}", board.placements.len())),
+            ("Tracks", format!("{}", board.tracks.len())),
+            ("Vias", format!("{}", board.vias.len())),
+        ] {
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().w(px(90.0)).text_sm().child(label))
+                    .child(div().flex_1().text_sm().child(value)),
+            );
+        }
+
+        let selected: Vec<Uuid> = self
+            .board_selection
+            .iter()
+            .copied()
+            .filter(|id| board.placements.iter().any(|p| p.id == *id))
+            .collect();
+        if selected.len() == 1 {
+            let id = selected[0];
+            if let Some(placement) = board.placements.iter().find(|p| p.id == id) {
+                let reference = self
+                    .drawing
+                    .board_parts()
+                    .into_iter()
+                    .find(|part| part.id == placement.part)
+                    .and_then(|part| part.info.as_ref().map(|info| info.reference()))
+                    .unwrap_or_default();
+                content = content.child(
+                    div()
+                        .mt(px(6.0))
+                        .text_sm()
+                        .font_weight(FontWeight::BOLD)
+                        .child(format!("Placement {reference}")),
+                );
+                let bottom = placement.is_bottom();
+                let mut side_row = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().w(px(90.0)).text_sm().child("Side"));
+                side_row = side_row.child(tool_button(cx, "Top", !bottom, move |this, cx| {
+                    this.set_placement_side(id, false, cx)
+                }));
+                side_row = side_row.child(tool_button(cx, "Bottom", bottom, move |this, cx| {
+                    this.set_placement_side(id, true, cx)
+                }));
+                content = content.child(side_row);
+
+                let pfields = [
+                    (
+                        PlacementField::Rotation,
+                        format!("{:.1}", placement.rotation.to_degrees().rem_euclid(360.0)),
+                    ),
+                    (PlacementField::X, format!("{:.3}", placement.offset.x)),
+                    (PlacementField::Y, format!("{:.3}", placement.offset.y)),
+                ];
+                for (field, value) in pfields {
+                    let editing_buffer = match &self.editing {
+                        Some(state) => match &state.target {
+                            EditTarget::PlacementField { id: fid, field: f }
+                                if *fid == id && *f == field =>
+                            {
+                                Some(state.buffer.clone())
+                            }
+                            _ => None,
+                        },
+                        None => None,
+                    };
+                    let editing = editing_buffer.is_some();
+                    let shown = editing_buffer.unwrap_or(value);
+                    let bg = if editing {
+                        rgb(0xd6e4ff)
+                    } else {
+                        rgb(0xffffff)
+                    };
                     content = content.child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .child(div().w(px(90.0)).text_sm().child(label))
-                            .child(div().flex_1().text_sm().child(value)),
+                            .child(div().w(px(90.0)).text_sm().child(field.label()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .px(px(4.0))
+                                    .py(px(2.0))
+                                    .border_1()
+                                    .border_color(rgb(0xcccccc))
+                                    .bg(bg)
+                                    .child(shown),
+                            )
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev: &MouseDownEvent, _w, cx| {
+                                    this.start_placement_field_edit(id, field, cx)
+                                }),
+                            ),
                     );
                 }
             }
-            None => {
-                content = content.child(div().text_sm().child("No PCB on this page."));
-            }
         }
+
         div()
             .id("ecad-board")
             .absolute()
@@ -1802,7 +2114,7 @@ impl SheetView {
             .border_1()
             .border_color(rgb(0xcccccc))
             .overflow_y_scroll()
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
             .child(content)
             .into_any_element()
     }
@@ -3519,6 +3831,7 @@ impl Render for SheetView {
                 })
             }
             EditTarget::Field { .. } => None,
+            EditTarget::BoardField(_) | EditTarget::PlacementField { .. } => None,
             EditTarget::TitleField(field) => {
                 let r = title_cell(sheet, (*field).cell());
                 let top_left = view.sp(Pt::new(r.x, r.max_y()));

@@ -134,7 +134,7 @@ Footprints come from `Library/Footprints` by name.
   ratsnest, and board DRC (clearance/shorts); zone-fill rendering still to come.
 - **5e (manufacturing, done):** Gerber X2 copper/mask/paste/silk/edge, an
   Excellon drill file, positions + BOM CSVs and a fabrication note; the board
-  inspector shows the stack-up (editing is still to come).
+  inspector shows the stack-up and edits scale, size and placement side/rotation.
 
 ### Phase 7 — Polish
 
@@ -349,3 +349,8 @@ App-bundle polish, then delete the Swift sources.
   via** to select it (shift/⌘ toggles), it gets a blue halo, and **Delete**
   removes the selected copper. **F** flips selected footprints between the top and
   bottom side (bottom pads draw blue).
+- **2026-11-28 (board inspector):** the **Board** panel is now editable: click
+  **Scale**, **Width** or **Height** to change them (width/height resize the
+  outline, keeping its corner; custom outlines scale uniformly), and selecting one
+  footprint shows a **Placement** section with **Top/Bottom** buttons and editable
+  **Rotation** (degrees), **X** and **Y**. All changes are undoable and autosaved.

@@ -273,6 +273,7 @@ pub struct SheetView {
     route_cursor: Option<Pt>,
 
     wire_mode: bool,
+    pan_mode: bool,
     pending: Vec<Pt>,
     wire_cursor: Option<Pt>,
 
@@ -323,6 +324,7 @@ impl SheetView {
             route_pending: Vec::new(),
             route_cursor: None,
             wire_mode: false,
+            pan_mode: false,
             pending: Vec::new(),
             wire_cursor: None,
             zoom: 0.0,
@@ -2792,6 +2794,18 @@ impl SheetView {
 
         let p = self.model_at(ev.position);
 
+        if ev.button == MouseButton::Left && self.pan_mode {
+            let sx: f32 = ev.position.x.into();
+            let sy: f32 = ev.position.y.into();
+            self.drag = Drag::Pan {
+                start: (sx, sy),
+                ox: self.ox,
+                oy: self.oy,
+            };
+            cx.notify();
+            return;
+        }
+
         if ev.button == MouseButton::Left {
             if self.board_contains(p) {
                 if self.routing {
@@ -3016,18 +3030,25 @@ impl SheetView {
         if self.in_chrome(ev.position) {
             return;
         }
-        let dy = match ev.delta {
-            ScrollDelta::Lines(p) => p.y,
+        let (dx, dy) = match ev.delta {
+            ScrollDelta::Lines(p) => (p.x * 20.0, p.y * 20.0),
             ScrollDelta::Pixels(p) => {
+                let x: f32 = p.x.into();
                 let y: f32 = p.y.into();
-                y / 30.0
+                (x, y)
             }
         };
-        if dy == 0.0 {
+        if dx == 0.0 && dy == 0.0 {
             return;
         }
-        let factor = 1.1f32.powf(dy).clamp(0.5, 2.0);
-        self.zoom_around(ev.position, factor);
+        if ev.modifiers.platform {
+            let factor = 1.1f32.powf(dy / 30.0).clamp(0.5, 2.0);
+            self.zoom_around(ev.position, factor);
+        } else {
+            self.ox += dx;
+            self.oy += dy;
+            self.fits = false;
+        }
         cx.notify();
     }
 
@@ -3582,11 +3603,19 @@ impl Render for SheetView {
             .child(icon_button(
                 cx,
                 Icon::Select,
-                !self.wire_mode,
-                |this, cx| this.set_wire_mode(false, cx),
+                !self.wire_mode && !self.pan_mode,
+                |this, cx| {
+                    this.pan_mode = false;
+                    this.set_wire_mode(false, cx)
+                },
             ))
             .child(icon_button(cx, Icon::Wire, self.wire_mode, |this, cx| {
+                this.pan_mode = false;
                 this.set_wire_mode(true, cx)
+            }))
+            .child(icon_button(cx, Icon::Pan, self.pan_mode, |this, cx| {
+                this.pan_mode = true;
+                this.set_wire_mode(false, cx)
             }))
             .child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)))
             .child(icon_button(cx, Icon::ZoomOut, false, |this, cx| {

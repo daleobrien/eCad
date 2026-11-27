@@ -341,3 +341,7 @@ App-bundle polish, then delete the Swift sources.
   menus carry key equivalents (⌘Q, ⌘N, ⌘O, ⌘S, ⇧⌘S, ⌘Z, ⇧⌘Z, ⌘F) registered with
   `cx.bind_keys`, plus a new **Edit** menu (Undo/Redo/Find). The duplicate
   command-key handling in `on_key` was removed so a shortcut never fires twice.
+- **2026-11-28 (panning):** the sheet can finally be moved: two-finger scroll
+  pans the view (⌘-scroll zooms around the pointer instead), and a new **Pan**
+  (hand) tool in the first toolbar row pans by dragging anywhere. Middle-button
+  drag still pans too.

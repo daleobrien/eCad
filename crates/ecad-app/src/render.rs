@@ -855,6 +855,7 @@ pub enum Icon {
     ZoomIn,
     ZoomOut,
     Fit,
+    Pan,
     Library,
     Details,
     Check,
@@ -896,6 +897,7 @@ impl Icon {
             Icon::ZoomIn => "Zoom In",
             Icon::ZoomOut => "Zoom Out",
             Icon::Fit => "Zoom to Fit",
+            Icon::Pan => "Pan (drag the sheet)",
             Icon::Library => "Library",
             Icon::Details => "Part Details",
             Icon::Check => "Check Design",
@@ -1072,6 +1074,34 @@ pub fn paint_icon(
                 &mut stroke_pb,
                 &sp,
                 &[(8.0, 19.0), (4.0, 19.0), (4.0, 15.0)],
+                false,
+            );
+        }
+        Icon::Pan => {
+            icon_line(&mut stroke_pb, &sp, (12.0, 5.0), (12.0, 19.0));
+            icon_line(&mut stroke_pb, &sp, (5.0, 12.0), (19.0, 12.0));
+            icon_poly(
+                &mut stroke_pb,
+                &sp,
+                &[(9.5, 16.5), (12.0, 19.0), (14.5, 16.5)],
+                false,
+            );
+            icon_poly(
+                &mut stroke_pb,
+                &sp,
+                &[(9.5, 7.5), (12.0, 5.0), (14.5, 7.5)],
+                false,
+            );
+            icon_poly(
+                &mut stroke_pb,
+                &sp,
+                &[(16.5, 9.5), (19.0, 12.0), (16.5, 14.5)],
+                false,
+            );
+            icon_poly(
+                &mut stroke_pb,
+                &sp,
+                &[(7.5, 9.5), (5.0, 12.0), (7.5, 14.5)],
                 false,
             );
         }

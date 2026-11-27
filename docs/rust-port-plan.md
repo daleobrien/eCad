@@ -117,9 +117,9 @@ Footprints come from `Library/Footprints` by name.
 - **5a (render, done):** the area panel, board shape, footprints (silkscreen,
   copper pads, drill holes, reference), tracks coloured per copper layer and
   vias — read-only.
-- **5b (placement):** select and drag footprints (grid snap, ⌥ fine), rotate
-  (R / ⌘R), flip to the bottom, drag board-outline corners, band select, and the
-  board details panel (size, scale, stack-up).
+- **5b (placement, done):** select and drag footprints (grid snap, ⌥ fine),
+  rotate (R / ⌘R), flip to the bottom, drag board-outline corners, band select,
+  and the board details panel (size, scale, stack-up).
 - **5c (routing):** route tracks with 45° bends, switch layer (L), drop vias
   (V), snap to pads and corners; track width and clearance.
 - **5d (copper + checks):** port `BoardCopper` connectivity, the ratsnest, copper
@@ -274,3 +274,10 @@ App-bundle polish, then delete the Swift sources.
   and a name-based footprint lookup (`footprints::find`) live in `ecad-core`; the
   app resolves each placement's footprint from `Library/Footprints` (cached) and
   paints the board over the sheet. Read-only for now; interaction is next.
+- **2026-11-28 (Phase 5b):** the PCB is now editable in place: click a footprint
+  to select it (shift/⌘ toggles), drag to move (0.5 mm steps, ⌥ for 0.1 mm),
+  **R** rotates the selection, the arrow keys nudge it, drag inside the board to
+  band-select, drag a corner handle to reshape the outline, and drag the panel
+  to move the board on the sheet. Selected footprints get a halo and hover is
+  shown; a right-panel **Board** tab lists size, scale, layers, stack-up and
+  counts. Moves, reshapes and rotations are undoable.

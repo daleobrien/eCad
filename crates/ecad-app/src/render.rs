@@ -851,6 +851,8 @@ pub fn paint_board(
     board: &Board,
     footprints: &HashMap<String, Footprint>,
     references: &HashMap<Uuid, String>,
+    selection: &HashSet<Uuid>,
+    hover: Option<Uuid>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -914,6 +916,34 @@ pub fn paint_board(
         );
     }
 
+    // Corner handles for reshaping the outline.
+    for corner in &board.outline {
+        let c = view.sp(bs.pt(*corner));
+        fill_circle(
+            c,
+            3.0,
+            Rgba {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
+            window,
+        );
+        stroke_circle(
+            c,
+            3.0,
+            1.0,
+            Rgba {
+                r: 0.0,
+                g: 0.48,
+                b: 1.0,
+                a: 0.9,
+            },
+            window,
+        );
+    }
+
     // Lower copper layers first, the top layer last.
     for layer in board.layers().into_iter().rev() {
         if layer == CopperLayer::Top {
@@ -927,6 +957,36 @@ pub fn paint_board(
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
         };
+        let world = footprint.placed_bounds(placement);
+        let corner_a = bs.pt(Pt::new(world.x, world.y));
+        let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
+        let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
+        if selection.contains(&placement.id) {
+            fill_rect_model(
+                view,
+                halo,
+                Rgba {
+                    r: 0.0,
+                    g: 0.48,
+                    b: 1.0,
+                    a: 0.22,
+                },
+                window,
+            );
+        } else if hover == Some(placement.id) {
+            stroke_rect_model(
+                view,
+                halo,
+                1.0,
+                Rgba {
+                    r: 0.0,
+                    g: 0.48,
+                    b: 1.0,
+                    a: 0.5,
+                },
+                window,
+            );
+        }
         for item in &footprint.silk {
             draw_silk(item, placement, bs, board.scale, view, window);
         }
@@ -970,7 +1030,6 @@ pub fn paint_board(
         }
 
         if let Some(reference) = references.get(&placement.part) {
-            let world = footprint_world_bounds(footprint, placement);
             let center = world.center();
             let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
             let size_px = view.len(size_mm * board.scale).max(6.0);
@@ -1019,24 +1078,6 @@ pub fn paint_board(
             window,
         );
     }
-}
-
-/// A footprint's bounds on the board, after the placement's turn and mirror.
-fn footprint_world_bounds(footprint: &Footprint, placement: &BoardPlacement) -> Rect {
-    let fb = footprint.bounds();
-    let corners = [
-        Pt::new(fb.x, fb.y),
-        Pt::new(fb.max_x(), fb.y),
-        Pt::new(fb.max_x(), fb.max_y()),
-        Pt::new(fb.x, fb.max_y()),
-    ];
-    let mut world = Rect::new(0.0, 0.0, 0.0, 0.0);
-    for (i, corner) in corners.iter().enumerate() {
-        let w = placement.world(*corner);
-        let point = Rect::new(w.x, w.y, 0.0, 0.0);
-        world = if i == 0 { point } else { world.union(point) };
-    }
-    world
 }
 
 fn draw_board_tracks(

@@ -55,6 +55,33 @@ enum Drag {
     },
 }
 
+/// What the pointer is doing on the PCB.
+#[derive(Copy, Clone, Debug, PartialEq)]
+enum BoardDrag {
+    Idle,
+    Move {
+        start: Pt,
+        reference: Pt,
+        applied: Pt,
+        recorded: bool,
+        pitch: f64,
+    },
+    Corner {
+        index: usize,
+        recorded: bool,
+        pitch: f64,
+    },
+    Band {
+        origin: Pt,
+        current: Pt,
+    },
+    AreaMove {
+        start: Pt,
+        origin: Pt,
+        recorded: bool,
+    },
+}
+
 /// A part detail that can be edited in the inspector.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum InspectorField {
@@ -136,6 +163,7 @@ enum RightTab {
     Details,
     Check,
     Title,
+    Board,
 }
 
 /// What the in-place editor is editing.
@@ -229,6 +257,10 @@ pub struct SheetView {
     library: Option<Vec<LibraryEntry>>,
     /// Footprint definitions by the name a placement uses, cached after lookup.
     footprint_cache: HashMap<String, Option<Footprint>>,
+    /// Board items (placements) selected by clicking in the PCB.
+    board_selection: HashSet<Uuid>,
+    board_hover: Option<Uuid>,
+    board_drag: BoardDrag,
 
     wire_mode: bool,
     pending: Vec<Pt>,
@@ -271,6 +303,9 @@ impl SheetView {
             right_tab: RightTab::Details,
             library: None,
             footprint_cache: HashMap::new(),
+            board_selection: HashSet::new(),
+            board_hover: None,
+            board_drag: BoardDrag::Idle,
             wire_mode: false,
             pending: Vec::new(),
             wire_cursor: None,
@@ -1487,6 +1522,9 @@ impl SheetView {
         self.drag = Drag::Idle;
         self.pending.clear();
         self.wire_cursor = None;
+        self.board_selection.clear();
+        self.board_hover = None;
+        self.board_drag = BoardDrag::Idle;
         cx.notify();
     }
 
@@ -1521,6 +1559,9 @@ impl SheetView {
         self.ox = screen_x - point.x as f32 * self.zoom;
         self.oy = screen_y - (self.sheet_h - point.y as f32) * self.zoom;
         self.fits = false;
+        self.board_selection.clear();
+        self.board_hover = None;
+        self.board_drag = BoardDrag::Idle;
         cx.notify();
     }
 
@@ -1636,6 +1677,60 @@ impl SheetView {
         }
         div()
             .id("ecad-title")
+            .absolute()
+            .top(px(92.0))
+            .bottom(px(34.0))
+            .right(px(0.0))
+            .w(px(INSPECTOR_WIDTH))
+            .bg(rgb(0xfafafa))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .overflow_y_scroll()
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(content)
+            .into_any_element()
+    }
+
+    fn board_panel(&mut self, _cx: &mut Context<Self>) -> AnyElement {
+        if !self.show_right || self.right_tab != RightTab::Board {
+            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
+        }
+        let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
+        content = content.child(div().font_weight(FontWeight::BOLD).child("Board"));
+        let rows: Option<[(&str, String); 10]> = self.board_ref().map(|board| {
+            let area = board.content();
+            [
+                ("Size", format!("{:.1} × {:.1} mm", area.w, area.h)),
+                ("Scale", format!("{:.2}×", board.scale)),
+                ("Layers", format!("{}", board.layer_count)),
+                ("Thickness", format!("{:.2} mm", board.thickness)),
+                ("Copper", board.copper_weight.clone()),
+                ("Mask", board.mask_colour.clone()),
+                ("Finish", board.finish.clone()),
+                ("Footprints", format!("{}", board.placements.len())),
+                ("Tracks", format!("{}", board.tracks.len())),
+                ("Vias", format!("{}", board.vias.len())),
+            ]
+        });
+        match rows {
+            Some(rows) => {
+                for (label, value) in rows {
+                    content = content.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(div().w(px(90.0)).text_sm().child(label))
+                            .child(div().flex_1().text_sm().child(value)),
+                    );
+                }
+            }
+            None => {
+                content = content.child(div().text_sm().child("No PCB on this page."));
+            }
+        }
+        div()
+            .id("ecad-board")
             .absolute()
             .top(px(92.0))
             .bottom(px(34.0))
@@ -2024,6 +2119,9 @@ impl SheetView {
                             view.editing = None;
                             view.undo.clear();
                             view.redo.clear();
+                            view.board_selection.clear();
+                            view.board_hover = None;
+                            view.board_drag = BoardDrag::Idle;
                             view.fits = true;
                         }
                         Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
@@ -2038,6 +2136,311 @@ impl SheetView {
     }
 
     // MARK: - Event handlers
+
+    // MARK: - PCB
+
+    fn board_ref(&self) -> Option<&ecad_core::Board> {
+        self.drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.board.as_ref())
+    }
+
+    fn board_mut(&mut self) -> Option<&mut ecad_core::Board> {
+        let index = self.page_index;
+        Arc::make_mut(&mut self.drawing)
+            .pages
+            .get_mut(index)?
+            .board
+            .as_mut()
+    }
+
+    fn board_point(&self, sheet: Pt) -> Option<Pt> {
+        let board = self.board_ref()?;
+        Some(Pt::new(
+            (sheet.x - board.origin.x) / board.scale,
+            (sheet.y - board.origin.y) / board.scale,
+        ))
+    }
+
+    fn board_contains(&self, sheet: Pt) -> bool {
+        self.board_ref()
+            .is_some_and(|board| rect_contains(board.frame(), sheet))
+    }
+
+    fn ensure_board_footprints(&mut self) {
+        let names: Vec<String> = match self.board_ref() {
+            Some(board) => board
+                .placements
+                .iter()
+                .map(|placement| placement.footprint.clone())
+                .collect(),
+            None => return,
+        };
+        let root = default_library_root();
+        for name in names {
+            if let std::collections::hash_map::Entry::Vacant(entry) =
+                self.footprint_cache.entry(name.clone())
+            {
+                let found = root
+                    .as_ref()
+                    .and_then(|root| ecad_core::footprints::find(root, &name));
+                entry.insert(found);
+            }
+        }
+    }
+
+    fn board_placement_at(&self, bp: Pt) -> Option<Uuid> {
+        let board = self.board_ref()?;
+        for placement in board.placements.iter().rev() {
+            if let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) {
+                if rect_contains(footprint.placed_bounds(placement).inset(0.5), bp) {
+                    return Some(placement.id);
+                }
+            }
+        }
+        None
+    }
+
+    fn board_corner_at(&self, bp: Pt) -> Option<usize> {
+        let board = self.board_ref()?;
+        let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        board
+            .outline
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (i, p.distance(bp)))
+            .filter(|(_, d)| *d <= reach)
+            .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(i, _)| i)
+    }
+
+    fn rotate_board_selection(&mut self, cx: &mut Context<Self>) {
+        if self.board_selection.is_empty() {
+            return;
+        }
+        let ids = self.board_selection.clone();
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            for placement in &mut board.placements {
+                if ids.contains(&placement.id) {
+                    placement.rotation = (placement.rotation + std::f64::consts::FRAC_PI_2)
+                        .rem_euclid(std::f64::consts::TAU);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn nudge_board_selection(&mut self, d: Pt, cx: &mut Context<Self>) {
+        if self.board_selection.is_empty() {
+            return;
+        }
+        let ids = self.board_selection.clone();
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            for placement in &mut board.placements {
+                if ids.contains(&placement.id) {
+                    placement.offset += d;
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn board_mouse_down(&mut self, sheet: Pt, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let Some(bp) = self.board_point(sheet) else {
+            return;
+        };
+        let toggling = ev.modifiers.shift || ev.modifiers.platform;
+        let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
+        self.selection.clear();
+        self.hover = None;
+        self.drag = Drag::Idle;
+
+        if let Some(index) = self.board_corner_at(bp) {
+            self.board_selection.clear();
+            self.board_drag = BoardDrag::Corner {
+                index,
+                recorded: false,
+                pitch,
+            };
+            cx.notify();
+            return;
+        }
+        if let Some(id) = self.board_placement_at(bp) {
+            if toggling {
+                if !self.board_selection.remove(&id) {
+                    self.board_selection.insert(id);
+                }
+            } else if !self.board_selection.contains(&id) {
+                self.board_selection.clear();
+                self.board_selection.insert(id);
+            }
+            let reference = self
+                .board_ref()
+                .and_then(|board| {
+                    board
+                        .placements
+                        .iter()
+                        .find(|p| p.id == id)
+                        .map(|p| p.offset)
+                })
+                .unwrap_or(Pt::ORIGIN);
+            self.board_drag = BoardDrag::Move {
+                start: bp,
+                reference,
+                applied: Pt::ORIGIN,
+                recorded: false,
+                pitch,
+            };
+            cx.notify();
+            return;
+        }
+        let inside = self
+            .board_ref()
+            .is_some_and(|board| point_in_polygon(bp, &board.outline));
+        if inside {
+            if !toggling {
+                self.board_selection.clear();
+            }
+            self.board_drag = BoardDrag::Band {
+                origin: bp,
+                current: bp,
+            };
+            cx.notify();
+            return;
+        }
+        if let Some(origin) = self.board_ref().map(|board| board.origin) {
+            self.board_drag = BoardDrag::AreaMove {
+                start: sheet,
+                origin,
+                recorded: false,
+            };
+        }
+        cx.notify();
+    }
+
+    fn board_mouse_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let sheet = self.model_at(ev.position);
+        let Some(bp) = self.board_point(sheet) else {
+            return;
+        };
+        let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
+        match self.board_drag {
+            BoardDrag::Idle => {
+                let hot = self.board_placement_at(bp);
+                if self.board_hover != hot {
+                    self.board_hover = hot;
+                    cx.notify();
+                }
+            }
+            BoardDrag::Move {
+                start,
+                reference,
+                applied,
+                recorded,
+                ..
+            } => {
+                let target = (reference + (bp - start)).snapped(pitch);
+                let delta = target - (reference + applied);
+                if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
+                    if !recorded {
+                        self.push_undo();
+                    }
+                    let ids = self.board_selection.clone();
+                    if let Some(board) = self.board_mut() {
+                        for placement in &mut board.placements {
+                            if ids.contains(&placement.id) {
+                                placement.offset += delta;
+                            }
+                        }
+                    }
+                    self.board_drag = BoardDrag::Move {
+                        start,
+                        reference,
+                        applied: applied + delta,
+                        recorded: true,
+                        pitch,
+                    };
+                    cx.notify();
+                }
+            }
+            BoardDrag::Corner {
+                index,
+                recorded,
+                pitch: drag_pitch,
+            } => {
+                let q = bp.snapped(drag_pitch);
+                if !recorded {
+                    self.push_undo();
+                }
+                if let Some(board) = self.board_mut() {
+                    if index < board.outline.len() {
+                        board.outline[index] = q;
+                    }
+                }
+                self.board_drag = BoardDrag::Corner {
+                    index,
+                    recorded: true,
+                    pitch: drag_pitch,
+                };
+                cx.notify();
+            }
+            BoardDrag::Band { origin, .. } => {
+                let band = Rect::from_corners(origin, bp);
+                let mut ids: HashSet<Uuid> = HashSet::new();
+                if let Some(board) = self.board_ref() {
+                    for placement in &board.placements {
+                        if let Some(Some(footprint)) =
+                            self.footprint_cache.get(&placement.footprint)
+                        {
+                            let b = footprint.placed_bounds(placement);
+                            if rect_contains(band, Pt::new(b.x, b.y))
+                                && rect_contains(band, Pt::new(b.max_x(), b.max_y()))
+                            {
+                                ids.insert(placement.id);
+                            }
+                        }
+                    }
+                }
+                self.board_selection = ids;
+                self.board_drag = BoardDrag::Band {
+                    origin,
+                    current: bp,
+                };
+                cx.notify();
+            }
+            BoardDrag::AreaMove {
+                start,
+                origin,
+                recorded,
+            } => {
+                let d = Pt::new(sheet.x - start.x, sheet.y - start.y);
+                let to = (origin + d).snapped(0.5);
+                if !recorded {
+                    self.push_undo();
+                }
+                if let Some(board) = self.board_mut() {
+                    board.origin = to;
+                }
+                self.board_drag = BoardDrag::AreaMove {
+                    start,
+                    origin,
+                    recorded: true,
+                };
+                cx.notify();
+            }
+        }
+    }
+
+    fn board_mouse_up(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.board_drag, BoardDrag::Idle) {
+            self.board_drag = BoardDrag::Idle;
+            cx.notify();
+        }
+    }
 
     /// True when `position` is over the toolbar, the page tabs, or an open
     /// panel, where the drawing must not react.
@@ -2067,6 +2470,17 @@ impl SheetView {
         }
 
         let p = self.model_at(ev.position);
+
+        if ev.button == MouseButton::Left {
+            if self.board_contains(p) {
+                self.board_mouse_down(p, ev, cx);
+                return;
+            }
+            if !self.board_selection.is_empty() || !matches!(self.board_drag, BoardDrag::Idle) {
+                self.board_selection.clear();
+                self.board_drag = BoardDrag::Idle;
+            }
+        }
 
         if ev.button == MouseButton::Left && self.wire_mode {
             self.wire_click(p, ev.click_count, cx);
@@ -2148,6 +2562,16 @@ impl SheetView {
                 cx.notify();
             }
             return;
+        }
+        {
+            let sheet = self.model_at(ev.position);
+            if !matches!(self.board_drag, BoardDrag::Idle) || self.board_contains(sheet) {
+                self.board_mouse_move(ev, cx);
+                return;
+            }
+            if self.board_hover.take().is_some() {
+                cx.notify();
+            }
         }
         if self.wire_mode && matches!(self.drag, Drag::Idle) {
             self.wire_cursor = Some(self.model_at(ev.position).snapped(GRID_PITCH));
@@ -2251,6 +2675,7 @@ impl SheetView {
     }
 
     fn on_mouse_up(&mut self, cx: &mut Context<Self>) {
+        self.board_mouse_up(cx);
         self.drag = Drag::Idle;
         cx.notify();
     }
@@ -2319,6 +2744,32 @@ impl SheetView {
             return;
         }
 
+        if !self.board_selection.is_empty() {
+            let step = if modifiers.alt { 0.1 } else { 0.5 };
+            match key.as_str() {
+                "escape" => {
+                    self.board_selection.clear();
+                    self.board_drag = BoardDrag::Idle;
+                    cx.notify();
+                    return;
+                }
+                "r" if !command => {
+                    self.rotate_board_selection(cx);
+                    return;
+                }
+                "left" | "right" | "up" | "down" if !command => {
+                    let d = match key.as_str() {
+                        "left" => Pt::new(-step, 0.0),
+                        "right" => Pt::new(step, 0.0),
+                        "up" => Pt::new(0.0, step),
+                        _ => Pt::new(0.0, -step),
+                    };
+                    self.nudge_board_selection(d, cx);
+                    return;
+                }
+                _ => {}
+            }
+        }
         match key.as_str() {
             "z" if command => {
                 if modifiers.shift {
@@ -2420,6 +2871,27 @@ fn rect_intersects(a: Rect, b: Rect) -> bool {
 
 fn rect_contains(r: Rect, p: Pt) -> bool {
     p.x >= r.x && p.x <= r.max_x() && p.y >= r.y && p.y <= r.max_y()
+}
+
+/// Ray-casting point-in-polygon test.
+fn point_in_polygon(p: Pt, poly: &[Pt]) -> bool {
+    if poly.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let a = poly[i];
+        let b = poly[j];
+        if (a.y > p.y) != (b.y > p.y) {
+            let x = a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x);
+            if p.x < x {
+                inside = !inside;
+            }
+        }
+        j = i;
+    }
+    inside
 }
 
 fn default_library_root() -> Option<PathBuf> {
@@ -2623,6 +3095,8 @@ impl Render for SheetView {
                 board_refs.insert(part.id, info.reference());
             }
         }
+        let board_selection: HashSet<Uuid> = self.board_selection.clone();
+        let board_hover: Option<Uuid> = self.board_hover;
         let check_issues: Vec<DesignIssue> = if self.show_right && self.right_tab == RightTab::Check
         {
             DesignCheck::run(self.drawing.as_ref())
@@ -2859,6 +3333,19 @@ impl Render for SheetView {
                 cx.notify();
             }));
 
+        let board_active = self.show_right && self.right_tab == RightTab::Board;
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Board", board_active, |this, cx| {
+                if this.show_right && this.right_tab == RightTab::Board {
+                    this.show_right = false;
+                } else {
+                    this.show_right = true;
+                    this.right_tab = RightTab::Board;
+                }
+                this.fits = true;
+                cx.notify();
+            }));
+
         style_bar_children =
             style_bar_children.child(tool_button(cx, "Annotate", false, |this, cx| {
                 this.annotate(cx)
@@ -3002,6 +3489,8 @@ impl Render for SheetView {
                                     board,
                                     &board_footprints,
                                     &board_refs,
+                                    &board_selection,
+                                    board_hover,
                                     window,
                                     cx,
                                 );
@@ -3016,6 +3505,7 @@ impl Render for SheetView {
         let inspector_panel = self.inspector_panel(cx);
         let check_panel = self.check_panel(cx, &check_issues);
         let title_panel = self.title_panel(cx);
+        let board_panel = self.board_panel(cx);
         let pin_dialog = self.pin_dialog(cx);
 
         div()
@@ -3034,6 +3524,7 @@ impl Render for SheetView {
             .child(inspector_panel)
             .child(check_panel)
             .child(title_panel)
+            .child(board_panel)
             .child(tab_bar)
             .child(pin_dialog)
     }

@@ -368,6 +368,24 @@ impl Footprint {
         }
         r.unwrap_or(Rect::new(-1.0, -1.0, 2.0, 2.0))
     }
+
+    /// The footprint's bounds on the board, after the placement's turn/mirror.
+    pub fn placed_bounds(&self, placement: &BoardPlacement) -> Rect {
+        let b = self.bounds();
+        let corners = [
+            Pt::new(b.x, b.y),
+            Pt::new(b.max_x(), b.y),
+            Pt::new(b.max_x(), b.max_y()),
+            Pt::new(b.x, b.max_y()),
+        ];
+        let mut world = Rect::new(0.0, 0.0, 0.0, 0.0);
+        for (i, corner) in corners.iter().enumerate() {
+            let w = placement.world(*corner);
+            let point = Rect::new(w.x, w.y, 0.0, 0.0);
+            world = if i == 0 { point } else { world.union(point) };
+        }
+        world
+    }
 }
 
 impl BoardPlacement {

@@ -223,7 +223,10 @@ App-bundle polish, then delete the Swift sources.
 - **2026-11-27 (Phase 4d):** **Find** (⌘F) opens a centred search box that
   jumps to the first matching part by reference, or to a net by name (switching
   page, selecting the hit and centring it).
-- **2026-11-27 (Phase 4e):** a **Title** tab in the right panel edits the title
-  block's fields (title, revision, date, author, company) in place using the
-  same click-to-edit path as the inspector, and the sheet corner redraws live.
-  Edits create the `title_block` on first change and take part in undo/redo.
+- **2026-11-27 (Phase 4e):** the title block is edited **in place** on the
+  sheet: clicking a cell of the block (title, revision, date, author, company)
+  starts an editor over that cell and the corner redraws live. The block is now
+  laid out in distinct cells (author and company each have their own), with the
+  cell geometry shared from `render` so drawing and hit-testing agree. The right
+  panel's **Title** tab offers the same fields as an alternate. Edits create the
+  `title_block` on first change and take part in undo/redo.

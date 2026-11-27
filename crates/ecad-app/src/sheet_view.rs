@@ -14,7 +14,7 @@ use gpui::prelude::*;
 use gpui::*;
 use uuid::Uuid;
 
-use crate::render::{paint_page, EditOverlay, Overlay, View};
+use crate::render::{paint_page, title_cell, title_cell_at, EditOverlay, Overlay, TitleCell, View};
 
 const MIN_ZOOM: f32 = 0.05;
 const MAX_ZOOM: f32 = 64.0;
@@ -114,6 +114,17 @@ impl TitleField {
             TitleField::Company => &mut block.company,
         };
         *slot = value;
+    }
+
+    /// The title-block cell this field is drawn in.
+    fn cell(self) -> TitleCell {
+        match self {
+            TitleField::Title => TitleCell::Title,
+            TitleField::Revision => TitleCell::Revision,
+            TitleField::Date => TitleCell::Date,
+            TitleField::Author => TitleCell::Author,
+            TitleField::Company => TitleCell::Company,
+        }
     }
 }
 
@@ -664,6 +675,18 @@ impl SheetView {
             buffer,
         });
         cx.notify();
+    }
+
+    /// The title-block field under `p`, if any.
+    fn title_block_hit(&self, p: Pt) -> Option<TitleField> {
+        match title_cell_at(self.drawing.sheet_size, p)? {
+            TitleCell::Title => Some(TitleField::Title),
+            TitleCell::Revision => Some(TitleField::Revision),
+            TitleCell::Date => Some(TitleField::Date),
+            TitleCell::Author => Some(TitleField::Author),
+            TitleCell::Company => Some(TitleField::Company),
+            TitleCell::Page | TitleCell::SheetNumber => None,
+        }
     }
 
     fn toggle_label(&mut self, part: Uuid, field: LabelField, cx: &mut Context<Self>) {
@@ -1668,6 +1691,9 @@ impl SheetView {
                             recorded: false,
                         };
                     }
+                } else if let Some(field) = self.title_block_hit(p) {
+                    self.start_title_edit(field, cx);
+                    return;
                 } else {
                     if !toggling {
                         self.selection.clear();
@@ -2109,7 +2135,22 @@ impl Render for SheetView {
                 })
             }
             EditTarget::Field { .. } => None,
-            EditTarget::TitleField(_) => None,
+            EditTarget::TitleField(field) => {
+                let r = title_cell(sheet, (*field).cell());
+                let top_left = view.sp(Pt::new(r.x, r.max_y()));
+                let x: f32 = top_left.x.into();
+                let y: f32 = top_left.y.into();
+                let w = view.len(r.w).max(60.0);
+                let h = view.len(r.h).max(16.0);
+                Some(EditOverlay {
+                    x,
+                    y,
+                    w,
+                    h,
+                    text: state.buffer.clone(),
+                    size_px: (6.0 * view.zoom).max(11.0),
+                })
+            }
             EditTarget::Find => {
                 let w = 320.0f32;
                 Some(EditOverlay {

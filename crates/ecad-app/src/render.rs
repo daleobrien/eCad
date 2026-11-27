@@ -392,6 +392,57 @@ fn draw_border(view: &View, sheet: Size, window: &mut Window) {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// A cell of the drawing's title block.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum TitleCell {
+    Title,
+    Page,
+    Revision,
+    Date,
+    Author,
+    Company,
+    SheetNumber,
+}
+
+const TITLE_BLOCK_W: f64 = 130.0;
+const TITLE_BLOCK_H: f64 = 30.0;
+
+fn title_origin(sheet: Size) -> Pt {
+    Pt::new(sheet.0 - 5.0 - TITLE_BLOCK_W, 5.0)
+}
+
+/// The rectangle (sheet millimetres, y up) of one title-block cell.
+pub fn title_cell(sheet: Size, cell: TitleCell) -> Rect {
+    let o = title_origin(sheet);
+    let (x, y, w, h) = match cell {
+        TitleCell::Title => (0.0, 16.0, TITLE_BLOCK_W, TITLE_BLOCK_H - 16.0),
+        TitleCell::Page => (0.0, 8.0, 60.0, 8.0),
+        TitleCell::Revision => (60.0, 8.0, 25.0, 8.0),
+        TitleCell::Date => (85.0, 8.0, 45.0, 8.0),
+        TitleCell::Author => (0.0, 0.0, 45.0, 8.0),
+        TitleCell::Company => (45.0, 0.0, 45.0, 8.0),
+        TitleCell::SheetNumber => (90.0, 0.0, 40.0, 8.0),
+    };
+    Rect::new(o.x + x, o.y + y, w, h)
+}
+
+/// Which title-block cell a sheet point falls in, if any.
+pub fn title_cell_at(sheet: Size, p: Pt) -> Option<TitleCell> {
+    const CELLS: [TitleCell; 7] = [
+        TitleCell::Title,
+        TitleCell::Page,
+        TitleCell::Revision,
+        TitleCell::Date,
+        TitleCell::Author,
+        TitleCell::Company,
+        TitleCell::SheetNumber,
+    ];
+    CELLS.into_iter().find(|&cell| {
+        let r = title_cell(sheet, cell);
+        p.x >= r.x && p.x <= r.max_x() && p.y >= r.y && p.y <= r.max_y()
+    })
+}
+
 fn draw_title_block(
     view: &View,
     sheet: Size,
@@ -404,23 +455,20 @@ fn draw_title_block(
     cx: &mut App,
 ) {
     let block = title.cloned().unwrap_or_default();
-    let x0 = sheet.0 - 5.0 - 130.0;
-    let y0 = 5.0;
-    let w = 130.0;
-    let h = 30.0;
+    let o = title_origin(sheet);
     let ink = gray(0.1);
     let line = 0.35f32;
 
-    let rect = [
-        Pt::new(x0, y0),
-        Pt::new(x0 + w, y0),
-        Pt::new(x0 + w, y0 + h),
-        Pt::new(x0, y0 + h),
+    let outline = [
+        Pt::new(o.x, o.y),
+        Pt::new(o.x + TITLE_BLOCK_W, o.y),
+        Pt::new(o.x + TITLE_BLOCK_W, o.y + TITLE_BLOCK_H),
+        Pt::new(o.x, o.y + TITLE_BLOCK_H),
     ];
-    stroke_poly(&rect, true, line, ink, view, window);
-    for y in [y0 + 8.0, y0 + 16.0] {
+    stroke_poly(&outline, true, line, ink, view, window);
+    for y in [o.y + 8.0, o.y + 16.0] {
         stroke_poly(
-            &[Pt::new(x0, y), Pt::new(x0 + w, y)],
+            &[Pt::new(o.x, y), Pt::new(o.x + TITLE_BLOCK_W, y)],
             false,
             line,
             ink,
@@ -428,36 +476,29 @@ fn draw_title_block(
             window,
         );
     }
-    stroke_poly(
-        &[Pt::new(x0 + 60.0, y0 + 8.0), Pt::new(x0 + 60.0, y0 + 16.0)],
-        false,
-        line,
-        ink,
-        view,
-        window,
-    );
-    stroke_poly(
-        &[Pt::new(x0 + 85.0, y0 + 8.0), Pt::new(x0 + 85.0, y0 + 16.0)],
-        false,
-        line,
-        ink,
-        view,
-        window,
-    );
-    stroke_poly(
-        &[Pt::new(x0 + 90.0, y0), Pt::new(x0 + 90.0, y0 + 8.0)],
-        false,
-        line,
-        ink,
-        view,
-        window,
-    );
+    // Middle row: page | revision | date.
+    for dx in [60.0, 85.0] {
+        stroke_poly(
+            &[Pt::new(o.x + dx, o.y + 8.0), Pt::new(o.x + dx, o.y + 16.0)],
+            false,
+            line,
+            ink,
+            view,
+            window,
+        );
+    }
+    // Bottom row: author | company | sheet number.
+    for dx in [45.0, 90.0] {
+        stroke_poly(
+            &[Pt::new(o.x + dx, o.y), Pt::new(o.x + dx, o.y + 8.0)],
+            false,
+            line,
+            ink,
+            view,
+            window,
+        );
+    }
 
-    let people = [block.author.as_str(), block.company.as_str()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ");
     let title_value = if block.title.is_empty() {
         display_name.to_string()
     } else {
@@ -465,21 +506,23 @@ fn draw_title_block(
     };
     let sheet_label = format!("{} of {}", page_index + 1, page_count);
 
-    let cells: [(&str, f64, f64, f64); 6] = [
-        (title_value.as_str(), x0, y0 + 16.0, 6.0),
-        (page.name.as_str(), x0, y0 + 8.0, 3.5),
-        (block.revision.as_str(), x0 + 60.0, y0 + 8.0, 3.5),
-        (block.date.as_str(), x0 + 85.0, y0 + 8.0, 3.5),
-        (people.as_str(), x0, y0, 3.5),
-        (sheet_label.as_str(), x0 + 90.0, y0, 3.5),
+    let cells: [(TitleCell, &str, f64); 7] = [
+        (TitleCell::Title, title_value.as_str(), 6.0),
+        (TitleCell::Page, page.name.as_str(), 3.5),
+        (TitleCell::Revision, block.revision.as_str(), 3.5),
+        (TitleCell::Date, block.date.as_str(), 3.5),
+        (TitleCell::Author, block.author.as_str(), 3.5),
+        (TitleCell::Company, block.company.as_str(), 3.5),
+        (TitleCell::SheetNumber, sheet_label.as_str(), 3.5),
     ];
-    for (text, x, y, size) in cells {
+    for (cell, text, size) in cells {
         if text.is_empty() {
             continue;
         }
+        let r = title_cell(sheet, cell);
         draw_text_left(
             text,
-            view.sp(Pt::new(x + 1.5, y + size / 2.0)),
+            view.sp(Pt::new(r.x + 1.5, r.y + size / 2.0)),
             (size as f32) * view.zoom,
             ink,
             window,

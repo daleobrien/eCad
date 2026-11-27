@@ -1349,6 +1349,18 @@ pub fn paint_board(
         );
     }
 
+    // Copper zones (fills), faint on their layer.
+    for layer in board.layers() {
+        for zone in &board.zones {
+            if zone.layer != layer {
+                continue;
+            }
+            let mut color = layer_color(layer);
+            color.a = 0.22;
+            fill_poly(&outline, color, view, window);
+        }
+    }
+
     // Lower copper layers first, the top layer last.
     for layer in board.layers().into_iter().rev() {
         if layer == CopperLayer::Top {

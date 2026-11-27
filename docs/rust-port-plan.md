@@ -354,3 +354,6 @@ App-bundle polish, then delete the Swift sources.
   outline, keeping its corner; custom outlines scale uniformly), and selecting one
   footprint shows a **Placement** section with **Top/Bottom** buttons and editable
   **Rotation** (degrees), **X** and **Y**. All changes are undoable and autosaved.
+- **2026-11-28 (zone fill on screen):** copper **zones** (pours) now render on the
+  board as a faint fill in their layer's colour (the Gerber already wrote them;
+  clearance cut-outs exist only in the Gerber).

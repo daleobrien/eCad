@@ -370,3 +370,9 @@ App-bundle polish, then delete the Swift sources.
   `.ecadpart` under the library's `Imported` folder — geometry (rectangle,
   polyline, circle, arc, bezier, text), pins with names/numbers/types, reference
   and value labels, and part info from properties.
+- **2026-11-28 (KiCad import: schematics):** **Tools ▸ Import KiCad Schematic…**
+  converts a `.kicad_sch` (KiCad 6+) into a drawing: symbols from `lib_symbols`
+  (geometry, pins, labels, info; power symbols become net-label nets), wires,
+  net/global/hierarchical labels, text, polylines, no-connect flags, sheet size
+  and title block. It replaces the current window's drawing (unsaved until Save
+  As).

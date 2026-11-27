@@ -2408,6 +2408,66 @@ impl SheetView {
         .detach();
     }
 
+    pub(crate) fn import_kicad_schematic(&mut self, cx: &mut Context<Self>) {
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Import a KiCad schematic (.kicad_sch)".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Imported")
+                .to_string();
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                return;
+            };
+            let result = ecad_core::kicad::import_schematic(&text, &name);
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    match result {
+                        Ok(imported) => {
+                            for note in &imported.notes {
+                                eprintln!("{note}");
+                            }
+                            view.drawing = Arc::new(imported.drawing);
+                            view.path = None;
+                            view.display_name = name;
+                            view.page_index = 0;
+                            view.selection.clear();
+                            view.board_selection.clear();
+                            view.board_hover = None;
+                            view.board_drag = BoardDrag::Idle;
+                            view.editing = None;
+                            view.drag = Drag::Idle;
+                            view.undo.clear();
+                            view.redo.clear();
+                            view.dirty = true;
+                            view.autosave_scheduled = false;
+                            view.fits = true;
+                        }
+                        Err(error) => {
+                            eprintln!("could not import {}: {error:#}", path.display())
+                        }
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn import_kicad_symbols(&mut self, cx: &mut Context<Self>) {
         let Some(root) = default_library_root() else {
             eprintln!("no library folder found");

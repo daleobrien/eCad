@@ -1098,6 +1098,33 @@ impl SheetView {
             .into_any_element()
     }
 
+    fn annotate(&mut self, cx: &mut Context<Self>) {
+        let mut used = self.drawing.used_indices();
+        self.push_undo();
+        let drawing = Arc::make_mut(&mut self.drawing);
+        let mut changed = false;
+        for page in &mut drawing.pages {
+            let before: Vec<Option<i32>> = page
+                .parts
+                .iter()
+                .map(|part| part.info.as_ref().and_then(|info| info.index))
+                .collect();
+            number_parts(&mut page.parts, &mut used);
+            let after: Vec<Option<i32>> = page
+                .parts
+                .iter()
+                .map(|part| part.info.as_ref().and_then(|info| info.index))
+                .collect();
+            if before != after {
+                changed = true;
+            }
+        }
+        if !changed {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
     fn zoom_by(&mut self, factor: f32) {
         let cx = self.viewport_w / 2.0;
         let cy = self.viewport_h / 2.0;
@@ -1996,6 +2023,11 @@ impl Render for SheetView {
                 }
                 this.fits = true;
                 cx.notify();
+            }));
+
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Annotate", false, |this, cx| {
+                this.annotate(cx)
             }));
 
         let style_bar = div()

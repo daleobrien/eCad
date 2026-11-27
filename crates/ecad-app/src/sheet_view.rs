@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use ecad_core::{
     number_parts, DesignCheck, DesignIssue, Drawing, ItemRef, LabelField, LibraryLink, Netlist,
-    Page, Part, PartInfo, Primitive, PrimitiveKind, Pt, Rect, Severity, GRID_PITCH, RGBA,
+    Page, Part, PartInfo, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, GRID_PITCH,
+    RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -65,17 +66,70 @@ enum InspectorField {
     Datasheet,
 }
 
+/// A title-block field that can be edited in the panel.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum TitleField {
+    Title,
+    Revision,
+    Date,
+    Author,
+    Company,
+}
+
+impl TitleField {
+    const ALL: [TitleField; 5] = [
+        TitleField::Title,
+        TitleField::Revision,
+        TitleField::Date,
+        TitleField::Author,
+        TitleField::Company,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            TitleField::Title => "Title",
+            TitleField::Revision => "Revision",
+            TitleField::Date => "Date",
+            TitleField::Author => "Author",
+            TitleField::Company => "Company",
+        }
+    }
+
+    fn value(self, block: &TitleBlock) -> &str {
+        match self {
+            TitleField::Title => &block.title,
+            TitleField::Revision => &block.revision,
+            TitleField::Date => &block.date,
+            TitleField::Author => &block.author,
+            TitleField::Company => &block.company,
+        }
+    }
+
+    fn set(self, block: &mut TitleBlock, value: String) {
+        let slot = match self {
+            TitleField::Title => &mut block.title,
+            TitleField::Revision => &mut block.revision,
+            TitleField::Date => &mut block.date,
+            TitleField::Author => &mut block.author,
+            TitleField::Company => &mut block.company,
+        };
+        *slot = value;
+    }
+}
+
 /// Which tab the right panel shows.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum RightTab {
     Details,
     Check,
+    Title,
 }
 
 /// What the in-place editor is editing.
 enum EditTarget {
     Item { part: Uuid, item: usize },
     Field { part: Uuid, field: InspectorField },
+    TitleField(TitleField),
     Find,
 }
 
@@ -538,6 +592,22 @@ impl SheetView {
                     }
                 }
             }
+            EditTarget::TitleField(field) => {
+                let value = buffer.trim().to_string();
+                let current = self
+                    .drawing
+                    .title_block
+                    .as_ref()
+                    .map(|block| field.value(block).to_string())
+                    .unwrap_or_default();
+                if current != value {
+                    let block = Arc::make_mut(&mut self.drawing)
+                        .title_block
+                        .get_or_insert_with(TitleBlock::default);
+                    field.set(block, value);
+                    changed = true;
+                }
+            }
             EditTarget::Find => {}
         }
         if !changed {
@@ -576,6 +646,24 @@ impl SheetView {
             });
             cx.notify();
         }
+    }
+
+    fn start_title_edit(&mut self, field: TitleField, cx: &mut Context<Self>) {
+        let buffer = self
+            .drawing
+            .title_block
+            .as_ref()
+            .map(|block| field.value(block).to_string())
+            .unwrap_or_default();
+        self.drag = Drag::Idle;
+        self.wire_mode = false;
+        self.pending.clear();
+        self.wire_cursor = None;
+        self.editing = Some(EditState {
+            target: EditTarget::TitleField(field),
+            buffer,
+        });
+        cx.notify();
     }
 
     fn toggle_label(&mut self, part: Uuid, field: LabelField, cx: &mut Context<Self>) {
@@ -1090,6 +1178,73 @@ impl SheetView {
         }
         div()
             .id("ecad-check")
+            .absolute()
+            .top(px(92.0))
+            .bottom(px(34.0))
+            .right(px(0.0))
+            .w(px(INSPECTOR_WIDTH))
+            .bg(rgb(0xfafafa))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .overflow_y_scroll()
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(content)
+            .into_any_element()
+    }
+
+    fn title_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if !self.show_right || self.right_tab != RightTab::Title {
+            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
+        }
+        let block = self.drawing.title_block.clone().unwrap_or_default();
+        let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
+        content = content.child(div().font_weight(FontWeight::BOLD).child("Title Block"));
+        content = content.child(
+            div()
+                .text_sm()
+                .child("Shown in the sheet's bottom-right corner."),
+        );
+        for field in TitleField::ALL {
+            let value = field.value(&block).to_string();
+            let editing_buffer = match &self.editing {
+                Some(state) => match &state.target {
+                    EditTarget::TitleField(f) if *f == field => Some(state.buffer.clone()),
+                    _ => None,
+                },
+                None => None,
+            };
+            let editing = editing_buffer.is_some();
+            let shown = editing_buffer.unwrap_or(value);
+            let bg = if editing {
+                rgb(0xd6e4ff)
+            } else {
+                rgb(0xffffff)
+            };
+            let row = div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(div().w(px(84.0)).text_sm().child(field.label()))
+                .child(
+                    div()
+                        .flex_1()
+                        .px(px(4.0))
+                        .py(px(2.0))
+                        .border_1()
+                        .border_color(rgb(0xcccccc))
+                        .bg(bg)
+                        .child(shown),
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                        this.start_title_edit(field, cx)
+                    }),
+                );
+            content = content.child(row);
+        }
+        div()
+            .id("ecad-title")
             .absolute()
             .top(px(92.0))
             .bottom(px(34.0))
@@ -1954,6 +2109,7 @@ impl Render for SheetView {
                 })
             }
             EditTarget::Field { .. } => None,
+            EditTarget::TitleField(_) => None,
             EditTarget::Find => {
                 let w = 320.0f32;
                 Some(EditOverlay {
@@ -2192,6 +2348,18 @@ impl Render for SheetView {
                 this.fits = true;
                 cx.notify();
             }));
+        let title_active = self.show_right && self.right_tab == RightTab::Title;
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Title", title_active, |this, cx| {
+                if this.show_right && this.right_tab == RightTab::Title {
+                    this.show_right = false;
+                } else {
+                    this.show_right = true;
+                    this.right_tab = RightTab::Title;
+                }
+                this.fits = true;
+                cx.notify();
+            }));
 
         style_bar_children =
             style_bar_children.child(tool_button(cx, "Annotate", false, |this, cx| {
@@ -2311,6 +2479,7 @@ impl Render for SheetView {
         let library_panel = self.library_panel(cx);
         let inspector_panel = self.inspector_panel(cx);
         let check_panel = self.check_panel(cx, &check_issues);
+        let title_panel = self.title_panel(cx);
 
         div()
             .size_full()
@@ -2327,6 +2496,7 @@ impl Render for SheetView {
             .child(library_panel)
             .child(inspector_panel)
             .child(check_panel)
+            .child(title_panel)
             .child(tab_bar)
     }
 }

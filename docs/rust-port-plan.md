@@ -220,3 +220,10 @@ App-bundle polish, then delete the Swift sources.
   committed; the one-off converter and the Swift-era Python generators in
   `Tools/` were removed, along with the `make library/footprints/convert/git-diff`
   targets.
+- **2026-11-27 (Phase 4d):** **Find** (⌘F) opens a centred search box that
+  jumps to the first matching part by reference, or to a net by name (switching
+  page, selecting the hit and centring it).
+- **2026-11-27 (Phase 4e):** a **Title** tab in the right panel edits the title
+  block's fields (title, revision, date, author, company) in place using the
+  same click-to-edit path as the inspector, and the sheet corner redraws live.
+  Edits create the `title_block` on first change and take part in undo/redo.

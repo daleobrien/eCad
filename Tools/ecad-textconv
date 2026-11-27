@@ -1,3 +1,0 @@
-#!/bin/sh
-# git textconv for eCad files: gzip-compressed (or plain) JSON, pretty-printed.
-gunzip -c "$1" 2>/dev/null | python3 -m json.tool --sort-keys 2>/dev/null || cat "$1"

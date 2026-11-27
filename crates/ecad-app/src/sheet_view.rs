@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ecad_core::{
-    number_parts, Drawing, LabelField, LibraryLink, Netlist, Page, Part, PartInfo, Primitive,
-    PrimitiveKind, Pt, Rect, GRID_PITCH, RGBA,
+    number_parts, DesignCheck, DesignIssue, Drawing, LabelField, LibraryLink, Netlist, Page, Part,
+    PartInfo, Primitive, PrimitiveKind, Pt, Rect, Severity, GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -65,6 +65,13 @@ enum InspectorField {
     Datasheet,
 }
 
+/// Which tab the right panel shows.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum RightTab {
+    Details,
+    Check,
+}
+
 /// What the in-place editor is editing.
 enum EditTarget {
     Item { part: Uuid, item: usize },
@@ -101,7 +108,8 @@ pub struct SheetView {
     ink_color: RGBA,
     ink_width: f64,
     show_library: bool,
-    show_inspector: bool,
+    show_right: bool,
+    right_tab: RightTab,
     library: Option<Vec<LibraryEntry>>,
 
     wire_mode: bool,
@@ -140,7 +148,8 @@ impl SheetView {
             ink_color: RGBA::INK,
             ink_width: 0.5,
             show_library: false,
-            show_inspector: true,
+            show_right: true,
+            right_tab: RightTab::Details,
             library: None,
             wire_mode: false,
             pending: Vec::new(),
@@ -709,7 +718,7 @@ impl SheetView {
     }
 
     fn inspector_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_inspector {
+        if !self.show_right || self.right_tab != RightTab::Details {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
@@ -996,6 +1005,99 @@ impl SheetView {
         cx.notify();
     }
 
+    fn reveal(&mut self, page: usize, point: Pt, part: Option<Uuid>, cx: &mut Context<Self>) {
+        if page < self.drawing.pages.len() {
+            self.page_index = page;
+        }
+        self.selection.clear();
+        if let Some(id) = part {
+            self.selection.insert(id);
+        }
+        self.hover = None;
+        self.editing = None;
+        self.drag = Drag::Idle;
+        self.wire_mode = false;
+        self.pending.clear();
+        self.wire_cursor = None;
+        let left = if self.show_library {
+            LIBRARY_WIDTH
+        } else {
+            24.0
+        };
+        let right = if self.show_right {
+            INSPECTOR_WIDTH
+        } else {
+            24.0
+        };
+        let top = 92.0;
+        let bottom = 44.0;
+        let screen_x = left + (self.viewport_w - left - right) / 2.0;
+        let screen_y = top + (self.viewport_h - top - bottom) / 2.0;
+        self.ox = screen_x - point.x as f32 * self.zoom;
+        self.oy = screen_y - (self.sheet_h - point.y as f32) * self.zoom;
+        self.fits = false;
+        cx.notify();
+    }
+
+    fn check_panel(&mut self, cx: &mut Context<Self>, issues: &[DesignIssue]) -> AnyElement {
+        if !self.show_right || self.right_tab != RightTab::Check {
+            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
+        }
+        let errors = issues
+            .iter()
+            .filter(|i| i.severity == Severity::Error)
+            .count();
+        let warnings = issues.len() - errors;
+        let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
+        content = content.child(div().font_weight(FontWeight::BOLD).child("Check Design"));
+        let summary = if issues.is_empty() {
+            "No problems found".to_string()
+        } else {
+            format!("{errors} error(s), {warnings} warning(s)")
+        };
+        content = content.child(div().text_sm().child(summary));
+        for issue in issues {
+            let color = if issue.severity == Severity::Error {
+                rgb(0xcc3333)
+            } else {
+                rgb(0xe08a1a)
+            };
+            let page = issue.page;
+            let point = issue.point;
+            let part = issue.part;
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .px(px(2.0))
+                    .py(px(1.0))
+                    .child(div().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(color))
+                    .child(div().flex_1().text_sm().child(issue.message.clone()))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                            this.reveal(page, point, part, cx)
+                        }),
+                    ),
+            );
+        }
+        div()
+            .id("ecad-check")
+            .absolute()
+            .top(px(92.0))
+            .bottom(px(34.0))
+            .right(px(0.0))
+            .w(px(INSPECTOR_WIDTH))
+            .bg(rgb(0xfafafa))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .overflow_y_scroll()
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(content)
+            .into_any_element()
+    }
+
     fn zoom_by(&mut self, factor: f32) {
         let cx = self.viewport_w / 2.0;
         let cy = self.viewport_h / 2.0;
@@ -1164,7 +1266,7 @@ impl SheetView {
         if self.show_library && x < LIBRARY_WIDTH {
             return true;
         }
-        if self.show_inspector && x > self.viewport_w - INSPECTOR_WIDTH {
+        if self.show_right && x > self.viewport_w - INSPECTOR_WIDTH {
             return true;
         }
         false
@@ -1584,8 +1686,16 @@ impl Render for SheetView {
         let sheet = self.drawing.sheet_size;
         self.sheet_h = sheet.1 as f32;
         if self.fits || self.zoom <= 0.0 {
-            let left = if self.show_library { 240.0 } else { 24.0 };
-            let right = if self.show_inspector { 280.0 } else { 24.0 };
+            let left = if self.show_library {
+                LIBRARY_WIDTH
+            } else {
+                24.0
+            };
+            let right = if self.show_right {
+                INSPECTOR_WIDTH
+            } else {
+                24.0
+            };
             let top = 92.0;
             let bottom = 44.0;
             let sw = (sheet.0 as f32).max(1.0);
@@ -1664,6 +1774,17 @@ impl Render for SheetView {
 
         let drawing = self.drawing.clone();
         let page_index = self.page_index;
+        let check_issues: Vec<DesignIssue> = if self.show_right && self.right_tab == RightTab::Check
+        {
+            DesignCheck::run(self.drawing.as_ref())
+        } else {
+            Vec::new()
+        };
+        let issue_marks: Vec<(Pt, bool)> = check_issues
+            .iter()
+            .filter(|issue| issue.page == page_index)
+            .map(|issue| (issue.point, issue.severity == Severity::Error))
+            .collect();
         let display_name = self.display_name.clone();
         let title = drawing.title_block.clone();
         let page_count = drawing.pages.len();
@@ -1686,6 +1807,7 @@ impl Render for SheetView {
             wire,
             wire_cursor,
             edit,
+            issues: issue_marks,
         };
 
         let idle_bg = rgb(0xffffff);
@@ -1851,10 +1973,27 @@ impl Render for SheetView {
                 this.fits = true;
                 cx.notify();
             }));
-        let details_active = self.show_inspector;
+        let details_active = self.show_right && self.right_tab == RightTab::Details;
         style_bar_children =
             style_bar_children.child(tool_button(cx, "Details", details_active, |this, cx| {
-                this.show_inspector = !this.show_inspector;
+                if this.show_right && this.right_tab == RightTab::Details {
+                    this.show_right = false;
+                } else {
+                    this.show_right = true;
+                    this.right_tab = RightTab::Details;
+                }
+                this.fits = true;
+                cx.notify();
+            }));
+        let check_active = self.show_right && self.right_tab == RightTab::Check;
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Check", check_active, |this, cx| {
+                if this.show_right && this.right_tab == RightTab::Check {
+                    this.show_right = false;
+                } else {
+                    this.show_right = true;
+                    this.right_tab = RightTab::Check;
+                }
                 this.fits = true;
                 cx.notify();
             }));
@@ -1971,6 +2110,7 @@ impl Render for SheetView {
 
         let library_panel = self.library_panel(cx);
         let inspector_panel = self.inspector_panel(cx);
+        let check_panel = self.check_panel(cx, &check_issues);
 
         div()
             .size_full()
@@ -1986,6 +2126,7 @@ impl Render for SheetView {
             .child(style_bar)
             .child(library_panel)
             .child(inspector_panel)
+            .child(check_panel)
             .child(tab_bar)
     }
 }

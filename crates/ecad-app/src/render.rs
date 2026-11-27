@@ -60,6 +60,7 @@ pub struct Overlay {
     pub wire: Option<Vec<Pt>>,
     pub wire_cursor: Option<Pt>,
     pub edit: Option<EditOverlay>,
+    pub issues: Vec<(Pt, bool)>,
 }
 
 const SELECT: Rgba = Rgba {
@@ -253,6 +254,28 @@ fn draw_overlay(view: &View, page: &Page, overlay: &Overlay, window: &mut Window
             INK,
             window,
         );
+    }
+
+    // Design-check rings: red for errors, orange for warnings.
+    for (point, error) in &overlay.issues {
+        let center = view.sp(*point);
+        let color = if *error {
+            Rgba {
+                r: 0.85,
+                g: 0.20,
+                b: 0.20,
+                a: 1.0,
+            }
+        } else {
+            Rgba {
+                r: 0.95,
+                g: 0.55,
+                b: 0.10,
+                a: 1.0,
+            }
+        };
+        fill_circle(center, 7.0, Rgba { a: 0.18, ..color }, window);
+        stroke_circle(center, 7.0, 2.0, color, window);
     }
 }
 

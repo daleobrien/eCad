@@ -1,0 +1,368 @@
+//! Design ▸ Check Design: an electrical rules check (the schematic rules).
+//!
+//! It lists pins left unconnected, nets with only one pin, outputs fighting,
+//! power pins with no supply, duplicate or missing reference numbers, and loose
+//! wire ends and net labels. Pins marked Not Connected (✕) are left alone.
+//!
+//! The PCB rules (copper spacing, unrouted nets, parts off the board) arrive
+//! with the board phases.
+
+use std::collections::HashMap;
+
+use uuid::Uuid;
+
+use crate::geometry::Pt;
+use crate::model::{Drawing, NetStyle, Part, PinType, Primitive, PrimitiveKind};
+use crate::netlist::{ItemRef, Netlist, TOLERANCE};
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+#[derive(Clone, Debug)]
+pub struct DesignIssue {
+    pub severity: Severity,
+    pub message: String,
+    pub page: usize,
+    /// Where to look on that page.
+    pub point: Pt,
+    pub part: Option<Uuid>,
+}
+
+pub struct DesignCheck;
+
+impl DesignCheck {
+    pub fn run(drawing: &Drawing) -> Vec<DesignIssue> {
+        let netlist = Netlist::new(drawing);
+        let mut issues: Vec<DesignIssue> = Vec::new();
+
+        struct PinSite<'a> {
+            page: usize,
+            item: &'a Primitive,
+            part: &'a Part,
+        }
+        let mut pins: HashMap<ItemRef, PinSite> = HashMap::new();
+        let mut label_style: HashMap<ItemRef, NetStyle> = HashMap::new();
+        for (p, page) in drawing.pages.iter().enumerate() {
+            for part in &page.parts {
+                for (i, item) in part.items.iter().enumerate() {
+                    let r = ItemRef {
+                        part: part.id,
+                        item: i,
+                    };
+                    match item.kind {
+                        PrimitiveKind::Pin => {
+                            pins.insert(
+                                r,
+                                PinSite {
+                                    page: p,
+                                    item,
+                                    part,
+                                },
+                            );
+                        }
+                        PrimitiveKind::NetLabel => {
+                            label_style.insert(r, item.net_style.unwrap_or(NetStyle::Label));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let name = |r: &ItemRef| Netlist::pin_name(*r, drawing);
+
+        // Pins: unconnected, alone on their net, or wired despite ✕.
+        for (r, site) in &pins {
+            let Some(point) = site.item.points.first().copied() else {
+                continue;
+            };
+            let marked_open = site.item.no_connect == Some(true);
+            let exempt = marked_open || site.item.pin_type == Some(PinType::NoConnect);
+            if let Some(&n) = netlist.net_of.get(r) {
+                let net = &netlist.nets[n];
+                if marked_open {
+                    issues.push(DesignIssue {
+                        severity: Severity::Warning,
+                        message: format!(
+                            "{} is marked not connected but is wired to {}",
+                            name(r),
+                            net.name
+                        ),
+                        page: site.page,
+                        point,
+                        part: Some(site.part.id),
+                    });
+                } else if net.pins.len() == 1 && !exempt {
+                    issues.push(DesignIssue {
+                        severity: Severity::Warning,
+                        message: format!("{} is the only pin on net {}", name(r), net.name),
+                        page: site.page,
+                        point,
+                        part: Some(site.part.id),
+                    });
+                }
+            } else if !exempt {
+                issues.push(DesignIssue {
+                    severity: Severity::Warning,
+                    message: format!("{} is not connected", name(r)),
+                    page: site.page,
+                    point,
+                    part: Some(site.part.id),
+                });
+            }
+        }
+
+        // Nets: outputs fighting, power pins with nothing supplying them.
+        for net in &netlist.nets {
+            let Some(first) = net.pins.first() else {
+                continue;
+            };
+            let Some(site) = pins.get(first) else {
+                continue;
+            };
+            let types: Vec<(ItemRef, PinType)> = net
+                .pins
+                .iter()
+                .map(|r| {
+                    (
+                        *r,
+                        pins.get(r)
+                            .and_then(|s| s.item.pin_type)
+                            .unwrap_or(PinType::Passive),
+                    )
+                })
+                .collect();
+            let outputs: Vec<ItemRef> = types
+                .iter()
+                .filter(|(_, t)| *t == PinType::Output)
+                .map(|(r, _)| *r)
+                .collect();
+            if outputs.len() > 1 {
+                let mut names: Vec<String> = outputs.iter().map(|r| name(r)).collect();
+                names.sort();
+                if let Some(point) = site.item.points.first().copied() {
+                    issues.push(DesignIssue {
+                        severity: Severity::Error,
+                        message: format!(
+                            "Net {} is driven by {} outputs: {}",
+                            net.name,
+                            outputs.len(),
+                            names.join(", ")
+                        ),
+                        page: site.page,
+                        point,
+                        part: Some(site.part.id),
+                    });
+                }
+            }
+            let power: Option<ItemRef> = types
+                .iter()
+                .find(|(_, t)| *t == PinType::Power)
+                .map(|(r, _)| *r);
+            let supplied = !outputs.is_empty()
+                || net
+                    .labels
+                    .iter()
+                    .any(|r| label_style.get(r).map(|s| is_supply(*s)).unwrap_or(false));
+            if let Some(p) = power {
+                if !supplied {
+                    if let Some(at) = pins.get(&p) {
+                        if let Some(point) = at.item.points.first().copied() {
+                            issues.push(DesignIssue {
+                                severity: Severity::Warning,
+                                message: format!(
+                                    "Net {} has power pins but no power or ground symbol ({})",
+                                    net.name,
+                                    name(&p)
+                                ),
+                                page: at.page,
+                                point,
+                                part: Some(at.part.id),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        // References: missing or used twice.
+        let mut by_reference: HashMap<String, Vec<(usize, &Part)>> = HashMap::new();
+        for (p, page) in drawing.pages.iter().enumerate() {
+            for part in &page.parts {
+                let Some(info) = &part.info else { continue };
+                if info.index.is_none() {
+                    issues.push(DesignIssue {
+                        severity: Severity::Warning,
+                        message: format!(
+                            "{} has no number: use Design ▸ Annotate Parts",
+                            info.reference()
+                        ),
+                        page: p,
+                        point: part.reference_point(),
+                        part: Some(part.id),
+                    });
+                } else {
+                    by_reference
+                        .entry(info.reference().to_uppercase())
+                        .or_default()
+                        .push((p, part));
+                }
+            }
+        }
+        for (reference, uses) in &by_reference {
+            if uses.len() > 1 {
+                for (p, part) in uses {
+                    issues.push(DesignIssue {
+                        severity: Severity::Error,
+                        message: format!("{} is used {} times", reference, uses.len()),
+                        page: *p,
+                        point: part.reference_point(),
+                        part: Some(part.id),
+                    });
+                }
+            }
+        }
+
+        // Loose ends: wire ends and net labels touching nothing.
+        for (p, page) in drawing.pages.iter().enumerate() {
+            let mut points: Vec<Pt> = Vec::new();
+            let mut wires: Vec<(Uuid, Vec<Pt>)> = Vec::new();
+            for part in &page.parts {
+                for item in &part.items {
+                    match item.kind {
+                        PrimitiveKind::Pin | PrimitiveKind::NetLabel => {
+                            if let Some(q) = item.points.first() {
+                                points.push(*q);
+                            }
+                        }
+                        PrimitiveKind::Wire if item.points.len() >= 2 => {
+                            wires.push((part.id, item.points.clone()));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let touches = |q: Pt, besides: Option<Uuid>| -> bool {
+                points.iter().any(|x| x.distance(q) < TOLERANCE)
+                    || wires
+                        .iter()
+                        .any(|(id, path)| Some(*id) != besides && Netlist::is_on(q, path))
+            };
+            for (id, path) in &wires {
+                let ends = [path.first().copied(), path.last().copied()];
+                for end in ends.into_iter().flatten() {
+                    if !touches(end, Some(*id)) {
+                        issues.push(DesignIssue {
+                            severity: Severity::Warning,
+                            message: "A wire end is not connected to anything".to_string(),
+                            page: p,
+                            point: end,
+                            part: Some(*id),
+                        });
+                    }
+                }
+            }
+            for part in &page.parts {
+                for item in &part.items {
+                    if item.kind != PrimitiveKind::NetLabel {
+                        continue;
+                    }
+                    let Some(q) = item.points.first().copied() else {
+                        continue;
+                    };
+                    let on_something = wires.iter().any(|(_, path)| Netlist::is_on(q, path))
+                        || points.iter().filter(|x| x.distance(q) < TOLERANCE).count() > 1;
+                    if !on_something {
+                        issues.push(DesignIssue {
+                            severity: Severity::Warning,
+                            message: format!(
+                                "Net label {} is not attached to a wire or pin",
+                                item.text
+                            ),
+                            page: p,
+                            point: q,
+                            part: Some(part.id),
+                        });
+                    }
+                }
+            }
+        }
+
+        issues.sort_by(|a, b| {
+            a.severity
+                .cmp(&b.severity)
+                .then(a.page.cmp(&b.page))
+                .then(a.message.cmp(&b.message))
+        });
+        issues
+    }
+}
+
+fn is_supply(style: NetStyle) -> bool {
+    matches!(
+        style,
+        NetStyle::PowerBar
+            | NetStyle::PowerArrow
+            | NetStyle::Ground
+            | NetStyle::SignalGround
+            | NetStyle::Chassis
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Page, PartInfo};
+
+    fn pt(x: f64, y: f64) -> Pt {
+        Pt::new(x, y)
+    }
+
+    fn pin(x: f64, y: f64, number: i32) -> Primitive {
+        let mut p = Primitive::new(PrimitiveKind::Pin, vec![pt(x, y)]);
+        p.number = number;
+        p.radius = 10.0;
+        p
+    }
+
+    fn part(prefix: &str, index: Option<i32>) -> Part {
+        let mut info = PartInfo::default();
+        info.prefix = prefix.to_string();
+        info.index = index;
+        Part::new(vec![pin(0.0, 0.0, 1)], Some(info))
+    }
+
+    fn drawing(parts: Vec<Part>) -> Drawing {
+        Drawing {
+            pages: vec![Page {
+                name: "1".into(),
+                parts,
+                board: None,
+            }],
+            ..Drawing::default()
+        }
+    }
+
+    #[test]
+    fn flags_an_unconnected_pin() {
+        let d = drawing(vec![part("R", Some(1))]);
+        let issues = DesignCheck::run(&d);
+        assert!(issues
+            .iter()
+            .any(|i| i.message.contains("is not connected")));
+    }
+
+    #[test]
+    fn flags_missing_and_duplicate_references() {
+        let d = drawing(vec![
+            part("R", Some(1)),
+            part("R", Some(1)),
+            part("U", None),
+        ]);
+        let issues = DesignCheck::run(&d);
+        assert!(issues.iter().any(|i| i.message.contains("is used 2 times")));
+        assert!(issues.iter().any(|i| i.message.contains("has no number")));
+    }
+}

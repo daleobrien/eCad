@@ -10,7 +10,8 @@ import/export and Gerber output are later.
 - **In-place conversion.** The Rust workspace lives at the repo root next to the
   existing Swift sources. The Swift app stays until parity, then is deleted.
 - **New file format + one-off converter.** We are free of byte-for-byte
-  `Codable` compatibility. Old files are converted with `Tools/ecad_convert.py`.
+  `Codable` compatibility. The old drawing and library were converted once with
+  a temporary `Tools/ecad_convert.py`, which has since been removed.
 - **Nightly toolchain.** GPUI tracks recent nightly; pinned in `rust-toolchain.toml`.
 
 ## Goals and non-goals
@@ -51,8 +52,8 @@ rust-toolchain.toml        nightly
 crates/ecad-core/src/      model, geometry, netlist, checks, file formats
 crates/ecad-app/src/       main, sheet_view, (later) inspector, sidebar, board
 Resources/                 Info.plist, eCad.icns
-Library/                   unchanged
-Tools/                     Python generators + ecad_convert.py
+Library/                   converted to the new format
+Tools/                     (removed after the one-off conversion)
 ```
 
 ### Dependencies
@@ -73,16 +74,11 @@ Same JSON values as before, with **snake_case keys** and a small envelope:
 Formats: `ecad.drawing` (`.ecad`), `ecad.part` (`.ecadpart`),
 `ecad.footprint` (`.ecadfoot`). Files are gzip-compressed, as before.
 
-`Tools/ecad_convert.py` reads the old files (gzip or plain), renames keys
-recursively (`lineWidth` → `line_width`), leaves points/colours/enums/UUIDs
-alone, and writes the new file. It writes `NAME.new` unless `--in-place`;
-directories are searched recursively.
-
-```sh
-make convert FILES='/path/to/drawing.ecad /path/to/Library'
-# or, to inspect, write readable JSON:
-python3 Tools/ecad_convert.py --plain --in-place drawing.ecad
-```
+The old files were converted once with a temporary script (gzip/plain JSON in,
+snake_case keys and the envelope out, leaving points, colours, enum strings and
+UUIDs untouched). That script and the Swift-era Python generators in `Tools/`
+have been removed; the converted drawing and the whole `Library/` are committed
+in the new format.
 
 ## Phases
 
@@ -112,6 +108,14 @@ Library sidebar (tree + search + preview + drag-to-sheet), part details and pin
 table, board inspector stub, page tabs, toolbar, Find, Check Design panel,
 title block editor, pin-table dialog. Then this arc is feature-complete for
 schematic work.
+
+### Phase 7 — Polish
+
+- **Toolbar icons + tooltips:** replace the text labels with vector icons (port
+  the Swift `ToolbarIcons` drawing, or embed SVGs via an `AssetSource`) and add
+  hover tooltips; keep text labels as accessibility fallbacks.
+- Native feel: autosave + debounce, undo/redo UI, print via PDF, app icon,
+  window autosave/restore, accessibility labels.
 
 ### Later
 PCB editor, KiCad import/export, PDF/PNG/Gerber export, print, autosave,
@@ -205,3 +209,14 @@ App-bundle polish, then delete the Swift sources.
   land on the toolbar, the page tabs or an open panel, so clicking in the
   sidebar, inspector or their scrollers no longer changes the schematic (a drag
   that begins on the sheet still completes normally).
+- **2026-11-27 (Design Check):** ported the schematic ERC rules to `ecad-core`
+  (`DesignCheck`) and added a **Check** tab to the right panel. It lists errors
+  and warnings — unconnected/single-pin nets, fighting outputs, unsupplied power
+  pins, duplicate or missing references, and loose wire ends / unattached net
+  labels. Clicking an issue switches to its page, selects the part and centres
+  the view; the current page's issues are ringed on the sheet (red errors,
+  orange warnings). Toolbar icons + tooltips are now tracked in Phase 7.
+- **2026-11-27 (housekeeping):** the converted drawing and library are
+  committed; the one-off converter and the Swift-era Python generators in
+  `Tools/` were removed, along with the `make library/footprints/convert/git-diff`
+  targets.

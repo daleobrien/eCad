@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_core::{
-    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, ItemRef, LabelField,
-    LibraryLink, Netlist, Page, Part, PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt,
-    Rect, Severity, TitleBlock, GRID_PITCH, RGBA,
+    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, Geometry, ItemRef,
+    LabelField, LibraryLink, Netlist, Page, Part, PartInfo, PinLayout, PinTable, Primitive,
+    PrimitiveKind, Pt, Rect, Severity, TitleBlock, GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -2409,6 +2409,71 @@ impl SheetView {
         cx.notify();
     }
 
+    fn flip_board_selection(&mut self, cx: &mut Context<Self>) {
+        if self.board_selection.is_empty() {
+            return;
+        }
+        let ids = self.board_selection.clone();
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            for placement in &mut board.placements {
+                if ids.contains(&placement.id) {
+                    placement.side = if placement.is_bottom() {
+                        None
+                    } else {
+                        Some(CopperLayer::Bottom)
+                    };
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// The track or via under `bp`, top copper first.
+    fn board_copper_at(&self, bp: Pt) -> Option<Uuid> {
+        let board = self.board_ref()?;
+        let reach = 4.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        for via in board.vias.iter().rev() {
+            if via.at.distance(bp) <= via.diameter / 2.0 + reach {
+                return Some(via.id);
+            }
+        }
+        for layer in board.layers().into_iter().rev() {
+            for track in board.tracks.iter().rev() {
+                if track.layer != layer {
+                    continue;
+                }
+                for (a, b) in track.segments() {
+                    if Geometry::distance_to_segment(bp, a, b) <= track.width / 2.0 + reach {
+                        return Some(track.id);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn delete_board_selection(&mut self, cx: &mut Context<Self>) {
+        if self.board_selection.is_empty() {
+            return;
+        }
+        let ids = self.board_selection.clone();
+        self.push_undo();
+        let mut removed = false;
+        if let Some(board) = self.board_mut() {
+            let before = board.tracks.len() + board.vias.len();
+            board.tracks.retain(|t| !ids.contains(&t.id));
+            board.vias.retain(|v| !ids.contains(&v.id));
+            removed = board.tracks.len() + board.vias.len() != before;
+        }
+        if removed {
+            self.board_selection.clear();
+        } else {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
     fn board_mouse_down(&mut self, sheet: Pt, ev: &MouseDownEvent, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
         let Some(bp) = self.board_point(sheet) else {
@@ -2456,6 +2521,19 @@ impl SheetView {
                 recorded: false,
                 pitch,
             };
+            cx.notify();
+            return;
+        }
+        if let Some(id) = self.board_copper_at(bp) {
+            if toggling {
+                if !self.board_selection.remove(&id) {
+                    self.board_selection.insert(id);
+                }
+            } else {
+                self.board_selection.clear();
+                self.board_selection.insert(id);
+            }
+            self.board_drag = BoardDrag::Idle;
             cx.notify();
             return;
         }
@@ -3160,6 +3238,14 @@ impl SheetView {
                         _ => Pt::new(0.0, -step),
                     };
                     self.nudge_board_selection(d, cx);
+                    return;
+                }
+                "f" if !command => {
+                    self.flip_board_selection(cx);
+                    return;
+                }
+                "delete" | "backspace" => {
+                    self.delete_board_selection(cx);
                     return;
                 }
                 _ => {}

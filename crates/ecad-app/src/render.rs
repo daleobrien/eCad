@@ -1354,7 +1354,7 @@ pub fn paint_board(
         if layer == CopperLayer::Top {
             continue;
         }
-        draw_board_tracks(view, board, layer, bs, window);
+        draw_board_tracks(view, board, layer, bs, overlay.selection, window);
     }
 
     // Footprints: silkscreen, pads, and a reference label in the middle.
@@ -1455,10 +1455,23 @@ pub fn paint_board(
     }
 
     // Top copper, then vias on top of everything.
-    draw_board_tracks(view, board, CopperLayer::Top, bs, window);
+    draw_board_tracks(view, board, CopperLayer::Top, bs, overlay.selection, window);
     for via in &board.vias {
         let center = bs.pt(via.at);
         let r = view.len(via.diameter * board.scale / 2.0).max(1.0);
+        if overlay.selection.contains(&via.id) {
+            fill_circle(
+                view.sp(center),
+                r + 4.0,
+                Rgba {
+                    r: 0.0,
+                    g: 0.48,
+                    b: 1.0,
+                    a: 0.4,
+                },
+                window,
+            );
+        }
         fill_circle(
             view.sp(center),
             r,
@@ -1529,6 +1542,7 @@ fn draw_board_tracks(
     board: &Board,
     layer: CopperLayer,
     bs: BoardToSheet,
+    selection: &HashSet<Uuid>,
     window: &mut Window,
 ) {
     for track in &board.tracks {
@@ -1537,6 +1551,21 @@ fn draw_board_tracks(
         }
         let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
         let width = view.len(track.width * board.scale).max(1.0);
+        if selection.contains(&track.id) {
+            stroke_poly(
+                &pts,
+                false,
+                width + 6.0,
+                Rgba {
+                    r: 0.0,
+                    g: 0.48,
+                    b: 1.0,
+                    a: 0.4,
+                },
+                view,
+                window,
+            );
+        }
         stroke_poly(&pts, false, width, layer_color(layer), view, window);
     }
 }

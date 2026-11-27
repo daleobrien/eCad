@@ -345,3 +345,7 @@ App-bundle polish, then delete the Swift sources.
   pans the view (⌘-scroll zooms around the pointer instead), and a new **Pan**
   (hand) tool in the first toolbar row pans by dragging anywhere. Middle-button
   drag still pans too.
+- **2026-11-28 (board copper editing):** in the PCB you can click a **track or
+  via** to select it (shift/⌘ toggles), it gets a blue halo, and **Delete**
+  removes the selected copper. **F** flips selected footprints between the top and
+  bottom side (bottom pads draw blue).

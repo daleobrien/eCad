@@ -376,3 +376,7 @@ App-bundle polish, then delete the Swift sources.
   net/global/hierarchical labels, text, polylines, no-connect flags, sheet size
   and title block. It replaces the current window's drawing (unsaved until Save
   As).
+- **2026-11-28 (window restore):** the window remembers its size and position in
+  `~/Library/Application Support/eCad/window_state.txt` and restores them on the
+  next launch. (GPUI 0.2.2 has no accessibility API, so icon names remain the
+  hover tooltips.)

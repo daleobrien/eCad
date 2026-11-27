@@ -161,7 +161,7 @@ fn open_window(
     name: String,
     path: Option<PathBuf>,
 ) -> Result<WindowHandle<SheetView>> {
-    let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(1200.0), px(800.0)), cx));
+    let bounds = WindowBounds::Windowed(load_window_bounds(cx));
     let options = WindowOptions {
         window_bounds: Some(bounds),
         window_min_size: Some(size(px(640.0), px(420.0))),
@@ -175,6 +175,31 @@ fn open_window(
     cx.open_window(options, move |_window, cx| {
         cx.new(move |cx| SheetView::new(drawing, name, path, cx))
     })
+}
+
+/// eCad's Application Support folder, if we can find the home directory.
+pub(crate) fn app_support_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(PathBuf::from(home).join("Library/Application Support/eCad"))
+}
+
+/// The window's saved size and position, or a sensible default.
+fn load_window_bounds(cx: &App) -> Bounds<Pixels> {
+    if let Some(dir) = app_support_dir() {
+        if let Ok(text) = std::fs::read_to_string(dir.join("window_state.txt")) {
+            let nums: Vec<f32> = text
+                .split_whitespace()
+                .filter_map(|s| s.parse().ok())
+                .collect();
+            if nums.len() == 4 && nums[2] >= 300.0 && nums[3] >= 200.0 {
+                return Bounds::new(
+                    point(px(nums[0]), px(nums[1])),
+                    size(px(nums[2]), px(nums[3])),
+                );
+            }
+        }
+    }
+    Bounds::centered(None, size(px(1200.0), px(800.0)), cx)
 }
 
 fn menus() -> Vec<Menu> {

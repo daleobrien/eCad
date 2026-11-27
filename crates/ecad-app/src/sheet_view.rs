@@ -322,6 +322,8 @@ pub struct SheetView {
     fits: bool,
     viewport_w: f32,
     viewport_h: f32,
+    /// Last window bounds written to Application Support (to restore next launch).
+    last_bounds: Option<(f32, f32, f32, f32)>,
 }
 
 impl SheetView {
@@ -372,6 +374,7 @@ impl SheetView {
             fits: true,
             viewport_w: 1200.0,
             viewport_h: 800.0,
+            last_bounds: None,
         }
     }
 
@@ -515,6 +518,27 @@ impl SheetView {
         match ecad_core::document::save_drawing(self.drawing.as_ref(), &path) {
             Ok(()) => self.dirty = false,
             Err(error) => eprintln!("autosave failed: {error:#}"),
+        }
+    }
+
+    /// Save the window's size and position so the next launch restores it.
+    fn save_window_state(&mut self, window: &Window) {
+        let b = window.bounds();
+        let x: f32 = b.origin.x.into();
+        let y: f32 = b.origin.y.into();
+        let w: f32 = b.size.width.into();
+        let h: f32 = b.size.height.into();
+        let state = (x.round(), y.round(), w.round(), h.round());
+        if self.last_bounds == Some(state) {
+            return;
+        }
+        self.last_bounds = Some(state);
+        if let Some(dir) = crate::app_support_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(
+                dir.join("window_state.txt"),
+                format!("{} {} {} {}", state.0, state.1, state.2, state.3),
+            );
         }
     }
 
@@ -3920,6 +3944,7 @@ fn collect_parts(root: &Path, dir: &Path, out: &mut Vec<LibraryEntry>) {
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.maybe_schedule_autosave(cx);
+        self.save_window_state(window);
         let vp = window.viewport_size();
         let vw: f32 = vp.width.into();
         let vh: f32 = vp.height.into();

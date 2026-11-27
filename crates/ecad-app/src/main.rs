@@ -139,7 +139,15 @@ fn main() {
 }
 
 /// Run `f` on the active window's [`SheetView`], if the active window is one.
-fn with_sheet(cx: &mut App, f: impl FnOnce(&mut SheetView, &mut Window, &mut Context<SheetView>)) {
+///
+/// Menu and key actions are dispatched from inside the active window's update,
+/// which means the window is briefly taken out of the app while our global
+/// listener runs. Re-entering it right away fails with `window not found`, so
+/// the work is deferred until the window is available again.
+fn with_sheet(
+    cx: &mut App,
+    f: impl FnOnce(&mut SheetView, &mut Window, &mut Context<SheetView>) + 'static,
+) {
     let handle = cx
         .active_window()
         .and_then(|w| w.downcast::<SheetView>())
@@ -149,11 +157,11 @@ fn with_sheet(cx: &mut App, f: impl FnOnce(&mut SheetView, &mut Window, &mut Con
                 .find_map(|w| w.downcast::<SheetView>())
         });
     match handle {
-        Some(handle) => {
+        Some(handle) => cx.defer(move |cx| {
             if let Err(error) = handle.update(cx, |view, window, cx| f(view, window, cx)) {
                 eprintln!("menu action failed: {error:#}");
             }
-        }
+        }),
         None => eprintln!("no eCad window to act on"),
     }
 }

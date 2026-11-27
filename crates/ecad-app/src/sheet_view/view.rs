@@ -4,6 +4,10 @@ impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.maybe_schedule_autosave(cx);
         self.save_window_state(window);
+        let title = format!("eCad — {}", self.display_name);
+        if window.window_title() != title {
+            window.set_window_title(&title);
+        }
         let vp = window.viewport_size();
         let vw: f32 = vp.width.into();
         let vh: f32 = vp.height.into();

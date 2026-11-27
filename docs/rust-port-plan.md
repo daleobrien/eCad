@@ -150,8 +150,10 @@ Footprints come from `Library/Footprints` by name.
 - **File menu commands (done):** menu clicks now reach the drawing window even
   when AppKit doesn't report an active window (the global action handlers fall
   back to the single open window), and **File ▸ Open Recent** reopens the last
-  drawing opened or saved. Failures are logged instead of silently doing
-  nothing.
+  drawing opened or saved. Menu work is deferred to the end of the current
+  effect cycle, because GPUI dispatches actions from inside the active window's
+  update, where re-entering that window fails. Failures are logged instead of
+  silently doing nothing. The window title now follows the loaded drawing.
 - **Window autosave/restore (done):** size and position are saved to
   `~/Library/Application Support/eCad/window_state.txt`.
 

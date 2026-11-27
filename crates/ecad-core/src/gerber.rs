@@ -285,8 +285,8 @@ pub fn manufacturing(
         files.push((format!("{name}-{file}.gbr"), g.text()));
     }
 
-    // Silkscreen: the footprints' outlines (references need font outlines, so
-    // they are left for the on-screen/PDF render).
+    // Silkscreen: the footprints' outlines plus the references, drawn with a
+    // small stroke font.
     let mut top_silk = GerberWriter::new("Legend,Top", false);
     let mut bottom_silk = GerberWriter::new("Legend,Bot", false);
     for placement in &board.placements {
@@ -301,6 +301,33 @@ pub fn manufacturing(
                 } else {
                     top_silk.line(&pts, item.line_width);
                 }
+            }
+        }
+    }
+    // Reference designators, as stroked silk text.
+    let mut refs: HashMap<Uuid, &Part> = HashMap::new();
+    for part in drawing.board_parts() {
+        refs.insert(part.id, part);
+    }
+    for placement in &board.placements {
+        let Some(footprint) = footprints.get(&placement.footprint) else {
+            continue;
+        };
+        let Some(reference) = refs
+            .get(&placement.part)
+            .and_then(|part| part.info.as_ref())
+            .map(|info| info.reference())
+        else {
+            continue;
+        };
+        let b = footprint.placed_bounds(placement);
+        let size = (b.w.min(b.h) * 0.45).clamp(0.8, 1.5);
+        let width = (size * 0.14).max(0.1);
+        for run in ref_polylines(&reference, size, b.center(), placement.is_bottom()) {
+            if placement.is_bottom() {
+                bottom_silk.line(&run, width);
+            } else {
+                top_silk.line(&run, width);
             }
         }
     }
@@ -590,6 +617,304 @@ fn sample_cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, steps: usize) -> Vec<Pt> {
         .collect()
 }
 
+/// A character as polylines on a 4×6 grid (y up), for silkscreen strokes.
+fn glyph(c: char) -> Vec<Vec<(f64, f64)>> {
+    match c.to_ascii_uppercase() {
+        '0' => vec![vec![
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 6.0),
+            (0.0, 6.0),
+            (0.0, 0.0),
+        ]],
+        '1' => vec![
+            vec![(1.0, 5.0), (2.0, 6.0), (2.0, 0.0)],
+            vec![(1.0, 0.0), (3.0, 0.0)],
+        ],
+        '2' => vec![vec![
+            (0.0, 5.0),
+            (1.0, 6.0),
+            (3.0, 6.0),
+            (3.0, 4.0),
+            (0.0, 2.0),
+            (0.0, 0.0),
+            (3.0, 0.0),
+        ]],
+        '3' => vec![vec![
+            (0.0, 6.0),
+            (3.0, 6.0),
+            (1.5, 3.5),
+            (3.0, 2.0),
+            (3.0, 1.0),
+            (2.0, 0.0),
+            (0.0, 0.0),
+        ]],
+        '4' => vec![vec![(2.5, 0.0), (2.5, 6.0), (0.0, 2.0), (3.5, 2.0)]],
+        '5' => vec![vec![
+            (3.0, 6.0),
+            (0.0, 6.0),
+            (0.0, 3.5),
+            (3.0, 3.5),
+            (3.0, 1.0),
+            (2.0, 0.0),
+            (0.0, 0.0),
+        ]],
+        '6' => vec![vec![
+            (3.0, 6.0),
+            (0.0, 5.0),
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (2.0, 0.0),
+            (3.0, 1.0),
+            (3.0, 2.5),
+            (2.0, 3.5),
+            (0.0, 3.5),
+        ]],
+        '7' => vec![vec![(0.0, 6.0), (3.0, 6.0), (1.0, 0.0)]],
+        '8' => vec![
+            vec![
+                (0.0, 1.0),
+                (1.0, 0.0),
+                (2.0, 0.0),
+                (3.0, 1.0),
+                (3.0, 2.0),
+                (2.0, 3.0),
+                (1.0, 3.0),
+                (0.0, 2.0),
+                (0.0, 1.0),
+            ],
+            vec![
+                (1.0, 3.0),
+                (3.0, 4.0),
+                (3.0, 5.0),
+                (2.0, 6.0),
+                (1.0, 6.0),
+                (0.0, 5.0),
+                (0.0, 4.0),
+                (1.0, 3.0),
+            ],
+        ],
+        '9' => vec![
+            vec![
+                (3.0, 5.0),
+                (2.0, 6.0),
+                (1.0, 6.0),
+                (0.0, 5.0),
+                (0.0, 4.0),
+                (1.0, 3.0),
+                (3.0, 3.0),
+            ],
+            vec![(3.0, 3.0), (3.0, 0.0)],
+        ],
+        'A' => vec![
+            vec![(0.0, 0.0), (0.0, 4.0), (2.0, 6.0), (4.0, 4.0), (4.0, 0.0)],
+            vec![(0.0, 2.0), (4.0, 2.0)],
+        ],
+        'B' => vec![
+            vec![
+                (0.0, 0.0),
+                (0.0, 6.0),
+                (2.5, 6.0),
+                (3.5, 5.0),
+                (3.5, 4.0),
+                (2.5, 3.0),
+                (0.0, 3.0),
+            ],
+            vec![(2.5, 3.0), (3.5, 2.0), (3.5, 1.0), (2.5, 0.0), (0.0, 0.0)],
+        ],
+        'C' => vec![vec![
+            (4.0, 5.0),
+            (3.0, 6.0),
+            (1.0, 6.0),
+            (0.0, 5.0),
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (3.0, 0.0),
+            (4.0, 1.0),
+        ]],
+        'D' => vec![vec![
+            (0.0, 0.0),
+            (0.0, 6.0),
+            (2.0, 6.0),
+            (4.0, 4.0),
+            (4.0, 2.0),
+            (2.0, 0.0),
+            (0.0, 0.0),
+        ]],
+        'E' => vec![
+            vec![(4.0, 6.0), (0.0, 6.0), (0.0, 0.0), (4.0, 0.0)],
+            vec![(0.0, 3.0), (3.0, 3.0)],
+        ],
+        'F' => vec![
+            vec![(0.0, 0.0), (0.0, 6.0), (4.0, 6.0)],
+            vec![(0.0, 3.0), (3.0, 3.0)],
+        ],
+        'G' => vec![vec![
+            (4.0, 5.0),
+            (3.0, 6.0),
+            (1.0, 6.0),
+            (0.0, 5.0),
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (3.0, 0.0),
+            (4.0, 1.0),
+            (4.0, 3.0),
+            (2.0, 3.0),
+        ]],
+        'H' => vec![
+            vec![(0.0, 0.0), (0.0, 6.0)],
+            vec![(4.0, 0.0), (4.0, 6.0)],
+            vec![(0.0, 3.0), (4.0, 3.0)],
+        ],
+        'I' => vec![
+            vec![(1.0, 0.0), (3.0, 0.0)],
+            vec![(2.0, 0.0), (2.0, 6.0)],
+            vec![(1.0, 6.0), (3.0, 6.0)],
+        ],
+        'J' => vec![vec![
+            (3.0, 6.0),
+            (3.0, 1.0),
+            (2.0, 0.0),
+            (1.0, 0.0),
+            (0.0, 1.0),
+        ]],
+        'K' => vec![
+            vec![(0.0, 0.0), (0.0, 6.0)],
+            vec![(4.0, 6.0), (0.0, 2.0)],
+            vec![(1.5, 3.5), (4.0, 0.0)],
+        ],
+        'L' => vec![vec![(0.0, 6.0), (0.0, 0.0), (4.0, 0.0)]],
+        'M' => vec![vec![
+            (0.0, 0.0),
+            (0.0, 6.0),
+            (2.0, 3.0),
+            (4.0, 6.0),
+            (4.0, 0.0),
+        ]],
+        'N' => vec![vec![(0.0, 0.0), (0.0, 6.0), (4.0, 0.0), (4.0, 6.0)]],
+        'O' => vec![vec![
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (3.0, 0.0),
+            (4.0, 1.0),
+            (4.0, 5.0),
+            (3.0, 6.0),
+            (1.0, 6.0),
+            (0.0, 5.0),
+            (0.0, 1.0),
+        ]],
+        'P' => vec![vec![
+            (0.0, 0.0),
+            (0.0, 6.0),
+            (3.0, 6.0),
+            (4.0, 5.0),
+            (4.0, 4.0),
+            (3.0, 3.0),
+            (0.0, 3.0),
+        ]],
+        'Q' => vec![
+            vec![
+                (0.0, 1.0),
+                (1.0, 0.0),
+                (3.0, 0.0),
+                (4.0, 1.0),
+                (4.0, 5.0),
+                (3.0, 6.0),
+                (1.0, 6.0),
+                (0.0, 5.0),
+                (0.0, 1.0),
+            ],
+            vec![(2.0, 2.0), (4.0, 0.0)],
+        ],
+        'R' => vec![
+            vec![
+                (0.0, 0.0),
+                (0.0, 6.0),
+                (3.0, 6.0),
+                (4.0, 5.0),
+                (4.0, 4.0),
+                (3.0, 3.0),
+                (0.0, 3.0),
+            ],
+            vec![(2.0, 3.0), (4.0, 0.0)],
+        ],
+        'S' => vec![vec![
+            (4.0, 5.0),
+            (3.0, 6.0),
+            (1.0, 6.0),
+            (0.0, 5.0),
+            (0.0, 4.0),
+            (1.0, 3.0),
+            (3.0, 3.0),
+            (4.0, 2.0),
+            (4.0, 1.0),
+            (3.0, 0.0),
+            (1.0, 0.0),
+            (0.0, 1.0),
+        ]],
+        'T' => vec![vec![(0.0, 6.0), (4.0, 6.0)], vec![(2.0, 6.0), (2.0, 0.0)]],
+        'U' => vec![vec![
+            (0.0, 6.0),
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (3.0, 0.0),
+            (4.0, 1.0),
+            (4.0, 6.0),
+        ]],
+        'V' => vec![vec![(0.0, 6.0), (2.0, 0.0), (4.0, 6.0)]],
+        'W' => vec![vec![
+            (0.0, 6.0),
+            (1.0, 0.0),
+            (2.0, 3.0),
+            (3.0, 0.0),
+            (4.0, 6.0),
+        ]],
+        'X' => vec![vec![(0.0, 0.0), (4.0, 6.0)], vec![(0.0, 6.0), (4.0, 0.0)]],
+        'Y' => vec![
+            vec![(0.0, 6.0), (2.0, 3.0), (4.0, 6.0)],
+            vec![(2.0, 3.0), (2.0, 0.0)],
+        ],
+        'Z' => vec![vec![(0.0, 6.0), (4.0, 6.0), (0.0, 0.0), (4.0, 0.0)]],
+        '-' => vec![vec![(1.0, 3.0), (3.0, 3.0)]],
+        '.' => vec![vec![(2.0, 0.0), (2.0, 1.0)]],
+        _ => Vec::new(),
+    }
+}
+
+/// `text` as silk polylines, centred on `center`, `size` millimetres tall.
+fn ref_polylines(text: &str, size: f64, center: Pt, mirrored: bool) -> Vec<Vec<Pt>> {
+    let scale = size / 6.0;
+    let advance = 5.5 * scale;
+    let chars: Vec<char> = text.chars().collect();
+    let width = if chars.is_empty() {
+        0.0
+    } else {
+        (chars.len() - 1) as f64 * advance + 4.0 * scale
+    };
+    let start_x = center.x - width / 2.0;
+    let base_y = center.y - size / 2.0;
+    let mut out = Vec::new();
+    for (i, ch) in chars.iter().enumerate() {
+        let gx = start_x + i as f64 * advance;
+        for line in glyph(*ch) {
+            let pts: Vec<Pt> = line
+                .iter()
+                .map(|(x, y)| {
+                    let mut px = gx + x * scale;
+                    if mirrored {
+                        px = 2.0 * center.x - px;
+                    }
+                    Pt::new(px, base_y + y * scale)
+                })
+                .collect();
+            if pts.len() >= 2 {
+                out.push(pts);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -680,5 +1005,12 @@ mod tests {
             .1;
         assert!(drill.contains("M48"));
         assert!(drill.contains("M30"));
+    }
+
+    #[test]
+    fn reference_strokes_are_lines() {
+        let strokes = ref_polylines("R1", 1.0, Pt::ORIGIN, false);
+        assert!(!strokes.is_empty());
+        assert!(strokes.iter().all(|run| run.len() >= 2));
     }
 }

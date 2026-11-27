@@ -357,3 +357,6 @@ App-bundle polish, then delete the Swift sources.
 - **2026-11-28 (zone fill on screen):** copper **zones** (pours) now render on the
   board as a faint fill in their layer's colour (the Gerber already wrote them;
   clearance cut-outs exist only in the Gerber).
+- **2026-11-28 (silk text in Gerber):** silkscreen reference designators are now
+  written into the Gerber legend layers as stroked text (a small built-in stroke
+  font for A–Z and 0–9), mirrored on the bottom side.

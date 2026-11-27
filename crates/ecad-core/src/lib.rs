@@ -14,6 +14,7 @@ pub mod model;
 pub mod netlist;
 pub mod pintable;
 pub mod primitive;
+pub mod svg;
 pub mod wiretidy;
 
 pub use board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via, Zone};
@@ -26,6 +27,7 @@ pub use model::{
 };
 pub use netlist::{ItemRef, Net, Netlist};
 pub use pintable::{Layout as PinLayout, PinRow, PinSide, PinTable};
+pub use svg::Svg;
 
 /// Grid pitch in sheet units (one unit is a millimetre).
 pub const GRID_PITCH: f64 = 10.0;

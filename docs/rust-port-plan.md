@@ -242,3 +242,10 @@ App-bundle polish, then delete the Swift sources.
   (`ecad_core::Bom`); the netlist is KiCad's legacy `version D` file with
   components and pin nodes (`Netlist::kicad_netlist`). Both are pure, tested
   core functions.
+- **2026-11-28 (Phase 4h):** **SVG** export (second toolbar row) writes the
+  current page as a standalone vector file (`ecad_core::Svg`). It draws the sheet
+  border, the title block and every primitive (lines, rectangles, arcs/circles as
+  polylines, cubic Béziers via `path`, pins with numbers and names, net-label
+  symbols) with real UTF-8 `<text>`, so `Ω`, `µ` and `°` render without a font
+  backend. Chosen over hand-rolled PDF because PDF base-14 fonts lack `Ω`; the
+  SVG is exact and converts to PDF/PNG with any viewer or tool.

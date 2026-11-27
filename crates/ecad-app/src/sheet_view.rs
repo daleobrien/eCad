@@ -1943,6 +1943,23 @@ impl SheetView {
         self.export_text("net", text, cx);
     }
 
+    fn export_svg(&mut self, cx: &mut Context<Self>) {
+        let drawing = self.drawing.clone();
+        let page_index = self.page_index;
+        let Some(page) = drawing.pages.get(page_index) else {
+            return;
+        };
+        let svg = ecad_core::Svg::page(
+            drawing.sheet_size,
+            page,
+            drawing.title_block.as_ref(),
+            &self.display_name,
+            page_index,
+            drawing.pages.len(),
+        );
+        self.export_text("svg", svg, cx);
+    }
+
     /// Prompt for a path and write `content` there (used by the exporters).
     fn export_text(&mut self, ext: &str, content: String, cx: &mut Context<Self>) {
         let directory = self
@@ -2837,6 +2854,9 @@ impl Render for SheetView {
             style_bar_children.child(tool_button(cx, "Netlist", false, |this, cx| {
                 this.export_netlist(cx)
             }));
+        style_bar_children = style_bar_children.child(tool_button(cx, "SVG", false, |this, cx| {
+            this.export_svg(cx)
+        }));
 
         let style_bar = div()
             .absolute()

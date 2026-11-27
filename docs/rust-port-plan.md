@@ -138,10 +138,11 @@ Footprints come from `Library/Footprints` by name.
 
 ### Phase 7 — Polish
 
-- **Toolbar icons + tooltips:** replace the text labels with vector icons (port
-  the Swift `ToolbarIcons` drawing, or embed SVGs via an `AssetSource`) and add
-  hover tooltips; keep text labels as accessibility fallbacks. (Menus now carry
-  the less-used actions — see the menu commit — so the toolbar has room again.)
+- **Toolbar icons + tooltips (done):** the toolbar buttons are now canvas-drawn
+  vector icons (a `render::Icon` set drawn with `PathBuilder` on a 24×24 grid,
+  ported from the Swift `ToolbarIcons`) with hover tooltips, replacing the text
+  labels so the bar fits a narrow window. Less-used actions also live in the
+  menus.
 - Native feel: autosave + debounce, undo/redo UI, print via PDF, app icon,
   window autosave/restore, accessibility labels.
 
@@ -328,3 +329,9 @@ App-bundle polish, then delete the Swift sources.
   Manufacturing Files), and **Tools** (New IC, Annotate Parts, Route Tracks,
   Upgrade Files). Menu items dispatch GPUI actions handled by the active
   window's sheet.
+- **2026-11-28 (icons + tooltips):** the first and second toolbar rows are now
+  compact vector icons (a `render::Icon` set drawn with `PathBuilder` on a 24×24
+  grid, ported from the Swift `ToolbarIcons`), each with a hover tooltip, so the
+  toolbar no longer overflows a narrow window. Select/Wire, zoom ± / Fit, the
+  place tools and the Library/Details/Check/Title/Board toggles are all icon
+  buttons; line-width presets keep their numbers.

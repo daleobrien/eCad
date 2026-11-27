@@ -15,7 +15,7 @@ use gpui::*;
 use uuid::Uuid;
 
 use crate::render::{
-    paint_board, paint_page, title_cell, title_cell_at, BoardOverlay, EditOverlay, Overlay,
+    paint_board, paint_page, title_cell, title_cell_at, BoardOverlay, EditOverlay, Icon, Overlay,
     TitleCell, View,
 };
 
@@ -3530,9 +3530,6 @@ impl Render for SheetView {
         let idle_bg = rgb(0xffffff);
         let active_bg = rgb(0xd6e4ff);
         let button_border = rgb(0x9a9a9a);
-        let wire_active = self.wire_mode;
-        let select_bg = if wire_active { idle_bg } else { active_bg };
-        let wire_bg = if wire_active { active_bg } else { idle_bg };
 
         let toolbar = div()
             .absolute()
@@ -3548,87 +3545,28 @@ impl Render for SheetView {
             .gap(px(6.0))
             .px(px(8.0))
             .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(
-                div()
-                    .px(px(10.0))
-                    .py(px(3.0))
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(button_border)
-                    .bg(select_bg)
-                    .child("Select")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                            this.set_wire_mode(false, cx)
-                        }),
-                    ),
-            )
-            .child(
-                div()
-                    .px(px(10.0))
-                    .py(px(3.0))
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(button_border)
-                    .bg(wire_bg)
-                    .child("Wire")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                            this.set_wire_mode(true, cx)
-                        }),
-                    ),
-            )
+            .child(icon_button(
+                cx,
+                Icon::Select,
+                !self.wire_mode,
+                |this, cx| this.set_wire_mode(false, cx),
+            ))
+            .child(icon_button(cx, Icon::Wire, self.wire_mode, |this, cx| {
+                this.set_wire_mode(true, cx)
+            }))
             .child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)))
-            .child(
-                div()
-                    .px(px(10.0))
-                    .py(px(3.0))
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(button_border)
-                    .child("−")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                            this.zoom_by(1.0 / 1.2);
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                div()
-                    .px(px(10.0))
-                    .py(px(3.0))
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(button_border)
-                    .child("+")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                            this.zoom_by(1.2);
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                div()
-                    .px(px(10.0))
-                    .py(px(3.0))
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(button_border)
-                    .child("Fit")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                            this.fits = true;
-                            cx.notify();
-                        }),
-                    ),
-            );
+            .child(icon_button(cx, Icon::ZoomOut, false, |this, cx| {
+                this.zoom_by(1.0 / 1.2);
+                cx.notify();
+            }))
+            .child(icon_button(cx, Icon::ZoomIn, false, |this, cx| {
+                this.zoom_by(1.2);
+                cx.notify();
+            }))
+            .child(icon_button(cx, Icon::Fit, false, |this, cx| {
+                this.fits = true;
+                cx.notify();
+            }));
 
         let mut style_bar_children = div().flex().items_center().gap(px(6.0));
 
@@ -3638,9 +3576,9 @@ impl Render for SheetView {
                 continue;
             }
             let k = kind;
-            style_bar_children = style_bar_children.child(tool_button(
+            style_bar_children = style_bar_children.child(icon_button(
                 cx,
-                kind_label(kind),
+                Icon::for_kind(kind),
                 false,
                 move |this, cx| this.place(k, cx),
             ));
@@ -3684,15 +3622,22 @@ impl Render for SheetView {
         style_bar_children =
             style_bar_children.child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)));
         let library_active = self.show_library;
-        style_bar_children =
-            style_bar_children.child(tool_button(cx, "Library", library_active, |this, cx| {
+        style_bar_children = style_bar_children.child(icon_button(
+            cx,
+            Icon::Library,
+            library_active,
+            |this, cx| {
                 this.show_library = !this.show_library;
                 this.fits = true;
                 cx.notify();
-            }));
+            },
+        ));
         let details_active = self.show_right && self.right_tab == RightTab::Details;
-        style_bar_children =
-            style_bar_children.child(tool_button(cx, "Details", details_active, |this, cx| {
+        style_bar_children = style_bar_children.child(icon_button(
+            cx,
+            Icon::Details,
+            details_active,
+            |this, cx| {
                 if this.show_right && this.right_tab == RightTab::Details {
                     this.show_right = false;
                 } else {
@@ -3701,10 +3646,11 @@ impl Render for SheetView {
                 }
                 this.fits = true;
                 cx.notify();
-            }));
+            },
+        ));
         let check_active = self.show_right && self.right_tab == RightTab::Check;
         style_bar_children =
-            style_bar_children.child(tool_button(cx, "Check", check_active, |this, cx| {
+            style_bar_children.child(icon_button(cx, Icon::Check, check_active, |this, cx| {
                 if this.show_right && this.right_tab == RightTab::Check {
                     this.show_right = false;
                 } else {
@@ -3716,7 +3662,7 @@ impl Render for SheetView {
             }));
         let title_active = self.show_right && self.right_tab == RightTab::Title;
         style_bar_children =
-            style_bar_children.child(tool_button(cx, "Title", title_active, |this, cx| {
+            style_bar_children.child(icon_button(cx, Icon::Title, title_active, |this, cx| {
                 if this.show_right && this.right_tab == RightTab::Title {
                     this.show_right = false;
                 } else {
@@ -3729,7 +3675,7 @@ impl Render for SheetView {
 
         let board_active = self.show_right && self.right_tab == RightTab::Board;
         style_bar_children =
-            style_bar_children.child(tool_button(cx, "Board", board_active, |this, cx| {
+            style_bar_children.child(icon_button(cx, Icon::Board, board_active, |this, cx| {
                 if this.show_right && this.right_tab == RightTab::Board {
                     this.show_right = false;
                 } else {
@@ -3901,20 +3847,71 @@ impl Render for SheetView {
     }
 }
 
-fn kind_label(kind: PrimitiveKind) -> &'static str {
-    match kind {
-        PrimitiveKind::Text => "T",
-        PrimitiveKind::Line => "Line",
-        PrimitiveKind::Rectangle => "Rect",
-        PrimitiveKind::Circle2pt => "C2",
-        PrimitiveKind::Circle3pt => "C3",
-        PrimitiveKind::Arc2pt => "A2",
-        PrimitiveKind::Arc3pt => "A3",
-        PrimitiveKind::Bezier => "Curve",
-        PrimitiveKind::Pin => "Pin",
-        PrimitiveKind::Wire => "Wire",
-        PrimitiveKind::NetLabel => "NET",
+struct IconTooltip {
+    text: &'static str,
+}
+
+impl Render for IconTooltip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(6.0))
+            .py(px(3.0))
+            .rounded(px(4.0))
+            .bg(rgb(0x303030))
+            .text_color(rgb(0xffffff))
+            .text_sm()
+            .child(self.text)
     }
+}
+
+fn icon_button<F>(cx: &Context<SheetView>, icon: Icon, active: bool, on: F) -> AnyElement
+where
+    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+{
+    let bg = if active { rgb(0xd6e4ff) } else { rgb(0xffffff) };
+    let border = if active { rgb(0x0b74ff) } else { rgb(0x9a9a9a) };
+    let color = if active {
+        Rgba {
+            r: 0.04,
+            g: 0.45,
+            b: 1.0,
+            a: 1.0,
+        }
+    } else {
+        Rgba {
+            r: 0.10,
+            g: 0.10,
+            b: 0.10,
+            a: 1.0,
+        }
+    };
+    div()
+        .id(icon.label())
+        .w(px(28.0))
+        .h(px(28.0))
+        .rounded(px(4.0))
+        .border_1()
+        .border_color(border)
+        .bg(bg)
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
+        )
+        .tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: icon.label() }).into())
+        .child(
+            canvas(
+                move |_bounds, _window, _cx| (),
+                move |bounds, _state, window, cx| {
+                    crate::render::paint_icon(icon, bounds, color, window, cx);
+                },
+            )
+            .w(px(22.0))
+            .h(px(22.0)),
+        )
+        .into_any_element()
 }
 
 fn tool_button<F>(cx: &Context<SheetView>, label: &str, active: bool, on: F) -> Div

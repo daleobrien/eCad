@@ -365,3 +365,8 @@ App-bundle polish, then delete the Swift sources.
   `ecad-core::kicad` and writes them to the library's `Footprints` folder (pads,
   F.SilkS outlines, y-flipped to eCad). Symbol-library and schematic import come
   next.
+- **2026-11-28 (KiCad import: symbol libraries):** **Tools ▸ Import KiCad
+  Symbols…** reads `.kicad_sym` libraries and writes each symbol (per unit) as an
+  `.ecadpart` under the library's `Imported` folder — geometry (rectangle,
+  polyline, circle, arc, bezier, text), pins with names/numbers/types, reference
+  and value labels, and part info from properties.

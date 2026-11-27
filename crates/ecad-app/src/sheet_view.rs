@@ -2408,6 +2408,68 @@ impl SheetView {
         .detach();
     }
 
+    pub(crate) fn import_kicad_symbols(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = default_library_root() else {
+            eprintln!("no library folder found");
+            return;
+        };
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("Import KiCad symbol libraries (.kicad_sym)".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let dir = root.join("Imported");
+            let _ = std::fs::create_dir_all(&dir);
+            let mut written = 0usize;
+            let mut failed = 0usize;
+            for path in paths {
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    failed += 1;
+                    continue;
+                };
+                match ecad_core::kicad::import_symbols(&text) {
+                    Ok(parts) => {
+                        for imported in parts {
+                            let safe = imported
+                                .filename
+                                .replace(|c: char| c == '/' || c == '\\', "-");
+                            let out = dir.join(format!("{safe}.ecadpart"));
+                            let saved = ecad_core::document::write_part(&imported.part)
+                                .ok()
+                                .and_then(|bytes| std::fs::write(&out, bytes).ok());
+                            if saved.is_some() {
+                                written += 1;
+                            } else {
+                                failed += 1;
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("{}: {error:#}", path.display());
+                        failed += 1;
+                    }
+                }
+            }
+            eprintln!("KiCad symbols: {written} imported, {failed} failed");
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    view.library = None;
+                    view.footprint_cache.clear();
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn import_kicad_footprint(&mut self, cx: &mut Context<Self>) {
         let Some(root) = default_library_root() else {
             eprintln!("no library folder found");

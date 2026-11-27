@@ -36,6 +36,7 @@ gpui::actions!(
         Redo,
         Find,
         ImportKicadFootprint,
+        ImportKicadSymbols,
     ]
 );
 
@@ -97,6 +98,9 @@ fn main() {
         });
         cx.on_action(|_: &ImportKicadFootprint, cx| {
             with_sheet(cx, |view, _window, cx| view.import_kicad_footprint(cx));
+        });
+        cx.on_action(|_: &ImportKicadSymbols, cx| {
+            with_sheet(cx, |view, _window, cx| view.import_kicad_symbols(cx));
         });
 
         // Key equivalents, shown beside the menu items on macOS.
@@ -221,6 +225,7 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("Upgrade Files…", Upgrade),
                 MenuItem::separator(),
                 MenuItem::action("Import KiCad Footprint…", ImportKicadFootprint),
+                MenuItem::action("Import KiCad Symbols…", ImportKicadSymbols),
             ],
         },
     ]

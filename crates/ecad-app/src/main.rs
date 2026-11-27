@@ -35,6 +35,7 @@ gpui::actions!(
         Undo,
         Redo,
         Find,
+        ImportKicadFootprint,
     ]
 );
 
@@ -93,6 +94,9 @@ fn main() {
         });
         cx.on_action(|_: &Find, cx| {
             with_sheet(cx, |view, _window, cx| view.start_find(cx));
+        });
+        cx.on_action(|_: &ImportKicadFootprint, cx| {
+            with_sheet(cx, |view, _window, cx| view.import_kicad_footprint(cx));
         });
 
         // Key equivalents, shown beside the menu items on macOS.
@@ -215,6 +219,8 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("Route Tracks", Route),
                 MenuItem::separator(),
                 MenuItem::action("Upgrade Files…", Upgrade),
+                MenuItem::separator(),
+                MenuItem::action("Import KiCad Footprint…", ImportKicadFootprint),
             ],
         },
     ]

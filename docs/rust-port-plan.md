@@ -360,3 +360,8 @@ App-bundle polish, then delete the Swift sources.
 - **2026-11-28 (silk text in Gerber):** silkscreen reference designators are now
   written into the Gerber legend layers as stroked text (a small built-in stroke
   font for A–Z and 0–9), mirrored on the bottom side.
+- **2026-11-28 (KiCad import: footprints):** **Tools ▸ Import KiCad Footprint…**
+  loads `.kicad_mod` files (KiCad 6+) through a new S-expression parser in
+  `ecad-core::kicad` and writes them to the library's `Footprints` folder (pads,
+  F.SilkS outlines, y-flipped to eCad). Symbol-library and schematic import come
+  next.

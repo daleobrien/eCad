@@ -13,6 +13,7 @@ pub mod footprints;
 pub mod geometry;
 pub mod gerber;
 pub mod gzip;
+pub mod kicad;
 pub mod model;
 pub mod netlist;
 pub mod pintable;

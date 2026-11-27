@@ -2408,6 +2408,65 @@ impl SheetView {
         .detach();
     }
 
+    pub(crate) fn import_kicad_footprint(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = default_library_root() else {
+            eprintln!("no library folder found");
+            return;
+        };
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("Import KiCad footprints (.kicad_mod)".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let dir = root.join("Footprints");
+            let _ = std::fs::create_dir_all(&dir);
+            let mut written = 0usize;
+            let mut failed = 0usize;
+            for path in paths {
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    failed += 1;
+                    continue;
+                };
+                match ecad_core::kicad::import_footprint(&text) {
+                    Ok(footprint) => {
+                        let safe = footprint.name.replace(|c| c == '/' || c == ':', "-");
+                        let saved = ecad_core::document::write_footprint(&footprint)
+                            .ok()
+                            .and_then(|bytes| {
+                                std::fs::write(dir.join(format!("{safe}.ecadfoot")), bytes).ok()
+                            });
+                        if saved.is_some() {
+                            written += 1;
+                        } else {
+                            failed += 1;
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("{}: {error:#}", path.display());
+                        failed += 1;
+                    }
+                }
+            }
+            eprintln!("KiCad footprints: {written} imported, {failed} failed");
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    view.footprint_cache.clear();
+                    view.library = None;
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn export_bom(&mut self, cx: &mut Context<Self>) {
         let csv = ecad_core::Bom::csv(self.drawing.as_ref());
         self.export_text("csv", csv, cx);

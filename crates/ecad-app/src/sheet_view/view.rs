@@ -499,6 +499,9 @@ impl Render for SheetView {
             .on_mouse_move(
                 cx.listener(|this, ev: &MouseMoveEvent, _window, cx| this.on_mouse_move(ev, cx)),
             )
+            .on_drop(cx.listener(|this, drag: &LibraryDrag, window, cx| {
+                this.drop_library_part(drag, window, cx)
+            }))
             .on_scroll_wheel(
                 cx.listener(|this, ev: &ScrollWheelEvent, _window, cx| this.on_scroll(ev, cx)),
             )

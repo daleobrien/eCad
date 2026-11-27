@@ -420,7 +420,35 @@ impl SheetView {
         let centre = self
             .model_at(point(px(self.viewport_w / 2.0), px(self.viewport_h / 2.0)))
             .snapped(GRID_PITCH);
-        let link = LibraryLink::new(entry.rel.clone(), centre);
+        self.insert_library_part(&entry.rel, &definition, centre, cx);
+    }
+
+    /// Place a part dropped from the library at the pointer.
+    pub(crate) fn drop_library_part(
+        &mut self,
+        drag: &LibraryDrag,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let definition = match ecad_core::document::load_part(&drag.path) {
+            Ok(part) => part,
+            Err(error) => {
+                eprintln!("could not load {}: {error:#}", drag.path.display());
+                return;
+            }
+        };
+        let centre = self.model_at(window.mouse_position()).snapped(GRID_PITCH);
+        self.insert_library_part(&drag.rel, &definition, centre, cx);
+    }
+
+    fn insert_library_part(
+        &mut self,
+        rel: &str,
+        definition: &Part,
+        centre: Pt,
+        cx: &mut Context<Self>,
+    ) {
+        let link = LibraryLink::new(rel.to_string(), centre);
         let items = definition
             .items
             .iter()

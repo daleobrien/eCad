@@ -8,8 +8,11 @@ mod files;
 mod find;
 mod history;
 mod input;
+mod library;
 mod panels;
 mod view;
+
+pub(crate) use self::library::LibraryDrag;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -307,6 +310,8 @@ pub struct SheetView {
     show_right: bool,
     right_tab: RightTab,
     library: Option<Vec<LibraryEntry>>,
+    /// Library folders the user has collapsed, by relative path.
+    library_collapsed: HashSet<String>,
     /// Footprint definitions by the name a placement uses, cached after lookup.
     footprint_cache: HashMap<String, Option<Footprint>>,
     /// Board items (placements) selected by clicking in the PCB.
@@ -364,6 +369,7 @@ impl SheetView {
             show_right: true,
             right_tab: RightTab::Details,
             library: None,
+            library_collapsed: HashSet::new(),
             footprint_cache: HashMap::new(),
             board_selection: HashSet::new(),
             board_hover: None,

@@ -13,6 +13,15 @@ free reference (U1, U2, R1…).
   its size and position between launches.
 - Pages are tabs along the bottom.
 
+## The library
+
+The sidebar (**Library** button in the second toolbar row) shows the parts
+folder as a tree; click a folder to fold it away. Part rows show the part's
+name without the `.ecadpart` extension. Click a part to place it at the centre
+of the view, or **drag it onto the sheet**: a card with the part's symbol and
+name follows the pointer, and dropping places the part at the pointer (in grid
+steps) with the next free reference.
+
 ## Selecting and moving
 
 - Click to select a part; **shift/⌘-click** toggles; drag empty space to

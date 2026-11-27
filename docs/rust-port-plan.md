@@ -113,10 +113,11 @@ group/explode. This is the largest phase and lands in sub-steps (render-only →
 selection → move/edit → wire → text → clipboard).
 
 ### Phase 4 — Window chrome
-Library sidebar (tree + search + preview + drag-to-sheet), part details and pin
-table, board inspector stub, page tabs, toolbar, Find, Check Design panel,
-title block editor, pin-table dialog. Then this arc is feature-complete for
-schematic work.
+Library sidebar (folder tree with fold, part names without the extension,
+symbol preview while dragging, drag-to-sheet and click-to-place — done;
+search/narrowing still to do), part details and pin table, board inspector stub,
+page tabs, toolbar, Find, Check Design panel, title block editor, pin-table
+dialog. Then this arc is feature-complete for schematic work.
 
 ### Phase 5 — PCB editor
 The PCB is drawn as a box **on the sheet**: board millimetres scaled by the

@@ -1,67 +1,6 @@
 use super::*;
 
 impl SheetView {
-    pub(crate) fn library_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_library {
-            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        }
-        self.ensure_library();
-        let count = self.library.as_ref().map(|v| v.len()).unwrap_or(0);
-        let entries: Vec<(usize, String)> = self
-            .library
-            .as_ref()
-            .map(|v| {
-                v.iter()
-                    .enumerate()
-                    .map(|(i, e)| (i, e.rel.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut rows = div().flex().flex_col().gap(px(1.0));
-        for (i, label) in entries {
-            rows = rows.child(
-                div()
-                    .text_sm()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .rounded(px(3.0))
-                    .child(label)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                            this.place_from_library(i, cx)
-                        }),
-                    ),
-            );
-        }
-        div()
-            .id("ecad-library")
-            .absolute()
-            .top(px(92.0))
-            .bottom(px(34.0))
-            .left(px(0.0))
-            .w(px(240.0))
-            .bg(rgb(0xfafafa))
-            .border_1()
-            .border_color(rgb(0xcccccc))
-            .overflow_y_scroll()
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .p(px(6.0))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::BOLD)
-                            .child(format!("Library ({count})")),
-                    )
-                    .child(rows),
-            )
-            .into_any_element()
-    }
-
     pub(crate) fn inspector_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_right || self.right_tab != RightTab::Details {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();

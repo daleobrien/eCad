@@ -1,57 +1,55 @@
 //! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
-//! control points, undo and saving.
-//!
-//! The camera is kept in screen pixels per millimetre plus the screen position
-//! of the sheet's origin. Interaction is hit-tested in model millimetres so it
-//! is independent of the zoom.
+//! control points, in-place text editing, clipboard, undo and saving.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ecad_core::{Drawing, Netlist, Page, Part, Primitive, PrimitiveKind, Pt, Rect, GRID_PITCH};
+use ecad_core::{
+    Drawing, LabelField, Netlist, Page, Part, PartInfo, Primitive, PrimitiveKind, Pt, Rect,
+    GRID_PITCH,
+};
 use gpui::prelude::*;
 use gpui::*;
 use uuid::Uuid;
 
-use crate::render::{paint_page, Overlay, View};
+use crate::render::{paint_page, EditOverlay, Overlay, View};
 
 const MIN_ZOOM: f32 = 0.05;
 const MAX_ZOOM: f32 = 64.0;
-/// How close (in screen pixels) a click must be to count as hitting a part.
 const PICK_PIXELS: f32 = 6.0;
-/// How many undo steps to keep.
 const UNDO_LIMIT: usize = 200;
 
 enum Drag {
     Idle,
-    /// Moving the selection. `reference` is the model point that snaps to the
-    /// grid; `applied` is how far it has moved so far this drag; `recorded`
-    /// says whether the pre-drag snapshot is already on the undo stack.
     Move {
         start: Pt,
         reference: Pt,
         applied: Pt,
         recorded: bool,
     },
-    /// Dragging one control point of a selected primitive.
     Control {
         part: Uuid,
         index: usize,
         recorded: bool,
     },
-    /// Rubber-band selection from `origin` to `current`.
     Band {
         origin: Pt,
         current: Pt,
         base: HashSet<Uuid>,
     },
-    /// Panning the view with the middle button.
     Pan {
         start: (f32, f32),
         ox: f32,
         oy: f32,
     },
+}
+
+/// The label currently being edited in place.
+struct EditState {
+    part: Uuid,
+    item: usize,
+    buffer: String,
 }
 
 pub struct SheetView {
@@ -66,19 +64,17 @@ pub struct SheetView {
     drag: Drag,
     undo: Vec<Drawing>,
     redo: Vec<Drawing>,
+    clipboard: Vec<Part>,
+    editing: Option<EditState>,
 
-    // Wire drawing.
     wire_mode: bool,
     pending: Vec<Pt>,
     wire_cursor: Option<Pt>,
 
-    // Camera: screen pixels per millimetre, and the screen position of the
-    // sheet's (0, 0) corner.
     zoom: f32,
     ox: f32,
     oy: f32,
     sheet_h: f32,
-    /// Refit to the window on the next frame.
     fits: bool,
     viewport_w: f32,
     viewport_h: f32,
@@ -102,6 +98,8 @@ impl SheetView {
             drag: Drag::Idle,
             undo: Vec::new(),
             redo: Vec::new(),
+            clipboard: Vec::new(),
+            editing: None,
             wire_mode: false,
             pending: Vec::new(),
             wire_cursor: None,
@@ -130,12 +128,31 @@ impl SheetView {
     fn hit_test(&self, p: Pt) -> Option<Uuid> {
         let page = self.drawing.pages.get(self.page_index)?;
         let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
-        // Later parts are drawn on top, so test them first.
         page.parts
             .iter()
             .rev()
             .find(|part| part.distance_to(p) <= tolerance)
             .map(|part| part.id)
+    }
+
+    /// The text-bearing item (label, pin or text) near `p`, for editing.
+    fn hit_editable(&self, p: Pt) -> Option<(Uuid, usize)> {
+        let page = self.drawing.pages.get(self.page_index)?;
+        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        for part in page.parts.iter().rev() {
+            for (i, item) in part.items.iter().enumerate().rev() {
+                if !matches!(
+                    item.kind,
+                    PrimitiveKind::Text | PrimitiveKind::NetLabel | PrimitiveKind::Pin
+                ) {
+                    continue;
+                }
+                if rect_contains(item.bounds(), p) || item.distance_to(p) <= tolerance {
+                    return Some((part.id, i));
+                }
+            }
+        }
+        None
     }
 
     /// A control point of a selected single-primitive part near `p`.
@@ -221,6 +238,7 @@ impl SheetView {
         self.selection.retain(|id| ids.contains(id));
         self.hover = None;
         self.drag = Drag::Idle;
+        self.editing = None;
         self.wire_cursor = None;
     }
 
@@ -296,6 +314,125 @@ impl SheetView {
             page.parts.retain(|part| !selection.contains(&part.id));
         }
         self.selection.clear();
+        self.editing = None;
+    }
+
+    // MARK: - Clipboard
+
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        let selected: Vec<Part> = match self.drawing.pages.get(self.page_index) {
+            Some(page) => page
+                .parts
+                .iter()
+                .filter(|p| self.selection.contains(&p.id))
+                .cloned()
+                .collect(),
+            None => Vec::new(),
+        };
+        self.clipboard = selected;
+        cx.notify();
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.clipboard.is_empty() {
+            return;
+        }
+        let clip = self.clipboard.clone();
+        self.push_undo();
+        let offset = Pt::new(GRID_PITCH, -GRID_PITCH);
+        let mut ids = HashSet::new();
+        let mut pasted = Vec::new();
+        if let Some(page) = self.page_mut() {
+            for mut part in clip {
+                part.id = Uuid::new_v4();
+                part.move_by(offset);
+                ids.insert(part.id);
+                pasted.push(part.clone());
+                page.parts.push(part);
+            }
+        }
+        self.clipboard = pasted;
+        self.selection = ids;
+        self.editing = None;
+        cx.notify();
+    }
+
+    // MARK: - Text editing
+
+    fn start_edit(&mut self, part: Uuid, item: usize, cx: &mut Context<Self>) {
+        let buffer = self
+            .drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.parts.iter().find(|p| p.id == part))
+            .and_then(|p| p.items.get(item))
+            .map(|it| it.text.clone());
+        if let Some(buffer) = buffer {
+            self.selection.clear();
+            self.selection.insert(part);
+            self.drag = Drag::Idle;
+            self.wire_mode = false;
+            self.pending.clear();
+            self.wire_cursor = None;
+            self.editing = Some(EditState { part, item, buffer });
+            cx.notify();
+        }
+    }
+
+    fn commit_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(edit) = self.editing.take() else {
+            return;
+        };
+        let buffer = edit.buffer;
+        self.push_undo();
+        let mut changed = false;
+        if let Some(page) = self.page_mut() {
+            if let Some(part) = page.parts.iter_mut().find(|p| p.id == edit.part) {
+                let field = part.items.get(edit.item).and_then(|it| it.field);
+                match field {
+                    Some(LabelField::Reference) => {
+                        if let Some((prefix, index)) = PartInfo::parse_reference(&buffer) {
+                            if let Some(info) = part.info.as_mut() {
+                                changed = info.prefix != prefix || info.index != index;
+                                info.prefix = prefix;
+                                info.index = index;
+                            }
+                        }
+                    }
+                    Some(LabelField::Value) => {
+                        if let Some(info) = part.info.as_mut() {
+                            changed = info.value != buffer;
+                            info.value = buffer.clone();
+                        }
+                    }
+                    Some(LabelField::Name) => {
+                        if let Some(info) = part.info.as_mut() {
+                            changed = info.name != buffer;
+                            info.name = buffer.clone();
+                        }
+                    }
+                    Some(LabelField::Footprint) => {
+                        if let Some(info) = part.info.as_mut() {
+                            changed = info.footprint != buffer;
+                            info.footprint = buffer.clone();
+                        }
+                    }
+                    None => {
+                        if let Some(item) = part.items.get_mut(edit.item) {
+                            changed = item.text != buffer;
+                            item.text = buffer.clone();
+                        }
+                    }
+                }
+                if changed {
+                    part.sync_labels();
+                }
+            }
+        }
+        if !changed {
+            self.undo.pop();
+        }
+        cx.notify();
     }
 
     fn zoom_by(&mut self, factor: f32) {
@@ -435,6 +572,7 @@ impl SheetView {
                             view.selection.clear();
                             view.hover = None;
                             view.drag = Drag::Idle;
+                            view.editing = None;
                             view.undo.clear();
                             view.redo.clear();
                             view.fits = true;
@@ -454,6 +592,11 @@ impl SheetView {
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus);
+
+        if self.editing.is_some() {
+            self.commit_edit(cx);
+        }
+
         let p = self.model_at(ev.position);
 
         if ev.button == MouseButton::Left && self.wire_mode {
@@ -465,7 +608,12 @@ impl SheetView {
 
         match ev.button {
             MouseButton::Left => {
-                // A control point of the selection takes priority.
+                if !toggling && ev.click_count >= 2 {
+                    if let Some((part, item)) = self.hit_editable(p) {
+                        self.start_edit(part, item, cx);
+                        return;
+                    }
+                }
                 if !toggling {
                     if let Some((part, index)) = self.hit_control(p) {
                         self.drag = Drag::Control {
@@ -650,6 +798,40 @@ impl SheetView {
         let modifiers = &ev.keystroke.modifiers;
         let command = modifiers.platform;
 
+        // While editing a label, keys type into it.
+        if self.editing.is_some() {
+            match key.as_str() {
+                "escape" => self.editing = None,
+                "enter" | "return" => {
+                    self.commit_edit(cx);
+                    return;
+                }
+                "backspace" | "delete" => {
+                    if let Some(edit) = self.editing.as_mut() {
+                        edit.buffer.pop();
+                    }
+                }
+                _ => {
+                    if !command {
+                        let typed = ev
+                            .keystroke
+                            .key_char
+                            .clone()
+                            .or_else(|| (key == "space").then(|| " ".to_string()));
+                        if let Some(typed) = typed {
+                            if !typed.is_empty() && typed.chars().all(|c| !c.is_control()) {
+                                if let Some(edit) = self.editing.as_mut() {
+                                    edit.buffer.push_str(&typed);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
         match key.as_str() {
             "z" if command => {
                 if modifiers.shift {
@@ -671,6 +853,12 @@ impl SheetView {
                     self.selection = page.parts.iter().map(|p| p.id).collect();
                 }
             }
+            "c" if command => self.copy(cx),
+            "x" if command => {
+                self.copy(cx);
+                self.delete_selection();
+            }
+            "v" if command => self.paste(cx),
             "escape" => {
                 if self.wire_mode {
                     if !self.pending.is_empty() {
@@ -731,7 +919,6 @@ impl SheetView {
     }
 }
 
-/// Add `to`, inserting an L corner first when it is off both axes from `from`.
 fn append_route(points: &mut Vec<Pt>, from: Pt, to: Pt) {
     if (from.x - to.x).abs() > 1e-6 && (from.y - to.y).abs() > 1e-6 {
         points.push(Pt::new(to.x, from.y));
@@ -743,9 +930,12 @@ fn rect_intersects(a: Rect, b: Rect) -> bool {
     !(b.max_x() < a.x || b.x > a.max_x() || b.max_y() < a.y || b.y > a.max_y())
 }
 
+fn rect_contains(r: Rect, p: Pt) -> bool {
+    p.x >= r.x && p.x <= r.max_x() && p.y >= r.y && p.y <= r.max_y()
+}
+
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Update the camera for the current window size.
         let vp = window.viewport_size();
         let vw: f32 = vp.width.into();
         let vh: f32 = vp.height.into();
@@ -774,7 +964,7 @@ impl Render for SheetView {
 
         // Control points of selected single-primitive parts.
         let mut handles = Vec::new();
-        if !self.wire_mode {
+        if !self.wire_mode && self.editing.is_none() {
             if let Some(page) = self.drawing.pages.get(self.page_index) {
                 for part in &page.parts {
                     if self.selection.contains(&part.id) && part.items.len() == 1 {
@@ -784,7 +974,7 @@ impl Render for SheetView {
             }
         }
 
-        // The wire being drawn, routed to the cursor.
+        // The wire being drawn.
         let (wire, wire_cursor) = if self.wire_mode {
             let cursor = self.wire_cursor;
             let mut points = self.pending.clone();
@@ -804,6 +994,27 @@ impl Render for SheetView {
         } else {
             (None, None)
         };
+
+        // The in-place text editor box.
+        let edit = self.editing.as_ref().and_then(|state| {
+            let page = self.drawing.pages.get(self.page_index)?;
+            let part = page.parts.iter().find(|p| p.id == state.part)?;
+            let item = part.items.get(state.item)?;
+            let b = item.bounds();
+            let top_left = view.sp(Pt::new(b.x, b.max_y()));
+            let x: f32 = top_left.x.into();
+            let y: f32 = top_left.y.into();
+            let w = view.len(b.w).max(60.0) + 10.0;
+            let h = view.len(b.h).max(16.0) + 6.0;
+            Some(EditOverlay {
+                x,
+                y,
+                w,
+                h,
+                text: state.buffer.clone(),
+                size_px: (5.0 * view.zoom).max(10.0),
+            })
+        });
 
         let drawing = self.drawing.clone();
         let page_index = self.page_index;
@@ -828,6 +1039,7 @@ impl Render for SheetView {
             handles,
             wire,
             wire_cursor,
+            edit,
         };
 
         div()

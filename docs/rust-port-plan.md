@@ -178,3 +178,9 @@ App-bundle polish, then delete the Swift sources.
   mode, clicks add corners (L-routed, previewed to the cursor), double-click or
   Return finishes a wire, Backspace removes the last corner, Esc cancels/leaves.
   Both are undoable.
+- **2026-11-27 (Phase 3e):** in-place text editing: double-click a text, net
+  label, pin name or a part's reference/value/name/footprint label to edit it on
+  the sheet with a small overlaid input box (Return or click-away commits, Esc
+  cancels, Backspace deletes; a reference is parsed and the part's fields are
+  re-synced). In-window clipboard: ⌘C / ⌘X / ⌘V copy, cut and paste the
+  selection, with pasted copies offset by a grid step and selected.

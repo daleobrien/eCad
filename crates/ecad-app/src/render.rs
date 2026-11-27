@@ -42,6 +42,16 @@ impl View {
 
 /// What the canvas highlights on top of the drawing.
 #[derive(Default)]
+/// The in-place text editor overlaid on a label.
+pub struct EditOverlay {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub text: String,
+    pub size_px: f32,
+}
+
 pub struct Overlay {
     pub selection: HashSet<Uuid>,
     pub hover: Option<Uuid>,
@@ -49,6 +59,7 @@ pub struct Overlay {
     pub handles: Vec<Pt>,
     pub wire: Option<Vec<Pt>>,
     pub wire_cursor: Option<Pt>,
+    pub edit: Option<EditOverlay>,
 }
 
 const SELECT: Rgba = Rgba {
@@ -135,10 +146,10 @@ pub fn paint_page(
         fill_circle(view.sp(*p), view.len(1.0), INK, window);
     }
 
-    draw_overlay(view, page, overlay, window);
+    draw_overlay(view, page, overlay, window, cx);
 }
 
-fn draw_overlay(view: &View, page: &Page, overlay: &Overlay, window: &mut Window) {
+fn draw_overlay(view: &View, page: &Page, overlay: &Overlay, window: &mut Window, cx: &mut App) {
     for part in &page.parts {
         if overlay.selection.contains(&part.id) {
             let b = part.bounds().inset(1.0);
@@ -201,6 +212,48 @@ fn draw_overlay(view: &View, page: &Page, overlay: &Overlay, window: &mut Window
             window,
         );
     }
+
+    // The in-place text editor.
+    if let Some(edit) = &overlay.edit {
+        let bounds = Bounds::new(point(px(edit.x), px(edit.y)), size(px(edit.w), px(edit.h)));
+        window.paint_quad(fill(
+            bounds,
+            Rgba {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
+        ));
+        stroke_screen_rect(
+            edit.x,
+            edit.y,
+            edit.w,
+            edit.h,
+            1.0,
+            Rgba { a: 0.9, ..SELECT },
+            window,
+        );
+        draw_text_left(
+            &edit.text,
+            point(px(edit.x + 3.0), px(edit.y + edit.h / 2.0)),
+            edit.size_px,
+            INK,
+            window,
+            cx,
+        );
+        let width = approx_text_size(&edit.text, edit.size_px as f64).0 as f32;
+        let caret = edit.x + 3.0 + width + 1.0;
+        stroke_screen_line(
+            caret,
+            edit.y + 3.0,
+            caret,
+            edit.y + edit.h - 3.0,
+            1.0,
+            INK,
+            window,
+        );
+    }
 }
 
 fn stroke_rect_model(view: &View, r: Rect, width: f32, color: Rgba, window: &mut Window) {
@@ -221,6 +274,43 @@ fn fill_rect_model(view: &View, r: Rect, color: Rgba, window: &mut Window) {
         Pt::new(r.x, r.max_y()),
     ];
     fill_poly(&corners, color, view, window);
+}
+
+fn stroke_screen_rect(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    width: f32,
+    color: Rgba,
+    window: &mut Window,
+) {
+    let mut pb = PathBuilder::stroke(px(width));
+    pb.move_to(point(px(x), px(y)));
+    pb.line_to(point(px(x + w), px(y)));
+    pb.line_to(point(px(x + w), px(y + h)));
+    pb.line_to(point(px(x), px(y + h)));
+    pb.close();
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+}
+
+fn stroke_screen_line(
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    width: f32,
+    color: Rgba,
+    window: &mut Window,
+) {
+    let mut pb = PathBuilder::stroke(px(width));
+    pb.move_to(point(px(x0), px(y0)));
+    pb.line_to(point(px(x1), px(y1)));
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
 }
 
 fn stroke_circle(center: Point<Pixels>, radius: f32, width: f32, color: Rgba, window: &mut Window) {

@@ -2116,6 +2116,32 @@ impl SheetView {
         .detach();
     }
 
+    fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = default_library_root() else {
+            eprintln!("no library folder found");
+            return;
+        };
+        match ecad_core::document::upgrade_library(&root) {
+            Ok(report) => {
+                eprintln!(
+                    "library re-saved: {} files ({} parts, {} footprints), {} changed, {} failed",
+                    report.total(),
+                    report.parts,
+                    report.footprints,
+                    report.changed,
+                    report.failed.len()
+                );
+                for (path, error) in &report.failed {
+                    eprintln!("  {}: {error}", path.display());
+                }
+                self.library = None;
+                self.footprint_cache.clear();
+            }
+            Err(error) => eprintln!("could not re-save the library: {error:#}"),
+        }
+        cx.notify();
+    }
+
     /// Prompt for a path and write `content` there (used by the exporters).
     fn export_text(&mut self, ext: &str, content: String, cx: &mut Context<Self>) {
         let directory = self
@@ -3638,6 +3664,10 @@ impl Render for SheetView {
                 this.show_library = !this.show_library;
                 this.fits = true;
                 cx.notify();
+            }));
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Upgrade Lib", false, |this, cx| {
+                this.upgrade_library_files(cx)
             }));
         let details_active = self.show_right && self.right_tab == RightTab::Details;
         style_bar_children =

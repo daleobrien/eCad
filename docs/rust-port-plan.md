@@ -315,4 +315,8 @@ App-bundle polish, then delete the Swift sources.
   files to v2 by snake-casing keys, so pre-converter drawings open with their real
   data (the copied 36Keys drawing went from an A3-defaulted load to its true
   860×594 sheet). `document::inspect` reads a file's format and version without
-  decoding the body.
+  decoding the body. A **Upgrade Lib** toolbar button re-saves every
+  `.ecadpart`/`.ecadfoot` in the library at the current version
+  (`document::upgrade_library`, idempotent). This also fixed a latent bug: library
+  part files hold an *array* of parts, which the reader now accepts (and writes
+  back as an array), so placing from the library works again.

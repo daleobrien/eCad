@@ -16,7 +16,7 @@
 //! current. The old Swift format used camelCase keys, so version 1 is upgraded
 //! by snake-casing the keys (the same change the one-off converter made).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
 use serde::{de::DeserializeOwned, Serialize};
@@ -70,6 +70,14 @@ fn envelope(value: &Value, default_version: u32) -> (Option<String>, u32) {
 }
 
 fn decode<T: DeserializeOwned>(bytes: &[u8], format: &str, current: u32) -> Result<T> {
+    Ok(serde_json::from_value(decode_value(
+        bytes, format, current,
+    )?)?)
+}
+
+/// Decode a file's body after checking and migrating its envelope, without
+/// assuming the body's shape.
+fn decode_value(bytes: &[u8], format: &str, current: u32) -> Result<Value> {
     let raw = gzip::unwrap(bytes)?;
     let value: Value = serde_json::from_slice(&raw)?;
 
@@ -94,7 +102,7 @@ fn decode<T: DeserializeOwned>(bytes: &[u8], format: &str, current: u32) -> Resu
     if version < current {
         migrate(version, current, &mut body)?;
     }
-    Ok(serde_json::from_value(body)?)
+    Ok(body)
 }
 
 fn encode<T: Serialize>(value: &T, format: &str, version: u32) -> Result<Vec<u8>> {
@@ -177,11 +185,23 @@ pub fn save_drawing(drawing: &Drawing, path: impl AsRef<Path>) -> Result<()> {
 // MARK: - Parts
 
 pub fn read_part(bytes: &[u8]) -> Result<Part> {
-    decode(bytes, FORMAT_PART, PART_VERSION)
+    // A part file holds an array of parts (as the Swift app stored them); take
+    // the first. A single object is also accepted.
+    let body = decode_value(bytes, FORMAT_PART, PART_VERSION)?;
+    let body = match body {
+        Value::Array(mut parts) => {
+            if parts.is_empty() {
+                bail!("part file contains no parts");
+            }
+            parts.remove(0)
+        }
+        other => other,
+    };
+    Ok(serde_json::from_value(body)?)
 }
 
 pub fn write_part(part: &Part) -> Result<Vec<u8>> {
-    encode(part, FORMAT_PART, PART_VERSION)
+    encode(&[part], FORMAT_PART, PART_VERSION)
 }
 
 pub fn load_part(path: impl AsRef<Path>) -> Result<Part> {
@@ -210,6 +230,94 @@ pub fn load_footprint(path: impl AsRef<Path>) -> Result<Footprint> {
 pub fn save_footprint(footprint: &Footprint, path: impl AsRef<Path>) -> Result<()> {
     std::fs::write(path, write_footprint(footprint)?)?;
     Ok(())
+}
+
+/// What [`upgrade_library`] did.
+#[derive(Default, Debug)]
+pub struct UpgradeReport {
+    /// Part files re-saved.
+    pub parts: usize,
+    /// Footprint files re-saved.
+    pub footprints: usize,
+    /// Files whose bytes actually changed.
+    pub changed: usize,
+    pub failed: Vec<(PathBuf, String)>,
+}
+
+impl UpgradeReport {
+    pub fn total(&self) -> usize {
+        self.parts + self.footprints
+    }
+}
+
+/// Re-save every `.ecadpart` and `.ecadfoot` beneath `root` in the current
+/// format and version. Files already on the current version are rewritten
+/// unchanged; older or bare files are migrated as they are read.
+pub fn upgrade_library(root: &Path) -> Result<UpgradeReport> {
+    if !root.is_dir() {
+        bail!("{} is not a folder", root.display());
+    }
+    let mut report = UpgradeReport::default();
+    upgrade_dir(root, &mut report);
+    Ok(report)
+}
+
+enum Kind {
+    Part,
+    Footprint,
+}
+
+fn upgrade_dir(dir: &Path, report: &mut UpgradeReport) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            upgrade_dir(&path, report);
+            continue;
+        }
+        match path.extension().and_then(|e| e.to_str()) {
+            Some("ecadpart") => re_save(&path, Kind::Part, report),
+            Some("ecadfoot") => re_save(&path, Kind::Footprint, report),
+            _ => {}
+        }
+    }
+}
+
+fn re_save(path: &Path, kind: Kind, report: &mut UpgradeReport) {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            report.failed.push((path.to_path_buf(), error.to_string()));
+            return;
+        }
+    };
+    let upgraded = match kind {
+        Kind::Part => read_part(&bytes).and_then(|part| write_part(&part)),
+        Kind::Footprint => read_footprint(&bytes).and_then(|footprint| write_footprint(&footprint)),
+    };
+    let out = match upgraded {
+        Ok(out) => out,
+        Err(error) => {
+            report
+                .failed
+                .push((path.to_path_buf(), format!("{error:#}")));
+            return;
+        }
+    };
+    let changed = out != bytes;
+    if let Err(error) = std::fs::write(path, &out) {
+        report.failed.push((path.to_path_buf(), error.to_string()));
+        return;
+    }
+    match kind {
+        Kind::Part => report.parts += 1,
+        Kind::Footprint => report.footprints += 1,
+    }
+    if changed {
+        report.changed += 1;
+    }
 }
 
 #[cfg(test)]
@@ -293,5 +401,37 @@ mod tests {
         assert_eq!(value["items"][0]["nested_key"][0]["inner_key"], 2);
         // String values are left alone.
         assert_eq!(value["kind"], "netLabel");
+    }
+
+    #[test]
+    fn upgrade_library_resaves_and_upgrades() {
+        let dir = std::env::temp_dir().join(format!("ecad_upgrade_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let part = Part::new(Vec::new(), None);
+        std::fs::write(dir.join("current.ecadpart"), write_part(&part).unwrap()).unwrap();
+
+        // A bare (unversioned) copy of the same part.
+        let bytes = write_part(&part).unwrap();
+        let raw = gzip::unwrap(&bytes).unwrap();
+        let value: Value = serde_json::from_slice(&raw).unwrap();
+        let bare = serde_json::to_vec(&value["body"]).unwrap();
+        std::fs::write(dir.join("bare.ecadpart"), &bare).unwrap();
+
+        let report = upgrade_library(&dir).unwrap();
+        assert_eq!(report.parts, 2);
+        assert!(report.failed.is_empty());
+
+        // The bare file is now a proper versioned envelope.
+        let info = inspect(&std::fs::read(dir.join("bare.ecadpart")).unwrap()).unwrap();
+        assert_eq!(info.format.as_deref(), Some(FORMAT_PART));
+        assert_eq!(info.version, PART_VERSION);
+
+        // A second pass changes nothing.
+        let again = upgrade_library(&dir).unwrap();
+        assert_eq!(again.changed, 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

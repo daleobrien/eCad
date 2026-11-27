@@ -236,3 +236,9 @@ App-bundle polish, then delete the Swift sources.
   split, package), a multi-line pin-table box, and a live pin count; ⌘V pastes
   from the system clipboard and ⌘↩ (or **Create**) places the numbered part in
   the view centre. Escape cancels.
+- **2026-11-28 (Phase 4g):** **BOM** and **Netlist** export buttons (second
+  toolbar row) write the drawing out through a save prompt. The BOM is a CSV
+  grouped by part/value/footprint with reference lists and quantities
+  (`ecad_core::Bom`); the netlist is KiCad's legacy `version D` file with
+  components and pin nodes (`Netlist::kicad_netlist`). Both are pure, tested
+  core functions.

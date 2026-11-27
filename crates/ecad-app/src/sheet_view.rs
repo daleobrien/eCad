@@ -1932,6 +1932,43 @@ impl SheetView {
         .detach();
     }
 
+    fn export_bom(&mut self, cx: &mut Context<Self>) {
+        let csv = ecad_core::Bom::csv(self.drawing.as_ref());
+        self.export_text("csv", csv, cx);
+    }
+
+    fn export_netlist(&mut self, cx: &mut Context<Self>) {
+        let netlist = Netlist::new(self.drawing.as_ref());
+        let text = netlist.kicad_netlist(self.drawing.as_ref(), &self.display_name);
+        self.export_text("net", text, cx);
+    }
+
+    /// Prompt for a path and write `content` there (used by the exporters).
+    fn export_text(&mut self, ext: &str, content: String, cx: &mut Context<Self>) {
+        let directory = self
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let suggested = format!("{}.{}", self.display_name, ext);
+        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = receiver.await else {
+                return;
+            };
+            if let Err(error) = std::fs::write(&path, content.as_bytes()) {
+                eprintln!("could not write {}: {error:#}", path.display());
+            }
+            cx.update(|app| {
+                this.update(app, |_view, cx| cx.notify()).ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn open(&mut self, cx: &mut Context<Self>) {
         let options = PathPromptOptions {
             files: true,
@@ -2792,6 +2829,14 @@ impl Render for SheetView {
                     }),
                 ),
         );
+
+        style_bar_children = style_bar_children.child(tool_button(cx, "BOM", false, |this, cx| {
+            this.export_bom(cx)
+        }));
+        style_bar_children =
+            style_bar_children.child(tool_button(cx, "Netlist", false, |this, cx| {
+                this.export_netlist(cx)
+            }));
 
         let style_bar = div()
             .absolute()

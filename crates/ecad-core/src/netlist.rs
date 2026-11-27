@@ -256,6 +256,133 @@ impl Netlist {
         }
         lines.join("\n") + "\n"
     }
+
+    /// A KiCad (legacy `version D`) netlist of the components and nets.
+    pub fn kicad_netlist(&self, drawing: &Drawing, title: &str) -> String {
+        use std::collections::HashMap;
+
+        let mut by_id: HashMap<Uuid, &crate::model::Part> = HashMap::new();
+        let mut components: Vec<&crate::model::Part> = Vec::new();
+        for page in &drawing.pages {
+            for part in &page.parts {
+                by_id.insert(part.id, part);
+                if part.info.is_some() {
+                    components.push(part);
+                }
+            }
+        }
+        components.sort_by(|a, b| {
+            let ra = a.info.as_ref().map(|i| i.reference()).unwrap_or_default();
+            let rb = b.info.as_ref().map(|i| i.reference()).unwrap_or_default();
+            ra.cmp(&rb)
+        });
+
+        let mut out = String::new();
+        out.push_str("(export (version D)\n");
+        out.push_str("  (design\n");
+        out.push_str(&format!("    (source \"{}\")\n", escape_kicad(title)));
+        out.push_str(&format!("    (date \"{}\")\n", today_iso()));
+        out.push_str("    (tool \"eCad\")\n");
+        out.push_str("  )\n");
+
+        out.push_str("  (components\n");
+        for part in &components {
+            let Some(info) = part.info.as_ref() else {
+                continue;
+            };
+            out.push_str(&format!(
+                "    (comp (ref \"{}\")\n",
+                escape_kicad(&info.reference())
+            ));
+            out.push_str(&format!(
+                "      (value \"{}\")\n",
+                escape_kicad(&info.value)
+            ));
+            out.push_str(&format!(
+                "      (footprint \"{}\")\n",
+                escape_kicad(&info.footprint)
+            ));
+            out.push_str(&format!(
+                "      (libsource (lib \"eCad\") (part \"{}\"))\n",
+                escape_kicad(&info.name)
+            ));
+            out.push_str("      (sheetpath (names \"/\") (tstamps \"/\"))\n");
+            out.push_str(&format!("      (tstamps \"{}\")\n", part.id.simple()));
+            out.push_str("    )\n");
+        }
+        out.push_str("  )\n");
+
+        let mut nets: Vec<&Net> = self
+            .nets
+            .iter()
+            .filter(|net| !net.pins.is_empty())
+            .collect();
+        nets.sort_by(|a, b| a.name.cmp(&b.name));
+
+        out.push_str("  (nets\n");
+        for (i, net) in nets.iter().enumerate() {
+            out.push_str(&format!(
+                "    (net (code {}) (name \"{}\")\n",
+                i + 1,
+                escape_kicad(&net.name)
+            ));
+            let mut nodes: Vec<(String, i32)> = Vec::new();
+            for r in &net.pins {
+                if let Some(part) = by_id.get(&r.part) {
+                    if let Some(pin) = part.items.get(r.item) {
+                        let reference = part
+                            .info
+                            .as_ref()
+                            .map(|i| i.reference())
+                            .unwrap_or_default();
+                        nodes.push((reference, pin.number));
+                    }
+                }
+            }
+            nodes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+            for (reference, number) in nodes {
+                out.push_str(&format!(
+                    "      (node (ref \"{}\") (pin \"{}\"))\n",
+                    escape_kicad(&reference),
+                    number
+                ));
+            }
+            out.push_str("    )\n");
+        }
+        out.push_str("  )\n");
+        out.push_str(")\n");
+        out
+    }
+}
+
+/// Escape a string for a KiCad quoted field.
+fn escape_kicad(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// Today's date as `YYYY-MM-DD` in UTC.
+fn today_iso() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (year, month, day) = civil_from_days((secs / 86_400) as i64);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Days since the Unix epoch to a (year, month, day) date (Howard Hinnant's
+/// algorithm, valid for any date we care about).
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
 fn find(parent: &mut HashMap<ItemRef, ItemRef>, x: ItemRef) -> ItemRef {
@@ -385,5 +512,44 @@ mod tests {
             .expect("SDA net");
         assert!(sda.is_named);
         assert_eq!(sda.labels.len(), 2);
+    }
+
+    #[test]
+    fn kicad_netlist_lists_components_and_nodes() {
+        use crate::model::PartInfo;
+
+        let mut info = PartInfo::default();
+        info.prefix = "R".into();
+        info.index = Some(1);
+        info.value = "10k".into();
+        info.footprint = "0805".into();
+        info.name = "Resistor".into();
+
+        let mut pin_a = crate::model::Primitive::new(PrimitiveKind::Pin, vec![pt(0.0, 0.0)]);
+        pin_a.number = 1;
+        let a = Part::new(vec![pin_a], Some(info.clone()));
+
+        let mut info_b = info;
+        info_b.index = Some(2);
+        let mut pin_b = crate::model::Primitive::new(PrimitiveKind::Pin, vec![pt(20.0, 0.0)]);
+        pin_b.number = 1;
+        let b = Part::new(vec![pin_b], Some(info_b));
+
+        let link = wire(vec![pt(0.0, 0.0), pt(20.0, 0.0)]);
+        let drawing = Drawing {
+            pages: vec![Page {
+                name: "1".into(),
+                parts: vec![a, b, link],
+                board: None,
+            }],
+            ..Drawing::default()
+        };
+        let netlist = Netlist::new(&drawing);
+        let text = netlist.kicad_netlist(&drawing, "test");
+        assert!(text.contains("(export (version D)"));
+        assert!(text.contains("(comp (ref \"R1\")"));
+        assert!(text.contains("(comp (ref \"R2\")"));
+        assert!(text.contains("(node (ref \"R1\") (pin \"1\"))"));
+        assert!(text.contains("(node (ref \"R2\") (pin \"1\"))"));
     }
 }

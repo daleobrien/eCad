@@ -5,6 +5,7 @@
 //! board editor).
 
 pub mod board;
+pub mod bom;
 pub mod design_check;
 pub mod document;
 pub mod geometry;
@@ -16,6 +17,7 @@ pub mod primitive;
 pub mod wiretidy;
 
 pub use board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via, Zone};
+pub use bom::{Bom, BomRow};
 pub use design_check::{DesignCheck, DesignIssue, Severity};
 pub use geometry::{Geometry, Pt, Rect};
 pub use model::{

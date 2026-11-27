@@ -1,6 +1,6 @@
 <h1 align="center">eCad</h1>
 
-<p align="center">A small schematic editor for the Mac, in Swift: parts, wires and nets on one sheet, with a linked parts library.</p>
+<p align="center">A schematic editor for the Mac, written in Rust with GPUI: parts, wires and nets on one sheet, a parts library, and a PCB on the same sheet.</p>
 
 <p align="center">
   <a href="#quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
@@ -12,44 +12,56 @@
   <img src="docs/cover.png" alt="Part of a schematic: an nRF54L15 wired to a resistor and LED, a push button, a decoupling capacitor and a header" width="100%">
 </p>
 
-eCad is a rewrite of Octopus eCad, a schematic editor I wrote in
-Objective-C between 2002 and 2006. Draw a symbol, save it to the library, drag parts onto
-the sheet, and wire them up: wires snap to pins, merge and keep to the grid,
-and the netlist and bill of materials come straight out. It is meant for
-small schematics, and a PCB editor may join it on the same sheet later.
+eCad is a rewrite of Octopus eCad, a schematic editor I wrote in Objective-C
+between 2002 and 2006. It is now a Rust program on [GPUI](https://www.gpui.rs),
+packaged as a macOS app. The earlier Swift/AppKit version's sources are still in
+`eCad/` and `eCad.xcodeproj/` for reference while the port finishes; see the
+[port plan](docs/rust-port-plan.md).
 
 ## Quick start
 
 ```bash
-make library      # rebuild the starter parts library in Library/
-make run          # build with xcodebuild and open the app
-make open         # or open the project in Xcode and press Run
-make test         # run the unit tests
-make              # list every task
+make build   # cargo build --workspace
+make run     # run the app (make run FILE=drawing.ecad to open one)
+make test    # unit and integration tests
+make check   # fmt, clippy and tests
+make app     # build build/eCad.app (ad-hoc signed)
+make cover   # redraw docs/cover.png from the library (needs Pillow)
+make         # list every task
 ```
 
-It needs macOS 14 or later and has no dependencies. The parts library is in
-`Library/`, and the app uses it unless you pick another folder with the
-sidebar's **Folder…**. Drag parts onto the sheet; each new part gets the next
-free reference (U1, U2, R1…).
+It needs macOS 14 or later and a recent Rust nightly (pinned in
+`rust-toolchain.toml`). The parts library is in `Library/`. Draw a symbol and
+save it to the library, then click a part in the sidebar to place a numbered,
+linked copy on the sheet.
 
 ## Documents
 
 | Document | What's in it |
 | -------- | ------------ |
-| [Using eCad](docs/using.md) | Drawing, part details, editing text, wiring, net labels and files |
-| [The parts library](docs/library.md) | The starter library, and saving, exploding and updating linked parts |
-| [History](docs/history.md) | Octopus eCad, what carried over from 2002, and how the cover is drawn |
+| [Using eCad](docs/using.md) | Drawing, selecting, wiring, the panels, the PCB, exports |
+| [The parts library](docs/library.md) | `Library/`, New IC from a pin table, KiCad import, upgrading files |
+| [History](docs/history.md) | Octopus eCad, the ports, and how the cover is drawn |
+| [Rust port plan](docs/rust-port-plan.md) | Phases, decisions and the progress log |
 
 ## How it works
 
 A drawing is a list of pages of parts, and a part is a list of primitives
-(lines, arcs, text, pins, wires, net labels) with optional details such as
-its reference and footprint. Everything is a Codable value type, saved as
-gzip-compressed JSON, and undo restores whole snapshots. Nets are found by
-joining every pin, wire corner and net label that share a point, and a
-library part is stored once and placed by a link (file, offset, rotation,
-flip), so a copy can be redrawn when the library changes.
+(lines, arcs, text, pins, wires, net labels) with optional details such as its
+reference and footprint. Everything is a serde value type, saved inside a small
+versioned envelope as gzip-compressed JSON:
+
+```json
+{"format": "ecad.drawing", "version": 2, "body": { "...": "..." }}
+```
+
+Keys are snake_case. Each kind of file has its own version: older (v1, the old
+Swift camelCase format) files are migrated on load, and newer ones are refused
+with a message. Undo restores whole snapshots. Nets are found by joining every
+pin, wire corner and net label that share a point. A library part is stored once
+and placed by a link (file, offset, rotation, flip), so a copy can be redrawn
+when the library changes. The PCB is drawn as a box on a sheet page, at the
+board's own scale.
 
 ---
 

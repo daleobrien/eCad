@@ -1,8 +1,9 @@
 # eCad — Rust + GPUI port plan
 
-**Status:** in progress. Phases 0–1 are done (workspace + walking skeleton).
-**Scope for this arc:** schematic-first (Phases 0–4). The PCB editor, KiCad
-import/export and Gerber output are later.
+**Status:** the Rust + GPUI port has landed the schematic editor, the PCB
+editor, exports and KiCad import (Phases 0–7). The Swift sources are kept for
+reference until the last polish (PDF/PNG export) is done. This document keeps the
+phase plan and a dated progress log.
 
 ## Decisions
 

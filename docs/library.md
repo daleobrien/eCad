@@ -1,31 +1,19 @@
 # The parts library
 
-The sidebar (the old drawer) shows a folder of `.ecadpart` files. Drag a part
-onto the sheet to place it; a blue outline shows where it will land, and it
-gets the next free reference number (the first U is U1, the next U2). The
-library is the repo's `Library/` folder to start with; dragging a part out to
-Finder copies the file.
+The **Library** sidebar (toggle it from the toolbar) lists the `.ecadpart` files
+under the library folder, by their path inside it. Click one to place a **linked,
+automatically numbered copy** at the centre of the view — the first `U` is `U1`,
+the next `U2`, and so on. A placed copy remembers the library file, its offset,
+rotation and flip, so it can be redrawn from the library.
 
-The sidebar can show several library folders: **+** adds folders (your own
-parts, a team library, imported KiCad parts), and **−** takes the selected one
-out of the list without touching its files. With more than one, each shows as
-its own top-level folder. The first is the main library: **Save as Library
-Part…** starts there, and imported KiCad symbols and footprints go there,
-though a part can be saved into any of them. Search covers them all, and a
-footprint is found in any library's `Footprints` folder. A placed part
-remembers its path within its library, so two libraries holding the same path
-would both answer to it (the first in the list wins).
-
-The search field at the top lists every part whose name or folder contains
-all the words typed (`0603 cap`, `nrf`). Selecting a part shows a preview of
-its symbol below the list, with its description, footprint and pin count.
+The library folder is the repo's `Library/`, or
+`~/Library/Application Support/eCad/Library` if there is no repo copy. It is
+scanned once at launch.
 
 ## The starter library
 
-`make library` rebuilds the starter library in `Library/` (or `LIBRARY=...`)
-from `Tools/make_starter_library.py`. Every part has its
-reference, value, footprint and description filled in, and every pin end on
-the 10 mm grid.
+`Library/` holds a starter set of parts, one `.ecadpart` per part, every pin end
+on the 10 mm grid:
 
 | Folder | Parts |
 | ------ | ----- |
@@ -39,43 +27,46 @@ the 10 mm grid.
 | Connectors | 2.54 mm headers 1x01 to 2x10, Cortex SWD 2x05, JST PH, screw terminals |
 | ICs | Nordic nRF54L15 (QFN48), pins grouped by function |
 
-Check pinouts against the datasheet before ordering boards: the diodes put
-the cathode on pin 1, and the nRF54L15 pin numbers come from a published
-QFN48 board schematic. To build one part only, pass part of its path:
-`python3 Tools/make_starter_library.py Library nRF54`.
+Check pinouts against the datasheet before ordering boards: the diodes put the
+cathode on pin 1, and the nRF54L15 pin numbers come from a published QFN48 board
+schematic.
 
 ## New ICs from a pin table
 
-**Design ▸ New IC from Pin Table…** (⇧⌘I) builds a symbol from a pin list
-pasted from a datasheet: one pin per line, number and name, then optionally a
-type (`in`, `out`, `io`, `power`, `passive`, `nc`, `oc`) and a side (`L`, `R`,
-`T`, `B`), separated by tabs, commas or spaces. Header lines are skipped, and
-without a type, supply and ground names (VDD, GND, VBAT…) become power pins
-and NC becomes not connected.
+**Tools ▸ New IC…** builds a symbol from a pin list pasted from a datasheet: one
+pin per line — number and name, then optionally a type (`in`, `out`, `io`,
+`power`, `passive`, `nc`, `oc`) and a side (`L`, `R`, `T`, `B`) — separated by
+tabs, commas or spaces. Header lines are skipped, and without a type, supply and
+ground names (VDD, GND, VBAT…) become power pins and NC becomes not connected.
 
-Pins without a side are laid out one of three ways: power and ground on the
-left with the rest on the right; half and half in table order; or around four
-sides like the package, pin 1 at the top left. The box is sized to fit the
-names, every pin end lands on the grid, and the part is placed on the sheet,
-ready for **Save as Library Part…**.
+Pins without a side are laid out one of three ways — power and ground on the
+left, split half and half, or around the package like an IC — and the box is
+sized to fit the names with every pin end on the grid. **Create** places the
+numbered part; ⌘V pastes the table from the clipboard.
 
-## Linked parts
+**Tools ▸ Annotate Parts** numbers any parts still showing "R?".
 
-Draw a symbol on the sheet, select it and choose
-**Design ▸ Save as Library Part…** (⌥⌘S). It is saved in the library folder,
-and the selection is replaced with a copy that refers to the library file.
-Placed library parts are linked the same way, and remember their position,
-rotation and flip.
+## Footprints
 
-To change a part, select it and choose **Explode Part** (⇧⌘G). Edit the
-pieces, then either **Group** (⌘G) to put the part back as it was, or
-**Save as Library Part…** to update the library file (or save it under a new
-name). If other copies of that part are in the drawing, you are offered to
-update them too. **Update from Library** redraws the selected linked parts
-(or all of them) from the library; each copy keeps its place, reference
-number and value.
+A part's **Footprint** field names a `.ecadfoot` file in the library's
+`Footprints/` folder (`0603` → `Footprints/0603.ecadfoot`; a KiCad-style
+`Library:Name` looks up `Name`). The PCB draws each placement from its
+footprint.
 
-A copy whose library file has changed since it was placed or last updated
-shows a small orange ↻ at its top-right corner, and the details panel says so.
-Copies placed before this was added carry no fingerprint, so they get the
-badge only after their first update.
+## Importing from KiCad
+
+- **Tools ▸ Import KiCad Footprint…** adds `.kicad_mod` files to
+  `Library/Footprints`.
+- **Tools ▸ Import KiCad Symbols…** converts `.kicad_sym` symbols to parts in
+  `Library/Imported` (one file per symbol, or per unit).
+- **Tools ▸ Import KiCad Schematic…** opens a `.kicad_sch` as a drawing.
+
+## Upgrading files
+
+**Tools ▸ Upgrade Files…** re-saves every `.ecad` (under the library), every
+`.ecadpart` and every `.ecadfoot` at the current format version, and re-saves the
+open drawing if its file is older. It's idempotent.
+
+> The Rust app doesn't yet have the in-place part editor, *Save as Library
+> Part*, *Explode/Group* or *Update from Library* that the earlier Swift app
+> had; new parts come from the New IC dialog and from KiCad import.

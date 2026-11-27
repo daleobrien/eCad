@@ -2,6 +2,10 @@
 
 Nov 24, 2026 · @Whale
 
+> This is the original feature plan (from the Swift era). See
+> [docs/rust-port-plan.md](docs/rust-port-plan.md) for the Rust port's phases and
+> what is done.
+
 ## 1. Finish the schematic side
 
 Small jobs that make every schematic more trustworthy.

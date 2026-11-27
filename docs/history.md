@@ -1,31 +1,41 @@
 # History
 
-eCad is a Swift and AppKit rewrite of Octopus eCad, a schematic editor I
-wrote in Objective-C between 2002 and 2006. The old sources sit next to this
-folder: `../eCad` (svn rev 258), `../zCad`, an older CVS copy with a
-half-finished SSE port, and `../xCad`, an empty template. All three are left
-untouched.
+eCad descends from Octopus eCad, a schematic editor I wrote in Objective-C
+between 2002 and 2006. It was then rewritten in Swift and AppKit, and is now
+being ported to **Rust with GPUI**. The Swift/AppKit sources remain in `eCad/`
+and `eCad.xcodeproj/` for reference while the port finishes; the Rust workspace
+lives in `Cargo.toml` and `crates/`.
 
 ## What carried over
 
-- The primitives: text on an arc, line, rectangle, 2 and 3 point circles and
-  arcs, Bézier curve and pin, sized to a 10 mm grid.
-- Hover highlight, click and rubber-band selection, dragging parts and
-  control points, arrow-key nudges, rotate 45°, flip, outline and solid,
-  group, line width and colour.
-- Several pages per drawing, an A3 sheet with alignment dots, and the parts
-  library drawer, now a sidebar.
+- The primitives: text (including on an arc), line, rectangle, 2 and 3 point
+  circles and arcs, Bézier curve and pin, sized to a 10 mm grid.
+- Hover highlight, click and rubber-band selection, dragging parts and control
+  points, arrow-key nudges, rotate, flip, outline and solid, line width and
+  colour.
+- Several pages per drawing, an A3 sheet with alignment dots, and a parts
+  library in a sidebar.
 - The PartInfo panel (prefix, index, value, part, show or hide on the sheet),
-  now the details panel.
+  now the Details panel.
 
 The `.part` files in the old `../Library` turned out to be empty RTF
 placeholders from 2002, so the starter library is generated instead.
 
-## What's new
+## What's new in the Rust app
 
-Real documents with autosave, undo and printing; wires, nets, net labels and
-a netlist; on-sheet text editing; linked library parts; a white sheet instead
-of the old navy one; and gzip-compressed JSON files.
+- A GPUI app on macOS, packaged as an `.app` bundle.
+- Versioned gzip-compressed JSON files with a per-kind version; older (Swift
+  format) files are migrated on load and newer ones refused.
+- Wires, nets and net labels; a netlist and an electrical-rules Design Check;
+  on-sheet text editing; a title block; Find; autosave; undo and redo
+  (whole-drawing snapshots).
+- Linked library parts; **New IC from a pin table**; BOM, KiCad-netlist, SVG and
+  manufacturing (Gerber/drill) exports.
+- A PCB on the same sheet: footprints, placement, routing with vias, a
+  ratsnest, board DRC, copper-zone fills, and Gerber/drill/BOM manufacturing
+  files.
+- KiCad import (footprints, symbol libraries and schematics).
+- The window restores its size and position.
 
 ## The cover
 

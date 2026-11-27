@@ -101,7 +101,7 @@ def polyline(points, w, filled=False, closed=False, color=(0, 0, 0, 255)):
 
 
 def draw(item, color=(0, 0, 0, 255), extra=0.0):
-    k, pts, w = item["kind"], [tuple(p) for p in item["points"]], item["lineWidth"] + extra
+    k, pts, w = item["kind"], [tuple(p) for p in item["points"]], item.get("line_width", 0.5) + extra
     if k == "line":
         stroke_line(pts[0], pts[1], w, color)
     elif k == "rectangle":
@@ -127,7 +127,7 @@ def draw(item, color=(0, 0, 0, 255), extra=0.0):
         stroke_line((mid[0] + d[0] * gap, mid[1] + d[1] * gap), end, w, color)
         rot = readable(a)
         text(mid, num, 3.5, rot)
-        if item.get("text") and not item.get("nameHidden"):
+        if item.get("text") and not item.get("name_hidden"):
             along = abs(math.atan2(math.sin(rot - a), math.cos(rot - a))) < 0.1
             text((end[0] + d[0] * 1.5, end[1] + d[1] * 1.5), item["text"], 3.5, rot, "start" if along else "end")
     elif k == "text" and not extra:
@@ -180,7 +180,10 @@ def main():
     lib = Path(sys.argv[1])
 
     def part(path):
-        return json.loads(gzip.open(lib / (path + ".ecadpart")).read())[0]
+        data = json.loads(gzip.open(lib / (path + ".ecadpart")).read())
+        # Library parts are a small versioned envelope around an array of parts.
+        body = data.get("body", data) if isinstance(data, dict) else data
+        return body[0]
 
     d = 1.5 * SS
     for i in range(0, int(VW) + 1, 10):

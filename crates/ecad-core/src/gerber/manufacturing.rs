@@ -1,0 +1,432 @@
+use super::*;
+
+pub struct Output {
+    pub files: Vec<(String, String)>,
+    pub notes: Vec<String>,
+}
+
+pub(crate) struct BomLine {
+    comment: String,
+    footprint: String,
+    lcsc: String,
+    refs: Vec<String>,
+}
+
+/// Build the manufacturing files for the drawing's board, named after `name`.
+pub fn manufacturing(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    name: &str,
+) -> Option<Output> {
+    let index = drawing.board_page_index()?;
+    let board = drawing.pages.get(index)?.board.as_ref()?;
+    let copper = BoardCopper::new(drawing, footprints);
+    let mut files: Vec<(String, String)> = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
+
+    // Copper, with any fill.
+    for layer in board.layers() {
+        let (file, function) = layer.gerber(board.layer_count);
+        let mut g = GerberWriter::new(function, false);
+        for (z, zone) in board.zones.iter().enumerate() {
+            if zone.layer != layer {
+                continue;
+            }
+            let net = copper.zone_nets.get(z).copied().flatten();
+            g.region(&board.outline);
+            g.clear(true);
+            for site in &copper.pads {
+                if site.has_layer(layer) && (site.net.is_none() || site.net != net) {
+                    g.pad(site, board.clearance);
+                }
+            }
+            for (t, track) in copper.tracks.iter().enumerate() {
+                if track.layer == layer && (net.is_none() || copper.net_of_track(t) != net) {
+                    g.line(&track.points, track.width + 2.0 * board.clearance);
+                }
+            }
+            for (v, via) in copper.vias.iter().enumerate() {
+                if net.is_none() || copper.net_of_via(v) != net {
+                    g.circle(via.at, via.diameter + 2.0 * board.clearance);
+                }
+            }
+            g.clear(false);
+        }
+        for site in &copper.pads {
+            if site.has_layer(layer) {
+                g.pad(site, 0.0);
+            }
+        }
+        for track in &copper.tracks {
+            if track.layer == layer {
+                g.line(&track.points, track.width);
+            }
+        }
+        for via in &copper.vias {
+            g.circle(via.at, via.diameter);
+        }
+        files.push((format!("{name}-{file}.gbr"), g.text()));
+    }
+
+    // Solder-mask openings (pads only; vias are covered).
+    for (layer, file, function) in [
+        (CopperLayer::Top, "F_Mask", "Soldermask,Top"),
+        (CopperLayer::Bottom, "B_Mask", "Soldermask,Bot"),
+    ] {
+        let mut g = GerberWriter::new(function, true);
+        for site in &copper.pads {
+            if site.has_layer(layer) {
+                g.pad(site, 0.05);
+            }
+        }
+        files.push((format!("{name}-{file}.gbr"), g.text()));
+    }
+
+    // Paste for SMD pads, one file per side.
+    for (bottom, file, function) in [
+        (false, "F_Paste", "Paste,Top"),
+        (true, "B_Paste", "Paste,Bot"),
+    ] {
+        let mut g = GerberWriter::new(function, false);
+        for site in &copper.pads {
+            if site.drill.is_none() && site.bottom == bottom {
+                g.pad(site, 0.0);
+            }
+        }
+        if bottom && !copper.pads.iter().any(|s| s.bottom) {
+            continue;
+        }
+        files.push((format!("{name}-{file}.gbr"), g.text()));
+    }
+
+    // Silkscreen: the footprints' outlines plus the references, drawn with a
+    // small stroke font.
+    let mut top_silk = GerberWriter::new("Legend,Top", false);
+    let mut bottom_silk = GerberWriter::new("Legend,Bot", false);
+    for placement in &board.placements {
+        let Some(footprint) = footprints.get(&placement.footprint) else {
+            continue;
+        };
+        for item in &footprint.silk {
+            for run in primitive_polylines(item, 24) {
+                let pts: Vec<Pt> = run.iter().map(|p| placement.world(*p)).collect();
+                if placement.is_bottom() {
+                    bottom_silk.line(&pts, item.line_width);
+                } else {
+                    top_silk.line(&pts, item.line_width);
+                }
+            }
+        }
+    }
+    // Reference designators, as stroked silk text.
+    let mut refs: HashMap<Uuid, &Part> = HashMap::new();
+    for part in drawing.board_parts() {
+        refs.insert(part.id, part);
+    }
+    for placement in &board.placements {
+        let Some(footprint) = footprints.get(&placement.footprint) else {
+            continue;
+        };
+        let Some(reference) = refs
+            .get(&placement.part)
+            .and_then(|part| part.info.as_ref())
+            .map(|info| info.reference())
+        else {
+            continue;
+        };
+        let b = footprint.placed_bounds(placement);
+        let size = (b.w.min(b.h) * 0.45).clamp(0.8, 1.5);
+        let width = (size * 0.14).max(0.1);
+        for run in ref_polylines(&reference, size, b.center(), placement.is_bottom()) {
+            if placement.is_bottom() {
+                bottom_silk.line(&run, width);
+            } else {
+                top_silk.line(&run, width);
+            }
+        }
+    }
+    files.push((format!("{name}-F_SilkS.gbr"), top_silk.text()));
+    if board.placements.iter().any(|p| p.is_bottom()) {
+        files.push((format!("{name}-B_SilkS.gbr"), bottom_silk.text()));
+    }
+
+    // Board outline.
+    let mut edge = GerberWriter::new("Profile,NP", false);
+    let mut outline = board.outline.clone();
+    if let Some(first) = outline.first().copied() {
+        outline.push(first);
+    }
+    edge.line(&outline, 0.1);
+    files.push((format!("{name}-Edge_Cuts.gbr"), edge.text()));
+
+    // Drill: plated holes in through-hole pads and vias.
+    let mut holes: BTreeMap<i64, Vec<Pt>> = BTreeMap::new();
+    for site in &copper.pads {
+        if let Some(d) = site.drill {
+            holes
+                .entry((d * 1000.0).round() as i64)
+                .or_default()
+                .push(site.center);
+        }
+    }
+    for via in &copper.vias {
+        holes
+            .entry((via.drill * 1000.0).round() as i64)
+            .or_default()
+            .push(via.at);
+    }
+    let sizes: Vec<i64> = holes.keys().copied().collect();
+    let mut drill = vec![
+        "M48".to_string(),
+        "; eCad drill file, plated holes".to_string(),
+        "FMAT,2".to_string(),
+        "METRIC,TZ".to_string(),
+    ];
+    for (i, d) in sizes.iter().enumerate() {
+        drill.push(format!("T{}C{:.3}", i + 1, *d as f64 / 1000.0));
+    }
+    drill.push("%".to_string());
+    drill.push("G90".to_string());
+    drill.push("G05".to_string());
+    for (i, d) in sizes.iter().enumerate() {
+        drill.push(format!("T{}", i + 1));
+        for p in &holes[d] {
+            drill.push(format!("X{:.3}Y{:.3}", p.x, p.y));
+        }
+    }
+    drill.push("T0".to_string());
+    drill.push("M30".to_string());
+    files.push((format!("{name}.drl"), drill.join("\n") + "\n"));
+
+    // Assembly: positions and a bill of materials, as JLCPCB lays them out.
+    let mut parts: HashMap<Uuid, &Part> = HashMap::new();
+    for part in drawing.board_parts() {
+        parts.insert(part.id, part);
+    }
+    let reference = |placement: &BoardPlacement| -> String {
+        parts
+            .get(&placement.part)
+            .and_then(|part| part.info.as_ref())
+            .map(|info| info.reference())
+            .unwrap_or_default()
+    };
+    let mut placements: Vec<&BoardPlacement> = board.placements.iter().collect();
+    placements.sort_by(|a, b| reference(a).cmp(&reference(b)));
+
+    let mut positions = vec!["Designator,Mid X,Mid Y,Layer,Rotation".to_string()];
+    let mut bom: BTreeMap<String, BomLine> = BTreeMap::new();
+    for placement in &placements {
+        let Some(info) = parts
+            .get(&placement.part)
+            .and_then(|part| part.info.as_ref())
+        else {
+            continue;
+        };
+        let mut degrees = (placement.rotation * 180.0 / PI) % 360.0;
+        if degrees < 0.0 {
+            degrees += 360.0;
+        }
+        let layer = if placement.is_bottom() {
+            "Bottom"
+        } else {
+            "Top"
+        };
+        positions.push(
+            [
+                csv(&info.reference()),
+                csv(&format!("{:.3}mm", placement.offset.x)),
+                csv(&format!("{:.3}mm", placement.offset.y)),
+                csv(layer),
+                csv(&format!("{:.0}", degrees)),
+            ]
+            .join(","),
+        );
+        let comment = if info.value.is_empty() {
+            info.name.clone()
+        } else {
+            info.value.clone()
+        };
+        let lcsc = info
+            .fields
+            .iter()
+            .find(|f| {
+                matches!(
+                    f.name.to_lowercase().as_str(),
+                    "lcsc" | "lcsc part #" | "lcsc part"
+                )
+            })
+            .map(|f| f.value.clone())
+            .unwrap_or_default();
+        let key = format!("{comment}|{}|{lcsc}", info.footprint);
+        bom.entry(key)
+            .or_insert_with(|| BomLine {
+                comment,
+                footprint: info.footprint.clone(),
+                lcsc,
+                refs: Vec::new(),
+            })
+            .refs
+            .push(info.reference());
+    }
+    files.push((format!("{name}-positions.csv"), positions.join("\n") + "\n"));
+
+    let mut bom_lines = vec!["Comment,Designator,Footprint,LCSC Part #".to_string()];
+    let mut bom_values: Vec<BomLine> = bom.into_values().collect();
+    bom_values.sort_by(|a, b| {
+        a.refs
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .cmp(&b.refs.first().cloned().unwrap_or_default())
+    });
+    for line in bom_values {
+        let mut refs = line.refs;
+        refs.sort();
+        bom_lines.push(
+            [
+                csv(&line.comment),
+                csv(&refs.join(",")),
+                csv(&line.footprint),
+                csv(&line.lcsc),
+            ]
+            .join(","),
+        );
+    }
+    files.push((format!("{name}-bom.csv"), bom_lines.join("\n") + "\n"));
+
+    let placed = board.placements.len();
+    let total = drawing.board_parts().len();
+    if total > placed {
+        let missing = total - placed;
+        notes.push(if missing == 1 {
+            "1 part has no footprint on the PCB and isn't in these files.".to_string()
+        } else {
+            format!("{missing} parts have no footprint on the PCB and aren't in these files.")
+        });
+    }
+    let unrouted = copper.unrouted().len();
+    if unrouted > 0 {
+        notes.push(if unrouted == 1 {
+            "1 connection is not routed yet.".to_string()
+        } else {
+            format!("{unrouted} connections are not routed yet.")
+        });
+    }
+
+    let smallest = board
+        .tracks
+        .iter()
+        .map(|t| t.width)
+        .fold(board.track_width, f64::min);
+    let area = board.outline_bounds();
+    let fabrication = [
+        format!("Board: {name}"),
+        format!("Size: {:.1} × {:.1} mm", area.w, area.h),
+        format!(
+            "Copper layers: {} ({})",
+            board.layer_count,
+            board
+                .layers()
+                .iter()
+                .map(|l| l.title())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        format!("Thickness: {} mm", board.thickness),
+        format!("Copper weight: {}", board.copper_weight),
+        format!("Solder mask: {}", board.mask_colour),
+        format!("Surface finish: {}", board.finish),
+        format!("Smallest track: {} mm", smallest),
+        format!("Clearance: {} mm", board.clearance),
+    ]
+    .join("\n")
+        + "\n";
+    files.push((format!("{name}-fabrication.txt"), fabrication));
+
+    Some(Output { files, notes })
+}
+
+pub(crate) fn csv(s: &str) -> String {
+    if s.contains(',') || s.contains('"') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+/// A primitive as runs of straight lines (arcs/curves flattened).
+pub(crate) fn primitive_polylines(p: &Primitive, steps: usize) -> Vec<Vec<Pt>> {
+    match p.kind {
+        PrimitiveKind::Line | PrimitiveKind::Wire => {
+            if p.points.len() >= 2 {
+                vec![p.points.clone()]
+            } else {
+                Vec::new()
+            }
+        }
+        PrimitiveKind::Rectangle => {
+            if p.points.len() >= 2 {
+                let mut run = p.points.clone();
+                run.push(p.points[0]);
+                vec![run]
+            } else {
+                Vec::new()
+            }
+        }
+        PrimitiveKind::Circle2pt
+        | PrimitiveKind::Circle3pt
+        | PrimitiveKind::Arc2pt
+        | PrimitiveKind::Arc3pt => match p.arc() {
+            Some(a) => vec![sample_arc(&a, 48)],
+            None => {
+                if p.points.len() >= 2 {
+                    vec![p.points.clone()]
+                } else {
+                    Vec::new()
+                }
+            }
+        },
+        PrimitiveKind::Bezier => {
+            if p.points.len() >= 4 {
+                vec![sample_cubic(
+                    p.points[0],
+                    p.points[1],
+                    p.points[2],
+                    p.points[3],
+                    steps.max(8),
+                )]
+            } else {
+                Vec::new()
+            }
+        }
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn sample_arc(a: &Arc, steps: usize) -> Vec<Pt> {
+    (0..=steps)
+        .map(|k| {
+            let ang = a.start + a.sweep * (k as f64 / steps as f64);
+            a.center + Pt::polar(a.radius, ang)
+        })
+        .collect()
+}
+
+pub(crate) fn sample_cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, steps: usize) -> Vec<Pt> {
+    (0..=steps)
+        .map(|k| {
+            let t = k as f64 / steps as f64;
+            let u = 1.0 - t;
+            Pt::new(
+                u * u * u * p0.x
+                    + 3.0 * u * u * t * p1.x
+                    + 3.0 * u * t * t * p2.x
+                    + t * t * t * p3.x,
+                u * u * u * p0.y
+                    + 3.0 * u * u * t * p1.y
+                    + 3.0 * u * t * t * p2.y
+                    + t * t * t * p3.y,
+            )
+        })
+        .collect()
+}

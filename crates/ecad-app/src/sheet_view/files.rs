@@ -1,0 +1,475 @@
+use super::*;
+
+impl SheetView {
+    pub(crate) fn autosave(&mut self) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        match ecad_core::document::save_drawing(self.drawing.as_ref(), &path) {
+            Ok(()) => self.dirty = false,
+            Err(error) => eprintln!("autosave failed: {error:#}"),
+        }
+    }
+
+    /// Save the window's size and position so the next launch restores it.
+    pub(crate) fn maybe_schedule_autosave(&mut self, cx: &mut Context<Self>) {
+        if self.path.is_none() || !self.dirty || self.autosave_scheduled {
+            return;
+        }
+        self.autosave_scheduled = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(1200))
+                .await;
+            cx.update(|app| {
+                this.update(app, |view, _cx| {
+                    view.autosave_scheduled = false;
+                    if view.dirty {
+                        view.autosave();
+                    }
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    // MARK: - Editing
+
+    pub(crate) fn write_to(&mut self, path: &Path) {
+        match ecad_core::document::save_drawing(self.drawing.as_ref(), path) {
+            Ok(()) => {
+                self.path = Some(path.to_path_buf());
+                self.display_name = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Untitled")
+                    .to_string();
+                self.dirty = false;
+                self.autosave_scheduled = false;
+            }
+            Err(error) => eprintln!("could not save {}: {error:#}", path.display()),
+        }
+    }
+
+    pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.path.clone() {
+            self.write_to(&path);
+            window.set_window_title(&format!("eCad — {}", self.display_name));
+            cx.notify();
+        } else {
+            self.save_as(cx);
+        }
+    }
+
+    pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
+        let directory = self
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let suggested = format!("{}.ecad", self.display_name);
+        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = receiver.await else {
+                return;
+            };
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    view.write_to(&path);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn import_kicad_schematic(&mut self, cx: &mut Context<Self>) {
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Import a KiCad schematic (.kicad_sch)".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Imported")
+                .to_string();
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                return;
+            };
+            let result = ecad_core::kicad::import_schematic(&text, &name);
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    match result {
+                        Ok(imported) => {
+                            for note in &imported.notes {
+                                eprintln!("{note}");
+                            }
+                            view.drawing = Arc::new(imported.drawing);
+                            view.path = None;
+                            view.display_name = name;
+                            view.page_index = 0;
+                            view.selection.clear();
+                            view.board_selection.clear();
+                            view.board_hover = None;
+                            view.board_drag = BoardDrag::Idle;
+                            view.editing = None;
+                            view.drag = Drag::Idle;
+                            view.undo.clear();
+                            view.redo.clear();
+                            view.dirty = true;
+                            view.autosave_scheduled = false;
+                            view.fits = true;
+                        }
+                        Err(error) => {
+                            eprintln!("could not import {}: {error:#}", path.display())
+                        }
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn import_kicad_symbols(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = default_library_root() else {
+            eprintln!("no library folder found");
+            return;
+        };
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("Import KiCad symbol libraries (.kicad_sym)".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let dir = root.join("Imported");
+            let _ = std::fs::create_dir_all(&dir);
+            let mut written = 0usize;
+            let mut failed = 0usize;
+            for path in paths {
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    failed += 1;
+                    continue;
+                };
+                match ecad_core::kicad::import_symbols(&text) {
+                    Ok(parts) => {
+                        for imported in parts {
+                            let safe = imported
+                                .filename
+                                .replace(|c: char| c == '/' || c == '\\', "-");
+                            let out = dir.join(format!("{safe}.ecadpart"));
+                            let saved = ecad_core::document::write_part(&imported.part)
+                                .ok()
+                                .and_then(|bytes| std::fs::write(&out, bytes).ok());
+                            if saved.is_some() {
+                                written += 1;
+                            } else {
+                                failed += 1;
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("{}: {error:#}", path.display());
+                        failed += 1;
+                    }
+                }
+            }
+            eprintln!("KiCad symbols: {written} imported, {failed} failed");
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    view.library = None;
+                    view.footprint_cache.clear();
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn import_kicad_footprint(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = default_library_root() else {
+            eprintln!("no library folder found");
+            return;
+        };
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("Import KiCad footprints (.kicad_mod)".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let dir = root.join("Footprints");
+            let _ = std::fs::create_dir_all(&dir);
+            let mut written = 0usize;
+            let mut failed = 0usize;
+            for path in paths {
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    failed += 1;
+                    continue;
+                };
+                match ecad_core::kicad::import_footprint(&text) {
+                    Ok(footprint) => {
+                        let safe = footprint.name.replace(|c| c == '/' || c == ':', "-");
+                        let saved = ecad_core::document::write_footprint(&footprint)
+                            .ok()
+                            .and_then(|bytes| {
+                                std::fs::write(dir.join(format!("{safe}.ecadfoot")), bytes).ok()
+                            });
+                        if saved.is_some() {
+                            written += 1;
+                        } else {
+                            failed += 1;
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("{}: {error:#}", path.display());
+                        failed += 1;
+                    }
+                }
+            }
+            eprintln!("KiCad footprints: {written} imported, {failed} failed");
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    view.footprint_cache.clear();
+                    view.library = None;
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn export_bom(&mut self, cx: &mut Context<Self>) {
+        let csv = ecad_core::Bom::csv(self.drawing.as_ref());
+        self.export_text("csv", csv, cx);
+    }
+
+    pub(crate) fn export_netlist(&mut self, cx: &mut Context<Self>) {
+        let netlist = Netlist::new(self.drawing.as_ref());
+        let text = netlist.kicad_netlist(self.drawing.as_ref(), &self.display_name);
+        self.export_text("net", text, cx);
+    }
+
+    pub(crate) fn export_svg(&mut self, cx: &mut Context<Self>) {
+        let drawing = self.drawing.clone();
+        let page_index = self.page_index;
+        let Some(page) = drawing.pages.get(page_index) else {
+            return;
+        };
+        let svg = ecad_core::Svg::page(
+            drawing.sheet_size,
+            page,
+            drawing.title_block.as_ref(),
+            &self.display_name,
+            page_index,
+            drawing.pages.len(),
+        );
+        self.export_text("svg", svg, cx);
+    }
+
+    pub(crate) fn export_manufacturing(&mut self, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let footprints: HashMap<String, Footprint> = self
+            .footprint_cache
+            .iter()
+            .filter_map(|(name, found)| found.clone().map(|f| (name.clone(), f)))
+            .collect();
+        let Some(output) = ecad_core::gerber::manufacturing(
+            self.drawing.as_ref(),
+            &footprints,
+            &self.display_name,
+        ) else {
+            return;
+        };
+        let options = PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose a folder for the manufacturing files".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |_this, _cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(dir) = paths.into_iter().next() else {
+                return;
+            };
+            for (name, content) in &output.files {
+                if let Err(error) = std::fs::write(dir.join(name), content.as_bytes()) {
+                    eprintln!("could not write {name}: {error:#}");
+                }
+            }
+            for note in &output.notes {
+                eprintln!("{note}");
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {
+        let mut parts = 0;
+        let mut footprints = 0;
+        let mut drawings = 0;
+        let mut changed = 0;
+        let mut failed = 0;
+        if let Some(root) = default_library_root() {
+            match ecad_core::document::upgrade_library(&root) {
+                Ok(report) => {
+                    parts = report.parts;
+                    footprints = report.footprints;
+                    drawings = report.drawings;
+                    changed = report.changed;
+                    failed = report.failed.len();
+                    for (path, error) in &report.failed {
+                        eprintln!("  {}: {error}", path.display());
+                    }
+                    self.library = None;
+                    self.footprint_cache.clear();
+                }
+                Err(error) => eprintln!("could not re-save the library: {error:#}"),
+            }
+        } else {
+            eprintln!("no library folder found");
+        }
+
+        // The drawing that is open, if its file isn't already current.
+        if let Some(path) = self.path.clone() {
+            let needs_upgrade = match std::fs::read(&path) {
+                Ok(bytes) => match ecad_core::document::inspect(&bytes) {
+                    Ok(info) => {
+                        info.format.as_deref() != Some(ecad_core::document::FORMAT_DRAWING)
+                            || info.version != ecad_core::document::DRAWING_VERSION
+                    }
+                    Err(_) => true,
+                },
+                Err(_) => false,
+            };
+            if needs_upgrade {
+                self.write_to(&path);
+                drawings += 1;
+            }
+        }
+
+        eprintln!(
+            "upgrade: {drawings} drawings, {footprints} footprints, {parts} parts re-saved; \
+             {changed} bytes changed; {failed} failed"
+        );
+        cx.notify();
+    }
+
+    /// Prompt for a path and write `content` there (used by the exporters).
+    pub(crate) fn export_text(&mut self, ext: &str, content: String, cx: &mut Context<Self>) {
+        let directory = self
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let suggested = format!("{}.{}", self.display_name, ext);
+        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = receiver.await else {
+                return;
+            };
+            if let Err(error) = std::fs::write(&path, content.as_bytes()) {
+                eprintln!("could not write {}: {error:#}", path.display());
+            }
+            cx.update(|app| {
+                this.update(app, |_view, cx| cx.notify()).ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn open(&mut self, cx: &mut Context<Self>) {
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open an eCad drawing".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let loaded = ecad_core::document::load_drawing(&path);
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    match &loaded {
+                        Ok(drawing) => {
+                            view.drawing = Arc::new(drawing.clone());
+                            view.path = Some(path.clone());
+                            view.display_name = path
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("Untitled")
+                                .to_string();
+                            view.selection.clear();
+                            view.hover = None;
+                            view.drag = Drag::Idle;
+                            view.editing = None;
+                            view.undo.clear();
+                            view.redo.clear();
+                            view.board_selection.clear();
+                            view.board_hover = None;
+                            view.board_drag = BoardDrag::Idle;
+                            view.routing = false;
+                            view.route_pending.clear();
+                            view.route_cursor = None;
+                            view.dirty = false;
+                            view.autosave_scheduled = false;
+                            view.fits = true;
+                        }
+                        Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    // MARK: - Event handlers
+
+    // MARK: - PCB
+}

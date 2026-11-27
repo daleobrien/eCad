@@ -1,0 +1,490 @@
+use super::*;
+
+impl SheetView {
+    pub(crate) fn in_chrome(&self, position: Point<Pixels>) -> bool {
+        let x: f32 = position.x.into();
+        let y: f32 = position.y.into();
+        if y < TOP_CHROME || y > self.viewport_h - BOTTOM_CHROME {
+            return true;
+        }
+        if self.show_library && x < LIBRARY_WIDTH {
+            return true;
+        }
+        if self.show_right && x > self.viewport_w - INSPECTOR_WIDTH {
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn on_mouse_down(
+        &mut self,
+        ev: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.in_chrome(ev.position) {
+            return;
+        }
+        window.focus(&self.focus);
+
+        if self.editing.is_some() {
+            self.commit_edit(cx);
+        }
+
+        let p = self.model_at(ev.position);
+
+        if ev.button == MouseButton::Left && self.pan_mode {
+            let sx: f32 = ev.position.x.into();
+            let sy: f32 = ev.position.y.into();
+            self.drag = Drag::Pan {
+                start: (sx, sy),
+                ox: self.ox,
+                oy: self.oy,
+            };
+            cx.notify();
+            return;
+        }
+
+        if ev.button == MouseButton::Left {
+            if self.board_contains(p) {
+                if self.routing {
+                    self.route_click(p, ev, cx);
+                } else {
+                    self.board_mouse_down(p, ev, cx);
+                }
+                return;
+            }
+            if !self.board_selection.is_empty() || !matches!(self.board_drag, BoardDrag::Idle) {
+                self.board_selection.clear();
+                self.board_drag = BoardDrag::Idle;
+            }
+        }
+
+        if ev.button == MouseButton::Left && self.wire_mode {
+            self.wire_click(p, ev.click_count, cx);
+            return;
+        }
+
+        let toggling = ev.modifiers.platform || ev.modifiers.shift;
+
+        match ev.button {
+            MouseButton::Left => {
+                if !toggling && ev.click_count >= 2 {
+                    if let Some((part, item)) = self.hit_editable(p) {
+                        self.start_edit(part, item, cx);
+                        return;
+                    }
+                }
+                if !toggling {
+                    if let Some((part, index)) = self.hit_control(p) {
+                        self.drag = Drag::Control {
+                            part,
+                            index,
+                            recorded: false,
+                        };
+                        cx.notify();
+                        return;
+                    }
+                }
+                if let Some(id) = self.hit_test(p) {
+                    if toggling {
+                        if !self.selection.remove(&id) {
+                            self.selection.insert(id);
+                        }
+                        self.drag = Drag::Idle;
+                    } else {
+                        if !self.selection.contains(&id) {
+                            self.selection.clear();
+                            self.selection.insert(id);
+                        }
+                        let reference = self.selection_reference(&self.selection);
+                        self.drag = Drag::Move {
+                            start: p,
+                            reference,
+                            applied: Pt::ORIGIN,
+                            recorded: false,
+                        };
+                    }
+                } else if let Some(field) = self.title_block_hit(p) {
+                    self.start_title_edit(field, cx);
+                    return;
+                } else {
+                    if !toggling {
+                        self.selection.clear();
+                    }
+                    let base = self.selection.clone();
+                    self.drag = Drag::Band {
+                        origin: p,
+                        current: p,
+                        base,
+                    };
+                }
+            }
+            MouseButton::Middle => {
+                let sx: f32 = ev.position.x.into();
+                let sy: f32 = ev.position.y.into();
+                self.drag = Drag::Pan {
+                    start: (sx, sy),
+                    ox: self.ox,
+                    oy: self.oy,
+                };
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn on_mouse_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if matches!(self.drag, Drag::Idle) && self.in_chrome(ev.position) {
+            if self.hover.take().is_some() {
+                cx.notify();
+            }
+            return;
+        }
+        {
+            let sheet = self.model_at(ev.position);
+            if self.routing {
+                if let Some(bp) = self.board_point(sheet) {
+                    self.route_cursor = Some(self.route_snap(bp, ev.modifiers.alt));
+                    cx.notify();
+                }
+                return;
+            }
+            if !matches!(self.board_drag, BoardDrag::Idle) || self.board_contains(sheet) {
+                self.board_mouse_move(ev, cx);
+                return;
+            }
+            if self.board_hover.take().is_some() {
+                cx.notify();
+            }
+        }
+        if self.wire_mode && matches!(self.drag, Drag::Idle) {
+            self.wire_cursor = Some(self.model_at(ev.position).snapped(GRID_PITCH));
+            cx.notify();
+            return;
+        }
+
+        match std::mem::replace(&mut self.drag, Drag::Idle) {
+            Drag::Move {
+                start,
+                reference,
+                applied,
+                recorded,
+            } => {
+                let p = self.model_at(ev.position);
+                let step = if ev.modifiers.alt { 1.0 } else { GRID_PITCH };
+                let intended = (reference + (p - start)).snapped(step) - reference;
+                let delta = intended - applied;
+                let mut recorded = recorded;
+                if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
+                    if !recorded {
+                        self.push_undo();
+                        recorded = true;
+                    }
+                    self.move_selection(delta);
+                }
+                self.drag = Drag::Move {
+                    start,
+                    reference,
+                    applied: intended,
+                    recorded,
+                };
+                cx.notify();
+            }
+            Drag::Control {
+                part,
+                index,
+                recorded,
+            } => {
+                let p = self.model_at(ev.position);
+                let step = if ev.modifiers.alt { 1.0 } else { GRID_PITCH };
+                if !recorded {
+                    self.push_undo();
+                }
+                if let Some(page) = self.page_mut() {
+                    if let Some(found) = page.parts.iter_mut().find(|x| x.id == part) {
+                        if let Some(item) = found.items.first_mut() {
+                            let target = if item.snaps_control_point(index) {
+                                p.snapped(step)
+                            } else {
+                                p
+                            };
+                            item.move_control_point(index, target);
+                        }
+                    }
+                }
+                self.drag = Drag::Control {
+                    part,
+                    index,
+                    recorded: true,
+                };
+                cx.notify();
+            }
+            Drag::Band { origin, base, .. } => {
+                let p = self.model_at(ev.position);
+                let rect = Rect::from_corners(origin, p);
+                let mut selection = base.clone();
+                if let Some(page) = self.drawing.pages.get(self.page_index) {
+                    for part in &page.parts {
+                        if rect_intersects(rect, part.bounds()) {
+                            selection.insert(part.id);
+                        }
+                    }
+                }
+                self.selection = selection;
+                self.drag = Drag::Band {
+                    origin,
+                    current: p,
+                    base,
+                };
+                cx.notify();
+            }
+            Drag::Pan { start, ox, oy } => {
+                let sx: f32 = ev.position.x.into();
+                let sy: f32 = ev.position.y.into();
+                self.ox = ox + (sx - start.0);
+                self.oy = oy + (sy - start.1);
+                self.fits = false;
+                self.drag = Drag::Pan { start, ox, oy };
+                cx.notify();
+            }
+            Drag::Idle => {
+                let p = self.model_at(ev.position);
+                let hover = self.hit_test(p);
+                if hover != self.hover {
+                    self.hover = hover;
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    pub(crate) fn on_mouse_up(&mut self, cx: &mut Context<Self>) {
+        self.board_mouse_up(cx);
+        self.drag = Drag::Idle;
+        cx.notify();
+    }
+
+    pub(crate) fn on_scroll(&mut self, ev: &ScrollWheelEvent, cx: &mut Context<Self>) {
+        if self.in_chrome(ev.position) {
+            return;
+        }
+        let (dx, dy) = match ev.delta {
+            ScrollDelta::Lines(p) => (p.x * 20.0, p.y * 20.0),
+            ScrollDelta::Pixels(p) => {
+                let x: f32 = p.x.into();
+                let y: f32 = p.y.into();
+                (x, y)
+            }
+        };
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        if ev.modifiers.platform {
+            let factor = 1.1f32.powf(dy / 30.0).clamp(0.5, 2.0);
+            self.zoom_around(ev.position, factor);
+        } else {
+            self.ox += dx;
+            self.oy += dy;
+            self.fits = false;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn on_key(
+        &mut self,
+        ev: &KeyDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = ev.keystroke.key.to_lowercase();
+        let modifiers = &ev.keystroke.modifiers;
+        let command = modifiers.platform;
+
+        // While the New IC dialog is open, keys go to it.
+        if self.dialog.is_some() {
+            self.pin_dialog_key(ev, cx);
+            return;
+        }
+
+        // While editing a label, keys type into it.
+        if self.editing.is_some() {
+            match key.as_str() {
+                "escape" => self.editing = None,
+                "enter" | "return" => {
+                    self.commit_edit(cx);
+                    return;
+                }
+                "backspace" | "delete" => {
+                    if let Some(edit) = self.editing.as_mut() {
+                        edit.buffer.pop();
+                    }
+                }
+                _ => {
+                    if !command {
+                        let typed = ev
+                            .keystroke
+                            .key_char
+                            .clone()
+                            .or_else(|| (key == "space").then(|| " ".to_string()));
+                        if let Some(typed) = typed {
+                            if !typed.is_empty() && typed.chars().all(|c| !c.is_control()) {
+                                if let Some(edit) = self.editing.as_mut() {
+                                    edit.buffer.push_str(&typed);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.routing {
+            match key.as_str() {
+                "escape" => {
+                    if !self.route_pending.is_empty() {
+                        self.route_pending.clear();
+                        self.route_cursor = None;
+                    } else {
+                        self.routing = false;
+                    }
+                    cx.notify();
+                    return;
+                }
+                "enter" | "return" => {
+                    self.finish_route(cx);
+                    return;
+                }
+                "l" if !command => {
+                    self.cycle_route_layer(cx);
+                    return;
+                }
+                "v" if !command => {
+                    self.add_via(cx);
+                    return;
+                }
+                "w" if !command => {
+                    self.routing = false;
+                    self.route_pending.clear();
+                    self.route_cursor = None;
+                    cx.notify();
+                    return;
+                }
+                "backspace" | "delete" => {
+                    self.route_pending.pop();
+                    if self.route_pending.is_empty() {
+                        self.route_cursor = None;
+                    }
+                    cx.notify();
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if !self.board_selection.is_empty() {
+            let step = if modifiers.alt { 0.1 } else { 0.5 };
+            match key.as_str() {
+                "escape" => {
+                    self.board_selection.clear();
+                    self.board_drag = BoardDrag::Idle;
+                    cx.notify();
+                    return;
+                }
+                "r" if !command => {
+                    self.rotate_board_selection(cx);
+                    return;
+                }
+                "left" | "right" | "up" | "down" if !command => {
+                    let d = match key.as_str() {
+                        "left" => Pt::new(-step, 0.0),
+                        "right" => Pt::new(step, 0.0),
+                        "up" => Pt::new(0.0, step),
+                        _ => Pt::new(0.0, -step),
+                    };
+                    self.nudge_board_selection(d, cx);
+                    return;
+                }
+                "f" if !command => {
+                    self.flip_board_selection(cx);
+                    return;
+                }
+                "delete" | "backspace" => {
+                    self.delete_board_selection(cx);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        match key.as_str() {
+            "a" if command => {
+                if let Some(page) = self.drawing.pages.get(self.page_index) {
+                    self.selection = page.parts.iter().map(|p| p.id).collect();
+                }
+            }
+            "c" if command => self.copy(cx),
+            "x" if command => {
+                self.copy(cx);
+                self.delete_selection();
+            }
+            "v" if command => self.paste(cx),
+            "escape" => {
+                if self.wire_mode {
+                    if !self.pending.is_empty() {
+                        self.pending.clear();
+                        self.wire_cursor = None;
+                    } else {
+                        self.wire_mode = false;
+                    }
+                } else {
+                    self.selection.clear();
+                    self.drag = Drag::Idle;
+                    self.fits = true;
+                }
+            }
+            "w" if !command => {
+                self.wire_mode = !self.wire_mode;
+                self.pending.clear();
+                self.wire_cursor = None;
+            }
+            "return" | "enter" if !command => {
+                if self.wire_mode {
+                    self.finish_wire(cx);
+                } else {
+                    return;
+                }
+            }
+            "delete" | "backspace" => {
+                if self.wire_mode {
+                    self.pending.pop();
+                    self.wire_cursor = None;
+                } else {
+                    self.delete_selection();
+                }
+            }
+            "0" if !command => self.fits = true,
+            "r" if !command => self.rotate_selection(std::f64::consts::FRAC_PI_2),
+            "f" if !command => self.flip_selection(),
+            "l" if !command => self.toggle_fill(),
+            "left" | "right" | "up" | "down" if !command => {
+                if self.selection.is_empty() {
+                    return;
+                }
+                let step = if modifiers.alt { 1.0 } else { GRID_PITCH };
+                let d = match key.as_str() {
+                    "left" => Pt::new(-step, 0.0),
+                    "right" => Pt::new(step, 0.0),
+                    "up" => Pt::new(0.0, step),
+                    _ => Pt::new(0.0, -step),
+                };
+                self.push_undo();
+                self.move_selection(d);
+            }
+            "=" if !command => self.zoom_by(1.2),
+            "-" if !command => self.zoom_by(1.0 / 1.2),
+            _ => return,
+        }
+        cx.notify();
+    }
+}

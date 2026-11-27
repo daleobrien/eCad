@@ -1,0 +1,178 @@
+use super::*;
+
+/// Writes one Gerber layer; apertures are collected as they are used.
+pub(crate) struct GerberWriter {
+    apertures: HashMap<String, usize>,
+    definitions: Vec<String>,
+    body: Vec<String>,
+    current: Option<usize>,
+    function: String,
+    polarity: &'static str,
+}
+
+impl GerberWriter {
+    pub(crate) fn new(function: impl Into<String>, negative: bool) -> Self {
+        Self {
+            apertures: HashMap::new(),
+            definitions: Vec::new(),
+            body: Vec::new(),
+            current: None,
+            function: function.into(),
+            polarity: if negative { "Negative" } else { "Positive" },
+        }
+    }
+
+    pub(crate) fn n(v: f64) -> String {
+        format!("{:.6}", v.max(0.001))
+    }
+
+    pub(crate) fn select(&mut self, template: &str) {
+        let d = if let Some(&existing) = self.apertures.get(template) {
+            existing
+        } else {
+            let d = 10 + self.apertures.len();
+            self.apertures.insert(template.to_string(), d);
+            self.definitions.push(format!("%ADD{d}{template}*%"));
+            d
+        };
+        if self.current != Some(d) {
+            self.body.push(format!("D{d}*"));
+            self.current = Some(d);
+        }
+    }
+
+    pub(crate) fn xy(p: Pt) -> String {
+        format!(
+            "X{}Y{}",
+            (p.x * 1_000_000.0).round() as i64,
+            (p.y * 1_000_000.0).round() as i64
+        )
+    }
+
+    pub(crate) fn circle(&mut self, at: Pt, diameter: f64) {
+        self.select(&format!("C,{}", Self::n(diameter)));
+        self.body.push(format!("{}D03*", Self::xy(at)));
+    }
+
+    pub(crate) fn line(&mut self, points: &[Pt], width: f64) {
+        if points.len() < 2 {
+            return;
+        }
+        self.select(&format!("C,{}", Self::n(width)));
+        self.body.push(format!("{}D02*", Self::xy(points[0])));
+        for p in &points[1..] {
+            self.body.push(format!("{}D01*", Self::xy(*p)));
+        }
+    }
+
+    pub(crate) fn region(&mut self, polygon: &[Pt]) {
+        if polygon.len() < 3 {
+            return;
+        }
+        self.body.push("G36*".to_string());
+        self.body.push(format!("{}D02*", Self::xy(polygon[0])));
+        for p in &polygon[1..] {
+            self.body.push(format!("{}D01*", Self::xy(*p)));
+        }
+        self.body.push(format!("{}D01*", Self::xy(polygon[0])));
+        self.body.push("G37*".to_string());
+    }
+
+    pub(crate) fn clear(&mut self, on: bool) {
+        self.body
+            .push(if on { "%LPC*%" } else { "%LPD*%" }.to_string());
+    }
+
+    /// A pad, grown by `grow` on every side (mask openings and fill gaps).
+    pub(crate) fn pad(&mut self, site: &PadSite, grow: f64) {
+        let mut w = site.size.0 + 2.0 * grow;
+        let mut h = site.size.1 + 2.0 * grow;
+        let turns = site.rotation / (PI / 2.0);
+        let square = (turns - turns.round()).abs() < 0.001;
+        if site.shape == PadShape::Circle || (site.shape == PadShape::Oval && (w - h).abs() < 0.001)
+        {
+            self.circle(site.center, w.min(h));
+        } else if site.shape == PadShape::RoundRect || (site.shape == PadShape::Oval && !square) {
+            let radius = if site.shape == PadShape::Oval {
+                w.min(h) / 2.0
+            } else {
+                site.size.0.min(site.size.1) * 0.25 + grow
+            };
+            let poly = rounded_rectangle(site.center, w, h, radius, site.rotation);
+            self.region(&poly);
+        } else if square {
+            if (turns.round() as i64) % 2 != 0 {
+                std::mem::swap(&mut w, &mut h);
+            }
+            let prefix = if site.shape == PadShape::Oval {
+                "O"
+            } else {
+                "R"
+            };
+            self.select(&format!("{},{}X{}", prefix, Self::n(w), Self::n(h)));
+            self.body.push(format!("{}D03*", Self::xy(site.center)));
+        } else if let Some(corners) = &site.corners {
+            let c = site.center;
+            let poly: Vec<Pt> = corners
+                .iter()
+                .map(|q| {
+                    Pt::new(
+                        c.x + (q.x - c.x) * w / site.size.0,
+                        c.y + (q.y - c.y) * h / site.size.1,
+                    )
+                })
+                .collect();
+            self.region(&poly);
+        }
+    }
+
+    pub(crate) fn text(&self) -> String {
+        let mut lines = vec![
+            "%TF.GenerationSoftware,eCad,,1*%".to_string(),
+            format!("%TF.FileFunction,{}*%", self.function),
+            format!("%TF.FilePolarity,{}*%", self.polarity),
+            "%FSLAX46Y46*%".to_string(),
+            "%MOMM*%".to_string(),
+            "%LPD*%".to_string(),
+        ];
+        lines.extend(self.definitions.iter().cloned());
+        lines.push("G01*".to_string());
+        lines.extend(self.body.iter().cloned());
+        lines.push("M02*".to_string());
+        lines.join("\n") + "\n"
+    }
+}
+
+pub(crate) fn rounded_rectangle(
+    center: Pt,
+    width: f64,
+    height: f64,
+    radius: f64,
+    rotation: f64,
+) -> Vec<Pt> {
+    let r = radius.min(width / 2.0).min(height / 2.0);
+    let hx = width / 2.0 - r;
+    let hy = height / 2.0 - r;
+    let corners = [
+        Pt::new(hx, hy),
+        Pt::new(-hx, hy),
+        Pt::new(-hx, -hy),
+        Pt::new(hx, -hy),
+    ];
+    let mut points = Vec::new();
+    for (i, corner) in corners.iter().enumerate() {
+        for step in 0..=6 {
+            let a = i as f64 * PI / 2.0 + step as f64 * PI / 12.0;
+            points.push(Pt::new(corner.x + r * a.cos(), corner.y + r * a.sin()));
+        }
+    }
+    points
+        .into_iter()
+        .map(|p| {
+            Pt::new(
+                center.x + p.x * rotation.cos() - p.y * rotation.sin(),
+                center.y + p.x * rotation.sin() + p.y * rotation.cos(),
+            )
+        })
+        .collect()
+}

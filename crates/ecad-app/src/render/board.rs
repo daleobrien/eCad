@@ -1,0 +1,426 @@
+use super::*;
+
+/// Board millimetres <-> sheet millimetres (a uniform scale about `origin`).
+#[derive(Copy, Clone)]
+pub(crate) struct BoardToSheet {
+    origin: Pt,
+    scale: f64,
+}
+
+impl BoardToSheet {
+    pub(crate) fn pt(&self, p: Pt) -> Pt {
+        Pt::new(
+            self.origin.x + p.x * self.scale,
+            self.origin.y + p.y * self.scale,
+        )
+    }
+}
+
+pub(crate) fn layer_color(layer: CopperLayer) -> Rgba {
+    match layer {
+        CopperLayer::Top => Rgba {
+            r: 0.85,
+            g: 0.20,
+            b: 0.20,
+            a: 0.85,
+        },
+        CopperLayer::Inner1 => Rgba {
+            r: 0.20,
+            g: 0.60,
+            b: 0.30,
+            a: 0.75,
+        },
+        CopperLayer::Inner2 => Rgba {
+            r: 0.65,
+            g: 0.35,
+            b: 0.75,
+            a: 0.75,
+        },
+        CopperLayer::Bottom => Rgba {
+            r: 0.20,
+            g: 0.40,
+            b: 0.85,
+            a: 0.75,
+        },
+    }
+}
+
+// MARK: - Icons
+
+pub fn paint_board(
+    view: &View,
+    board: &Board,
+    footprints: &HashMap<String, Footprint>,
+    references: &HashMap<Uuid, String>,
+    overlay: &BoardOverlay,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let bs = BoardToSheet {
+        origin: board.origin,
+        scale: board.scale,
+    };
+
+    // The area panel the board sits in.
+    let frame = board.frame();
+    fill_rect_model(
+        view,
+        frame,
+        Rgba {
+            r: 0.94,
+            g: 0.955,
+            b: 0.98,
+            a: 1.0,
+        },
+        window,
+    );
+    stroke_rect_model(
+        view,
+        frame,
+        1.0,
+        Rgba {
+            r: 0.55,
+            g: 0.65,
+            b: 0.78,
+            a: 1.0,
+        },
+        window,
+    );
+
+    // The board shape: a pale solder-mask green.
+    let outline: Vec<Pt> = board.outline.iter().map(|p| bs.pt(*p)).collect();
+    if outline.len() >= 3 {
+        fill_poly(
+            &outline,
+            Rgba {
+                r: 0.90,
+                g: 0.95,
+                b: 0.86,
+                a: 1.0,
+            },
+            view,
+            window,
+        );
+        stroke_poly(
+            &outline,
+            true,
+            1.0,
+            Rgba {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 1.0,
+            },
+            view,
+            window,
+        );
+    }
+
+    // Corner handles for reshaping the outline.
+    for corner in &board.outline {
+        let c = view.sp(bs.pt(*corner));
+        fill_circle(
+            c,
+            3.0,
+            Rgba {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
+            window,
+        );
+        stroke_circle(
+            c,
+            3.0,
+            1.0,
+            Rgba {
+                r: 0.0,
+                g: 0.48,
+                b: 1.0,
+                a: 0.9,
+            },
+            window,
+        );
+    }
+
+    // Copper zones (fills), faint on their layer.
+    for layer in board.layers() {
+        for zone in &board.zones {
+            if zone.layer != layer {
+                continue;
+            }
+            let mut color = layer_color(layer);
+            color.a = 0.22;
+            fill_poly(&outline, color, view, window);
+        }
+    }
+
+    // Lower copper layers first, the top layer last.
+    for layer in board.layers().into_iter().rev() {
+        if layer == CopperLayer::Top {
+            continue;
+        }
+        draw_board_tracks(view, board, layer, bs, overlay.selection, window);
+    }
+
+    // Footprints: silkscreen, pads, and a reference label in the middle.
+    for placement in &board.placements {
+        let Some(footprint) = footprints.get(&placement.footprint) else {
+            continue;
+        };
+        let world = footprint.placed_bounds(placement);
+        let corner_a = bs.pt(Pt::new(world.x, world.y));
+        let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
+        let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
+        if overlay.selection.contains(&placement.id) {
+            fill_rect_model(
+                view,
+                halo,
+                Rgba {
+                    r: 0.0,
+                    g: 0.48,
+                    b: 1.0,
+                    a: 0.22,
+                },
+                window,
+            );
+        } else if overlay.hover == Some(placement.id) {
+            stroke_rect_model(
+                view,
+                halo,
+                1.0,
+                Rgba {
+                    r: 0.0,
+                    g: 0.48,
+                    b: 1.0,
+                    a: 0.5,
+                },
+                window,
+            );
+        }
+        for item in &footprint.silk {
+            draw_silk(item, placement, bs, board.scale, view, window);
+        }
+        for pad in &footprint.pads {
+            let pts: Vec<Pt> = pad
+                .outline(32)
+                .into_iter()
+                .map(|p| bs.pt(placement.world(p)))
+                .collect();
+            let color = if placement.is_bottom() && pad.drill.is_none() {
+                Rgba {
+                    r: 0.20,
+                    g: 0.40,
+                    b: 0.85,
+                    a: 0.75,
+                }
+            } else {
+                Rgba {
+                    r: 0.80,
+                    g: 0.45,
+                    b: 0.20,
+                    a: 1.0,
+                }
+            };
+            fill_poly(&pts, color, view, window);
+            if let Some(drill) = pad.drill {
+                let center = bs.pt(placement.world(pad.center));
+                let r = view.len(drill * board.scale / 2.0).max(0.5);
+                fill_circle(
+                    view.sp(center),
+                    r,
+                    Rgba {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    },
+                    window,
+                );
+            }
+        }
+
+        if let Some(reference) = references.get(&placement.part) {
+            let center = world.center();
+            let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
+            let size_px = view.len(size_mm * board.scale).max(6.0);
+            draw_text_centered(
+                reference,
+                view.sp(bs.pt(center)),
+                size_px,
+                Rgba {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                },
+                window,
+                cx,
+            );
+        }
+    }
+
+    // Top copper, then vias on top of everything.
+    draw_board_tracks(view, board, CopperLayer::Top, bs, overlay.selection, window);
+    for via in &board.vias {
+        let center = bs.pt(via.at);
+        let r = view.len(via.diameter * board.scale / 2.0).max(1.0);
+        if overlay.selection.contains(&via.id) {
+            fill_circle(
+                view.sp(center),
+                r + 4.0,
+                Rgba {
+                    r: 0.0,
+                    g: 0.48,
+                    b: 1.0,
+                    a: 0.4,
+                },
+                window,
+            );
+        }
+        fill_circle(
+            view.sp(center),
+            r,
+            Rgba {
+                r: 0.55,
+                g: 0.55,
+                b: 0.55,
+                a: 1.0,
+            },
+            window,
+        );
+        let d = view.len(via.drill * board.scale / 2.0).max(0.5);
+        fill_circle(
+            view.sp(center),
+            d,
+            Rgba {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
+            window,
+        );
+    }
+
+    // The ratsnest: connections still to route.
+    for line in overlay.ratsnest {
+        let a = bs.pt(line.from);
+        let b = bs.pt(line.to);
+        stroke_poly(
+            &[a, b],
+            false,
+            1.0,
+            Rgba {
+                r: 0.0,
+                g: 0.45,
+                b: 1.0,
+                a: 0.8,
+            },
+            view,
+            window,
+        );
+    }
+
+    // The track being routed, faint on its layer, with a cross at the cursor.
+    if let Some(route) = overlay.route {
+        if route.len() >= 2 {
+            let pts: Vec<Pt> = route.iter().map(|p| bs.pt(*p)).collect();
+            let width = view.len(board.track_width * board.scale).max(1.0);
+            let mut color = layer_color(overlay.route_layer);
+            color.a = 0.5;
+            stroke_poly(&pts, false, width, color, view, window);
+        }
+    }
+    if let Some(cursor) = overlay.route_cursor {
+        let center = view.sp(bs.pt(cursor));
+        let x: f32 = center.x.into();
+        let y: f32 = center.y.into();
+        let r = 8.0;
+        let color = layer_color(overlay.route_layer);
+        stroke_screen_line(x - r, y, x + r, y, 1.0, color, window);
+        stroke_screen_line(x, y - r, x, y + r, 1.0, color, window);
+    }
+}
+
+pub(crate) fn draw_board_tracks(
+    view: &View,
+    board: &Board,
+    layer: CopperLayer,
+    bs: BoardToSheet,
+    selection: &HashSet<Uuid>,
+    window: &mut Window,
+) {
+    for track in &board.tracks {
+        if track.layer != layer || track.points.len() < 2 {
+            continue;
+        }
+        let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
+        let width = view.len(track.width * board.scale).max(1.0);
+        if selection.contains(&track.id) {
+            stroke_poly(
+                &pts,
+                false,
+                width + 6.0,
+                Rgba {
+                    r: 0.0,
+                    g: 0.48,
+                    b: 1.0,
+                    a: 0.4,
+                },
+                view,
+                window,
+            );
+        }
+        stroke_poly(&pts, false, width, layer_color(layer), view, window);
+    }
+}
+
+pub(crate) fn draw_silk(
+    item: &Primitive,
+    placement: &BoardPlacement,
+    bs: BoardToSheet,
+    scale: f64,
+    view: &View,
+    window: &mut Window,
+) {
+    let width = view.len(item.line_width * scale).max(0.6);
+    let color = Rgba {
+        r: 0.30,
+        g: 0.30,
+        b: 0.30,
+        a: 1.0,
+    };
+    let tf = |p: Pt| bs.pt(placement.world(p));
+    match item.kind {
+        PrimitiveKind::Line | PrimitiveKind::Wire => {
+            if item.points.len() >= 2 {
+                let pts: Vec<Pt> = item.points.iter().map(|p| tf(*p)).collect();
+                stroke_poly(&pts, false, width, color, view, window);
+            }
+        }
+        PrimitiveKind::Rectangle => {
+            if item.points.len() >= 2 {
+                let pts: Vec<Pt> = item.points.iter().map(|p| tf(*p)).collect();
+                stroke_poly(&pts, true, width, color, view, window);
+            }
+        }
+        PrimitiveKind::Circle2pt
+        | PrimitiveKind::Circle3pt
+        | PrimitiveKind::Arc2pt
+        | PrimitiveKind::Arc3pt => {
+            if let Some(arc) = item.arc() {
+                let pts: Vec<Pt> = sample_arc(&arc, 64).into_iter().map(tf).collect();
+                stroke_poly(&pts, arc.is_full_circle(), width, color, view, window);
+            }
+        }
+        PrimitiveKind::Bezier => {
+            if item.points.len() >= 4 {
+                let pts: Vec<Pt> = item.points.iter().take(4).map(|p| tf(*p)).collect();
+                stroke_bezier(&pts, width, color, view, window);
+            }
+        }
+        _ => {}
+    }
+}

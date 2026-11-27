@@ -1,0 +1,636 @@
+use super::*;
+
+impl SheetView {
+    pub(crate) fn start_board_field_edit(&mut self, field: BoardField, cx: &mut Context<Self>) {
+        let buffer = self
+            .board_ref()
+            .map(|board| match field {
+                BoardField::Scale => format!("{}", board.scale),
+                BoardField::Width => format!("{}", board.outline_bounds().w),
+                BoardField::Height => format!("{}", board.outline_bounds().h),
+            })
+            .unwrap_or_default();
+        self.drag = Drag::Idle;
+        self.editing = Some(EditState {
+            target: EditTarget::BoardField(field),
+            buffer,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn start_placement_field_edit(
+        &mut self,
+        id: Uuid,
+        field: PlacementField,
+        cx: &mut Context<Self>,
+    ) {
+        let buffer = self
+            .board_ref()
+            .and_then(|board| board.placements.iter().find(|p| p.id == id))
+            .map(|placement| match field {
+                PlacementField::Rotation => {
+                    format!("{:.1}", placement.rotation.to_degrees().rem_euclid(360.0))
+                }
+                PlacementField::X => format!("{:.3}", placement.offset.x),
+                PlacementField::Y => format!("{:.3}", placement.offset.y),
+            })
+            .unwrap_or_default();
+        self.drag = Drag::Idle;
+        self.editing = Some(EditState {
+            target: EditTarget::PlacementField { id, field },
+            buffer,
+        });
+        cx.notify();
+    }
+
+    /// Resize the board's outline to `w`×`h`, keeping its top-left corner.
+    pub(crate) fn resize_board(&mut self, w: Option<f64>, h: Option<f64>) -> bool {
+        if w.is_some_and(|v| v <= 0.0) || h.is_some_and(|v| v <= 0.0) {
+            return false;
+        }
+        let Some(board) = self.board_mut() else {
+            return false;
+        };
+        let b = board.outline_bounds();
+        let nw = w.unwrap_or(b.w);
+        let nh = h.unwrap_or(b.h);
+        if (nw - b.w).abs() < 1e-9 && (nh - b.h).abs() < 1e-9 {
+            return false;
+        }
+        if board.is_rectangle() {
+            board.outline =
+                ecad_core::Board::rectangle(ecad_core::Size::new(nw, nh), Pt::new(b.x, b.y));
+        } else {
+            let sx = nw / b.w.max(1e-9);
+            let sy = nh / b.h.max(1e-9);
+            for p in &mut board.outline {
+                p.x = b.x + (p.x - b.x) * sx;
+                p.y = b.y + (p.y - b.y) * sy;
+            }
+        }
+        true
+    }
+
+    pub(crate) fn set_placement_side(&mut self, id: Uuid, bottom: bool, cx: &mut Context<Self>) {
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            if let Some(placement) = board.placements.iter_mut().find(|p| p.id == id) {
+                placement.side = if bottom {
+                    Some(CopperLayer::Bottom)
+                } else {
+                    None
+                };
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn board_ref(&self) -> Option<&ecad_core::Board> {
+        self.drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.board.as_ref())
+    }
+
+    pub(crate) fn board_mut(&mut self) -> Option<&mut ecad_core::Board> {
+        self.dirty = true;
+        let index = self.page_index;
+        Arc::make_mut(&mut self.drawing)
+            .pages
+            .get_mut(index)?
+            .board
+            .as_mut()
+    }
+
+    pub(crate) fn board_point(&self, sheet: Pt) -> Option<Pt> {
+        let board = self.board_ref()?;
+        Some(Pt::new(
+            (sheet.x - board.origin.x) / board.scale,
+            (sheet.y - board.origin.y) / board.scale,
+        ))
+    }
+
+    pub(crate) fn board_contains(&self, sheet: Pt) -> bool {
+        self.board_ref()
+            .is_some_and(|board| rect_contains(board.frame(), sheet))
+    }
+
+    pub(crate) fn ensure_board_footprints(&mut self) {
+        let names: Vec<String> = match self.board_ref() {
+            Some(board) => board
+                .placements
+                .iter()
+                .map(|placement| placement.footprint.clone())
+                .collect(),
+            None => return,
+        };
+        let root = default_library_root();
+        for name in names {
+            if let std::collections::hash_map::Entry::Vacant(entry) =
+                self.footprint_cache.entry(name.clone())
+            {
+                let found = root
+                    .as_ref()
+                    .and_then(|root| ecad_core::footprints::find(root, &name));
+                entry.insert(found);
+            }
+        }
+    }
+
+    pub(crate) fn board_placement_at(&self, bp: Pt) -> Option<Uuid> {
+        let board = self.board_ref()?;
+        for placement in board.placements.iter().rev() {
+            if let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) {
+                if rect_contains(footprint.placed_bounds(placement).inset(0.5), bp) {
+                    return Some(placement.id);
+                }
+            }
+        }
+        None
+    }
+
+    pub(crate) fn board_corner_at(&self, bp: Pt) -> Option<usize> {
+        let board = self.board_ref()?;
+        let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        board
+            .outline
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (i, p.distance(bp)))
+            .filter(|(_, d)| *d <= reach)
+            .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(i, _)| i)
+    }
+
+    pub(crate) fn rotate_board_selection(&mut self, cx: &mut Context<Self>) {
+        if self.board_selection.is_empty() {
+            return;
+        }
+        let ids = self.board_selection.clone();
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            for placement in &mut board.placements {
+                if ids.contains(&placement.id) {
+                    placement.rotation = (placement.rotation + std::f64::consts::FRAC_PI_2)
+                        .rem_euclid(std::f64::consts::TAU);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn nudge_board_selection(&mut self, d: Pt, cx: &mut Context<Self>) {
+        if self.board_selection.is_empty() {
+            return;
+        }
+        let ids = self.board_selection.clone();
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            for placement in &mut board.placements {
+                if ids.contains(&placement.id) {
+                    placement.offset += d;
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn flip_board_selection(&mut self, cx: &mut Context<Self>) {
+        if self.board_selection.is_empty() {
+            return;
+        }
+        let ids = self.board_selection.clone();
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            for placement in &mut board.placements {
+                if ids.contains(&placement.id) {
+                    placement.side = if placement.is_bottom() {
+                        None
+                    } else {
+                        Some(CopperLayer::Bottom)
+                    };
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// The track or via under `bp`, top copper first.
+    pub(crate) fn board_copper_at(&self, bp: Pt) -> Option<Uuid> {
+        let board = self.board_ref()?;
+        let reach = 4.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        for via in board.vias.iter().rev() {
+            if via.at.distance(bp) <= via.diameter / 2.0 + reach {
+                return Some(via.id);
+            }
+        }
+        for layer in board.layers().into_iter().rev() {
+            for track in board.tracks.iter().rev() {
+                if track.layer != layer {
+                    continue;
+                }
+                for (a, b) in track.segments() {
+                    if Geometry::distance_to_segment(bp, a, b) <= track.width / 2.0 + reach {
+                        return Some(track.id);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    pub(crate) fn delete_board_selection(&mut self, cx: &mut Context<Self>) {
+        if self.board_selection.is_empty() {
+            return;
+        }
+        let ids = self.board_selection.clone();
+        self.push_undo();
+        let mut removed = false;
+        if let Some(board) = self.board_mut() {
+            let before = board.tracks.len() + board.vias.len();
+            board.tracks.retain(|t| !ids.contains(&t.id));
+            board.vias.retain(|v| !ids.contains(&v.id));
+            removed = board.tracks.len() + board.vias.len() != before;
+        }
+        if removed {
+            self.board_selection.clear();
+        } else {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn board_mouse_down(
+        &mut self,
+        sheet: Pt,
+        ev: &MouseDownEvent,
+        cx: &mut Context<Self>,
+    ) {
+        self.ensure_board_footprints();
+        let Some(bp) = self.board_point(sheet) else {
+            return;
+        };
+        let toggling = ev.modifiers.shift || ev.modifiers.platform;
+        let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
+        self.selection.clear();
+        self.hover = None;
+        self.drag = Drag::Idle;
+
+        if let Some(index) = self.board_corner_at(bp) {
+            self.board_selection.clear();
+            self.board_drag = BoardDrag::Corner {
+                index,
+                recorded: false,
+                pitch,
+            };
+            cx.notify();
+            return;
+        }
+        if let Some(id) = self.board_placement_at(bp) {
+            if toggling {
+                if !self.board_selection.remove(&id) {
+                    self.board_selection.insert(id);
+                }
+            } else if !self.board_selection.contains(&id) {
+                self.board_selection.clear();
+                self.board_selection.insert(id);
+            }
+            let reference = self
+                .board_ref()
+                .and_then(|board| {
+                    board
+                        .placements
+                        .iter()
+                        .find(|p| p.id == id)
+                        .map(|p| p.offset)
+                })
+                .unwrap_or(Pt::ORIGIN);
+            self.board_drag = BoardDrag::Move {
+                start: bp,
+                reference,
+                applied: Pt::ORIGIN,
+                recorded: false,
+                pitch,
+            };
+            cx.notify();
+            return;
+        }
+        if let Some(id) = self.board_copper_at(bp) {
+            if toggling {
+                if !self.board_selection.remove(&id) {
+                    self.board_selection.insert(id);
+                }
+            } else {
+                self.board_selection.clear();
+                self.board_selection.insert(id);
+            }
+            self.board_drag = BoardDrag::Idle;
+            cx.notify();
+            return;
+        }
+        let inside = self
+            .board_ref()
+            .is_some_and(|board| point_in_polygon(bp, &board.outline));
+        if inside {
+            if !toggling {
+                self.board_selection.clear();
+            }
+            self.board_drag = BoardDrag::Band {
+                origin: bp,
+                current: bp,
+            };
+            cx.notify();
+            return;
+        }
+        if let Some(origin) = self.board_ref().map(|board| board.origin) {
+            self.board_drag = BoardDrag::AreaMove {
+                start: sheet,
+                origin,
+                recorded: false,
+            };
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn board_mouse_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let sheet = self.model_at(ev.position);
+        let Some(bp) = self.board_point(sheet) else {
+            return;
+        };
+        let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
+        match self.board_drag {
+            BoardDrag::Idle => {
+                let hot = self.board_placement_at(bp);
+                if self.board_hover != hot {
+                    self.board_hover = hot;
+                    cx.notify();
+                }
+            }
+            BoardDrag::Move {
+                start,
+                reference,
+                applied,
+                recorded,
+                ..
+            } => {
+                let target = (reference + (bp - start)).snapped(pitch);
+                let delta = target - (reference + applied);
+                if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
+                    if !recorded {
+                        self.push_undo();
+                    }
+                    let ids = self.board_selection.clone();
+                    if let Some(board) = self.board_mut() {
+                        for placement in &mut board.placements {
+                            if ids.contains(&placement.id) {
+                                placement.offset += delta;
+                            }
+                        }
+                    }
+                    self.board_drag = BoardDrag::Move {
+                        start,
+                        reference,
+                        applied: applied + delta,
+                        recorded: true,
+                        pitch,
+                    };
+                    cx.notify();
+                }
+            }
+            BoardDrag::Corner {
+                index,
+                recorded,
+                pitch: drag_pitch,
+            } => {
+                let q = bp.snapped(drag_pitch);
+                if !recorded {
+                    self.push_undo();
+                }
+                if let Some(board) = self.board_mut() {
+                    if index < board.outline.len() {
+                        board.outline[index] = q;
+                    }
+                }
+                self.board_drag = BoardDrag::Corner {
+                    index,
+                    recorded: true,
+                    pitch: drag_pitch,
+                };
+                cx.notify();
+            }
+            BoardDrag::Band { origin, .. } => {
+                let band = Rect::from_corners(origin, bp);
+                let mut ids: HashSet<Uuid> = HashSet::new();
+                if let Some(board) = self.board_ref() {
+                    for placement in &board.placements {
+                        if let Some(Some(footprint)) =
+                            self.footprint_cache.get(&placement.footprint)
+                        {
+                            let b = footprint.placed_bounds(placement);
+                            if rect_contains(band, Pt::new(b.x, b.y))
+                                && rect_contains(band, Pt::new(b.max_x(), b.max_y()))
+                            {
+                                ids.insert(placement.id);
+                            }
+                        }
+                    }
+                }
+                self.board_selection = ids;
+                self.board_drag = BoardDrag::Band {
+                    origin,
+                    current: bp,
+                };
+                cx.notify();
+            }
+            BoardDrag::AreaMove {
+                start,
+                origin,
+                recorded,
+            } => {
+                let d = Pt::new(sheet.x - start.x, sheet.y - start.y);
+                let to = (origin + d).snapped(0.5);
+                if !recorded {
+                    self.push_undo();
+                }
+                if let Some(board) = self.board_mut() {
+                    board.origin = to;
+                }
+                self.board_drag = BoardDrag::AreaMove {
+                    start,
+                    origin,
+                    recorded: true,
+                };
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn board_mouse_up(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.board_drag, BoardDrag::Idle) {
+            self.board_drag = BoardDrag::Idle;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn toggle_routing(&mut self, cx: &mut Context<Self>) {
+        self.routing = !self.routing;
+        self.route_pending.clear();
+        self.route_cursor = None;
+        self.selection.clear();
+        self.board_selection.clear();
+        self.drag = Drag::Idle;
+        self.board_drag = BoardDrag::Idle;
+        self.wire_mode = false;
+        if let Some(board) = self.board_ref() {
+            if !board.layers().contains(&self.route_layer) {
+                self.route_layer = CopperLayer::Top;
+            }
+        }
+        cx.notify();
+    }
+
+    /// The nearest connectable point to a board point, on the route layer.
+    pub(crate) fn route_snap(&self, bp: Pt, alt: bool) -> Pt {
+        let Some(board) = self.board_ref() else {
+            return bp.snapped(0.5);
+        };
+        if let Some(center) = self.pad_under(bp, self.route_layer) {
+            return center;
+        }
+        let reach = 8.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        let mut best: Option<Pt> = None;
+        let mut best_distance = reach;
+        for track in &board.tracks {
+            if track.layer != self.route_layer {
+                continue;
+            }
+            for q in &track.points {
+                let d = q.distance(bp);
+                if d < best_distance {
+                    best_distance = d;
+                    best = Some(*q);
+                }
+            }
+        }
+        for via in &board.vias {
+            let d = via.at.distance(bp);
+            if d < best_distance {
+                best_distance = d;
+                best = Some(via.at);
+            }
+        }
+        best.unwrap_or_else(|| bp.snapped(if alt { 0.1 } else { 0.5 }))
+    }
+
+    /// A pad centre on `layer` whose copper contains `bp`, if any.
+    pub(crate) fn pad_under(&self, bp: Pt, layer: CopperLayer) -> Option<Pt> {
+        let board = self.board_ref()?;
+        for placement in board.placements.iter().rev() {
+            let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) else {
+                continue;
+            };
+            let pad_layer = if placement.is_bottom() {
+                CopperLayer::Bottom
+            } else {
+                CopperLayer::Top
+            };
+            for pad in &footprint.pads {
+                let matches = pad.drill.is_some() || pad_layer == layer;
+                if !matches {
+                    continue;
+                }
+                let center = placement.world(pad.center);
+                let r = pad.size.0.max(pad.size.1) / 2.0;
+                if center.distance(bp) <= r + 0.01 {
+                    return Some(center);
+                }
+            }
+        }
+        None
+    }
+
+    pub(crate) fn route_click(&mut self, sheet: Pt, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let Some(bp) = self.board_point(sheet) else {
+            return;
+        };
+        let q = self.route_snap(bp, ev.modifiers.alt);
+        if self.route_pending.is_empty() {
+            self.route_pending = vec![q];
+            self.route_cursor = Some(q);
+            cx.notify();
+            return;
+        }
+        let last = *self.route_pending.last().unwrap();
+        if last.distance(q) > 1e-6 {
+            self.route_pending.extend(route45(last, q));
+        }
+        self.route_cursor = Some(q);
+        let start = self.route_pending.first().copied().unwrap_or(q);
+        let on_pad = self.pad_under(bp, self.route_layer).is_some() && q.distance(start) > 1e-6;
+        if on_pad || ev.click_count >= 2 {
+            self.finish_route(cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn finish_route(&mut self, cx: &mut Context<Self>) {
+        let points = std::mem::take(&mut self.route_pending);
+        self.route_cursor = None;
+        let mut clean: Vec<Pt> = Vec::new();
+        for p in points {
+            if clean.last().is_none_or(|l| l.distance(p) > 0.001) {
+                clean.push(p);
+            }
+        }
+        if clean.len() >= 2 {
+            let width = self.board_ref().map(|b| b.track_width).unwrap_or(0.25);
+            let layer = self.route_layer;
+            self.push_undo();
+            if let Some(board) = self.board_mut() {
+                board
+                    .tracks
+                    .push(ecad_core::Track::new(layer, width, clean));
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn add_via(&mut self, cx: &mut Context<Self>) {
+        let Some(last) = self.route_pending.last().copied() else {
+            self.route_layer = self.route_layer.other();
+            cx.notify();
+            return;
+        };
+        self.finish_route(cx);
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            if !board.vias.iter().any(|v| v.at.distance(last) < 0.01) {
+                board.vias.push(ecad_core::Via {
+                    id: Uuid::new_v4(),
+                    at: last,
+                    diameter: 0.6,
+                    drill: 0.3,
+                });
+            }
+        }
+        self.route_layer = self.route_layer.other();
+        self.route_pending = vec![last];
+        self.route_cursor = Some(last);
+        cx.notify();
+    }
+
+    pub(crate) fn cycle_route_layer(&mut self, cx: &mut Context<Self>) {
+        let layers = self
+            .board_ref()
+            .map(|b| b.layers())
+            .unwrap_or_else(|| vec![CopperLayer::Top, CopperLayer::Bottom]);
+        let i = layers
+            .iter()
+            .position(|l| *l == self.route_layer)
+            .unwrap_or(0);
+        self.route_layer = layers[(i + 1) % layers.len()];
+        cx.notify();
+    }
+}

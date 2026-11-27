@@ -146,4 +146,27 @@ mod tests {
         assert!(csv.starts_with("Quantity,Reference(s),Value,Footprint,Part\n"));
         assert!(csv.contains("\"1k, 1%\""));
     }
+
+    #[test]
+    fn groups_the_same_part_across_pages() {
+        let drawing = Drawing {
+            pages: vec![
+                Page {
+                    name: "1".into(),
+                    parts: vec![part("R", 1, "10k", "0805")],
+                    board: None,
+                },
+                Page {
+                    name: "2".into(),
+                    parts: vec![part("R", 2, "10k", "0805")],
+                    board: None,
+                },
+            ],
+            ..Drawing::default()
+        };
+        let rows = Bom::rows(&drawing);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].quantity(), 2);
+        assert_eq!(rows[0].references, vec!["R1", "R2"]);
+    }
 }

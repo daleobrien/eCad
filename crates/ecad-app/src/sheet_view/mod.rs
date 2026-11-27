@@ -1,0 +1,771 @@
+//! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
+//! control points, in-place text editing, clipboard, undo and saving.
+
+mod board;
+mod dialogs;
+mod edit;
+mod files;
+mod find;
+mod history;
+mod input;
+mod panels;
+mod view;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use ecad_core::{
+    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, Geometry, ItemRef,
+    LabelField, LibraryLink, Netlist, Page, Part, PartInfo, PinLayout, PinTable, Primitive,
+    PrimitiveKind, Pt, Rect, Severity, TitleBlock, GRID_PITCH, RGBA,
+};
+use gpui::prelude::*;
+use gpui::*;
+use uuid::Uuid;
+
+use crate::render::{
+    paint_board, paint_page, title_cell, title_cell_at, BoardOverlay, EditOverlay, Icon, Overlay,
+    TitleCell, View,
+};
+
+const MIN_ZOOM: f32 = 0.05;
+const MAX_ZOOM: f32 = 64.0;
+const PICK_PIXELS: f32 = 6.0;
+const UNDO_LIMIT: usize = 200;
+
+// Chrome geometry, in window pixels, used to keep pointer events that land on
+// the toolbar, page tabs or panels from reaching the drawing underneath.
+const TOP_CHROME: f32 = 84.0;
+const BOTTOM_CHROME: f32 = 34.0;
+const LIBRARY_WIDTH: f32 = 240.0;
+const INSPECTOR_WIDTH: f32 = 280.0;
+
+pub(crate) enum Drag {
+    Idle,
+    Move {
+        start: Pt,
+        reference: Pt,
+        applied: Pt,
+        recorded: bool,
+    },
+    Control {
+        part: Uuid,
+        index: usize,
+        recorded: bool,
+    },
+    Band {
+        origin: Pt,
+        current: Pt,
+        base: HashSet<Uuid>,
+    },
+    Pan {
+        start: (f32, f32),
+        ox: f32,
+        oy: f32,
+    },
+}
+
+/// What the pointer is doing on the PCB.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) enum BoardDrag {
+    Idle,
+    Move {
+        start: Pt,
+        reference: Pt,
+        applied: Pt,
+        recorded: bool,
+        pitch: f64,
+    },
+    Corner {
+        index: usize,
+        recorded: bool,
+        pitch: f64,
+    },
+    Band {
+        origin: Pt,
+        current: Pt,
+    },
+    AreaMove {
+        start: Pt,
+        origin: Pt,
+        recorded: bool,
+    },
+}
+
+/// A part detail that can be edited in the inspector.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum InspectorField {
+    Prefix,
+    Index,
+    Name,
+    Value,
+    Footprint,
+    Manufacturer,
+    Description,
+    Datasheet,
+}
+
+/// A title-block field that can be edited in the panel.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TitleField {
+    Title,
+    Revision,
+    Date,
+    Author,
+    Company,
+}
+
+impl TitleField {
+    const ALL: [TitleField; 5] = [
+        TitleField::Title,
+        TitleField::Revision,
+        TitleField::Date,
+        TitleField::Author,
+        TitleField::Company,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            TitleField::Title => "Title",
+            TitleField::Revision => "Revision",
+            TitleField::Date => "Date",
+            TitleField::Author => "Author",
+            TitleField::Company => "Company",
+        }
+    }
+
+    fn value(self, block: &TitleBlock) -> &str {
+        match self {
+            TitleField::Title => &block.title,
+            TitleField::Revision => &block.revision,
+            TitleField::Date => &block.date,
+            TitleField::Author => &block.author,
+            TitleField::Company => &block.company,
+        }
+    }
+
+    fn set(self, block: &mut TitleBlock, value: String) {
+        let slot = match self {
+            TitleField::Title => &mut block.title,
+            TitleField::Revision => &mut block.revision,
+            TitleField::Date => &mut block.date,
+            TitleField::Author => &mut block.author,
+            TitleField::Company => &mut block.company,
+        };
+        *slot = value;
+    }
+
+    /// The title-block cell this field is drawn in.
+    fn cell(self) -> TitleCell {
+        match self {
+            TitleField::Title => TitleCell::Title,
+            TitleField::Revision => TitleCell::Revision,
+            TitleField::Date => TitleCell::Date,
+            TitleField::Author => TitleCell::Author,
+            TitleField::Company => TitleCell::Company,
+        }
+    }
+}
+
+/// An editable board setting.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BoardField {
+    Scale,
+    Width,
+    Height,
+}
+
+impl BoardField {
+    fn label(self) -> &'static str {
+        match self {
+            BoardField::Scale => "Scale",
+            BoardField::Width => "Width",
+            BoardField::Height => "Height",
+        }
+    }
+}
+
+/// An editable placement setting.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PlacementField {
+    Rotation,
+    X,
+    Y,
+}
+
+impl PlacementField {
+    fn label(self) -> &'static str {
+        match self {
+            PlacementField::Rotation => "Rotation",
+            PlacementField::X => "X",
+            PlacementField::Y => "Y",
+        }
+    }
+}
+
+/// Which tab the right panel shows.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RightTab {
+    Details,
+    Check,
+    Title,
+    Board,
+}
+
+/// What the in-place editor is editing.
+pub(crate) enum EditTarget {
+    Item { part: Uuid, item: usize },
+    Field { part: Uuid, field: InspectorField },
+    TitleField(TitleField),
+    BoardField(BoardField),
+    PlacementField { id: Uuid, field: PlacementField },
+    Find,
+}
+
+/// The label or field currently being edited.
+pub(crate) struct EditState {
+    target: EditTarget,
+    buffer: String,
+}
+
+/// Which field of the New IC dialog has the keyboard.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DialogField {
+    Name,
+    Prefix,
+    Footprint,
+    Table,
+}
+
+/// The New IC from a pasted pin table.
+pub(crate) struct PinDialog {
+    name: String,
+    prefix: String,
+    footprint: String,
+    table: String,
+    layout: PinLayout,
+    focus: DialogField,
+    error: Option<String>,
+}
+
+impl PinDialog {
+    fn focused_text_mut(&mut self) -> &mut String {
+        match self.focus {
+            DialogField::Name => &mut self.name,
+            DialogField::Prefix => &mut self.prefix,
+            DialogField::Footprint => &mut self.footprint,
+            DialogField::Table => &mut self.table,
+        }
+    }
+}
+
+fn next_field(field: DialogField, backward: bool) -> DialogField {
+    let order = [
+        DialogField::Name,
+        DialogField::Prefix,
+        DialogField::Footprint,
+        DialogField::Table,
+    ];
+    let i = order.iter().position(|f| *f == field).unwrap_or(0);
+    let n = order.len();
+    if backward {
+        order[(i + n - 1) % n]
+    } else {
+        order[(i + 1) % n]
+    }
+}
+
+/// One part found in the parts library.
+#[derive(Clone)]
+pub(crate) struct LibraryEntry {
+    rel: String,
+    path: PathBuf,
+}
+
+pub struct SheetView {
+    drawing: Arc<Drawing>,
+    page_index: usize,
+    display_name: String,
+    path: Option<PathBuf>,
+    /// Changes not yet saved to disk (drives autosave).
+    dirty: bool,
+    autosave_scheduled: bool,
+    focus: FocusHandle,
+
+    selection: HashSet<Uuid>,
+    hover: Option<Uuid>,
+    drag: Drag,
+    undo: Vec<Drawing>,
+    redo: Vec<Drawing>,
+    clipboard: Vec<Part>,
+    editing: Option<EditState>,
+    dialog: Option<PinDialog>,
+    ink_color: RGBA,
+    ink_width: f64,
+    show_library: bool,
+    show_right: bool,
+    right_tab: RightTab,
+    library: Option<Vec<LibraryEntry>>,
+    /// Footprint definitions by the name a placement uses, cached after lookup.
+    footprint_cache: HashMap<String, Option<Footprint>>,
+    /// Board items (placements) selected by clicking in the PCB.
+    board_selection: HashSet<Uuid>,
+    board_hover: Option<Uuid>,
+    board_drag: BoardDrag,
+    /// Routing tracks: pending corners and cursor in board millimetres.
+    routing: bool,
+    route_layer: CopperLayer,
+    route_pending: Vec<Pt>,
+    route_cursor: Option<Pt>,
+
+    wire_mode: bool,
+    pan_mode: bool,
+    pending: Vec<Pt>,
+    wire_cursor: Option<Pt>,
+
+    zoom: f32,
+    ox: f32,
+    oy: f32,
+    sheet_h: f32,
+    fits: bool,
+    viewport_w: f32,
+    viewport_h: f32,
+    /// Last window bounds written to Application Support (to restore next launch).
+    last_bounds: Option<(f32, f32, f32, f32)>,
+}
+
+impl SheetView {
+    pub fn new(
+        drawing: Drawing,
+        display_name: String,
+        path: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self {
+            drawing: Arc::new(drawing),
+            page_index: 0,
+            display_name,
+            path,
+            dirty: false,
+            autosave_scheduled: false,
+            focus: cx.focus_handle(),
+            selection: HashSet::new(),
+            hover: None,
+            drag: Drag::Idle,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            clipboard: Vec::new(),
+            editing: None,
+            dialog: None,
+            ink_color: RGBA::INK,
+            ink_width: 0.5,
+            show_library: false,
+            show_right: true,
+            right_tab: RightTab::Details,
+            library: None,
+            footprint_cache: HashMap::new(),
+            board_selection: HashSet::new(),
+            board_hover: None,
+            board_drag: BoardDrag::Idle,
+            routing: false,
+            route_layer: CopperLayer::Top,
+            route_pending: Vec::new(),
+            route_cursor: None,
+            wire_mode: false,
+            pan_mode: false,
+            pending: Vec::new(),
+            wire_cursor: None,
+            zoom: 0.0,
+            ox: 0.0,
+            oy: 0.0,
+            sheet_h: 297.0,
+            fits: true,
+            viewport_w: 1200.0,
+            viewport_h: 800.0,
+            last_bounds: None,
+        }
+    }
+
+    // MARK: - Geometry
+
+    fn model_at(&self, p: Point<Pixels>) -> Pt {
+        let sx: f32 = p.x.into();
+        let sy: f32 = p.y.into();
+        let zoom = self.zoom.max(0.0001);
+        Pt::new(
+            ((sx - self.ox) / zoom) as f64,
+            (self.sheet_h - (sy - self.oy) / zoom) as f64,
+        )
+    }
+
+    fn hit_test(&self, p: Pt) -> Option<Uuid> {
+        let page = self.drawing.pages.get(self.page_index)?;
+        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        page.parts
+            .iter()
+            .rev()
+            .find(|part| part.distance_to(p) <= tolerance)
+            .map(|part| part.id)
+    }
+
+    /// The text-bearing item (label, pin or text) near `p`, for editing.
+    fn hit_editable(&self, p: Pt) -> Option<(Uuid, usize)> {
+        let page = self.drawing.pages.get(self.page_index)?;
+        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        for part in page.parts.iter().rev() {
+            for (i, item) in part.items.iter().enumerate().rev() {
+                if !matches!(
+                    item.kind,
+                    PrimitiveKind::Text | PrimitiveKind::NetLabel | PrimitiveKind::Pin
+                ) {
+                    continue;
+                }
+                if rect_contains(item.bounds(), p) || item.distance_to(p) <= tolerance {
+                    return Some((part.id, i));
+                }
+            }
+        }
+        None
+    }
+
+    /// A control point of a selected single-primitive part near `p`.
+    fn hit_control(&self, p: Pt) -> Option<(Uuid, usize)> {
+        let page = self.drawing.pages.get(self.page_index)?;
+        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        for part in page.parts.iter().rev() {
+            if !self.selection.contains(&part.id) || part.items.len() != 1 {
+                continue;
+            }
+            let item = &part.items[0];
+            for (i, cp) in item.control_points().iter().enumerate() {
+                if cp.distance(p) <= tolerance {
+                    return Some((part.id, i));
+                }
+            }
+        }
+        None
+    }
+
+    fn page_mut(&mut self) -> Option<&mut Page> {
+        self.dirty = true;
+        let index = self.page_index;
+        Arc::make_mut(&mut self.drawing).pages.get_mut(index)
+    }
+
+    fn selection_reference(&self, selection: &HashSet<Uuid>) -> Pt {
+        if let Some(page) = self.drawing.pages.get(self.page_index) {
+            if let Some(part) = page.parts.iter().find(|p| selection.contains(&p.id)) {
+                return part.reference_point();
+            }
+        }
+        Pt::ORIGIN
+    }
+
+    fn selection_center(&self, selection: &HashSet<Uuid>) -> Option<Pt> {
+        let page = self.drawing.pages.get(self.page_index)?;
+        let mut bounds: Option<Rect> = None;
+        for part in &page.parts {
+            if selection.contains(&part.id) {
+                let b = part.bounds();
+                bounds = Some(match bounds {
+                    Some(r) => r.union(b),
+                    None => b,
+                });
+            }
+        }
+        bounds.map(|r| r.center())
+    }
+
+    // MARK: - History
+
+    fn title_block_hit(&self, p: Pt) -> Option<TitleField> {
+        match title_cell_at(self.drawing.sheet_size, p)? {
+            TitleCell::Title => Some(TitleField::Title),
+            TitleCell::Revision => Some(TitleField::Revision),
+            TitleCell::Date => Some(TitleField::Date),
+            TitleCell::Author => Some(TitleField::Author),
+            TitleCell::Company => Some(TitleField::Company),
+            TitleCell::Page | TitleCell::SheetNumber => None,
+        }
+    }
+
+    fn ensure_library(&mut self) {
+        if self.library.is_some() {
+            return;
+        }
+        self.library = Some(scan_library(default_library_root()));
+    }
+
+    fn create_pin_part(&mut self, cx: &mut Context<Self>) {
+        let Some(dialog) = self.dialog.as_ref() else {
+            return;
+        };
+        let rows = PinTable::parse(&dialog.table);
+        if rows.is_empty() {
+            if let Some(d) = self.dialog.as_mut() {
+                d.error = Some("No pins found in the table.".to_string());
+            }
+            cx.notify();
+            return;
+        }
+        let name = dialog.name.clone();
+        let prefix = dialog.prefix.clone();
+        let footprint = dialog.footprint.clone();
+        let layout = dialog.layout;
+        let mut placed = PinTable::make_part(&rows, &name, &prefix, &footprint, layout);
+        let centre = self
+            .model_at(point(px(self.viewport_w / 2.0), px(self.viewport_h / 2.0)))
+            .snapped(GRID_PITCH);
+        for item in &mut placed.items {
+            item.move_by(centre);
+        }
+        let mut used = self.drawing.used_indices();
+        let mut one = vec![placed];
+        number_parts(&mut one, &mut used);
+        let mut placed = one.pop().unwrap();
+        placed.sync_labels();
+        let id = placed.id;
+        self.push_undo();
+        if let Some(page) = self.page_mut() {
+            page.parts.push(placed);
+        }
+        self.selection.clear();
+        self.selection.insert(id);
+        self.dialog = None;
+        self.drag = Drag::Idle;
+        cx.notify();
+    }
+
+    fn zoom_by(&mut self, factor: f32) {
+        let cx = self.viewport_w / 2.0;
+        let cy = self.viewport_h / 2.0;
+        self.zoom_around(point(px(cx), px(cy)), factor);
+    }
+
+    fn zoom_around(&mut self, screen: Point<Pixels>, factor: f32) {
+        let model = self.model_at(screen);
+        let new_zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        if (new_zoom - self.zoom).abs() < 1e-6 {
+            return;
+        }
+        let sx: f32 = screen.x.into();
+        let sy: f32 = screen.y.into();
+        self.zoom = new_zoom;
+        self.fits = false;
+        self.ox = sx - model.x as f32 * new_zoom;
+        self.oy = sy - (self.sheet_h - model.y as f32) * new_zoom;
+    }
+
+    // MARK: - Wires
+}
+
+fn append_route(points: &mut Vec<Pt>, from: Pt, to: Pt) {
+    if (from.x - to.x).abs() > 1e-6 && (from.y - to.y).abs() > 1e-6 {
+        points.push(Pt::new(to.x, from.y));
+    }
+    points.push(to);
+}
+
+/// Straight, then 45°: the usual way tracks bend.
+fn route45(from: Pt, to: Pt) -> Vec<Pt> {
+    let dx = to.x - from.x;
+    let dy = to.y - from.y;
+    let ax = dx.abs();
+    let ay = dy.abs();
+    if ax < 0.001 || ay < 0.001 || (ax - ay).abs() < 0.001 {
+        return vec![to];
+    }
+    let d = ax.min(ay);
+    let corner = if ax > ay {
+        Pt::new(from.x + dx.signum() * (ax - d), from.y)
+    } else {
+        Pt::new(from.x, from.y + dy.signum() * (ay - d))
+    };
+    vec![corner, to]
+}
+
+fn rect_intersects(a: Rect, b: Rect) -> bool {
+    !(b.max_x() < a.x || b.x > a.max_x() || b.max_y() < a.y || b.y > a.max_y())
+}
+
+fn rect_contains(r: Rect, p: Pt) -> bool {
+    p.x >= r.x && p.x <= r.max_x() && p.y >= r.y && p.y <= r.max_y()
+}
+
+/// Ray-casting point-in-polygon test.
+fn point_in_polygon(p: Pt, poly: &[Pt]) -> bool {
+    if poly.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let a = poly[i];
+        let b = poly[j];
+        if (a.y > p.y) != (b.y > p.y) {
+            let x = a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x);
+            if p.x < x {
+                inside = !inside;
+            }
+        }
+        j = i;
+    }
+    inside
+}
+
+fn default_library_root() -> Option<PathBuf> {
+    if let Some(repo) = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+    {
+        let library = repo.join("Library");
+        if library.is_dir() {
+            return Some(library);
+        }
+    }
+    let home = std::env::var_os("HOME")?;
+    let support = PathBuf::from(home).join("Library/Application Support/eCad/Library");
+    support.is_dir().then_some(support)
+}
+
+fn scan_library(root: Option<PathBuf>) -> Vec<LibraryEntry> {
+    let Some(root) = root else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    collect_parts(&root, &root, &mut entries);
+    entries.sort_by(|a, b| a.rel.cmp(&b.rel));
+    entries
+}
+
+fn collect_parts(root: &Path, dir: &Path, out: &mut Vec<LibraryEntry>) {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in read.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if path.file_name().and_then(|n| n.to_str()) == Some("Footprints") {
+                continue;
+            }
+            collect_parts(root, &path, out);
+        } else if path.extension().and_then(|x| x.to_str()) == Some("ecadpart") {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .to_string();
+            out.push(LibraryEntry { rel, path });
+        }
+    }
+}
+
+pub(crate) struct IconTooltip {
+    text: &'static str,
+}
+
+impl Render for IconTooltip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(6.0))
+            .py(px(3.0))
+            .rounded(px(4.0))
+            .bg(rgb(0x303030))
+            .text_color(rgb(0xffffff))
+            .text_sm()
+            .child(self.text)
+    }
+}
+
+fn icon_button<F>(cx: &Context<SheetView>, icon: Icon, active: bool, on: F) -> AnyElement
+where
+    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+{
+    let bg = if active { rgb(0xd6e4ff) } else { rgb(0xffffff) };
+    let border = if active { rgb(0x0b74ff) } else { rgb(0x9a9a9a) };
+    let color = if active {
+        Rgba {
+            r: 0.04,
+            g: 0.45,
+            b: 1.0,
+            a: 1.0,
+        }
+    } else {
+        Rgba {
+            r: 0.10,
+            g: 0.10,
+            b: 0.10,
+            a: 1.0,
+        }
+    };
+    div()
+        .id(icon.label())
+        .w(px(28.0))
+        .h(px(28.0))
+        .rounded(px(4.0))
+        .border_1()
+        .border_color(border)
+        .bg(bg)
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
+        )
+        .tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: icon.label() }).into())
+        .child(
+            canvas(
+                move |_bounds, _window, _cx| (),
+                move |bounds, _state, window, cx| {
+                    crate::render::paint_icon(icon, bounds, color, window, cx);
+                },
+            )
+            .w(px(22.0))
+            .h(px(22.0)),
+        )
+        .into_any_element()
+}
+
+fn tool_button<F>(cx: &Context<SheetView>, label: &str, active: bool, on: F) -> Div
+where
+    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+{
+    let bg = if active { rgb(0xd6e4ff) } else { rgb(0xffffff) };
+    div()
+        .px(px(8.0))
+        .py(px(3.0))
+        .rounded(px(4.0))
+        .border_1()
+        .border_color(rgb(0x9a9a9a))
+        .bg(bg)
+        .child(label.to_string())
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
+        )
+}
+
+fn swatch_button<F>(cx: &Context<SheetView>, color: RGBA, active: bool, on: F) -> Div
+where
+    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+{
+    let border = if active { rgb(0x0b74ff) } else { rgb(0x9a9a9a) };
+    div()
+        .w(px(18.0))
+        .h(px(18.0))
+        .rounded(px(3.0))
+        .border_1()
+        .border_color(border)
+        .bg(Rgba {
+            r: color.r as f32,
+            g: color.g as f32,
+            b: color.b as f32,
+            a: color.a as f32,
+        })
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
+        )
+}

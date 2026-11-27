@@ -508,4 +508,19 @@ mod tests {
         placement.side = Some(CopperLayer::Bottom);
         assert_eq!(placement.world(Pt::new(1.0, 0.0)), Pt::new(9.0, 0.0));
     }
+
+    #[test]
+    fn pad_outline_and_bounds() {
+        let pad = Pad {
+            number: 1,
+            shape: PadShape::Rect,
+            center: Pt::new(0.0, 0.0),
+            size: Size::new(2.0, 1.0),
+            rotation: 0.0,
+            drill: None,
+        };
+        assert!(pad.outline(8).len() >= 4);
+        let b = pad.bounds();
+        assert!((b.w - 2.0).abs() < 1e-9 && (b.h - 1.0).abs() < 1e-9);
+    }
 }

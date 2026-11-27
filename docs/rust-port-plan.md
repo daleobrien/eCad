@@ -381,3 +381,10 @@ App-bundle polish, then delete the Swift sources.
   `~/Library/Application Support/eCad/window_state.txt` and restores them on the
   next launch. (GPUI 0.2.2 has no accessibility API, so icon names remain the
   hover tooltips.)
+- **2026-11-28 (code layout + tests):** the largest modules were split into
+  folders — app `render/` (`mod`, `primitives`, `title`, `board`, `icons`) and
+  `sheet_view/` (`mod`, `input`, `edit`, `panels`, `dialogs`, `files`, `find`,
+  `history`, `board`), and core `kicad/` (`mod`, `sexpr`, `footprint`, `symbol`,
+  `schematic`) and `gerber/` (`mod`, `writer`, `manufacturing`, `font`). Added
+  tests for through-hole pad import, malformed S-expressions, pad outlines, the
+  part-array envelope round-trip and cross-page BOM grouping (68 tests).

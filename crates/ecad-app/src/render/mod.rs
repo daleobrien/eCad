@@ -1,0 +1,176 @@
+//! Drawing a page of a schematic with GPUI.
+//!
+//! The model is in millimetres with y increasing *up* (the Swift view was not
+//! flipped), so [`View`] flips y when it maps to the screen. Primitives are
+//! stroked/filled with `PathBuilder`; text is shaped with the GPUI text system
+//! and drawn as whole strings at their anchor (per-character arc layout and
+//! rotation are not reproduced yet).
+
+mod board;
+mod icons;
+mod primitives;
+mod title;
+pub(crate) use self::board::*;
+pub(crate) use self::icons::*;
+pub(crate) use self::primitives::*;
+pub(crate) use self::title::*;
+
+use ecad_core::primitive::{
+    approx_text_size, Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE,
+};
+use ecad_core::{
+    Board, BoardPlacement, CopperLayer, Footprint, Page, Primitive, PrimitiveKind, Pt,
+    RatsnestLine, Rect, Size, TitleBlock, RGBA,
+};
+use gpui::*;
+use std::collections::{HashMap, HashSet};
+use uuid::Uuid;
+
+/// Sheet millimetres <-> screen pixels.
+#[derive(Copy, Clone, Debug)]
+pub struct View {
+    /// Pixels per millimetre.
+    pub zoom: f32,
+    /// Screen position of the sheet's (0, 0) corner.
+    pub ox: f32,
+    pub oy: f32,
+    /// Sheet height in millimetres (for the y flip).
+    pub sheet_h: f32,
+}
+
+impl View {
+    /// A model point in screen pixels (y flipped).
+    pub fn sp(&self, p: Pt) -> Point<Pixels> {
+        point(
+            px(self.ox + p.x as f32 * self.zoom),
+            px(self.oy + (self.sheet_h - p.y as f32) * self.zoom),
+        )
+    }
+
+    pub fn len(&self, mm: f64) -> f32 {
+        mm as f32 * self.zoom
+    }
+}
+
+/// What the canvas highlights on top of the drawing.
+#[derive(Default)]
+/// The in-place text editor overlaid on a label.
+pub struct EditOverlay {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub text: String,
+    pub size_px: f32,
+}
+
+pub struct Overlay {
+    pub selection: HashSet<Uuid>,
+    pub hover: Option<Uuid>,
+    pub band: Option<(Pt, Pt)>,
+    pub handles: Vec<Pt>,
+    pub wire: Option<Vec<Pt>>,
+    pub wire_cursor: Option<Pt>,
+    pub edit: Option<EditOverlay>,
+    pub issues: Vec<(Pt, bool)>,
+}
+
+const SELECT: Rgba = Rgba {
+    r: 0.0,
+    g: 0.45,
+    b: 1.0,
+    a: 1.0,
+};
+
+const HOVER: Rgba = Rgba {
+    r: 0.35,
+    g: 0.65,
+    b: 1.0,
+    a: 1.0,
+};
+
+const INK: Rgba = Rgba {
+    r: 0.0,
+    g: 0.0,
+    b: 0.0,
+    a: 1.0,
+};
+
+/// Draw a whole page: paper, grid, border, title block, parts, junctions.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_page(
+    view: &View,
+    sheet: Size,
+    page: &Page,
+    page_index: usize,
+    page_count: usize,
+    title: Option<&TitleBlock>,
+    display_name: &str,
+    junctions: &[Pt],
+    overlay: &Overlay,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    draw_grid(view, sheet, window);
+    draw_border(view, sheet, window);
+    draw_title_block(
+        view,
+        sheet,
+        page,
+        page_index,
+        page_count,
+        title,
+        display_name,
+        window,
+        cx,
+    );
+
+    for part in &page.parts {
+        for item in &part.items {
+            // Light ink from the old navy sheet would vanish on white.
+            let color = if item.color.luminance() > 0.7 {
+                INK
+            } else {
+                to_gpui(item.color)
+            };
+            draw_primitive(item, color, view, window, cx);
+        }
+    }
+
+    for p in junctions {
+        fill_circle(view.sp(*p), view.len(1.0), INK, window);
+    }
+
+    draw_overlay(view, page, overlay, window, cx);
+}
+
+#[allow(clippy::too_many_arguments)]
+/// A cell of the drawing's title block.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum TitleCell {
+    Title,
+    Page,
+    Revision,
+    Date,
+    Author,
+    Company,
+    SheetNumber,
+}
+
+const TITLE_BLOCK_W: f64 = 130.0;
+const TITLE_BLOCK_H: f64 = 30.0;
+
+/// The PCB box on the sheet: area panel, board shape, footprints, tracks, vias.
+/// Extra board state drawn on top: selection, hover and the routing preview.
+pub struct BoardOverlay<'a> {
+    pub selection: &'a HashSet<Uuid>,
+    pub hover: Option<Uuid>,
+    /// The track being routed, in board millimetres (already including the
+    /// cursor), drawn faintly on `route_layer`.
+    pub route: Option<&'a [Pt]>,
+    pub route_layer: CopperLayer,
+    /// The snapped cursor, drawn as a cross while routing.
+    pub route_cursor: Option<Pt>,
+    /// Connections still to route, drawn as the ratsnest.
+    pub ratsnest: &'a [RatsnestLine],
+}

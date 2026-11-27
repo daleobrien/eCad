@@ -453,4 +453,14 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn part_array_round_trips() {
+        let part = Part::new(Vec::new(), None);
+        let bytes = write_part(&part).unwrap();
+        let raw = gzip::unwrap(&bytes).unwrap();
+        let value: Value = serde_json::from_slice(&raw).unwrap();
+        assert!(value["body"].is_array());
+        assert_eq!(read_part(&bytes).unwrap(), part);
+    }
 }

@@ -178,6 +178,33 @@ final class Document: NSDocument {
     }
 }
 
+/// Opens a file into the window that is already showing an empty untitled
+/// drawing, so picking a recent document doesn't leave a blank window behind.
+final class DocumentController: NSDocumentController {
+    override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
+                               completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void) {
+        let blank = displayDocument
+            ? (currentDocument as? Document).flatMap { Self.isBlank($0) ? $0 : nil }
+            : nil
+        super.openDocument(withContentsOf: url, display: displayDocument) { document, alreadyOpen, error in
+            // Close the empty untitled document only once the file has opened,
+            // so a failed open never leaves the app without a window.
+            if error == nil, let document, let blank, blank !== document {
+                blank.close()
+            }
+            completionHandler(document, alreadyOpen, error)
+        }
+    }
+
+    /// An untitled drawing with nothing on any page.
+    private static func isBlank(_ document: Document) -> Bool {
+        guard document.fileURL == nil else { return false }
+        let drawing = document.drawing
+        if drawing.titleBlock != nil { return false }
+        return drawing.pages.allSatisfy { $0.parts.isEmpty && $0.board == nil }
+    }
+}
+
 // MARK: - Reference numbers
 
 extension Drawing {

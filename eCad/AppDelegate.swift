@@ -16,6 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let delegate = AppDelegate()
         app.delegate = delegate
         app.mainMenu = MainMenu.make()
+        // Create our controller before any document opens so it becomes the
+        // shared document controller, letting an open file reuse an empty
+        // untitled window. (Created after the menu so AppKit can add "Open
+        // Recent" to the File menu.)
+        _ = DocumentController()
         app.run()
     }
 

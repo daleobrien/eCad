@@ -6,13 +6,21 @@
 //! {"format": "ecad.drawing", "version": 2, "body": { ... }}
 //! ```
 //!
-//! gzip-compressed. The loader also accepts a bare body (no envelope) so hand
-//! written or pre-converter files still open.
+//! gzip-compressed. Each kind of file has its own current version, so they can
+//! change independently. On load, a file that is **older** than the current
+//! version is migrated up (see [`migrate`]); a file that is **newer** is
+//! refused with a message, so an old app never silently mangles a new file.
+//!
+//! A bare body (no envelope) still opens: its version comes from an in-body
+//! `"version"` key (the old Swift files carried `version: 1`), or is assumed
+//! current. The old Swift format used camelCase keys, so version 1 is upgraded
+//! by snake-casing the keys (the same change the one-off converter made).
 
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use serde::{de::DeserializeOwned, Serialize};
+use serde_json::Value;
 
 use crate::board::Footprint;
 use crate::gzip;
@@ -21,33 +29,140 @@ use crate::model::{Drawing, Part};
 pub const FORMAT_DRAWING: &str = "ecad.drawing";
 pub const FORMAT_PART: &str = "ecad.part";
 pub const FORMAT_FOOTPRINT: &str = "ecad.footprint";
-pub const FORMAT_VERSION: u32 = 2;
 
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+/// Current on-disk version of each file kind. Bump one when its shape changes,
+/// and add the matching step to [`migrate`].
+pub const DRAWING_VERSION: u32 = 2;
+pub const PART_VERSION: u32 = 2;
+pub const FOOTPRINT_VERSION: u32 = 2;
+
+/// The version and format found in a file, without decoding the body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileInfo {
+    pub format: Option<String>,
+    pub version: u32,
+}
+
+/// Read a file's format and version without decoding the body.
+pub fn inspect(bytes: &[u8]) -> Result<FileInfo> {
     let raw = gzip::unwrap(bytes)?;
-    let value: serde_json::Value = serde_json::from_slice(&raw)?;
-    let body = value.get("body").cloned().unwrap_or(value);
+    let value: Value = serde_json::from_slice(&raw)?;
+    let (format, version) = envelope(&value, 0);
+    Ok(FileInfo { format, version })
+}
+
+/// Split a decoded JSON value into (format, version, body).
+fn envelope(value: &Value, default_version: u32) -> (Option<String>, u32) {
+    if let Value::Object(map) = value {
+        if let Some(Value::String(format)) = map.get("format") {
+            if let Some(version) = map.get("version").and_then(Value::as_u64) {
+                return (Some(format.clone()), version as u32);
+            }
+        }
+    }
+    // Legacy / bare body: the old files carried a `version` key in the body.
+    let version = value
+        .get("version")
+        .and_then(Value::as_u64)
+        .map(|v| v as u32)
+        .unwrap_or(default_version);
+    (None, version)
+}
+
+fn decode<T: DeserializeOwned>(bytes: &[u8], format: &str, current: u32) -> Result<T> {
+    let raw = gzip::unwrap(bytes)?;
+    let value: Value = serde_json::from_slice(&raw)?;
+
+    let (found_format, version) = envelope(&value, current);
+    if let Some(found) = &found_format {
+        if found != format {
+            bail!("expected a {format} file, found {found}");
+        }
+    }
+    if version > current {
+        bail!(
+            "this file is version {version}, newer than this app supports ({current}); \
+             please update eCad"
+        );
+    }
+
+    let mut body = if found_format.is_some() {
+        value.get("body").cloned().unwrap_or(Value::Null)
+    } else {
+        value
+    };
+    if version < current {
+        migrate(version, current, &mut body)?;
+    }
     Ok(serde_json::from_value(body)?)
 }
 
-fn encode<T: Serialize>(value: &T, format: &str) -> Result<Vec<u8>> {
+fn encode<T: Serialize>(value: &T, format: &str, version: u32) -> Result<Vec<u8>> {
     let envelope = serde_json::json!({
         "format": format,
-        "version": FORMAT_VERSION,
+        "version": version,
         "body": value,
     });
     let raw = serde_json::to_vec(&envelope)?;
     Ok(gzip::compress(&raw)?)
 }
 
+/// Upgrade a body from on-disk `from` to the current `to` version.
+fn migrate(from: u32, to: u32, body: &mut Value) -> Result<()> {
+    let mut version = from;
+    while version < to {
+        match version {
+            // v1 was the Swift camelCase format; v2 is snake_case keys.
+            1 => snake_case_keys(body),
+            other => bail!("no way to upgrade a version {other} file"),
+        }
+        version += 1;
+    }
+    Ok(())
+}
+
+/// Recursively rename object keys from camelCase to snake_case. Idempotent.
+fn snake_case_keys(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            let old = std::mem::take(map);
+            for (key, mut child) in old {
+                snake_case_keys(&mut child);
+                map.insert(to_snake(&key), child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                snake_case_keys(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn to_snake(key: &str) -> String {
+    let mut out = String::with_capacity(key.len() + 2);
+    for (i, ch) in key.char_indices() {
+        if ch.is_ascii_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 // MARK: - Drawings
 
 pub fn read_drawing(bytes: &[u8]) -> Result<Drawing> {
-    decode(bytes)
+    decode(bytes, FORMAT_DRAWING, DRAWING_VERSION)
 }
 
 pub fn write_drawing(drawing: &Drawing) -> Result<Vec<u8>> {
-    encode(drawing, FORMAT_DRAWING)
+    encode(drawing, FORMAT_DRAWING, DRAWING_VERSION)
 }
 
 pub fn load_drawing(path: impl AsRef<Path>) -> Result<Drawing> {
@@ -62,11 +177,11 @@ pub fn save_drawing(drawing: &Drawing, path: impl AsRef<Path>) -> Result<()> {
 // MARK: - Parts
 
 pub fn read_part(bytes: &[u8]) -> Result<Part> {
-    decode(bytes)
+    decode(bytes, FORMAT_PART, PART_VERSION)
 }
 
 pub fn write_part(part: &Part) -> Result<Vec<u8>> {
-    encode(part, FORMAT_PART)
+    encode(part, FORMAT_PART, PART_VERSION)
 }
 
 pub fn load_part(path: impl AsRef<Path>) -> Result<Part> {
@@ -81,11 +196,11 @@ pub fn save_part(part: &Part, path: impl AsRef<Path>) -> Result<()> {
 // MARK: - Footprints
 
 pub fn read_footprint(bytes: &[u8]) -> Result<Footprint> {
-    decode(bytes)
+    decode(bytes, FORMAT_FOOTPRINT, FOOTPRINT_VERSION)
 }
 
 pub fn write_footprint(footprint: &Footprint) -> Result<Vec<u8>> {
-    encode(footprint, FORMAT_FOOTPRINT)
+    encode(footprint, FORMAT_FOOTPRINT, FOOTPRINT_VERSION)
 }
 
 pub fn load_footprint(path: impl AsRef<Path>) -> Result<Footprint> {
@@ -126,6 +241,10 @@ mod tests {
         assert!(gzip::is_gzip(&bytes));
         let back = read_drawing(&bytes).unwrap();
         assert_eq!(back, drawing);
+
+        let info = inspect(&bytes).unwrap();
+        assert_eq!(info.format.as_deref(), Some(FORMAT_DRAWING));
+        assert_eq!(info.version, DRAWING_VERSION);
     }
 
     #[test]
@@ -135,5 +254,44 @@ mod tests {
         assert_eq!(drawing.pages.len(), 1);
         assert!(drawing.title_block.is_none());
         assert!(drawing.pages[0].board.is_none());
+    }
+
+    #[test]
+    fn a_newer_version_is_refused() {
+        let json = br#"{"format":"ecad.drawing","version":999,"body":{"pages":[]}}"#;
+        let error = read_drawing(json).unwrap_err().to_string();
+        assert!(error.contains("newer"), "message was: {error}");
+    }
+
+    #[test]
+    fn the_wrong_format_is_refused() {
+        let json = br#"{"format":"ecad.part","version":2,"body":{"items":[]}}"#;
+        let error = read_drawing(json).unwrap_err().to_string();
+        assert!(error.contains("ecad.drawing"), "message was: {error}");
+    }
+
+    #[test]
+    fn version_one_camel_case_keys_migrate() {
+        // The old Swift format: camelCase keys and an in-body `version`.
+        let json =
+            br#"{"version":1,"sheetSize":[120,80],"titleBlock":null,"pages":[{"name":"1","parts":[]}]}"#;
+        let drawing = read_drawing(json).unwrap();
+        assert_eq!(drawing.sheet_size, crate::model::Size(120.0, 80.0));
+        assert_eq!(drawing.pages.len(), 1);
+    }
+
+    #[test]
+    fn snake_case_conversion_handles_lists_and_values() {
+        let mut value = serde_json::json!({
+            "lineWidth": 0.5,
+            "items": [{ "roundRect": 1, "nestedKey": [ {"innerKey": 2} ] }],
+            "kind": "netLabel"
+        });
+        snake_case_keys(&mut value);
+        assert_eq!(value["line_width"], 0.5);
+        assert_eq!(value["items"][0]["round_rect"], 1);
+        assert_eq!(value["items"][0]["nested_key"][0]["inner_key"], 2);
+        // String values are left alone.
+        assert_eq!(value["kind"], "netLabel");
     }
 }

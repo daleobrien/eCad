@@ -74,6 +74,14 @@ Same JSON values as before, with **snake_case keys** and a small envelope:
 Formats: `ecad.drawing` (`.ecad`), `ecad.part` (`.ecadpart`),
 `ecad.footprint` (`.ecadfoot`). Files are gzip-compressed, as before.
 
+Each format has its own version (`DRAWING_VERSION`, `PART_VERSION`,
+`FOOTPRINT_VERSION`). Loading checks the format and version: a file **newer**
+than the app is refused with a message, and an **older** one is migrated up
+(version 1 — the old Swift camelCase format — is upgraded by snake-casing keys,
+so pre-converter files open with their real values). A bare body with no
+envelope still opens, taking its version from a legacy in-body `version`.
+`document::inspect` reads a file's format and version without decoding it.
+
 The old files were converted once with a temporary script (gzip/plain JSON in,
 snake_case keys and the envelope out, leaving points, colours, enum strings and
 UUIDs untouched). That script and the Swift-era Python generators in `Tools/`
@@ -301,3 +309,10 @@ App-bundle polish, then delete the Swift sources.
   file; JLCPCB-style positions and BOM CSVs; and a fabrication note. It all
   lives in `ecad-core::gerber` (pure and tested). Silkscreen reference text is
   left out of the Gerber, since that needs font glyph outlines.
+- **2026-11-28 (file versions):** every file kind now carries its own version and
+  the loader enforces it — newer files are refused with a clear message and older
+  ones are migrated up. The first migration upgrades the old Swift (v1, camelCase)
+  files to v2 by snake-casing keys, so pre-converter drawings open with their real
+  data (the copied 36Keys drawing went from an A3-defaulted load to its true
+  860×594 sheet). `document::inspect` reads a file's format and version without
+  decoding the body.

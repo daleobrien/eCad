@@ -1,0 +1,5 @@
+[toolchain]
+# GPUI is built against a recent nightly. Override per project so `cargo`
+# picks it up automatically inside this repo.
+channel = "nightly"
+components = ["rustfmt", "clippy"]

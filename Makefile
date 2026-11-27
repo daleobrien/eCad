@@ -1,42 +1,76 @@
-# Convenience wrapper around xcodebuild and the library/cover scripts.
-# Run `make` (or `make help`) for the list. LIBRARY=... sets where the
-# starter library is written (default: Library, in this repo).
+# eCad — a schematic editor for macOS, built with Rust + GPUI.
+# Run `make` (or `make help`) for the list of tasks.
 
 .DEFAULT_GOAL := help
-.PHONY: help build test run open library footprints cover git-diff clean
+.PHONY: help build release run test check app open library footprints convert cover git-diff clean
 
 LIBRARY ?= Library
-APP := build/Release/eCad.app
+APP     := build/eCad.app
+
+# Ask cargo where it is putting binaries (respects CARGO_TARGET_DIR).
+TARGET_DIR := $(shell cargo metadata --format-version 1 --no-deps 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])' 2>/dev/null)
+BIN        := $(TARGET_DIR)/release/ecad
 
 help:
 	@echo "eCad — common tasks"
 	@echo
-	@echo "  make build      build $(APP) with xcodebuild"
-	@echo "  make test       run the unit tests (eCadTests)"
-	@echo "  make run        build, then open the app"
-	@echo "  make open       open the project in Xcode"
+	@echo "  make build      cargo build --workspace (debug)"
+	@echo "  make release    cargo build --release"
+	@echo "  make run        build and run the app"
+	@echo "  make test       run the cargo tests"
+	@echo "  make check      cargo fmt --check, clippy and tests"
+	@echo "  make app        build $(APP) (a runnable macOS bundle)"
+	@echo "  make open       build the bundle and open it"
 	@echo "  make library    write the starter parts library to $(LIBRARY)"
 	@echo "  make footprints write the starter footprints to $(LIBRARY)/Footprints"
+	@echo "  make convert    convert old files: make convert FILES='a.ecad Library/'"
 	@echo "  make cover      redraw docs/cover.png from that library (needs Pillow)"
 	@echo "  make git-diff   let git diff show eCad files as JSON (this clone only)"
-	@echo "  make clean      remove build/"
+	@echo "  make clean      remove build/ (not the cargo cache)"
 
 build:
-	xcodebuild -project eCad.xcodeproj -target eCad -configuration Release SYMROOT=$(CURDIR)/build -quiet
+	cargo build --workspace
+
+release:
+	cargo build --release -p ecad-app
+
+run:
+	cargo run -p ecad-app
+
 test:
-	xcodebuild test -project eCad.xcodeproj -scheme eCad -destination 'platform=macOS' -quiet
-run: build
-	open $(APP)
-open:
-	open eCad.xcodeproj
+	cargo test --workspace
+
+check:
+	cargo fmt --all --check
+	cargo clippy --workspace --all-targets
+	cargo test --workspace
+
+app: release
+	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
+	cp "$(BIN)" "$(APP)/Contents/MacOS/eCad"
+	cp Resources/Info.plist "$(APP)/Contents/Info.plist"
+	cp -f Resources/eCad.icns "$(APP)/Contents/Resources/eCad.icns"
+	codesign --force --sign - "$(APP)"
+	@echo "Built $(APP)"
+
+open: app
+	open "$(APP)"
+
 library:
 	python3 Tools/make_starter_library.py $(LIBRARY)
+
 footprints:
 	python3 Tools/make_footprints.py $(LIBRARY)
+
+convert:
+	python3 Tools/ecad_convert.py $(FILES)
+
 cover:
 	python3 docs/cover.py $(LIBRARY) docs/cover.png
+
 git-diff:
 	git config diff.ecad.textconv "$(CURDIR)/Tools/ecad-textconv"
 	git config diff.ecad.cachetextconv true
+
 clean:
 	rm -rf build

@@ -1,0 +1,155 @@
+# eCad — Rust + GPUI port plan
+
+**Status:** in progress. Phases 0–1 are done (workspace + walking skeleton).
+**Scope for this arc:** schematic-first (Phases 0–4). The PCB editor, KiCad
+import/export and Gerber output are later.
+
+## Decisions
+
+- **Schematic-first.** Get a working schematic editor on GPUI before the PCB.
+- **In-place conversion.** The Rust workspace lives at the repo root next to the
+  existing Swift sources. The Swift app stays until parity, then is deleted.
+- **New file format + one-off converter.** We are free of byte-for-byte
+  `Codable` compatibility. Old files are converted with `Tools/ecad_convert.py`.
+- **Nightly toolchain.** GPUI tracks recent nightly; pinned in `rust-toolchain.toml`.
+
+## Goals and non-goals
+
+Goals (this arc): open/edit/save drawings, draw and wire a schematic, parts
+library sidebar, part details panel, netlist, design check, title block.
+
+Non-goals (for now): PCB layout, routing, Gerber/drill export, KiCad import,
+Quick Look, macOS "Versions" browsing, cross-app drag and drop.
+
+## What the Swift app is
+
+~9,000 lines of AppKit: a document-based app (`NSDocument`, autosave, versions,
+snapshot undo) with a custom-drawn canvas (`SheetView`, `BoardView`), an
+`NSOutlineView` library sidebar, an inspector, and a toolbar. Persistence is
+`Codable` → minified, gzip-compressed JSON. Text metrics come from AppKit;
+Gerber text from CoreText.
+
+## Target architecture
+
+```mermaid
+graph TD
+    APP["ecad-app binary: GPUI views, windows, menus"] --> CORE["ecad-core: model, geometry, netlist, formats"]
+    APP --> GPUI["gpui"]
+    CORE --> SERDE["serde / serde_json"]
+    CORE --> FMT["flate2 gzip"]
+    CORE --> KURBO["kurbo geometry"]
+```
+
+`ecad-core` is UI-agnostic and unit-tested; it ports almost line-for-line from
+the Swift model and algorithms. `ecad-app` owns windows, drawing and input.
+
+### Layout
+
+```
+Cargo.toml                 workspace
+rust-toolchain.toml        nightly
+crates/ecad-core/src/      model, geometry, netlist, checks, file formats
+crates/ecad-app/src/       main, sheet_view, (later) inspector, sidebar, board
+Resources/                 Info.plist, eCad.icns
+Library/                   unchanged
+Tools/                     Python generators + ecad_convert.py
+```
+
+### Dependencies
+
+- `gpui = "=0.2.2"` — pin even patch releases; the API is pre-1.0.
+- `serde`, `serde_json` — new file format.
+- `flate2` — gzip (replaces the hand-rolled `Gzip.swift`).
+- `kurbo` — affine/beziers/bounds for the model (when the model lands).
+
+## The new file format
+
+Same JSON values as before, with **snake_case keys** and a small envelope:
+
+```json
+{"format": "ecad.drawing", "version": 2, "body": { "...": "..." }}
+```
+
+Formats: `ecad.drawing` (`.ecad`), `ecad.part` (`.ecadpart`),
+`ecad.footprint` (`.ecadfoot`). Files are gzip-compressed, as before.
+
+`Tools/ecad_convert.py` reads the old files (gzip or plain), renames keys
+recursively (`lineWidth` → `line_width`), leaves points/colours/enums/UUIDs
+alone, and writes the new file. It writes `NAME.new` unless `--in-place`;
+directories are searched recursively.
+
+```sh
+make convert FILES='/path/to/drawing.ecad /path/to/Library'
+# or, to inspect, write readable JSON:
+python3 Tools/ecad_convert.py --plain --in-place drawing.ecad
+```
+
+## Phases
+
+### Phase 0 — Bootstrap (done)
+Cargo workspace, nightly pin, `Info.plist`, `Makefile`, CI rewrite.
+
+### Phase 1 — Walking skeleton (done)
+GPUI window, app menu, an empty A3 sheet with the alignment-dot grid.
+
+### Phase 2 — Core model (next)
+Port `Model.swift`, `Geometry.swift` (done), `Gzip` (→flate2), `Netlist`,
+`WireTidy`, `DesignCheck`, `PinTable`, `Footprint`, and the new file
+serialization. Port the XCTest suite to `#[test]`. Validate by converting a real
+library and drawing, loading, and re-saving.
+
+Deliverable: `cargo test` green; `ecad-core` loads the converted files.
+
+### Phase 3 — Schematic canvas
+Sheet with grid, all primitives, pins, wires, net labels, title block.
+Selection, hover, move, control-point drag, rubber band, snapping,
+zoom/pan/fit; wire mode; rotate/flip/fill; in-place text edit; clipboard;
+group/explode. This is the largest phase and lands in sub-steps (render-only →
+selection → move/edit → wire → text → clipboard).
+
+### Phase 4 — Window chrome
+Library sidebar (tree + search + preview + drag-to-sheet), part details and pin
+table, board inspector stub, page tabs, toolbar, Find, Check Design panel,
+title block editor, pin-table dialog. Then this arc is feature-complete for
+schematic work.
+
+### Later
+PCB editor, KiCad import/export, PDF/PNG/Gerber export, print, autosave,
+App-bundle polish, then delete the Swift sources.
+
+## Build and packaging
+
+- `make build` / `make run` / `make test` wrap cargo.
+- `make app` builds `build/eCad.app` (binary + `Info.plist` + icon,
+  ad-hoc `codesign`).
+- Bundle id `com.daleobrien.eCad`; UTIs for `.ecad`, `.ecadpart`,
+  `.ecadfoot` are declared without `NSDocumentClass`.
+
+## CI
+
+`.github/workflows/build.yml` installs nightly, then runs
+`cargo build`, `cargo test`, `cargo clippy`, and `make app`.
+
+## Testing strategy
+
+- Port every existing XCTest (nets, wire tidy, library links, numbering, pin
+  tables, gzip round-trip, JSON round-trip, older files, S-expressions, KiCad
+  footprint names, 45° routing, ratsnest).
+- Golden fixtures: before deleting Swift, export reference PNG/PDF for sample
+  drawings and compare the Rust renderer against them.
+
+## Risks
+
+- **GPUI churn.** Pin the exact version; expect renames between minor releases.
+- **Text metrics.** cosmic-text vs Core Graphics will differ slightly; accept
+  small differences, keep layout logic in the model.
+- **Export text.** PDF/PNG/Gerber text needs a non-GPUI text backend
+  (cosmic-text + tiny-skia / pdf writer) when those phases land.
+- **Native gaps.** File panels, print, clipboard use GPUI APIs where present and
+  a thin `objc2` bridge otherwise.
+
+## Progress log
+
+- **2026-11-27:** Workspace scaffolded; `ecad-core` geometry ported with tests;
+  GPUI window draws the A3 sheet and grid; new-format converter added;
+  `Makefile`, `Info.plist`, CI updated.

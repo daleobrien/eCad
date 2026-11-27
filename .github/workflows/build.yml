@@ -1,6 +1,6 @@
-# Builds the app and runs the unit tests on every push and pull request, so compile errors show up
-# on GitHub. Free for public repositories; private ones use the account's
-# macOS minutes (counted 10x).
+# Builds the Rust/GPUI app and runs the unit tests on every push and pull
+# request, so compile errors show up on GitHub. macOS minutes are counted
+# against the free allowance on private repos.
 name: Build
 
 on:
@@ -12,7 +12,21 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
+      # GPUI tracks a recent nightly.
+      - name: Install nightly toolchain
+        run: rustup toolchain install nightly --profile minimal --component rustfmt --component clippy
+
+      - uses: Swatinem/rust-cache@v2
+
       - name: Build
-        run: make build
+        run: cargo build --workspace
+
       - name: Test
-        run: make test
+        run: cargo test --workspace
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets
+
+      - name: Bundle the app
+        run: make app

@@ -230,3 +230,9 @@ App-bundle polish, then delete the Swift sources.
   cell geometry shared from `render` so drawing and hit-testing agree. The right
   panel's **Title** tab offers the same fields as an alternate. Edits create the
   `title_block` on first change and take part in undo/redo.
+- **2026-11-28 (Phase 4f):** **New IC** (second toolbar row) opens a modal dialog
+  that builds a symbol from a pasted datasheet pin table using the core
+  `PinTable`. It has Name/Prefix/Footprint fields, a layout choice (power-left,
+  split, package), a multi-line pin-table box, and a live pin count; ⌘V pastes
+  from the system clipboard and ⌘↩ (or **Create**) places the numbered part in
+  the view centre. Escape cancels.

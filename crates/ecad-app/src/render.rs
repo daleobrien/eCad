@@ -46,6 +46,9 @@ pub struct Overlay {
     pub selection: HashSet<Uuid>,
     pub hover: Option<Uuid>,
     pub band: Option<(Pt, Pt)>,
+    pub handles: Vec<Pt>,
+    pub wire: Option<Vec<Pt>>,
+    pub wire_cursor: Option<Pt>,
 }
 
 const SELECT: Rgba = Rgba {
@@ -146,10 +149,57 @@ fn draw_overlay(view: &View, page: &Page, overlay: &Overlay, window: &mut Window
             stroke_rect_model(view, b, 1.0, Rgba { a: 0.8, ..HOVER }, window);
         }
     }
+    // Control points of selected primitives.
+    for handle in &overlay.handles {
+        let center = view.sp(*handle);
+        fill_circle(
+            center,
+            3.0,
+            Rgba {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
+            window,
+        );
+        stroke_circle(center, 3.0, 1.0, Rgba { a: 0.9, ..SELECT }, window);
+    }
+
     if let Some((a, b)) = overlay.band {
         let r = Rect::from_corners(a, b);
         fill_rect_model(view, r, Rgba { a: 0.08, ..SELECT }, window);
         stroke_rect_model(view, r, 1.0, Rgba { a: 0.7, ..SELECT }, window);
+    }
+
+    // The wire being drawn.
+    if let Some(points) = &overlay.wire {
+        stroke_poly(
+            points,
+            false,
+            1.5,
+            Rgba {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.6,
+            },
+            view,
+            window,
+        );
+    }
+    if let Some(cursor) = overlay.wire_cursor {
+        fill_circle(
+            view.sp(cursor),
+            2.0,
+            Rgba {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.6,
+            },
+            window,
+        );
     }
 }
 
@@ -171,6 +221,26 @@ fn fill_rect_model(view: &View, r: Rect, color: Rgba, window: &mut Window) {
         Pt::new(r.x, r.max_y()),
     ];
     fill_poly(&corners, color, view, window);
+}
+
+fn stroke_circle(center: Point<Pixels>, radius: f32, width: f32, color: Rgba, window: &mut Window) {
+    let cx: f32 = center.x.into();
+    let cy: f32 = center.y.into();
+    let steps = 16;
+    let mut pb = PathBuilder::stroke(px(width));
+    for k in 0..=steps {
+        let a = k as f32 / steps as f32 * std::f32::consts::TAU;
+        let p = point(px(cx + radius * a.cos()), px(cy + radius * a.sin()));
+        if k == 0 {
+            pb.move_to(p);
+        } else {
+            pb.line_to(p);
+        }
+    }
+    pb.close();
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
 }
 
 // MARK: - Sheet furniture

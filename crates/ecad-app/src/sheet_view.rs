@@ -1,13 +1,15 @@
-//! One page of a drawing on screen, with selection, moving and zoom.
+//! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
+//! control points, undo and saving.
 //!
 //! The camera is kept in screen pixels per millimetre plus the screen position
 //! of the sheet's origin. Interaction is hit-tested in model millimetres so it
 //! is independent of the zoom.
 
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ecad_core::{Drawing, Netlist, Page, Pt, Rect, GRID_PITCH};
+use ecad_core::{Drawing, Netlist, Page, Part, Primitive, PrimitiveKind, Pt, Rect, GRID_PITCH};
 use gpui::prelude::*;
 use gpui::*;
 use uuid::Uuid;
@@ -18,15 +20,25 @@ const MIN_ZOOM: f32 = 0.05;
 const MAX_ZOOM: f32 = 64.0;
 /// How close (in screen pixels) a click must be to count as hitting a part.
 const PICK_PIXELS: f32 = 6.0;
+/// How many undo steps to keep.
+const UNDO_LIMIT: usize = 200;
 
 enum Drag {
     Idle,
     /// Moving the selection. `reference` is the model point that snaps to the
-    /// grid; `applied` is how far it has moved so far this drag.
+    /// grid; `applied` is how far it has moved so far this drag; `recorded`
+    /// says whether the pre-drag snapshot is already on the undo stack.
     Move {
         start: Pt,
         reference: Pt,
         applied: Pt,
+        recorded: bool,
+    },
+    /// Dragging one control point of a selected primitive.
+    Control {
+        part: Uuid,
+        index: usize,
+        recorded: bool,
     },
     /// Rubber-band selection from `origin` to `current`.
     Band {
@@ -46,11 +58,19 @@ pub struct SheetView {
     drawing: Arc<Drawing>,
     page_index: usize,
     display_name: String,
+    path: Option<PathBuf>,
     focus: FocusHandle,
 
     selection: HashSet<Uuid>,
     hover: Option<Uuid>,
     drag: Drag,
+    undo: Vec<Drawing>,
+    redo: Vec<Drawing>,
+
+    // Wire drawing.
+    wire_mode: bool,
+    pending: Vec<Pt>,
+    wire_cursor: Option<Pt>,
 
     // Camera: screen pixels per millimetre, and the screen position of the
     // sheet's (0, 0) corner.
@@ -65,15 +85,26 @@ pub struct SheetView {
 }
 
 impl SheetView {
-    pub fn new(drawing: Drawing, display_name: String, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        drawing: Drawing,
+        display_name: String,
+        path: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             drawing: Arc::new(drawing),
             page_index: 0,
             display_name,
+            path,
             focus: cx.focus_handle(),
             selection: HashSet::new(),
             hover: None,
             drag: Drag::Idle,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            wire_mode: false,
+            pending: Vec::new(),
+            wire_cursor: None,
             zoom: 0.0,
             ox: 0.0,
             oy: 0.0,
@@ -107,6 +138,24 @@ impl SheetView {
             .map(|part| part.id)
     }
 
+    /// A control point of a selected single-primitive part near `p`.
+    fn hit_control(&self, p: Pt) -> Option<(Uuid, usize)> {
+        let page = self.drawing.pages.get(self.page_index)?;
+        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        for part in page.parts.iter().rev() {
+            if !self.selection.contains(&part.id) || part.items.len() != 1 {
+                continue;
+            }
+            let item = &part.items[0];
+            for (i, cp) in item.control_points().iter().enumerate() {
+                if cp.distance(p) <= tolerance {
+                    return Some((part.id, i));
+                }
+            }
+        }
+        None
+    }
+
     fn page_mut(&mut self) -> Option<&mut Page> {
         let index = self.page_index;
         Arc::make_mut(&mut self.drawing).pages.get_mut(index)
@@ -136,6 +185,45 @@ impl SheetView {
         bounds.map(|r| r.center())
     }
 
+    // MARK: - History
+
+    fn push_undo(&mut self) {
+        self.undo.push((*self.drawing).clone());
+        if self.undo.len() > UNDO_LIMIT {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    fn undo(&mut self) {
+        if let Some(previous) = self.undo.pop() {
+            self.redo.push((*self.drawing).clone());
+            self.drawing = Arc::new(previous);
+            self.after_history();
+        }
+    }
+
+    fn redo(&mut self) {
+        if let Some(next) = self.redo.pop() {
+            self.undo.push((*self.drawing).clone());
+            self.drawing = Arc::new(next);
+            self.after_history();
+        }
+    }
+
+    fn after_history(&mut self) {
+        let ids: HashSet<Uuid> = self
+            .drawing
+            .pages
+            .get(self.page_index)
+            .map(|p| p.parts.iter().map(|x| x.id).collect())
+            .unwrap_or_default();
+        self.selection.retain(|id| ids.contains(id));
+        self.hover = None;
+        self.drag = Drag::Idle;
+        self.wire_cursor = None;
+    }
+
     // MARK: - Editing
 
     fn move_selection(&mut self, d: Pt) {
@@ -154,6 +242,7 @@ impl SheetView {
         let Some(center) = self.selection_center(&selection) else {
             return;
         };
+        self.push_undo();
         if let Some(page) = self.page_mut() {
             for part in page.parts.iter_mut() {
                 if selection.contains(&part.id) {
@@ -168,6 +257,7 @@ impl SheetView {
         let Some(center) = self.selection_center(&selection) else {
             return;
         };
+        self.push_undo();
         if let Some(page) = self.page_mut() {
             for part in page.parts.iter_mut() {
                 if selection.contains(&part.id) {
@@ -178,7 +268,11 @@ impl SheetView {
     }
 
     fn toggle_fill(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
         let selection = self.selection.clone();
+        self.push_undo();
         if let Some(page) = self.page_mut() {
             for part in page.parts.iter_mut() {
                 if selection.contains(&part.id) {
@@ -193,7 +287,11 @@ impl SheetView {
     }
 
     fn delete_selection(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
         let selection = self.selection.clone();
+        self.push_undo();
         if let Some(page) = self.page_mut() {
             page.parts.retain(|part| !selection.contains(&part.id));
         }
@@ -220,15 +318,165 @@ impl SheetView {
         self.oy = sy - (self.sheet_h - model.y as f32) * new_zoom;
     }
 
+    // MARK: - Wires
+
+    fn wire_click(&mut self, p: Pt, click_count: usize, cx: &mut Context<Self>) {
+        let p = p.snapped(GRID_PITCH);
+        match self.pending.last().copied() {
+            None => self.pending.push(p),
+            Some(last) => {
+                if last.distance(p) > 1e-6 {
+                    append_route(&mut self.pending, last, p);
+                }
+            }
+        }
+        self.wire_cursor = Some(p);
+        if click_count >= 2 {
+            self.finish_wire(cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    fn finish_wire(&mut self, cx: &mut Context<Self>) {
+        if self.pending.len() >= 2 {
+            self.push_undo();
+            let mut item = Primitive::new(PrimitiveKind::Wire, self.pending.clone());
+            item.simplify_wire();
+            let part = Part::new(vec![item], None);
+            if let Some(page) = self.page_mut() {
+                page.parts.push(part);
+            }
+        }
+        self.pending.clear();
+        self.wire_cursor = None;
+        cx.notify();
+    }
+
+    // MARK: - Files
+
+    fn write_to(&mut self, path: &Path) {
+        match ecad_core::document::save_drawing(self.drawing.as_ref(), path) {
+            Ok(()) => {
+                self.path = Some(path.to_path_buf());
+                self.display_name = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Untitled")
+                    .to_string();
+            }
+            Err(error) => eprintln!("could not save {}: {error:#}", path.display()),
+        }
+    }
+
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.path.clone() {
+            self.write_to(&path);
+            window.set_window_title(&format!("eCad — {}", self.display_name));
+            cx.notify();
+        } else {
+            self.save_as(cx);
+        }
+    }
+
+    fn save_as(&mut self, cx: &mut Context<Self>) {
+        let directory = self
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let suggested = format!("{}.ecad", self.display_name);
+        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = receiver.await else {
+                return;
+            };
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    view.write_to(&path);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn open(&mut self, cx: &mut Context<Self>) {
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open an eCad drawing".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let loaded = ecad_core::document::load_drawing(&path);
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    match &loaded {
+                        Ok(drawing) => {
+                            view.drawing = Arc::new(drawing.clone());
+                            view.path = Some(path.clone());
+                            view.display_name = path
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("Untitled")
+                                .to_string();
+                            view.selection.clear();
+                            view.hover = None;
+                            view.drag = Drag::Idle;
+                            view.undo.clear();
+                            view.redo.clear();
+                            view.fits = true;
+                        }
+                        Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     // MARK: - Event handlers
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus);
         let p = self.model_at(ev.position);
+
+        if ev.button == MouseButton::Left && self.wire_mode {
+            self.wire_click(p, ev.click_count, cx);
+            return;
+        }
+
         let toggling = ev.modifiers.platform || ev.modifiers.shift;
 
         match ev.button {
             MouseButton::Left => {
+                // A control point of the selection takes priority.
+                if !toggling {
+                    if let Some((part, index)) = self.hit_control(p) {
+                        self.drag = Drag::Control {
+                            part,
+                            index,
+                            recorded: false,
+                        };
+                        cx.notify();
+                        return;
+                    }
+                }
                 if let Some(id) = self.hit_test(p) {
                     if toggling {
                         if !self.selection.remove(&id) {
@@ -245,6 +493,7 @@ impl SheetView {
                             start: p,
                             reference,
                             applied: Pt::ORIGIN,
+                            recorded: false,
                         };
                     }
                 } else {
@@ -274,23 +523,65 @@ impl SheetView {
     }
 
     fn on_mouse_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if self.wire_mode && matches!(self.drag, Drag::Idle) {
+            self.wire_cursor = Some(self.model_at(ev.position).snapped(GRID_PITCH));
+            cx.notify();
+            return;
+        }
+
         match std::mem::replace(&mut self.drag, Drag::Idle) {
             Drag::Move {
                 start,
                 reference,
                 applied,
+                recorded,
             } => {
                 let p = self.model_at(ev.position);
                 let step = if ev.modifiers.alt { 1.0 } else { GRID_PITCH };
                 let intended = (reference + (p - start)).snapped(step) - reference;
                 let delta = intended - applied;
+                let mut recorded = recorded;
                 if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
+                    if !recorded {
+                        self.push_undo();
+                        recorded = true;
+                    }
                     self.move_selection(delta);
                 }
                 self.drag = Drag::Move {
                     start,
                     reference,
                     applied: intended,
+                    recorded,
+                };
+                cx.notify();
+            }
+            Drag::Control {
+                part,
+                index,
+                recorded,
+            } => {
+                let p = self.model_at(ev.position);
+                let step = if ev.modifiers.alt { 1.0 } else { GRID_PITCH };
+                if !recorded {
+                    self.push_undo();
+                }
+                if let Some(page) = self.page_mut() {
+                    if let Some(found) = page.parts.iter_mut().find(|x| x.id == part) {
+                        if let Some(item) = found.items.first_mut() {
+                            let target = if item.snaps_control_point(index) {
+                                p.snapped(step)
+                            } else {
+                                p
+                            };
+                            item.move_control_point(index, target);
+                        }
+                    }
+                }
+                self.drag = Drag::Control {
+                    part,
+                    index,
+                    recorded: true,
                 };
                 cx.notify();
             }
@@ -354,21 +645,74 @@ impl SheetView {
         cx.notify();
     }
 
-    fn on_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = ev.keystroke.key.to_lowercase();
         let modifiers = &ev.keystroke.modifiers;
+        let command = modifiers.platform;
+
         match key.as_str() {
-            "escape" => {
-                self.selection.clear();
-                self.drag = Drag::Idle;
-                self.fits = true;
+            "z" if command => {
+                if modifiers.shift {
+                    self.redo();
+                } else {
+                    self.undo();
+                }
             }
-            "delete" | "backspace" => self.delete_selection(),
-            "0" => self.fits = true,
-            "r" => self.rotate_selection(std::f64::consts::FRAC_PI_2),
-            "f" => self.flip_selection(),
-            "l" => self.toggle_fill(),
-            "left" | "right" | "up" | "down" => {
+            "s" if command => {
+                if modifiers.shift {
+                    self.save_as(cx);
+                } else {
+                    self.save(window, cx);
+                }
+            }
+            "o" if command => self.open(cx),
+            "a" if command => {
+                if let Some(page) = self.drawing.pages.get(self.page_index) {
+                    self.selection = page.parts.iter().map(|p| p.id).collect();
+                }
+            }
+            "escape" => {
+                if self.wire_mode {
+                    if !self.pending.is_empty() {
+                        self.pending.clear();
+                        self.wire_cursor = None;
+                    } else {
+                        self.wire_mode = false;
+                    }
+                } else {
+                    self.selection.clear();
+                    self.drag = Drag::Idle;
+                    self.fits = true;
+                }
+            }
+            "w" if !command => {
+                self.wire_mode = !self.wire_mode;
+                self.pending.clear();
+                self.wire_cursor = None;
+            }
+            "return" | "enter" if !command => {
+                if self.wire_mode {
+                    self.finish_wire(cx);
+                } else {
+                    return;
+                }
+            }
+            "delete" | "backspace" => {
+                if self.wire_mode {
+                    self.pending.pop();
+                    self.wire_cursor = None;
+                } else {
+                    self.delete_selection();
+                }
+            }
+            "0" if !command => self.fits = true,
+            "r" if !command => self.rotate_selection(std::f64::consts::FRAC_PI_2),
+            "f" if !command => self.flip_selection(),
+            "l" if !command => self.toggle_fill(),
+            "left" | "right" | "up" | "down" if !command => {
+                if self.selection.is_empty() {
+                    return;
+                }
                 let step = if modifiers.alt { 1.0 } else { GRID_PITCH };
                 let d = match key.as_str() {
                     "left" => Pt::new(-step, 0.0),
@@ -376,19 +720,23 @@ impl SheetView {
                     "up" => Pt::new(0.0, step),
                     _ => Pt::new(0.0, -step),
                 };
+                self.push_undo();
                 self.move_selection(d);
             }
-            "=" => self.zoom_by(1.2),
-            "-" => self.zoom_by(1.0 / 1.2),
-            "a" if modifiers.platform => {
-                if let Some(page) = self.drawing.pages.get(self.page_index) {
-                    self.selection = page.parts.iter().map(|p| p.id).collect();
-                }
-            }
+            "=" if !command => self.zoom_by(1.2),
+            "-" if !command => self.zoom_by(1.0 / 1.2),
             _ => return,
         }
         cx.notify();
     }
+}
+
+/// Add `to`, inserting an L corner first when it is off both axes from `from`.
+fn append_route(points: &mut Vec<Pt>, from: Pt, to: Pt) {
+    if (from.x - to.x).abs() > 1e-6 && (from.y - to.y).abs() > 1e-6 {
+        points.push(Pt::new(to.x, from.y));
+    }
+    points.push(to);
 }
 
 fn rect_intersects(a: Rect, b: Rect) -> bool {
@@ -424,6 +772,39 @@ impl Render for SheetView {
             sheet_h: self.sheet_h,
         };
 
+        // Control points of selected single-primitive parts.
+        let mut handles = Vec::new();
+        if !self.wire_mode {
+            if let Some(page) = self.drawing.pages.get(self.page_index) {
+                for part in &page.parts {
+                    if self.selection.contains(&part.id) && part.items.len() == 1 {
+                        handles.extend(part.items[0].control_points());
+                    }
+                }
+            }
+        }
+
+        // The wire being drawn, routed to the cursor.
+        let (wire, wire_cursor) = if self.wire_mode {
+            let cursor = self.wire_cursor;
+            let mut points = self.pending.clone();
+            if let Some(c) = cursor {
+                match points.last().copied() {
+                    Some(last) if last.distance(c) > 1e-6 => append_route(&mut points, last, c),
+                    None => points.push(c),
+                    _ => {}
+                }
+            }
+            let wire = if points.is_empty() {
+                None
+            } else {
+                Some(points)
+            };
+            (wire, cursor)
+        } else {
+            (None, None)
+        };
+
         let drawing = self.drawing.clone();
         let page_index = self.page_index;
         let display_name = self.display_name.clone();
@@ -444,6 +825,9 @@ impl Render for SheetView {
             selection: self.selection.clone(),
             hover: self.hover,
             band,
+            handles,
+            wire,
+            wire_cursor,
         };
 
         div()
@@ -477,7 +861,9 @@ impl Render for SheetView {
             .on_scroll_wheel(
                 cx.listener(|this, ev: &ScrollWheelEvent, _window, cx| this.on_scroll(ev, cx)),
             )
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _window, cx| this.on_key(ev, cx)))
+            .on_key_down(
+                cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)),
+            )
             .child(
                 canvas(
                     move |_bounds, _window, _cx| (),

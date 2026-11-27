@@ -167,3 +167,14 @@ App-bundle polish, then delete the Swift sources.
   F flip, L toggle fill, scroll-wheel zoom at the cursor, middle-drag pan, 0 to
   fit and ± to zoom. Undo, control-point dragging, wire mode, text editing and
   the clipboard are still to come.
+- **2026-11-27 (Phase 3c):** snapshot undo/redo (⌘Z / ⇧⌘Z) covering moves,
+  rotate/flip/fill, delete and nudge; ⌘S saves to the opened file (writing the
+  new gzip envelope), ⇧⌘S is Save As and ⌘O opens a file, both through the
+  native GPUI path prompts. Startup now carries the file path through so Save
+  lands in the right place.
+- **2026-11-27 (Phase 3d):** control-point dragging for a selected primitive
+  (wire/line/rectangle/circle/arc/Bézier/text/pin/net label) with handles drawn
+  on the canvas and grid snapping (⌥ for 1 mm); and wire drawing: W enters wire
+  mode, clicks add corners (L-routed, previewed to the cursor), double-click or
+  Return finishes a wire, Backspace removes the last corner, Esc cancels/leaves.
+  Both are undoable.

@@ -9,6 +9,8 @@
 mod render;
 mod sheet_view;
 
+use std::path::PathBuf;
+
 use ecad_core::Drawing;
 use gpui::prelude::*;
 use gpui::*;
@@ -20,13 +22,13 @@ fn main() {
     Application::new().run(|cx: &mut App| {
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_action(|_: &NewWindow, cx| {
-            let _ = open_window(cx, Drawing::new_drawing(), "Untitled".to_string());
+            let _ = open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
         });
 
         cx.set_menus(menus());
 
-        let (drawing, name) = load_initial();
-        if let Err(error) = open_window(cx, drawing, name) {
+        let (drawing, name, path) = load_initial();
+        if let Err(error) = open_window(cx, drawing, name, path) {
             eprintln!("could not open the eCad window: {error:#}");
         }
 
@@ -34,24 +36,30 @@ fn main() {
     });
 }
 
-fn load_initial() -> (Drawing, String) {
-    if let Some(path) = std::env::args().nth(1) {
+fn load_initial() -> (Drawing, String, Option<PathBuf>) {
+    if let Some(arg) = std::env::args().nth(1) {
+        let path = PathBuf::from(&arg);
         match ecad_core::document::load_drawing(&path) {
             Ok(drawing) => {
-                let name = std::path::Path::new(&path)
+                let name = path
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
-                return (drawing, name);
+                return (drawing, name, Some(path));
             }
-            Err(error) => eprintln!("could not open {path}: {error:#}"),
+            Err(error) => eprintln!("could not open {arg}: {error:#}"),
         }
     }
-    (Drawing::new_drawing(), "Untitled".to_string())
+    (Drawing::new_drawing(), "Untitled".to_string(), None)
 }
 
-fn open_window(cx: &mut App, drawing: Drawing, name: String) -> Result<WindowHandle<SheetView>> {
+fn open_window(
+    cx: &mut App,
+    drawing: Drawing,
+    name: String,
+    path: Option<PathBuf>,
+) -> Result<WindowHandle<SheetView>> {
     let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(1200.0), px(800.0)), cx));
     let options = WindowOptions {
         window_bounds: Some(bounds),
@@ -64,7 +72,7 @@ fn open_window(cx: &mut App, drawing: Drawing, name: String) -> Result<WindowHan
         ..Default::default()
     };
     cx.open_window(options, move |_window, cx| {
-        cx.new(move |cx| SheetView::new(drawing, name, cx))
+        cx.new(move |cx| SheetView::new(drawing, name, path, cx))
     })
 }
 

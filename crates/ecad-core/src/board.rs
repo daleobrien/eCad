@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::geometry::{Pt, Rect};
-use crate::model::{Primitive, Size};
+use crate::model::{Drawing, Part, Primitive, PrimitiveKind, Size};
 
 /// A copper layer of the board.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -276,6 +276,147 @@ impl Board {
         let b = self.outline_bounds();
         self.outline == Board::rectangle(Size::new(b.w, b.h), Pt::new(b.x, b.y))
     }
+
+    /// What the box shows, in board millimetres: the board and anything drawn
+    /// off it, with an even margin all round.
+    pub fn content(&self) -> Rect {
+        let mut r = self.outline_bounds();
+        for p in &self.placements {
+            r = r.union(Rect::new(p.offset.x - 5.0, p.offset.y - 5.0, 10.0, 10.0));
+        }
+        for t in &self.tracks {
+            for q in &t.points {
+                r = r.union(Rect::new(q.x - 1.0, q.y - 1.0, 2.0, 2.0));
+            }
+        }
+        r.inset(Board::MARGIN)
+    }
+
+    /// The box on the sheet, in sheet millimetres.
+    pub fn frame(&self) -> Rect {
+        let c = self.content();
+        Rect::new(
+            self.origin.x + c.x * self.scale,
+            self.origin.y + c.y * self.scale,
+            c.w * self.scale,
+            c.h * self.scale,
+        )
+    }
+}
+
+impl Pad {
+    /// The pad as a rectangle, centred on the origin, before rotation.
+    fn rect_corners(&self) -> [Pt; 4] {
+        let hw = self.size.0 / 2.0;
+        let hh = self.size.1 / 2.0;
+        [
+            Pt::new(-hw, -hh),
+            Pt::new(hw, -hh),
+            Pt::new(hw, hh),
+            Pt::new(-hw, hh),
+        ]
+    }
+
+    /// The pad's outline in footprint millimetres, rotated by the pad and
+    /// placed at its centre.
+    pub fn outline(&self, steps: usize) -> Vec<Pt> {
+        let local: Vec<Pt> = match self.shape {
+            PadShape::Rect | PadShape::RoundRect => self.rect_corners().to_vec(),
+            PadShape::Circle => {
+                let r = self.size.0.min(self.size.1) / 2.0;
+                sample_ellipse(r, r, steps)
+            }
+            PadShape::Oval => sample_ellipse(self.size.0 / 2.0, self.size.1 / 2.0, steps),
+        };
+        local
+            .into_iter()
+            .map(|p| p.rotated(self.rotation, Pt::ORIGIN) + self.center)
+            .collect()
+    }
+
+    pub fn bounds(&self) -> Rect {
+        let mut corners = self
+            .rect_corners()
+            .into_iter()
+            .map(|p| p.rotated(self.rotation, Pt::ORIGIN) + self.center);
+        let first = corners.next().expect("four corners");
+        let mut r = Rect::new(first.x, first.y, 0.0, 0.0);
+        for c in corners {
+            r = r.union(Rect::new(c.x, c.y, 0.0, 0.0));
+        }
+        r
+    }
+}
+
+impl Footprint {
+    /// The bounds of the pads and silkscreen, in footprint millimetres.
+    pub fn bounds(&self) -> Rect {
+        let mut r: Option<Rect> = None;
+        for pad in &self.pads {
+            let b = pad.bounds();
+            r = Some(match r {
+                Some(x) => x.union(b),
+                None => b,
+            });
+        }
+        for item in &self.silk {
+            let b = item.bounds();
+            r = Some(match r {
+                Some(x) => x.union(b),
+                None => b,
+            });
+        }
+        r.unwrap_or(Rect::new(-1.0, -1.0, 2.0, 2.0))
+    }
+}
+
+impl BoardPlacement {
+    /// A footprint point on the board. On the bottom the footprint is seen
+    /// from above, so it is mirrored left to right before it is turned.
+    pub fn world(&self, p: Pt) -> Pt {
+        let q = if self.is_bottom() {
+            Pt::new(-p.x, p.y)
+        } else {
+            p
+        };
+        Pt::new(
+            q.x * self.rotation.cos() - q.y * self.rotation.sin() + self.offset.x,
+            q.x * self.rotation.sin() + q.y * self.rotation.cos() + self.offset.y,
+        )
+    }
+}
+
+impl Drawing {
+    /// The page that holds the PCB, if any.
+    pub fn board_page_index(&self) -> Option<usize> {
+        self.pages.iter().position(|page| page.board.is_some())
+    }
+
+    /// Parts that need a footprint on the board: every part with details and pins.
+    pub fn board_parts(&self) -> Vec<&Part> {
+        self.pages
+            .iter()
+            .flat_map(|page| page.parts.iter())
+            .filter(|part| {
+                part.info.is_some()
+                    && part
+                        .items
+                        .iter()
+                        .any(|item| item.kind == PrimitiveKind::Pin)
+            })
+            .collect()
+    }
+}
+
+/// Points around an ellipse, starting on the +x axis.
+fn sample_ellipse(rx: f64, ry: f64, steps: usize) -> Vec<Pt> {
+    let steps = steps.max(8);
+    (0..steps)
+        .map(|k| {
+            let a = k as f64 / steps as f64 * std::f64::consts::TAU;
+            Pt::new(rx * a.cos(), ry * a.sin())
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -308,5 +449,35 @@ mod tests {
         );
         let back: CopperLayer = serde_json::from_str("\"bottom\"").unwrap();
         assert_eq!(back, CopperLayer::Bottom);
+    }
+
+    #[test]
+    fn content_and_frame_add_a_margin_and_scale() {
+        let board = Board::default();
+        let content = board.content();
+        assert_eq!(
+            (content.x, content.y, content.w, content.h),
+            (-5.0, -5.0, 90.0, 60.0)
+        );
+        let frame = board.frame();
+        assert_eq!(
+            (frame.x, frame.y, frame.w, frame.h),
+            (-10.0, -10.0, 180.0, 120.0)
+        );
+    }
+
+    #[test]
+    fn placement_world_turns_and_mirrors() {
+        let mut placement = BoardPlacement {
+            id: Uuid::nil(),
+            part: Uuid::nil(),
+            footprint: String::new(),
+            offset: Pt::new(10.0, 0.0),
+            rotation: 0.0,
+            side: None,
+        };
+        assert_eq!(placement.world(Pt::new(1.0, 0.0)), Pt::new(11.0, 0.0));
+        placement.side = Some(CopperLayer::Bottom);
+        assert_eq!(placement.world(Pt::new(1.0, 0.0)), Pt::new(9.0, 0.0));
     }
 }

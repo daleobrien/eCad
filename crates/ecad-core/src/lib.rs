@@ -8,6 +8,7 @@ pub mod board;
 pub mod bom;
 pub mod design_check;
 pub mod document;
+pub mod footprints;
 pub mod geometry;
 pub mod gzip;
 pub mod model;

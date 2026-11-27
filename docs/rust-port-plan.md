@@ -109,6 +109,24 @@ table, board inspector stub, page tabs, toolbar, Find, Check Design panel,
 title block editor, pin-table dialog. Then this arc is feature-complete for
 schematic work.
 
+### Phase 5 — PCB editor
+The PCB is drawn as a box **on the sheet**: board millimetres scaled by the
+board's `scale`, with board (0, 0) at `origin`, matching the Swift `BoardView`.
+Footprints come from `Library/Footprints` by name.
+
+- **5a (render, done):** the area panel, board shape, footprints (silkscreen,
+  copper pads, drill holes, reference), tracks coloured per copper layer and
+  vias — read-only.
+- **5b (placement):** select and drag footprints (grid snap, ⌥ fine), rotate
+  (R / ⌘R), flip to the bottom, drag board-outline corners, band select, and the
+  board details panel (size, scale, stack-up).
+- **5c (routing):** route tracks with 45° bends, switch layer (L), drop vias
+  (V), snap to pads and corners; track width and clearance.
+- **5d (copper + checks):** port `BoardCopper` connectivity, the ratsnest, copper
+  zones/fill, and board DRC (clearance/shorts).
+- **5e (manufacturing):** Gerber + drill + BOM export (`ManufacturingExport`),
+  and the board inspector (stack-up, mask colour, finish).
+
 ### Phase 7 — Polish
 
 - **Toolbar icons + tooltips:** replace the text labels with vector icons (port
@@ -249,3 +267,10 @@ App-bundle polish, then delete the Swift sources.
   symbols) with real UTF-8 `<text>`, so `Ω`, `µ` and `°` render without a font
   backend. Chosen over hand-rolled PDF because PDF base-14 fonts lack `Ω`; the
   SVG is exact and converts to PDF/PNG with any viewer or tool.
+- **2026-11-28 (Phase 5a):** the PCB now renders on its sheet: the area panel,
+  the board shape, footprints (silkscreen, copper pads, drill holes, reference),
+  tracks coloured per copper layer, and vias. Board geometry
+  (`BoardPlacement::world`, `Board::content`/`frame`, `Footprint`/`Pad` bounds)
+  and a name-based footprint lookup (`footprints::find`) live in `ecad-core`; the
+  app resolves each placement's footprint from `Library/Footprints` (cached) and
+  paints the board over the sheet. Read-only for now; interaction is next.

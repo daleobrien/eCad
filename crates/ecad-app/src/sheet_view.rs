@@ -1,20 +1,22 @@
 //! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
 //! control points, in-place text editing, clipboard, undo and saving.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ecad_core::{
-    number_parts, DesignCheck, DesignIssue, Drawing, ItemRef, LabelField, LibraryLink, Netlist,
-    Page, Part, PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity,
-    TitleBlock, GRID_PITCH, RGBA,
+    number_parts, DesignCheck, DesignIssue, Drawing, Footprint, ItemRef, LabelField, LibraryLink,
+    Netlist, Page, Part, PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect,
+    Severity, TitleBlock, GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
 use uuid::Uuid;
 
-use crate::render::{paint_page, title_cell, title_cell_at, EditOverlay, Overlay, TitleCell, View};
+use crate::render::{
+    paint_board, paint_page, title_cell, title_cell_at, EditOverlay, Overlay, TitleCell, View,
+};
 
 const MIN_ZOOM: f32 = 0.05;
 const MAX_ZOOM: f32 = 64.0;
@@ -225,6 +227,8 @@ pub struct SheetView {
     show_right: bool,
     right_tab: RightTab,
     library: Option<Vec<LibraryEntry>>,
+    /// Footprint definitions by the name a placement uses, cached after lookup.
+    footprint_cache: HashMap<String, Option<Footprint>>,
 
     wire_mode: bool,
     pending: Vec<Pt>,
@@ -266,6 +270,7 @@ impl SheetView {
             show_right: true,
             right_tab: RightTab::Details,
             library: None,
+            footprint_cache: HashMap::new(),
             wire_mode: false,
             pending: Vec::new(),
             wire_cursor: None,
@@ -2589,6 +2594,35 @@ impl Render for SheetView {
 
         let drawing = self.drawing.clone();
         let page_index = self.page_index;
+
+        // Resolve the board's footprints once (cached), for painting.
+        let mut board_footprints: HashMap<String, Footprint> = HashMap::new();
+        let mut board_refs: HashMap<Uuid, String> = HashMap::new();
+        if let Some(board) = drawing
+            .pages
+            .get(page_index)
+            .and_then(|page| page.board.as_ref())
+        {
+            let root = default_library_root();
+            for placement in &board.placements {
+                if let std::collections::hash_map::Entry::Vacant(entry) =
+                    self.footprint_cache.entry(placement.footprint.clone())
+                {
+                    let found = root
+                        .as_ref()
+                        .and_then(|root| ecad_core::footprints::find(root, &placement.footprint));
+                    entry.insert(found);
+                }
+                if let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) {
+                    board_footprints.insert(placement.footprint.clone(), footprint.clone());
+                }
+            }
+        }
+        for part in drawing.board_parts() {
+            if let Some(info) = part.info.as_ref() {
+                board_refs.insert(part.id, info.reference());
+            }
+        }
         let check_issues: Vec<DesignIssue> = if self.show_right && self.right_tab == RightTab::Check
         {
             DesignCheck::run(self.drawing.as_ref())
@@ -2962,6 +2996,16 @@ impl Render for SheetView {
                                 window,
                                 cx,
                             );
+                            if let Some(board) = page.board.as_ref() {
+                                paint_board(
+                                    &view,
+                                    board,
+                                    &board_footprints,
+                                    &board_refs,
+                                    window,
+                                    cx,
+                                );
+                            }
                         }
                     },
                 )

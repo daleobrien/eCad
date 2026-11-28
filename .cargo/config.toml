@@ -1,0 +1,10 @@
+# Cargo settings for this workspace.
+
+# `block` and `proc-macro-error2` come in through GPUI (its macOS bindings and
+# its `stacksafe` dependency), not from our code, and have no fixed releases
+# we can switch to. Cargo's "will be rejected by a future version of Rust"
+# notice about them is therefore not actionable here, so it is turned off.
+# Run `cargo report future-incompatibilities` to see it again; revisit when
+# GPUI is upgraded.
+[future-incompat-report]
+frequency = "never"

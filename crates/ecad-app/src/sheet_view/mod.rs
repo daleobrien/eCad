@@ -475,14 +475,20 @@ impl SheetView {
         )
     }
 
+    /// The part nearest `p` within picking distance; on a tie, the one drawn
+    /// on top. (Nearest rather than topmost, so a net label sitting on a wire
+    /// can still be picked.)
     fn hit_test(&self, p: Pt) -> Option<Uuid> {
         let page = self.drawing.pages.get(self.page_index)?;
         let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
-        page.parts
-            .iter()
-            .rev()
-            .find(|part| part.distance_to(p) <= tolerance)
-            .map(|part| part.id)
+        let mut best: Option<(Uuid, f64)> = None;
+        for part in page.parts.iter().rev() {
+            let d = part.distance_to(p);
+            if d <= tolerance && best.is_none_or(|(_, nearest)| d < nearest) {
+                best = Some((part.id, d));
+            }
+        }
+        best.map(|(id, _)| id)
     }
 
     /// The text-bearing item (label, pin or text) near `p`, for editing.

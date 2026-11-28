@@ -4,12 +4,12 @@
 //! if the app has no [`TextAssets`], one upright character at a time along
 //! the turned baseline.
 
-use super::text_layout::{
+use super::text_svg::SvgText;
+use super::*;
+use ecad_core::text_layout::{
     is_level, net_label_piece, pin_pieces, screen_rotation, text_pieces, upright_centers, Piece,
     SymbolAxis,
 };
-use super::text_svg::SvgText;
-use super::*;
 use std::borrow::Cow;
 
 /// Text is measured at this many pixels per millimetre, so the numbers (and

@@ -10,6 +10,7 @@
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::model::{LabelField, NetStyle, Part, Primitive, PrimitiveKind, Size};
 use crate::netlist::TOLERANCE;
+use crate::text_layout::{net_label_piece, piece_bounds, SymbolAxis};
 use crate::GRID_PITCH;
 
 /// Font sizes used by the original (`Primitive.textFontSize` etc.).
@@ -416,10 +417,29 @@ impl Primitive {
         match self.kind {
             PrimitiveKind::Text => text_box(self),
             PrimitiveKind::NetLabel => {
-                let mut r = text_box(self);
-                if let Some(symbol) = self.net_symbol() {
-                    for (a, b) in symbol.segments {
-                        r = r.union(Rect::from_corners(a, b).inset(self.line_width / 2.0));
+                // The name where it is drawn (see `text_layout`), plus the
+                // underline or the power or ground symbol.
+                let Size(w, h) = approx_text_size(&self.text, NET_LABEL_FONT_SIZE);
+                let symbol = self.net_symbol();
+                let axis = symbol.as_ref().map(|s| SymbolAxis {
+                    axis: s.axis,
+                    text_distance: s.text_distance,
+                });
+                let piece = net_label_piece(&self.text, w, h, self.points[0], self.angle, axis);
+                let mut r = piece_bounds(&piece, h);
+                match symbol {
+                    Some(symbol) => {
+                        for (a, b) in symbol.segments {
+                            r = r.union(Rect::from_corners(a, b).inset(self.line_width / 2.0));
+                        }
+                    }
+                    None => {
+                        let a = self.points[0];
+                        let out = Pt::new((-self.angle).cos(), (-self.angle).sin());
+                        r = r.union(
+                            Rect::from_corners(a, a + out * self.net_label_length())
+                                .inset(self.line_width / 2.0),
+                        );
                     }
                 }
                 r
@@ -522,7 +542,14 @@ impl Primitive {
                 self.points[3],
             ),
             PrimitiveKind::Pin => Geometry::distance_to_segment(p, self.points[0], self.pin_end()),
-            PrimitiveKind::Text | PrimitiveKind::NetLabel => p.distance(self.points[0]),
+            PrimitiveKind::Text | PrimitiveKind::NetLabel => {
+                // Anywhere on the words (or a power or ground symbol) counts,
+                // not just the anchor point.
+                let b = self.bounds();
+                let dx = (b.x - p.x).max(p.x - b.max_x()).max(0.0);
+                let dy = (b.y - p.y).max(p.y - b.max_y()).max(0.0);
+                dx.hypot(dy).min(p.distance(self.points[0]))
+            }
         };
         (raw - self.line_width / 2.0).max(0.0)
     }
@@ -782,6 +809,23 @@ mod tests {
         pin.mirror(0.0);
         assert!((pin.angle - std::f64::consts::PI).abs() < 1e-12);
         assert!((pin.points[0].x + 20.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn text_and_net_labels_are_hit_anywhere_on_their_words() {
+        for kind in [PrimitiveKind::Text, PrimitiveKind::NetLabel] {
+            let mut label = Primitive::new(kind, vec![Pt::new(0.0, 0.0)]);
+            label.text = "LONG_NET_NAME".to_string();
+            let b = label.bounds();
+            assert!(b.w > 5.0, "{kind:?} {b:?}");
+            // The far end of the words, well away from the anchor.
+            let far = Pt::new(b.max_x() - 0.5, b.y + b.h / 2.0);
+            assert!(far.distance(Pt::new(0.0, 0.0)) > 5.0);
+            assert_eq!(label.distance_to(far), 0.0, "{kind:?}");
+            // Just outside the words is a small distance, not zero.
+            let outside = Pt::new(b.max_x() + 2.0, b.y + b.h / 2.0);
+            assert!((label.distance_to(outside) - (2.0 - label.line_width / 2.0)).abs() < 1e-9);
+        }
     }
 
     #[test]

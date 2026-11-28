@@ -1,9 +1,10 @@
 //! Where each run of schematic text goes and which way it is turned: a port of
 //! `textGlyphs`, `netLabelGlyphs` and `pinLayout` in `Primitive+Geometry.swift`.
 //! Pure maths in model millimetres (y up, angles anticlockwise), so it can be
-//! tested without a window.
+//! tested without a window. The core also uses it so that a label's hit area
+//! matches where it is drawn.
 
-use ecad_core::{Geometry, Pt};
+use crate::geometry::{Geometry, Pt, Rect};
 use std::f64::consts::{PI, TAU};
 
 /// A run of text drawn as one block, like Swift's `Glyph`: centred on `center`
@@ -15,6 +16,24 @@ pub struct Piece {
     pub rotation: f64,
     /// Advance width of the run, in millimetres.
     pub width: f64,
+}
+
+/// The upright rectangle around `piece` drawn `height` tall.
+pub fn piece_bounds(piece: &Piece, height: f64) -> Rect {
+    let dir = Pt::polar(1.0, piece.rotation);
+    let up = Pt::new(-dir.y, dir.x);
+    let (hw, hh) = (piece.width / 2.0, height / 2.0);
+    let corners = [
+        piece.center + dir * hw + up * hh,
+        piece.center + dir * hw - up * hh,
+        piece.center - dir * hw + up * hh,
+        piece.center - dir * hw - up * hh,
+    ];
+    let mut r = Rect::from_corners(corners[0], corners[1]);
+    for &c in &corners[2..] {
+        r = r.union(Rect::from_corners(c, c));
+    }
+    r
 }
 
 /// A text primitive. Radius 0 (below 0.5): straight text centred on `origin`,
@@ -156,6 +175,26 @@ pub fn screen_rotation(rotation: f64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn piece_bounds_cover_level_and_turned_text() {
+        let level = Piece {
+            text: "AB".into(),
+            center: Pt::new(10.0, 5.0),
+            rotation: 0.0,
+            width: 8.0,
+        };
+        let r = piece_bounds(&level, 2.0);
+        assert!((r.x - 6.0).abs() < 1e-9 && (r.w - 8.0).abs() < 1e-9);
+        assert!((r.y - 4.0).abs() < 1e-9 && (r.h - 2.0).abs() < 1e-9);
+
+        let turned = Piece {
+            rotation: FRAC_PI_2,
+            ..level
+        };
+        let r = piece_bounds(&turned, 2.0);
+        assert!((r.w - 2.0).abs() < 1e-9 && (r.h - 8.0).abs() < 1e-9);
+    }
     use std::f64::consts::FRAC_PI_2;
 
     fn close(a: Pt, b: Pt) -> bool {

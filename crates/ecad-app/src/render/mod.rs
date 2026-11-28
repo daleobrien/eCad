@@ -12,7 +12,6 @@ mod icons;
 mod icons_actions;
 mod labels;
 mod primitives;
-mod text_layout;
 mod text_svg;
 mod title;
 pub(crate) use self::board::*;

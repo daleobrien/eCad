@@ -23,6 +23,7 @@ pub mod pintable;
 pub mod primitive;
 pub mod segment_drag;
 pub mod svg;
+pub mod text_layout;
 pub mod wiretidy;
 
 pub use board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via, Zone};

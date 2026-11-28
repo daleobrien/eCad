@@ -406,23 +406,6 @@ impl SheetView {
 
     // MARK: - Parts library
 
-    pub(crate) fn place_from_library(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(entry) = self.library.as_ref().and_then(|e| e.get(index)).cloned() else {
-            return;
-        };
-        let definition = match ecad_core::document::load_part(&entry.path) {
-            Ok(part) => part,
-            Err(error) => {
-                eprintln!("could not load {}: {error:#}", entry.path.display());
-                return;
-            }
-        };
-        let centre = self
-            .model_at(point(px(self.viewport_w / 2.0), px(self.viewport_h / 2.0)))
-            .snapped(GRID_PITCH);
-        self.insert_library_part(&entry.rel, &definition, centre, cx);
-    }
-
     /// Place a part dropped from the library at the pointer.
     pub(crate) fn drop_library_part(
         &mut self,

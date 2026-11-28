@@ -1,6 +1,5 @@
-//! The library sidebar: a folder tree of parts that can be clicked or dragged
-//! onto the sheet. While dragging, a card showing the part's symbol follows the
-//! pointer.
+//! The library sidebar: a folder tree of parts that can be dragged onto the
+//! sheet. While dragging, a card showing the part's symbol follows the pointer.
 
 use super::*;
 use crate::render::{draw_primitive, to_gpui};
@@ -140,18 +139,12 @@ impl SheetView {
             }
         }
         for &index in &folder.parts {
-            column = column.child(self.part_row(index, depth, entries, cx));
+            column = column.child(self.part_row(index, depth, entries));
         }
         column.into_any_element()
     }
 
-    fn part_row(
-        &self,
-        index: usize,
-        depth: usize,
-        entries: &[LibraryEntry],
-        cx: &Context<Self>,
-    ) -> AnyElement {
+    fn part_row(&self, index: usize, depth: usize, entries: &[LibraryEntry]) -> AnyElement {
         let Some(entry) = entries.get(index) else {
             return div().into_any_element();
         };
@@ -166,9 +159,6 @@ impl SheetView {
             .cursor_pointer()
             .hover(|style| style.bg(rgb(0xeeeeee)))
             .child(label)
-            .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
-                this.place_from_library(index, cx)
-            }))
             .on_drag(drag, |drag: &LibraryDrag, offset, _window, cx| {
                 cx.new(|_| LibraryDragPreview::new(drag.clone(), offset))
             })

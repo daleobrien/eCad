@@ -32,8 +32,8 @@ make         # list every task
 
 It needs macOS 14 or later and a recent Rust nightly (pinned in
 `rust-toolchain.toml`). The parts library is in `Library/`. Draw a symbol and
-save it to the library, then click a part in the sidebar to place a numbered,
-linked copy on the sheet.
+save it to the library, then drag a part from the sidebar onto the sheet to
+place a numbered, linked copy.
 
 ## Documents
 

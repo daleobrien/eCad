@@ -17,10 +17,10 @@ free reference (U1, U2, R1…).
 
 The sidebar (**Library** button in the second toolbar row) shows the parts
 folder as a tree; click a folder to fold it away. Part rows show the part's
-name without the `.ecadpart` extension. Click a part to place it at the centre
-of the view, or **drag it onto the sheet**: a card with the part's symbol and
-name follows the pointer, and dropping places the part at the pointer (in grid
-steps) with the next free reference.
+name without the `.ecadpart` extension. **Drag a part onto the sheet** to place
+it: a card with the part's symbol and name follows the pointer, and dropping
+places the part at the pointer (in grid steps) with the next free reference.
+Clicking a row does not place anything.
 
 ## Selecting and moving
 

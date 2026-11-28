@@ -1,0 +1,74 @@
+//! The details panel when nothing is selected: the sheet itself — its page,
+//! size and title block, each title field editable in place.
+
+use super::*;
+use ecad_core::SheetSize;
+
+impl SheetView {
+    /// The rows describing the sheet, for the details panel.
+    pub(crate) fn sheet_details(&self, cx: &mut Context<Self>) -> Div {
+        let page_count = self.drawing.pages.len().max(1);
+        let mut content = div()
+            .flex()
+            .flex_col()
+            .gap(px(3.0))
+            .child(div().text_sm().child(format!(
+                "Page {} of {}, {}",
+                self.page_index + 1,
+                page_count,
+                SheetSize::name_of(self.drawing.sheet_size)
+            )))
+            .child(
+                div()
+                    .mt(px(4.0))
+                    .text_sm()
+                    .font_weight(FontWeight::BOLD)
+                    .child("Title Block"),
+            );
+
+        let block = self.drawing.title_block.clone().unwrap_or_default();
+        for field in TitleField::ALL {
+            let editing = match &self.editing {
+                Some(EditState {
+                    target: EditTarget::TitleField(f),
+                    buffer,
+                }) if *f == field => Some(buffer.clone()),
+                _ => None,
+            };
+            let bg = if editing.is_some() {
+                rgb(0xd6e4ff)
+            } else {
+                rgb(0xffffff)
+            };
+            let shown = edit_text(
+                editing.as_ref(),
+                field.value(&block).to_string(),
+                self.caret_on,
+            );
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().w(px(84.0)).text_sm().child(field.label()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .px(px(4.0))
+                            .py(px(2.0))
+                            .border_1()
+                            .border_color(rgb(0xcccccc))
+                            .bg(bg)
+                            .child(shown),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                            this.start_title_edit(field, cx)
+                        }),
+                    ),
+            );
+        }
+        content
+    }
+}

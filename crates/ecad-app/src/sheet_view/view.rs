@@ -224,7 +224,6 @@ impl Render for SheetView {
             .filter(|issue| issue.page == page_index)
             .map(|issue| (issue.point, issue.severity == Severity::Error))
             .collect();
-        let display_name = self.display_name.clone();
         let title = drawing.title_block.clone();
         let page_count = drawing.pages.len();
         let off_page = drawing.off_page_nets();
@@ -345,7 +344,6 @@ impl Render for SheetView {
                                 page_index,
                                 page_count,
                                 title: title.as_ref(),
-                                display_name: &display_name,
                                 off_page: &off_page,
                             };
                             paint_page(&view, &context, &junctions, &overlay, window, cx);
@@ -383,7 +381,6 @@ impl Render for SheetView {
         let library_panel = self.library_panel(cx);
         let inspector_panel = self.inspector_panel(cx);
         let check_panel = self.check_panel(cx, &check_issues);
-        let title_panel = self.title_panel(cx);
         let board_panel = self.board_panel(cx);
         let pin_dialog = self.pin_dialog(cx);
 
@@ -401,7 +398,6 @@ impl Render for SheetView {
             .child(library_panel)
             .child(inspector_panel)
             .child(check_panel)
-            .child(title_panel)
             .child(board_panel)
             .child(inspector_tabs)
             .child(tab_bar)

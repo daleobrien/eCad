@@ -16,6 +16,7 @@ mod library;
 mod panels;
 mod placing;
 mod shape_panel;
+mod sheet_panel;
 mod state;
 mod toolbar;
 mod view;
@@ -235,7 +236,6 @@ impl PlacementField {
 pub(crate) enum RightTab {
     Details,
     Check,
-    Title,
     Board,
 }
 
@@ -244,7 +244,6 @@ impl From<RightTab> for InspectorTab {
         match tab {
             RightTab::Details => InspectorTab::Details,
             RightTab::Check => InspectorTab::Check,
-            RightTab::Title => InspectorTab::Title,
             RightTab::Board => InspectorTab::Board,
         }
     }
@@ -255,7 +254,8 @@ impl From<InspectorTab> for RightTab {
         match tab {
             InspectorTab::Details => RightTab::Details,
             InspectorTab::Check => RightTab::Check,
-            InspectorTab::Title => RightTab::Title,
+            // The title block now lives in the sheet's details.
+            InspectorTab::Title => RightTab::Details,
             InspectorTab::Board => RightTab::Board,
         }
     }

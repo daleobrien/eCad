@@ -128,7 +128,7 @@ line; **Backspace** and **Delete** remove the character before or after it
 
 ## Panels
 
-The right-hand panel (the inspector button at the toolbar's right end) has four
+The right-hand panel (the inspector button at the toolbar's right end) has three
 tabs along its top:
 
 - **Details** — the selected part's reference, prefix, index, name, value,
@@ -137,9 +137,10 @@ tabs along its top:
   pin, net label or wire it shows that item instead: its points (or a
   rectangle's position and size, a circle's centre and radius), width, text,
   pin number, length and angle, each editable by clicking it, plus its line
-  style, colour and fill.
+  style, colour and fill. With nothing selected (click the bare sheet, or
+  double-click it to open the panel) it shows the sheet: its page and size,
+  and the title block fields, editable here or in place on the sheet.
 - **Check** — design-check problems; click one to go to it (see below).
-- **Title** — the title block fields (also editable in place on the sheet).
 - **Board** — the PCB settings (scale, width, height) and the selected
   footprint's side, rotation and position.
 
@@ -147,7 +148,7 @@ tabs along its top:
 
 Every page has a title block in its bottom-right corner: title, page name,
 revision, date, author/company and "n of m". Click a cell to edit it in place,
-or use the **Title** panel. An empty title shows the file name.
+or in the Details panel with nothing selected. An empty title stays empty.
 
 ## Checking a design
 

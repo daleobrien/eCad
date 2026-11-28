@@ -304,7 +304,6 @@ impl SheetView {
             drawing.sheet_size,
             page,
             drawing.title_block.as_ref(),
-            &self.display_name,
             page_index,
             drawing.pages.len(),
             &drawing.off_page_nets(),

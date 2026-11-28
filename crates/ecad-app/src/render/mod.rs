@@ -128,7 +128,6 @@ pub struct PageContext<'a> {
     pub page_count: usize,
     pub title: Option<&'a TitleBlock>,
     /// Shown as the title when the title block has none.
-    pub display_name: &'a str,
     /// Nets labelled on other pages too; their labels are drawn as flags.
     pub off_page: &'a HashSet<String>,
 }

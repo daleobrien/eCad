@@ -40,7 +40,6 @@ impl Svg {
         sheet: Size,
         page: &Page,
         title: Option<&TitleBlock>,
-        display_name: &str,
         page_index: usize,
         page_count: usize,
         off_page: &HashSet<String>,
@@ -66,15 +65,7 @@ impl Svg {
             num(h)
         ));
 
-        title_block(
-            sheet,
-            page,
-            title,
-            display_name,
-            page_index,
-            page_count,
-            &mut out,
-        );
+        title_block(sheet, page, title, page_index, page_count, &mut out);
 
         for part in &page.parts {
             for item in part.visible_items() {
@@ -104,7 +95,6 @@ fn title_block(
     sheet: Size,
     page: &Page,
     title: Option<&TitleBlock>,
-    display_name: &str,
     page_index: usize,
     page_count: usize,
     out: &mut String,
@@ -112,16 +102,11 @@ fn title_block(
     let block = title.cloned().unwrap_or_default();
     let x0 = sheet.0 - TITLE_MARGIN - TITLE_W;
     let y0 = TITLE_MARGIN;
-    let title_value = if block.title.is_empty() {
-        display_name.to_string()
-    } else {
-        block.title.clone()
-    };
     let sheet_label = format!("{} of {}", page_index + 1, page_count);
 
     // dx, dy, w, h, text, font size — together these tile the block.
     let cells: [(f64, f64, f64, f64, String, f64); 7] = [
-        (0.0, 16.0, TITLE_W, TITLE_H - 16.0, title_value, 6.0),
+        (0.0, 16.0, TITLE_W, TITLE_H - 16.0, block.title.clone(), 6.0),
         (0.0, 8.0, 60.0, 8.0, page.name.clone(), 3.5),
         (60.0, 8.0, 25.0, 8.0, block.revision.clone(), 3.5),
         (85.0, 8.0, 45.0, 8.0, block.date.clone(), 3.5),
@@ -467,10 +452,10 @@ mod tests {
             board: None,
         };
         let size = Size(100.0, 100.0);
-        let inline = Svg::page(size, &page, None, "Test", 0, 2, &HashSet::new());
+        let inline = Svg::page(size, &page, None, 0, 2, &HashSet::new());
         assert!(inline.contains("<circle") && !inline.contains("<polygon"));
         let off_page = HashSet::from(["SDA".to_string()]);
-        let flagged = Svg::page(size, &page, None, "Test", 0, 2, &off_page);
+        let flagged = Svg::page(size, &page, None, 0, 2, &off_page);
         assert!(flagged.contains("<polygon") && flagged.contains(">SDA<"));
     }
 
@@ -486,15 +471,7 @@ mod tests {
             parts: vec![Part::new(vec![line], None)],
             board: None,
         };
-        let svg = Svg::page(
-            Size(420.0, 297.0),
-            &page,
-            None,
-            "Test",
-            0,
-            1,
-            &HashSet::new(),
-        );
+        let svg = Svg::page(Size(420.0, 297.0), &page, None, 0, 1, &HashSet::new());
         assert!(svg.starts_with("<?xml"));
         assert!(svg.contains("<svg"));
         assert!(svg.contains("viewBox=\"0 0 420.000 297.000\""));
@@ -511,15 +488,7 @@ mod tests {
             parts: vec![Part::new(vec![label], None)],
             board: None,
         };
-        let svg = Svg::page(
-            Size(100.0, 100.0),
-            &page,
-            None,
-            "Test",
-            0,
-            1,
-            &HashSet::new(),
-        );
+        let svg = Svg::page(Size(100.0, 100.0), &page, None, 0, 1, &HashSet::new());
         assert!(svg.contains("<text"));
         assert!(svg.contains("10µF &amp; 5&lt;6 Ω"));
     }

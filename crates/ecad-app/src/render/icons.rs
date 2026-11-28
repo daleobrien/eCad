@@ -11,7 +11,6 @@ pub enum Icon {
     Pan,
     Details,
     Check,
-    Title,
     Board,
     Text,
     Line,
@@ -64,7 +63,6 @@ impl Icon {
             Icon::Pan => "Pan (drag the sheet)",
             Icon::Details => "Part Details",
             Icon::Check => "Check Design",
-            Icon::Title => "Title Block",
             Icon::Board => "Board",
             Icon::Text => "Text",
             Icon::Line => "Line",
@@ -300,10 +298,6 @@ pub fn paint_icon(
                 &[(5.0, 12.5), (10.0, 7.0), (19.0, 18.0)],
                 false,
             );
-        }
-        Icon::Title => {
-            icon_line(&mut stroke_pb, &sp, (5.0, 18.0), (19.0, 18.0));
-            icon_line(&mut stroke_pb, &sp, (12.0, 18.0), (12.0, 6.0));
         }
         Icon::Board => {
             icon_poly(

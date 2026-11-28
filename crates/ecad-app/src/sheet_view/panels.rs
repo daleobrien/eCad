@@ -6,16 +6,21 @@ impl SheetView {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
-        content = content.child(div().font_weight(FontWeight::BOLD).child("Part Details"));
-
         let selected: Vec<Uuid> = self.selection.iter().copied().collect();
-        if selected.len() != 1 {
-            let text = if selected.is_empty() {
-                "No selection".to_string()
-            } else {
-                format!("{} selected", selected.len())
-            };
-            content = content.child(div().text_sm().child(text));
+        let heading = if selected.is_empty() {
+            "Sheet Details"
+        } else {
+            "Part Details"
+        };
+        content = content.child(div().font_weight(FontWeight::BOLD).child(heading));
+        if selected.is_empty() {
+            content = content.child(self.sheet_details(cx));
+        } else if selected.len() != 1 {
+            content = content.child(
+                div()
+                    .text_sm()
+                    .child(format!("{} selected", selected.len())),
+            );
         } else if let Some(part) = self
             .drawing
             .pages
@@ -258,73 +263,6 @@ impl SheetView {
         }
         div()
             .id("ecad-check")
-            .absolute()
-            .top(px(INSPECTOR_TOP))
-            .bottom(px(34.0))
-            .right(px(0.0))
-            .w(px(INSPECTOR_WIDTH))
-            .bg(rgb(0xfafafa))
-            .border_1()
-            .border_color(rgb(0xcccccc))
-            .overflow_y_scroll()
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(content)
-            .into_any_element()
-    }
-
-    pub(crate) fn title_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_right || self.right_tab != RightTab::Title {
-            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        }
-        let block = self.drawing.title_block.clone().unwrap_or_default();
-        let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
-        content = content.child(div().font_weight(FontWeight::BOLD).child("Title Block"));
-        content = content.child(
-            div()
-                .text_sm()
-                .child("Shown in the sheet's bottom-right corner."),
-        );
-        for field in TitleField::ALL {
-            let value = field.value(&block).to_string();
-            let editing_buffer = match &self.editing {
-                Some(state) => match &state.target {
-                    EditTarget::TitleField(f) if *f == field => Some(state.buffer.clone()),
-                    _ => None,
-                },
-                None => None,
-            };
-            let editing = editing_buffer.is_some();
-            let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
-            let bg = if editing {
-                rgb(0xd6e4ff)
-            } else {
-                rgb(0xffffff)
-            };
-            let row = div()
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .child(div().w(px(84.0)).text_sm().child(field.label()))
-                .child(
-                    div()
-                        .flex_1()
-                        .px(px(4.0))
-                        .py(px(2.0))
-                        .border_1()
-                        .border_color(rgb(0xcccccc))
-                        .bg(bg)
-                        .child(shown),
-                )
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                        this.start_title_edit(field, cx)
-                    }),
-                );
-            content = content.child(row);
-        }
-        div()
-            .id("ecad-title")
             .absolute()
             .top(px(INSPECTOR_TOP))
             .bottom(px(34.0))

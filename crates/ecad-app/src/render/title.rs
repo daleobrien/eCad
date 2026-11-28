@@ -48,13 +48,14 @@ pub(crate) fn draw_title_block(
         page_index,
         page_count,
         title,
-        display_name,
         ..
     } = *context;
     let block = title.cloned().unwrap_or_default();
     let o = title_origin(sheet);
     let ink = gray(0.1);
-    let line = 0.35f32;
+    // 0.35 mm, as in the SVG export, but never thinner than a pixel so no
+    // rule disappears when zoomed out.
+    let line = view.len(0.35).max(1.0);
 
     let outline = [
         Pt::new(o.x, o.y),
@@ -96,15 +97,10 @@ pub(crate) fn draw_title_block(
         );
     }
 
-    let title_value = if block.title.is_empty() {
-        display_name.to_string()
-    } else {
-        block.title.clone()
-    };
     let sheet_label = format!("{} of {}", page_index + 1, page_count);
 
     let cells: [(TitleCell, &str, f64); 7] = [
-        (TitleCell::Title, title_value.as_str(), 6.0),
+        (TitleCell::Title, block.title.as_str(), 6.0),
         (TitleCell::Page, page.name.as_str(), 3.5),
         (TitleCell::Revision, block.revision.as_str(), 3.5),
         (TitleCell::Date, block.date.as_str(), 3.5),
@@ -119,7 +115,8 @@ pub(crate) fn draw_title_block(
         let r = title_cell(sheet, cell);
         draw_text_left(
             text,
-            view.sp(Pt::new(r.x + 1.5, r.y + size / 2.0)),
+            // Centred in its cell, as in the SVG export, clear of the rules.
+            view.sp(Pt::new(r.x + 1.5, r.y + r.h / 2.0)),
             (size as f32) * view.zoom,
             ink,
             window,

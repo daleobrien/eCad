@@ -79,10 +79,12 @@ impl SheetView {
             MouseButton::Left => {
                 if !toggling && ev.click_count >= 2 {
                     // Double-clicking a part shows its details, as in Swift.
-                    if let Some(id) = self.hit_test(p) {
-                        self.selection = HashSet::from([id]);
-                        self.show_inspector_tab(RightTab::Details);
+                    // Double-clicking the bare sheet shows the sheet's.
+                    match self.hit_test(p) {
+                        Some(id) => self.selection = HashSet::from([id]),
+                        None => self.selection.clear(),
                     }
+                    self.show_inspector_tab(RightTab::Details);
                     if let Some((part, item)) = self.hit_editable(p) {
                         self.start_edit_at(part, item, p, cx);
                         return;
@@ -129,6 +131,8 @@ impl SheetView {
                         }
                     }
                 } else if let Some(field) = self.title_block_hit(p) {
+                    // Edited in place, and alongside the sheet's details.
+                    self.selection.clear();
                     self.start_title_edit(field, cx);
                     return;
                 } else {

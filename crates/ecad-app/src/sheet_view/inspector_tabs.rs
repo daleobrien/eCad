@@ -1,5 +1,6 @@
 //! The row of tabs along the top of the inspector, choosing what it shows:
-//! part details, the design check, the title block or the board.
+//! details (of the selection, or of the sheet and its title block), the
+//! design check or the board.
 
 use super::toolbar::icon_canvas;
 use super::*;
@@ -7,10 +8,9 @@ use super::*;
 /// Height of the tab row.
 pub(crate) const TABS_HEIGHT: f32 = 36.0;
 
-const TABS: [(RightTab, Icon); 4] = [
+const TABS: [(RightTab, Icon); 3] = [
     (RightTab::Details, Icon::Details),
     (RightTab::Check, Icon::Check),
-    (RightTab::Title, Icon::Title),
     (RightTab::Board, Icon::Board),
 ];
 

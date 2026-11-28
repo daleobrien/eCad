@@ -27,6 +27,10 @@ impl SheetView {
     }
 
     pub(crate) fn after_history(&mut self) {
+        self.page_index = self
+            .page_index
+            .min(self.drawing.pages.len().saturating_sub(1));
+        self.page_menu = None;
         let ids: HashSet<Uuid> = self
             .drawing
             .pages

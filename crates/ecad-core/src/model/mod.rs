@@ -15,6 +15,7 @@
 mod color;
 mod drawing;
 mod item;
+mod pages;
 mod part;
 
 pub use self::color::RGBA;

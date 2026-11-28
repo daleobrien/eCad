@@ -18,6 +18,7 @@ mod panels;
 mod placing;
 mod shape_panel;
 mod sheet_panel;
+mod sheet_tabs;
 mod state;
 mod toolbar;
 mod view;
@@ -264,14 +265,31 @@ impl From<InspectorTab> for RightTab {
 /// What the in-place editor is editing.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum EditTarget {
-    Item { part: Uuid, item: usize },
-    Field { part: Uuid, field: InspectorField },
+    Item {
+        part: Uuid,
+        item: usize,
+    },
+    Field {
+        part: Uuid,
+        field: InspectorField,
+    },
     TitleField(TitleField),
     BoardField(BoardField),
-    PlacementField { id: Uuid, field: PlacementField },
-    Shape { part: Uuid, field: ShapeField },
-    PinNumber { part: Uuid, item: usize },
+    PlacementField {
+        id: Uuid,
+        field: PlacementField,
+    },
+    Shape {
+        part: Uuid,
+        field: ShapeField,
+    },
+    PinNumber {
+        part: Uuid,
+        item: usize,
+    },
     Find,
+    /// The name of a sheet, typed into its tab.
+    PageName(usize),
 }
 
 /// The label or field currently being edited.
@@ -372,6 +390,8 @@ pub struct SheetView {
     outline_hover: bool,
     /// The board is shown as seen from below.
     board_from_below: bool,
+    /// The sheet whose tab's right-click menu is open.
+    page_menu: Option<usize>,
     board_drag: BoardDrag,
     /// Routing tracks: pending corners and cursor in board millimetres.
     routing: bool,
@@ -458,6 +478,7 @@ impl SheetView {
             outline_selected: false,
             outline_hover: false,
             board_from_below: false,
+            page_menu: None,
             board_drag: BoardDrag::Idle,
             routing: false,
             route_layer: CopperLayer::Top,

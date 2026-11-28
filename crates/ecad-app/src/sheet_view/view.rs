@@ -190,48 +190,8 @@ impl Render for SheetView {
             issues: issue_marks,
         };
 
-        let idle_bg = rgb(0xffffff);
-        let active_bg = rgb(0xd6e4ff);
-        let button_border = rgb(0x9a9a9a);
-
         let toolbar = self.toolbar(cx);
-
-        let mut tabs: Vec<AnyElement> = Vec::new();
-        for (i, page) in self.drawing.pages.iter().enumerate() {
-            let active = i == self.page_index;
-            let bg = if active { active_bg } else { idle_bg };
-            let name = page.name.clone();
-            let tab = div()
-                .px(px(10.0))
-                .py(px(3.0))
-                .rounded(px(4.0))
-                .border_1()
-                .border_color(button_border)
-                .bg(bg)
-                .child(name)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                        this.set_page(i, cx)
-                    }),
-                );
-            tabs.push(tab.into_any_element());
-        }
-        let tab_bar = div()
-            .absolute()
-            .bottom(px(0.0))
-            .left(px(0.0))
-            .w_full()
-            .h(px(34.0))
-            .bg(rgb(0xf2f2f2))
-            .border_1()
-            .border_color(rgb(0xcccccc))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .px(px(8.0))
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .children(tabs);
+        let tab_bar = self.sheet_tabs(cx);
 
         let canvas_area = div()
             .absolute()

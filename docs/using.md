@@ -33,7 +33,12 @@ Customise Toolbar sheet is planned.
   selection if something is selected (on the PCB, to the board), otherwise to
   the whole sheet. The window remembers its size and position between
   launches.
-- Pages are tabs along the bottom.
+- Sheets are tabs along the bottom, as in a spreadsheet: click a tab to show
+  its sheet, **double-click** it to rename it in place (**Enter** keeps the
+  name, **Esc** cancels; names must be unique), and press **+** to add a sheet
+  after the one shown. **Right-click** a tab for Rename, Insert Sheet, Delete
+  Sheet, Move Left and Move Right; ⌘Z undoes any of them. A net label whose
+  name is also used on another sheet is drawn as a flag automatically.
 - The **view is saved with the drawing**: the page, zoom and pan, which panels
   are open, which library folders are folded, and the selected parts all come
   back when you reopen the file. Pan, zoom or select something and it is

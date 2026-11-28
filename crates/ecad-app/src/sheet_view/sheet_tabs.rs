@@ -1,0 +1,237 @@
+//! The sheet tabs along the bottom, as in a spreadsheet: click a tab to show
+//! its sheet, double-click to rename it in place, **+** to add a sheet, and a
+//! right-click for a menu (rename, insert, delete, move left or right).
+
+use super::*;
+
+const BAR_BG: u32 = 0xf2f2f2;
+const EDGE: u32 = 0xcccccc;
+const TAB_INK: u32 = 0x5f6368;
+const ACTIVE_INK: u32 = 0x0a64e6;
+const HOVER_BG: u32 = 0xe6e6e6;
+const MENU_HOVER: u32 = 0xebebeb;
+
+/// What the sheet-tab menu can do.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum TabAction {
+    Rename,
+    Insert,
+    Delete,
+    MoveLeft,
+    MoveRight,
+}
+
+impl SheetView {
+    /// The bar of sheet tabs, with the add button at its left.
+    pub(crate) fn sheet_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+        let add = div()
+            .id("add-sheet")
+            .w(px(26.0))
+            .h(px(24.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(4.0))
+            .text_size(px(18.0))
+            .text_color(rgb(TAB_INK))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .tooltip(|_window, cx| cx.new(|_cx| IconTooltip { text: "Add Sheet" }).into())
+            .child("+")
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                    let after = this.page_index;
+                    this.insert_sheet(after, cx)
+                }),
+            );
+
+        let mut bar = div()
+            .absolute()
+            .bottom(px(0.0))
+            .left(px(0.0))
+            .w_full()
+            .h(px(BOTTOM_CHROME))
+            .bg(rgb(BAR_BG))
+            .border_t_1()
+            .border_color(rgb(EDGE))
+            .flex()
+            .items_end()
+            .px(px(8.0))
+            .gap(px(2.0))
+            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(div().h_full().flex().items_center().mr(px(6.0)).child(add));
+        for index in 0..self.drawing.pages.len() {
+            bar = bar.child(self.sheet_tab(index, cx));
+        }
+        bar.into_any_element()
+    }
+
+    fn sheet_tab(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let active = index == self.page_index;
+        let name = self.drawing.pages[index].name.clone();
+        let renaming = match &self.editing {
+            Some(EditState {
+                target: EditTarget::PageName(i),
+                buffer,
+            }) if *i == index => Some(buffer.clone()),
+            _ => None,
+        };
+        let label = edit_text(renaming.as_ref(), name, self.caret_on);
+        let mut tab = div()
+            .id(("sheet-tab", index))
+            .relative()
+            .h(px(BOTTOM_CHROME - 6.0))
+            .min_w(px(64.0))
+            .px(px(14.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(13.0))
+            .border_l_1()
+            .border_r_1()
+            .border_color(if active { rgb(EDGE) } else { rgba(0x00000000) })
+            .child(label)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                    this.page_menu = None;
+                    if ev.click_count >= 2 {
+                        this.start_page_rename(index, cx);
+                    } else if !matches!(
+                        this.editing.as_ref().map(|e| e.target),
+                        Some(EditTarget::PageName(i)) if i == index
+                    ) {
+                        this.commit_edit(cx);
+                        this.set_page(index, cx);
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    this.commit_edit(cx);
+                    this.set_page(index, cx);
+                    this.page_menu = Some(index);
+                    cx.notify();
+                }),
+            );
+        tab = if active {
+            // The shown sheet's tab joins the sheet: white, with a coloured
+            // name and a bar along its bottom, as in a spreadsheet.
+            tab.bg(rgb(0xffffff))
+                .text_color(rgb(ACTIVE_INK))
+                .font_weight(FontWeight::SEMIBOLD)
+                .border_b_2()
+                .border_color(rgb(ACTIVE_INK))
+        } else {
+            tab.text_color(rgb(TAB_INK))
+                .hover(|style| style.bg(rgb(HOVER_BG)))
+        };
+        if self.page_menu == Some(index) {
+            tab = tab.child(self.tab_menu(index, cx));
+        }
+        tab.into_any_element()
+    }
+
+    /// The right-click menu for sheet `index`, opening upwards from its tab.
+    fn tab_menu(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let count = self.drawing.pages.len();
+        let items = [
+            ("Rename", TabAction::Rename, true),
+            ("Insert Sheet", TabAction::Insert, true),
+            ("Delete Sheet", TabAction::Delete, count > 1),
+            ("Move Left", TabAction::MoveLeft, index > 0),
+            ("Move Right", TabAction::MoveRight, index + 1 < count),
+        ];
+        let mut menu = div()
+            .absolute()
+            .bottom(px(BOTTOM_CHROME - 2.0))
+            .left(px(0.0))
+            .w(px(150.0))
+            .py(px(4.0))
+            .flex()
+            .flex_col()
+            .bg(rgb(0xffffff))
+            .border_1()
+            .border_color(rgb(EDGE))
+            .rounded(px(6.0))
+            .text_color(rgb(0x1d1d1f))
+            .font_weight(FontWeight::NORMAL)
+            .occlude();
+        for (label, action, enabled) in items {
+            let mut row = div()
+                .px(px(12.0))
+                .py(px(4.0))
+                .text_size(px(13.0))
+                .child(label);
+            if enabled {
+                row = row.hover(|style| style.bg(rgb(MENU_HOVER))).on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                        this.page_menu = None;
+                        this.tab_action(index, action, cx);
+                    }),
+                );
+            } else {
+                row = row.text_color(rgb(0xb4b4b4));
+            }
+            menu = menu.child(row);
+        }
+        deferred(menu).with_priority(1).into_any_element()
+    }
+
+    fn tab_action(&mut self, index: usize, action: TabAction, cx: &mut Context<Self>) {
+        match action {
+            TabAction::Rename => self.start_page_rename(index, cx),
+            TabAction::Insert => self.insert_sheet(index, cx),
+            TabAction::Delete => self.delete_sheet(index, cx),
+            TabAction::MoveLeft => self.move_sheet(index, index.wrapping_sub(1), cx),
+            TabAction::MoveRight => self.move_sheet(index, index + 1, cx),
+        }
+    }
+
+    /// Add an empty sheet after sheet `after`, and show it.
+    pub(crate) fn insert_sheet(&mut self, after: usize, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
+        self.push_undo();
+        let index = Arc::make_mut(&mut self.drawing).insert_page(after);
+        self.set_page(index, cx);
+    }
+
+    /// Remove sheet `index` (never the last one); ⌘Z brings it back.
+    pub(crate) fn delete_sheet(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.push_undo();
+        if !Arc::make_mut(&mut self.drawing).remove_page(index) {
+            self.undo.pop();
+            return;
+        }
+        let shown = self.page_index.min(self.drawing.pages.len() - 1);
+        self.set_page(shown, cx);
+    }
+
+    /// Move sheet `from` to position `to`, keeping it shown.
+    pub(crate) fn move_sheet(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        self.push_undo();
+        if !Arc::make_mut(&mut self.drawing).move_page(from, to) {
+            self.undo.pop();
+            return;
+        }
+        self.set_page(to, cx);
+    }
+
+    /// Start typing a new name for sheet `index`, in its tab.
+    pub(crate) fn start_page_rename(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(name) = self.drawing.pages.get(index).map(|p| p.name.clone()) else {
+            return;
+        };
+        if index != self.page_index {
+            self.set_page(index, cx);
+        }
+        self.drag = Drag::Idle;
+        self.editing = Some(EditState {
+            target: EditTarget::PageName(index),
+            buffer: TextEdit::new(name),
+        });
+        cx.notify();
+    }
+}

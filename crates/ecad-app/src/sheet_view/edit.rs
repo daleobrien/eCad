@@ -356,6 +356,9 @@ impl SheetView {
                 }
             }
             EditTarget::Find => {}
+            EditTarget::PageName(index) => {
+                changed = Arc::make_mut(&mut self.drawing).rename_page(index, &buffer);
+            }
         }
         if !changed {
             self.undo.pop();

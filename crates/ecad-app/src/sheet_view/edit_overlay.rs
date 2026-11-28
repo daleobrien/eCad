@@ -38,6 +38,8 @@ impl SheetView {
                 })
             }
             EditTarget::Field { .. } | EditTarget::Shape { .. } => None,
+            // Typed into its tab at the bottom.
+            EditTarget::PageName(_) => None,
             EditTarget::BoardField(_) | EditTarget::PlacementField { .. } => None,
             EditTarget::TitleField(field) => {
                 let r = title_cell(sheet, (*field).cell());

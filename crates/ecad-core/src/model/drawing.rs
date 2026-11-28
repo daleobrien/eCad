@@ -159,7 +159,7 @@ impl Default for Drawing {
 impl Drawing {
     pub fn new_drawing() -> Self {
         Self {
-            pages: vec![Page::new("Page 1")],
+            pages: vec![Page::new("Sheet 1")],
             ..Self::default()
         }
     }

@@ -22,7 +22,7 @@ impl SheetView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.toolbar_popup.take().is_some() {
+        if self.toolbar_popup.take().is_some() || self.page_menu.take().is_some() {
             cx.notify();
         }
         if ev.button == MouseButton::Left && self.click_in_place_editor(ev.position, window, cx) {

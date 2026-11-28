@@ -13,6 +13,7 @@ pub mod footprints;
 pub mod fsutil;
 pub mod geometry;
 pub mod gerber;
+pub mod grouping;
 pub mod gzip;
 pub mod kicad;
 pub mod model;
@@ -27,6 +28,7 @@ pub use board_copper::{BoardCopper, PadSite, Problem, RatsnestLine};
 pub use bom::{Bom, BomRow};
 pub use design_check::{DesignCheck, DesignIssue, Severity};
 pub use geometry::{Geometry, Pt, Rect};
+pub use grouping::{explode, group};
 pub use model::{
     number_parts, Drawing, ExplodedPart, InspectorTab, LabelField, LibraryLink, NetStyle, Page,
     Part, PartField, PartInfo, PinType, Primitive, PrimitiveKind, SheetSize, Size, TitleBlock,

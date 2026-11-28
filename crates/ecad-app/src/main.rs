@@ -11,6 +11,7 @@ mod paths;
 mod recent;
 mod render;
 mod sheet_view;
+mod toolbar;
 
 use std::path::PathBuf;
 
@@ -54,102 +55,106 @@ pub(crate) struct OpenRecentFile {
 }
 
 fn main() {
-    Application::new().run(|cx: &mut App| {
-        cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.on_action(|_: &NewWindow, cx| {
-            let _ = open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
-        });
-
-        // Menu actions act on the active window's sheet.
-        cx.on_action(|_: &Open, cx| {
-            with_sheet(cx, |view, _window, cx| view.open(cx));
-        });
-        cx.on_action(|_: &Save, cx| {
-            with_sheet(cx, |view, window, cx| view.save(window, cx));
-        });
-        cx.on_action(|_: &SaveAs, cx| {
-            with_sheet(cx, |view, _window, cx| view.save_as(cx));
-        });
-        cx.on_action(|_: &ExportBom, cx| {
-            with_sheet(cx, |view, _window, cx| view.export_bom(cx));
-        });
-        cx.on_action(|_: &ExportNetlist, cx| {
-            with_sheet(cx, |view, _window, cx| view.export_netlist(cx));
-        });
-        cx.on_action(|_: &ExportSvg, cx| {
-            with_sheet(cx, |view, _window, cx| view.export_svg(cx));
-        });
-        cx.on_action(|_: &ExportManufacturing, cx| {
-            with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
-        });
-        cx.on_action(|_: &NewIc, cx| {
-            with_sheet(cx, |view, window, cx| view.open_pin_dialog(window, cx));
-        });
-        cx.on_action(|_: &Annotate, cx| {
-            with_sheet(cx, |view, _window, cx| view.annotate(cx));
-        });
-        cx.on_action(|_: &Route, cx| {
-            with_sheet(cx, |view, _window, cx| view.toggle_routing(cx));
-        });
-        cx.on_action(|_: &Upgrade, cx| {
-            with_sheet(cx, |view, _window, cx| view.upgrade_library_files(cx));
-        });
-        cx.on_action(|_: &Undo, cx| {
-            with_sheet(cx, |view, _window, cx| {
-                view.undo();
-                cx.notify();
+    // Turned text is drawn as SVG served by `TextAssets` (GPUI can't rotate
+    // shaped text).
+    Application::new()
+        .with_assets(render::TextAssets)
+        .run(|cx: &mut App| {
+            cx.on_action(|_: &Quit, cx| cx.quit());
+            cx.on_action(|_: &NewWindow, cx| {
+                let _ = open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
             });
-        });
-        cx.on_action(|_: &Redo, cx| {
-            with_sheet(cx, |view, _window, cx| {
-                view.redo();
-                cx.notify();
+
+            // Menu actions act on the active window's sheet.
+            cx.on_action(|_: &Open, cx| {
+                with_sheet(cx, |view, _window, cx| view.open(cx));
             });
-        });
-        cx.on_action(|_: &Find, cx| {
-            with_sheet(cx, |view, _window, cx| view.start_find(cx));
-        });
-        cx.on_action(|_: &ImportKicadFootprint, cx| {
-            with_sheet(cx, |view, _window, cx| view.import_kicad_footprint(cx));
-        });
-        cx.on_action(|_: &ImportKicadSymbols, cx| {
-            with_sheet(cx, |view, _window, cx| view.import_kicad_symbols(cx));
-        });
-        cx.on_action(|_: &ImportKicadSchematic, cx| {
-            with_sheet(cx, |view, _window, cx| view.import_kicad_schematic(cx));
-        });
-        cx.on_action(|action: &OpenRecentFile, cx| {
-            let path = action.path.clone();
-            with_sheet(cx, move |view, _window, cx| view.load_path(&path, cx));
-        });
-        cx.on_action(|_: &ClearRecent, cx| {
-            recent::clear();
-            refresh_menus(cx);
-        });
+            cx.on_action(|_: &Save, cx| {
+                with_sheet(cx, |view, window, cx| view.save(window, cx));
+            });
+            cx.on_action(|_: &SaveAs, cx| {
+                with_sheet(cx, |view, _window, cx| view.save_as(cx));
+            });
+            cx.on_action(|_: &ExportBom, cx| {
+                with_sheet(cx, |view, _window, cx| view.export_bom(cx));
+            });
+            cx.on_action(|_: &ExportNetlist, cx| {
+                with_sheet(cx, |view, _window, cx| view.export_netlist(cx));
+            });
+            cx.on_action(|_: &ExportSvg, cx| {
+                with_sheet(cx, |view, _window, cx| view.export_svg(cx));
+            });
+            cx.on_action(|_: &ExportManufacturing, cx| {
+                with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
+            });
+            cx.on_action(|_: &NewIc, cx| {
+                with_sheet(cx, |view, window, cx| view.open_pin_dialog(window, cx));
+            });
+            cx.on_action(|_: &Annotate, cx| {
+                with_sheet(cx, |view, _window, cx| view.annotate(cx));
+            });
+            cx.on_action(|_: &Route, cx| {
+                with_sheet(cx, |view, _window, cx| view.toggle_routing(cx));
+            });
+            cx.on_action(|_: &Upgrade, cx| {
+                with_sheet(cx, |view, _window, cx| view.upgrade_library_files(cx));
+            });
+            cx.on_action(|_: &Undo, cx| {
+                with_sheet(cx, |view, _window, cx| {
+                    view.undo();
+                    cx.notify();
+                });
+            });
+            cx.on_action(|_: &Redo, cx| {
+                with_sheet(cx, |view, _window, cx| {
+                    view.redo();
+                    cx.notify();
+                });
+            });
+            cx.on_action(|_: &Find, cx| {
+                with_sheet(cx, |view, _window, cx| view.start_find(cx));
+            });
+            cx.on_action(|_: &ImportKicadFootprint, cx| {
+                with_sheet(cx, |view, _window, cx| view.import_kicad_footprint(cx));
+            });
+            cx.on_action(|_: &ImportKicadSymbols, cx| {
+                with_sheet(cx, |view, _window, cx| view.import_kicad_symbols(cx));
+            });
+            cx.on_action(|_: &ImportKicadSchematic, cx| {
+                with_sheet(cx, |view, _window, cx| view.import_kicad_schematic(cx));
+            });
+            cx.on_action(|action: &OpenRecentFile, cx| {
+                let path = action.path.clone();
+                with_sheet(cx, move |view, _window, cx| view.load_path(&path, cx));
+            });
+            cx.on_action(|_: &ClearRecent, cx| {
+                recent::clear();
+                refresh_menus(cx);
+            });
 
-        // Key equivalents, shown beside the menu items on macOS. `secondary` is
-        // ⌘ on macOS and Ctrl on Linux and Windows.
-        cx.bind_keys([
-            KeyBinding::new("secondary-q", Quit, None),
-            KeyBinding::new("secondary-n", NewWindow, None),
-            KeyBinding::new("secondary-o", Open, None),
-            KeyBinding::new("secondary-s", Save, None),
-            KeyBinding::new("secondary-shift-s", SaveAs, None),
-            KeyBinding::new("secondary-z", Undo, None),
-            KeyBinding::new("secondary-shift-z", Redo, None),
-            KeyBinding::new("secondary-f", Find, None),
-        ]);
+            // Key equivalents, shown beside the menu items on macOS. `secondary` is
+            // ⌘ on macOS and Ctrl on Linux and Windows.
+            cx.bind_keys([
+                KeyBinding::new("secondary-q", Quit, None),
+                KeyBinding::new("secondary-n", NewWindow, None),
+                KeyBinding::new("secondary-o", Open, None),
+                KeyBinding::new("secondary-s", Save, None),
+                KeyBinding::new("secondary-shift-s", SaveAs, None),
+                KeyBinding::new("secondary-z", Undo, None),
+                KeyBinding::new("secondary-shift-z", Redo, None),
+                KeyBinding::new("secondary-f", Find, None),
+            ]);
 
-        let (drawing, name, path) = load_initial();
-        if let Err(error) = open_window(cx, drawing, name, path) {
-            eprintln!("could not open the eCad window: {error:#}");
-        }
+            let (drawing, name, path) = load_initial();
+            if let Err(error) = open_window(cx, drawing, name, path) {
+                eprintln!("could not open the eCad window: {error:#}");
+            }
 
-        // After the initial drawing is loaded, so it heads the recent list.
-        cx.set_menus(menus());
+            // After the initial drawing is loaded, so it heads the recent list.
+            cx.set_menus(menus());
 
-        cx.activate(true);
-    });
+            cx.activate(true);
+        });
 }
 
 /// Run `f` on the active window's [`SheetView`], if the active window is one.
@@ -180,9 +185,14 @@ fn with_sheet(
     }
 }
 
+/// The drawing to show at launch: the file named on the command line, else
+/// the most recently used drawing that still opens, else a new one.
 fn load_initial() -> (Drawing, String, Option<PathBuf>) {
-    if let Some(arg) = std::env::args().nth(1) {
-        let path = PathBuf::from(&arg);
+    let requested = std::env::args().nth(1).map(PathBuf::from);
+    let candidates = requested
+        .into_iter()
+        .chain(recent::files().into_iter().filter(|path| path.is_file()));
+    for path in candidates {
         match ecad_core::document::load_drawing(&path) {
             Ok(drawing) => {
                 let name = path
@@ -193,7 +203,7 @@ fn load_initial() -> (Drawing, String, Option<PathBuf>) {
                 recent::add(&path);
                 return (drawing, name, Some(path));
             }
-            Err(error) => eprintln!("could not open {arg}: {error:#}"),
+            Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
         }
     }
     (Drawing::new_drawing(), "Untitled".to_string(), None)

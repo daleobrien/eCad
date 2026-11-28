@@ -9,7 +9,6 @@ pub enum Icon {
     ZoomOut,
     Fit,
     Pan,
-    Library,
     Details,
     Check,
     Title,
@@ -24,6 +23,18 @@ pub enum Icon {
     Bezier,
     Pin,
     NetLabel,
+    Sidebar,
+    Inspector,
+    Rotate,
+    Flip,
+    Fill,
+    Group,
+    Explode,
+    Route,
+    Via,
+    OtherSide,
+    Trash,
+    Settings,
 }
 
 impl Icon {
@@ -51,7 +62,6 @@ impl Icon {
             Icon::ZoomOut => "Zoom Out",
             Icon::Fit => "Zoom to Fit",
             Icon::Pan => "Pan (drag the sheet)",
-            Icon::Library => "Library",
             Icon::Details => "Part Details",
             Icon::Check => "Check Design",
             Icon::Title => "Title Block",
@@ -66,6 +76,18 @@ impl Icon {
             Icon::Bezier => "Curve",
             Icon::Pin => "Pin",
             Icon::NetLabel => "Net Label",
+            Icon::Sidebar => "Library",
+            Icon::Inspector => "Inspector",
+            Icon::Rotate => "Rotate",
+            Icon::Flip => "Flip",
+            Icon::Fill => "Outline / Solid",
+            Icon::Group => "Group",
+            Icon::Explode => "Explode",
+            Icon::Route => "Route Tracks",
+            Icon::Via => "Via",
+            Icon::OtherSide => "Other Side",
+            Icon::Trash => "Delete",
+            Icon::Settings => "Settings",
         }
     }
 }
@@ -266,12 +288,6 @@ pub fn paint_icon(
                 false,
             );
         }
-        Icon::Library => {
-            icon_poly(&mut stroke_pb, &sp, &[(4.5, 6.0), (4.5, 19.0)], false);
-            icon_poly(&mut stroke_pb, &sp, &[(9.5, 4.0), (9.5, 20.0)], false);
-            icon_poly(&mut stroke_pb, &sp, &[(14.5, 6.0), (14.5, 19.0)], false);
-            icon_poly(&mut stroke_pb, &sp, &[(19.0, 7.0), (17.5, 20.5)], false);
-        }
         Icon::Details => {
             icon_line(&mut stroke_pb, &sp, (5.0, 17.0), (19.0, 17.0));
             icon_line(&mut stroke_pb, &sp, (5.0, 12.0), (19.0, 12.0));
@@ -387,6 +403,20 @@ pub fn paint_icon(
             icon_line(&mut stroke_pb, &sp, (3.0, 7.0), (21.0, 7.0));
             icon_dot(&mut fill_pb, sp.pt(3.0, 7.0), dot_r);
             draw_text_centered("NET", sp.pt(13.0, 12.0), 7.5 * s, color, window, cx);
+        }
+        Icon::Sidebar
+        | Icon::Inspector
+        | Icon::Rotate
+        | Icon::Flip
+        | Icon::Fill
+        | Icon::Group
+        | Icon::Explode
+        | Icon::Route
+        | Icon::Via
+        | Icon::OtherSide
+        | Icon::Trash
+        | Icon::Settings => {
+            super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
     }
 

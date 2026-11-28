@@ -434,3 +434,14 @@ longer built.
   from the bundle) modules in the app; `ecad_core::fsutil::write_atomic` makes
   drawing, part, footprint, upgrade and recent-list writes atomic. `make app`
   now copies `Library/` into the bundle's Resources. 18 new tests.
+- **2026-11-28 (Phase 8.2–8.3, toolbar and text):** the two toolbar rows are
+  replaced by one Swift-style row of rounded groups, with separate schematic
+  and PCB layouts (`toolbar/` holds the item catalogue and layouts as tested
+  data; `sheet_view/{toolbar,commands,inspector_tabs}.rs` draw and run them).
+  Buttons grey out when they don't apply; line width and colour open pop-ups;
+  the inspector's tabs moved into the panel. Group/Explode ported to
+  `ecad_core::grouping`. Rotated text now follows the Swift layout
+  (`render/text_layout.rs`): straight text turns and stays readable, arc text
+  is laid out per character, pin and net-label text turn with their pin or
+  label; turned runs are drawn as SVG (`render/{text_svg,labels}.rs`) because
+  GPUI can't rotate shaped text. The app reopens the last drawing at launch.

@@ -320,80 +320,11 @@ pub(crate) fn draw_primitive(
             for (a, b) in p.pin_segments() {
                 stroke_poly(&[a, b], false, width, color, view, window);
             }
-            let dir = Pt::polar(1.0, p.angle);
-            let length = p.radius.max(1.0);
-            let mid = p.points[0] + dir * (length / 2.0);
-            draw_text_centered(
-                &p.number.to_string(),
-                view.sp(mid),
-                (PIN_FONT_SIZE as f32) * view.zoom,
-                color,
-                window,
-                cx,
-            );
-            if !p.text.is_empty() && p.name_hidden != Some(true) {
-                let end = p.points[0] + dir * length;
-                let name_width = approx_text_size(&p.text, PIN_FONT_SIZE).0;
-                let center = end + dir * (1.5 + name_width / 2.0);
-                draw_text_centered(
-                    &p.text,
-                    view.sp(center),
-                    (PIN_FONT_SIZE as f32) * view.zoom,
-                    color,
-                    window,
-                    cx,
-                );
-            }
+            draw_pin_labels(p, color, view, window, cx);
         }
-        PrimitiveKind::Text => {
-            let center = if p.radius < 0.5 {
-                p.points[0]
-            } else {
-                p.text_anchor()
-            };
-            draw_text_centered(
-                &p.text,
-                view.sp(center),
-                (TEXT_FONT_SIZE as f32) * view.zoom,
-                color,
-                window,
-                cx,
-            );
-        }
+        PrimitiveKind::Text => draw_text_label(p, color, view, window, cx),
         PrimitiveKind::NetLabel => draw_net_label(p, color, width, view, window, cx),
     }
-}
-
-pub(crate) fn draw_net_label(
-    p: &Primitive,
-    color: Rgba,
-    width: f32,
-    view: &View,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let size_px = (NET_LABEL_FONT_SIZE as f32) * view.zoom;
-    if let Some(symbol) = p.net_symbol() {
-        for (a, b) in &symbol.segments {
-            stroke_poly(&[*a, *b], false, width, color, view, window);
-        }
-        for shape in &symbol.solid {
-            fill_poly(shape, color, view, window);
-        }
-        let height = approx_text_size(&p.text, NET_LABEL_FONT_SIZE).1;
-        let center = p.points[0] + symbol.axis * (symbol.text_distance + 1.0 + height / 2.0);
-        draw_text_centered(&p.text, view.sp(center), size_px, color, window, cx);
-        return;
-    }
-    // Plain label: an underline running away from the attachment point.
-    let dir = Pt::new((-p.angle).cos(), (-p.angle).sin());
-    let length = p.net_label_length();
-    let a = p.points[0];
-    let b = a + dir * length;
-    stroke_poly(&[a, b], false, width, color, view, window);
-    let up = Pt::new(-dir.y, dir.x);
-    let center = a + dir * (length / 2.0) + up * 3.0;
-    draw_text_centered(&p.text, view.sp(center), size_px, color, window, cx);
 }
 
 // MARK: - Path helpers

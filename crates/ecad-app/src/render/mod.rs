@@ -2,16 +2,22 @@
 //!
 //! The model is in millimetres with y increasing *up* (the Swift view was not
 //! flipped), so [`View`] flips y when it maps to the screen. Primitives are
-//! stroked/filled with `PathBuilder`; text is shaped with the GPUI text system
-//! and drawn as whole strings at their anchor (per-character arc layout and
-//! rotation are not reproduced yet).
+//! stroked/filled with `PathBuilder`; text is shaped with the GPUI text system.
+//! Text is placed and turned as the Swift app did it (`text_layout`): level
+//! runs are drawn as shaped lines, turned runs as rotated SVG text
+//! (`text_svg`, served by [`TextAssets`]).
 
 mod board;
 mod icons;
+mod icons_actions;
+mod labels;
 mod primitives;
+mod text_layout;
+mod text_svg;
 mod title;
 pub(crate) use self::board::*;
 pub(crate) use self::icons::*;
+pub(crate) use self::labels::*;
 pub(crate) use self::primitives::*;
 pub(crate) use self::title::*;
 

@@ -5,8 +5,10 @@
 use super::*;
 
 impl SheetView {
-    /// The centre of the area the sheet is drawn in, in window pixels.
-    pub(crate) fn sheet_area_centre(&self) -> (f32, f32) {
+    /// The margins (left, top, right, bottom) in window pixels between the
+    /// window's edges and the area the sheet is drawn in, allowing for the
+    /// toolbar, the page tabs and any open panels.
+    pub(crate) fn sheet_insets(&self) -> (f32, f32, f32, f32) {
         let left = if self.show_library {
             LIBRARY_WIDTH
         } else {
@@ -17,8 +19,12 @@ impl SheetView {
         } else {
             24.0
         };
-        let top = 92.0;
-        let bottom = 44.0;
+        (left, TOOLBAR_HEIGHT + 8.0, right, BOTTOM_CHROME + 10.0)
+    }
+
+    /// The centre of the area the sheet is drawn in, in window pixels.
+    pub(crate) fn sheet_area_centre(&self) -> (f32, f32) {
+        let (left, top, right, bottom) = self.sheet_insets();
         (
             left + (self.viewport_w - left - right) / 2.0,
             top + (self.viewport_h - top - bottom) / 2.0,

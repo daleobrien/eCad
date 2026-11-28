@@ -4,13 +4,33 @@ The sheet is the schematic editor; a PCB, when a page has one, sits on the sheet
 as a tinted board panel. Library parts come from the sidebar and get the next
 free reference (U1, U2, R1…).
 
+eCad reopens the drawing you used last (or the file named on the command line).
+
+## The toolbar
+
+One row along the top, as in the Swift app. There are two layouts: the
+**schematic** toolbar, and the **PCB** toolbar, shown while you route, have
+something on the board selected, or have just clicked in the board.
+
+- Schematic: the library and inspector toggles at either end; the place tools
+  (text, line, rectangle, circles, arcs, curve, pin, **wire**, net label);
+  **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width** and the
+  **colour** well (click either for a pop-up); then **zoom out / in**.
+- PCB: **Route**, **Via** (while routing), the **copper layer** for new
+  tracks, **Rotate**, **Other Side**, **Delete** tracks and vias, and
+  **PCB Settings**.
+
+Buttons grey out when they don't apply. A layout can be changed by listing
+item names, one per line (`space` and `flexible-space` too), in
+`toolbar-schematic.txt` or `toolbar-pcb.txt` in eCad's state folder; a
+Customise Toolbar sheet is planned.
+
 ## Getting around
 
 - **Two-finger scroll pans** the sheet; **⌘-scroll zooms** around the pointer.
-  The **Pan** (hand) tool in the first toolbar row drags to pan, and a
-  middle-button drag pans too.
-- The toolbar's **− / +** zoom and **Fit** frame the sheet; the window remembers
-  its size and position between launches.
+  A middle-button drag pans too.
+- The toolbar's **− / +** zoom, and **0** fits the sheet to the window; the
+  window remembers its size and position between launches.
 - Pages are tabs along the bottom.
 - The **view is saved with the drawing**: the page, zoom and pan, which panels
   are open, which library folders are folded, and the selected parts all come
@@ -19,7 +39,7 @@ free reference (U1, U2, R1…).
 
 ## The library
 
-The sidebar (**Library** button in the second toolbar row) shows the parts
+The sidebar (the **Library** button at the toolbar's left end) shows the parts
 folder as a tree; click a folder to fold it away. Part rows show the part's
 name without the `.ecadpart` extension. The top-level categories start folded
 in a drawing that has not been viewed before, and the folded folders are
@@ -35,14 +55,17 @@ anything.
 - Drag a part to move it in grid steps (**⌥** for fine steps); drag a
   control-point handle to reshape it.
 - **R** rotates 90°, **F** flips, **L** toggles a filled outline, and the arrow
-  keys nudge. Line-width presets and the colour palette restyle the selection
-  (and set the ink for new items).
+  keys nudge. The toolbar's line width and colour restyle the selection (and
+  set the ink for new items).
+- **Group** joins the selected parts into one; **Explode** splits a part into
+  its pieces, which remember the part, so grouping all of them again restores
+  it (reference, details and library link).
 - **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
   **⌘Z** / **⇧⌘Z** undo and redo.
 
 ## Drawing
 
-The second toolbar row places a **text, line, rectangle, 2- or 3-point circle
+The toolbar places a **text, line, rectangle, 2- or 3-point circle
 and arc, Bézier curve, pin or net label** at the centre of the view. New items
 use the current width and colour.
 
@@ -65,7 +88,8 @@ Typing "R12" or "R?" on a reference sets its prefix and number.
 
 ## Panels
 
-The right-hand panel has four tabs (open them from the toolbar):
+The right-hand panel (the inspector button at the toolbar's right end) has four
+tabs along its top:
 
 - **Details** — the selected part's reference, prefix, index, name, value,
   footprint, manufacturer, description and datasheet (all editable), which

@@ -16,18 +16,7 @@ impl Render for SheetView {
         let sheet = self.drawing.sheet_size;
         self.sheet_h = sheet.1 as f32;
         if self.fits || self.zoom <= 0.0 {
-            let left = if self.show_library {
-                LIBRARY_WIDTH
-            } else {
-                24.0
-            };
-            let right = if self.show_right {
-                INSPECTOR_WIDTH
-            } else {
-                24.0
-            };
-            let top = 92.0;
-            let bottom = 44.0;
+            let (left, top, right, bottom) = self.sheet_insets();
             let sw = (sheet.0 as f32).max(1.0);
             let sh = (sheet.1 as f32).max(1.0);
             let avail_w = (vw - left - right).max(1.0);
@@ -123,7 +112,7 @@ impl Render for SheetView {
                 let w = 320.0f32;
                 Some(EditOverlay {
                     x: (self.viewport_w - w) / 2.0,
-                    y: 96.0,
+                    y: TOOLBAR_HEIGHT + 12.0,
                     w,
                     h: 26.0,
                     text: state.buffer.clone(),
@@ -256,184 +245,8 @@ impl Render for SheetView {
         let active_bg = rgb(0xd6e4ff);
         let button_border = rgb(0x9a9a9a);
 
-        let toolbar = div()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .w_full()
-            .h(px(44.0))
-            .bg(rgb(0xf2f2f2))
-            .border_1()
-            .border_color(rgb(0xcccccc))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .px(px(8.0))
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(icon_button(
-                cx,
-                Icon::Select,
-                !self.wire_mode && !self.pan_mode,
-                |this, cx| {
-                    this.pan_mode = false;
-                    this.set_wire_mode(false, cx)
-                },
-            ))
-            .child(icon_button(cx, Icon::Wire, self.wire_mode, |this, cx| {
-                this.pan_mode = false;
-                this.set_wire_mode(true, cx)
-            }))
-            .child(icon_button(cx, Icon::Pan, self.pan_mode, |this, cx| {
-                this.pan_mode = true;
-                this.set_wire_mode(false, cx)
-            }))
-            .child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)))
-            .child(icon_button(cx, Icon::ZoomOut, false, |this, cx| {
-                this.zoom_by(1.0 / 1.2);
-                cx.notify();
-            }))
-            .child(icon_button(cx, Icon::ZoomIn, false, |this, cx| {
-                this.zoom_by(1.2);
-                cx.notify();
-            }))
-            .child(icon_button(cx, Icon::Fit, false, |this, cx| {
-                this.fits = true;
-                cx.notify();
-            }));
-
-        let mut style_bar_children = div().flex().items_center().gap(px(6.0));
-
-        // Place tools.
-        for kind in PrimitiveKind::ALL {
-            if kind == PrimitiveKind::Wire {
-                continue;
-            }
-            let k = kind;
-            style_bar_children = style_bar_children.child(icon_button(
-                cx,
-                Icon::for_kind(kind),
-                false,
-                move |this, cx| this.place(k, cx),
-            ));
-        }
-        style_bar_children =
-            style_bar_children.child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)));
-
-        // Line widths.
-        for width in [0.25f64, 0.5, 1.0, 2.0] {
-            let active = (self.ink_width - width).abs() < 1e-9;
-            let label = if (width - 1.0).abs() < 1e-9 {
-                "1".to_string()
-            } else {
-                format!("{width}")
-            };
-            style_bar_children =
-                style_bar_children.child(tool_button(cx, &label, active, move |this, cx| {
-                    this.set_ink_width(width, cx)
-                }));
-        }
-        style_bar_children =
-            style_bar_children.child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)));
-
-        // Colours.
-        let palette = [
-            RGBA::INK,
-            RGBA::new(0.85, 0.20, 0.20, 1.0),
-            RGBA::new(0.20, 0.60, 0.30, 1.0),
-            RGBA::new(0.20, 0.40, 0.85, 1.0),
-            RGBA::new(0.95, 0.55, 0.10, 1.0),
-            RGBA::new(0.65, 0.35, 0.75, 1.0),
-        ];
-        for color in palette {
-            let active = self.ink_color == color;
-            style_bar_children =
-                style_bar_children.child(swatch_button(cx, color, active, move |this, cx| {
-                    this.set_ink_color(color, cx)
-                }));
-        }
-
-        style_bar_children =
-            style_bar_children.child(div().w(px(1.0)).h(px(22.0)).bg(rgb(0xcccccc)));
-        let library_active = self.show_library;
-        style_bar_children = style_bar_children.child(icon_button(
-            cx,
-            Icon::Library,
-            library_active,
-            |this, cx| {
-                this.show_library = !this.show_library;
-                this.fits = true;
-                cx.notify();
-            },
-        ));
-        let details_active = self.show_right && self.right_tab == RightTab::Details;
-        style_bar_children = style_bar_children.child(icon_button(
-            cx,
-            Icon::Details,
-            details_active,
-            |this, cx| {
-                if this.show_right && this.right_tab == RightTab::Details {
-                    this.show_right = false;
-                } else {
-                    this.show_right = true;
-                    this.right_tab = RightTab::Details;
-                }
-                this.fits = true;
-                cx.notify();
-            },
-        ));
-        let check_active = self.show_right && self.right_tab == RightTab::Check;
-        style_bar_children =
-            style_bar_children.child(icon_button(cx, Icon::Check, check_active, |this, cx| {
-                if this.show_right && this.right_tab == RightTab::Check {
-                    this.show_right = false;
-                } else {
-                    this.show_right = true;
-                    this.right_tab = RightTab::Check;
-                }
-                this.fits = true;
-                cx.notify();
-            }));
-        let title_active = self.show_right && self.right_tab == RightTab::Title;
-        style_bar_children =
-            style_bar_children.child(icon_button(cx, Icon::Title, title_active, |this, cx| {
-                if this.show_right && this.right_tab == RightTab::Title {
-                    this.show_right = false;
-                } else {
-                    this.show_right = true;
-                    this.right_tab = RightTab::Title;
-                }
-                this.fits = true;
-                cx.notify();
-            }));
-
-        let board_active = self.show_right && self.right_tab == RightTab::Board;
-        style_bar_children =
-            style_bar_children.child(icon_button(cx, Icon::Board, board_active, |this, cx| {
-                if this.show_right && this.right_tab == RightTab::Board {
-                    this.show_right = false;
-                } else {
-                    this.show_right = true;
-                    this.right_tab = RightTab::Board;
-                }
-                this.fits = true;
-                cx.notify();
-            }));
-
-        let style_bar = div()
-            .absolute()
-            .top(px(44.0))
-            .left(px(0.0))
-            .w_full()
-            .h(px(40.0))
-            .bg(rgb(0xf7f7f7))
-            .border_1()
-            .border_color(rgb(0xcccccc))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .px(px(8.0))
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(style_bar_children);
+        let toolbar = self.toolbar(cx);
+        let inspector_tabs = self.inspector_tabs(cx);
 
         let mut tabs: Vec<AnyElement> = Vec::new();
         for (i, page) in self.drawing.pages.iter().enumerate() {
@@ -568,12 +381,12 @@ impl Render for SheetView {
             )
             .child(canvas_area)
             .child(toolbar)
-            .child(style_bar)
             .child(library_panel)
             .child(inspector_panel)
             .child(check_panel)
             .child(title_panel)
             .child(board_panel)
+            .child(inspector_tabs)
             .child(tab_bar)
             .child(pin_dialog)
     }

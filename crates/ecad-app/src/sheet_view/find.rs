@@ -41,20 +41,7 @@ impl SheetView {
         self.wire_mode = false;
         self.pending.clear();
         self.wire_cursor = None;
-        let left = if self.show_library {
-            LIBRARY_WIDTH
-        } else {
-            24.0
-        };
-        let right = if self.show_right {
-            INSPECTOR_WIDTH
-        } else {
-            24.0
-        };
-        let top = 92.0;
-        let bottom = 44.0;
-        let screen_x = left + (self.viewport_w - left - right) / 2.0;
-        let screen_y = top + (self.viewport_h - top - bottom) / 2.0;
+        let (screen_x, screen_y) = self.sheet_area_centre();
         self.ox = screen_x - point.x as f32 * self.zoom;
         self.oy = screen_y - (self.sheet_h - point.y as f32) * self.zoom;
         self.fits = false;
@@ -96,20 +83,7 @@ impl SheetView {
         self.wire_mode = false;
         self.pending.clear();
         self.wire_cursor = None;
-        let left = if self.show_library {
-            LIBRARY_WIDTH
-        } else {
-            24.0
-        };
-        let right = if self.show_right {
-            INSPECTOR_WIDTH
-        } else {
-            24.0
-        };
-        let top = 92.0;
-        let bottom = 44.0;
-        let screen_x = left + (self.viewport_w - left - right) / 2.0;
-        let screen_y = top + (self.viewport_h - top - bottom) / 2.0;
+        let (screen_x, screen_y) = self.sheet_area_centre();
         self.ox = screen_x - point.x as f32 * self.zoom;
         self.oy = screen_y - (self.sheet_h - point.y as f32) * self.zoom;
         self.fits = false;

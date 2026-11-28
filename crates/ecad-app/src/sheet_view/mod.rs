@@ -2,18 +2,23 @@
 //! control points, in-place text editing, clipboard, undo and saving.
 
 mod board;
+mod commands;
 mod dialogs;
 mod edit;
 mod files;
 mod find;
 mod history;
 mod input;
+mod inspector_tabs;
 mod library;
 mod panels;
 mod state;
+mod toolbar;
 mod view;
 
+use self::inspector_tabs::TABS_HEIGHT;
 pub(crate) use self::library::LibraryDrag;
+use self::toolbar::ToolbarPopup;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -41,7 +46,10 @@ const UNDO_LIMIT: usize = 200;
 
 // Chrome geometry, in window pixels, used to keep pointer events that land on
 // the toolbar, page tabs or panels from reaching the drawing underneath.
-const TOP_CHROME: f32 = 84.0;
+const TOOLBAR_HEIGHT: f32 = 52.0;
+const TOP_CHROME: f32 = TOOLBAR_HEIGHT;
+/// Where the inspector's panels start: below the toolbar and its tab row.
+const INSPECTOR_TOP: f32 = TOOLBAR_HEIGHT + TABS_HEIGHT;
 const BOTTOM_CHROME: f32 = 34.0;
 const LIBRARY_WIDTH: f32 = 240.0;
 const INSPECTOR_WIDTH: f32 = 280.0;
@@ -368,6 +376,14 @@ pub struct SheetView {
     view_synced: Option<ViewState>,
     /// A new (or older) drawing starts with the library's categories folded.
     library_default_collapsed: bool,
+
+    /// The toolbar layouts for the schematic and the PCB.
+    schematic_toolbar: crate::toolbar::Layout,
+    pcb_toolbar: crate::toolbar::Layout,
+    /// The toolbar pop-up that is open (line width or colour), if any.
+    toolbar_popup: Option<ToolbarPopup>,
+    /// The last click was in the PCB, so the PCB toolbar is shown.
+    in_pcb: bool,
 }
 
 impl SheetView {
@@ -424,6 +440,12 @@ impl SheetView {
             restore_centre: None,
             view_synced: None,
             library_default_collapsed: saved.is_none(),
+            schematic_toolbar: crate::toolbar::Layout::load(
+                crate::toolbar::ToolbarContext::Schematic,
+            ),
+            pcb_toolbar: crate::toolbar::Layout::load(crate::toolbar::ToolbarContext::Pcb),
+            toolbar_popup: None,
+            in_pcb: false,
         };
         if let Some(state) = saved {
             this.apply_view_state(&state);
@@ -710,56 +732,6 @@ impl Render for IconTooltip {
     }
 }
 
-fn icon_button<F>(cx: &Context<SheetView>, icon: Icon, active: bool, on: F) -> AnyElement
-where
-    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
-{
-    let bg = if active { rgb(0xd6e4ff) } else { rgb(0xffffff) };
-    let border = if active { rgb(0x0b74ff) } else { rgb(0x9a9a9a) };
-    let color = if active {
-        Rgba {
-            r: 0.04,
-            g: 0.45,
-            b: 1.0,
-            a: 1.0,
-        }
-    } else {
-        Rgba {
-            r: 0.10,
-            g: 0.10,
-            b: 0.10,
-            a: 1.0,
-        }
-    };
-    div()
-        .id(icon.label())
-        .w(px(28.0))
-        .h(px(28.0))
-        .rounded(px(4.0))
-        .border_1()
-        .border_color(border)
-        .bg(bg)
-        .flex()
-        .items_center()
-        .justify_center()
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
-        )
-        .tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: icon.label() }).into())
-        .child(
-            canvas(
-                move |_bounds, _window, _cx| (),
-                move |bounds, _state, window, cx| {
-                    crate::render::paint_icon(icon, bounds, color, window, cx);
-                },
-            )
-            .w(px(22.0))
-            .h(px(22.0)),
-        )
-        .into_any_element()
-}
-
 fn tool_button<F>(cx: &Context<SheetView>, label: &str, active: bool, on: F) -> Div
 where
     F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
@@ -773,29 +745,6 @@ where
         .border_color(rgb(0x9a9a9a))
         .bg(bg)
         .child(label.to_string())
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
-        )
-}
-
-fn swatch_button<F>(cx: &Context<SheetView>, color: RGBA, active: bool, on: F) -> Div
-where
-    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
-{
-    let border = if active { rgb(0x0b74ff) } else { rgb(0x9a9a9a) };
-    div()
-        .w(px(18.0))
-        .h(px(18.0))
-        .rounded(px(3.0))
-        .border_1()
-        .border_color(border)
-        .bg(Rgba {
-            r: color.r as f32,
-            g: color.g as f32,
-            b: color.b as f32,
-            a: color.a as f32,
-        })
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),

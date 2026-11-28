@@ -22,6 +22,9 @@ impl SheetView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.toolbar_popup.take().is_some() {
+            cx.notify();
+        }
         if self.in_chrome(ev.position) {
             return;
         }
@@ -46,7 +49,8 @@ impl SheetView {
         }
 
         if ev.button == MouseButton::Left {
-            if self.board_contains(p) {
+            self.in_pcb = self.board_contains(p);
+            if self.in_pcb {
                 if self.routing {
                     self.route_click(p, ev, cx);
                 } else {

@@ -82,7 +82,7 @@ impl SheetView {
         div()
             .id("ecad-library")
             .absolute()
-            .top(px(92.0))
+            .top(px(TOOLBAR_HEIGHT))
             .bottom(px(34.0))
             .left(px(0.0))
             .w(px(LIBRARY_WIDTH))

@@ -255,7 +255,6 @@ impl Render for SheetView {
         let button_border = rgb(0x9a9a9a);
 
         let toolbar = self.toolbar(cx);
-        let inspector_tabs = self.inspector_tabs(cx);
 
         let mut tabs: Vec<AnyElement> = Vec::new();
         for (i, page) in self.drawing.pages.iter().enumerate() {
@@ -399,7 +398,6 @@ impl Render for SheetView {
             .child(inspector_panel)
             .child(check_panel)
             .child(board_panel)
-            .child(inspector_tabs)
             .child(tab_bar)
             .child(pin_dialog)
     }

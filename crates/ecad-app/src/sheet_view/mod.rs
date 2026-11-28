@@ -11,7 +11,6 @@ mod find;
 mod follow;
 mod history;
 mod input;
-mod inspector_tabs;
 mod library;
 mod panels;
 mod placing;
@@ -22,7 +21,6 @@ mod toolbar;
 mod view;
 
 use self::caret::{caret_text, edit_text};
-use self::inspector_tabs::TABS_HEIGHT;
 pub(crate) use self::library::LibraryDrag;
 use self::toolbar::ToolbarPopup;
 use crate::text_edit::TextEdit;
@@ -57,7 +55,7 @@ const UNDO_LIMIT: usize = 200;
 const TOOLBAR_HEIGHT: f32 = 52.0;
 const TOP_CHROME: f32 = TOOLBAR_HEIGHT;
 /// Where the inspector's panels start: below the toolbar and its tab row.
-const INSPECTOR_TOP: f32 = TOOLBAR_HEIGHT + TABS_HEIGHT;
+const INSPECTOR_TOP: f32 = TOOLBAR_HEIGHT;
 const BOTTOM_CHROME: f32 = 34.0;
 const LIBRARY_WIDTH: f32 = 240.0;
 const INSPECTOR_WIDTH: f32 = 280.0;

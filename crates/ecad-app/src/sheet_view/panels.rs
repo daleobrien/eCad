@@ -1,6 +1,23 @@
 use super::*;
 
 impl SheetView {
+    /// Open the inspector (if it is closed) on `tab`. The sheet keeps its
+    /// zoom and position rather than refitting, so nothing jumps.
+    pub(crate) fn show_inspector_tab(&mut self, tab: RightTab) {
+        self.show_right = true;
+        self.right_tab = tab;
+    }
+
+    /// What the inspector shows after a click: the PCB's details when the
+    /// click was on the board, otherwise the details of the selection.
+    pub(crate) fn clicked_tab(&self) -> RightTab {
+        if self.in_pcb {
+            RightTab::Board
+        } else {
+            RightTab::Details
+        }
+    }
+
     pub(crate) fn inspector_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_right || self.right_tab != RightTab::Details {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();

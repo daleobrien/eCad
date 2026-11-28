@@ -54,6 +54,12 @@ impl SheetView {
 
         if ev.button == MouseButton::Left {
             self.in_pcb = self.board_contains(p);
+            // The inspector follows the click: the PCB's details for the
+            // board, the selection's (or the sheet's) for the rest. A design
+            // check stays up until it is put away.
+            if self.right_tab != RightTab::Check {
+                self.right_tab = self.clicked_tab();
+            }
             if self.in_pcb {
                 if self.routing {
                     self.route_click(p, ev, cx);

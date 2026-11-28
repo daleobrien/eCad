@@ -71,6 +71,8 @@ impl Layout {
                 slots.push(Slot::Item(BoardSettings));
             }
         }
+        slots.push(Slot::Space);
+        slots.push(Slot::Item(Check));
         slots.push(Slot::FlexibleSpace);
         slots.extend([ZoomOut, ZoomIn, ZoomToFit].map(Slot::Item));
         slots.push(Slot::Space);
@@ -160,6 +162,17 @@ mod tests {
         assert!(items.contains(&ToolbarItem::Place(PrimitiveKind::Wire)));
         assert!(items.contains(&ToolbarItem::Colour));
         assert!(!items.contains(&ToolbarItem::Route));
+    }
+
+    #[test]
+    fn both_toolbars_check_connections_in_a_group_of_its_own() {
+        for context in [ToolbarContext::Schematic, ToolbarContext::Pcb] {
+            let segments = Layout::default_for(context).segments();
+            assert!(
+                segments.contains(&Segment::Group(vec![ToolbarItem::Check])),
+                "{context:?}: {segments:?}"
+            );
+        }
     }
 
     #[test]

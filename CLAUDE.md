@@ -32,7 +32,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `main.rs` — actions, menus, key bindings, window
 - `sheet_view/` — the editor: `mod.rs` (state, types), `view.rs` (render),
   `input.rs` (mouse/keys), `edit.rs` (edits, commit), `panels.rs` /
-  `shape_panel.rs` / `inspector_tabs.rs` (right panel), `toolbar.rs` +
+  `shape_panel.rs` / `sheet_panel.rs` (right panel), `toolbar.rs` +
   `commands.rs` (toolbar UI/actions), `board.rs` (PCB), `follow.rs` (drag wiring),
   `files.rs` (open/save/export/import), `library.rs`, `dialogs.rs` (New IC),
   `find.rs`, `history.rs` (undo), `state.rs` (view/zoom), `caret.rs`

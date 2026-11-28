@@ -128,10 +128,10 @@ line; **Backspace** and **Delete** remove the character before or after it
 
 ## Panels
 
-The right-hand panel (the inspector button at the toolbar's right end) has three
-tabs along its top:
+The right-hand panel (the inspector button at the toolbar's right end) shows
+the details of whatever you last clicked:
 
-- **Details** — the selected part's reference, prefix, index, name, value,
+- **Part or item** — the selected part's reference, prefix, index, name, value,
   footprint, manufacturer, description and datasheet (all editable), which
   fields show as labels, and the pin table. For a lone line, shape, curve, text,
   pin, net label or wire it shows that item instead: its points (or a
@@ -140,9 +140,11 @@ tabs along its top:
   style, colour and fill. With nothing selected (click the bare sheet, or
   double-click it to open the panel) it shows the sheet: its page and size,
   and the title block fields, editable here or in place on the sheet.
-- **Check** — design-check problems; click one to go to it (see below).
-- **Board** — the PCB settings (scale, width, height) and the selected
-  footprint's side, rotation and position.
+- **PCB** — shown only when you click on the board: the PCB settings (scale,
+  width, height) and the selected footprint's side, rotation and position.
+
+The **Check Connections** button, in a group of its own in the toolbar, swaps
+the panel for the design check's problems (see below) until you press it again.
 
 ## Title block
 
@@ -152,7 +154,7 @@ or in the Details panel with nothing selected. An empty title stays empty.
 
 ## Checking a design
 
-The **Check** tab lists problems and rings each on the sheet (red errors,
+**Check Connections** lists problems and rings each on the sheet (red errors,
 orange warnings); click a line to jump to it. It runs the schematic electrical
 rules — unconnected or single-pin nets, outputs fighting, unsupplied power,
 duplicate or missing references, loose wire ends — and, when the page has a

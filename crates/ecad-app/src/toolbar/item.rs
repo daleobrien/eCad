@@ -62,6 +62,8 @@ pub(crate) enum ToolbarItem {
     DeleteCopper,
     /// Show the board's settings in the inspector.
     BoardSettings,
+    /// Check the design's connections; the problems show in the inspector.
+    Check,
 }
 
 impl ToolbarItem {
@@ -92,6 +94,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide,
             ToolbarItem::DeleteCopper,
             ToolbarItem::BoardSettings,
+            ToolbarItem::Check,
         ]);
         items
     }
@@ -133,6 +136,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => "other-side",
             ToolbarItem::DeleteCopper => "delete-copper",
             ToolbarItem::BoardSettings => "board-settings",
+            ToolbarItem::Check => "check",
         }
     }
 
@@ -161,6 +165,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => "Other Side",
             ToolbarItem::DeleteCopper => "Delete Tracks and Vias",
             ToolbarItem::BoardSettings => "PCB Settings",
+            ToolbarItem::Check => "Check Connections",
             other => other.icon().map(Icon::label).unwrap_or("?"),
         }
     }
@@ -187,6 +192,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => Icon::OtherSide,
             ToolbarItem::DeleteCopper => Icon::Trash,
             ToolbarItem::BoardSettings => Icon::Settings,
+            ToolbarItem::Check => Icon::Check,
             ToolbarItem::LineWidth
             | ToolbarItem::LineStyle
             | ToolbarItem::Colour

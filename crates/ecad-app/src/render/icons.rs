@@ -9,9 +9,7 @@ pub enum Icon {
     ZoomOut,
     Fit,
     Pan,
-    Details,
     Check,
-    Board,
     Text,
     Line,
     Rectangle,
@@ -61,9 +59,7 @@ impl Icon {
             Icon::ZoomOut => "Zoom Out",
             Icon::Fit => "Zoom to Fit (selection, or the whole sheet)",
             Icon::Pan => "Pan (drag the sheet)",
-            Icon::Details => "Part Details",
             Icon::Check => "Check Design",
-            Icon::Board => "Board",
             Icon::Text => "Text",
             Icon::Line => "Line",
             Icon::Rectangle => "Rectangle",
@@ -286,35 +282,12 @@ pub fn paint_icon(
                 false,
             );
         }
-        Icon::Details => {
-            icon_line(&mut stroke_pb, &sp, (5.0, 17.0), (19.0, 17.0));
-            icon_line(&mut stroke_pb, &sp, (5.0, 12.0), (19.0, 12.0));
-            icon_line(&mut stroke_pb, &sp, (5.0, 7.0), (19.0, 7.0));
-        }
         Icon::Check => {
             icon_poly(
                 &mut stroke_pb,
                 &sp,
                 &[(5.0, 12.5), (10.0, 7.0), (19.0, 18.0)],
                 false,
-            );
-        }
-        Icon::Board => {
-            icon_poly(
-                &mut stroke_pb,
-                &sp,
-                &[(5.0, 6.0), (19.0, 6.0), (19.0, 18.0), (5.0, 18.0)],
-                true,
-            );
-            for y in [9.5f32, 14.5] {
-                icon_line(&mut stroke_pb, &sp, (3.0, y), (5.0, y));
-                icon_line(&mut stroke_pb, &sp, (19.0, y), (21.0, y));
-            }
-            icon_poly(
-                &mut stroke_pb,
-                &sp,
-                &[(9.0, 10.5), (15.0, 10.5), (15.0, 13.5), (9.0, 13.5)],
-                true,
             );
         }
         Icon::Text => {

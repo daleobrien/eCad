@@ -183,6 +183,9 @@ impl SheetView {
                         );
                     }
                 }
+            } else if part.items.len() == 1 {
+                let item = part.items[0].clone();
+                content = content.child(self.shape_details(id, &item, cx));
             } else {
                 content = content.child(div().text_sm().child("(no details)"));
             }

@@ -86,6 +86,21 @@ pub(crate) fn unit_count(symbol: &SExpr) -> i32 {
         .max(1)
 }
 
+/// The line style of a KiCad `(stroke (type …))`: dash, dot, dash_dot (and
+/// dash_dot_dot, drawn as dash-dot); anything else is solid.
+pub(crate) fn stroke_style(shape: &SExpr) -> LineStyle {
+    match shape
+        .child("stroke")
+        .and_then(|s| s.child("type"))
+        .and_then(|t| t.atom(1))
+    {
+        Some("dash") => LineStyle::Dashed,
+        Some("dot") => LineStyle::Dotted,
+        Some("dash_dot") | Some("dash_dot_dot") => LineStyle::DashDot,
+        _ => LineStyle::Solid,
+    }
+}
+
 pub(crate) fn stroke_width(shape: &SExpr) -> f64 {
     let w = shape
         .child("stroke")
@@ -130,9 +145,13 @@ pub(crate) fn primitives_from(
     names_hidden: bool,
 ) -> Vec<Primitive> {
     let width = stroke_width(shape);
+    let style = stroke_style(shape);
     let make = |kind: PrimitiveKind, points: Vec<Pt>| -> Primitive {
         let mut p = Primitive::new(kind, points);
         p.line_width = width;
+        if p.can_style() {
+            p.line_style = style;
+        }
         p.filled = filled(shape) && p.can_fill();
         p
     };

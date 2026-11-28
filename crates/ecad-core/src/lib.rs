@@ -23,6 +23,7 @@ pub mod netlist;
 pub mod pintable;
 pub mod primitive;
 pub mod segment_drag;
+pub mod shape_edit;
 pub mod svg;
 pub mod text_layout;
 pub mod wiretidy;

@@ -13,6 +13,7 @@ mod input;
 mod inspector_tabs;
 mod library;
 mod panels;
+mod shape_panel;
 mod state;
 mod toolbar;
 mod view;
@@ -20,6 +21,7 @@ mod view;
 use self::inspector_tabs::TABS_HEIGHT;
 pub(crate) use self::library::LibraryDrag;
 use self::toolbar::ToolbarPopup;
+use ecad_core::shape_edit::ShapeField;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -262,6 +264,7 @@ pub(crate) enum EditTarget {
     TitleField(TitleField),
     BoardField(BoardField),
     PlacementField { id: Uuid, field: PlacementField },
+    Shape { part: Uuid, field: ShapeField },
     Find,
 }
 

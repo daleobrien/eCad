@@ -90,7 +90,7 @@ impl Render for SheetView {
                     size_px: (5.0 * view.zoom).max(10.0),
                 })
             }
-            EditTarget::Field { .. } => None,
+            EditTarget::Field { .. } | EditTarget::Shape { .. } => None,
             EditTarget::BoardField(_) | EditTarget::PlacementField { .. } => None,
             EditTarget::TitleField(field) => {
                 let r = title_cell(sheet, (*field).cell());

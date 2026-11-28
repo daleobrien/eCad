@@ -82,9 +82,13 @@ pub fn import_footprint(text: &str) -> Result<Footprint> {
                     .or_else(|| item.child("width").and_then(|w| w.number(1)))
                     .unwrap_or(0.12)
                     .max(0.05);
+                let style = stroke_style(item);
                 let make = |kind: PrimitiveKind, points: Vec<Pt>| {
                     let mut p = Primitive::new(kind, points);
                     p.line_width = width;
+                    if p.can_style() {
+                        p.line_style = style;
+                    }
                     p
                 };
                 match item.head() {

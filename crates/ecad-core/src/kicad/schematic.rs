@@ -216,9 +216,11 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
                     })
                     .unwrap_or_default();
                 let width = stroke_width(item);
+                let style = stroke_style(item);
                 for w in pts.windows(2) {
                     let mut line = Primitive::new(PrimitiveKind::Line, vec![w[0], w[1]]);
                     line.line_width = width;
+                    line.line_style = style;
                     page.parts.push(Part::new(vec![line], None));
                 }
             }

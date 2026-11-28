@@ -19,6 +19,7 @@ use anyhow::{bail, Result};
 
 use crate::board::{Footprint, Pad, PadShape};
 use crate::geometry::Pt;
+use crate::line_style::LineStyle;
 use crate::model::{
     Drawing, LabelField, NetStyle, Page, Part, PartField, PartInfo, PinType, Primitive,
     PrimitiveKind, Size, TitleBlock,
@@ -45,6 +46,16 @@ impl Default for Placement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stroke_types_become_line_styles() {
+        let root = parse("(fp_line (stroke (width 0.12) (type dash)))").unwrap();
+        assert_eq!(stroke_style(&root), LineStyle::Dashed);
+        let root = parse("(fp_line (stroke (width 0.12) (type dash_dot)))").unwrap();
+        assert_eq!(stroke_style(&root), LineStyle::DashDot);
+        let root = parse("(fp_line (stroke (width 0.12)))").unwrap();
+        assert_eq!(stroke_style(&root), LineStyle::Solid);
+    }
 
     #[test]
     fn parses_lists_and_atoms() {

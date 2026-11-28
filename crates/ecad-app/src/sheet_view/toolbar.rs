@@ -29,7 +29,7 @@ pub(crate) enum ToolbarPopup {
 }
 
 /// The colours offered by the colour well.
-fn palette() -> [RGBA; 8] {
+pub(crate) fn palette() -> [RGBA; 8] {
     [
         RGBA::INK,
         RGBA::new(0.45, 0.45, 0.45, 1.0),

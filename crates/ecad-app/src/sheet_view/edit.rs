@@ -305,6 +305,15 @@ impl SheetView {
                     }
                 }
             }
+            EditTarget::Shape { part, field } => {
+                if let Some(item) = self
+                    .page_mut()
+                    .and_then(|page| page.parts.iter_mut().find(|p| p.id == part))
+                    .and_then(|p| p.items.first_mut())
+                {
+                    changed = field.apply(item, &buffer);
+                }
+            }
             EditTarget::Find => {}
         }
         if !changed {

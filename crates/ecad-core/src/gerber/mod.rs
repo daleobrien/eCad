@@ -28,6 +28,19 @@ mod tests {
     use crate::board::{Board, Pad, Track};
     use crate::model::{Page, Size};
 
+    #[test]
+    fn dashed_silk_is_split_into_dashes() {
+        let mut line = Primitive::new(
+            PrimitiveKind::Line,
+            vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0)],
+        );
+        line.line_width = 0.5;
+        assert_eq!(styled_polylines(&line, 24).len(), 1);
+        line.line_style = crate::LineStyle::Dashed;
+        // 3 mm dashes with 1.5 mm gaps: 0-3, 4.5-7.5, 9-10.
+        assert_eq!(styled_polylines(&line, 24).len(), 3);
+    }
+
     fn sample_drawing() -> Drawing {
         let mut board = Board::default();
         board.placements.push(BoardPlacement {

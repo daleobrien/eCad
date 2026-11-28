@@ -25,17 +25,8 @@ pub(crate) fn draw_overlay(
     window: &mut Window,
     cx: &mut App,
 ) {
-    for part in &page.parts {
-        if overlay.selection.contains(&part.id) {
-            let b = part.bounds().inset(1.0);
-            fill_rect_model(view, b, Rgba { a: 0.06, ..SELECT }, window);
-            stroke_rect_model(view, b, 1.5, Rgba { a: 0.9, ..SELECT }, window);
-        } else if overlay.hover == Some(part.id) {
-            let b = part.bounds().inset(1.0);
-            stroke_rect_model(view, b, 1.0, Rgba { a: 0.8, ..HOVER }, window);
-        }
-    }
-    // Control points of selected primitives.
+    // Selected and hovered parts are drawn bolder and blue by `paint_page`,
+    // rather than boxed. Control points of selected primitives.
     for handle in &overlay.handles {
         let center = view.sp(*handle);
         fill_circle(
@@ -284,7 +275,20 @@ pub(crate) fn draw_primitive(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let width = view.len(p.line_width).max(1.0);
+    draw_primitive_bolder(p, color, 0.0, view, window, cx);
+}
+
+/// Draw `p` with its lines `extra` pixels thicker, as selected and hovered
+/// parts are.
+pub(crate) fn draw_primitive_bolder(
+    p: &Primitive,
+    color: Rgba,
+    extra: f32,
+    view: &View,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let width = view.len(p.line_width).max(1.0) + extra;
     let style = if p.can_style() {
         p.line_style
     } else {

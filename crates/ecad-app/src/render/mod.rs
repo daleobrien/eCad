@@ -130,14 +130,24 @@ pub fn paint_page(
     draw_title_block(view, context, window, cx);
 
     for part in &page.parts {
+        // Selected parts are drawn blue and bolder, hovered ones a lighter
+        // blue and a little bolder, instead of being boxed.
+        let emphasis = if overlay.selection.contains(&part.id) {
+            Some((SELECT, 1.5))
+        } else if overlay.hover == Some(part.id) {
+            Some((HOVER, 0.75))
+        } else {
+            None
+        };
         for item in part.visible_items() {
             // Light ink from the old navy sheet would vanish on white.
-            let color = if item.color.luminance() > 0.7 {
+            let ink = if item.color.luminance() > 0.7 {
                 INK
             } else {
                 to_gpui(item.color)
             };
-            draw_primitive(item, color, view, window, cx);
+            let (color, extra) = emphasis.unwrap_or((ink, 0.0));
+            draw_primitive_bolder(item, color, extra, view, window, cx);
         }
     }
 

@@ -108,6 +108,10 @@ pub struct Primitive {
     /// Solid, dashed, dotted or dash-dotted (lines and shapes only).
     #[serde(default, skip_serializing_if = "LineStyle::is_solid")]
     pub line_style: LineStyle,
+    /// A part's field label that has been turned off. It stays in the part,
+    /// with its place, angle and colour, for when it is turned back on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
 }
 
 fn half_width() -> f64 {
@@ -135,6 +139,7 @@ impl Primitive {
             net_style: None,
             no_connect: None,
             line_style: LineStyle::Solid,
+            hidden: None,
         }
     }
 }

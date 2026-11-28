@@ -70,7 +70,7 @@ impl Svg {
         );
 
         for part in &page.parts {
-            for item in &part.items {
+            for item in part.visible_items() {
                 primitive(&mut out, h, item);
             }
         }

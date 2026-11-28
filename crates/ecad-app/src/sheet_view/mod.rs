@@ -502,6 +502,9 @@ impl SheetView {
         let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
         for part in page.parts.iter().rev() {
             for (i, item) in part.items.iter().enumerate().rev() {
+                if item.is_hidden() {
+                    continue;
+                }
                 if !matches!(
                     item.kind,
                     PrimitiveKind::Text | PrimitiveKind::NetLabel | PrimitiveKind::Pin

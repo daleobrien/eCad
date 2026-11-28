@@ -130,7 +130,7 @@ pub fn paint_page(
     draw_title_block(view, context, window, cx);
 
     for part in &page.parts {
-        for item in &part.items {
+        for item in part.visible_items() {
             // Light ink from the old navy sheet would vanish on white.
             let color = if item.color.luminance() > 0.7 {
                 INK

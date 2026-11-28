@@ -215,7 +215,7 @@ impl Render for LibraryDragPreview {
                         let pointer = window.mouse_position();
                         let view =
                             centred_on(view, PREVIEW_SYMBOL, (pointer.x.into(), pointer.y.into()));
-                        for item in &symbol.items {
+                        for item in symbol.visible_items() {
                             let color = if item.color.luminance() > 0.7 {
                                 PREVIEW_INK
                             } else {
@@ -251,7 +251,7 @@ fn preview_view(part: &Part, size: f32) -> Option<View> {
         max.x = max.x.max(p.x);
         max.y = max.y.max(p.y);
     };
-    for item in &part.items {
+    for item in part.visible_items() {
         for point in &item.points {
             include(*point);
         }

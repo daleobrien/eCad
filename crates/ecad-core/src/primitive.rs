@@ -321,6 +321,11 @@ impl Primitive {
         }
     }
 
+    /// A turned-off part label (see [`Part::set_label`]).
+    pub fn is_hidden(&self) -> bool {
+        self.hidden == Some(true)
+    }
+
     /// Whether the item can be dashed or dotted: drawn lines and shapes, not
     /// wires, pins or text.
     pub fn can_style(&self) -> bool {
@@ -705,17 +710,26 @@ impl Part {
     }
 
     pub fn shows_label(&self, field: LabelField) -> bool {
-        self.items.iter().any(|i| i.field == Some(field))
+        self.items
+            .iter()
+            .any(|i| i.field == Some(field) && !i.is_hidden())
     }
 
-    /// Add or remove the sheet label for a field. New labels stack to the right
-    /// of the part.
+    /// The items drawn on the sheet (turned-off labels aren't).
+    pub fn visible_items(&self) -> impl Iterator<Item = &Primitive> {
+        self.items.iter().filter(|i| !i.is_hidden())
+    }
+
+    /// Show or hide the sheet label for a field. A hidden label keeps its
+    /// place, so showing it again puts it back where it was; a label that
+    /// never existed is added, stacked to the right of the part.
     pub fn set_label(&mut self, field: LabelField, visible: bool) {
-        if !visible {
-            self.items.retain(|i| i.field != Some(field));
-            return;
+        let mut found = false;
+        for item in self.items.iter_mut().filter(|i| i.field == Some(field)) {
+            item.hidden = (!visible).then_some(true);
+            found = true;
         }
-        if self.shows_label(field) {
+        if found || !visible {
             return;
         }
         let body = self
@@ -761,16 +775,14 @@ impl Part {
     }
 
     pub fn bounds(&self) -> Rect {
-        self.items
-            .iter()
+        self.visible_items()
             .map(|i| i.bounds())
             .reduce(|a, b| a.union(b))
             .unwrap_or_else(|| Rect::from_corners(self.reference_point(), self.reference_point()))
     }
 
     pub fn distance_to(&self, p: Pt) -> f64 {
-        self.items
-            .iter()
+        self.visible_items()
             .map(|i| i.distance_to(p))
             .fold(f64::INFINITY, f64::min)
     }
@@ -806,6 +818,30 @@ impl Part {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hiding_a_label_keeps_its_place_for_when_it_is_shown_again() {
+        let pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(0.0, 0.0)]);
+        let mut part = Part::new(vec![pin], Some(crate::model::PartInfo::default()));
+        part.set_label(LabelField::Value, true);
+        let i = part
+            .items
+            .iter()
+            .position(|i| i.field == Some(LabelField::Value))
+            .unwrap();
+        part.items[i].points[0] = Pt::new(33.0, -7.0);
+        part.items[i].angle = 0.5;
+
+        part.set_label(LabelField::Value, false);
+        assert!(!part.shows_label(LabelField::Value));
+        assert_eq!(part.visible_items().count(), 1);
+
+        part.set_label(LabelField::Value, true);
+        assert!(part.shows_label(LabelField::Value));
+        assert_eq!(part.items.len(), 2);
+        assert_eq!(part.items[i].points[0], Pt::new(33.0, -7.0));
+        assert!((part.items[i].angle - 0.5).abs() < 1e-12);
+    }
 
     #[test]
     fn rotating_a_pin_turns_its_direction() {

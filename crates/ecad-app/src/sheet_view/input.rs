@@ -34,6 +34,10 @@ impl SheetView {
             self.commit_edit(cx);
         }
 
+        if ev.button == MouseButton::Left && self.placing_click(ev.position, cx) {
+            return;
+        }
+
         let p = self.model_at(ev.position);
 
         if ev.button == MouseButton::Left && self.pan_mode {
@@ -154,6 +158,7 @@ impl SheetView {
     }
 
     pub(crate) fn on_mouse_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        self.placing_move(ev.position, cx);
         if matches!(self.drag, Drag::Idle) && self.in_chrome(ev.position) {
             if self.hover.take().is_some() {
                 cx.notify();
@@ -355,6 +360,11 @@ impl SheetView {
             return;
         }
 
+        if key == "escape" && self.cancel_placing() {
+            cx.notify();
+            return;
+        }
+
         // While editing a label, keys type into it.
         if self.editing.is_some() {
             match key.as_str() {
@@ -485,6 +495,7 @@ impl SheetView {
                 }
             }
             "w" if !command => {
+                self.cancel_placing();
                 self.wire_mode = !self.wire_mode;
                 self.pending.clear();
                 self.wire_cursor = None;

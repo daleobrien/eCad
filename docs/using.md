@@ -75,7 +75,9 @@ anything.
 ## Drawing
 
 The toolbar places a **text, line, rectangle, 2- or 3-point circle
-and arc, Bézier curve, pin or net label** at the centre of the view. New items
+and arc, Bézier curve, pin or net label**: click its button and the new item
+follows the pointer, snapped to the grid, until you click on the sheet to drop
+it there. **Esc** (or clicking the button again) cancels. New items
 use the current width, line style and colour.
 
 The **line style** control (beside the width) sets lines and shapes solid,

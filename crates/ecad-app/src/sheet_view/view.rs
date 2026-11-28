@@ -244,6 +244,7 @@ impl Render for SheetView {
             } => Some((*origin, *current)),
             _ => None,
         };
+        let ghost = self.placing_ghost();
         let overlay = Overlay {
             selection: self.selection.clone(),
             hover: self.hover,
@@ -305,6 +306,9 @@ impl Render for SheetView {
             .left(px(0.0))
             .w_full()
             .h_full()
+            .when(self.placing.is_some(), |area| {
+                area.cursor(CursorStyle::DragCopy)
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, ev: &MouseDownEvent, window, cx| {
@@ -350,6 +354,7 @@ impl Render for SheetView {
                                 off_page: &off_page,
                             };
                             paint_page(&view, &context, &junctions, &overlay, window, cx);
+                            placing::paint_ghost(ghost.as_ref(), &view, window, cx);
                             if let Some(board) = page.board.as_ref() {
                                 let copper =
                                     ecad_core::BoardCopper::new(&drawing, &board_footprints);

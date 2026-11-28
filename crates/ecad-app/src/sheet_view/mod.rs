@@ -14,6 +14,7 @@ mod input;
 mod inspector_tabs;
 mod library;
 mod panels;
+mod placing;
 mod shape_panel;
 mod state;
 mod toolbar;
@@ -372,6 +373,10 @@ pub struct SheetView {
     route_cursor: Option<Pt>,
 
     wire_mode: bool,
+    /// A shape picked from the toolbar, following the pointer until a click
+    /// drops it at `place_cursor` (snapped; `None` over the panels).
+    placing: Option<PrimitiveKind>,
+    place_cursor: Option<Pt>,
     pan_mode: bool,
     pending: Vec<Pt>,
     wire_cursor: Option<Pt>,
@@ -449,6 +454,8 @@ impl SheetView {
             route_pending: Vec::new(),
             route_cursor: None,
             wire_mode: false,
+            placing: None,
+            place_cursor: None,
             pan_mode: false,
             pending: Vec::new(),
             wire_cursor: None,

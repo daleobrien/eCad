@@ -49,12 +49,13 @@ impl SheetView {
         match item {
             ToolbarItem::ToggleLibrary => ItemState::active_if(self.show_library),
             ToolbarItem::ToggleInspector => ItemState::active_if(self.show_right),
-            ToolbarItem::Select => {
-                ItemState::active_if(!self.wire_mode && !self.pan_mode && !self.routing)
-            }
+            ToolbarItem::Select => ItemState::active_if(
+                !self.wire_mode && !self.pan_mode && !self.routing && self.placing.is_none(),
+            ),
             ToolbarItem::Pan => ItemState::active_if(self.pan_mode),
             ToolbarItem::ZoomToFit => ItemState::active_if(self.is_fitted()),
             ToolbarItem::Place(PrimitiveKind::Wire) => ItemState::active_if(self.wire_mode),
+            ToolbarItem::Place(kind) => ItemState::active_if(self.placing == Some(kind)),
             ToolbarItem::Rotate => {
                 if self.toolbar_context() == ToolbarContext::Pcb {
                     ItemState::enabled_if(self.selected_placements() > 0)
@@ -115,12 +116,14 @@ impl SheetView {
             }
             ToolbarItem::Select => {
                 self.pan_mode = false;
+                self.cancel_placing();
                 if self.routing {
                     self.toggle_routing(cx);
                 }
                 self.set_wire_mode(false, cx);
             }
             ToolbarItem::Pan => {
+                self.cancel_placing();
                 self.pan_mode = !self.pan_mode;
                 self.set_wire_mode(false, cx);
             }
@@ -131,7 +134,7 @@ impl SheetView {
             }
             ToolbarItem::Place(kind) => {
                 self.pan_mode = false;
-                self.place(kind, cx);
+                self.start_placing(kind, cx);
             }
             ToolbarItem::Rotate if pcb => self.rotate_board_selection(cx),
             ToolbarItem::Rotate => self.rotate_selection(std::f64::consts::FRAC_PI_2),

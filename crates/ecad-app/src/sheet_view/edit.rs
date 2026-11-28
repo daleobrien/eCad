@@ -507,35 +507,6 @@ impl SheetView {
         cx.notify();
     }
 
-    pub(crate) fn place(&mut self, kind: PrimitiveKind, cx: &mut Context<Self>) {
-        if kind == PrimitiveKind::Wire {
-            self.set_wire_mode(true, cx);
-            return;
-        }
-        let centre = self
-            .model_at(point(px(self.viewport_w / 2.0), px(self.viewport_h / 2.0)))
-            .snapped(GRID_PITCH);
-        self.push_undo();
-        let mut item = Primitive::template(kind);
-        item.color = self.ink_color;
-        item.line_width = self.ink_width;
-        if item.can_style() {
-            item.line_style = self.ink_style;
-        }
-        item.move_by(centre);
-        let part = Part::new(vec![item], None);
-        let id = part.id;
-        if let Some(page) = self.page_mut() {
-            page.parts.push(part);
-        }
-        self.selection.clear();
-        self.selection.insert(id);
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
-        cx.notify();
-    }
-
     /// Set the line style for new lines and shapes, and restyle the selected
     /// ones (wires, pins and text stay solid).
     pub(crate) fn set_ink_style(&mut self, style: LineStyle, cx: &mut Context<Self>) {
@@ -599,6 +570,9 @@ impl SheetView {
     }
 
     pub(crate) fn set_wire_mode(&mut self, on: bool, cx: &mut Context<Self>) {
+        if on {
+            self.cancel_placing();
+        }
         self.wire_mode = on;
         self.pending.clear();
         self.wire_cursor = None;

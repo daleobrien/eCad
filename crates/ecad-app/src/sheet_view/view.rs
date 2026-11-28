@@ -2,7 +2,6 @@ use super::*;
 
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.maybe_schedule_autosave(cx);
         self.save_window_state(window);
         let title = format!("eCad — {}", self.display_name);
         if window.window_title() != title {
@@ -38,6 +37,9 @@ impl Render for SheetView {
             self.ox = left + (avail_w - sw * zoom) / 2.0;
             self.oy = top + (avail_h - sh * zoom) / 2.0;
         }
+        self.apply_restore_centre();
+        self.sync_view_state();
+        self.maybe_schedule_autosave(cx);
         let view = View {
             zoom: self.zoom,
             ox: self.ox,

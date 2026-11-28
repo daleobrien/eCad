@@ -270,6 +270,7 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
         sheet_size: sheet,
         pages: vec![page],
         title_block: None,
+        view: None,
     };
     if let Some(title) = root.child("title_block") {
         let mut block = TitleBlock::default();

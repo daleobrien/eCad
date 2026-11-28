@@ -27,8 +27,9 @@ pub use bom::{Bom, BomRow};
 pub use design_check::{DesignCheck, DesignIssue, Severity};
 pub use geometry::{Geometry, Pt, Rect};
 pub use model::{
-    number_parts, Drawing, ExplodedPart, LabelField, LibraryLink, NetStyle, Page, Part, PartField,
-    PartInfo, PinType, Primitive, PrimitiveKind, SheetSize, Size, TitleBlock, RGBA,
+    number_parts, Drawing, ExplodedPart, InspectorTab, LabelField, LibraryLink, NetStyle, Page,
+    Part, PartField, PartInfo, PinType, Primitive, PrimitiveKind, SheetSize, Size, TitleBlock,
+    ViewState, RGBA,
 };
 pub use netlist::{ItemRef, Net, Netlist};
 pub use pintable::{Layout as PinLayout, PinRow, PinSide, PinTable};

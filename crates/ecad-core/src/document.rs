@@ -330,7 +330,8 @@ fn re_save(path: &Path, kind: Kind, report: &mut UpgradeReport) {
 mod tests {
     use super::*;
     use crate::geometry::Pt;
-    use crate::model::{Page, PartInfo, Primitive, PrimitiveKind};
+    use crate::model::{InspectorTab, Page, PartInfo, Primitive, PrimitiveKind, ViewState};
+    use uuid::Uuid;
 
     #[test]
     fn drawing_round_trips_through_the_envelope() {
@@ -375,6 +376,52 @@ mod tests {
         let json = br#"{"format":"ecad.drawing","version":999,"body":{"pages":[]}}"#;
         let error = read_drawing(json).unwrap_err().to_string();
         assert!(error.contains("newer"), "message was: {error}");
+    }
+
+    #[test]
+    fn a_drawing_without_a_view_opens_with_no_view() {
+        // Older drawings simply have no `view` key; the field defaults to none.
+        let json =
+            br#"{"format":"ecad.drawing","version":2,"body":{"pages":[{"name":"1","parts":[]}]}}"#;
+        let drawing = read_drawing(json).unwrap();
+        assert!(drawing.view.is_none());
+        assert_eq!(drawing.pages.len(), 1);
+    }
+
+    #[test]
+    fn the_saved_view_round_trips() {
+        let mut drawing = Drawing::new_drawing();
+        drawing.view = Some(ViewState {
+            page: 0,
+            centre: [120.0, 80.0],
+            zoom: 2.5,
+            show_library: true,
+            show_inspector: false,
+            inspector_tab: InspectorTab::Board,
+            library_collapsed: vec!["Connectors".into()],
+            selection: vec![Uuid::nil()],
+        });
+
+        let bytes = write_drawing(&drawing).unwrap();
+        assert_eq!(read_drawing(&bytes).unwrap(), drawing);
+
+        let info = inspect(&bytes).unwrap();
+        assert_eq!(info.version, DRAWING_VERSION);
+
+        // The view lives in the body, not in the envelope.
+        let raw = gzip::unwrap(&bytes).unwrap();
+        let value: Value = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(value["body"]["view"]["inspector_tab"], "board");
+        assert_eq!(value["body"]["view"]["zoom"], 2.5);
+        assert_eq!(value["body"]["view"]["library_collapsed"][0], "Connectors");
+    }
+
+    #[test]
+    fn a_drawing_without_a_view_omits_it() {
+        let bytes = write_drawing(&Drawing::new_drawing()).unwrap();
+        let raw = gzip::unwrap(&bytes).unwrap();
+        let value: Value = serde_json::from_slice(&raw).unwrap();
+        assert!(value["body"].get("view").is_none());
     }
 
     #[test]

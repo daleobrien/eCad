@@ -57,7 +57,12 @@ versioned envelope as gzip-compressed JSON:
 
 Keys are snake_case. Each kind of file has its own version: older (v1, the old
 Swift camelCase format) files are migrated on load, and newer ones are refused
-with a message. Undo restores whole snapshots. Nets are found by joining every
+with a message. Adding an optional field does not change the version: a file
+without it opens with the default, and older builds ignore keys they do not
+know. That is how a drawing can also remember how it was last viewed (page,
+zoom and pan, open panels, folded library folders and the selected parts), so
+reopening it looks as it was left. Undo restores whole snapshots. Nets are
+found by joining every
 pin, wire corner and net label that share a point. A library part is stored once
 and placed by a link (file, offset, rotation, flip), so a copy can be redrawn
 when the library changes. The PCB is drawn as a box on a sheet page, at the

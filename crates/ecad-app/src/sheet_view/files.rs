@@ -5,6 +5,7 @@ impl SheetView {
         let Some(path) = self.path.clone() else {
             return;
         };
+        self.sync_view_state();
         match ecad_core::document::save_drawing(self.drawing.as_ref(), &path) {
             Ok(()) => self.dirty = false,
             Err(error) => eprintln!("autosave failed: {error:#}"),
@@ -39,6 +40,7 @@ impl SheetView {
 
     /// Write the drawing to `path`; true when it was saved.
     pub(crate) fn write_to(&mut self, path: &Path) -> bool {
+        self.sync_view_state();
         match ecad_core::document::save_drawing(self.drawing.as_ref(), path) {
             Ok(()) => {
                 self.path = Some(path.to_path_buf());
@@ -145,6 +147,9 @@ impl SheetView {
                             view.dirty = true;
                             view.autosave_scheduled = false;
                             view.fits = true;
+                            view.restore_centre = None;
+                            view.view_synced = None;
+                            view.fold_library_categories();
                         }
                         Err(error) => {
                             eprintln!("could not import {}: {error:#}", path.display())
@@ -450,7 +455,15 @@ impl SheetView {
                 self.route_cursor = None;
                 self.dirty = false;
                 self.autosave_scheduled = false;
-                self.fits = true;
+                self.restore_centre = None;
+                self.view_synced = None;
+                match self.drawing.view.clone() {
+                    Some(state) => self.apply_view_state(&state),
+                    None => {
+                        self.fits = true;
+                        self.fold_library_categories();
+                    }
+                }
                 crate::recent::add(path);
                 crate::refresh_menus(cx);
             }

@@ -10,6 +10,7 @@ mod history;
 mod input;
 mod library;
 mod panels;
+mod state;
 mod view;
 
 pub(crate) use self::library::LibraryDrag;
@@ -19,9 +20,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_core::{
-    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, Geometry, ItemRef,
-    LabelField, LibraryLink, Netlist, Page, Part, PartInfo, PinLayout, PinTable, Primitive,
-    PrimitiveKind, Pt, Rect, Severity, TitleBlock, GRID_PITCH, RGBA,
+    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, Geometry,
+    InspectorTab, ItemRef, LabelField, LibraryLink, Netlist, Page, Part, PartInfo, PinLayout,
+    PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, ViewState, GRID_PITCH,
+    RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -216,6 +218,28 @@ pub(crate) enum RightTab {
     Board,
 }
 
+impl From<RightTab> for InspectorTab {
+    fn from(tab: RightTab) -> Self {
+        match tab {
+            RightTab::Details => InspectorTab::Details,
+            RightTab::Check => InspectorTab::Check,
+            RightTab::Title => InspectorTab::Title,
+            RightTab::Board => InspectorTab::Board,
+        }
+    }
+}
+
+impl From<InspectorTab> for RightTab {
+    fn from(tab: InspectorTab) -> Self {
+        match tab {
+            InspectorTab::Details => RightTab::Details,
+            InspectorTab::Check => RightTab::Check,
+            InspectorTab::Title => RightTab::Title,
+            InspectorTab::Board => RightTab::Board,
+        }
+    }
+}
+
 /// What the in-place editor is editing.
 pub(crate) enum EditTarget {
     Item { part: Uuid, item: usize },
@@ -338,6 +362,12 @@ pub struct SheetView {
     viewport_h: f32,
     /// Last window bounds written to Application Support (to restore next launch).
     last_bounds: Option<(f32, f32, f32, f32)>,
+    /// A saved pan, applied on the next render once the window size is known.
+    restore_centre: Option<[f64; 2]>,
+    /// The last view state captured, to detect changes worth saving.
+    view_synced: Option<ViewState>,
+    /// A new (or older) drawing starts with the library's categories folded.
+    library_default_collapsed: bool,
 }
 
 impl SheetView {
@@ -347,7 +377,8 @@ impl SheetView {
         path: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self {
+        let saved = drawing.view.clone();
+        let mut this = Self {
             drawing: Arc::new(drawing),
             page_index: 0,
             display_name,
@@ -390,7 +421,14 @@ impl SheetView {
             viewport_w: 1200.0,
             viewport_h: 800.0,
             last_bounds: None,
+            restore_centre: None,
+            view_synced: None,
+            library_default_collapsed: saved.is_none(),
+        };
+        if let Some(state) = saved {
+            this.apply_view_state(&state);
         }
+        this
     }
 
     // MARK: - Geometry
@@ -501,6 +539,9 @@ impl SheetView {
             return;
         }
         self.library = Some(scan_library(default_library_root()));
+        if self.library_default_collapsed {
+            self.fold_library_categories();
+        }
     }
 
     fn create_pin_part(&mut self, cx: &mut Context<Self>) {

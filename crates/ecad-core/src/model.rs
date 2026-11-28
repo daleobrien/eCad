@@ -597,6 +597,56 @@ impl SheetSize {
     }
 }
 
+/// Which side-panel tab was open, saved so reopening restores the panel.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InspectorTab {
+    #[default]
+    Details,
+    Check,
+    Title,
+    Board,
+}
+
+/// How a drawing was last viewed: the page, zoom and pan, the open panels and
+/// the selection. Saved with the drawing so reopening restores the same view.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ViewState {
+    /// The page that was shown, as an index into [`Drawing::pages`].
+    pub page: usize,
+    /// The sheet millimetre at the centre of the visible area.
+    pub centre: [f64; 2],
+    /// Pixels per millimetre; zero means "fit the sheet to the window".
+    pub zoom: f32,
+    /// Whether the parts library was open.
+    pub show_library: bool,
+    /// Whether the inspector was open.
+    pub show_inspector: bool,
+    /// Which inspector tab was showing.
+    pub inspector_tab: InspectorTab,
+    /// Library folders folded away, by path relative to the library root.
+    pub library_collapsed: Vec<String>,
+    /// The parts selected on the shown page.
+    pub selection: Vec<Uuid>,
+}
+
+impl ViewState {
+    /// Whether two states describe the same view. Floats are compared with a
+    /// tolerance so that rounding does not trigger needless saves.
+    pub fn similar(&self, other: &Self) -> bool {
+        self.page == other.page
+            && self.show_library == other.show_library
+            && self.show_inspector == other.show_inspector
+            && self.inspector_tab == other.inspector_tab
+            && self.library_collapsed == other.library_collapsed
+            && self.selection == other.selection
+            && (self.zoom - other.zoom).abs() < 1e-4
+            && (self.centre[0] - other.centre[0]).abs() < 1e-3
+            && (self.centre[1] - other.centre[1]).abs() < 1e-3
+    }
+}
+
 /// A whole drawing: pages of parts on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Drawing {
@@ -607,6 +657,9 @@ pub struct Drawing {
     /// Shown in the sheet's bottom-right corner; nil until first edited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_block: Option<TitleBlock>,
+    /// How the drawing was last viewed, so reopening restores the view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<ViewState>,
 }
 
 fn default_sheet_size() -> Size {
@@ -619,6 +672,7 @@ impl Default for Drawing {
             sheet_size: default_sheet_size(),
             pages: Vec::new(),
             title_block: None,
+            view: None,
         }
     }
 }
@@ -709,5 +763,46 @@ mod tests {
         assert_eq!(back, PrimitiveKind::Circle3pt);
         let pin: PinType = serde_json::from_str("\"openCollector\"").unwrap();
         assert_eq!(pin, PinType::OpenCollector);
+        let tab: InspectorTab = serde_json::from_str("\"title\"").unwrap();
+        assert_eq!(tab, InspectorTab::Title);
+    }
+
+    fn view_state() -> ViewState {
+        ViewState {
+            page: 1,
+            centre: [120.5, 80.25],
+            zoom: 1.75,
+            show_library: true,
+            show_inspector: true,
+            inspector_tab: InspectorTab::Title,
+            library_collapsed: vec!["Connectors".into(), "ICs".into()],
+            selection: vec![Uuid::nil()],
+        }
+    }
+
+    #[test]
+    fn view_states_compare_within_a_tolerance() {
+        let base = view_state();
+        assert!(base.similar(&base));
+
+        // Rounding noise does not count as a change.
+        let mut nudged = base.clone();
+        nudged.zoom += 1e-6;
+        nudged.centre[0] += 1e-6;
+        nudged.centre[1] -= 1e-6;
+        assert!(base.similar(&nudged));
+
+        // A real change does.
+        let mut panned = base.clone();
+        panned.centre[0] += 0.5;
+        assert!(!base.similar(&panned));
+
+        let mut selected = base.clone();
+        selected.selection.clear();
+        assert!(!base.similar(&selected));
+
+        let mut tab = base.clone();
+        tab.inspector_tab = InspectorTab::Board;
+        assert!(!base.similar(&tab));
     }
 }

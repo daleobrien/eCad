@@ -83,6 +83,12 @@ so pre-converter files open with their real values). A bare body with no
 envelope still opens, taking its version from a legacy in-body `version`.
 `document::inspect` reads a file's format and version without decoding it.
 
+A drawing also saves the editor's **view** in its body (`view: { page, centre,
+zoom, show_library, show_inspector, inspector_tab, library_collapsed,
+selection }`). Adding an optional field like this does not need a version bump:
+a drawing without `view` opens with the defaults, and an older build ignores
+the key it does not know.
+
 The old files were converted once with a temporary script (gzip/plain JSON in,
 snake_case keys and the envelope out, leaving points, colours, enum strings and
 UUIDs untouched). That script and the Swift-era Python generators in `Tools/`

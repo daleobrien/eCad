@@ -12,15 +12,21 @@ free reference (U1, U2, R1…).
 - The toolbar's **− / +** zoom and **Fit** frame the sheet; the window remembers
   its size and position between launches.
 - Pages are tabs along the bottom.
+- The **view is saved with the drawing**: the page, zoom and pan, which panels
+  are open, which library folders are folded, and the selected parts all come
+  back when you reopen the file. Pan, zoom or select something and it is
+  autosaved like an edit.
 
 ## The library
 
 The sidebar (**Library** button in the second toolbar row) shows the parts
 folder as a tree; click a folder to fold it away. Part rows show the part's
-name without the `.ecadpart` extension. **Drag a part onto the sheet** to place
-it: the part's symbol follows the pointer, and dropping places the part at the
-pointer (in grid steps) with the next free reference. Clicking a row does not
-place anything.
+name without the `.ecadpart` extension. The top-level categories start folded
+in a drawing that has not been viewed before, and the folded folders are
+remembered with the drawing. **Drag a part onto the sheet** to place it: the
+part's symbol follows the pointer, and dropping places the part at the pointer
+(in grid steps) with the next free reference. Clicking a row does not place
+anything.
 
 ## Selecting and moving
 
@@ -104,7 +110,9 @@ position.
 
 Files are a small versioned envelope around gzip-compressed JSON with snake_case
 keys. Older files (the old Swift format) are migrated on load; files newer than
-the app are refused with a message.
+the app are refused with a message. The saved body also carries the view (page,
+zoom and pan, open panels, folded library folders, selection); a drawing without
+it opens with sensible defaults.
 
 ## Exports
 

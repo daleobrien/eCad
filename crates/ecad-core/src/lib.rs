@@ -17,6 +17,7 @@ pub mod gerber;
 pub mod grouping;
 pub mod gzip;
 pub mod kicad;
+pub mod line_style;
 pub mod model;
 pub mod netlist;
 pub mod pintable;
@@ -32,6 +33,7 @@ pub use bom::{Bom, BomRow};
 pub use design_check::{DesignCheck, DesignIssue, Severity};
 pub use geometry::{Geometry, Pt, Rect};
 pub use grouping::{explode, group};
+pub use line_style::LineStyle;
 pub use model::{
     number_parts, Drawing, ExplodedPart, InspectorTab, LabelField, LibraryLink, NetStyle, Page,
     Part, PartField, PartInfo, PinType, Primitive, PrimitiveKind, SheetSize, Size, TitleBlock,

@@ -128,6 +128,26 @@ fn title_block(
 }
 
 fn primitive(out: &mut String, sheet_h: f64, p: &Primitive) {
+    let start = out.len();
+    primitive_shape(out, sheet_h, p);
+    if p.can_style() {
+        if let Some(dashes) = p.line_style.dasharray(p.line_width.max(0.05)) {
+            dash_outlines(out, start, &dashes);
+        }
+    }
+}
+
+/// Give the outlines written since `start` a `stroke-dasharray`.
+fn dash_outlines(out: &mut String, start: usize, dashes: &str) {
+    let styled = out[start..].replace(
+        "fill=\"none\"",
+        &format!("fill=\"none\" stroke-dasharray=\"{dashes}\""),
+    );
+    out.truncate(start);
+    out.push_str(&styled);
+}
+
+fn primitive_shape(out: &mut String, sheet_h: f64, p: &Primitive) {
     let c = visible(p.color);
     let w = p.line_width.max(0.05);
     match p.kind {

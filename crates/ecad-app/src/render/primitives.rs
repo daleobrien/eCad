@@ -285,6 +285,15 @@ pub(crate) fn draw_primitive(
     cx: &mut App,
 ) {
     let width = view.len(p.line_width).max(1.0);
+    let style = if p.can_style() {
+        p.line_style
+    } else {
+        LineStyle::Solid
+    };
+    if !style.is_solid() {
+        draw_styled(p, style, color, width, view, window);
+        return;
+    }
     match p.kind {
         PrimitiveKind::Line | PrimitiveKind::Wire => {
             stroke_poly(&p.points, false, width, color, view, window);
@@ -324,6 +333,49 @@ pub(crate) fn draw_primitive(
         }
         PrimitiveKind::Text => draw_text_label(p, color, view, window, cx),
         PrimitiveKind::NetLabel => draw_net_label(p, color, width, view, window, cx),
+    }
+}
+
+/// A dashed, dotted or dash-dotted line or shape: any fill as usual, then the
+/// outline split into the style's runs.
+fn draw_styled(
+    p: &Primitive,
+    style: LineStyle,
+    color: Rgba,
+    width: f32,
+    view: &View,
+    window: &mut Window,
+) {
+    let (outline, closed) = match p.kind {
+        PrimitiveKind::Rectangle => {
+            if p.filled {
+                fill_poly(&p.points, color, view, window);
+            }
+            (p.points.clone(), true)
+        }
+        PrimitiveKind::Bezier => {
+            if p.filled && p.points.len() >= 4 {
+                fill_bezier(&p.points, color, view, window);
+            }
+            (bezier_points(&p.points, 64), false)
+        }
+        PrimitiveKind::Circle2pt
+        | PrimitiveKind::Circle3pt
+        | PrimitiveKind::Arc2pt
+        | PrimitiveKind::Arc3pt => match p.arc() {
+            Some(a) => {
+                let pts = sample_arc(&a, 96);
+                if p.filled && a.is_full_circle() {
+                    fill_poly(&pts, color, view, window);
+                }
+                (pts, a.is_full_circle())
+            }
+            None => (p.points.clone(), false),
+        },
+        _ => (p.points.clone(), false),
+    };
+    for run in dash(&outline, closed, &style.pattern(p.line_width)) {
+        stroke_poly(&run, false, width, color, view, window);
     }
 }
 

@@ -42,6 +42,9 @@ pub(crate) enum ToolbarItem {
     Explode,
     /// The line width for new and selected items.
     LineWidth,
+    /// The line style (solid, dashed, dotted, dash-dot) for new and selected
+    /// lines and shapes.
+    LineStyle,
     /// The colour for new and selected items.
     Colour,
     ZoomOut,
@@ -78,6 +81,7 @@ impl ToolbarItem {
             ToolbarItem::Group,
             ToolbarItem::Explode,
             ToolbarItem::LineWidth,
+            ToolbarItem::LineStyle,
             ToolbarItem::Colour,
             ToolbarItem::ZoomOut,
             ToolbarItem::ZoomIn,
@@ -118,6 +122,7 @@ impl ToolbarItem {
             ToolbarItem::Group => "group",
             ToolbarItem::Explode => "explode",
             ToolbarItem::LineWidth => "line-width",
+            ToolbarItem::LineStyle => "line-style",
             ToolbarItem::Colour => "colour",
             ToolbarItem::ZoomOut => "zoom-out",
             ToolbarItem::ZoomIn => "zoom-in",
@@ -148,6 +153,7 @@ impl ToolbarItem {
             ToolbarItem::Group => "Group",
             ToolbarItem::Explode => "Explode",
             ToolbarItem::LineWidth => "Line Width",
+            ToolbarItem::LineStyle => "Line Style",
             ToolbarItem::Colour => "Colour",
             ToolbarItem::Route => "Route Tracks",
             ToolbarItem::Via => "Via",
@@ -181,7 +187,10 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => Icon::OtherSide,
             ToolbarItem::DeleteCopper => Icon::Trash,
             ToolbarItem::BoardSettings => Icon::Settings,
-            ToolbarItem::LineWidth | ToolbarItem::Colour | ToolbarItem::Layer => return None,
+            ToolbarItem::LineWidth
+            | ToolbarItem::LineStyle
+            | ToolbarItem::Colour
+            | ToolbarItem::Layer => return None,
         })
     }
 
@@ -195,6 +204,7 @@ impl ToolbarItem {
                 | ToolbarItem::Group
                 | ToolbarItem::Explode
                 | ToolbarItem::LineWidth
+                | ToolbarItem::LineStyle
                 | ToolbarItem::Colour
         );
         let pcb_only = matches!(

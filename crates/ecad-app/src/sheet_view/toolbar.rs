@@ -24,6 +24,7 @@ const EDGE: u32 = 0xdedede;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ToolbarPopup {
     LineWidth,
+    LineStyle,
     Colour,
 }
 
@@ -160,6 +161,7 @@ impl SheetView {
     fn toolbar_control(&self, item: ToolbarItem, cx: &mut Context<Self>) -> AnyElement {
         match item {
             ToolbarItem::LineWidth => self.width_control(cx),
+            ToolbarItem::LineStyle => self.style_control(cx),
             ToolbarItem::Colour => self.colour_control(cx),
             ToolbarItem::Layer => self.layer_control(cx),
             _ => div().into_any_element(),
@@ -225,6 +227,39 @@ impl SheetView {
             deferred(list).with_priority(1).into_any_element()
         });
         self.popup_control(ToolbarItem::LineWidth, face, popup, cx)
+    }
+
+    fn style_control(&self, cx: &mut Context<Self>) -> AnyElement {
+        let face = style_sample(self.ink_style, 34.0);
+        let popup = (self.toolbar_popup == Some(ToolbarPopup::LineStyle)).then(|| {
+            let mut list = popup_panel().flex_col().w(px(132.0)).py(px(4.0));
+            for style in LineStyle::ALL {
+                let mut row = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(10.0))
+                    .py(px(4.0))
+                    .text_size(px(13.0))
+                    .text_color(rgb(INK))
+                    .hover(|s| s.bg(rgb(HOVER_BG)))
+                    .child(style_sample(style, 40.0))
+                    .child(style.name())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                            this.toolbar_popup = None;
+                            this.set_ink_style(style, cx);
+                        }),
+                    );
+                if style == self.ink_style {
+                    row = row.bg(rgb(ACTIVE_BG));
+                }
+                list = list.child(row);
+            }
+            deferred(list).with_priority(1).into_any_element()
+        });
+        self.popup_control(ToolbarItem::LineStyle, face, popup, cx)
     }
 
     fn colour_control(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -303,6 +338,35 @@ impl SheetView {
         }
         control.into_any_element()
     }
+}
+
+/// A short horizontal line drawn in `style`, `width` pixels long.
+fn style_sample(style: LineStyle, width: f32) -> impl IntoElement {
+    let color: Rgba = rgb(INK);
+    canvas(
+        move |_bounds, _window, _cx| (),
+        move |bounds, _state, window, _cx| {
+            let x: f32 = bounds.origin.x.into();
+            let y: f32 = bounds.origin.y.into();
+            let h: f32 = bounds.size.height.into();
+            let w: f32 = bounds.size.width.into();
+            let mid = f64::from(y + h / 2.0);
+            let line = [Pt::new(f64::from(x), mid), Pt::new(f64::from(x + w), mid)];
+            // Pattern lengths in pixels, as for a 1.5 px line.
+            for run in ecad_core::line_style::dash(&line, false, &style.pattern(1.5)) {
+                let mut pb = PathBuilder::stroke(px(2.0));
+                pb.move_to(point(px(run[0].x as f32), px(run[0].y as f32)));
+                for p in &run[1..] {
+                    pb.line_to(point(px(p.x as f32), px(p.y as f32)));
+                }
+                if let Ok(path) = pb.build() {
+                    window.paint_path(path, color);
+                }
+            }
+        },
+    )
+    .w(px(width))
+    .h(px(12.0))
 }
 
 /// The floating panel a pop-up's contents sit in, just below its button.

@@ -27,9 +27,9 @@ use std::time::Duration;
 
 use ecad_core::{
     number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, Geometry,
-    InspectorTab, ItemRef, LabelField, LibraryLink, Netlist, Page, Part, PartInfo, PinLayout,
-    PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, ViewState, GRID_PITCH,
-    RGBA,
+    InspectorTab, ItemRef, LabelField, LibraryLink, LineStyle, Netlist, Page, Part, PartInfo,
+    PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, ViewState,
+    GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -345,6 +345,7 @@ pub struct SheetView {
     dialog: Option<PinDialog>,
     ink_color: RGBA,
     ink_width: f64,
+    ink_style: LineStyle,
     show_library: bool,
     show_right: bool,
     right_tab: RightTab,
@@ -421,6 +422,7 @@ impl SheetView {
             dialog: None,
             ink_color: RGBA::INK,
             ink_width: 0.5,
+            ink_style: LineStyle::Solid,
             show_library: false,
             show_right: true,
             right_tab: RightTab::Details,

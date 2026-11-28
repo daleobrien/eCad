@@ -321,6 +321,21 @@ impl Primitive {
         }
     }
 
+    /// Whether the item can be dashed or dotted: drawn lines and shapes, not
+    /// wires, pins or text.
+    pub fn can_style(&self) -> bool {
+        matches!(
+            self.kind,
+            PrimitiveKind::Line
+                | PrimitiveKind::Rectangle
+                | PrimitiveKind::Circle2pt
+                | PrimitiveKind::Circle3pt
+                | PrimitiveKind::Arc2pt
+                | PrimitiveKind::Arc3pt
+                | PrimitiveKind::Bezier
+        )
+    }
+
     pub fn can_fill(&self) -> bool {
         !matches!(
             self.kind,

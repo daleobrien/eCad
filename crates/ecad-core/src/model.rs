@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::board::Board;
 use crate::geometry::Pt;
+use crate::line_style::LineStyle;
 
 /// A colour stored with its components (0…1), as saved in the file.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,6 +105,9 @@ pub struct Primitive {
     /// A pin left open on purpose (drawn with ✕; Check Design skips it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_connect: Option<bool>,
+    /// Solid, dashed, dotted or dash-dotted (lines and shapes only).
+    #[serde(default, skip_serializing_if = "LineStyle::is_solid")]
+    pub line_style: LineStyle,
 }
 
 fn half_width() -> f64 {
@@ -130,6 +134,7 @@ impl Primitive {
             name_hidden: None,
             net_style: None,
             no_connect: None,
+            line_style: LineStyle::Solid,
         }
     }
 }

@@ -469,6 +469,9 @@ impl SheetView {
         let mut item = Primitive::template(kind);
         item.color = self.ink_color;
         item.line_width = self.ink_width;
+        if item.can_style() {
+            item.line_style = self.ink_style;
+        }
         item.move_by(centre);
         let part = Part::new(vec![item], None);
         let id = part.id;
@@ -480,6 +483,32 @@ impl SheetView {
         self.wire_mode = false;
         self.pending.clear();
         self.wire_cursor = None;
+        cx.notify();
+    }
+
+    /// Set the line style for new lines and shapes, and restyle the selected
+    /// ones (wires, pins and text stay solid).
+    pub(crate) fn set_ink_style(&mut self, style: LineStyle, cx: &mut Context<Self>) {
+        self.ink_style = style;
+        let selection = self.selection.clone();
+        let styleable = self.drawing.pages.get(self.page_index).is_some_and(|page| {
+            page.parts
+                .iter()
+                .filter(|part| selection.contains(&part.id))
+                .any(|part| part.items.iter().any(Primitive::can_style))
+        });
+        if styleable {
+            self.push_undo();
+            if let Some(page) = self.page_mut() {
+                for part in page.parts.iter_mut() {
+                    if selection.contains(&part.id) {
+                        for item in part.items.iter_mut().filter(|item| item.can_style()) {
+                            item.line_style = style;
+                        }
+                    }
+                }
+            }
+        }
         cx.notify();
     }
 

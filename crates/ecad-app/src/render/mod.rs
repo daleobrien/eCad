@@ -20,9 +20,11 @@ pub(crate) use self::labels::*;
 pub(crate) use self::primitives::*;
 pub(crate) use self::title::*;
 
+use ecad_core::line_style::{bezier_points, dash};
 use ecad_core::primitive::{
     approx_text_size, Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE,
 };
+use ecad_core::LineStyle;
 use ecad_core::{
     Board, BoardPlacement, CopperLayer, Footprint, Page, Primitive, PrimitiveKind, Pt,
     RatsnestLine, Rect, Size, TitleBlock, RGBA,

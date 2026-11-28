@@ -97,7 +97,10 @@ impl SheetView {
             return;
         }
         let pcb = self.toolbar_context() == ToolbarContext::Pcb;
-        if !matches!(item, ToolbarItem::LineWidth | ToolbarItem::Colour) {
+        if !matches!(
+            item,
+            ToolbarItem::LineWidth | ToolbarItem::LineStyle | ToolbarItem::Colour
+        ) {
             self.toolbar_popup = None;
         }
         match item {
@@ -136,6 +139,7 @@ impl SheetView {
             ToolbarItem::Group => self.group_selection(),
             ToolbarItem::Explode => self.explode_selection(),
             ToolbarItem::LineWidth => self.toggle_popup(ToolbarPopup::LineWidth),
+            ToolbarItem::LineStyle => self.toggle_popup(ToolbarPopup::LineStyle),
             ToolbarItem::Colour => self.toggle_popup(ToolbarPopup::Colour),
             ToolbarItem::ZoomOut => self.zoom_by(1.0 / 1.5),
             ToolbarItem::ZoomIn => self.zoom_by(1.5),

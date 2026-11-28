@@ -14,8 +14,8 @@ something on the board selected, or have just clicked in the board.
 
 - Schematic: the library and inspector toggles at either end; the place tools
   (text, line, rectangle, circles, arcs, curve, pin, **wire**, net label);
-  **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width** and the
-  **colour** well (click either for a pop-up); then **zoom out / in**.
+  **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
+  **line style** and the **colour** well (click either for a pop-up); then **zoom out / in**.
 - PCB: **Route**, **Via** (while routing), the **copper layer** for new
   tracks, **Rotate**, **Other Side**, **Delete** tracks and vias, and
   **PCB Settings**.
@@ -74,7 +74,12 @@ anything.
 
 The toolbar places a **text, line, rectangle, 2- or 3-point circle
 and arc, Bézier curve, pin or net label** at the centre of the view. New items
-use the current width and colour.
+use the current width, line style and colour.
+
+The **line style** control (beside the width) sets lines and shapes solid,
+**dashed**, **dotted** or **dash-dot**, for new items and the selection. The
+dashes scale with the line width. Wires, pins and text are always solid. SVG
+export keeps the style.
 
 ## Wiring
 

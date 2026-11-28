@@ -116,6 +116,8 @@ pub struct PageContext<'a> {
     pub title: Option<&'a TitleBlock>,
     /// Shown as the title when the title block has none.
     pub display_name: &'a str,
+    /// Nets labelled on other pages too; their labels are drawn as flags.
+    pub off_page: &'a HashSet<String>,
 }
 
 pub fn paint_page(
@@ -149,7 +151,9 @@ pub fn paint_page(
                 to_gpui(item.color)
             };
             let (color, extra) = emphasis.unwrap_or((ink, 0.0));
-            draw_primitive_bolder(item, color, extra, view, window, cx);
+            let off_page =
+                item.kind == PrimitiveKind::NetLabel && context.off_page.contains(item.text.trim());
+            draw_primitive_bolder(item, color, extra, off_page, view, window, cx);
         }
     }
 

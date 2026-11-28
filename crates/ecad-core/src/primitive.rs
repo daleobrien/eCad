@@ -10,7 +10,7 @@
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::model::{LabelField, NetStyle, Part, Primitive, PrimitiveKind, Size};
 use crate::netlist::TOLERANCE;
-use crate::text_layout::{net_label_piece, piece_bounds, pin_pieces, SymbolAxis};
+use crate::text_layout::{flag_label, net_label_piece, piece_bounds, pin_pieces, SymbolAxis};
 use crate::GRID_PITCH;
 
 /// Font sizes used by the original (`Primitive.textFontSize` etc.).
@@ -451,43 +451,37 @@ impl Primitive {
         Some(symbol)
     }
 
-    /// Length of the underline drawn beneath a net label's name.
-    pub fn net_label_length(&self) -> f64 {
-        approx_text_size(&self.text, NET_LABEL_FONT_SIZE).0 + 2.0
-    }
-
     // MARK: - Measurement
 
     pub fn bounds(&self) -> Rect {
         match self.kind {
             PrimitiveKind::Text => text_box(self),
             PrimitiveKind::NetLabel => {
-                // The name where it is drawn (see `text_layout`), plus the
-                // underline or the power or ground symbol.
+                // The name where it is drawn (see `text_layout`), with its
+                // power or ground symbol, or the off-page flag's outline (which
+                // covers a plain label's inline name too).
                 let Size(w, h) = approx_text_size(&self.text, NET_LABEL_FONT_SIZE);
-                let symbol = self.net_symbol();
-                let axis = symbol.as_ref().map(|s| SymbolAxis {
-                    axis: s.axis,
-                    text_distance: s.text_distance,
-                });
-                let piece = net_label_piece(&self.text, w, h, self.points[0], self.angle, axis);
-                let mut r = piece_bounds(&piece, h);
-                match symbol {
+                let o = self.points[0];
+                match self.net_symbol() {
                     Some(symbol) => {
+                        let axis = SymbolAxis {
+                            axis: symbol.axis,
+                            text_distance: symbol.text_distance,
+                        };
+                        let piece = net_label_piece(&self.text, w, h, o, self.angle, Some(axis));
+                        let mut r = piece_bounds(&piece, h);
                         for (a, b) in symbol.segments {
                             r = r.union(Rect::from_corners(a, b).inset(self.line_width / 2.0));
                         }
+                        r
                     }
                     None => {
-                        let a = self.points[0];
-                        let out = Pt::new((-self.angle).cos(), (-self.angle).sin());
-                        r = r.union(
-                            Rect::from_corners(a, a + out * self.net_label_length())
-                                .inset(self.line_width / 2.0),
-                        );
+                        let (outline, _) = flag_label(&self.text, w, h, o, self.angle);
+                        outline.iter().fold(Rect::from_corners(o, o), |r, &p| {
+                            r.union(Rect::from_corners(p, p))
+                        })
                     }
                 }
-                r
             }
             PrimitiveKind::Pin => {
                 // The line, its number, and its name where it is drawn.

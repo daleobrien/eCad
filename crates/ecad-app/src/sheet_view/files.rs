@@ -307,6 +307,7 @@ impl SheetView {
             &self.display_name,
             page_index,
             drawing.pages.len(),
+            &drawing.off_page_nets(),
         );
         self.export_text("svg", svg, cx);
     }

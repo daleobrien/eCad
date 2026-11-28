@@ -49,6 +49,7 @@ pub(crate) fn draw_title_block(
         page_count,
         title,
         display_name,
+        ..
     } = *context;
     let block = title.cloned().unwrap_or_default();
     let o = title_origin(sheet);

@@ -91,6 +91,12 @@ grid. Clicking a pin, label or wire finishes the wire, as do a double-click and
 **Return**. **Backspace** removes the
 last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
 
+- A plain **net label** is a dot where the wire ends with the name after it,
+  on the same line, reading away from the wire (labels pointing left or down
+  still read left to right or bottom to top). When the same net is labelled
+  on another page too, its labels turn into **flags** — a tag pointing at the
+  wire, sized to a 5 mm step so a column of them lines up. Power and ground
+  symbols are unchanged.
 - Wires connect where a corner or end lands on a pin, wire or net label; plain
   crossings don't connect, and junction dots appear where three or more meet.
 - Wires that meet end to end merge, and overlapping pieces join.

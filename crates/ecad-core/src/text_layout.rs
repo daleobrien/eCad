@@ -115,6 +115,56 @@ pub fn net_label_piece(
     }
 }
 
+/// Gap between a plain net label's attach point and its name, in millimetres.
+pub const LABEL_GAP: f64 = 1.5;
+
+/// Off-page flags are a whole number of these long, so a column lines up.
+pub const FLAG_STEP: f64 = 5.0;
+
+/// The direction a net label runs away from its wire. `angle` is the label's
+/// turn, clockwise, as the model stores it.
+fn label_out(angle: f64) -> Pt {
+    Pt::new((-angle).cos(), (-angle).sin())
+}
+
+/// A plain net label's name, inline: on the wire's line, starting just past
+/// the attach point and running away from the wire. Pointing left or down,
+/// it still reads left to right or bottom to top, ending near the wire.
+pub fn inline_label_piece(text: &str, width: f64, origin: Pt, angle: f64) -> Piece {
+    Piece {
+        text: text.to_string(),
+        center: origin + label_out(angle) * (LABEL_GAP + width / 2.0),
+        rotation: Geometry::readable(-angle),
+        width,
+    }
+}
+
+/// An off-page net label: a flag outline with its point at the attach point
+/// and a box running away from the wire, and the name centred in the box.
+/// The flag's length rounds up to [`FLAG_STEP`] so neighbouring flags with
+/// similar names come out the same size.
+pub fn flag_label(text: &str, width: f64, height: f64, origin: Pt, angle: f64) -> (Vec<Pt>, Piece) {
+    let out = label_out(angle);
+    let up = Pt::new(-out.y, out.x);
+    let h = height + 2.0;
+    let point = h / 2.0;
+    let length = ((point + width + 2.0) / FLAG_STEP).ceil() * FLAG_STEP;
+    let outline = vec![
+        origin,
+        origin + out * point + up * (h / 2.0),
+        origin + out * length + up * (h / 2.0),
+        origin + out * length - up * (h / 2.0),
+        origin + out * point - up * (h / 2.0),
+    ];
+    let piece = Piece {
+        text: text.to_string(),
+        center: origin + out * ((point + length) / 2.0),
+        rotation: Geometry::readable(-angle),
+        width,
+    };
+    (outline, piece)
+}
+
 /// A pin's labels: its number half way along the line and its name (if shown)
 /// just past the inner end, both along the pin but never upside down. `angle`
 /// is the pin's direction (anticlockwise); `length` its drawn length.
@@ -175,6 +225,30 @@ pub fn screen_rotation(rotation: f64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_names_start_past_the_attach_point_and_read_forwards() {
+        let o = Pt::new(0.0, 0.0);
+        let right = inline_label_piece("SW13", 8.0, o, 0.0);
+        assert!(close(right.center, Pt::new(LABEL_GAP + 4.0, 0.0)));
+        // Pointing left, the name sits left of the wire end, still upright.
+        let left = inline_label_piece("SW13", 8.0, o, std::f64::consts::PI);
+        assert!(close(left.center, Pt::new(-(LABEL_GAP + 4.0), 0.0)));
+        assert!(left.rotation.abs() < 1e-9);
+    }
+
+    #[test]
+    fn flags_point_at_the_wire_and_round_to_the_grid() {
+        let o = Pt::new(0.0, 0.0);
+        let (outline, piece) = flag_label("VCC", 7.0, 3.0, o, 0.0);
+        assert!(close(outline[0], o));
+        let length = outline[2].x;
+        assert!((length / FLAG_STEP).fract().abs() < 1e-9, "{length}");
+        assert!(piece.center.x > 0.0 && piece.center.x < length);
+        // Similar names make the same size flag.
+        let (other, _) = flag_label("GND", 7.5, 3.0, o, 0.0);
+        assert!((other[2].x - length).abs() < 1e-9);
+    }
 
     #[test]
     fn piece_bounds_cover_level_and_turned_text() {

@@ -7,8 +7,8 @@
 use super::text_svg::SvgText;
 use super::*;
 use ecad_core::text_layout::{
-    is_level, net_label_piece, pin_pieces, screen_rotation, text_pieces, upright_centers, Piece,
-    SymbolAxis,
+    flag_label, inline_label_piece, is_level, net_label_piece, pin_pieces, screen_rotation,
+    text_pieces, upright_centers, Piece, SymbolAxis,
 };
 use std::borrow::Cow;
 
@@ -72,47 +72,48 @@ pub(crate) fn draw_pin_labels(
     draw_pieces(&pieces, font, color, view, window, cx);
 }
 
-/// A net label: a power or ground symbol with its name past it, or the name
-/// sitting on an underline that runs away from the attachment point.
+/// A net label: a power or ground symbol with its name past it; an off-page
+/// flag with the name inside; or, for a plain label, a dot where the wire
+/// ends and the name inline after it, reading away from the wire.
 pub(crate) fn draw_net_label(
     p: &Primitive,
     color: Rgba,
     width: f32,
+    off_page: bool,
     view: &View,
     window: &mut Window,
     cx: &mut App,
 ) {
     let font = NET_LABEL_FONT_SIZE;
     let metrics = measure(&p.text, font, window);
-    let symbol = p.net_symbol();
-    match &symbol {
-        Some(symbol) => {
-            for (a, b) in &symbol.segments {
-                stroke_poly(&[*a, *b], false, width, color, view, window);
-            }
-            for shape in &symbol.solid {
-                fill_poly(shape, color, view, window);
-            }
+    let o = p.points[0];
+    let piece = if let Some(symbol) = p.net_symbol() {
+        for (a, b) in &symbol.segments {
+            stroke_poly(&[*a, *b], false, width, color, view, window);
         }
-        None => {
-            let out = Pt::new((-p.angle).cos(), (-p.angle).sin());
-            let a = p.points[0];
-            let b = a + out * (metrics.width + 2.0);
-            stroke_poly(&[a, b], false, width, color, view, window);
+        for shape in &symbol.solid {
+            fill_poly(shape, color, view, window);
         }
-    }
-    let axis = symbol.map(|s| SymbolAxis {
-        axis: s.axis,
-        text_distance: s.text_distance,
-    });
-    let piece = net_label_piece(
-        &p.text,
-        metrics.width,
-        metrics.height,
-        p.points[0],
-        p.angle,
-        axis,
-    );
+        let axis = SymbolAxis {
+            axis: symbol.axis,
+            text_distance: symbol.text_distance,
+        };
+        net_label_piece(
+            &p.text,
+            metrics.width,
+            metrics.height,
+            o,
+            p.angle,
+            Some(axis),
+        )
+    } else if off_page {
+        let (outline, piece) = flag_label(&p.text, metrics.width, metrics.height, o, p.angle);
+        stroke_poly(&outline, true, width, color, view, window);
+        piece
+    } else {
+        fill_circle(view.sp(o), view.len(0.75).max(2.0), color, window);
+        inline_label_piece(&p.text, metrics.width, o, p.angle)
+    };
     draw_pieces(std::slice::from_ref(&piece), font, color, view, window, cx);
 }
 

@@ -271,15 +271,16 @@ pub(crate) fn draw_primitive(
     window: &mut Window,
     cx: &mut App,
 ) {
-    draw_primitive_bolder(p, color, 0.0, view, window, cx);
+    draw_primitive_bolder(p, color, 0.0, false, view, window, cx);
 }
 
 /// Draw `p` with its lines `extra` pixels thicker, as selected and hovered
-/// parts are.
+/// parts are. A net label that is `off_page` is drawn as a flag.
 pub(crate) fn draw_primitive_bolder(
     p: &Primitive,
     color: Rgba,
     extra: f32,
+    off_page: bool,
     view: &View,
     window: &mut Window,
     cx: &mut App,
@@ -332,7 +333,7 @@ pub(crate) fn draw_primitive_bolder(
             draw_pin_labels(p, color, view, window, cx);
         }
         PrimitiveKind::Text => draw_text_label(p, color, view, window, cx),
-        PrimitiveKind::NetLabel => draw_net_label(p, color, width, view, window, cx),
+        PrimitiveKind::NetLabel => draw_net_label(p, color, width, off_page, view, window, cx),
     }
 }
 

@@ -695,6 +695,28 @@ impl Drawing {
         }
     }
 
+    /// Net names with plain labels on more than one page. Their labels are
+    /// drawn as off-page flags, to show the net carries on elsewhere.
+    pub fn off_page_nets(&self) -> HashSet<String> {
+        let mut pages: HashMap<String, HashSet<usize>> = HashMap::new();
+        for (index, page) in self.pages.iter().enumerate() {
+            for item in page.parts.iter().flat_map(|part| part.items.iter()) {
+                let name = item.text.trim();
+                if item.kind == PrimitiveKind::NetLabel
+                    && item.net_symbol().is_none()
+                    && !name.is_empty()
+                {
+                    pages.entry(name.to_string()).or_default().insert(index);
+                }
+            }
+        }
+        pages
+            .into_iter()
+            .filter(|(_, on)| on.len() > 1)
+            .map(|(name, _)| name)
+            .collect()
+    }
+
     /// Reference numbers in use on every page, by prefix (R, C, U…).
     pub fn used_indices(&self) -> HashMap<String, HashSet<i32>> {
         let mut used: HashMap<String, HashSet<i32>> = HashMap::new();
@@ -738,6 +760,26 @@ pub fn number_parts(parts: &mut [Part], used: &mut HashMap<String, HashSet<i32>>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nets_labelled_on_two_pages_are_off_page() {
+        let label = |name: &str| {
+            let mut p = Primitive::new(PrimitiveKind::NetLabel, vec![Pt::ORIGIN]);
+            p.text = name.to_string();
+            Part::new(vec![p], None)
+        };
+        let mut one = Page::new("1");
+        one.parts = vec![label("SDA"), label("LOCAL"), label("LOCAL")];
+        let mut two = Page::new("2");
+        two.parts = vec![label(" SDA ")];
+        let drawing = Drawing {
+            pages: vec![one, two],
+            ..Drawing::default()
+        };
+        let off = drawing.off_page_nets();
+        assert!(off.contains("SDA"));
+        assert!(!off.contains("LOCAL"));
+    }
 
     #[test]
     fn parse_reference_forms() {

@@ -232,6 +232,7 @@ impl Render for SheetView {
         let display_name = self.display_name.clone();
         let title = drawing.title_block.clone();
         let page_count = drawing.pages.len();
+        let off_page = drawing.off_page_nets();
         let junctions = Netlist::new(drawing.as_ref())
             .junctions
             .get(&page_index)
@@ -346,6 +347,7 @@ impl Render for SheetView {
                                 page_count,
                                 title: title.as_ref(),
                                 display_name: &display_name,
+                                off_page: &off_page,
                             };
                             paint_page(&view, &context, &junctions, &overlay, window, cx);
                             if let Some(board) = page.board.as_ref() {

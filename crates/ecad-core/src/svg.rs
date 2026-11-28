@@ -4,9 +4,12 @@
 //! so every point is flipped with `sheet_h - y`. Text is emitted as real UTF-8
 //! `<text>` so symbols like `Ω` and `µ` render without a font backend.
 
+use std::collections::HashSet;
+
 use crate::geometry::Pt;
 use crate::model::{Page, Primitive, PrimitiveKind, Size, TitleBlock, RGBA};
 use crate::primitive::{approx_text_size, Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
+use crate::text_layout::{flag_label, inline_label_piece, Piece};
 
 /// The title block, mirroring the app's on-screen layout (mm, y up).
 const TITLE_W: f64 = 130.0;
@@ -30,6 +33,9 @@ pub struct Svg;
 
 impl Svg {
     /// A whole page (sheet, border, title block, parts) as an SVG document.
+    /// Plain net labels whose net is in `off_page` (see
+    /// [`Drawing::off_page_nets`](crate::model::Drawing::off_page_nets)) are
+    /// drawn as flags.
     pub fn page(
         sheet: Size,
         page: &Page,
@@ -37,6 +43,7 @@ impl Svg {
         display_name: &str,
         page_index: usize,
         page_count: usize,
+        off_page: &HashSet<String>,
     ) -> String {
         let (w, h) = (sheet.0, sheet.1);
         let mut out = String::new();
@@ -71,7 +78,20 @@ impl Svg {
 
         for part in &page.parts {
             for item in part.visible_items() {
-                primitive(&mut out, h, item);
+                let flagged = item.kind == PrimitiveKind::NetLabel
+                    && item.net_symbol().is_none()
+                    && off_page.contains(item.text.trim());
+                if flagged {
+                    flag(
+                        &mut out,
+                        h,
+                        item,
+                        visible(item.color),
+                        item.line_width.max(0.05),
+                    );
+                } else {
+                    primitive(&mut out, h, item);
+                }
             }
         }
 
@@ -242,23 +262,52 @@ fn net_label(out: &mut String, sheet_h: f64, p: &Primitive, c: RGBA, w: f64) {
         );
         return;
     }
-    // Plain label: an underline running away from the attachment point.
-    let dir = Pt::new((-p.angle).cos(), (-p.angle).sin());
-    let length = p.net_label_length();
+    // Plain label: a dot where the wire ends, and the name inline after it.
     let a = p.points[0];
-    let b = a + dir * length;
-    polyline(out, sheet_h, &[a, b], false, c, w);
-    let up = Pt::new(-dir.y, dir.x);
-    let center = a + dir * (length / 2.0) + up * 3.0;
+    out.push_str(&format!(
+        "<circle cx=\"{}\" cy=\"{}\" r=\"0.75\" fill=\"{}\" fill-opacity=\"{}\"/>\n",
+        num(a.x),
+        num(fy(sheet_h, a.y)),
+        hex(c),
+        opacity(c),
+    ));
+    let width = approx_text_size(&p.text, NET_LABEL_FONT_SIZE).0;
+    let piece = inline_label_piece(&p.text, width, a, p.angle);
+    turned_text(out, sheet_h, &piece, c);
+}
+
+/// An off-page net label: a flag pointing at the wire, the name inside.
+fn flag(out: &mut String, sheet_h: f64, p: &Primitive, c: RGBA, w: f64) {
+    let size = approx_text_size(&p.text, NET_LABEL_FONT_SIZE);
+    let (outline, piece) = flag_label(&p.text, size.0, size.1, p.points[0], p.angle);
+    polyline(out, sheet_h, &outline, true, c, w);
+    turned_text(out, sheet_h, &piece, c);
+}
+
+/// A piece of label text, centred and turned as it is on screen.
+fn turned_text(out: &mut String, sheet_h: f64, piece: &Piece, c: RGBA) {
+    let start = out.len();
     text_el(
         out,
         sheet_h,
-        center,
+        piece.center,
         NET_LABEL_FONT_SIZE,
         "middle",
-        &p.text,
+        &piece.text,
         c,
     );
+    if piece.rotation.abs() > 1e-9 && out.len() > start {
+        // SVG turns clockwise with y down; the model turns anticlockwise.
+        let turn = format!(
+            "<text transform=\"rotate({} {} {})\" ",
+            num(-piece.rotation.to_degrees()),
+            num(piece.center.x),
+            num(fy(sheet_h, piece.center.y)),
+        );
+        let element = out[start..].replacen("<text ", &turn, 1);
+        out.truncate(start);
+        out.push_str(&element);
+    }
 }
 
 // MARK: - Elements
@@ -409,6 +458,23 @@ mod tests {
     use crate::model::Part;
 
     #[test]
+    fn plain_labels_are_inline_and_off_page_ones_are_flags() {
+        let mut label = Primitive::new(PrimitiveKind::NetLabel, vec![Pt::new(50.0, 50.0)]);
+        label.text = "SDA".to_string();
+        let page = Page {
+            name: "1".into(),
+            parts: vec![Part::new(vec![label], None)],
+            board: None,
+        };
+        let size = Size(100.0, 100.0);
+        let inline = Svg::page(size, &page, None, "Test", 0, 2, &HashSet::new());
+        assert!(inline.contains("<circle") && !inline.contains("<polygon"));
+        let off_page = HashSet::from(["SDA".to_string()]);
+        let flagged = Svg::page(size, &page, None, "Test", 0, 2, &off_page);
+        assert!(flagged.contains("<polygon") && flagged.contains(">SDA<"));
+    }
+
+    #[test]
     fn page_has_structure_and_shapes() {
         let mut line = Primitive::new(
             PrimitiveKind::Line,
@@ -420,7 +486,15 @@ mod tests {
             parts: vec![Part::new(vec![line], None)],
             board: None,
         };
-        let svg = Svg::page(Size(420.0, 297.0), &page, None, "Test", 0, 1);
+        let svg = Svg::page(
+            Size(420.0, 297.0),
+            &page,
+            None,
+            "Test",
+            0,
+            1,
+            &HashSet::new(),
+        );
         assert!(svg.starts_with("<?xml"));
         assert!(svg.contains("<svg"));
         assert!(svg.contains("viewBox=\"0 0 420.000 297.000\""));
@@ -437,7 +511,15 @@ mod tests {
             parts: vec![Part::new(vec![label], None)],
             board: None,
         };
-        let svg = Svg::page(Size(100.0, 100.0), &page, None, "Test", 0, 1);
+        let svg = Svg::page(
+            Size(100.0, 100.0),
+            &page,
+            None,
+            "Test",
+            0,
+            1,
+            &HashSet::new(),
+        );
         assert!(svg.contains("<text"));
         assert!(svg.contains("10µF &amp; 5&lt;6 Ω"));
     }

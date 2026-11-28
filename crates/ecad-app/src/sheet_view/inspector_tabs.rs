@@ -15,6 +15,13 @@ const TABS: [(RightTab, Icon); 4] = [
 ];
 
 impl SheetView {
+    /// Open the inspector (if it is closed) on `tab`. The sheet keeps its
+    /// zoom and position rather than refitting, so nothing jumps.
+    pub(crate) fn show_inspector_tab(&mut self, tab: RightTab) {
+        self.show_right = true;
+        self.right_tab = tab;
+    }
+
     pub(crate) fn inspector_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_right {
             return div().into_any_element();

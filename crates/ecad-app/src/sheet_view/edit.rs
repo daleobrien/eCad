@@ -553,18 +553,22 @@ impl SheetView {
         cx.notify();
     }
 
+    /// A click in wire mode adds a corner. Clicking a pin, net label or wire
+    /// (or the last corner again, or double-clicking) finishes the wire.
     pub(crate) fn wire_click(&mut self, p: Pt, click_count: usize, cx: &mut Context<Self>) {
-        let p = p.snapped(GRID_PITCH);
-        match self.pending.last().copied() {
-            None => self.pending.push(p),
-            Some(last) => {
-                if last.distance(p) > 1e-6 {
-                    append_route(&mut self.pending, last, p);
-                }
-            }
-        }
+        let p = self.snap_for_wire(p);
         self.wire_cursor = Some(p);
-        if click_count >= 2 {
+        let Some(last) = self.pending.last().copied() else {
+            self.pending.push(p);
+            cx.notify();
+            return;
+        };
+        if click_count >= 2 || last.distance(p) < 1e-6 {
+            self.finish_wire(cx);
+            return;
+        }
+        append_route(&mut self.pending, last, p);
+        if self.is_connection_point(p) {
             self.finish_wire(cx);
         } else {
             cx.notify();
@@ -581,6 +585,8 @@ impl SheetView {
             let part = Part::new(vec![item], None);
             if let Some(page) = self.page_mut() {
                 page.parts.push(part);
+                // Join it to wires it meets end to end.
+                let _ = page.tidy_wires();
             }
         }
         self.pending.clear();

@@ -9,6 +9,7 @@ pub mod board_copper;
 pub mod bom;
 pub mod design_check;
 pub mod document;
+pub mod follow;
 pub mod footprints;
 pub mod fsutil;
 pub mod geometry;
@@ -20,6 +21,7 @@ pub mod model;
 pub mod netlist;
 pub mod pintable;
 pub mod primitive;
+pub mod segment_drag;
 pub mod svg;
 pub mod wiretidy;
 

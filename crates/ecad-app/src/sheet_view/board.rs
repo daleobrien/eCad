@@ -287,6 +287,11 @@ impl SheetView {
             return;
         }
         if let Some(id) = self.board_placement_at(bp) {
+            if ev.click_count >= 2 && !toggling {
+                // Double-clicking a footprint shows its placement settings.
+                self.board_selection = HashSet::from([id]);
+                self.show_inspector_tab(RightTab::Board);
+            }
             if toggling {
                 if !self.board_selection.remove(&id) {
                     self.board_selection.insert(id);

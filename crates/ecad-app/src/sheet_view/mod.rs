@@ -7,6 +7,7 @@ mod dialogs;
 mod edit;
 mod files;
 mod find;
+mod follow;
 mod history;
 mod input;
 mod inspector_tabs;
@@ -56,6 +57,12 @@ const INSPECTOR_WIDTH: f32 = 280.0;
 
 pub(crate) enum Drag {
     Idle,
+    /// One segment of a lone selected wire (see [`ecad_core::segment_drag`]).
+    Segment {
+        segment: Box<ecad_core::segment_drag::SegmentDrag>,
+        origin: Pt,
+        recorded: bool,
+    },
     Move {
         start: Pt,
         reference: Pt,
@@ -384,6 +391,8 @@ pub struct SheetView {
     toolbar_popup: Option<ToolbarPopup>,
     /// The last click was in the PCB, so the PCB toolbar is shown.
     in_pcb: bool,
+    /// The wiring that follows the parts being dragged.
+    follow: Option<ecad_core::follow::Follow>,
 }
 
 impl SheetView {
@@ -446,6 +455,7 @@ impl SheetView {
             pcb_toolbar: crate::toolbar::Layout::load(crate::toolbar::ToolbarContext::Pcb),
             toolbar_popup: None,
             in_pcb: false,
+            follow: None,
         };
         if let Some(state) = saved {
             this.apply_view_state(&state);

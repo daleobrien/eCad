@@ -54,6 +54,13 @@ anything.
   band-select. Selected parts get a halo, hovered ones an outline.
 - Drag a part to move it in grid steps (**⌥** for fine steps); drag a
   control-point handle to reshape it.
+- Wiring stays connected as you drag: a wire ending on a dragged pin or net
+  label stretches with it, bending to keep right angles, unless other parts or
+  wires join the leg it would bend (a bus others tap into), in which case the
+  wire stays and a new right-angled wire is laid to the pin; two pins that were
+  touching get a wire laid between them when pulled apart; and a pin dropped
+  just short of a pin, label or wire corner snaps onto it. The wires are
+  tidied when you let go.
 - **R** rotates 90°, **F** flips, **L** toggles a filled outline, and the arrow
   keys nudge. The toolbar's line width and colour restyle the selection (and
   set the ink for new items).
@@ -72,13 +79,20 @@ use the current width and colour.
 ## Wiring
 
 Press **W** (or the Wire tool) and click from corner to corner; wires run at
-right angles and snap to nearby pins, wire corners and the grid. Finish on a
-pin or wire, with a double-click, or with **Return**. **Backspace** removes the
+right angles and snap to nearby pins, net labels and wire corners, then to the
+grid. Clicking a pin, label or wire finishes the wire, as do a double-click and
+**Return**. **Backspace** removes the
 last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
 
 - Wires connect where a corner or end lands on a pin, wire or net label; plain
   crossings don't connect, and junction dots appear where three or more meet.
 - Wires that meet end to end merge, and overlapping pieces join.
+- Drag a wire to slide the segment under the pointer across (a horizontal
+  segment moves up or down, a vertical one sideways); its neighbours stretch
+  to follow. A connected end keeps its place with a short leg, wires that end
+  on the segment move with it, and pins or labels on it get a new wire to
+  where it went, so nothing is disconnected. Drag a corner handle of a
+  selected wire to move just that corner.
 
 ## Editing text
 

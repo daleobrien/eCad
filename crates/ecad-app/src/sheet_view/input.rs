@@ -74,6 +74,11 @@ impl SheetView {
         match ev.button {
             MouseButton::Left => {
                 if !toggling && ev.click_count >= 2 {
+                    // Double-clicking a part shows its details, as in Swift.
+                    if let Some(id) = self.hit_test(p) {
+                        self.selection = HashSet::from([id]);
+                        self.show_inspector_tab(RightTab::Details);
+                    }
                     if let Some((part, item)) = self.hit_editable(p) {
                         self.start_edit(part, item, cx);
                         return;
@@ -108,6 +113,16 @@ impl SheetView {
                             applied: Pt::ORIGIN,
                             recorded: false,
                         };
+                        // A lone wire drags the segment under the pointer.
+                        if self.selection.len() == 1 {
+                            if let Some(segment) = self.segment_drag_at(id, p) {
+                                self.drag = Drag::Segment {
+                                    segment: Box::new(segment),
+                                    origin: p,
+                                    recorded: false,
+                                };
+                            }
+                        }
                     }
                 } else if let Some(field) = self.title_block_hit(p) {
                     self.start_title_edit(field, cx);
@@ -163,7 +178,7 @@ impl SheetView {
             }
         }
         if self.wire_mode && matches!(self.drag, Drag::Idle) {
-            self.wire_cursor = Some(self.model_at(ev.position).snapped(GRID_PITCH));
+            self.wire_cursor = Some(self.snap_for_wire(self.model_at(ev.position)));
             cx.notify();
             return;
         }
@@ -183,9 +198,10 @@ impl SheetView {
                 if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
                     if !recorded {
                         self.push_undo();
+                        self.begin_follow();
                         recorded = true;
                     }
-                    self.move_selection(delta);
+                    self.drag_selection(delta);
                 }
                 self.drag = Drag::Move {
                     start,
@@ -243,6 +259,32 @@ impl SheetView {
                 };
                 cx.notify();
             }
+            Drag::Segment {
+                mut segment,
+                origin,
+                recorded,
+            } => {
+                let raw = self.model_at(ev.position) - origin;
+                let step = if ev.modifiers.alt { 1.0 } else { GRID_PITCH };
+                let offset = Pt::new((raw.x / step).round() * step, (raw.y / step).round() * step);
+                let mut recorded = recorded;
+                if !recorded && (offset.x.abs() > 1e-9 || offset.y.abs() > 1e-9) {
+                    self.push_undo();
+                    recorded = true;
+                }
+                if recorded {
+                    let (width, color) = (self.ink_width, self.ink_color);
+                    if let Some(page) = self.page_mut() {
+                        segment.apply(page, offset, width, color);
+                    }
+                }
+                self.drag = Drag::Segment {
+                    segment,
+                    origin,
+                    recorded,
+                };
+                cx.notify();
+            }
             Drag::Pan { start, ox, oy } => {
                 let sx: f32 = ev.position.x.into();
                 let sy: f32 = ev.position.y.into();
@@ -264,6 +306,8 @@ impl SheetView {
     }
 
     pub(crate) fn on_mouse_up(&mut self, cx: &mut Context<Self>) {
+        self.finish_follow();
+        self.finish_segment_drag();
         self.board_mouse_up(cx);
         self.drag = Drag::Idle;
         cx.notify();

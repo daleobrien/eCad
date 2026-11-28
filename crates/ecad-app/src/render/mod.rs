@@ -201,6 +201,8 @@ pub struct BoardOverlay<'a> {
     /// only shows its corner handles when selected.
     pub outline_selected: bool,
     pub outline_hover: bool,
+    /// Draw the board as seen from below: mirrored, bottom copper nearest.
+    pub from_below: bool,
     /// The track being routed, in board millimetres (already including the
     /// cursor), drawn faintly on `route_layer`.
     pub route: Option<&'a [Pt]>,

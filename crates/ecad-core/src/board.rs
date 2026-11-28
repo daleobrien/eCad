@@ -298,6 +298,13 @@ impl Board {
             && self.zones.iter().all(|z| stack.contains(&z.layer))
     }
 
+    /// `p` (board millimetres) as seen from below: mirrored left to right
+    /// about the middle of the outline. Its own inverse.
+    pub fn seen_from_below(&self, p: Pt) -> Pt {
+        let b = self.outline_bounds();
+        Pt::new(2.0 * b.x + b.w - p.x, p.y)
+    }
+
     /// The layer a via takes a track on `from` to.
     pub fn via_layer(&self, from: CopperLayer) -> CopperLayer {
         from.other(self.layer_count)
@@ -508,6 +515,21 @@ mod tests {
             layer: CopperLayer::Inner(3),
         });
         assert!(!board.fits_layers(4) && board.fits_layers(6) && board.fits_layers(32));
+    }
+
+    #[test]
+    fn seen_from_below_the_board_mirrors_about_its_middle() {
+        let board = Board::default(); // 80 × 50 from the origin
+        assert_eq!(
+            board.seen_from_below(Pt::new(10.0, 5.0)),
+            Pt::new(70.0, 5.0)
+        );
+        assert_eq!(
+            board.seen_from_below(Pt::new(40.0, 7.0)),
+            Pt::new(40.0, 7.0)
+        );
+        let p = Pt::new(3.0, 4.0);
+        assert_eq!(board.seen_from_below(board.seen_from_below(p)), p);
     }
 
     #[test]

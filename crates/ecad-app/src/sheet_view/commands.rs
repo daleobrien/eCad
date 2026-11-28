@@ -81,6 +81,7 @@ impl SheetView {
             ToolbarItem::Check => {
                 ItemState::active_if(self.show_right && self.right_tab == RightTab::Check)
             }
+            ToolbarItem::ViewFromBelow => ItemState::active_if(self.board_from_below),
             _ => ItemState::ENABLED,
         }
     }
@@ -166,6 +167,7 @@ impl SheetView {
                 }
                 self.fits = true;
             }
+            ToolbarItem::ViewFromBelow => self.board_from_below = !self.board_from_below,
             ToolbarItem::Check => {
                 if self.show_right && self.right_tab == RightTab::Check {
                     self.right_tab = self.clicked_tab();

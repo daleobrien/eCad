@@ -106,6 +106,17 @@ pub(crate) fn action_shape(
             );
             icon_poly(stroke, sp, &[(3.0, 10.0), (12.0, 5.0), (21.0, 10.0)], false);
         }
+        Icon::FromBelow => {
+            // A board edge-on, and an eye's line of sight up from beneath.
+            icon_poly(
+                stroke,
+                sp,
+                &[(4.0, 15.0), (20.0, 15.0), (20.0, 18.0), (4.0, 18.0)],
+                true,
+            );
+            icon_line(stroke, sp, (12.0, 4.0), (12.0, 12.0));
+            icon_poly(stroke, sp, &[(9.0, 9.0), (12.0, 12.0), (15.0, 9.0)], false);
+        }
         Icon::Trash => {
             icon_line(stroke, sp, (4.5, 18.0), (19.5, 18.0));
             icon_poly(

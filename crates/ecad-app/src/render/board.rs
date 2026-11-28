@@ -1,19 +1,30 @@
 use super::*;
 
-/// Board millimetres <-> sheet millimetres (a uniform scale about `origin`).
+/// Board millimetres <-> sheet millimetres (a uniform scale about `origin`),
+/// mirrored first when the board is seen from below.
 #[derive(Copy, Clone)]
-pub(crate) struct BoardToSheet {
-    origin: Pt,
-    scale: f64,
+pub(crate) struct BoardToSheet<'a> {
+    board: &'a Board,
+    from_below: bool,
 }
 
-impl BoardToSheet {
+impl BoardToSheet<'_> {
     pub(crate) fn pt(&self, p: Pt) -> Pt {
-        Pt::new(
-            self.origin.x + p.x * self.scale,
-            self.origin.y + p.y * self.scale,
-        )
+        board_to_sheet(self.board, self.from_below, p)
     }
+}
+
+/// Where board point `p` is on the sheet, seen from above or below.
+pub(crate) fn board_to_sheet(board: &Board, from_below: bool, p: Pt) -> Pt {
+    let p = if from_below {
+        board.seen_from_below(p)
+    } else {
+        p
+    };
+    Pt::new(
+        board.origin.x + p.x * board.scale,
+        board.origin.y + p.y * board.scale,
+    )
 }
 
 /// Colours for the inner layers, used in turn from the one under the top.
@@ -59,8 +70,8 @@ pub fn paint_board(
     cx: &mut App,
 ) {
     let bs = BoardToSheet {
-        origin: board.origin,
-        scale: board.scale,
+        board,
+        from_below: overlay.from_below,
     };
 
     // The area panel the board sits in.
@@ -166,9 +177,19 @@ pub fn paint_board(
         }
     }
 
-    // Lower copper layers first, the top layer last.
-    for layer in board.layers().into_iter().rev() {
-        if layer == CopperLayer::Top {
+    // The far copper layers first, the face being looked at last: the top
+    // from above, the bottom from below.
+    let near = if overlay.from_below {
+        CopperLayer::Bottom
+    } else {
+        CopperLayer::Top
+    };
+    let mut far = board.layers();
+    if !overlay.from_below {
+        far.reverse();
+    }
+    for layer in far {
+        if layer == near {
             continue;
         }
         draw_board_tracks(view, board, layer, bs, overlay.selection, window);
@@ -271,8 +292,8 @@ pub fn paint_board(
         }
     }
 
-    // Top copper, then vias on top of everything.
-    draw_board_tracks(view, board, CopperLayer::Top, bs, overlay.selection, window);
+    // The near face's copper, then vias on top of everything.
+    draw_board_tracks(view, board, near, bs, overlay.selection, window);
     for via in &board.vias {
         let center = bs.pt(via.at);
         let r = view.len(via.diameter * board.scale / 2.0).max(1.0);
@@ -358,7 +379,7 @@ pub(crate) fn draw_board_tracks(
     view: &View,
     board: &Board,
     layer: CopperLayer,
-    bs: BoardToSheet,
+    bs: BoardToSheet<'_>,
     selection: &HashSet<Uuid>,
     window: &mut Window,
 ) {
@@ -390,7 +411,7 @@ pub(crate) fn draw_board_tracks(
 pub(crate) fn draw_silk(
     item: &Primitive,
     placement: &BoardPlacement,
-    bs: BoardToSheet,
+    bs: BoardToSheet<'_>,
     scale: f64,
     view: &View,
     window: &mut Window,

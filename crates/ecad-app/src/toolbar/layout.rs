@@ -68,7 +68,7 @@ impl Layout {
                 slots.push(Slot::Space);
                 slots.extend([Rotate, OtherSide, DeleteCopper].map(Slot::Item));
                 slots.push(Slot::Space);
-                slots.push(Slot::Item(BoardSettings));
+                slots.extend([BoardSettings, ViewFromBelow].map(Slot::Item));
             }
         }
         slots.push(Slot::Space);

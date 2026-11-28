@@ -102,6 +102,7 @@ impl Render for SheetView {
         let board_selection: HashSet<Uuid> = self.board_selection.clone();
         let board_hover: Option<Uuid> = self.board_hover;
         let outline_selected = self.outline_selected;
+        let from_below = self.board_from_below;
         let outline_hover = self.outline_hover;
         let route_layer = self.route_layer;
         let route_cursor = if self.routing {
@@ -142,10 +143,8 @@ impl Render for SheetView {
                         .unwrap_or_default()
                 });
                 for problem in problems {
-                    let point = Pt::new(
-                        board.origin.x + problem.at.x * board.scale,
-                        board.origin.y + problem.at.y * board.scale,
-                    );
+                    let point =
+                        crate::render::board_to_sheet(board, self.board_from_below, problem.at);
                     check_issues.push(DesignIssue {
                         severity: if problem.error {
                             Severity::Error
@@ -296,6 +295,7 @@ impl Render for SheetView {
                                     hover: board_hover,
                                     outline_selected,
                                     outline_hover,
+                                    from_below,
                                     route: route_points.as_deref(),
                                     route_layer,
                                     route_cursor,

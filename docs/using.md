@@ -215,6 +215,10 @@ greyed out. The toolbar's layer chooser shows up to six layers side by side
 (inner layers by number); with more it becomes **‹ layer ›** buttons; **L** still steps through the layers, and a via
 swaps to the layer at the same depth from the other side.
 
+- **View from Below** (beside PCB Settings in the PCB toolbar) shows the board
+  as seen from underneath: mirrored left to right, with the bottom copper
+  nearest. Everything still works the same way; press it again to look from
+  above. It only changes the view, not the board.
 - Click the board's edge to select it: it turns blue and bolder, like a
   selected schematic item, and shows its corner handles; drag one to reshape
   the board. Click anywhere else to put the handles away.

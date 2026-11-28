@@ -102,12 +102,18 @@ impl SheetView {
             .as_mut()
     }
 
+    /// The board point under sheet point `sheet`, seen from above or below.
     pub(crate) fn board_point(&self, sheet: Pt) -> Option<Pt> {
         let board = self.board_ref()?;
-        Some(Pt::new(
+        let p = Pt::new(
             (sheet.x - board.origin.x) / board.scale,
             (sheet.y - board.origin.y) / board.scale,
-        ))
+        );
+        Some(if self.board_from_below {
+            board.seen_from_below(p)
+        } else {
+            p
+        })
     }
 
     pub(crate) fn board_contains(&self, sheet: Pt) -> bool {

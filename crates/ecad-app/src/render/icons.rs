@@ -32,6 +32,7 @@ pub enum Icon {
     OtherSide,
     Trash,
     Settings,
+    FromBelow,
 }
 
 impl Icon {
@@ -82,6 +83,7 @@ impl Icon {
             Icon::OtherSide => "Other Side",
             Icon::Trash => "Delete",
             Icon::Settings => "Settings",
+            Icon::FromBelow => "View from Below",
         }
     }
 }
@@ -382,7 +384,8 @@ pub fn paint_icon(
         | Icon::Via
         | Icon::OtherSide
         | Icon::Trash
-        | Icon::Settings => {
+        | Icon::Settings
+        | Icon::FromBelow => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
     }

@@ -62,6 +62,8 @@ pub(crate) enum ToolbarItem {
     DeleteCopper,
     /// Show the board's settings in the inspector.
     BoardSettings,
+    /// Look at the board from below (mirrored, bottom copper nearest).
+    ViewFromBelow,
     /// Check the design's connections; the problems show in the inspector.
     Check,
 }
@@ -94,6 +96,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide,
             ToolbarItem::DeleteCopper,
             ToolbarItem::BoardSettings,
+            ToolbarItem::ViewFromBelow,
             ToolbarItem::Check,
         ]);
         items
@@ -136,6 +139,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => "other-side",
             ToolbarItem::DeleteCopper => "delete-copper",
             ToolbarItem::BoardSettings => "board-settings",
+            ToolbarItem::ViewFromBelow => "view-from-below",
             ToolbarItem::Check => "check",
         }
     }
@@ -165,6 +169,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => "Other Side",
             ToolbarItem::DeleteCopper => "Delete Tracks and Vias",
             ToolbarItem::BoardSettings => "PCB Settings",
+            ToolbarItem::ViewFromBelow => "View from Below",
             ToolbarItem::Check => "Check Connections",
             other => other.icon().map(Icon::label).unwrap_or("?"),
         }
@@ -192,6 +197,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => Icon::OtherSide,
             ToolbarItem::DeleteCopper => Icon::Trash,
             ToolbarItem::BoardSettings => Icon::Settings,
+            ToolbarItem::ViewFromBelow => Icon::FromBelow,
             ToolbarItem::Check => Icon::Check,
             ToolbarItem::LineWidth
             | ToolbarItem::LineStyle
@@ -221,6 +227,7 @@ impl ToolbarItem {
                 | ToolbarItem::OtherSide
                 | ToolbarItem::DeleteCopper
                 | ToolbarItem::BoardSettings
+                | ToolbarItem::ViewFromBelow
         );
         match context {
             ToolbarContext::Schematic => !pcb_only,

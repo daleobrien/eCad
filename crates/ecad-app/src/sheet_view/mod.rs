@@ -370,6 +370,8 @@ pub struct SheetView {
     /// pointer is over its edge.
     outline_selected: bool,
     outline_hover: bool,
+    /// The board is shown as seen from below.
+    board_from_below: bool,
     board_drag: BoardDrag,
     /// Routing tracks: pending corners and cursor in board millimetres.
     routing: bool,
@@ -455,6 +457,7 @@ impl SheetView {
             board_hover: None,
             outline_selected: false,
             outline_hover: false,
+            board_from_below: false,
             board_drag: BoardDrag::Idle,
             routing: false,
             route_layer: CopperLayer::Top,

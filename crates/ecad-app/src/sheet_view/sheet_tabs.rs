@@ -194,29 +194,36 @@ impl SheetView {
     pub(crate) fn insert_sheet(&mut self, after: usize, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         self.push_undo();
+        self.remember_page_view();
         let index = Arc::make_mut(&mut self.drawing).insert_page(after);
-        self.set_page(index, cx);
+        self.page_views.insert(index, PageView::default());
+        self.open_page(index, cx);
     }
 
     /// Remove sheet `index` (never the last one); ⌘Z brings it back.
     pub(crate) fn delete_sheet(&mut self, index: usize, cx: &mut Context<Self>) {
         self.push_undo();
+        self.remember_page_view();
         if !Arc::make_mut(&mut self.drawing).remove_page(index) {
             self.undo.pop();
             return;
         }
+        self.page_views.remove(index);
         let shown = self.page_index.min(self.drawing.pages.len() - 1);
-        self.set_page(shown, cx);
+        self.open_page(shown, cx);
     }
 
     /// Move sheet `from` to position `to`, keeping it shown.
     pub(crate) fn move_sheet(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         self.push_undo();
+        self.remember_page_view();
         if !Arc::make_mut(&mut self.drawing).move_page(from, to) {
             self.undo.pop();
             return;
         }
-        self.set_page(to, cx);
+        let view = self.page_views.remove(from);
+        self.page_views.insert(to, view);
+        self.open_page(to, cx);
     }
 
     /// Start typing a new name for sheet `index`, in its tab.

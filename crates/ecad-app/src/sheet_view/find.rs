@@ -1,11 +1,23 @@
 use super::*;
 
 impl SheetView {
+    /// Show sheet `index`, keeping the zoom and pan of the one being left.
     pub(crate) fn set_page(&mut self, index: usize, cx: &mut Context<Self>) {
         if index >= self.drawing.pages.len() {
             return;
         }
+        self.remember_page_view();
+        self.open_page(index, cx);
+    }
+
+    /// Show sheet `index` at its own zoom and pan, without saving the view
+    /// of the sheet shown before (because the sheets have just changed).
+    pub(crate) fn open_page(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index >= self.drawing.pages.len() {
+            return;
+        }
         self.page_index = index;
+        self.recall_page_view();
         self.selection.clear();
         self.hover = None;
         self.editing = None;
@@ -29,7 +41,8 @@ impl SheetView {
         part: Option<Uuid>,
         cx: &mut Context<Self>,
     ) {
-        if page < self.drawing.pages.len() {
+        if page < self.drawing.pages.len() && page != self.page_index {
+            self.remember_page_view();
             self.page_index = page;
         }
         self.selection.clear();
@@ -75,7 +88,8 @@ impl SheetView {
         point: Pt,
         cx: &mut Context<Self>,
     ) {
-        if page < self.drawing.pages.len() {
+        if page < self.drawing.pages.len() && page != self.page_index {
+            self.remember_page_view();
             self.page_index = page;
         }
         self.selection = ids.into_iter().collect();

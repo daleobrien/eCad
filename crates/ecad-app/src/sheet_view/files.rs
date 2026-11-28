@@ -148,6 +148,7 @@ impl SheetView {
                             view.autosave_scheduled = false;
                             view.fits = true;
                             view.restore_centre = None;
+                            view.page_views.clear();
                             view.view_synced = None;
                             view.fold_library_categories();
                         }
@@ -456,6 +457,7 @@ impl SheetView {
                 self.autosave_scheduled = false;
                 self.restore_centre = None;
                 self.view_synced = None;
+                self.page_views.clear();
                 match self.drawing.view.clone() {
                     Some(state) => self.apply_view_state(&state),
                     None => {

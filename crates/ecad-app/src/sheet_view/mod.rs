@@ -35,8 +35,8 @@ use std::time::Duration;
 
 use ecad_core::{
     number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Extent, Footprint, Geometry,
-    InspectorTab, ItemRef, LabelField, LibraryLink, LineStyle, NetStyle, Netlist, Page, Part,
-    PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock,
+    InspectorTab, ItemRef, LabelField, LibraryLink, LineStyle, NetStyle, Netlist, Page, PageView,
+    Part, PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock,
     Transform, ViewState, GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
@@ -419,6 +419,9 @@ pub struct SheetView {
     last_bounds: Option<(f32, f32, f32, f32)>,
     /// A saved pan, applied on the next render once the window size is known.
     restore_centre: Option<[f64; 2]>,
+    /// Each sheet's last zoom and pan, by sheet index; the shown sheet's is
+    /// the live view, written back here when switching away.
+    page_views: Vec<PageView>,
     /// The last view state captured, to detect changes worth saving.
     view_synced: Option<ViewState>,
     /// A new (or older) drawing starts with the library's categories folded.
@@ -499,6 +502,7 @@ impl SheetView {
             viewport_h: 800.0,
             last_bounds: None,
             restore_centre: None,
+            page_views: Vec::new(),
             view_synced: None,
             library_default_collapsed: saved.is_none(),
             schematic_toolbar: crate::toolbar::Layout::load(

@@ -20,7 +20,7 @@ mod part;
 
 pub use self::color::RGBA;
 pub use self::drawing::{
-    number_parts, Drawing, InspectorTab, Page, SheetSize, Size, TitleBlock, ViewState,
+    number_parts, Drawing, InspectorTab, Page, PageView, SheetSize, Size, TitleBlock, ViewState,
 };
 pub use self::item::{LabelField, NetStyle, PinType, Primitive, PrimitiveKind};
 pub use self::part::{ExplodedPart, LibraryLink, Part, PartField, PartInfo};

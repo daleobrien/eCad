@@ -1,5 +1,5 @@
-//! The editor's view of a drawing — page, zoom and pan, open panels, folded
-//! library folders and selection — saved with the file so that reopening it
+//! The editor's view of a drawing — page, each sheet's zoom and pan, open
+//! panels, folded library folders and selection — saved with the file so that reopening it
 //! looks just as it was left.
 
 use super::*;
@@ -130,17 +130,17 @@ impl SheetView {
         library_collapsed.sort();
         let mut selection: Vec<Uuid> = self.selection.iter().copied().collect();
         selection.sort();
-        // While the sheet is fitted to the window, remember "fit" rather than
-        // the window's size, so a different window re-fits instead.
-        let (centre, zoom) = if self.fits || self.zoom <= 0.0 {
-            ([0.0, 0.0], 0.0)
-        } else {
-            (self.centre_model(), self.zoom)
-        };
+        let shown = self.current_page_view();
+        let mut pages = self.page_views.clone();
+        pages.resize(self.drawing.pages.len(), PageView::default());
+        if let Some(slot) = pages.get_mut(self.page_index) {
+            *slot = shown;
+        }
         ViewState {
             page: self.page_index,
-            centre,
-            zoom,
+            centre: shown.centre,
+            zoom: shown.zoom,
+            pages,
             show_library: self.show_library,
             show_inspector: self.show_right,
             inspector_tab: self.right_tab.into(),
@@ -149,11 +149,57 @@ impl SheetView {
         }
     }
 
+    /// The shown sheet's zoom and pan. While it is fitted to the window this
+    /// is "fit" rather than the window's size, so a different window re-fits.
+    fn current_page_view(&self) -> PageView {
+        if self.fits || self.zoom <= 0.0 {
+            PageView::default()
+        } else {
+            PageView {
+                centre: self.centre_model(),
+                zoom: self.zoom,
+            }
+        }
+    }
+
+    /// Keep the shown sheet's zoom and pan, before showing another sheet.
+    pub(crate) fn remember_page_view(&mut self) {
+        let view = self.current_page_view();
+        let count = self.drawing.pages.len().max(self.page_index + 1);
+        if self.page_views.len() < count {
+            self.page_views.resize(count, PageView::default());
+        }
+        self.page_views[self.page_index] = view;
+    }
+
+    /// Show the shown sheet as it was last left: its own zoom and pan, or
+    /// fitted to the window if it has none yet. The pan is applied on the next
+    /// render.
+    pub(crate) fn recall_page_view(&mut self) {
+        let view = self
+            .page_views
+            .get(self.page_index)
+            .copied()
+            .unwrap_or_default();
+        if view.zoom > 0.0 {
+            self.zoom = view.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+            self.fits = false;
+            self.restore_centre = Some(view.centre);
+        } else {
+            self.fits = true;
+            self.restore_centre = None;
+        }
+        self.fit_undo = None;
+    }
+
     /// Restore the view saved in a drawing. The pan is kept as a sheet point and
     /// applied on the next render, once the window size is known.
     pub(crate) fn apply_view_state(&mut self, state: &ViewState) {
         let last_page = self.drawing.pages.len().saturating_sub(1);
         self.page_index = state.page.min(last_page);
+        self.page_views = (0..self.drawing.pages.len())
+            .map(|index| state.page_view(index))
+            .collect();
         self.show_library = state.show_library;
         self.show_right = state.show_inspector;
         self.right_tab = state.inspector_tab.into();
@@ -173,14 +219,7 @@ impl SheetView {
             .filter(|id| on_page.contains(id))
             .collect();
 
-        if state.zoom > 0.0 {
-            self.zoom = state.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
-            self.fits = false;
-            self.restore_centre = Some(state.centre);
-        } else {
-            self.fits = true;
-            self.restore_centre = None;
-        }
+        self.recall_page_view();
         self.view_synced = None;
     }
 

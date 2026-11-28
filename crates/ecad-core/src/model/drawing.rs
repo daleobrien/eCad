@@ -87,6 +87,25 @@ pub enum InspectorTab {
     Board,
 }
 
+/// How one sheet was last viewed: its zoom and pan.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PageView {
+    /// The sheet millimetre at the centre of the visible area.
+    pub centre: [f64; 2],
+    /// Pixels per millimetre; zero means "fit the sheet to the window".
+    pub zoom: f32,
+}
+
+impl PageView {
+    /// Whether two views are the same, allowing for rounding.
+    pub fn similar(&self, other: &Self) -> bool {
+        (self.zoom - other.zoom).abs() < 1e-4
+            && (self.centre[0] - other.centre[0]).abs() < 1e-3
+            && (self.centre[1] - other.centre[1]).abs() < 1e-3
+    }
+}
+
 /// How a drawing was last viewed: the page, zoom and pan, the open panels and
 /// the selection. Saved with the drawing so reopening restores the same view.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -108,6 +127,9 @@ pub struct ViewState {
     pub library_collapsed: Vec<String>,
     /// The parts selected on the shown page.
     pub selection: Vec<Uuid>,
+    /// Each sheet's own zoom and pan, in sheet order. `centre` and `zoom`
+    /// above are the shown sheet's (and all there is in older files).
+    pub pages: Vec<PageView>,
 }
 
 impl ViewState {
@@ -120,9 +142,31 @@ impl ViewState {
             && self.inspector_tab == other.inspector_tab
             && self.library_collapsed == other.library_collapsed
             && self.selection == other.selection
-            && (self.zoom - other.zoom).abs() < 1e-4
-            && (self.centre[0] - other.centre[0]).abs() < 1e-3
-            && (self.centre[1] - other.centre[1]).abs() < 1e-3
+            && self.shown().similar(&other.shown())
+            && self.pages.len() == other.pages.len()
+            && self
+                .pages
+                .iter()
+                .zip(&other.pages)
+                .all(|(a, b)| a.similar(b))
+    }
+
+    /// The shown sheet's view.
+    pub fn shown(&self) -> PageView {
+        PageView {
+            centre: self.centre,
+            zoom: self.zoom,
+        }
+    }
+
+    /// Sheet `index`'s view: its own if saved, else (for an older file) the
+    /// shown view for the shown sheet and "fit" for the rest.
+    pub fn page_view(&self, index: usize) -> PageView {
+        match self.pages.get(index) {
+            Some(view) => *view,
+            None if index == self.page => self.shown(),
+            None => PageView::default(),
+        }
     }
 }
 
@@ -260,6 +304,13 @@ mod tests {
             inspector_tab: InspectorTab::Title,
             library_collapsed: vec!["Connectors".into(), "ICs".into()],
             selection: vec![Uuid::nil()],
+            pages: vec![
+                PageView::default(),
+                PageView {
+                    centre: [120.5, 80.25],
+                    zoom: 1.75,
+                },
+            ],
         }
     }
 
@@ -287,5 +338,25 @@ mod tests {
         let mut tab = base.clone();
         tab.inspector_tab = InspectorTab::Board;
         assert!(!base.similar(&tab));
+
+        let mut other_sheet = base.clone();
+        other_sheet.pages[0].zoom = 3.0;
+        assert!(!base.similar(&other_sheet));
+    }
+
+    #[test]
+    fn each_sheet_keeps_its_own_view_and_older_files_still_restore() {
+        let state = view_state();
+        assert_eq!(state.page_view(0).zoom, 0.0);
+        assert_eq!(state.page_view(1).centre, [120.5, 80.25]);
+        assert_eq!(state.page_view(5), PageView::default());
+
+        // A file from before per-sheet views has only the shown sheet's.
+        let older = ViewState {
+            pages: Vec::new(),
+            ..view_state()
+        };
+        assert_eq!(older.page_view(1).zoom, 1.75);
+        assert_eq!(older.page_view(0), PageView::default());
     }
 }

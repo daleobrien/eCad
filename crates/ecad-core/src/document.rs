@@ -331,7 +331,9 @@ fn re_save(path: &Path, kind: Kind, report: &mut UpgradeReport) {
 mod tests {
     use super::*;
     use crate::geometry::Pt;
-    use crate::model::{InspectorTab, Page, PartInfo, Primitive, PrimitiveKind, ViewState};
+    use crate::model::{
+        InspectorTab, Page, PageView, PartInfo, Primitive, PrimitiveKind, ViewState,
+    };
     use uuid::Uuid;
 
     #[test]
@@ -401,6 +403,10 @@ mod tests {
             inspector_tab: InspectorTab::Board,
             library_collapsed: vec!["Connectors".into()],
             selection: vec![Uuid::nil()],
+            pages: vec![PageView {
+                centre: [120.0, 80.0],
+                zoom: 2.5,
+            }],
         });
 
         let bytes = write_drawing(&drawing).unwrap();

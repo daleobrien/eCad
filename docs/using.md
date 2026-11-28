@@ -37,7 +37,9 @@ Customise Toolbar sheet is planned.
   its sheet, **double-click** it to rename it in place (**Enter** keeps the
   name, **Esc** cancels; names must be unique), and press **+** to add a sheet
   after the one shown. **Right-click** a tab for Rename, Insert Sheet, Delete
-  Sheet, Move Left and Move Right; ⌘Z undoes any of them. A net label whose
+  Sheet, Move Left and Move Right; ⌘Z undoes any of them. Each sheet keeps its own
+  zoom and pan, saved with the drawing, so switching back shows it as you left
+  it (a sheet not yet viewed starts fitted to the window). A net label whose
   name is also used on another sheet is drawn as a flag automatically.
 - The **view is saved with the drawing**: the page, zoom and pan, which panels
   are open, which library folders are folded, and the selected parts all come

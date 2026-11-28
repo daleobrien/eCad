@@ -37,8 +37,8 @@ pub use grouping::{explode, group};
 pub use line_style::LineStyle;
 pub use model::{
     number_parts, Drawing, ExplodedPart, InspectorTab, LabelField, LibraryLink, NetStyle, Page,
-    Part, PartField, PartInfo, PinType, Primitive, PrimitiveKind, SheetSize, Size, TitleBlock,
-    ViewState, RGBA,
+    PageView, Part, PartField, PartInfo, PinType, Primitive, PrimitiveKind, SheetSize, Size,
+    TitleBlock, ViewState, RGBA,
 };
 pub use netlist::{ItemRef, Net, Netlist};
 pub use pintable::{Layout as PinLayout, PinRow, PinSide, PinTable};

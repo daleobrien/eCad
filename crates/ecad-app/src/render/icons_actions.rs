@@ -27,28 +27,25 @@ pub(crate) fn action_shape(
             }
         }
         Icon::Rotate => {
-            icon_poly(stroke, sp, &rect(4.0, 3.0, 14.0, 13.0), true);
-            icon_arc(stroke, sp, 12.0, 11.0, 8.0, 0.2, pi * 0.62);
-            // Arrowhead at the arc's left end, pointing left and down.
-            let end = (
-                12.0 + 8.0 * (pi * 0.62).cos(),
-                11.0 + 8.0 * (pi * 0.62).sin(),
-            );
-            icon_line(stroke, sp, end, (end.0 + 3.0, end.1 + 1.2));
-            icon_line(stroke, sp, end, (end.0 + 1.0, end.1 - 3.0));
-        }
-        Icon::Flip => {
-            dashed(stroke, sp, (12.0, 2.0), (12.0, 22.0), 2.0);
-            icon_poly(stroke, sp, &[(10.0, 4.0), (10.0, 15.0), (3.0, 4.0)], true);
-            icon_poly(stroke, sp, &[(14.0, 4.0), (14.0, 15.0), (21.0, 4.0)], true);
-            icon_line(stroke, sp, (5.0, 19.5), (19.0, 19.5));
-            icon_poly(stroke, sp, &[(7.0, 21.5), (5.0, 19.5), (7.0, 17.5)], false);
+            // A rounded square with a hooked arrow over it, turning left.
+            icon_poly(stroke, sp, &rounded_rect(4.0, 4.0, 15.0, 14.0, 2.0), true);
+            icon_line(stroke, sp, (19.0, 9.0), (19.0, 13.0));
+            icon_arc(stroke, sp, 14.0, 13.0, 5.0, 0.0, pi / 2.0);
+            icon_line(stroke, sp, (14.0, 18.0), (9.0, 18.0));
             icon_poly(
                 stroke,
                 sp,
-                &[(17.0, 21.5), (19.0, 19.5), (17.0, 17.5)],
+                &[(11.5, 20.5), (9.0, 18.0), (11.5, 15.5)],
                 false,
             );
+        }
+        Icon::Flip => {
+            // A solid triangle and its outlined mirror image across the axis.
+            dashed(stroke, sp, (12.0, 3.0), (12.0, 21.0), 2.0);
+            let left = [(9.5, 5.0), (9.5, 16.0), (3.0, 5.0)];
+            icon_poly(fill, sp, &left, true);
+            icon_poly(stroke, sp, &left, true);
+            icon_poly(stroke, sp, &[(14.5, 5.0), (14.5, 16.0), (21.0, 5.0)], true);
         }
         Icon::Fill => {
             icon_poly(stroke, sp, &rect(5.0, 5.0, 19.0, 19.0), true);
@@ -140,6 +137,26 @@ pub(crate) fn action_shape(
 /// The corners of an axis-aligned rectangle, anticlockwise.
 fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> [(f32, f32); 4] {
     [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+}
+
+/// The outline of a rectangle with corners rounded to radius `r`,
+/// anticlockwise from the bottom edge.
+fn rounded_rect(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Vec<(f32, f32)> {
+    const STEPS: usize = 6;
+    let corners = [
+        (x1 - r, y0 + r, -std::f32::consts::FRAC_PI_2),
+        (x1 - r, y1 - r, 0.0),
+        (x0 + r, y1 - r, std::f32::consts::FRAC_PI_2),
+        (x0 + r, y0 + r, std::f32::consts::PI),
+    ];
+    let mut points = Vec::with_capacity(4 * (STEPS + 1));
+    for (cx, cy, start) in corners {
+        for k in 0..=STEPS {
+            let a = start + std::f32::consts::FRAC_PI_2 * k as f32 / STEPS as f32;
+            points.push((cx + r * a.cos(), cy + r * a.sin()));
+        }
+    }
+    points
 }
 
 /// Screen pixels per icon unit.

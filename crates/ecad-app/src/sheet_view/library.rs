@@ -1,5 +1,5 @@
 //! The library sidebar: a folder tree of parts that can be dragged onto the
-//! sheet. While dragging, a card showing the part's symbol follows the pointer.
+//! sheet. While dragging, the part's symbol follows the pointer.
 
 use super::*;
 use crate::render::{draw_primitive, to_gpui};
@@ -159,8 +159,8 @@ impl SheetView {
             .cursor_pointer()
             .hover(|style| style.bg(rgb(0xeeeeee)))
             .child(label)
-            .on_drag(drag, |drag: &LibraryDrag, offset, _window, cx| {
-                cx.new(|_| LibraryDragPreview::new(drag.clone(), offset))
+            .on_drag(drag, |drag: &LibraryDrag, _offset, _window, cx| {
+                cx.new(|_| LibraryDragPreview::new(drag))
             })
             .into_any_element()
     }
@@ -173,7 +173,6 @@ impl SheetView {
     }
 }
 
-const PREVIEW_SIZE: f32 = 104.0;
 const PREVIEW_SYMBOL: f32 = 86.0;
 const PREVIEW_PAD: f32 = 6.0;
 const PREVIEW_INK: Rgba = Rgba {
@@ -183,51 +182,39 @@ const PREVIEW_INK: Rgba = Rgba {
     a: 1.0,
 };
 
-/// The card that follows the pointer while a part is dragged to the sheet.
+/// The part's symbol that follows the pointer while a part is dragged to the
+/// sheet. Only the symbol is drawn, centred on the pointer.
 pub(crate) struct LibraryDragPreview {
-    drag: LibraryDrag,
-    /// Where the pointer grabbed the row, so the card stays under the pointer.
-    offset: Point<Pixels>,
     symbol: Option<Part>,
 }
 
 impl LibraryDragPreview {
-    fn new(drag: LibraryDrag, offset: Point<Pixels>) -> Self {
-        let symbol = ecad_core::document::load_part(&drag.path).ok();
+    fn new(drag: &LibraryDrag) -> Self {
         Self {
-            drag,
-            offset,
-            symbol,
+            symbol: ecad_core::document::load_part(&drag.path).ok(),
         }
     }
 }
 
 impl Render for LibraryDragPreview {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let mut card = div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(2.0))
-            .w(px(PREVIEW_SIZE))
-            .py(px(6.0))
-            .bg(rgb(0xffffff))
-            .rounded(px(6.0))
-            .border_1()
-            .border_color(rgb(0x0b74ff))
-            .shadow_md()
-            .pl(self.offset.x - px(PREVIEW_SIZE / 2.0))
-            .pt(self.offset.y - px(PREVIEW_SIZE / 2.0));
-
-        if let Some(symbol) = self.symbol.clone() {
-            let view = preview_view(&symbol, PREVIEW_SYMBOL);
-            card = card.child(
+        let symbol = self.symbol.clone();
+        div()
+            .w(px(PREVIEW_SYMBOL))
+            .h(px(PREVIEW_SYMBOL))
+            .child(
                 canvas(
                     move |_bounds, _window, _cx| (),
                     move |_bounds, _state, window, cx| {
-                        let Some(view) = view else {
+                        let Some(symbol) = symbol.as_ref() else {
                             return;
                         };
+                        let Some(view) = preview_view(symbol, PREVIEW_SYMBOL) else {
+                            return;
+                        };
+                        let pointer = window.mouse_position();
+                        let view =
+                            centred_on(view, PREVIEW_SYMBOL, (pointer.x.into(), pointer.y.into()));
                         for item in &symbol.items {
                             let color = if item.color.luminance() > 0.7 {
                                 PREVIEW_INK
@@ -240,20 +227,21 @@ impl Render for LibraryDragPreview {
                 )
                 .w(px(PREVIEW_SYMBOL))
                 .h(px(PREVIEW_SYMBOL)),
-            );
-        }
-
-        card.child(
-            div()
-                .text_sm()
-                .max_w(px(PREVIEW_SIZE - 8.0))
-                .child(self.drag.name.clone()),
-        )
-        .into_any_element()
+            )
+            .into_any_element()
     }
 }
 
-/// A transform that fits the part's items into a `size` pixel square.
+/// Move a preview transform so its `size`-pixel box sits centred on `centre`, a
+/// point in window pixels.
+fn centred_on(mut view: View, size: f32, centre: (f32, f32)) -> View {
+    view.ox += centre.0 - size / 2.0;
+    view.oy += centre.1 - size / 2.0;
+    view
+}
+
+/// A transform that fits the part's items into a `size` pixel square, with the
+/// symbol's bounding box centred in that square.
 fn preview_view(part: &Part, size: f32) -> Option<View> {
     let mut min = Pt::new(f64::INFINITY, f64::INFINITY);
     let mut max = Pt::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -292,7 +280,7 @@ fn preview_view(part: &Part, size: f32) -> Option<View> {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_tree, part_name, preview_view, LibraryEntry, PREVIEW_PAD};
+    use super::{build_tree, centred_on, part_name, preview_view, LibraryEntry, PREVIEW_PAD};
     use ecad_core::{Part, Primitive, PrimitiveKind, Pt};
     use std::path::PathBuf;
 
@@ -359,5 +347,23 @@ mod tests {
     #[test]
     fn an_empty_part_has_no_preview() {
         assert!(preview_view(&Part::new(Vec::new(), None), 100.0).is_none());
+    }
+
+    #[test]
+    fn the_preview_is_centred_on_the_pointer() {
+        let mut item = Primitive::template(PrimitiveKind::Line);
+        item.points = vec![Pt::new(0.0, 0.0), Pt::new(10.0, 10.0)];
+        let part = Part::new(vec![item], None);
+
+        let view = preview_view(&part, 100.0).expect("a view for one line");
+        let view = centred_on(view, 100.0, (300.0, 200.0));
+
+        // The middle of the symbol's bounding box lands on the pointer.
+        let a = view.sp(Pt::new(0.0, 0.0));
+        let b = view.sp(Pt::new(10.0, 10.0));
+        let (ax, bx): (f32, f32) = (a.x.into(), b.x.into());
+        let (ay, by): (f32, f32) = (a.y.into(), b.y.into());
+        assert!(((ax + bx) / 2.0 - 300.0).abs() < 0.01, "x centre");
+        assert!(((ay + by) / 2.0 - 200.0).abs() < 0.01, "y centre");
     }
 }

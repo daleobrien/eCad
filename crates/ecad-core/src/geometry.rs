@@ -170,6 +170,11 @@ impl Rect {
     }
 
     /// Grown (or shrunk) by `d` on every side.
+    /// Whether `p` is inside or on the edge.
+    pub fn contains(&self, p: Pt) -> bool {
+        p.x >= self.x && p.x <= self.max_x() && p.y >= self.y && p.y <= self.max_y()
+    }
+
     pub fn inset(&self, d: f64) -> Rect {
         Rect::new(self.x - d, self.y - d, self.w + 2.0 * d, self.h + 2.0 * d)
     }
@@ -277,6 +282,14 @@ impl Geometry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rects_contain_their_inside_and_edges() {
+        let r = Rect::new(0.0, 0.0, 10.0, 5.0);
+        assert!(r.contains(Pt::new(5.0, 2.0)));
+        assert!(r.contains(Pt::new(10.0, 5.0)));
+        assert!(!r.contains(Pt::new(10.1, 2.0)));
+    }
     use std::f64::consts::{FRAC_PI_2, PI};
 
     fn pt(x: f64, y: f64) -> Pt {

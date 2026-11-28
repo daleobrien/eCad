@@ -80,7 +80,7 @@ impl SheetView {
                         self.show_inspector_tab(RightTab::Details);
                     }
                     if let Some((part, item)) = self.hit_editable(p) {
-                        self.start_edit(part, item, cx);
+                        self.start_edit_at(part, item, p, cx);
                         return;
                     }
                 }
@@ -363,28 +363,21 @@ impl SheetView {
                     self.commit_edit(cx);
                     return;
                 }
-                "backspace" | "delete" => {
-                    if let Some(edit) = self.editing.as_mut() {
-                        edit.buffer.pop();
-                    }
-                }
-                _ => {
-                    if !command {
-                        let typed = ev
-                            .keystroke
-                            .key_char
-                            .clone()
-                            .or_else(|| (key == "space").then(|| " ".to_string()));
-                        if let Some(typed) = typed {
-                            if !typed.is_empty() && typed.chars().all(|c| !c.is_control()) {
-                                if let Some(edit) = self.editing.as_mut() {
-                                    edit.buffer.push_str(&typed);
-                                }
-                            }
+                "v" if command => {
+                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        if let Some(edit) = self.editing.as_mut() {
+                            edit.buffer.insert(&text);
                         }
                     }
                 }
+                _ => {
+                    let typed = ev.keystroke.key_char.as_deref();
+                    if let Some(edit) = self.editing.as_mut() {
+                        edit.buffer.key(&key, typed, modifiers.alt, command);
+                    }
+                }
             }
+            self.caret_on = true;
             cx.notify();
             return;
         }

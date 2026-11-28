@@ -2,6 +2,7 @@
 //! control points, in-place text editing, clipboard, undo and saving.
 
 mod board;
+mod caret;
 mod commands;
 mod dialogs;
 mod edit;
@@ -18,9 +19,11 @@ mod state;
 mod toolbar;
 mod view;
 
+use self::caret::{caret_text, edit_text};
 use self::inspector_tabs::TABS_HEIGHT;
 pub(crate) use self::library::LibraryDrag;
 use self::toolbar::ToolbarPopup;
+use crate::text_edit::TextEdit;
 use ecad_core::shape_edit::ShapeField;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -265,13 +268,14 @@ pub(crate) enum EditTarget {
     BoardField(BoardField),
     PlacementField { id: Uuid, field: PlacementField },
     Shape { part: Uuid, field: ShapeField },
+    PinNumber { part: Uuid, item: usize },
     Find,
 }
 
 /// The label or field currently being edited.
 pub(crate) struct EditState {
     target: EditTarget,
-    buffer: String,
+    buffer: TextEdit,
 }
 
 /// Which field of the New IC dialog has the keyboard.
@@ -285,17 +289,17 @@ pub(crate) enum DialogField {
 
 /// The New IC from a pasted pin table.
 pub(crate) struct PinDialog {
-    name: String,
-    prefix: String,
-    footprint: String,
-    table: String,
+    name: TextEdit,
+    prefix: TextEdit,
+    footprint: TextEdit,
+    table: TextEdit,
     layout: PinLayout,
     focus: DialogField,
     error: Option<String>,
 }
 
 impl PinDialog {
-    fn focused_text_mut(&mut self) -> &mut String {
+    fn focused_text_mut(&mut self) -> &mut TextEdit {
         match self.focus {
             DialogField::Name => &mut self.name,
             DialogField::Prefix => &mut self.prefix,
@@ -397,6 +401,9 @@ pub struct SheetView {
     in_pcb: bool,
     /// The wiring that follows the parts being dragged.
     follow: Option<ecad_core::follow::Follow>,
+    /// Whether the text caret is showing (it blinks while typing).
+    caret_on: bool,
+    caret_blink: Option<Task<()>>,
     /// The view from before the last Fit, so Fit again can go back.
     fit_undo: Option<state::FitUndo>,
 }
@@ -463,6 +470,8 @@ impl SheetView {
             toolbar_popup: None,
             in_pcb: false,
             follow: None,
+            caret_on: true,
+            caret_blink: None,
             fit_undo: None,
         };
         if let Some(state) = saved {
@@ -597,7 +606,7 @@ impl SheetView {
         let Some(dialog) = self.dialog.as_ref() else {
             return;
         };
-        let rows = PinTable::parse(&dialog.table);
+        let rows = PinTable::parse(dialog.table.text());
         if rows.is_empty() {
             if let Some(d) = self.dialog.as_mut() {
                 d.error = Some("No pins found in the table.".to_string());
@@ -605,9 +614,9 @@ impl SheetView {
             cx.notify();
             return;
         }
-        let name = dialog.name.clone();
-        let prefix = dialog.prefix.clone();
-        let footprint = dialog.footprint.clone();
+        let name = dialog.name.text().to_string();
+        let prefix = dialog.prefix.text().to_string();
+        let footprint = dialog.footprint.text().to_string();
         let layout = dialog.layout;
         let mut placed = PinTable::make_part(&rows, &name, &prefix, &footprint, layout);
         let centre = self

@@ -11,6 +11,7 @@ mod paths;
 mod recent;
 mod render;
 mod sheet_view;
+mod text_edit;
 mod toolbar;
 
 use std::path::PathBuf;

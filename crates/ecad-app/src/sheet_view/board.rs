@@ -13,7 +13,7 @@ impl SheetView {
         self.drag = Drag::Idle;
         self.editing = Some(EditState {
             target: EditTarget::BoardField(field),
-            buffer,
+            buffer: TextEdit::new(buffer),
         });
         cx.notify();
     }
@@ -38,7 +38,7 @@ impl SheetView {
         self.drag = Drag::Idle;
         self.editing = Some(EditState {
             target: EditTarget::PlacementField { id, field },
-            buffer,
+            buffer: TextEdit::new(buffer),
         });
         cx.notify();
     }

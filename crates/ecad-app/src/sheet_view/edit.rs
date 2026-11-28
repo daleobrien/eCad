@@ -116,6 +116,31 @@ impl SheetView {
 
     // MARK: - Text editing
 
+    /// Start editing the text under `p`: for a pin, its number or its name,
+    /// whichever was clicked nearer; otherwise the item's text.
+    pub(crate) fn start_edit_at(&mut self, part: Uuid, item: usize, p: Pt, cx: &mut Context<Self>) {
+        let pin = self
+            .drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.parts.iter().find(|x| x.id == part))
+            .and_then(|x| x.items.get(item))
+            .and_then(|it| Some((it.number, it.pin_label_boxes()?)));
+        if let Some((number, (number_box, name_box))) = pin {
+            if number_box.center().distance(p) < name_box.center().distance(p) {
+                self.selection = HashSet::from([part]);
+                self.drag = Drag::Idle;
+                self.editing = Some(EditState {
+                    target: EditTarget::PinNumber { part, item },
+                    buffer: TextEdit::new(number.to_string()),
+                });
+                cx.notify();
+                return;
+            }
+        }
+        self.start_edit(part, item, cx);
+    }
+
     pub(crate) fn start_edit(&mut self, part: Uuid, item: usize, cx: &mut Context<Self>) {
         let buffer = self
             .drawing
@@ -133,7 +158,7 @@ impl SheetView {
             self.wire_cursor = None;
             self.editing = Some(EditState {
                 target: EditTarget::Item { part, item },
-                buffer,
+                buffer: TextEdit::new(buffer),
             });
             cx.notify();
         }
@@ -144,10 +169,10 @@ impl SheetView {
             return;
         };
         if matches!(&edit.target, EditTarget::Find) {
-            self.run_find(&edit.buffer, cx);
+            self.run_find(edit.buffer.text(), cx);
             return;
         }
-        let buffer = edit.buffer;
+        let buffer = edit.buffer.into_text();
         self.push_undo();
         let mut changed = false;
         match edit.target {
@@ -305,6 +330,18 @@ impl SheetView {
                     }
                 }
             }
+            EditTarget::PinNumber { part, item } => {
+                if let Ok(number) = buffer.trim().parse::<i32>() {
+                    if let Some(pin) = self
+                        .page_mut()
+                        .and_then(|page| page.parts.iter_mut().find(|p| p.id == part))
+                        .and_then(|p| p.items.get_mut(item))
+                    {
+                        changed = pin.number != number;
+                        pin.number = number;
+                    }
+                }
+            }
             EditTarget::Shape { part, field } => {
                 if let Some(item) = self
                     .page_mut()
@@ -353,7 +390,7 @@ impl SheetView {
             self.wire_cursor = None;
             self.editing = Some(EditState {
                 target: EditTarget::Field { part, field },
-                buffer,
+                buffer: TextEdit::new(buffer),
             });
             cx.notify();
         }
@@ -372,7 +409,7 @@ impl SheetView {
         self.wire_cursor = None;
         self.editing = Some(EditState {
             target: EditTarget::TitleField(field),
-            buffer,
+            buffer: TextEdit::new(buffer),
         });
         cx.notify();
     }

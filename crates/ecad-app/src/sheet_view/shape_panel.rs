@@ -24,7 +24,7 @@ impl SheetView {
             } else {
                 rgb(0xffffff)
             };
-            let shown = editing.unwrap_or_else(|| field.value(item));
+            let shown = edit_text(editing.as_ref(), field.value(item), self.caret_on);
             content = content.child(
                 div()
                     .flex()
@@ -124,7 +124,7 @@ impl SheetView {
         self.drag = Drag::Idle;
         self.editing = Some(EditState {
             target: EditTarget::Shape { part, field },
-            buffer,
+            buffer: TextEdit::new(buffer),
         });
         cx.notify();
     }

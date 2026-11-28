@@ -105,7 +105,14 @@ last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
 
 Double-click a text, net label, pin name or number, or a part's reference or
 value to edit it in place (**Return** or a click away saves, **Esc** cancels).
-Typing "R12" or "R?" on a reference sets its prefix and number.
+Typing "R12" or "R?" on a reference sets its prefix and number. Double-click
+a pin's number or name to edit that one.
+
+Every editable box (labels on the sheet, the panel fields, the title block,
+Find and New IC) shows a blinking caret. **← / →** move it, **⌥← / ⌥→** (Alt
+on Linux) by a word, **⌘← / ⌘→** or **Home / End** to the start or end of the
+line; **Backspace** and **Delete** remove the character before or after it
+(**⌥Backspace** the word before), and **⌘V** pastes.
 
 ## Panels
 

@@ -3,6 +3,7 @@ use super::*;
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.save_window_state(window);
+        self.update_caret_blink(cx);
         let title = format!("eCad — {}", self.display_name);
         if window.window_title() != title {
             window.set_window_title(&title);
@@ -71,11 +72,17 @@ impl Render for SheetView {
 
         // The in-place text editor box (an on-sheet label, or the find box).
         let edit = self.editing.as_ref().and_then(|state| match &state.target {
-            EditTarget::Item { part, item } => {
+            EditTarget::Item { part, item } | EditTarget::PinNumber { part, item } => {
                 let page = self.drawing.pages.get(self.page_index)?;
                 let part = page.parts.iter().find(|p| p.id == *part)?;
                 let item = part.items.get(*item)?;
-                let b = item.bounds();
+                // A pin's box goes over the name or the number being edited.
+                let number = matches!(state.target, EditTarget::PinNumber { .. });
+                let b = match item.pin_label_boxes() {
+                    Some((number_box, _)) if number => number_box,
+                    Some((_, name_box)) => name_box,
+                    None => item.bounds(),
+                };
                 let top_left = view.sp(Pt::new(b.x, b.max_y()));
                 let x: f32 = top_left.x.into();
                 let y: f32 = top_left.y.into();
@@ -86,7 +93,9 @@ impl Render for SheetView {
                     y,
                     w,
                     h,
-                    text: state.buffer.clone(),
+                    text: state.buffer.text().to_string(),
+                    caret: state.buffer.split().0.len(),
+                    caret_on: self.caret_on,
                     size_px: (5.0 * view.zoom).max(10.0),
                 })
             }
@@ -104,7 +113,9 @@ impl Render for SheetView {
                     y,
                     w,
                     h,
-                    text: state.buffer.clone(),
+                    text: state.buffer.text().to_string(),
+                    caret: state.buffer.split().0.len(),
+                    caret_on: self.caret_on,
                     size_px: (6.0 * view.zoom).max(11.0),
                 })
             }
@@ -115,7 +126,9 @@ impl Render for SheetView {
                     y: TOOLBAR_HEIGHT + 12.0,
                     w,
                     h: 26.0,
-                    text: state.buffer.clone(),
+                    text: state.buffer.text().to_string(),
+                    caret: state.buffer.split().0.len(),
+                    caret_on: self.caret_on,
                     size_px: 14.0,
                 })
             }

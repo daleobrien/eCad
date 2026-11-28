@@ -102,17 +102,19 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
             window,
             cx,
         );
-        let width = approx_text_size(&edit.text, edit.size_px as f64).0 as f32;
-        let caret = edit.x + 3.0 + width + 1.0;
-        stroke_screen_line(
-            caret,
-            edit.y + 3.0,
-            caret,
-            edit.y + edit.h - 3.0,
-            1.0,
-            INK,
-            window,
-        );
+        if edit.caret_on {
+            let before = edit.text.get(..edit.caret).unwrap_or(&edit.text);
+            let caret = edit.x + 3.0 + text_width(before, edit.size_px, window) + 0.5;
+            stroke_screen_line(
+                caret,
+                edit.y + 3.0,
+                caret,
+                edit.y + edit.h - 3.0,
+                1.0,
+                INK,
+                window,
+            );
+        }
     }
 
     // Design-check rings: red for errors, orange for warnings.
@@ -508,6 +510,19 @@ pub(crate) fn draw_text_centered(
             .text_system()
             .shape_line(shared, px(size_px), std::slice::from_ref(&run), None);
     let _ = shaped.paint(origin, px(line_height), window, cx);
+}
+
+/// How wide `text` is drawn at `size_px`, in pixels.
+pub(crate) fn text_width(text: &str, size_px: f32, window: &mut Window) -> f32 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    let run = text_run(text, INK.into());
+    let layout =
+        window
+            .text_system()
+            .layout_line(text, px(size_px), std::slice::from_ref(&run), None);
+    layout.width.into()
 }
 
 pub(crate) fn draw_text_left(

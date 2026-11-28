@@ -10,7 +10,7 @@
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::model::{LabelField, NetStyle, Part, Primitive, PrimitiveKind, Size};
 use crate::netlist::TOLERANCE;
-use crate::text_layout::{net_label_piece, piece_bounds, SymbolAxis};
+use crate::text_layout::{net_label_piece, piece_bounds, pin_pieces, SymbolAxis};
 use crate::GRID_PITCH;
 
 /// Font sizes used by the original (`Primitive.textFontSize` etc.).
@@ -321,6 +321,31 @@ impl Primitive {
         }
     }
 
+    /// Where a pin's number and name are drawn, as (number, name) boxes in
+    /// sheet millimetres. The name's box is there even when the name is empty
+    /// or hidden, so it can be clicked to type one.
+    pub fn pin_label_boxes(&self) -> Option<(Rect, Rect)> {
+        if self.kind != PrimitiveKind::Pin || self.points.is_empty() {
+            return None;
+        }
+        let number = self.number.to_string();
+        let number_size = approx_text_size(&number, PIN_FONT_SIZE);
+        let name_size = approx_text_size(&self.text, PIN_FONT_SIZE);
+        let name_width = name_size.0.max(3.0);
+        let pieces = pin_pieces(
+            (&number, number_size.0),
+            Some((&self.text, name_width)),
+            self.points[0],
+            self.angle,
+            self.radius.max(1.0),
+        );
+        let height = number_size.1.max(name_size.1);
+        Some((
+            piece_bounds(&pieces[0], height),
+            piece_bounds(&pieces[1], height),
+        ))
+    }
+
     /// A turned-off part label (see [`Part::set_label`]).
     pub fn is_hidden(&self) -> bool {
         self.hidden == Some(true)
@@ -465,16 +490,15 @@ impl Primitive {
                 r
             }
             PrimitiveKind::Pin => {
+                // The line, its number, and its name where it is drawn.
                 let mut r =
                     Rect::from_corners(self.points[0], self.pin_end()).inset(self.line_width / 2.0);
-                let mid = (self.points[0] + self.pin_end()) * 0.5;
-                let label = approx_text_size(&self.text, PIN_FONT_SIZE);
-                r = r.union(Rect::new(
-                    mid.x - label.0 / 2.0,
-                    mid.y - label.1 / 2.0,
-                    label.0,
-                    label.1,
-                ));
+                if let Some((number, name)) = self.pin_label_boxes() {
+                    r = r.union(number);
+                    if self.name_hidden != Some(true) && !self.text.is_empty() {
+                        r = r.union(name);
+                    }
+                }
                 r
             }
             _ => {
@@ -561,7 +585,19 @@ impl Primitive {
                 self.points[2],
                 self.points[3],
             ),
-            PrimitiveKind::Pin => Geometry::distance_to_segment(p, self.points[0], self.pin_end()),
+            PrimitiveKind::Pin => {
+                // On the line, or anywhere on its number or shown name.
+                let line = Geometry::distance_to_segment(p, self.points[0], self.pin_end());
+                let on_label = self.pin_label_boxes().is_some_and(|(number, name)| {
+                    let shown = self.name_hidden != Some(true) && !self.text.is_empty();
+                    number.contains(p) || (shown && name.contains(p))
+                });
+                if on_label {
+                    0.0
+                } else {
+                    line
+                }
+            }
             PrimitiveKind::Text | PrimitiveKind::NetLabel => {
                 // Anywhere on the words (or a power or ground symbol) counts,
                 // not just the anchor point.
@@ -818,6 +854,25 @@ impl Part {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pins_number_sits_on_the_line_and_its_name_past_the_end() {
+        let mut pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(0.0, 0.0)]);
+        pin.radius = 20.0;
+        pin.text = "VCC".to_string();
+        let (number, name) = pin.pin_label_boxes().unwrap();
+        assert!(
+            number.center().x > 5.0 && number.center().x < 15.0,
+            "{number:?}"
+        );
+        assert!(name.x > 20.0, "{name:?}");
+        // An empty name still has somewhere to click.
+        pin.text.clear();
+        let (_, name) = pin.pin_label_boxes().unwrap();
+        assert!(name.w >= 3.0);
+        let line = Primitive::new(PrimitiveKind::Line, vec![Pt::ORIGIN, Pt::new(1.0, 0.0)]);
+        assert!(line.pin_label_boxes().is_none());
+    }
 
     #[test]
     fn hiding_a_label_keeps_its_place_for_when_it_is_shown_again() {

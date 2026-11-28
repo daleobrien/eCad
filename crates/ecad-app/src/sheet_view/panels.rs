@@ -67,7 +67,7 @@ impl SheetView {
                         None => None,
                     };
                     let editing = editing_buffer.is_some();
-                    let shown = editing_buffer.unwrap_or(value);
+                    let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
                     let bg = if editing {
                         rgb(0xd6e4ff)
                     } else {
@@ -294,7 +294,7 @@ impl SheetView {
                 None => None,
             };
             let editing = editing_buffer.is_some();
-            let shown = editing_buffer.unwrap_or(value);
+            let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
             let bg = if editing {
                 rgb(0xd6e4ff)
             } else {
@@ -379,7 +379,7 @@ impl SheetView {
                 None => None,
             };
             let editing = editing_buffer.is_some();
-            let shown = editing_buffer.unwrap_or(value);
+            let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
             let bg = if editing {
                 rgb(0xd6e4ff)
             } else {
@@ -488,7 +488,7 @@ impl SheetView {
                         None => None,
                     };
                     let editing = editing_buffer.is_some();
-                    let shown = editing_buffer.unwrap_or(value);
+                    let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
                     let bg = if editing {
                         rgb(0xd6e4ff)
                     } else {

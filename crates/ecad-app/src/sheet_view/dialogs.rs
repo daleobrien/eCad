@@ -3,10 +3,10 @@ use super::*;
 impl SheetView {
     pub(crate) fn open_pin_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dialog = Some(PinDialog {
-            name: String::new(),
-            prefix: "U".to_string(),
-            footprint: String::new(),
-            table: String::new(),
+            name: TextEdit::default(),
+            prefix: TextEdit::new("U"),
+            footprint: TextEdit::default(),
+            table: TextEdit::default(),
             layout: PinLayout::PowerLeft,
             focus: DialogField::Table,
             error: None,
@@ -37,7 +37,7 @@ impl SheetView {
         if key == "v" && command {
             if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
                 if let Some(dialog) = self.dialog.as_mut() {
-                    dialog.focused_text_mut().push_str(&text);
+                    dialog.focused_text_mut().insert(&text);
                 }
             }
             cx.notify();
@@ -49,30 +49,19 @@ impl SheetView {
         match key.as_str() {
             "enter" | "return" => {
                 if dialog.focus == DialogField::Table {
-                    dialog.table.push('\n');
+                    dialog.table.insert("\n");
                 } else {
                     dialog.focus = next_field(dialog.focus, shift);
                 }
             }
             "tab" => dialog.focus = next_field(dialog.focus, shift),
-            "backspace" | "delete" => {
-                dialog.focused_text_mut().pop();
-            }
             _ => {
-                if !command {
-                    let typed = ev
-                        .keystroke
-                        .key_char
-                        .clone()
-                        .or_else(|| (key == "space").then(|| " ".to_string()));
-                    if let Some(typed) = typed {
-                        if !typed.is_empty() && typed.chars().all(|c| !c.is_control()) {
-                            dialog.focused_text_mut().push_str(&typed);
-                        }
-                    }
-                }
+                let typed = ev.keystroke.key_char.as_deref();
+                let alt = ev.keystroke.modifiers.alt;
+                dialog.focused_text_mut().key(&key, typed, alt, command);
             }
         }
+        self.caret_on = true;
         cx.notify();
     }
 
@@ -87,18 +76,9 @@ impl SheetView {
         let layout = dialog.layout;
         let focus = dialog.focus;
         let error = dialog.error.clone();
-        let is_empty = table.is_empty();
-        let pin_count = PinTable::parse(&table).len();
-
-        let field_value = |value: &str, focused: bool| -> String {
-            if focused {
-                format!("{value}\u{258f}")
-            } else if value.is_empty() {
-                "\u{2014}".to_string()
-            } else {
-                value.to_string()
-            }
-        };
+        let is_empty = table.text().is_empty();
+        let pin_count = PinTable::parse(table.text()).len();
+        let caret_on = self.caret_on;
 
         let mut panel = div()
             .flex()
@@ -123,9 +103,9 @@ impl SheetView {
         ));
 
         for (label, value, field) in [
-            ("Name", name.as_str(), DialogField::Name),
-            ("Prefix", prefix.as_str(), DialogField::Prefix),
-            ("Footprint", footprint.as_str(), DialogField::Footprint),
+            ("Name", &name, DialogField::Name),
+            ("Prefix", &prefix, DialogField::Prefix),
+            ("Footprint", &footprint, DialogField::Footprint),
         ] {
             let focused = focus == field;
             let bg = if focused {
@@ -133,7 +113,12 @@ impl SheetView {
             } else {
                 rgb(0xffffff)
             };
-            let shown = field_value(value, focused);
+            let placeholder = if value.text().is_empty() {
+                "\u{2014}".to_string()
+            } else {
+                value.text().to_string()
+            };
+            let shown = edit_text(focused.then_some(value), placeholder, caret_on);
             panel = panel.child(
                 div()
                     .flex()
@@ -209,14 +194,17 @@ impl SheetView {
             rgb(0xffffff)
         };
         let mut lines = div().flex().flex_col().w_full();
-        let split: Vec<&str> = table.split('\n').collect();
-        let last = split.len().saturating_sub(1);
-        for (i, line) in split.iter().enumerate() {
-            let mut text = line.to_string();
-            if table_focused && i == last {
-                text.push('\u{258f}');
+        // The caret's line is split around it; the others are plain text.
+        let (before, after) = table.split();
+        let caret_line = before.matches('\n').count();
+        for (i, line) in table.text().split('\n').enumerate() {
+            if table_focused && i == caret_line {
+                let left = before.rsplit('\n').next().unwrap_or("");
+                let right = after.split('\n').next().unwrap_or("");
+                lines = lines.child(caret_text(left, right, caret_on));
+            } else {
+                lines = lines.child(div().child(line.to_string()));
             }
-            lines = lines.child(div().child(text));
         }
         if is_empty && !table_focused {
             lines = lines.child(div().text_sm().child("(paste the pin table here)"));

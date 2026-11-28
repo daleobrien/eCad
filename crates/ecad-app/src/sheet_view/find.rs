@@ -61,7 +61,7 @@ impl SheetView {
         self.wire_cursor = None;
         self.editing = Some(EditState {
             target: EditTarget::Find,
-            buffer: String::new(),
+            buffer: TextEdit::default(),
         });
         cx.notify();
     }

@@ -149,6 +149,21 @@ impl SheetView {
         None
     }
 
+    /// Whether `bp` (board millimetres) is on the outline's edge, within a
+    /// few pixels.
+    pub(crate) fn board_edge_at(&self, bp: Pt) -> bool {
+        let Some(board) = self.board_ref() else {
+            return false;
+        };
+        let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        let n = board.outline.len();
+        n >= 2
+            && (0..n).any(|i| {
+                let (a, b) = (board.outline[i], board.outline[(i + 1) % n]);
+                Geometry::distance_to_segment(bp, a, b) <= reach
+            })
+    }
+
     pub(crate) fn board_corner_at(&self, bp: Pt) -> Option<usize> {
         let board = self.board_ref()?;
         let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
@@ -275,8 +290,11 @@ impl SheetView {
         self.selection.clear();
         self.hover = None;
         self.drag = Drag::Idle;
+        // The outline's corners can only be dragged once it is selected.
+        let outline_was_selected = std::mem::take(&mut self.outline_selected);
 
-        if let Some(index) = self.board_corner_at(bp) {
+        if let Some(index) = self.board_corner_at(bp).filter(|_| outline_was_selected) {
+            self.outline_selected = true;
             self.board_selection.clear();
             self.board_drag = BoardDrag::Corner {
                 index,
@@ -333,6 +351,13 @@ impl SheetView {
             cx.notify();
             return;
         }
+        if self.board_edge_at(bp) {
+            self.outline_selected = true;
+            self.board_selection.clear();
+            self.board_drag = BoardDrag::Idle;
+            cx.notify();
+            return;
+        }
         let inside = self
             .board_ref()
             .is_some_and(|board| point_in_polygon(bp, &board.outline));
@@ -366,8 +391,10 @@ impl SheetView {
         match self.board_drag {
             BoardDrag::Idle => {
                 let hot = self.board_placement_at(bp);
-                if self.board_hover != hot {
+                let edge = hot.is_none() && self.board_edge_at(bp);
+                if self.board_hover != hot || self.outline_hover != edge {
                     self.board_hover = hot;
+                    self.outline_hover = edge;
                     cx.notify();
                 }
             }
@@ -604,7 +631,7 @@ impl SheetView {
 
     pub(crate) fn add_via(&mut self, cx: &mut Context<Self>) {
         let Some(last) = self.route_pending.last().copied() else {
-            self.route_layer = self.route_layer.other();
+            self.route_layer = self.via_layer();
             cx.notify();
             return;
         };
@@ -620,22 +647,39 @@ impl SheetView {
                 });
             }
         }
-        self.route_layer = self.route_layer.other();
+        self.route_layer = self.via_layer();
         self.route_pending = vec![last];
         self.route_cursor = Some(last);
         cx.notify();
     }
 
     pub(crate) fn cycle_route_layer(&mut self, cx: &mut Context<Self>) {
+        self.step_route_layer(true, cx);
+    }
+
+    /// Route on the next layer down (`forward`) or up, wrapping round.
+    pub(crate) fn step_route_layer(&mut self, forward: bool, cx: &mut Context<Self>) {
         let layers = self
             .board_ref()
             .map(|b| b.layers())
             .unwrap_or_else(|| vec![CopperLayer::Top, CopperLayer::Bottom]);
+        let n = layers.len();
         let i = layers
             .iter()
             .position(|l| *l == self.route_layer)
             .unwrap_or(0);
-        self.route_layer = layers[(i + 1) % layers.len()];
+        let next = if forward {
+            (i + 1) % n
+        } else {
+            (i + n - 1) % n
+        };
+        self.route_layer = layers[next];
         cx.notify();
+    }
+
+    /// The layer a via from the routing layer leads to.
+    fn via_layer(&self) -> CopperLayer {
+        self.board_ref()
+            .map_or(CopperLayer::Top, |board| board.via_layer(self.route_layer))
     }
 }

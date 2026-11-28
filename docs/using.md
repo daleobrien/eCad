@@ -141,7 +141,7 @@ the details of whatever you last clicked:
   double-click it to open the panel) it shows the sheet: its page and size,
   and the title block fields, editable here or in place on the sheet.
 - **PCB** — shown only when you click on the board: the PCB settings (scale,
-  width, height) and the selected footprint's side, rotation and position.
+  width, height, layers) and the selected footprint's side, rotation and position.
 
 The **Check Connections** button, in a group of its own in the toolbar, swaps
 the panel for the design check's problems (see below) until you press it again.
@@ -207,8 +207,16 @@ Under **File ▸ Export**:
 ## The PCB
 
 A page can hold a board, drawn as a tinted panel on the sheet; drag any blank
-part of the panel to move it, and use the **Board** panel to change its scale and
-size.
+part of the panel to move it, and use the PCB details to change its scale,
+size and number of copper layers: 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28 or
+32. A count that would leave a track or copper fill without its layer is
+greyed out. With more than four layers the toolbar's layer chooser becomes
+**‹ layer ›** buttons; **L** still steps through the layers, and a via
+swaps to the layer at the same depth from the other side.
+
+- Click the board's edge to select it: it turns blue and bolder, like a
+  selected schematic item, and shows its corner handles; drag one to reshape
+  the board. Click anywhere else to put the handles away.
 
 - Click a footprint to select it; drag to place it in 0.5 mm steps (**⌥** for
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.

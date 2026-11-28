@@ -162,6 +162,8 @@ impl Render for SheetView {
         }
         let board_selection: HashSet<Uuid> = self.board_selection.clone();
         let board_hover: Option<Uuid> = self.board_hover;
+        let outline_selected = self.outline_selected;
+        let outline_hover = self.outline_hover;
         let route_layer = self.route_layer;
         let route_cursor = if self.routing {
             self.route_cursor
@@ -353,6 +355,8 @@ impl Render for SheetView {
                                 let board_overlay = BoardOverlay {
                                     selection: &board_selection,
                                     hover: board_hover,
+                                    outline_selected,
+                                    outline_hover,
                                     route: route_points.as_deref(),
                                     route_layer,
                                     route_cursor,

@@ -12,47 +12,58 @@ use crate::geometry::{Pt, Rect};
 use crate::model::{Drawing, Part, Primitive, PrimitiveKind, Size};
 use crate::primitive::Extent;
 
-/// A copper layer of the board.
+/// The copper layer counts a board can have.
+pub const LAYER_COUNTS: [u32; 13] = [1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32];
+
+/// A copper layer of the board: the top, an inner layer (numbered from 1 just
+/// under the top), or the bottom. Saved as `"top"`, `"inner3"`, `"bottom"`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(into = "String", try_from = "String")]
 pub enum CopperLayer {
     Top,
-    Inner1,
-    Inner2,
+    Inner(u8),
     Bottom,
 }
 
 impl CopperLayer {
-    /// The copper layers of a board with `count` of them (2 or 4), top first.
+    /// The copper layers of a board with `count` of them, top first: just
+    /// the top for one, then the inner layers between top and bottom.
     pub fn stack(count: u32) -> Vec<CopperLayer> {
-        if count >= 4 {
-            vec![
-                CopperLayer::Top,
-                CopperLayer::Inner1,
-                CopperLayer::Inner2,
-                CopperLayer::Bottom,
-            ]
-        } else {
-            vec![CopperLayer::Top, CopperLayer::Bottom]
+        if count <= 1 {
+            return vec![CopperLayer::Top];
+        }
+        let inner = (1..count.min(32) - 1).map(|n| CopperLayer::Inner(n as u8));
+        std::iter::once(CopperLayer::Top)
+            .chain(inner)
+            .chain(std::iter::once(CopperLayer::Bottom))
+            .collect()
+    }
+
+    /// Where a via takes a track on a board of `count` layers: to the layer
+    /// at the same depth from the other face (top and bottom swap).
+    pub fn other(self, count: u32) -> CopperLayer {
+        let stack = CopperLayer::stack(count);
+        match stack.iter().position(|l| *l == self) {
+            Some(i) => stack[stack.len() - 1 - i],
+            None => CopperLayer::Top,
         }
     }
 
-    /// Where a via takes a track: top and bottom swap, the inner two swap.
-    pub fn other(self) -> CopperLayer {
+    pub fn title(self) -> String {
         match self {
-            CopperLayer::Top => CopperLayer::Bottom,
-            CopperLayer::Bottom => CopperLayer::Top,
-            CopperLayer::Inner1 => CopperLayer::Inner2,
-            CopperLayer::Inner2 => CopperLayer::Inner1,
+            CopperLayer::Top => "Top".to_string(),
+            CopperLayer::Inner(n) => format!("Inner {n}"),
+            CopperLayer::Bottom => "Bottom".to_string(),
         }
     }
 
-    pub fn title(self) -> &'static str {
+    /// Where the layer sits in the stack, from 0 at the top; the bottom is
+    /// always 31, below any inner layer.
+    pub fn depth(self) -> u32 {
         match self {
-            CopperLayer::Top => "Top",
-            CopperLayer::Inner1 => "Inner 1",
-            CopperLayer::Inner2 => "Inner 2",
-            CopperLayer::Bottom => "Bottom",
+            CopperLayer::Top => 0,
+            CopperLayer::Inner(n) => u32::from(n),
+            CopperLayer::Bottom => 31,
         }
     }
 
@@ -60,9 +71,35 @@ impl CopperLayer {
     pub fn gerber(self, count: u32) -> (String, String) {
         match self {
             CopperLayer::Top => ("F_Cu".to_string(), "Copper,L1,Top".to_string()),
-            CopperLayer::Inner1 => ("In1_Cu".to_string(), "Copper,L2,Inr".to_string()),
-            CopperLayer::Inner2 => ("In2_Cu".to_string(), "Copper,L3,Inr".to_string()),
+            CopperLayer::Inner(n) => (format!("In{n}_Cu"), format!("Copper,L{},Inr", n + 1)),
             CopperLayer::Bottom => ("B_Cu".to_string(), format!("Copper,L{count},Bot")),
+        }
+    }
+}
+
+impl From<CopperLayer> for String {
+    fn from(layer: CopperLayer) -> String {
+        match layer {
+            CopperLayer::Top => "top".to_string(),
+            CopperLayer::Inner(n) => format!("inner{n}"),
+            CopperLayer::Bottom => "bottom".to_string(),
+        }
+    }
+}
+
+impl TryFrom<String> for CopperLayer {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "top" => Ok(CopperLayer::Top),
+            "bottom" => Ok(CopperLayer::Bottom),
+            other => other
+                .strip_prefix("inner")
+                .and_then(|n| n.parse::<u8>().ok())
+                .filter(|n| (1..=30).contains(n))
+                .map(CopperLayer::Inner)
+                .ok_or_else(|| format!("unknown copper layer {other:?}")),
         }
     }
 }
@@ -207,7 +244,7 @@ pub struct Board {
     pub track_width: f64,
     pub clearance: f64,
     pub zones: Vec<Zone>,
-    /// Copper layers: 2 (top and bottom) or 4 (with two inner layers).
+    /// Copper layers: one of [`LAYER_COUNTS`].
     pub layer_count: u32,
     pub thickness: f64,
     pub copper_weight: String,
@@ -251,6 +288,19 @@ impl Board {
 
     pub fn layers(&self) -> Vec<CopperLayer> {
         CopperLayer::stack(self.layer_count)
+    }
+
+    /// Whether every track and zone would still have its layer with `count`
+    /// copper layers, so changing to that many loses no copper.
+    pub fn fits_layers(&self, count: u32) -> bool {
+        let stack = CopperLayer::stack(count);
+        self.tracks.iter().all(|t| stack.contains(&t.layer))
+            && self.zones.iter().all(|z| stack.contains(&z.layer))
+    }
+
+    /// The layer a via takes a track on `from` to.
+    pub fn via_layer(&self, from: CopperLayer) -> CopperLayer {
+        from.other(self.layer_count)
     }
 
     /// The bounding box of the outline, in board millimetres.
@@ -442,13 +492,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn layer_stack_by_count() {
+    fn copper_only_fits_stacks_that_still_have_its_layers() {
+        let mut board = Board {
+            layer_count: 6,
+            ..Board::default()
+        };
+        assert!(board.fits_layers(1));
+        board
+            .tracks
+            .push(Track::new(CopperLayer::Bottom, 0.25, vec![Pt::ORIGIN]));
+        assert!(!board.fits_layers(1) && board.fits_layers(2));
+        board.zones.push(Zone {
+            id: Uuid::new_v4(),
+            net: "GND".into(),
+            layer: CopperLayer::Inner(3),
+        });
+        assert!(!board.fits_layers(4) && board.fits_layers(6) && board.fits_layers(32));
+    }
+
+    #[test]
+    fn layer_stacks_from_one_to_thirty_two() {
+        assert_eq!(CopperLayer::stack(1), vec![CopperLayer::Top]);
         assert_eq!(
             CopperLayer::stack(2),
             vec![CopperLayer::Top, CopperLayer::Bottom]
         );
-        assert_eq!(CopperLayer::stack(4).len(), 4);
-        assert_eq!(CopperLayer::Top.other(), CopperLayer::Bottom);
+        for count in LAYER_COUNTS {
+            let stack = CopperLayer::stack(count);
+            assert_eq!(stack.len() as u32, count);
+            assert!(stack.windows(2).all(|w| w[0].depth() < w[1].depth()));
+        }
+        assert_eq!(CopperLayer::Top.other(2), CopperLayer::Bottom);
+        assert_eq!(CopperLayer::Inner(1).other(6), CopperLayer::Inner(4));
+        assert_eq!(CopperLayer::Top.other(1), CopperLayer::Top);
+    }
+
+    #[test]
+    fn gerber_names_number_every_inner_layer() {
+        assert_eq!(
+            CopperLayer::Inner(5).gerber(8),
+            ("In5_Cu".to_string(), "Copper,L6,Inr".to_string())
+        );
+        assert_eq!(CopperLayer::Bottom.gerber(8).1, "Copper,L8,Bot");
     }
 
     #[test]
@@ -462,9 +547,12 @@ mod tests {
     #[test]
     fn copper_layer_keeps_its_file_value() {
         assert_eq!(
-            serde_json::to_string(&CopperLayer::Inner1).unwrap(),
+            serde_json::to_string(&CopperLayer::Inner(1)).unwrap(),
             "\"inner1\""
         );
+        let deep: CopperLayer = serde_json::from_str("\"inner12\"").unwrap();
+        assert_eq!(deep, CopperLayer::Inner(12));
+        assert!(serde_json::from_str::<CopperLayer>("\"inner0\"").is_err());
         let back: CopperLayer = serde_json::from_str("\"bottom\"").unwrap();
         assert_eq!(back, CopperLayer::Bottom);
     }

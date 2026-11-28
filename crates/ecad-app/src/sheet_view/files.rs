@@ -447,6 +447,7 @@ impl SheetView {
                 self.redo.clear();
                 self.board_selection.clear();
                 self.board_hover = None;
+                self.outline_selected = false;
                 self.board_drag = BoardDrag::Idle;
                 self.routing = false;
                 self.route_pending.clear();

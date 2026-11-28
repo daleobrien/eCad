@@ -10,13 +10,8 @@ use crate::geometry::{Geometry, Pt};
 use crate::model::{Drawing, PrimitiveKind, Size};
 use crate::netlist::{ItemRef, Netlist};
 
-fn layer_bit(layer: CopperLayer) -> u8 {
-    match layer {
-        CopperLayer::Top => 1,
-        CopperLayer::Inner1 => 2,
-        CopperLayer::Inner2 => 4,
-        CopperLayer::Bottom => 8,
-    }
+fn layer_bit(layer: CopperLayer) -> u32 {
+    1 << layer.depth()
 }
 
 /// One pad of one placement, placed on the board.
@@ -31,7 +26,7 @@ pub struct PadSite {
     pub corners: Option<[Pt; 4]>,
     pub radius: f64,
     /// Bitmask of the copper layers the pad is on.
-    pub layers: u8,
+    pub layers: u32,
     pub net: Option<usize>,
     /// Pad shape and size, for drawing and for Gerber apertures.
     pub shape: PadShape,
@@ -495,7 +490,7 @@ fn pad_site(
         board
             .layers()
             .iter()
-            .fold(0u8, |mask, layer| mask | layer_bit(*layer))
+            .fold(0u32, |mask, layer| mask | layer_bit(*layer))
     };
     let net = if pad.number == 0 {
         None

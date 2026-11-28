@@ -197,6 +197,10 @@ const TITLE_BLOCK_H: f64 = 30.0;
 pub struct BoardOverlay<'a> {
     pub selection: &'a HashSet<Uuid>,
     pub hover: Option<Uuid>,
+    /// The outline is drawn like a selected (or hovered) schematic item, and
+    /// only shows its corner handles when selected.
+    pub outline_selected: bool,
+    pub outline_hover: bool,
     /// The track being routed, in board millimetres (already including the
     /// cursor), drawn faintly on `route_layer`.
     pub route: Option<&'a [Pt]>,

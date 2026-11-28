@@ -68,6 +68,7 @@ impl SheetView {
                 }
                 return;
             }
+            self.outline_selected = false;
             if !self.board_selection.is_empty() || !matches!(self.board_drag, BoardDrag::Idle) {
                 self.board_selection.clear();
                 self.board_drag = BoardDrag::Idle;
@@ -188,7 +189,7 @@ impl SheetView {
                 self.board_mouse_move(ev, cx);
                 return;
             }
-            if self.board_hover.take().is_some() {
+            if self.board_hover.take().is_some() || std::mem::take(&mut self.outline_hover) {
                 cx.notify();
             }
         }
@@ -500,6 +501,7 @@ impl SheetView {
                     }
                 } else {
                     self.selection.clear();
+                    self.outline_selected = false;
                     self.drag = Drag::Idle;
                     self.fits = true;
                 }

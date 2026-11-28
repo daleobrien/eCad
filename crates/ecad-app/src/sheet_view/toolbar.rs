@@ -307,6 +307,9 @@ impl SheetView {
             .board_ref()
             .map(|board| board.layers())
             .unwrap_or_else(|| vec![CopperLayer::Top, CopperLayer::Bottom]);
+        if layers.len() > 4 {
+            return self.layer_stepper(cx);
+        }
         let mut control = div()
             .flex()
             .items_center()
@@ -337,6 +340,52 @@ impl SheetView {
             control = control.child(segment);
         }
         control.into_any_element()
+    }
+
+    /// With more layers than fit side by side: the routing layer between
+    /// buttons that step up and down the stack.
+    fn layer_stepper(&self, cx: &mut Context<Self>) -> AnyElement {
+        let step = |label: &'static str, forward: bool, cx: &mut Context<Self>| {
+            div()
+                .h_full()
+                .px(px(8.0))
+                .flex()
+                .items_center()
+                .rounded(px(6.0))
+                .text_size(px(13.0))
+                .text_color(rgb(INK))
+                .hover(|style| style.bg(rgb(HOVER_BG)))
+                .child(label)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                        this.step_route_layer(forward, cx)
+                    }),
+                )
+        };
+        div()
+            .flex()
+            .items_center()
+            .h(px(28.0))
+            .p(px(2.0))
+            .rounded(px(8.0))
+            .bg(rgb(0xe6e6e6))
+            .child(step("‹", false, cx))
+            .child(
+                div()
+                    .h_full()
+                    .w(px(64.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.0))
+                    .bg(rgb(0xffffff))
+                    .text_size(px(13.0))
+                    .text_color(rgb(INK))
+                    .child(self.route_layer.title()),
+            )
+            .child(step("›", true, cx))
+            .into_any_element()
     }
 }
 

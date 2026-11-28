@@ -2,6 +2,7 @@
 //! control points, in-place text editing, clipboard, undo and saving.
 
 mod board;
+mod board_layers;
 mod caret;
 mod commands;
 mod dialogs;
@@ -363,6 +364,10 @@ pub struct SheetView {
     /// Board items (placements) selected by clicking in the PCB.
     board_selection: HashSet<Uuid>,
     board_hover: Option<Uuid>,
+    /// The board's outline is selected (its corners can be dragged), or the
+    /// pointer is over its edge.
+    outline_selected: bool,
+    outline_hover: bool,
     board_drag: BoardDrag,
     /// Routing tracks: pending corners and cursor in board millimetres.
     routing: bool,
@@ -446,6 +451,8 @@ impl SheetView {
             footprint_cache: HashMap::new(),
             board_selection: HashSet::new(),
             board_hover: None,
+            outline_selected: false,
+            outline_hover: false,
             board_drag: BoardDrag::Idle,
             routing: false,
             route_layer: CopperLayer::Top,

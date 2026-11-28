@@ -16,6 +16,16 @@ impl BoardToSheet {
     }
 }
 
+/// Colours for the inner layers, used in turn from the one under the top.
+const INNER_COLORS: [(f32, f32, f32); 6] = [
+    (0.20, 0.60, 0.30),
+    (0.65, 0.35, 0.75),
+    (0.85, 0.55, 0.10),
+    (0.10, 0.60, 0.65),
+    (0.75, 0.30, 0.50),
+    (0.50, 0.50, 0.15),
+];
+
 pub(crate) fn layer_color(layer: CopperLayer) -> Rgba {
     match layer {
         CopperLayer::Top => Rgba {
@@ -24,18 +34,10 @@ pub(crate) fn layer_color(layer: CopperLayer) -> Rgba {
             b: 0.20,
             a: 0.85,
         },
-        CopperLayer::Inner1 => Rgba {
-            r: 0.20,
-            g: 0.60,
-            b: 0.30,
-            a: 0.75,
-        },
-        CopperLayer::Inner2 => Rgba {
-            r: 0.65,
-            g: 0.35,
-            b: 0.75,
-            a: 0.75,
-        },
+        CopperLayer::Inner(n) => {
+            let (r, g, b) = INNER_COLORS[(usize::from(n.max(1)) - 1) % INNER_COLORS.len()];
+            Rgba { r, g, b, a: 0.75 }
+        }
         CopperLayer::Bottom => Rgba {
             r: 0.20,
             g: 0.40,
@@ -101,23 +103,31 @@ pub fn paint_board(
             view,
             window,
         );
-        stroke_poly(
-            &outline,
-            true,
-            1.0,
-            Rgba {
-                r: 0.0,
-                g: 0.0,
-                b: 0.0,
-                a: 1.0,
-            },
-            view,
-            window,
-        );
+        let (edge, width) = if overlay.outline_selected {
+            (SELECT, 2.5)
+        } else if overlay.outline_hover {
+            (HOVER, 1.75)
+        } else {
+            (
+                Rgba {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                },
+                1.0,
+            )
+        };
+        stroke_poly(&outline, true, width, edge, view, window);
     }
 
-    // Corner handles for reshaping the outline.
-    for corner in &board.outline {
+    // Corner handles for reshaping the outline, once it is selected.
+    let corners: &[Pt] = if overlay.outline_selected {
+        &board.outline
+    } else {
+        &[]
+    };
+    for corner in corners {
         let c = view.sp(bs.pt(*corner));
         fill_circle(
             c,

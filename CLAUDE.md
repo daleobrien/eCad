@@ -16,8 +16,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## ecad-core/src
 
-- `model.rs` — Drawing, Page, Part, Primitive, PartInfo, enums
-- `primitive.rs` — item/part geometry: bounds, hit distance, rotate, labels
+- `model/` — the saved data: `color` (RGBA), `item` (Primitive + kinds/styles), `part` (Part, PartInfo, LibraryLink), `drawing` (Page, Drawing, ViewState)
+- `primitive/` — item/part behaviour: traits `Extent` (bounds, hit distance) and `Transform` (move, rotate, mirror) in `traits.rs`; `template`, `edit` (control points), `arc`, `labels` (pins, net symbols), `part`
 - `geometry.rs` — Pt, Rect, Geometry helpers
 - `document.rs` — load/save, file envelope, versions, migrations
 - `netlist.rs`, `wiretidy.rs` — nets, junctions; wire merging/segment maths

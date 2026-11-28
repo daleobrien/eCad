@@ -42,6 +42,7 @@ pub use model::{
 };
 pub use netlist::{ItemRef, Net, Netlist};
 pub use pintable::{Layout as PinLayout, PinRow, PinSide, PinTable};
+pub use primitive::{Extent, Transform};
 pub use svg::Svg;
 
 /// Grid pitch in sheet units (one unit is a millimetre).

@@ -1,0 +1,291 @@
+//! Pages, the title block, sheet sizes, the saved view and the drawing that
+//! holds them all, plus numbering parts ("R?" to "R1").
+
+use super::*;
+
+/// A sheet page.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Page {
+    pub name: String,
+    #[serde(default)]
+    pub parts: Vec<Part>,
+    /// The PCB, if it has been inserted on this page (one per drawing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<Board>,
+}
+
+impl Page {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            parts: Vec::new(),
+            board: None,
+        }
+    }
+}
+
+/// The title block's words. Empty title and date fall back to the document's
+/// name and today's date.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TitleBlock {
+    pub title: String,
+    pub revision: String,
+    pub date: String,
+    pub author: String,
+    pub company: String,
+}
+
+/// A width and height in millimetres, serialised as `[w, h]`.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Size(pub f64, pub f64);
+
+impl Size {
+    pub const fn new(w: f64, h: f64) -> Self {
+        Self(w, h)
+    }
+    pub fn width(&self) -> f64 {
+        self.0
+    }
+    pub fn height(&self) -> f64 {
+        self.1
+    }
+}
+
+/// Standard landscape sheet sizes, in millimetres.
+pub struct SheetSize;
+
+impl SheetSize {
+    pub fn standard() -> [(&'static str, Size); 5] {
+        [
+            ("A4", Size::new(297.0, 210.0)),
+            ("A3", Size::new(420.0, 297.0)),
+            ("A2", Size::new(594.0, 420.0)),
+            ("A1", Size::new(841.0, 594.0)),
+            ("A0", Size::new(1189.0, 841.0)),
+        ]
+    }
+
+    pub fn name_of(size: Size) -> String {
+        for (name, s) in Self::standard() {
+            if s == size {
+                return name.to_string();
+            }
+        }
+        format!("{} × {} mm", size.0 as i64, size.1 as i64)
+    }
+}
+
+/// Which side-panel tab was open, saved so reopening restores the panel.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InspectorTab {
+    #[default]
+    Details,
+    Check,
+    Title,
+    Board,
+}
+
+/// How a drawing was last viewed: the page, zoom and pan, the open panels and
+/// the selection. Saved with the drawing so reopening restores the same view.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ViewState {
+    /// The page that was shown, as an index into [`Drawing::pages`].
+    pub page: usize,
+    /// The sheet millimetre at the centre of the visible area.
+    pub centre: [f64; 2],
+    /// Pixels per millimetre; zero means "fit the sheet to the window".
+    pub zoom: f32,
+    /// Whether the parts library was open.
+    pub show_library: bool,
+    /// Whether the inspector was open.
+    pub show_inspector: bool,
+    /// Which inspector tab was showing.
+    pub inspector_tab: InspectorTab,
+    /// Library folders folded away, by path relative to the library root.
+    pub library_collapsed: Vec<String>,
+    /// The parts selected on the shown page.
+    pub selection: Vec<Uuid>,
+}
+
+impl ViewState {
+    /// Whether two states describe the same view. Floats are compared with a
+    /// tolerance so that rounding does not trigger needless saves.
+    pub fn similar(&self, other: &Self) -> bool {
+        self.page == other.page
+            && self.show_library == other.show_library
+            && self.show_inspector == other.show_inspector
+            && self.inspector_tab == other.inspector_tab
+            && self.library_collapsed == other.library_collapsed
+            && self.selection == other.selection
+            && (self.zoom - other.zoom).abs() < 1e-4
+            && (self.centre[0] - other.centre[0]).abs() < 1e-3
+            && (self.centre[1] - other.centre[1]).abs() < 1e-3
+    }
+}
+
+/// A whole drawing: pages of parts on a sheet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Drawing {
+    /// Sheet size in millimetres (A3 landscape by default).
+    #[serde(default = "default_sheet_size")]
+    pub sheet_size: Size,
+    pub pages: Vec<Page>,
+    /// Shown in the sheet's bottom-right corner; nil until first edited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_block: Option<TitleBlock>,
+    /// How the drawing was last viewed, so reopening restores the view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<ViewState>,
+}
+
+fn default_sheet_size() -> Size {
+    Size::new(420.0, 297.0)
+}
+
+impl Default for Drawing {
+    fn default() -> Self {
+        Self {
+            sheet_size: default_sheet_size(),
+            pages: Vec::new(),
+            title_block: None,
+            view: None,
+        }
+    }
+}
+
+impl Drawing {
+    pub fn new_drawing() -> Self {
+        Self {
+            pages: vec![Page::new("Page 1")],
+            ..Self::default()
+        }
+    }
+
+    /// Net names with plain labels on more than one page. Their labels are
+    /// drawn as off-page flags, to show the net carries on elsewhere.
+    pub fn off_page_nets(&self) -> HashSet<String> {
+        let mut pages: HashMap<String, HashSet<usize>> = HashMap::new();
+        for (index, page) in self.pages.iter().enumerate() {
+            for item in page.parts.iter().flat_map(|part| part.items.iter()) {
+                let name = item.text.trim();
+                if item.kind == PrimitiveKind::NetLabel
+                    && item.net_symbol().is_none()
+                    && !name.is_empty()
+                {
+                    pages.entry(name.to_string()).or_default().insert(index);
+                }
+            }
+        }
+        pages
+            .into_iter()
+            .filter(|(_, on)| on.len() > 1)
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    /// Reference numbers in use on every page, by prefix (R, C, U…).
+    pub fn used_indices(&self) -> HashMap<String, HashSet<i32>> {
+        let mut used: HashMap<String, HashSet<i32>> = HashMap::new();
+        for page in &self.pages {
+            for part in &page.parts {
+                if let Some(info) = &part.info {
+                    if let Some(index) = info.index {
+                        used.entry(info.prefix.to_uppercase())
+                            .or_default()
+                            .insert(index);
+                    }
+                }
+            }
+        }
+        used
+    }
+}
+
+/// Give each unnumbered part ("R?") the lowest free number for its prefix, so
+/// the first U is U1 and the next U2.
+pub fn number_parts(parts: &mut [Part], used: &mut HashMap<String, HashSet<i32>>) {
+    for part in parts.iter_mut() {
+        let Some(info) = part.info.as_mut() else {
+            continue;
+        };
+        if info.index.is_some() {
+            continue;
+        }
+        let key = info.prefix.to_uppercase();
+        let taken = used.entry(key.clone()).or_default();
+        let mut n = 1;
+        while taken.contains(&n) {
+            n += 1;
+        }
+        taken.insert(n);
+        info.index = Some(n);
+        part.sync_labels();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nets_labelled_on_two_pages_are_off_page() {
+        let label = |name: &str| {
+            let mut p = Primitive::new(PrimitiveKind::NetLabel, vec![Pt::ORIGIN]);
+            p.text = name.to_string();
+            Part::new(vec![p], None)
+        };
+        let mut one = Page::new("1");
+        one.parts = vec![label("SDA"), label("LOCAL"), label("LOCAL")];
+        let mut two = Page::new("2");
+        two.parts = vec![label(" SDA ")];
+        let drawing = Drawing {
+            pages: vec![one, two],
+            ..Drawing::default()
+        };
+        let off = drawing.off_page_nets();
+        assert!(off.contains("SDA"));
+        assert!(!off.contains("LOCAL"));
+    }
+
+    fn view_state() -> ViewState {
+        ViewState {
+            page: 1,
+            centre: [120.5, 80.25],
+            zoom: 1.75,
+            show_library: true,
+            show_inspector: true,
+            inspector_tab: InspectorTab::Title,
+            library_collapsed: vec!["Connectors".into(), "ICs".into()],
+            selection: vec![Uuid::nil()],
+        }
+    }
+
+    #[test]
+    fn view_states_compare_within_a_tolerance() {
+        let base = view_state();
+        assert!(base.similar(&base));
+
+        // Rounding noise does not count as a change.
+        let mut nudged = base.clone();
+        nudged.zoom += 1e-6;
+        nudged.centre[0] += 1e-6;
+        nudged.centre[1] -= 1e-6;
+        assert!(base.similar(&nudged));
+
+        // A real change does.
+        let mut panned = base.clone();
+        panned.centre[0] += 0.5;
+        assert!(!base.similar(&panned));
+
+        let mut selected = base.clone();
+        selected.selection.clear();
+        assert!(!base.similar(&selected));
+
+        let mut tab = base.clone();
+        tab.inspector_tab = InspectorTab::Board;
+        assert!(!base.similar(&tab));
+    }
+}

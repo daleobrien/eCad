@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use ecad_core::{
     gzip, number_parts, Board, CopperLayer, Drawing, LibraryLink, Netlist, Page, Part, PartInfo,
-    PinLayout, PinSide, PinTable, Primitive, PrimitiveKind, Pt, TitleBlock, Track,
+    PinLayout, PinSide, PinTable, Primitive, PrimitiveKind, Pt, TitleBlock, Track, Transform,
 };
 
 fn pt(x: f64, y: f64) -> Pt {

@@ -31,10 +31,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_core::{
-    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Footprint, Geometry,
-    InspectorTab, ItemRef, LabelField, LibraryLink, LineStyle, Netlist, Page, Part, PartInfo,
-    PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, ViewState,
-    GRID_PITCH, RGBA,
+    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Extent, Footprint, Geometry,
+    InspectorTab, ItemRef, LabelField, LibraryLink, LineStyle, NetStyle, Netlist, Page, Part,
+    PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock,
+    Transform, ViewState, GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -577,6 +577,17 @@ impl SheetView {
             }
         }
         bounds.map(|r| r.center())
+    }
+
+    /// Whether everything in `selection` is a lone net label. Those turn and
+    /// flip about their own attach points, so they stay on their wires.
+    fn only_net_labels(&self, selection: &HashSet<Uuid>) -> bool {
+        self.drawing.pages.get(self.page_index).is_some_and(|page| {
+            page.parts
+                .iter()
+                .filter(|part| selection.contains(&part.id))
+                .all(|part| part.net_label_point().is_some())
+        })
     }
 
     // MARK: - History

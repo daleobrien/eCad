@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::geometry::{Pt, Rect};
 use crate::model::{Drawing, Part, Primitive, PrimitiveKind, Size};
+use crate::primitive::Extent;
 
 /// A copper layer of the board.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

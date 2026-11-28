@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::geometry::{Geometry, Pt};
 use crate::model::{Page, Part, Primitive, PrimitiveKind, RGBA};
 use crate::netlist::{Netlist, TOLERANCE};
+use crate::primitive::Transform;
 
 /// A moving pin or label that touched a fixed one when the drag began.
 #[derive(Clone, Debug, PartialEq)]

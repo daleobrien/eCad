@@ -96,7 +96,10 @@ last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
   still read left to right or bottom to top). When the same net is labelled
   on another page too, its labels turn into **flags** — a tag pointing at the
   wire, sized to a 5 mm step so a column of them lines up. Power and ground
-  symbols are unchanged.
+  symbols are unchanged. To change a label into a symbol (or back), select it
+  and pick one under **Symbol** in the Details panel (hover for its name);
+  the net name stays the same. Every symbol hangs off the same side of the
+  label, so switching never flips it — rotate the label to point it up.
 - Wires connect where a corner or end lands on a pin, wire or net label; plain
   crossings don't connect, and junction dots appear where three or more meet.
 - Wires that meet end to end merge, and overlapping pieces join.

@@ -10,12 +10,14 @@
 mod board;
 mod icons;
 mod icons_actions;
+mod icons_net;
 mod labels;
 mod primitives;
 mod text_svg;
 mod title;
 pub(crate) use self::board::*;
 pub(crate) use self::icons::*;
+pub(crate) use self::icons_net::*;
 pub(crate) use self::labels::*;
 pub(crate) use self::primitives::*;
 pub(crate) use self::title::*;

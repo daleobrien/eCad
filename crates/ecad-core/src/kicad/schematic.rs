@@ -114,27 +114,26 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
                     };
                     label.text = label_name.clone();
                     let upper = label_name.to_uppercase();
-                    label.net_style =
-                        Some(if upper.contains("EARTH") || upper.contains("CHASSIS") {
-                            NetStyle::Chassis
-                        } else if upper.contains("GND")
-                            || upper.contains("VSS")
-                            || upper.contains("VEE")
-                        {
-                            if upper == "GND" || upper == "VSS" {
-                                NetStyle::Ground
-                            } else {
-                                NetStyle::SignalGround
-                            }
+                    let style = if upper.contains("EARTH") || upper.contains("CHASSIS") {
+                        NetStyle::Chassis
+                    } else if upper.contains("GND")
+                        || upper.contains("VSS")
+                        || upper.contains("VEE")
+                    {
+                        if upper == "GND" || upper == "VSS" {
+                            NetStyle::Ground
                         } else {
-                            NetStyle::PowerBar
-                        });
-                    label.angle = -placement.rotation
-                        + if placement.mirror_x {
-                            std::f64::consts::PI
-                        } else {
-                            0.0
-                        };
+                            NetStyle::SignalGround
+                        }
+                    } else {
+                        NetStyle::PowerBar
+                    };
+                    // Our symbols all point down at angle 0; KiCad's power
+                    // symbols point up, so turn those round.
+                    let flips = placement.mirror_x != (style == NetStyle::PowerBar);
+                    label.net_style = Some(style);
+                    label.angle =
+                        -placement.rotation + if flips { std::f64::consts::PI } else { 0.0 };
                     page.parts.push(Part::new(vec![label], None));
                     continue;
                 }

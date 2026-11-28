@@ -17,11 +17,13 @@ impl SheetView {
         let Some(center) = self.selection_center(&selection) else {
             return;
         };
+        let own = self.only_net_labels(&selection);
         self.push_undo();
         if let Some(page) = self.page_mut() {
             for part in page.parts.iter_mut() {
                 if selection.contains(&part.id) {
-                    part.rotate(angle, center);
+                    let about = part.net_label_point().filter(|_| own).unwrap_or(center);
+                    part.rotate(angle, about);
                 }
             }
         }
@@ -32,11 +34,13 @@ impl SheetView {
         let Some(center) = self.selection_center(&selection) else {
             return;
         };
+        let own = self.only_net_labels(&selection);
         self.push_undo();
         if let Some(page) = self.page_mut() {
             for part in page.parts.iter_mut() {
                 if selection.contains(&part.id) {
-                    part.mirror(center.x);
+                    let about = part.net_label_point().filter(|_| own).unwrap_or(center);
+                    part.mirror(about.x);
                 }
             }
         }

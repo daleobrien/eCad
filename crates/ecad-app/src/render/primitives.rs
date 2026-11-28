@@ -18,13 +18,7 @@ pub(crate) fn to_gpui(c: RGBA) -> Rgba {
     }
 }
 
-pub(crate) fn draw_overlay(
-    view: &View,
-    page: &Page,
-    overlay: &Overlay,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, cx: &mut App) {
     // Selected and hovered parts are drawn bolder and blue by `paint_page`,
     // rather than boxed. Control points of selected primitives.
     for handle in &overlay.handles {

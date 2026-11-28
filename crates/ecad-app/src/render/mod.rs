@@ -155,7 +155,7 @@ pub fn paint_page(
         fill_circle(view.sp(*p), view.len(1.0), INK, window);
     }
 
-    draw_overlay(view, page, overlay, window, cx);
+    draw_overlay(view, overlay, window, cx);
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -1,12 +1,9 @@
-//! Placing a new shape from the toolbar: the shape follows the pointer, snapped
-//! to the grid, until a click on the sheet drops it there. Escape (or picking
-//! another tool) puts it away.
+//! Placing a new shape from the toolbar: the shape follows the pointer at its
+//! size on the sheet, like a part dragged from the library, until a click
+//! drops it where it is shown (its origin on the grid point nearest the
+//! pointer). Escape (or picking another tool) puts it away.
 
 use super::*;
-use crate::render::{draw_primitive, to_gpui};
-
-/// How strongly the shape being placed is drawn, until it is dropped.
-const GHOST_ALPHA: f32 = 0.55;
 
 impl SheetView {
     /// Pick up a new `kind` to place, or put it away if it is already in hand.
@@ -19,13 +16,13 @@ impl SheetView {
         let again = self.placing == Some(kind);
         self.set_wire_mode(false, cx);
         self.placing = (!again).then_some(kind);
-        self.place_cursor = None;
+        self.placing_shown = false;
         cx.notify();
     }
 
     /// Put away the shape being placed. Returns whether there was one.
     pub(crate) fn cancel_placing(&mut self) -> bool {
-        self.place_cursor = None;
+        self.placing_shown = false;
         self.placing.take().is_some()
     }
 
@@ -34,8 +31,7 @@ impl SheetView {
         if self.placing.is_none() {
             return;
         }
-        self.place_cursor =
-            (!self.in_chrome(position)).then(|| self.model_at(position).snapped(GRID_PITCH));
+        self.placing_shown = !self.in_chrome(position);
         cx.notify();
     }
 
@@ -48,18 +44,17 @@ impl SheetView {
         let Some(kind) = self.placing.take() else {
             return false;
         };
-        self.place_cursor = None;
-        let at = self.model_at(position).snapped(GRID_PITCH);
+        self.placing_shown = false;
+        let at = library::landing_point(&self.view(), position);
         self.place_at(kind, at, cx);
         true
     }
 
-    /// The shape being placed, where it would land, and the colour to draw it.
-    pub(crate) fn placing_ghost(&self) -> Option<(Primitive, Rgba)> {
-        let item = self.new_item(self.placing?, self.place_cursor?);
-        let mut color = to_gpui(item.color);
-        color.a *= GHOST_ALPHA;
-        Some((item, color))
+    /// The shape being placed, while the pointer is over the sheet, to draw
+    /// with the library's drag preview.
+    pub(crate) fn placing_preview(&self) -> Option<Part> {
+        let kind = self.placing.filter(|_| self.placing_shown)?;
+        Some(Part::new(vec![self.new_item(kind, Pt::ORIGIN)], None))
     }
 
     /// A new `kind` in the current ink, centred on `at`.
@@ -89,17 +84,5 @@ impl SheetView {
         self.pending.clear();
         self.wire_cursor = None;
         cx.notify();
-    }
-}
-
-/// Draw the shape being placed, faded, on top of the page.
-pub(crate) fn paint_ghost(
-    ghost: Option<&(Primitive, Rgba)>,
-    view: &View,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if let Some((item, color)) = ghost {
-        draw_primitive(item, *color, view, window, cx);
     }
 }

@@ -150,6 +150,7 @@ impl SheetView {
         };
         let drag = LibraryDrag::new(entry);
         let label = drag.name.clone();
+        let sheet = self.view();
         div()
             .id(("library-part", index))
             .text_sm()
@@ -159,8 +160,8 @@ impl SheetView {
             .cursor_pointer()
             .hover(|style| style.bg(rgb(0xeeeeee)))
             .child(label)
-            .on_drag(drag, |drag: &LibraryDrag, _offset, _window, cx| {
-                cx.new(|_| LibraryDragPreview::new(drag))
+            .on_drag(drag, move |drag: &LibraryDrag, _offset, _window, cx| {
+                cx.new(|_| LibraryDragPreview::new(drag, sheet))
             })
             .into_any_element()
     }
@@ -173,8 +174,6 @@ impl SheetView {
     }
 }
 
-const PREVIEW_SYMBOL: f32 = 86.0;
-const PREVIEW_PAD: f32 = 6.0;
 const PREVIEW_INK: Rgba = Rgba {
     r: 0.13,
     g: 0.13,
@@ -183,15 +182,18 @@ const PREVIEW_INK: Rgba = Rgba {
 };
 
 /// The part's symbol that follows the pointer while a part is dragged to the
-/// sheet. Only the symbol is drawn, centred on the pointer.
+/// sheet, drawn at its size on the sheet, just where a drop would put it.
 pub(crate) struct LibraryDragPreview {
     symbol: Option<Part>,
+    /// The sheet's mapping to the screen when the drag began.
+    sheet: View,
 }
 
 impl LibraryDragPreview {
-    fn new(drag: &LibraryDrag) -> Self {
+    fn new(drag: &LibraryDrag, sheet: View) -> Self {
         Self {
             symbol: ecad_core::document::load_part(&drag.path).ok(),
+            sheet,
         }
     }
 }
@@ -199,89 +201,50 @@ impl LibraryDragPreview {
 impl Render for LibraryDragPreview {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let symbol = self.symbol.clone();
-        div()
-            .w(px(PREVIEW_SYMBOL))
-            .h(px(PREVIEW_SYMBOL))
-            .child(
-                canvas(
-                    move |_bounds, _window, _cx| (),
-                    move |_bounds, _state, window, cx| {
-                        let Some(symbol) = symbol.as_ref() else {
-                            return;
-                        };
-                        let Some(view) = preview_view(symbol, PREVIEW_SYMBOL) else {
-                            return;
-                        };
-                        let pointer = window.mouse_position();
-                        let view =
-                            centred_on(view, PREVIEW_SYMBOL, (pointer.x.into(), pointer.y.into()));
-                        for item in symbol.visible_items() {
-                            let color = if item.color.luminance() > 0.7 {
-                                PREVIEW_INK
-                            } else {
-                                to_gpui(item.color)
-                            };
-                            draw_primitive(item, color, &view, window, cx);
-                        }
-                    },
-                )
-                .w(px(PREVIEW_SYMBOL))
-                .h(px(PREVIEW_SYMBOL)),
-            )
-            .into_any_element()
+        let sheet = self.sheet;
+        // The symbol is painted at the pointer, wherever this element sits.
+        canvas(
+            move |_bounds, _window, _cx| (),
+            move |_bounds, _state, window, cx| {
+                if let Some(symbol) = symbol.as_ref() {
+                    paint_preview(symbol, &sheet, window, cx);
+                }
+            },
+        )
+        .w(px(1.0))
+        .h(px(1.0))
     }
 }
 
-/// Move a preview transform so its `size`-pixel box sits centred on `centre`, a
-/// point in window pixels.
-fn centred_on(mut view: View, size: f32, centre: (f32, f32)) -> View {
-    view.ox += centre.0 - size / 2.0;
-    view.oy += centre.1 - size / 2.0;
-    view
+/// Where a part dropped at `pointer` lands: its origin, snapped to the grid.
+pub(crate) fn landing_point(sheet: &View, pointer: Point<Pixels>) -> Pt {
+    sheet.model_at(pointer).snapped(GRID_PITCH)
 }
 
-/// A transform that fits the part's items into a `size` pixel square, with the
-/// symbol's bounding box centred in that square.
-fn preview_view(part: &Part, size: f32) -> Option<View> {
-    let mut min = Pt::new(f64::INFINITY, f64::INFINITY);
-    let mut max = Pt::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
-    let mut include = |p: Pt| {
-        min.x = min.x.min(p.x);
-        min.y = min.y.min(p.y);
-        max.x = max.x.max(p.x);
-        max.y = max.y.max(p.y);
-    };
-    for item in part.visible_items() {
-        for point in &item.points {
-            include(*point);
-        }
-        if matches!(item.kind, PrimitiveKind::Pin) {
-            for (a, b) in item.pin_segments() {
-                include(a);
-                include(b);
-            }
-        }
+/// Draw `symbol` as it looks while being dragged onto the sheet: at its size
+/// on the sheet, just where dropping it would put it. Shapes picked up from
+/// the toolbar are drawn the same way.
+pub(crate) fn paint_preview(symbol: &Part, sheet: &View, window: &mut Window, cx: &mut App) {
+    let at = landing_point(sheet, window.mouse_position());
+    for item in symbol.visible_items() {
+        let color = if item.color.luminance() > 0.7 {
+            PREVIEW_INK
+        } else {
+            to_gpui(item.color)
+        };
+        let mut item = item.clone();
+        item.move_by(at);
+        draw_primitive(&item, color, sheet, window, cx);
     }
-    if !min.x.is_finite() || max.x < min.x || max.y < min.y {
-        return None;
-    }
-
-    let avail = (size - PREVIEW_PAD * 2.0).max(1.0);
-    let w = ((max.x - min.x) as f32).max(0.5);
-    let h = ((max.y - min.y) as f32).max(0.5);
-    let zoom = (avail / w).min(avail / h);
-    Some(View {
-        zoom,
-        ox: PREVIEW_PAD + (avail - w * zoom) / 2.0 - min.x as f32 * zoom,
-        oy: PREVIEW_PAD + (avail - h * zoom) / 2.0,
-        sheet_h: max.y as f32,
-    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{build_tree, centred_on, part_name, preview_view, LibraryEntry, PREVIEW_PAD};
-    use ecad_core::{Part, Primitive, PrimitiveKind, Pt};
+    use super::{build_tree, landing_point, part_name, LibraryEntry};
+    use crate::render::View;
+    use ecad_core::Pt;
+    use gpui::point;
+    use gpui::px;
     use std::path::PathBuf;
 
     fn entry(rel: &str) -> LibraryEntry {
@@ -329,41 +292,16 @@ mod tests {
     }
 
     #[test]
-    fn the_preview_fits_the_symbol_inside_its_box() {
-        let mut item = Primitive::template(PrimitiveKind::Line);
-        item.points = vec![Pt::new(0.0, 0.0), Pt::new(10.0, 10.0)];
-        let part = Part::new(vec![item], None);
-
-        let view = preview_view(&part, 100.0).expect("a view for one line");
-        for p in [Pt::new(0.0, 0.0), Pt::new(10.0, 10.0)] {
-            let screen = view.sp(p);
-            let x: f32 = screen.x.into();
-            let y: f32 = screen.y.into();
-            assert!((PREVIEW_PAD..=100.0 - PREVIEW_PAD).contains(&x), "x {x}");
-            assert!((PREVIEW_PAD..=100.0 - PREVIEW_PAD).contains(&y), "y {y}");
-        }
-    }
-
-    #[test]
-    fn an_empty_part_has_no_preview() {
-        assert!(preview_view(&Part::new(Vec::new(), None), 100.0).is_none());
-    }
-
-    #[test]
-    fn the_preview_is_centred_on_the_pointer() {
-        let mut item = Primitive::template(PrimitiveKind::Line);
-        item.points = vec![Pt::new(0.0, 0.0), Pt::new(10.0, 10.0)];
-        let part = Part::new(vec![item], None);
-
-        let view = preview_view(&part, 100.0).expect("a view for one line");
-        let view = centred_on(view, 100.0, (300.0, 200.0));
-
-        // The middle of the symbol's bounding box lands on the pointer.
-        let a = view.sp(Pt::new(0.0, 0.0));
-        let b = view.sp(Pt::new(10.0, 10.0));
-        let (ax, bx): (f32, f32) = (a.x.into(), b.x.into());
-        let (ay, by): (f32, f32) = (a.y.into(), b.y.into());
-        assert!(((ax + bx) / 2.0 - 300.0).abs() < 0.01, "x centre");
-        assert!(((ay + by) / 2.0 - 200.0).abs() < 0.01, "y centre");
+    fn a_drop_lands_on_the_grid_point_nearest_the_pointer() {
+        let sheet = View {
+            zoom: 4.0,
+            ox: 100.0,
+            oy: 50.0,
+            sheet_h: 297.0,
+        };
+        let pointer = sheet.sp(Pt::new(42.0, 118.0));
+        assert_eq!(landing_point(&sheet, pointer), Pt::new(40.0, 120.0));
+        let corner = point(px(100.0), px(50.0 + 297.0 * 4.0));
+        assert_eq!(landing_point(&sheet, corner), Pt::new(0.0, 0.0));
     }
 }

@@ -30,12 +30,7 @@ impl Render for SheetView {
         self.apply_restore_centre();
         self.sync_view_state();
         self.maybe_schedule_autosave(cx);
-        let view = View {
-            zoom: self.zoom,
-            ox: self.ox,
-            oy: self.oy,
-            sheet_h: self.sheet_h,
-        };
+        let view = self.view();
 
         // Control points of selected single-primitive parts.
         let mut handles = Vec::new();
@@ -244,7 +239,7 @@ impl Render for SheetView {
             } => Some((*origin, *current)),
             _ => None,
         };
-        let ghost = self.placing_ghost();
+        let picked_up = self.placing_preview();
         let overlay = Overlay {
             selection: self.selection.clone(),
             hover: self.hover,
@@ -354,7 +349,6 @@ impl Render for SheetView {
                                 off_page: &off_page,
                             };
                             paint_page(&view, &context, &junctions, &overlay, window, cx);
-                            placing::paint_ghost(ghost.as_ref(), &view, window, cx);
                             if let Some(board) = page.board.as_ref() {
                                 let copper =
                                     ecad_core::BoardCopper::new(&drawing, &board_footprints);
@@ -377,6 +371,9 @@ impl Render for SheetView {
                                     cx,
                                 );
                             }
+                        }
+                        if let Some(part) = picked_up.as_ref() {
+                            library::paint_preview(part, &view, window, cx);
                         }
                     },
                 )

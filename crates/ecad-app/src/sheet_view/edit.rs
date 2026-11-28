@@ -470,7 +470,7 @@ impl SheetView {
                 return;
             }
         };
-        let centre = self.model_at(window.mouse_position()).snapped(GRID_PITCH);
+        let centre = library::landing_point(&self.view(), window.mouse_position());
         self.insert_library_part(&drag.rel, &definition, centre, cx);
     }
 

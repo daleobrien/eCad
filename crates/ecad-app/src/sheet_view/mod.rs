@@ -374,9 +374,9 @@ pub struct SheetView {
 
     wire_mode: bool,
     /// A shape picked from the toolbar, following the pointer until a click
-    /// drops it at `place_cursor` (snapped; `None` over the panels).
+    /// drops it; `placing_shown` while the pointer is over the sheet.
     placing: Option<PrimitiveKind>,
-    place_cursor: Option<Pt>,
+    placing_shown: bool,
     pan_mode: bool,
     pending: Vec<Pt>,
     wire_cursor: Option<Pt>,
@@ -455,7 +455,7 @@ impl SheetView {
             route_cursor: None,
             wire_mode: false,
             placing: None,
-            place_cursor: None,
+            placing_shown: false,
             pan_mode: false,
             pending: Vec::new(),
             wire_cursor: None,
@@ -490,13 +490,17 @@ impl SheetView {
     // MARK: - Geometry
 
     fn model_at(&self, p: Point<Pixels>) -> Pt {
-        let sx: f32 = p.x.into();
-        let sy: f32 = p.y.into();
-        let zoom = self.zoom.max(0.0001);
-        Pt::new(
-            ((sx - self.ox) / zoom) as f64,
-            (self.sheet_h - (sy - self.oy) / zoom) as f64,
-        )
+        self.view().model_at(p)
+    }
+
+    /// How the sheet maps onto the screen right now.
+    pub(crate) fn view(&self) -> View {
+        View {
+            zoom: self.zoom,
+            ox: self.ox,
+            oy: self.oy,
+            sheet_h: self.sheet_h,
+        }
     }
 
     /// The part nearest `p` within picking distance; on a tie, the one drawn

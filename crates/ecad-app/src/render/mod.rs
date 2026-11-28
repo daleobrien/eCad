@@ -57,6 +57,17 @@ impl View {
     pub fn len(&self, mm: f64) -> f32 {
         mm as f32 * self.zoom
     }
+
+    /// The model point under a screen point: the inverse of [`View::sp`].
+    pub fn model_at(&self, screen: Point<Pixels>) -> Pt {
+        let sx: f32 = screen.x.into();
+        let sy: f32 = screen.y.into();
+        let zoom = self.zoom.max(0.0001);
+        Pt::new(
+            ((sx - self.ox) / zoom) as f64,
+            (self.sheet_h - (sy - self.oy) / zoom) as f64,
+        )
+    }
 }
 
 /// What the canvas highlights on top of the drawing.

@@ -46,8 +46,8 @@ folder as a tree; click a folder to fold it away. Part rows show the part's
 name without the `.ecadpart` extension. The top-level categories start folded
 in a drawing that has not been viewed before, and the folded folders are
 remembered with the drawing. **Drag a part onto the sheet** to place it: the
-part's symbol follows the pointer, and dropping places the part at the pointer
-(in grid steps) with the next free reference. Clicking a row does not place
+part's symbol follows the pointer at its real size, snapped to the grid, and
+dropping places it just where it is shown, with the next free reference. Clicking a row does not place
 anything.
 
 ## Selecting and moving
@@ -76,8 +76,9 @@ anything.
 
 The toolbar places a **text, line, rectangle, 2- or 3-point circle
 and arc, Bézier curve, pin or net label**: click its button and the new item
-follows the pointer, snapped to the grid, until you click on the sheet to drop
-it there. **Esc** (or clicking the button again) cancels. New items
+follows the pointer at its real size on the sheet, like a part dragged from
+the library, until you click to drop it just where it is shown (snapped to
+the grid). **Esc** (or clicking the button again) cancels. New items
 use the current width, line style and colour.
 
 The **line style** control (beside the width) sets lines and shapes solid,

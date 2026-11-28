@@ -284,20 +284,18 @@ fn leg_is_free(
             continue;
         }
         for item in &part.items {
-            match item.kind {
+            let joins = match item.kind {
                 PrimitiveKind::Pin | PrimitiveKind::NetLabel => {
-                    if item.points.first().is_some_and(|&q| on_leg(q)) {
-                        return false;
-                    }
+                    item.points.first().is_some_and(|&q| on_leg(q))
                 }
                 PrimitiveKind::Wire => {
-                    if item.points.iter().any(|&q| on_leg(q))
+                    item.points.iter().any(|&q| on_leg(q))
                         || (!two_point && Netlist::is_on(next, &item.points))
-                    {
-                        return false;
-                    }
                 }
-                _ => {}
+                _ => false,
+            };
+            if joins {
+                return false;
             }
         }
     }

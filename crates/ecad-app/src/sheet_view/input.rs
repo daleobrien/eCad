@@ -25,6 +25,9 @@ impl SheetView {
         if self.toolbar_popup.take().is_some() {
             cx.notify();
         }
+        if ev.button == MouseButton::Left && self.click_in_place_editor(ev.position, window, cx) {
+            return;
+        }
         if self.in_chrome(ev.position) {
             return;
         }

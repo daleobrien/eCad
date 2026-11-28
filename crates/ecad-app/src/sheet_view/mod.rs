@@ -7,6 +7,7 @@ mod caret;
 mod commands;
 mod dialogs;
 mod edit;
+mod edit_overlay;
 mod files;
 mod find;
 mod follow;
@@ -21,7 +22,7 @@ mod state;
 mod toolbar;
 mod view;
 
-use self::caret::{caret_text, edit_text};
+use self::caret::{caret_text, edit_text, FieldSpot, FIELD_FONT};
 pub(crate) use self::library::LibraryDrag;
 use self::toolbar::ToolbarPopup;
 use crate::text_edit::TextEdit;
@@ -261,6 +262,7 @@ impl From<InspectorTab> for RightTab {
 }
 
 /// What the in-place editor is editing.
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum EditTarget {
     Item { part: Uuid, item: usize },
     Field { part: Uuid, field: InspectorField },

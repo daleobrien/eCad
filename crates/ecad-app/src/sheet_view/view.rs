@@ -66,68 +66,7 @@ impl Render for SheetView {
         };
 
         // The in-place text editor box (an on-sheet label, or the find box).
-        let edit = self.editing.as_ref().and_then(|state| match &state.target {
-            EditTarget::Item { part, item } | EditTarget::PinNumber { part, item } => {
-                let page = self.drawing.pages.get(self.page_index)?;
-                let part = page.parts.iter().find(|p| p.id == *part)?;
-                let item = part.items.get(*item)?;
-                // A pin's box goes over the name or the number being edited.
-                let number = matches!(state.target, EditTarget::PinNumber { .. });
-                let b = match item.pin_label_boxes() {
-                    Some((number_box, _)) if number => number_box,
-                    Some((_, name_box)) => name_box,
-                    None => item.bounds(),
-                };
-                let top_left = view.sp(Pt::new(b.x, b.max_y()));
-                let x: f32 = top_left.x.into();
-                let y: f32 = top_left.y.into();
-                let w = view.len(b.w).max(60.0) + 10.0;
-                let h = view.len(b.h).max(16.0) + 6.0;
-                Some(EditOverlay {
-                    x,
-                    y,
-                    w,
-                    h,
-                    text: state.buffer.text().to_string(),
-                    caret: state.buffer.split().0.len(),
-                    caret_on: self.caret_on,
-                    size_px: (5.0 * view.zoom).max(10.0),
-                })
-            }
-            EditTarget::Field { .. } | EditTarget::Shape { .. } => None,
-            EditTarget::BoardField(_) | EditTarget::PlacementField { .. } => None,
-            EditTarget::TitleField(field) => {
-                let r = title_cell(sheet, (*field).cell());
-                let top_left = view.sp(Pt::new(r.x, r.max_y()));
-                let x: f32 = top_left.x.into();
-                let y: f32 = top_left.y.into();
-                let w = view.len(r.w).max(60.0);
-                let h = view.len(r.h).max(16.0);
-                Some(EditOverlay {
-                    x,
-                    y,
-                    w,
-                    h,
-                    text: state.buffer.text().to_string(),
-                    caret: state.buffer.split().0.len(),
-                    caret_on: self.caret_on,
-                    size_px: (6.0 * view.zoom).max(11.0),
-                })
-            }
-            EditTarget::Find => {
-                let w = 320.0f32;
-                Some(EditOverlay {
-                    x: (self.viewport_w - w) / 2.0,
-                    y: TOOLBAR_HEIGHT + 12.0,
-                    w,
-                    h: 26.0,
-                    text: state.buffer.text().to_string(),
-                    caret: state.buffer.split().0.len(),
-                    caret_on: self.caret_on,
-                    size_px: 14.0,
-                })
-            }
-        });
+        let edit = self.edit_overlay();
 
         let drawing = self.drawing.clone();
         let page_index = self.page_index;

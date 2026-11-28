@@ -118,6 +118,7 @@ impl SheetView {
             } else {
                 value.text().to_string()
             };
+            let spot = FieldSpot::default();
             let shown = edit_text(focused.then_some(value), placeholder, caret_on);
             panel = panel.child(
                 div()
@@ -133,13 +134,24 @@ impl SheetView {
                             .border_1()
                             .border_color(rgb(0xcccccc))
                             .bg(bg)
+                            .relative()
+                            .text_size(px(FIELD_FONT))
                             .child(shown)
+                            .child(spot.tracker())
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(move |this, _ev: &MouseDownEvent, _w, cx| {
+                                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                                     if let Some(d) = this.dialog.as_mut() {
                                         d.focus = field;
+                                        let text = d.focused_text_mut();
+                                        // Its text starts past the border and 5 px padding.
+                                        if let Some(at) =
+                                            spot.caret_at(text.text(), ev.position, 6.0, window)
+                                        {
+                                            text.set_caret(at);
+                                        }
                                     }
+                                    this.caret_on = true;
                                     cx.notify();
                                 }),
                             ),

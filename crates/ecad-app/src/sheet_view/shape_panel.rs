@@ -24,6 +24,7 @@ impl SheetView {
             } else {
                 rgb(0xffffff)
             };
+            let spot = FieldSpot::default();
             let shown = edit_text(editing.as_ref(), field.value(item), self.caret_on);
             content = content.child(
                 div()
@@ -39,12 +40,22 @@ impl SheetView {
                             .border_1()
                             .border_color(rgb(0xcccccc))
                             .bg(bg)
-                            .child(shown),
+                            .relative()
+                            .text_size(px(FIELD_FONT))
+                            .child(shown)
+                            .child(spot.tracker()),
                     )
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                            this.start_shape_edit(id, field, cx)
+                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            this.click_field(
+                                EditTarget::Shape { part: id, field },
+                                &spot,
+                                ev.position,
+                                window,
+                                cx,
+                                |this, cx| this.start_shape_edit(id, field, cx),
+                            )
                         }),
                     ),
             );

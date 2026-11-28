@@ -11,6 +11,8 @@
 //! | ⌘← / ⌘→, Home / End     | start or end of the line              |
 //! | Backspace / Delete      | the character before / after          |
 //! | ⌥Backspace              | the word before                       |
+//!
+//! A click in the text puts the caret at the nearest gap ([`TextEdit::set_caret`]).
 
 /// A field's text and caret (a byte offset on a character boundary).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -38,6 +40,16 @@ impl TextEdit {
     /// The text before and after the caret.
     pub(crate) fn split(&self) -> (&str, &str) {
         self.text.split_at(self.caret)
+    }
+
+    /// Put the caret at byte offset `at`, or the character boundary just
+    /// before it (and no further than the end).
+    pub(crate) fn set_caret(&mut self, at: usize) {
+        let mut at = at.min(self.text.len());
+        while !self.text.is_char_boundary(at) {
+            at -= 1;
+        }
+        self.caret = at;
     }
 
     pub(crate) fn insert(&mut self, s: &str) {
@@ -225,5 +237,16 @@ mod tests {
         assert!(!edit.key("escape", Some("\u{1b}"), false, false));
         assert!(edit.key("space", None, false, false));
         assert_eq!(edit.text(), "x ab");
+    }
+
+    #[test]
+    fn the_caret_can_be_put_anywhere_on_a_character_boundary() {
+        let mut edit = TextEdit::new("aµb");
+        edit.set_caret(0);
+        assert_eq!(edit.split(), ("", "aµb"));
+        edit.set_caret(2); // inside the two bytes of µ
+        assert_eq!(edit.split(), ("a", "µb"));
+        edit.set_caret(99);
+        assert_eq!(edit.split(), ("aµb", ""));
     }
 }

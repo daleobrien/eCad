@@ -121,7 +121,8 @@ Typing "R12" or "R?" on a reference sets its prefix and number. Double-click
 a pin's number or name to edit that one.
 
 Every editable box (labels on the sheet, the panel fields, the title block,
-Find and New IC) shows a blinking caret. **← / →** move it, **⌥← / ⌥→** (Alt
+Find and New IC) shows a blinking caret; **click** in the text to put the
+caret there. **← / →** move it, **⌥← / ⌥→** (Alt
 on Linux) by a word, **⌘← / ⌘→** or **Home / End** to the start or end of the
 line; **Backspace** and **Delete** remove the character before or after it
 (**⌥Backspace** the word before), and **⌘V** pastes.

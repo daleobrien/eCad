@@ -89,6 +89,7 @@ impl SheetView {
                         None => None,
                     };
                     let editing = editing_buffer.is_some();
+                    let spot = FieldSpot::default();
                     let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
                     let bg = if editing {
                         rgb(0xd6e4ff)
@@ -108,12 +109,22 @@ impl SheetView {
                                 .border_1()
                                 .border_color(rgb(0xcccccc))
                                 .bg(bg)
-                                .child(shown),
+                                .relative()
+                                .text_size(px(FIELD_FONT))
+                                .child(shown)
+                                .child(spot.tracker()),
                         )
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                                this.start_field_edit(id, field, cx)
+                            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                                this.click_field(
+                                    EditTarget::Field { part: id, field },
+                                    &spot,
+                                    ev.position,
+                                    window,
+                                    cx,
+                                    |this, cx| this.start_field_edit(id, field, cx),
+                                )
                             }),
                         );
                     content = content.child(row);
@@ -334,6 +345,7 @@ impl SheetView {
                 None => None,
             };
             let editing = editing_buffer.is_some();
+            let spot = FieldSpot::default();
             let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
             let bg = if editing {
                 rgb(0xd6e4ff)
@@ -354,12 +366,22 @@ impl SheetView {
                             .border_1()
                             .border_color(rgb(0xcccccc))
                             .bg(bg)
-                            .child(shown),
+                            .relative()
+                            .text_size(px(FIELD_FONT))
+                            .child(shown)
+                            .child(spot.tracker()),
                     )
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |this, _ev: &MouseDownEvent, _w, cx| {
-                            this.start_board_field_edit(field, cx)
+                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            this.click_field(
+                                EditTarget::BoardField(field),
+                                &spot,
+                                ev.position,
+                                window,
+                                cx,
+                                |this, cx| this.start_board_field_edit(field, cx),
+                            )
                         }),
                     ),
             );
@@ -443,6 +465,7 @@ impl SheetView {
                         None => None,
                     };
                     let editing = editing_buffer.is_some();
+                    let spot = FieldSpot::default();
                     let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
                     let bg = if editing {
                         rgb(0xd6e4ff)
@@ -463,12 +486,22 @@ impl SheetView {
                                     .border_1()
                                     .border_color(rgb(0xcccccc))
                                     .bg(bg)
-                                    .child(shown),
+                                    .relative()
+                                    .text_size(px(FIELD_FONT))
+                                    .child(shown)
+                                    .child(spot.tracker()),
                             )
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(move |this, _ev: &MouseDownEvent, _w, cx| {
-                                    this.start_placement_field_edit(id, field, cx)
+                                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                                    this.click_field(
+                                        EditTarget::PlacementField { id, field },
+                                        &spot,
+                                        ev.position,
+                                        window,
+                                        cx,
+                                        |this, cx| this.start_placement_field_edit(id, field, cx),
+                                    )
                                 }),
                             ),
                     );

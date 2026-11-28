@@ -526,6 +526,25 @@ pub(crate) fn text_width(text: &str, size_px: f32, window: &mut Window) -> f32 {
     layout.width.into()
 }
 
+/// The caret position (a byte offset on a character boundary) in `text`,
+/// drawn at `size_px`, nearest to `x` pixels from where the text starts.
+pub(crate) fn caret_index_at(text: &str, size_px: f32, x: f32, window: &mut Window) -> usize {
+    nearest_caret(text, x, |before| text_width(before, size_px, window))
+}
+
+/// The character boundary in `text` whose `width` (of the text before it)
+/// is nearest `x`.
+fn nearest_caret(text: &str, x: f32, mut width: impl FnMut(&str) -> f32) -> usize {
+    let mut best = (0, x.abs());
+    for (at, _) in text.char_indices().skip(1).chain([(text.len(), ' ')]) {
+        let d = (width(&text[..at]) - x).abs();
+        if d < best.1 {
+            best = (at, d);
+        }
+    }
+    best.0
+}
+
 pub(crate) fn draw_text_left(
     text: &str,
     left: Point<Pixels>,
@@ -550,3 +569,25 @@ pub(crate) fn draw_text_left(
 }
 
 // MARK: - Board
+
+#[cfg(test)]
+mod tests {
+    use super::nearest_caret;
+
+    /// Every character 10 px wide.
+    fn mono(before: &str) -> f32 {
+        before.chars().count() as f32 * 10.0
+    }
+
+    #[test]
+    fn a_click_puts_the_caret_at_the_nearest_gap_between_characters() {
+        assert_eq!(nearest_caret("abc", -5.0, mono), 0);
+        assert_eq!(nearest_caret("abc", 4.0, mono), 0);
+        assert_eq!(nearest_caret("abc", 6.0, mono), 1);
+        assert_eq!(nearest_caret("abc", 24.0, mono), 2);
+        assert_eq!(nearest_caret("abc", 99.0, mono), 3);
+        // Byte offsets stay on character boundaries.
+        assert_eq!(nearest_caret("µµ", 11.0, mono), 2);
+        assert_eq!(nearest_caret("", 50.0, mono), 0);
+    }
+}

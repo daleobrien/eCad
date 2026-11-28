@@ -53,7 +53,7 @@ impl SheetView {
             return;
         }
         self.last_bounds = Some(state);
-        if let Some(dir) = crate::app_support_dir() {
+        if let Some(dir) = crate::paths::state_dir() {
             let _ = std::fs::create_dir_all(&dir);
             let _ = std::fs::write(
                 dir.join("window_state.txt"),

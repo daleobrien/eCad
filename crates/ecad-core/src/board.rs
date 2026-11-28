@@ -154,7 +154,7 @@ pub struct Pad {
 }
 
 /// A PCB footprint: pads plus silkscreen.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Footprint {
     pub name: String,
@@ -162,17 +162,6 @@ pub struct Footprint {
     /// Silkscreen lines and circles.
     pub silk: Vec<Primitive>,
     pub description: String,
-}
-
-impl Default for Footprint {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            pads: Vec::new(),
-            silk: Vec::new(),
-            description: String::new(),
-        }
-    }
 }
 
 /// One schematic part's footprint on the board.

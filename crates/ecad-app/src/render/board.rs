@@ -415,11 +415,9 @@ pub(crate) fn draw_silk(
                 stroke_poly(&pts, arc.is_full_circle(), width, color, view, window);
             }
         }
-        PrimitiveKind::Bezier => {
-            if item.points.len() >= 4 {
-                let pts: Vec<Pt> = item.points.iter().take(4).map(|p| tf(*p)).collect();
-                stroke_bezier(&pts, width, color, view, window);
-            }
+        PrimitiveKind::Bezier if item.points.len() >= 4 => {
+            let pts: Vec<Pt> = item.points.iter().take(4).map(|p| tf(*p)).collect();
+            stroke_bezier(&pts, width, color, view, window);
         }
         _ => {}
     }

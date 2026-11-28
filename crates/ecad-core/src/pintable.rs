@@ -156,7 +156,7 @@ impl PinTable {
                     .cloned()
                     .collect();
                 if power.is_empty() {
-                    let n = (free.len() + 1) / 2;
+                    let n = free.len().div_ceil(2);
                     left.extend(free[..n].iter().cloned());
                     right.extend(free[n..].iter().cloned());
                 } else {
@@ -169,7 +169,7 @@ impl PinTable {
                 }
             }
             Layout::Split => {
-                let n = (free.len() + 1) / 2;
+                let n = free.len().div_ceil(2);
                 left.extend(free[..n].iter().cloned());
                 right.extend(free[n..].iter().cloned());
             }
@@ -312,14 +312,16 @@ impl PinTable {
         name_label.field = Some(LabelField::Name);
         items.push(name_label);
 
-        let mut info = PartInfo::default();
-        info.prefix = if prefix.is_empty() {
-            "U".to_string()
-        } else {
-            prefix.to_string()
+        let info = PartInfo {
+            prefix: if prefix.is_empty() {
+                "U".to_string()
+            } else {
+                prefix.to_string()
+            },
+            name: name.to_string(),
+            footprint: footprint.to_string(),
+            ..PartInfo::default()
         };
-        info.name = name.to_string();
-        info.footprint = footprint.to_string();
         let mut part = Part::new(items, Some(info));
         part.sync_labels();
         part

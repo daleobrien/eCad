@@ -38,15 +38,18 @@ pub fn title_cell_at(sheet: Size, p: Pt) -> Option<TitleCell> {
 
 pub(crate) fn draw_title_block(
     view: &View,
-    sheet: Size,
-    page: &Page,
-    page_index: usize,
-    page_count: usize,
-    title: Option<&TitleBlock>,
-    display_name: &str,
+    context: &PageContext,
     window: &mut Window,
     cx: &mut App,
 ) {
+    let PageContext {
+        sheet,
+        page,
+        page_index,
+        page_count,
+        title,
+        display_name,
+    } = *context;
     let block = title.cloned().unwrap_or_default();
     let o = title_origin(sheet);
     let ink = gray(0.1);

@@ -386,16 +386,16 @@ pub fn import_symbols(text: &str) -> Result<Vec<ImportedPart>> {
             .and_then(|base| by_name.get(base).copied())
         {
             Some(parent) => parent,
-            None => *symbol,
+            None => symbol,
         };
         let count = unit_count(body);
         for unit in 1..=count {
             let mut items = primitives_of(body, unit, &placement);
-            items.extend(labels(*symbol, &placement));
+            items.extend(labels(symbol, &placement));
             if items.is_empty() {
                 continue;
             }
-            let mut details = info(None, *symbol, name);
+            let mut details = info(None, symbol, name);
             if count > 1 {
                 details.fields.push(PartField {
                     name: "Unit".to_string(),
@@ -404,7 +404,7 @@ pub fn import_symbols(text: &str) -> Result<Vec<ImportedPart>> {
             }
             let mut part = Part::new(items, Some(details));
             part.sync_labels();
-            let safe = name.replace(|c: char| c == '/' || c == ':', "-");
+            let safe = name.replace(['/', ':'], "-");
             let filename = if count > 1 {
                 format!("{safe} unit {}", unit_letter(unit))
             } else {

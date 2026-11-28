@@ -38,7 +38,7 @@ test:
 
 check:
 	cargo fmt --all --check
-	cargo clippy --workspace --all-targets
+	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
 
 app: release
@@ -46,6 +46,8 @@ app: release
 	cp "$(BIN)" "$(APP)/Contents/MacOS/eCad"
 	cp Resources/Info.plist "$(APP)/Contents/Info.plist"
 	cp -f Resources/eCad.icns "$(APP)/Contents/Resources/eCad.icns"
+	rm -rf "$(APP)/Contents/Resources/Library"
+	cp -R Library "$(APP)/Contents/Resources/Library"
 	codesign --force --sign - "$(APP)"
 	@echo "Built $(APP)"
 

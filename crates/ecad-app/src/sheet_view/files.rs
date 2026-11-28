@@ -165,7 +165,7 @@ impl SheetView {
     }
 
     pub(crate) fn import_kicad_symbols(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = default_library_root() else {
+        let Some(root) = crate::library_location::library_root() else {
             eprintln!("no library folder found");
             return;
         };
@@ -192,9 +192,7 @@ impl SheetView {
                 match ecad_core::kicad::import_symbols(&text) {
                     Ok(parts) => {
                         for imported in parts {
-                            let safe = imported
-                                .filename
-                                .replace(|c: char| c == '/' || c == '\\', "-");
+                            let safe = imported.filename.replace(['/', '\\'], "-");
                             let out = dir.join(format!("{safe}.ecadpart"));
                             let saved = ecad_core::document::write_part(&imported.part)
                                 .ok()
@@ -227,7 +225,7 @@ impl SheetView {
     }
 
     pub(crate) fn import_kicad_footprint(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = default_library_root() else {
+        let Some(root) = crate::library_location::library_root() else {
             eprintln!("no library folder found");
             return;
         };
@@ -253,7 +251,7 @@ impl SheetView {
                 };
                 match ecad_core::kicad::import_footprint(&text) {
                     Ok(footprint) => {
-                        let safe = footprint.name.replace(|c| c == '/' || c == ':', "-");
+                        let safe = footprint.name.replace(['/', ':'], "-");
                         let saved = ecad_core::document::write_footprint(&footprint)
                             .ok()
                             .and_then(|bytes| {
@@ -359,7 +357,7 @@ impl SheetView {
         let mut drawings = 0;
         let mut changed = 0;
         let mut failed = 0;
-        if let Some(root) = default_library_root() {
+        if let Some(root) = crate::library_location::library_root() {
             match ecad_core::document::upgrade_library(&root) {
                 Ok(report) => {
                     parts = report.parts;

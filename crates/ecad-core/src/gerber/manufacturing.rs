@@ -211,7 +211,7 @@ pub fn manufacturing(
             .unwrap_or_default()
     };
     let mut placements: Vec<&BoardPlacement> = board.placements.iter().collect();
-    placements.sort_by(|a, b| reference(a).cmp(&reference(b)));
+    placements.sort_by_cached_key(|placement| reference(placement));
 
     let mut positions = vec!["Designator,Mid X,Mid Y,Layer,Rotation".to_string()];
     let mut bom: BTreeMap<String, BomLine> = BTreeMap::new();

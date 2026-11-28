@@ -10,6 +10,7 @@ pub mod bom;
 pub mod design_check;
 pub mod document;
 pub mod footprints;
+pub mod fsutil;
 pub mod geometry;
 pub mod gerber;
 pub mod gzip;

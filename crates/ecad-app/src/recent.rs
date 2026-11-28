@@ -1,8 +1,8 @@
 //! The File ▸ Open Recent list.
 //!
-//! Paths are stored most recent first in
-//! `~/Library/Application Support/eCad/recent.txt` and mirrored in memory so the
-//! menu can be rebuilt cheaply.
+//! Paths are stored most recent first in `recent.txt` in the
+//! [state folder](crate::paths::state_dir) and mirrored in memory so the menu
+//! can be rebuilt cheaply.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -11,7 +11,7 @@ use std::sync::{Mutex, OnceLock};
 pub(crate) const MAX_RECENT: usize = 10;
 
 fn list_path() -> Option<PathBuf> {
-    crate::app_support_dir().map(|dir| dir.join("recent.txt"))
+    crate::paths::state_dir().map(|dir| dir.join("recent.txt"))
 }
 
 fn store() -> &'static Mutex<Vec<PathBuf>> {
@@ -77,7 +77,7 @@ fn write(list: &[PathBuf]) {
         .map(|p| p.display().to_string())
         .collect::<Vec<_>>()
         .join("\n");
-    let _ = std::fs::write(file, text);
+    let _ = ecad_core::fsutil::write_atomic(file, text);
 }
 
 /// Menu labels for `files`, adding the folder when two files share a name.

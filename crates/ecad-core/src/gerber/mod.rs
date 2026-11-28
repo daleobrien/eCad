@@ -54,27 +54,28 @@ mod tests {
     }
 
     fn sample_footprint() -> Footprint {
-        let mut footprint = Footprint::default();
-        footprint.name = "TEST".to_string();
-        footprint.pads = vec![
-            Pad {
-                number: 1,
-                shape: PadShape::Rect,
-                center: Pt::new(-1.0, 0.0),
-                size: Size::new(1.0, 0.6),
-                rotation: 0.0,
-                drill: None,
-            },
-            Pad {
-                number: 2,
-                shape: PadShape::Rect,
-                center: Pt::new(1.0, 0.0),
-                size: Size::new(1.0, 0.6),
-                rotation: 0.0,
-                drill: None,
-            },
-        ];
-        footprint
+        Footprint {
+            name: "TEST".to_string(),
+            pads: vec![
+                Pad {
+                    number: 1,
+                    shape: PadShape::Rect,
+                    center: Pt::new(-1.0, 0.0),
+                    size: Size::new(1.0, 0.6),
+                    rotation: 0.0,
+                    drill: None,
+                },
+                Pad {
+                    number: 2,
+                    shape: PadShape::Rect,
+                    center: Pt::new(1.0, 0.0),
+                    size: Size::new(1.0, 0.6),
+                    rotation: 0.0,
+                    drill: None,
+                },
+            ],
+            ..Footprint::default()
+        }
     }
 
     #[test]

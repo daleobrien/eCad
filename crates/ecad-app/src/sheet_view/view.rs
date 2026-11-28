@@ -143,7 +143,7 @@ impl Render for SheetView {
             .get(page_index)
             .and_then(|page| page.board.as_ref())
         {
-            let root = default_library_root();
+            let root = crate::library_location::library_root();
             for placement in &board.placements {
                 if let std::collections::hash_map::Entry::Vacant(entry) =
                     self.footprint_cache.entry(placement.footprint.clone())
@@ -513,19 +513,15 @@ impl Render for SheetView {
                     move |bounds, _state, window, cx| {
                         window.paint_quad(fill(bounds, rgb(0xffffff)));
                         if let Some(page) = drawing.pages.get(page_index) {
-                            paint_page(
-                                &view,
+                            let context = PageContext {
                                 sheet,
                                 page,
                                 page_index,
                                 page_count,
-                                title.as_ref(),
-                                &display_name,
-                                &junctions,
-                                &overlay,
-                                window,
-                                cx,
-                            );
+                                title: title.as_ref(),
+                                display_name: &display_name,
+                            };
+                            paint_page(&view, &context, &junctions, &overlay, window, cx);
                             if let Some(board) = page.board.as_ref() {
                                 let copper =
                                     ecad_core::BoardCopper::new(&drawing, &board_footprints);

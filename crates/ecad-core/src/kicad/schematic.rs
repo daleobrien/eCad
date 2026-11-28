@@ -273,28 +273,20 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
         view: None,
     };
     if let Some(title) = root.child("title_block") {
-        let mut block = TitleBlock::default();
-        block.title = title
-            .child("title")
-            .and_then(|t| t.atom(1))
-            .unwrap_or("")
-            .to_string();
-        block.revision = title
-            .child("rev")
-            .and_then(|t| t.atom(1))
-            .unwrap_or("")
-            .to_string();
-        block.date = title
-            .child("date")
-            .and_then(|t| t.atom(1))
-            .unwrap_or("")
-            .to_string();
-        block.company = title
-            .child("company")
-            .and_then(|t| t.atom(1))
-            .unwrap_or("")
-            .to_string();
-        drawing.title_block = Some(block);
+        let field = |key: &str| {
+            title
+                .child(key)
+                .and_then(|t| t.atom(1))
+                .unwrap_or("")
+                .to_string()
+        };
+        drawing.title_block = Some(TitleBlock {
+            title: field("title"),
+            revision: field("rev"),
+            date: field("date"),
+            company: field("company"),
+            ..TitleBlock::default()
+        });
     }
 
     Ok(ImportResult { drawing, notes })

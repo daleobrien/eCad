@@ -135,11 +135,10 @@ impl Netlist {
         let mut group_order: Vec<ItemRef> = Vec::new();
         for r in &order {
             let root = find(&mut parent, *r);
-            if !groups.contains_key(&root) {
-                groups.insert(root, Net::default());
+            let net = groups.entry(root).or_insert_with(|| {
                 group_order.push(root);
-            }
-            let net = groups.get_mut(&root).unwrap();
+                Net::default()
+            });
             match kinds.get(r).copied().unwrap_or(PrimitiveKind::Pin) {
                 PrimitiveKind::Wire => net.wires.push(*r),
                 PrimitiveKind::NetLabel => net.labels.push(*r),
@@ -229,7 +228,7 @@ impl Netlist {
             .iter()
             .map(|r| Netlist::pin_name(*r, drawing))
             .collect();
-        pins.sort_by(|a, b| a.cmp(b));
+        pins.sort();
         if pins.is_empty() {
             format!("Net {}: not connected to any pins", net.name)
         } else {
@@ -251,7 +250,7 @@ impl Netlist {
                 .iter()
                 .map(|r| Netlist::pin_name(*r, drawing))
                 .collect();
-            pins.sort_by(|a, b| a.cmp(b));
+            pins.sort();
             lines.push(format!("{}: {}", net.name, pins.join(" ")));
         }
         lines.join("\n") + "\n"
@@ -518,12 +517,14 @@ mod tests {
     fn kicad_netlist_lists_components_and_nodes() {
         use crate::model::PartInfo;
 
-        let mut info = PartInfo::default();
-        info.prefix = "R".into();
-        info.index = Some(1);
-        info.value = "10k".into();
-        info.footprint = "0805".into();
-        info.name = "Resistor".into();
+        let info = PartInfo {
+            prefix: "R".into(),
+            index: Some(1),
+            value: "10k".into(),
+            footprint: "0805".into(),
+            name: "Resistor".into(),
+            ..PartInfo::default()
+        };
 
         let mut pin_a = crate::model::Primitive::new(PrimitiveKind::Pin, vec![pt(0.0, 0.0)]);
         pin_a.number = 1;

@@ -65,7 +65,7 @@ impl SheetView {
             return;
         }
 
-        let toggling = ev.modifiers.platform || ev.modifiers.shift;
+        let toggling = ev.modifiers.secondary() || ev.modifiers.shift;
 
         match ev.button {
             MouseButton::Left => {
@@ -280,7 +280,7 @@ impl SheetView {
         if dx == 0.0 && dy == 0.0 {
             return;
         }
-        if ev.modifiers.platform {
+        if ev.modifiers.secondary() {
             let factor = 1.1f32.powf(dy / 30.0).clamp(0.5, 2.0);
             self.zoom_around(ev.position, factor);
         } else {
@@ -299,7 +299,7 @@ impl SheetView {
     ) {
         let key = ev.keystroke.key.to_lowercase();
         let modifiers = &ev.keystroke.modifiers;
-        let command = modifiers.platform;
+        let command = modifiers.secondary();
 
         // While the New IC dialog is open, keys go to it.
         if self.dialog.is_some() {

@@ -23,6 +23,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
 use crate::board::Footprint;
+use crate::fsutil;
 use crate::gzip;
 use crate::model::{Drawing, Part};
 
@@ -112,7 +113,7 @@ fn encode<T: Serialize>(value: &T, format: &str, version: u32) -> Result<Vec<u8>
         "body": value,
     });
     let raw = serde_json::to_vec(&envelope)?;
-    Ok(gzip::compress(&raw)?)
+    gzip::compress(&raw)
 }
 
 /// Upgrade a body from on-disk `from` to the current `to` version.
@@ -178,7 +179,7 @@ pub fn load_drawing(path: impl AsRef<Path>) -> Result<Drawing> {
 }
 
 pub fn save_drawing(drawing: &Drawing, path: impl AsRef<Path>) -> Result<()> {
-    std::fs::write(path, write_drawing(drawing)?)?;
+    fsutil::write_atomic(path, write_drawing(drawing)?)?;
     Ok(())
 }
 
@@ -209,7 +210,7 @@ pub fn load_part(path: impl AsRef<Path>) -> Result<Part> {
 }
 
 pub fn save_part(part: &Part, path: impl AsRef<Path>) -> Result<()> {
-    std::fs::write(path, write_part(part)?)?;
+    fsutil::write_atomic(path, write_part(part)?)?;
     Ok(())
 }
 
@@ -228,7 +229,7 @@ pub fn load_footprint(path: impl AsRef<Path>) -> Result<Footprint> {
 }
 
 pub fn save_footprint(footprint: &Footprint, path: impl AsRef<Path>) -> Result<()> {
-    std::fs::write(path, write_footprint(footprint)?)?;
+    fsutil::write_atomic(path, write_footprint(footprint)?)?;
     Ok(())
 }
 
@@ -312,7 +313,7 @@ fn re_save(path: &Path, kind: Kind, report: &mut UpgradeReport) {
         }
     };
     let changed = out != bytes;
-    if let Err(error) = std::fs::write(path, &out) {
+    if let Err(error) = fsutil::write_atomic(path, &out) {
         report.failed.push((path.to_path_buf(), error.to_string()));
         return;
     }

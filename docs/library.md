@@ -6,9 +6,18 @@ automatically numbered copy** at the centre of the view — the first `U` is `U1
 the next `U2`, and so on. A placed copy remembers the library file, its offset,
 rotation and flip, so it can be redrawn from the library.
 
-The library folder is the repo's `Library/`, or
-`~/Library/Application Support/eCad/Library` if there is no repo copy. It is
-scanned once at launch.
+The library folder is found at launch, taking the first of:
+
+1. the folder named by the `ECAD_LIBRARY` environment variable;
+2. the repo's `Library/`, when eCad runs from a source checkout (`make run`, or
+   the `build/eCad.app` that `make app` makes);
+3. your own library in eCad's data folder:
+   `~/Library/Application Support/eCad/Library` on macOS, or
+   `~/.local/share/ecad/Library` on Linux (`$XDG_DATA_HOME/ecad/Library` if
+   set). The first time it is needed it is filled with a copy of the starter
+   library that ships inside the app, so imports have a writable home.
+
+It is scanned once at launch.
 
 ## The starter library
 

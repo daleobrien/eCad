@@ -124,7 +124,7 @@ impl SheetView {
                 .collect(),
             None => return,
         };
-        let root = default_library_root();
+        let root = crate::library_location::library_root();
         for name in names {
             if let std::collections::hash_map::Entry::Vacant(entry) =
                 self.footprint_cache.entry(name.clone())
@@ -270,7 +270,7 @@ impl SheetView {
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
-        let toggling = ev.modifiers.shift || ev.modifiers.platform;
+        let toggling = ev.modifiers.shift || ev.modifiers.secondary();
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         self.selection.clear();
         self.hover = None;

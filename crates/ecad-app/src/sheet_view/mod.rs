@@ -31,7 +31,7 @@ use uuid::Uuid;
 
 use crate::render::{
     paint_board, paint_page, title_cell, title_cell_at, BoardOverlay, EditOverlay, Icon, Overlay,
-    TitleCell, View,
+    PageContext, TitleCell, View,
 };
 
 const MIN_ZOOM: f32 = 0.05;
@@ -538,7 +538,7 @@ impl SheetView {
         if self.library.is_some() {
             return;
         }
-        self.library = Some(scan_library(default_library_root()));
+        self.library = Some(scan_library(crate::library_location::library_root()));
         if self.library_default_collapsed {
             self.fold_library_categories();
         }
@@ -659,21 +659,6 @@ fn point_in_polygon(p: Pt, poly: &[Pt]) -> bool {
         j = i;
     }
     inside
-}
-
-fn default_library_root() -> Option<PathBuf> {
-    if let Some(repo) = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|p| p.parent())
-    {
-        let library = repo.join("Library");
-        if library.is_dir() {
-            return Some(library);
-        }
-    }
-    let home = std::env::var_os("HOME")?;
-    let support = PathBuf::from(home).join("Library/Application Support/eCad/Library");
-    support.is_dir().then_some(support)
 }
 
 fn scan_library(root: Option<PathBuf>) -> Vec<LibraryEntry> {

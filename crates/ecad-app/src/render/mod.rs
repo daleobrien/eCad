@@ -97,33 +97,30 @@ const INK: Rgba = Rgba {
 };
 
 /// Draw a whole page: paper, grid, border, title block, parts, junctions.
-#[allow(clippy::too_many_arguments)]
+/// The page being painted and what the title block needs to know about it.
+#[derive(Copy, Clone)]
+pub struct PageContext<'a> {
+    pub sheet: Size,
+    pub page: &'a Page,
+    pub page_index: usize,
+    pub page_count: usize,
+    pub title: Option<&'a TitleBlock>,
+    /// Shown as the title when the title block has none.
+    pub display_name: &'a str,
+}
+
 pub fn paint_page(
     view: &View,
-    sheet: Size,
-    page: &Page,
-    page_index: usize,
-    page_count: usize,
-    title: Option<&TitleBlock>,
-    display_name: &str,
+    context: &PageContext,
     junctions: &[Pt],
     overlay: &Overlay,
     window: &mut Window,
     cx: &mut App,
 ) {
+    let PageContext { sheet, page, .. } = *context;
     draw_grid(view, sheet, window);
     draw_border(view, sheet, window);
-    draw_title_block(
-        view,
-        sheet,
-        page,
-        page_index,
-        page_count,
-        title,
-        display_name,
-        window,
-        cx,
-    );
+    draw_title_block(view, context, window, cx);
 
     for part in &page.parts {
         for item in &part.items {

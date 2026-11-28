@@ -1,11 +1,13 @@
-//! eCad — a schematic editor for macOS, built with GPUI.
+//! eCad — a schematic and PCB editor, built with GPUI.
 //!
-//! Pass a converted `.ecad` file as the first argument to open it:
+//! Pass an `.ecad` file as the first argument to open it:
 //!
 //! ```sh
-//! make convert FILES=drawing.ecad && cargo run -p ecad-app -- drawing.ecad.new
+//! cargo run -p ecad-app -- drawing.ecad
 //! ```
 
+mod library_location;
+mod paths;
 mod recent;
 mod render;
 mod sheet_view;
@@ -125,16 +127,17 @@ fn main() {
             refresh_menus(cx);
         });
 
-        // Key equivalents, shown beside the menu items on macOS.
+        // Key equivalents, shown beside the menu items on macOS. `secondary` is
+        // ⌘ on macOS and Ctrl on Linux and Windows.
         cx.bind_keys([
-            KeyBinding::new("cmd-q", Quit, None),
-            KeyBinding::new("cmd-n", NewWindow, None),
-            KeyBinding::new("cmd-o", Open, None),
-            KeyBinding::new("cmd-s", Save, None),
-            KeyBinding::new("shift-cmd-s", SaveAs, None),
-            KeyBinding::new("cmd-z", Undo, None),
-            KeyBinding::new("shift-cmd-z", Redo, None),
-            KeyBinding::new("cmd-f", Find, None),
+            KeyBinding::new("secondary-q", Quit, None),
+            KeyBinding::new("secondary-n", NewWindow, None),
+            KeyBinding::new("secondary-o", Open, None),
+            KeyBinding::new("secondary-s", Save, None),
+            KeyBinding::new("secondary-shift-s", SaveAs, None),
+            KeyBinding::new("secondary-z", Undo, None),
+            KeyBinding::new("secondary-shift-z", Redo, None),
+            KeyBinding::new("secondary-f", Find, None),
         ]);
 
         let (drawing, name, path) = load_initial();
@@ -218,12 +221,6 @@ fn open_window(
     })
 }
 
-/// eCad's Application Support folder, if we can find the home directory.
-pub(crate) fn app_support_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Application Support/eCad"))
-}
-
 /// Rebuild the menus so File ▸ Open Recent shows the current list.
 pub(crate) fn refresh_menus(cx: &mut App) {
     cx.defer(|cx| cx.set_menus(menus()));
@@ -257,7 +254,7 @@ fn open_recent_menu() -> MenuItem {
 
 /// The window's saved size and position, or a sensible default.
 fn load_window_bounds(cx: &App) -> Bounds<Pixels> {
-    if let Some(dir) = app_support_dir() {
+    if let Some(dir) = paths::state_dir() {
         if let Ok(text) = std::fs::read_to_string(dir.join("window_state.txt")) {
             let nums: Vec<f32> = text
                 .split_whitespace()

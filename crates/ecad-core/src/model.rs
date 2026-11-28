@@ -748,8 +748,10 @@ mod tests {
 
     #[test]
     fn reference_before_and_after_annotation() {
-        let mut info = PartInfo::default();
-        info.prefix = "Q".to_string();
+        let mut info = PartInfo {
+            prefix: "Q".to_string(),
+            ..PartInfo::default()
+        };
         assert_eq!(info.reference(), "Q?");
         info.index = Some(3);
         assert_eq!(info.reference(), "Q3");

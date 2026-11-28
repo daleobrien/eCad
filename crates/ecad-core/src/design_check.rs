@@ -140,7 +140,7 @@ impl DesignCheck {
                 .map(|(r, _)| *r)
                 .collect();
             if outputs.len() > 1 {
-                let mut names: Vec<String> = outputs.iter().map(|r| name(r)).collect();
+                let mut names: Vec<String> = outputs.iter().map(&name).collect();
                 names.sort();
                 if let Some(point) = site.item.points.first().copied() {
                     issues.push(DesignIssue {
@@ -328,9 +328,11 @@ mod tests {
     }
 
     fn part(prefix: &str, index: Option<i32>) -> Part {
-        let mut info = PartInfo::default();
-        info.prefix = prefix.to_string();
-        info.index = index;
+        let info = PartInfo {
+            prefix: prefix.to_string(),
+            index,
+            ..PartInfo::default()
+        };
         Part::new(vec![pin(0.0, 0.0, 1)], Some(info))
     }
 

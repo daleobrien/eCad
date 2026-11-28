@@ -22,7 +22,7 @@ impl SheetView {
 
     pub(crate) fn pin_dialog_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
         let key = ev.keystroke.key.to_lowercase();
-        let command = ev.keystroke.modifiers.platform;
+        let command = ev.keystroke.modifiers.secondary();
         let shift = ev.keystroke.modifiers.shift;
 
         if key == "escape" {

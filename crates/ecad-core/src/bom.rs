@@ -102,12 +102,14 @@ mod tests {
     use crate::model::{Page, Part, PartInfo};
 
     fn part(prefix: &str, index: i32, value: &str, footprint: &str) -> Part {
-        let mut info = PartInfo::default();
-        info.prefix = prefix.to_string();
-        info.index = Some(index);
-        info.name = "Part".to_string();
-        info.value = value.to_string();
-        info.footprint = footprint.to_string();
+        let info = PartInfo {
+            prefix: prefix.to_string(),
+            index: Some(index),
+            name: "Part".to_string(),
+            value: value.to_string(),
+            footprint: footprint.to_string(),
+            ..PartInfo::default()
+        };
         Part::new(Vec::new(), Some(info))
     }
 

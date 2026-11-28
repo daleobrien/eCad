@@ -104,9 +104,14 @@ first; repeated file names also show their folder, and **Clear Menu** empties
 the list. Edits are **autosaved** about a second after you stop, for drawings
 that have a file path.
 
-The recent list is remembered between launches (in
-`~/Library/Application Support/eCad/recent.txt`), alongside the saved window
-position.
+The recent list is remembered between launches (in `recent.txt` in
+`~/Library/Application Support/eCad` on macOS, or `~/.local/state/ecad` on
+Linux), alongside the saved window position.
+
+Shortcuts use ⌘ on macOS and Ctrl on Linux.
+
+Saves (including autosaves) write a temporary file beside the drawing and
+rename it into place, so a crash mid-save never leaves a half-written file.
 
 Files are a small versioned envelope around gzip-compressed JSON with snake_case
 keys. Older files (the old Swift format) are migrated on load; files newer than

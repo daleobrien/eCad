@@ -166,6 +166,27 @@ Footprints come from `Library/Footprints` by name.
 - **Window autosave/restore (done):** size and position are saved to
   `~/Library/Application Support/eCad/window_state.txt`.
 
+### Phase 8 — Cross-platform and parity (from the Nov 2026 review)
+
+1. **Linux groundwork (done):** shortcuts use GPUI's `secondary` modifier (⌘ on
+   macOS, Ctrl elsewhere); a `paths` module picks per-platform data and state
+   folders (XDG on Linux); the library is found at run time (`ECAD_LIBRARY`, a
+   source checkout, or the user's data folder seeded from the app's bundled
+   copy) instead of from a compile-time path; every save is atomic
+   (`ecad_core::fsutil::write_atomic`).
+2. One `Tool` enum instead of the wire/pan/routing flags, and a catalogue of
+   toolbar items backed by GPUI actions (shared with menus and key bindings).
+3. Separate schematic and PCB toolbar layouts that swap with context, then a
+   Customise sheet (reorder, add, remove, restore defaults) and an overflow
+   menu.
+4. Robustness: `Arc` undo snapshots, chrome hit-testing from layout instead of
+   pixel constants, visible error prompts, open-in-new-window, Finder
+   `open_urls`, quit with unsaved changes.
+5. Board parity: the remaining board settings in the inspector, outline point
+   add/delete, board colour.
+6. Ubuntu CI job, Linux packaging (`.desktop`, MIME type) and a command palette
+   standing in for the menubar on Linux.
+
 ### Later
 PDF/PNG export, print, app icon, accessibility labels, App-bundle polish. The
 original Swift sources stay in the repository for reference; they are no
@@ -407,3 +428,9 @@ longer built.
   `schematic`) and `gerber/` (`mod`, `writer`, `manufacturing`, `font`). Added
   tests for through-hole pad import, malformed S-expressions, pad outlines, the
   part-array envelope round-trip and cross-page BOM grouping (68 tests).
+- **2026-11-28 (Phase 8.1, Linux groundwork):** shortcuts and ⌘/Ctrl-click use
+  the `secondary` modifier; new `paths` (data and state folders per platform)
+  and `library_location` (run-time library search, seeding the user library
+  from the bundle) modules in the app; `ecad_core::fsutil::write_atomic` makes
+  drawing, part, footprint, upgrade and recent-list writes atomic. `make app`
+  now copies `Library/` into the bundle's Resources. 18 new tests.

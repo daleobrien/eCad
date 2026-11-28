@@ -18,11 +18,7 @@ pub fn find(library_root: &Path, name: &str) -> Option<Footprint> {
     if trimmed.is_empty() {
         return None;
     }
-    let base = trimmed
-        .rsplit(|c: char| c == ':' || c == '/')
-        .next()
-        .unwrap_or(trimmed)
-        .trim();
+    let base = trimmed.rsplit([':', '/']).next().unwrap_or(trimmed).trim();
     if base.is_empty() {
         return None;
     }

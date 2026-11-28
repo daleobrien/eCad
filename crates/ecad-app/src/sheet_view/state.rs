@@ -22,6 +22,88 @@ impl SheetView {
         (left, TOOLBAR_HEIGHT + 8.0, right, BOTTOM_CHROME + 10.0)
     }
 
+    /// Zoom to fit: the selection if there is one (on the PCB, the board),
+    /// otherwise the whole sheet. Pressing Fit again with the same selection
+    /// goes back to the view from before the fit, even after zooming or
+    /// panning in between. With a different selection it fits that instead,
+    /// and going back still returns to the view from before the first fit.
+    pub(crate) fn zoom_to_fit(&mut self) {
+        if self.is_fitted() {
+            if let Some(undo) = self.fit_undo.take() {
+                self.restore_view(undo.before);
+            }
+            return;
+        }
+        let before = match &self.fit_undo {
+            Some(undo) => undo.before,
+            None => self.view_snap(),
+        };
+        let target = if self.board_selection.is_empty() {
+            self.selection_bounds()
+        } else {
+            self.board_ref().map(|board| board.frame())
+        };
+        match target {
+            Some(r) => self.zoom_to_rect(r),
+            None => self.fits = true,
+        }
+        self.fit_undo = Some(FitUndo {
+            before,
+            selection: self.selection.clone(),
+            board_selection: self.board_selection.clone(),
+        });
+    }
+
+    /// True after a Fit, while the same things are selected, so pressing Fit
+    /// again would go back.
+    pub(crate) fn is_fitted(&self) -> bool {
+        self.fit_undo.as_ref().is_some_and(|undo| {
+            undo.selection == self.selection && undo.board_selection == self.board_selection
+        })
+    }
+
+    fn view_snap(&self) -> ViewSnap {
+        ViewSnap {
+            zoom: self.zoom,
+            ox: self.ox,
+            oy: self.oy,
+            fits: self.fits,
+        }
+    }
+
+    fn restore_view(&mut self, snap: ViewSnap) {
+        self.zoom = snap.zoom;
+        self.ox = snap.ox;
+        self.oy = snap.oy;
+        self.fits = snap.fits;
+    }
+
+    /// The area the selected parts cover, in sheet millimetres.
+    fn selection_bounds(&self) -> Option<Rect> {
+        self.drawing
+            .pages
+            .get(self.page_index)?
+            .parts
+            .iter()
+            .filter(|part| self.selection.contains(&part.id))
+            .map(|part| part.bounds())
+            .reduce(|a, b| a.union(b))
+    }
+
+    /// Show `r` (sheet millimetres) as large as it fits, centred.
+    fn zoom_to_rect(&mut self, r: Rect) {
+        let (left, top, right, bottom) = self.sheet_insets();
+        let avail_w = (self.viewport_w - left - right).max(1.0);
+        let avail_h = (self.viewport_h - top - bottom).max(1.0);
+        let zoom = fit_zoom(avail_w, avail_h, r.w as f32, r.h as f32);
+        let c = r.center();
+        let (sx, sy) = self.sheet_area_centre();
+        self.zoom = zoom;
+        self.ox = sx - c.x as f32 * zoom;
+        self.oy = sy - (self.sheet_h - c.y as f32) * zoom;
+        self.fits = false;
+    }
+
     /// The centre of the area the sheet is drawn in, in window pixels.
     pub(crate) fn sheet_area_centre(&self) -> (f32, f32) {
         let (left, top, right, bottom) = self.sheet_insets();
@@ -179,9 +261,35 @@ fn origin_for_centre(centre: [f64; 2], zoom: f32, sheet_h: f32, screen: (f32, f3
     )
 }
 
+/// The last Fit: the view from before it, and what was selected.
+#[derive(Clone, Debug)]
+pub(crate) struct FitUndo {
+    pub(crate) before: ViewSnap,
+    pub(crate) selection: HashSet<Uuid>,
+    pub(crate) board_selection: HashSet<Uuid>,
+}
+
+/// Where the view was: zoom and pan, or fitted to the window.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct ViewSnap {
+    pub(crate) zoom: f32,
+    pub(crate) ox: f32,
+    pub(crate) oy: f32,
+    pub(crate) fits: bool,
+}
+
+/// The zoom that shows a `w` by `h` millimetre area in `avail_w` by `avail_h`
+/// pixels, with a margin. Small areas count as at least 40 by 30 mm, so
+/// fitting one resistor doesn't blow it up to fill the window.
+pub(crate) fn fit_zoom(avail_w: f32, avail_h: f32, w: f32, h: f32) -> f32 {
+    let w = (w * 1.2).max(40.0);
+    let h = (h * 1.2).max(30.0);
+    (avail_w / w).min(avail_h / h).clamp(MIN_ZOOM, MAX_ZOOM)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{model_at_screen, origin_for_centre};
+    use super::{fit_zoom, model_at_screen, origin_for_centre};
 
     #[test]
     fn a_saved_pan_round_trips_through_the_file() {
@@ -198,5 +306,20 @@ mod tests {
         let centre = model_at_screen(0.0, 0.0, 1.0, 100.0, (50.0, 50.0));
         assert!((centre[0] - 50.0).abs() < 1e-6, "{centre:?}");
         assert!((centre[1] - 50.0).abs() < 1e-6, "{centre:?}");
+    }
+
+    #[test]
+    fn fitting_leaves_a_margin_and_uses_the_tighter_side() {
+        // 100 × 50 mm in 1200 × 400 px: height limits, with a 20% margin.
+        let zoom = fit_zoom(1200.0, 400.0, 100.0, 50.0);
+        assert!((zoom - 400.0 / 60.0).abs() < 1e-4, "{zoom}");
+    }
+
+    #[test]
+    fn tiny_selections_are_not_blown_up() {
+        // Both count as 40 × 30 mm.
+        let tiny = fit_zoom(800.0, 600.0, 2.0, 2.0);
+        assert_eq!(tiny, fit_zoom(800.0, 600.0, 10.0, 10.0));
+        assert!((tiny - 20.0).abs() < 1e-4, "{tiny}");
     }
 }

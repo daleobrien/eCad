@@ -60,7 +60,7 @@ impl Icon {
             Icon::Wire => "Wire",
             Icon::ZoomIn => "Zoom In",
             Icon::ZoomOut => "Zoom Out",
-            Icon::Fit => "Zoom to Fit",
+            Icon::Fit => "Zoom to Fit (selection, or the whole sheet)",
             Icon::Pan => "Pan (drag the sheet)",
             Icon::Details => "Part Details",
             Icon::Check => "Check Design",

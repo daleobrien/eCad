@@ -53,6 +53,7 @@ impl SheetView {
                 ItemState::active_if(!self.wire_mode && !self.pan_mode && !self.routing)
             }
             ToolbarItem::Pan => ItemState::active_if(self.pan_mode),
+            ToolbarItem::ZoomToFit => ItemState::active_if(self.is_fitted()),
             ToolbarItem::Place(PrimitiveKind::Wire) => ItemState::active_if(self.wire_mode),
             ToolbarItem::Rotate => {
                 if self.toolbar_context() == ToolbarContext::Pcb {
@@ -143,7 +144,7 @@ impl SheetView {
             ToolbarItem::Colour => self.toggle_popup(ToolbarPopup::Colour),
             ToolbarItem::ZoomOut => self.zoom_by(1.0 / 1.5),
             ToolbarItem::ZoomIn => self.zoom_by(1.5),
-            ToolbarItem::ZoomToFit => self.fits = true,
+            ToolbarItem::ZoomToFit => self.zoom_to_fit(),
             ToolbarItem::Route => self.toggle_routing(cx),
             ToolbarItem::Via => self.add_via(cx),
             // The layer chooser handles its own clicks, one per layer.

@@ -511,7 +511,7 @@ impl SheetView {
                     self.delete_selection();
                 }
             }
-            "0" if !command => self.fits = true,
+            "0" if !command => self.zoom_to_fit(),
             "r" if !command => self.rotate_selection(std::f64::consts::FRAC_PI_2),
             "f" if !command => self.flip_selection(),
             "l" if !command => self.toggle_fill(),

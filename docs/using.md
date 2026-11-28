@@ -15,7 +15,7 @@ something on the board selected, or have just clicked in the board.
 - Schematic: the library and inspector toggles at either end; the place tools
   (text, line, rectangle, circles, arcs, curve, pin, **wire**, net label);
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
-  **line style** and the **colour** well (click either for a pop-up); then **zoom out / in**.
+  **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
 - PCB: **Route**, **Via** (while routing), the **copper layer** for new
   tracks, **Rotate**, **Other Side**, **Delete** tracks and vias, and
   **PCB Settings**.
@@ -29,8 +29,10 @@ Customise Toolbar sheet is planned.
 
 - **Two-finger scroll pans** the sheet; **⌘-scroll zooms** around the pointer.
   A middle-button drag pans too.
-- The toolbar's **− / +** zoom, and **0** fits the sheet to the window; the
-  window remembers its size and position between launches.
+- The toolbar's **− / +** zoom and **Fit** button (or **0**): Fit zooms to the
+  selection if something is selected (on the PCB, to the board), otherwise to
+  the whole sheet. The window remembers its size and position between
+  launches.
 - Pages are tabs along the bottom.
 - The **view is saved with the drawing**: the page, zoom and pan, which panels
   are open, which library folders are folded, and the selected parts all come

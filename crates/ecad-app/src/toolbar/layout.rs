@@ -72,7 +72,7 @@ impl Layout {
             }
         }
         slots.push(Slot::FlexibleSpace);
-        slots.extend([ZoomOut, ZoomIn].map(Slot::Item));
+        slots.extend([ZoomOut, ZoomIn, ZoomToFit].map(Slot::Item));
         slots.push(Slot::Space);
         slots.push(Slot::Item(ToggleInspector));
         Layout { slots }

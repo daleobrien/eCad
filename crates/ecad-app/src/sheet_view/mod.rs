@@ -394,6 +394,8 @@ pub struct SheetView {
     in_pcb: bool,
     /// The wiring that follows the parts being dragged.
     follow: Option<ecad_core::follow::Follow>,
+    /// The view from before the last Fit, so Fit again can go back.
+    fit_undo: Option<state::FitUndo>,
 }
 
 impl SheetView {
@@ -458,6 +460,7 @@ impl SheetView {
             toolbar_popup: None,
             in_pcb: false,
             follow: None,
+            fit_undo: None,
         };
         if let Some(state) = saved {
             this.apply_view_state(&state);

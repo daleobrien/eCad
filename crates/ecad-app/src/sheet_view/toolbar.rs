@@ -307,7 +307,7 @@ impl SheetView {
             .board_ref()
             .map(|board| board.layers())
             .unwrap_or_else(|| vec![CopperLayer::Top, CopperLayer::Bottom]);
-        if layers.len() > 4 {
+        if layers.len() > 6 {
             return self.layer_stepper(cx);
         }
         let mut control = div()
@@ -326,7 +326,7 @@ impl SheetView {
                 .rounded(px(6.0))
                 .text_size(px(13.0))
                 .text_color(rgb(INK))
-                .child(layer.title())
+                .child(layer_short_name(layer))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
@@ -342,7 +342,7 @@ impl SheetView {
         control.into_any_element()
     }
 
-    /// With more layers than fit side by side: the routing layer between
+    /// With more than six layers: the routing layer between
     /// buttons that step up and down the stack.
     fn layer_stepper(&self, cx: &mut Context<Self>) -> AnyElement {
         let step = |label: &'static str, forward: bool, cx: &mut Context<Self>| {
@@ -386,6 +386,14 @@ impl SheetView {
             )
             .child(step("›", true, cx))
             .into_any_element()
+    }
+}
+
+/// A layer's name in the side-by-side chooser: inner layers by number alone.
+fn layer_short_name(layer: CopperLayer) -> String {
+    match layer {
+        CopperLayer::Inner(n) => n.to_string(),
+        other => other.title(),
     }
 }
 

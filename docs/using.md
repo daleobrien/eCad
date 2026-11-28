@@ -210,8 +210,8 @@ A page can hold a board, drawn as a tinted panel on the sheet; drag any blank
 part of the panel to move it, and use the PCB details to change its scale,
 size and number of copper layers: 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28 or
 32. A count that would leave a track or copper fill without its layer is
-greyed out. With more than four layers the toolbar's layer chooser becomes
-**‹ layer ›** buttons; **L** still steps through the layers, and a via
+greyed out. The toolbar's layer chooser shows up to six layers side by side
+(inner layers by number); with more it becomes **‹ layer ›** buttons; **L** still steps through the layers, and a via
 swaps to the layer at the same depth from the other side.
 
 - Click the board's edge to select it: it turns blue and bolder, like a

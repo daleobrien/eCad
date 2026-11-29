@@ -82,6 +82,10 @@ impl SheetView {
             self.wire_click(p, ev.click_count, cx);
             return;
         }
+        if ev.button == MouseButton::Left && self.no_connect_mode {
+            self.no_connect_click(p, cx);
+            return;
+        }
 
         let toggling = ev.modifiers.secondary() || ev.modifiers.shift;
 
@@ -545,7 +549,9 @@ impl SheetView {
             }
             "v" if command => self.paste(cx),
             "escape" => {
-                if self.wire_mode {
+                if self.no_connect_mode {
+                    self.no_connect_mode = false;
+                } else if self.wire_mode {
                     if !self.pending.is_empty() {
                         self.pending.clear();
                         self.wire_cursor = None;

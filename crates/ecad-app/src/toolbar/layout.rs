@@ -58,6 +58,7 @@ impl Layout {
         match context {
             ToolbarContext::Schematic => {
                 slots.extend(PrimitiveKind::ALL.map(|kind| Slot::Item(Place(kind))));
+                slots.push(Slot::Item(NoConnect));
                 slots.push(Slot::Space);
                 slots.extend([Rotate, Flip, Fill, Group, Explode].map(Slot::Item));
                 slots.push(Slot::Space);
@@ -161,6 +162,7 @@ mod tests {
         assert_eq!(items.last(), Some(&ToolbarItem::ToggleInspector));
         assert!(items.contains(&ToolbarItem::Place(PrimitiveKind::Wire)));
         assert!(items.contains(&ToolbarItem::Colour));
+        assert!(items.contains(&ToolbarItem::NoConnect));
         assert!(!items.contains(&ToolbarItem::Route));
     }
 

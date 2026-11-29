@@ -117,6 +117,12 @@ pub(crate) fn action_shape(
             icon_line(stroke, sp, (12.0, 4.0), (12.0, 12.0));
             icon_poly(stroke, sp, &[(9.0, 9.0), (12.0, 12.0), (15.0, 9.0)], false);
         }
+        Icon::NoConnect => {
+            // A pin, its free end crossed out.
+            icon_line(stroke, sp, (3.0, 12.0), (14.0, 12.0));
+            icon_line(stroke, sp, (9.5, 7.5), (18.5, 16.5));
+            icon_line(stroke, sp, (9.5, 16.5), (18.5, 7.5));
+        }
         Icon::Trash => {
             icon_line(stroke, sp, (4.5, 18.0), (19.5, 18.0));
             icon_poly(

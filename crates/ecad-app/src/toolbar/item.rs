@@ -34,6 +34,8 @@ pub(crate) enum ToolbarItem {
     Pan,
     /// Place a primitive (the wire starts wire mode).
     Place(PrimitiveKind),
+    /// Click pin ends to mark them not connected (✕), or clear the mark.
+    NoConnect,
     Rotate,
     Flip,
     /// Toggle outline and solid fill.
@@ -79,6 +81,7 @@ impl ToolbarItem {
         ];
         items.extend(PrimitiveKind::ALL.into_iter().map(ToolbarItem::Place));
         items.extend([
+            ToolbarItem::NoConnect,
             ToolbarItem::Rotate,
             ToolbarItem::Flip,
             ToolbarItem::Fill,
@@ -122,6 +125,7 @@ impl ToolbarItem {
                 PrimitiveKind::Wire => "place-wire",
                 PrimitiveKind::NetLabel => "place-net-label",
             },
+            ToolbarItem::NoConnect => "no-connect",
             ToolbarItem::Rotate => "rotate",
             ToolbarItem::Flip => "flip",
             ToolbarItem::Fill => "fill",
@@ -184,6 +188,7 @@ impl ToolbarItem {
             ToolbarItem::Select => Icon::Select,
             ToolbarItem::Pan => Icon::Pan,
             ToolbarItem::Place(kind) => Icon::for_kind(kind),
+            ToolbarItem::NoConnect => Icon::NoConnect,
             ToolbarItem::Rotate => Icon::Rotate,
             ToolbarItem::Flip => Icon::Flip,
             ToolbarItem::Fill => Icon::Fill,
@@ -211,6 +216,7 @@ impl ToolbarItem {
         let schematic_only = matches!(
             self,
             ToolbarItem::Place(_)
+                | ToolbarItem::NoConnect
                 | ToolbarItem::Flip
                 | ToolbarItem::Fill
                 | ToolbarItem::Group
@@ -272,6 +278,8 @@ mod tests {
         assert!(!place.fits(ToolbarContext::Pcb));
         assert!(ToolbarItem::Route.fits(ToolbarContext::Pcb));
         assert!(!ToolbarItem::Route.fits(ToolbarContext::Schematic));
+        assert!(ToolbarItem::NoConnect.fits(ToolbarContext::Schematic));
+        assert!(!ToolbarItem::NoConnect.fits(ToolbarContext::Pcb));
         // Shared items fit both.
         assert!(ToolbarItem::Rotate.fits(ToolbarContext::Pcb));
         assert!(ToolbarItem::ZoomIn.fits(ToolbarContext::Schematic));

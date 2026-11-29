@@ -580,6 +580,7 @@ impl SheetView {
     pub(crate) fn set_wire_mode(&mut self, on: bool, cx: &mut Context<Self>) {
         if on {
             self.cancel_placing();
+            self.no_connect_mode = false;
         }
         self.wire_mode = on;
         self.pending.clear();

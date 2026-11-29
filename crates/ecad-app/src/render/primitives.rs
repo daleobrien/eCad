@@ -354,6 +354,9 @@ pub(crate) fn draw_primitive_bolder(
             for (a, b) in p.pin_segments() {
                 stroke_poly(&[a, b], false, width, color, view, window);
             }
+            for (a, b) in ecad_core::no_connect::marker(p).into_iter().flatten() {
+                stroke_poly(&[a, b], false, width, color, view, window);
+            }
             draw_pin_labels(p, color, view, window, cx);
         }
         PrimitiveKind::Text => draw_text_label(p, color, view, window, cx),

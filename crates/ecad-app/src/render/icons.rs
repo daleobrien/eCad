@@ -33,6 +33,7 @@ pub enum Icon {
     Trash,
     Settings,
     FromBelow,
+    NoConnect,
 }
 
 impl Icon {
@@ -84,6 +85,7 @@ impl Icon {
             Icon::Trash => "Delete",
             Icon::Settings => "Settings",
             Icon::FromBelow => "View from Below",
+            Icon::NoConnect => "Not Connected (✕ on a pin)",
         }
     }
 }
@@ -385,7 +387,8 @@ pub fn paint_icon(
         | Icon::OtherSide
         | Icon::Trash
         | Icon::Settings
-        | Icon::FromBelow => {
+        | Icon::FromBelow
+        | Icon::NoConnect => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
     }

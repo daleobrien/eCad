@@ -15,6 +15,7 @@ mod footprint_picker;
 mod history;
 mod input;
 mod library;
+mod no_connect;
 mod panels;
 mod part_save;
 mod pins;
@@ -377,6 +378,8 @@ pub struct SheetView {
     route_cursor: Option<Pt>,
 
     wire_mode: bool,
+    /// Clicking a pin end marks it not connected, or clears the mark.
+    no_connect_mode: bool,
     /// A shape picked from the toolbar, following the pointer until a click
     /// drops it; `placing_shown` while the pointer is over the sheet.
     placing: Option<PrimitiveKind>,
@@ -467,6 +470,7 @@ impl SheetView {
             route_pending: Vec::new(),
             route_cursor: None,
             wire_mode: false,
+            no_connect_mode: false,
             placing: None,
             placing_shown: false,
             pan_mode: false,

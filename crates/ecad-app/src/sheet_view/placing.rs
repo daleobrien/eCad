@@ -15,6 +15,7 @@ impl SheetView {
         }
         let again = self.placing == Some(kind);
         self.set_wire_mode(false, cx);
+        self.no_connect_mode = false;
         self.placing = (!again).then_some(kind);
         self.placing_shown = false;
         cx.notify();

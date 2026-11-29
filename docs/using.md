@@ -13,7 +13,8 @@ One row along the top, as in the Swift app. There are two layouts: the
 something on the board selected, or have just clicked in the board.
 
 - Schematic: the library and inspector toggles at either end; the place tools
-  (text, line, rectangle, circles, arcs, curve, pin, **wire**, net label);
+  (text, line, rectangle, circles, arcs, curve, pin, **wire**, net label) and
+  **Not Connected** (`no-connect`);
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
   **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
 - PCB: **Route**, **Via** (while routing), the **copper layer** for new
@@ -88,6 +89,13 @@ anything.
   details, choose each pin's type — Passive, In, Out, I/O, Power, OC (open
   collector) or NC (not connected) — with **‹ ›** (hover for the full name).
   The design check uses them. A pin with no type counts as passive.
+- **Pins left open:** with the **Not Connected** tool (a pin crossed out, next
+  to the drawing tools) on, click a pin's free end to put a ✕ on it, and click
+  again to take it off. Esc or Select puts the tool away. A lone pin's details
+  have the same choice under **Connection**. The design check doesn't report a
+  marked pin as unconnected, but warns if one is wired. The ✕ stays on a copy
+  of a library part when the library part is updated. (A saved toolbar layout
+  needs `no-connect` added to it.)
 - **Updating the library:** a part that is a copy of a library part also has
   **Update Library Part**. After you change the part (its pins, details or
   drawing), it replaces the library's file with this part, once you confirm,

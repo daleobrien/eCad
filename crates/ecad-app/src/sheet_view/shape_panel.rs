@@ -77,7 +77,9 @@ impl SheetView {
         if item.kind == PrimitiveKind::Pin {
             content = content
                 .child(section("Type"))
-                .child(self.pin_type_chooser(id, 0, item, cx));
+                .child(self.pin_type_chooser(id, 0, item, cx))
+                .child(section("Connection"))
+                .child(self.no_connect_chooser(id, 0, item, cx));
         }
 
         if item.kind == PrimitiveKind::NetLabel {

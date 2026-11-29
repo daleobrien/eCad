@@ -55,11 +55,13 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
             let Some(link) = part.link.as_ref().filter(|link| link.path == path) else {
                 continue;
             };
-            part.items = definition
+            let mut items: Vec<_> = definition
                 .items
                 .iter()
                 .map(|item| link.apply(item))
                 .collect();
+            crate::no_connect::keep_marks(&part.items, &mut items);
+            part.items = items;
             if part.info.is_none() {
                 part.info = definition.info.clone();
             }

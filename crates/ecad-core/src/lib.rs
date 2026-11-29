@@ -21,6 +21,7 @@ pub mod kicad;
 pub mod line_style;
 pub mod model;
 pub mod netlist;
+pub mod no_connect;
 pub mod part_library;
 pub mod primitive;
 pub mod segment_drag;

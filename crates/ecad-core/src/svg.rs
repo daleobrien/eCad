@@ -195,6 +195,9 @@ fn primitive_shape(out: &mut String, sheet_h: f64, p: &Primitive) {
             for (a, b) in p.pin_segments() {
                 polyline(out, sheet_h, &[a, b], false, c, w);
             }
+            for (a, b) in crate::no_connect::marker(p).into_iter().flatten() {
+                polyline(out, sheet_h, &[a, b], false, c, w);
+            }
             let dir = Pt::polar(1.0, p.angle);
             let length = p.radius.max(1.0);
             let mid = p.points[0] + dir * (length / 2.0);

@@ -7,6 +7,8 @@ mod board_layers;
 mod caret;
 mod commands;
 mod copper_panel;
+mod draft;
+mod draft_panel;
 mod edit;
 mod edit_overlay;
 mod files;
@@ -35,6 +37,7 @@ pub(crate) use self::library::LibraryDrag;
 use self::toolbar::ToolbarPopup;
 use crate::text_edit::TextEdit;
 use ecad_core::copper_edit::CopperField;
+use ecad_core::draft_edit::DraftField;
 use ecad_core::shape_edit::ShapeField;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -301,6 +304,11 @@ pub(crate) enum EditTarget {
         id: Uuid,
         field: CopperField,
     },
+    /// A number of a footprint draft (a loose pad or drawing).
+    DraftField {
+        id: Uuid,
+        field: DraftField,
+    },
     Shape {
         part: Uuid,
         field: ShapeField,
@@ -368,6 +376,15 @@ pub struct SheetView {
     board_from_below: bool,
     /// The pad picked on the PCB, whose net is lit up.
     board_pad: Option<ecad_core::net_highlight::PadRef>,
+    /// The footprint tool in hand, the clicks so far of the shape it's
+    /// drawing and the pointer, and what it draws on and with.
+    draft_tool: Option<draft::DraftTool>,
+    draft_points: Vec<Pt>,
+    draft_cursor: Option<Pt>,
+    draft_layer: ecad_core::FootprintLayer,
+    draft_back: bool,
+    draft_grid: ecad_core::draft::PadGrid,
+    draft_grid_kind: ecad_core::draft::PadKind,
     /// The wire, net label or pin picked on the schematic, whose net is lit.
     net_pick: Option<ecad_core::ItemRef>,
     /// Footprint layers shown on the PCB besides the silkscreen.
@@ -472,6 +489,13 @@ impl SheetView {
             outline_hover: false,
             board_from_below: false,
             board_pad: None,
+            draft_tool: None,
+            draft_points: Vec::new(),
+            draft_cursor: None,
+            draft_layer: ecad_core::FootprintLayer::Silk,
+            draft_back: false,
+            draft_grid: ecad_core::draft::PadGrid::default(),
+            draft_grid_kind: ecad_core::draft::PadKind::ThroughHole,
             net_pick: None,
             board_layers: HashSet::new(),
             page_menu: None,

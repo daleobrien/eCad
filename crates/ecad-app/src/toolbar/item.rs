@@ -1,5 +1,6 @@
 //! Every command the toolbar can show.
 
+use ecad_core::draft::PadKind;
 use ecad_core::PrimitiveKind;
 
 use crate::render::Icon;
@@ -68,7 +69,23 @@ pub(crate) enum ToolbarItem {
     ViewFromBelow,
     /// Check the design's connections; the problems show in the inspector.
     Check,
+    /// Drop pads of a kind on the board, for a new footprint.
+    DraftPad(PadKind),
+    /// Drop a grid of pads (a header, a row of an IC's pins).
+    DraftGrid,
+    /// Draw a line, rectangle, circle or arc on a footprint layer.
+    DraftShape(PrimitiveKind),
+    /// Save the selected pads and drawing as a library footprint.
+    SaveFootprint,
 }
+
+/// The shapes the PCB's drawing tools draw on a footprint layer.
+pub(crate) const DRAFT_SHAPES: [PrimitiveKind; 4] = [
+    PrimitiveKind::Line,
+    PrimitiveKind::Rectangle,
+    PrimitiveKind::Circle2pt,
+    PrimitiveKind::Arc3pt,
+];
 
 impl ToolbarItem {
     /// Every item, in the order a customisation palette would list them.
@@ -101,7 +118,13 @@ impl ToolbarItem {
             ToolbarItem::BoardSettings,
             ToolbarItem::ViewFromBelow,
             ToolbarItem::Check,
+            ToolbarItem::DraftPad(PadKind::Smd),
+            ToolbarItem::DraftPad(PadKind::ThroughHole),
+            ToolbarItem::DraftPad(PadKind::Hole),
+            ToolbarItem::DraftGrid,
         ]);
+        items.extend(DRAFT_SHAPES.map(ToolbarItem::DraftShape));
+        items.push(ToolbarItem::SaveFootprint);
         items
     }
 
@@ -145,6 +168,17 @@ impl ToolbarItem {
             ToolbarItem::BoardSettings => "board-settings",
             ToolbarItem::ViewFromBelow => "view-from-below",
             ToolbarItem::Check => "check",
+            ToolbarItem::DraftPad(PadKind::Smd) => "pad-smd",
+            ToolbarItem::DraftPad(PadKind::ThroughHole) => "pad-through-hole",
+            ToolbarItem::DraftPad(PadKind::Hole) => "pad-hole",
+            ToolbarItem::DraftGrid => "pad-grid",
+            ToolbarItem::DraftShape(kind) => match kind {
+                PrimitiveKind::Line => "draw-line",
+                PrimitiveKind::Rectangle => "draw-rectangle",
+                PrimitiveKind::Circle2pt => "draw-circle",
+                _ => "draw-arc",
+            },
+            ToolbarItem::SaveFootprint => "save-footprint",
         }
     }
 
@@ -175,6 +209,12 @@ impl ToolbarItem {
             ToolbarItem::BoardSettings => "PCB Settings",
             ToolbarItem::ViewFromBelow => "View from Below",
             ToolbarItem::Check => "Check Connections",
+            ToolbarItem::DraftShape(kind) => match kind {
+                PrimitiveKind::Line => "Draw a Line (footprint layer)",
+                PrimitiveKind::Rectangle => "Draw a Rectangle (footprint layer)",
+                PrimitiveKind::Circle2pt => "Draw a Circle (footprint layer)",
+                _ => "Draw an Arc (footprint layer)",
+            },
             other => other.icon().map(Icon::label).unwrap_or("?"),
         }
     }
@@ -204,6 +244,12 @@ impl ToolbarItem {
             ToolbarItem::BoardSettings => Icon::Settings,
             ToolbarItem::ViewFromBelow => Icon::FromBelow,
             ToolbarItem::Check => Icon::Check,
+            ToolbarItem::DraftPad(PadKind::Smd) => Icon::PadSmd,
+            ToolbarItem::DraftPad(PadKind::ThroughHole) => Icon::PadThrough,
+            ToolbarItem::DraftPad(PadKind::Hole) => Icon::Hole,
+            ToolbarItem::DraftGrid => Icon::PadGrid,
+            ToolbarItem::DraftShape(kind) => Icon::for_kind(kind),
+            ToolbarItem::SaveFootprint => Icon::SaveFootprint,
             ToolbarItem::LineWidth
             | ToolbarItem::LineStyle
             | ToolbarItem::Colour
@@ -234,6 +280,10 @@ impl ToolbarItem {
                 | ToolbarItem::DeleteCopper
                 | ToolbarItem::BoardSettings
                 | ToolbarItem::ViewFromBelow
+                | ToolbarItem::DraftPad(_)
+                | ToolbarItem::DraftGrid
+                | ToolbarItem::DraftShape(_)
+                | ToolbarItem::SaveFootprint
         );
         match context {
             ToolbarContext::Schematic => !pcb_only,
@@ -280,6 +330,9 @@ mod tests {
         assert!(!ToolbarItem::Route.fits(ToolbarContext::Schematic));
         assert!(ToolbarItem::NoConnect.fits(ToolbarContext::Schematic));
         assert!(!ToolbarItem::NoConnect.fits(ToolbarContext::Pcb));
+        // The footprint tools are the PCB's.
+        assert!(ToolbarItem::DraftGrid.fits(ToolbarContext::Pcb));
+        assert!(!ToolbarItem::SaveFootprint.fits(ToolbarContext::Schematic));
         // Shared items fit both.
         assert!(ToolbarItem::Rotate.fits(ToolbarContext::Pcb));
         assert!(ToolbarItem::ZoomIn.fits(ToolbarContext::Schematic));

@@ -34,6 +34,11 @@ pub enum Icon {
     Settings,
     FromBelow,
     NoConnect,
+    PadSmd,
+    PadThrough,
+    Hole,
+    PadGrid,
+    SaveFootprint,
 }
 
 impl Icon {
@@ -86,6 +91,11 @@ impl Icon {
             Icon::Settings => "Settings",
             Icon::FromBelow => "View from Below",
             Icon::NoConnect => "Not Connected (✕ on a pin)",
+            Icon::PadSmd => "Surface-mount Pad",
+            Icon::PadThrough => "Through-hole Pad",
+            Icon::Hole => "Mounting Hole",
+            Icon::PadGrid => "Row or Grid of Pads",
+            Icon::SaveFootprint => "Save Footprint…",
         }
     }
 }
@@ -388,7 +398,12 @@ pub fn paint_icon(
         | Icon::Trash
         | Icon::Settings
         | Icon::FromBelow
-        | Icon::NoConnect => {
+        | Icon::NoConnect
+        | Icon::PadSmd
+        | Icon::PadThrough
+        | Icon::Hole
+        | Icon::PadGrid
+        | Icon::SaveFootprint => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
     }

@@ -12,6 +12,8 @@ pub mod copper_edit;
 pub mod courtyard;
 pub mod design_check;
 pub mod document;
+pub mod draft;
+pub mod draft_edit;
 pub mod follow;
 pub mod footprint;
 pub mod footprints;

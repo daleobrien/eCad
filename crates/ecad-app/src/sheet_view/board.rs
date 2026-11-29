@@ -196,6 +196,8 @@ impl SheetView {
                         .rem_euclid(std::f64::consts::TAU);
                 }
             }
+            // Footprint drafts turn together, about their middle.
+            board.rotate_drafts(&ids);
         }
         cx.notify();
     }
@@ -210,6 +212,11 @@ impl SheetView {
             for placement in &mut board.placements {
                 if ids.contains(&placement.id) {
                     placement.offset += d;
+                }
+            }
+            for draft in &mut board.drafts {
+                if ids.contains(&draft.id) {
+                    draft.move_by(d);
                 }
             }
         }
@@ -268,10 +275,11 @@ impl SheetView {
         self.push_undo();
         let mut removed = false;
         if let Some(board) = self.board_mut() {
-            let before = board.tracks.len() + board.vias.len();
+            let before = board.tracks.len() + board.vias.len() + board.drafts.len();
             board.tracks.retain(|t| !ids.contains(&t.id));
             board.vias.retain(|v| !ids.contains(&v.id));
-            removed = board.tracks.len() + board.vias.len() != before;
+            board.drafts.retain(|d| !ids.contains(&d.id));
+            removed = board.tracks.len() + board.vias.len() + board.drafts.len() != before;
         }
         if removed {
             self.board_selection.clear();
@@ -309,6 +317,34 @@ impl SheetView {
                 recorded: false,
                 pitch,
             };
+            cx.notify();
+            return;
+        }
+        if let Some(id) = self.board_draft_at(bp) {
+            if toggling {
+                if !self.board_selection.remove(&id) {
+                    self.board_selection.insert(id);
+                }
+                self.board_drag = BoardDrag::Idle;
+            } else {
+                if !self.board_selection.contains(&id) {
+                    self.board_selection.clear();
+                    self.board_selection.insert(id);
+                }
+                self.show_inspector_tab(RightTab::Board);
+                let reference = self
+                    .board_ref()
+                    .and_then(|board| board.drafts.iter().find(|d| d.id == id))
+                    .map(|d| d.bounds().center())
+                    .unwrap_or(bp);
+                self.board_drag = BoardDrag::Move {
+                    start: bp,
+                    reference,
+                    applied: Pt::ORIGIN,
+                    recorded: false,
+                    pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
+                };
+            }
             cx.notify();
             return;
         }
@@ -417,8 +453,19 @@ impl SheetView {
                 reference,
                 applied,
                 recorded,
-                ..
+                pitch: drag_pitch,
             } => {
+                // Drafts move on the fine footprint grid, footprints on the
+                // board's.
+                let pitch = if drag_pitch < 0.1 {
+                    if ev.modifiers.alt {
+                        0.01
+                    } else {
+                        0.05
+                    }
+                } else {
+                    pitch
+                };
                 let target = (reference + (bp - start)).snapped(pitch);
                 let delta = target - (reference + applied);
                 if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
@@ -430,6 +477,11 @@ impl SheetView {
                         for placement in &mut board.placements {
                             if ids.contains(&placement.id) {
                                 placement.offset += delta;
+                            }
+                        }
+                        for draft in &mut board.drafts {
+                            if ids.contains(&draft.id) {
+                                draft.move_by(delta);
                             }
                         }
                     }
@@ -481,6 +533,16 @@ impl SheetView {
                         }
                     }
                 }
+                if let Some(board) = self.board_ref() {
+                    for draft in &board.drafts {
+                        let b = draft.bounds();
+                        if rect_contains(band, Pt::new(b.x, b.y))
+                            && rect_contains(band, Pt::new(b.max_x(), b.max_y()))
+                        {
+                            ids.insert(draft.id);
+                        }
+                    }
+                }
                 self.board_selection = ids;
                 self.board_drag = BoardDrag::Band {
                     origin,
@@ -520,6 +582,8 @@ impl SheetView {
 
     pub(crate) fn toggle_routing(&mut self, cx: &mut Context<Self>) {
         self.routing = !self.routing;
+        self.draft_tool = None;
+        self.draft_points.clear();
         self.route_pending.clear();
         self.route_cursor = None;
         self.selection.clear();

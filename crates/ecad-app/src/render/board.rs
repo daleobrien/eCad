@@ -78,7 +78,7 @@ const PAPER: Rgba = Rgba {
 
 /// A bare hole through the board (a mounting hole), `r` pixels across: the
 /// paper behind, with a thin rim.
-fn draw_hole(center: Point<Pixels>, r: f32, window: &mut Window) {
+pub(crate) fn draw_hole(center: Point<Pixels>, r: f32, window: &mut Window) {
     let r = r.max(1.0);
     fill_circle(
         center,
@@ -95,7 +95,7 @@ fn draw_hole(center: Point<Pixels>, r: f32, window: &mut Window) {
 }
 
 /// A plated pad's hole, round or slotted, showing the paper behind.
-fn draw_pad_hole(
+pub(crate) fn draw_pad_hole(
     pad: &Pad,
     placement: &BoardPlacement,
     bs: BoardToSheet<'_>,
@@ -146,7 +146,7 @@ const GOLD: Rgba = Rgba {
 /// A pad's colour: gold on the face being looked at (the top from above, the
 /// bottom from below), else its layer's colour. Through-hole pads are on both
 /// faces, so always gold.
-fn pad_color(on_bottom: bool, through_hole: bool, from_below: bool) -> Rgba {
+pub(crate) fn pad_color(on_bottom: bool, through_hole: bool, from_below: bool) -> Rgba {
     if through_hole || on_bottom == from_below {
         GOLD
     } else if on_bottom {
@@ -389,6 +389,9 @@ pub fn paint_board(
             );
         }
     }
+
+    // A footprint being drawn.
+    draw_drafts(view, board, bs, overlay, window);
 
     // The near face's copper, then vias on top of everything.
     draw_board_tracks(view, board, near, bs, overlay, window);

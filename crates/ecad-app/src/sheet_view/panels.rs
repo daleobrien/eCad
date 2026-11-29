@@ -307,6 +307,9 @@ impl SheetView {
         // Something on the board selected shows just its details; the board's
         // own settings show when the board itself is clicked.
         let picked = self.board_selection.len();
+        if let Some(tool) = self.draft_tool_details(cx) {
+            content = content.child(tool);
+        }
         if picked == 0 {
             content = content
                 .child(div().font_weight(FontWeight::BOLD).child("Board"))
@@ -441,6 +444,12 @@ impl SheetView {
 
         if let Some(section) = self.copper_details(&board, cx) {
             content = content.child(section);
+        }
+        if let Some(section) = self.draft_details(&board, cx) {
+            content = content.child(section);
+        }
+        if let Some(line) = self.drafts_hint() {
+            content = content.child(line);
         }
 
         div()

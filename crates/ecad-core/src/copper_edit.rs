@@ -126,14 +126,14 @@ fn replace(slot: &mut f64, v: f64) -> bool {
 }
 
 /// A number of millimetres typed by the user: "0.6", " 0.6 mm".
-fn parse_mm(text: &str) -> Option<f64> {
+pub(crate) fn parse_mm(text: &str) -> Option<f64> {
     let text = text.trim();
     let number = text.strip_suffix("mm").unwrap_or(text).trim();
     number.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 /// Millimetres to three places, without trailing zeros: 0.6, 12.25, 3.
-fn mm(v: f64) -> String {
+pub(crate) fn mm(v: f64) -> String {
     let text = format!("{v:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" {

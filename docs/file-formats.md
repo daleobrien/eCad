@@ -188,6 +188,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `zones` | Copper fills over the whole board on one layer, joined to one net. |
 | `track_width`, `clearance` | New tracks' width, and the least copper-to-copper spacing. |
 | `layer_count` | 1, 2, 4, 6 … 32. |
+| `drafts` | A footprint being drawn: loose pads (`{"id": …, "item": {"pad": {…}}}`) and drawing (`{"item": {"graphic": {…}}}`), as in a footprint but in board millimetres, `back` meaning the board's bottom. Written only when there are some. |
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
 
 **Copper layers** are `"top"`, `"bottom"`, or `"inner1"` to `"inner30"`

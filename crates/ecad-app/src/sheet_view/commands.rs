@@ -1,5 +1,6 @@
 //! Carrying out toolbar commands, and whether each one is available now.
 
+use super::draft::DraftTool;
 use super::*;
 use crate::toolbar::{ToolbarContext, ToolbarItem};
 
@@ -36,7 +37,10 @@ impl SheetView {
     /// The PCB layout while routing, while something on the board is selected
     /// or after clicking into the board; the schematic layout otherwise.
     pub(crate) fn toolbar_context(&self) -> ToolbarContext {
-        let on_board = self.routing || !self.board_selection.is_empty() || self.in_pcb;
+        let on_board = self.routing
+            || self.draft_tool.is_some()
+            || !self.board_selection.is_empty()
+            || self.in_pcb;
         if on_board && self.board_ref().is_some() {
             ToolbarContext::Pcb
         } else {
@@ -52,6 +56,7 @@ impl SheetView {
             ToolbarItem::Select => ItemState::active_if(
                 !self.wire_mode
                     && !self.no_connect_mode
+                    && self.draft_tool.is_none()
                     && !self.pan_mode
                     && !self.routing
                     && self.placing.is_none(),
@@ -63,7 +68,7 @@ impl SheetView {
             ToolbarItem::NoConnect => ItemState::active_if(self.no_connect_mode),
             ToolbarItem::Rotate => {
                 if self.toolbar_context() == ToolbarContext::Pcb {
-                    ItemState::enabled_if(self.selected_placements() > 0)
+                    ItemState::enabled_if(self.selected_placements() + self.selected_drafts() > 0)
                 } else {
                     ItemState::enabled_if(selected)
                 }
@@ -87,6 +92,16 @@ impl SheetView {
                 ItemState::active_if(self.show_right && self.right_tab == RightTab::Check)
             }
             ToolbarItem::ViewFromBelow => ItemState::active_if(self.board_from_below),
+            ToolbarItem::DraftPad(kind) => {
+                ItemState::active_if(self.draft_tool == Some(DraftTool::Pad(kind)))
+            }
+            ToolbarItem::DraftGrid => {
+                ItemState::active_if(self.draft_tool == Some(DraftTool::Grid))
+            }
+            ToolbarItem::DraftShape(kind) => {
+                ItemState::active_if(self.draft_tool == Some(DraftTool::Shape(kind)))
+            }
+            ToolbarItem::SaveFootprint => ItemState::enabled_if(self.selected_drafts() > 0),
             _ => ItemState::ENABLED,
         }
     }
@@ -126,6 +141,7 @@ impl SheetView {
             ToolbarItem::Select => {
                 self.pan_mode = false;
                 self.no_connect_mode = false;
+                self.set_draft_tool(None, cx);
                 self.cancel_placing();
                 if self.routing {
                     self.toggle_routing(cx);
@@ -179,6 +195,10 @@ impl SheetView {
                 self.fits = true;
             }
             ToolbarItem::ViewFromBelow => self.toggle_view_from_below(),
+            ToolbarItem::DraftPad(kind) => self.toggle_draft_tool(DraftTool::Pad(kind), cx),
+            ToolbarItem::DraftGrid => self.toggle_draft_tool(DraftTool::Grid, cx),
+            ToolbarItem::DraftShape(kind) => self.toggle_draft_tool(DraftTool::Shape(kind), cx),
+            ToolbarItem::SaveFootprint => self.save_footprint(cx),
             ToolbarItem::Check => {
                 if self.show_right && self.right_tab == RightTab::Check {
                     self.right_tab = self.clicked_tab();

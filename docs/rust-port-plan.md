@@ -518,3 +518,14 @@ longer built.
 - **2026-11-30 (net picking):** clicking a wire, net label or pin on the
   schematic picks its net too (`NetHighlight::of_item`): the board lights the
   net's pads and copper, the schematic its wires, labels and pins. 1 new test.
+- **2026-11-30 (drawing footprints):** the PCB toolbar draws new footprints
+  loose on the board (`ecad_core::draft`): surface-mount and through-hole
+  pads, mounting holes and grids of pads, and lines, rectangles, circles and
+  arcs on a footprint layer and face. Drafts select, move, nudge and delete
+  like copper; a lone one's numbers edit in the details
+  (`ecad_core::draft_edit`); **Save Footprint…** writes the selected ones to
+  the library (`Board::footprint_of`). 5 new tests. Not yet: dragging a drawn
+  shape's points, and text.
+- **2026-11-30 (turning pads):** R and Rotate turn selected drafts a quarter
+  turn about their middle (`Board::rotate_drafts`), pads turning their shape;
+  a lone pad's rotation edits in degrees. 1 new test.

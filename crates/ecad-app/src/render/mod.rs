@@ -9,6 +9,7 @@
 
 mod board;
 mod board_grid;
+mod draft;
 mod footprint;
 mod icons;
 mod icons_actions;
@@ -19,6 +20,7 @@ mod text_svg;
 mod title;
 pub(crate) use self::board::*;
 pub(crate) use self::board_grid::*;
+pub(crate) use self::draft::*;
 pub(crate) use self::footprint::*;
 pub(crate) use self::icons::*;
 pub(crate) use self::icons_net::*;
@@ -246,4 +248,7 @@ pub struct BoardOverlay<'a> {
     pub pad: Option<(Uuid, usize)>,
     pub lit_pads: &'a HashSet<(Uuid, usize)>,
     pub lit_copper: &'a HashSet<Uuid>,
+    /// The footprint shape being drawn, and the layer it's on.
+    pub draft_preview: Option<&'a Primitive>,
+    pub draft_layer: FootprintLayer,
 }

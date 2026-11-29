@@ -10,7 +10,8 @@
 
 use ecad_core::PrimitiveKind;
 
-use super::item::{ToolbarContext, ToolbarItem};
+use super::item::{ToolbarContext, ToolbarItem, DRAFT_SHAPES};
+use ecad_core::draft::PadKind;
 
 const SPACE: &str = "space";
 const FLEXIBLE_SPACE: &str = "flexible-space";
@@ -66,6 +67,18 @@ impl Layout {
             }
             ToolbarContext::Pcb => {
                 slots.extend([Route, Via, Layer].map(Slot::Item));
+                slots.push(Slot::Space);
+                slots.extend(
+                    [
+                        DraftPad(PadKind::Smd),
+                        DraftPad(PadKind::ThroughHole),
+                        DraftPad(PadKind::Hole),
+                        DraftGrid,
+                    ]
+                    .map(Slot::Item),
+                );
+                slots.extend(DRAFT_SHAPES.map(|kind| Slot::Item(DraftShape(kind))));
+                slots.push(Slot::Item(SaveFootprint));
                 slots.push(Slot::Space);
                 slots.extend([Rotate, OtherSide, DeleteCopper].map(Slot::Item));
                 slots.push(Slot::Space);

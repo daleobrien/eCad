@@ -314,6 +314,36 @@ the same control: a grey strip with the chosen option raised in white.
 - The **Board** panel edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.
 
+## Making footprints
+
+New footprints are drawn on the PCB, loose on the board, then saved to the
+library, as schematic drawing is grouped and made into a part. The PCB
+toolbar has the tools:
+
+- **Pads:** surface-mount pad, through-hole pad, mounting hole, and a **grid**
+  of pads. Each click drops one (or the grid, its first pad where you click);
+  pads are numbered on from the highest so far. The grid's pad kind, how many
+  across and down, and its pitch are set in the PCB's details while the tool
+  is in hand.
+- **Drawing:** line, rectangle and circle (two clicks: a circle's centre then a
+  point on it) and arc (three clicks through it), drawn on the footprint
+  layer and face chosen in the PCB's details: **Silk**, **Fab**, **Courtyard**
+  or **Notes**, top or bottom.
+
+Everything snaps to 0.05 mm (**⌥** for 0.01 mm). **Esc** drops the clicks so
+far, then puts the tool away. Click a pad or line to select it (**shift/⌘**
+adds more, or drag a box round them); drag or nudge with the arrows to move,
+**R** (or **Rotate**) to turn a quarter turn about the selection's middle,
+and **Delete** removes. A lone selected pad shows its number, place, size,
+hole, rotation, shape and face in the details, all editable; a line its
+layer, face and width.
+
+**Save Footprint…** saves what's selected as a footprint, named in the save
+dialog (in the library's `Footprints` folder). Its origin is the middle of
+its pads, and it gets a reference on the silkscreen above its top edge. The
+drafts stay on the board, so you can change them and save again; delete them
+when you're done.
+
 ## Importing from KiCad
 
 Under **Tools**:

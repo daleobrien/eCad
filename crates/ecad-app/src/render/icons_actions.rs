@@ -123,6 +123,42 @@ pub(crate) fn action_shape(
             icon_line(stroke, sp, (9.5, 7.5), (18.5, 16.5));
             icon_line(stroke, sp, (9.5, 16.5), (18.5, 7.5));
         }
+        Icon::PadSmd => {
+            // A solid pad.
+            icon_poly(fill, sp, &rounded_rect(5.0, 8.0, 19.0, 16.0, 1.5), true);
+        }
+        Icon::PadThrough => {
+            // A ring round a hole.
+            icon_arc(stroke, sp, 12.0, 12.0, 7.5, 0.0, 2.0 * pi);
+            icon_arc(stroke, sp, 12.0, 12.0, 3.0, 0.0, 2.0 * pi);
+        }
+        Icon::Hole => {
+            // A bare hole, with its centre marked.
+            icon_arc(stroke, sp, 12.0, 12.0, 7.5, 0.0, 2.0 * pi);
+            icon_line(stroke, sp, (9.0, 12.0), (15.0, 12.0));
+            icon_line(stroke, sp, (12.0, 9.0), (12.0, 15.0));
+        }
+        Icon::PadGrid => {
+            // Two rows of three pads.
+            for x in [4.0, 10.0, 16.0] {
+                for y in [6.0, 14.0] {
+                    icon_poly(fill, sp, &rect(x, y, x + 4.0, y + 4.0), true);
+                }
+            }
+        }
+        Icon::SaveFootprint => {
+            // Two pads going down into a tray.
+            icon_poly(fill, sp, &rect(7.0, 14.0, 10.0, 19.0), true);
+            icon_poly(fill, sp, &rect(14.0, 14.0, 17.0, 19.0), true);
+            icon_line(stroke, sp, (12.0, 13.0), (12.0, 6.0));
+            icon_poly(stroke, sp, &[(9.0, 9.0), (12.0, 6.0), (15.0, 9.0)], false);
+            icon_poly(
+                stroke,
+                sp,
+                &[(4.0, 7.0), (4.0, 3.5), (20.0, 3.5), (20.0, 7.0)],
+                false,
+            );
+        }
         Icon::Trash => {
             icon_line(stroke, sp, (4.5, 18.0), (19.5, 18.0));
             icon_poly(

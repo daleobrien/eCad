@@ -43,7 +43,8 @@ impl SheetView {
             EditTarget::PageName(_) => None,
             EditTarget::BoardField(_)
             | EditTarget::PlacementField { .. }
-            | EditTarget::CopperField { .. } => None,
+            | EditTarget::CopperField { .. }
+            | EditTarget::DraftField { .. } => None,
             EditTarget::TitleField(field) => {
                 let r = title_cell(sheet, (*field).cell());
                 let top_left = view.sp(Pt::new(r.x, r.max_y()));

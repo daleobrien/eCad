@@ -107,6 +107,8 @@ impl Render for SheetView {
         let lit_pads = lit.pads.clone();
         let lit_copper = lit.copper.clone();
         let picked_pad = self.board_pad;
+        let draft_preview = self.draft_preview();
+        let draft_layer = self.draft_layer;
         let board_hover: Option<Uuid> = self.board_hover;
         let outline_selected = self.outline_selected;
         let from_below = self.board_from_below;
@@ -283,6 +285,8 @@ impl Render for SheetView {
                                     pad: picked_pad,
                                     lit_pads: &lit_pads,
                                     lit_copper: &lit_copper,
+                                    draft_preview: draft_preview.as_ref(),
+                                    draft_layer,
                                 };
                                 paint_board(
                                     &view,

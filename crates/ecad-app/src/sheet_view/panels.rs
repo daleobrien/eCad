@@ -1,4 +1,4 @@
-use super::segmented::{chooser, Choice};
+use super::segmented::{chooser, toggles, Choice};
 use super::*;
 
 impl SheetView {
@@ -150,49 +150,35 @@ impl SheetView {
                         .font_weight(FontWeight::BOLD)
                         .child("Labels"),
                 );
-                let mut label_row = div().flex().items_center().gap(px(4.0));
-                for field in LabelField::ALL {
-                    let on = part.shows_label(field);
-                    let text = format!("{} {}", if on { "✓" } else { "·" }, field.title());
-                    let bg = if on { rgb(0xd6e4ff) } else { rgb(0xffffff) };
-                    label_row = label_row.child(
+                let labels = LabelField::ALL
+                    .into_iter()
+                    .map(|field| (Choice::text(field.title(), field), part.shows_label(field)))
+                    .collect();
+                content = content.child(toggles(cx, "labels", labels, move |this, field, cx| {
+                    this.toggle_label(id, field, cx)
+                }));
+                if part.has_pins() {
+                    let shown = part.shows_pin_names();
+                    let names = vec![Choice::text("Shown", true), Choice::text("Hidden", false)];
+                    content = content.child(
                         div()
-                            .px(px(6.0))
-                            .py(px(2.0))
-                            .rounded(px(3.0))
-                            .border_1()
-                            .border_color(rgb(0x9a9a9a))
-                            .bg(bg)
-                            .text_sm()
-                            .child(text)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                                    this.toggle_label(id, field, cx)
-                                }),
-                            ),
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(div().w(px(84.0)).text_sm().child("Pin names"))
+                            .child(chooser(
+                                cx,
+                                "pin-names",
+                                names,
+                                shown,
+                                move |this, show, cx| {
+                                    if show != shown {
+                                        this.toggle_pin_names(id, cx);
+                                    }
+                                },
+                            )),
                     );
                 }
-                let on = part.shows_pin_names();
-                let bg = if on { rgb(0xd6e4ff) } else { rgb(0xffffff) };
-                label_row = label_row.child(
-                    div()
-                        .px(px(6.0))
-                        .py(px(2.0))
-                        .rounded(px(3.0))
-                        .border_1()
-                        .border_color(rgb(0x9a9a9a))
-                        .bg(bg)
-                        .text_sm()
-                        .child(format!("{} Pin names", if on { "✓" } else { "·" }))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                                this.toggle_pin_names(id, cx)
-                            }),
-                        ),
-                );
-                content = content.child(label_row);
 
                 let pins: Vec<(i32, String, String)> = part
                     .items
@@ -229,11 +215,12 @@ impl SheetView {
                         );
                     }
                 }
+                content = content.child(self.save_part_button(id, cx));
             } else if part.items.len() == 1 {
                 let item = part.items[0].clone();
                 content = content.child(self.shape_details(id, &item, cx));
             } else {
-                content = content.child(div().text_sm().child("(no details)"));
+                content = content.child(self.group_details(id, part, cx));
             }
         } else {
             content = content.child(div().text_sm().child("(missing)"));

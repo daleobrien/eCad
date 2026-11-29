@@ -76,6 +76,14 @@ anything.
 - **Group** joins the selected parts into one; **Explode** splits a part into
   its pieces, which remember the part, so grouping all of them again restores
   it (reference, details and library link).
+- **Making a part:** select some drawing (lines, shapes, pins, text) and
+  **Group** it; the Details panel then offers **Make Part**, which gives the
+  group a reference (the next free U), value, footprint and the other details,
+  all editable there. **Save to Library…** at the foot of any part's details
+  saves it as an `.ecadpart` (starting in the library folder). Saved inside the
+  library, it appears in the sidebar, and the part on the sheet becomes a copy
+  of it. The saved part sits on its first pin (or first point), on the grid,
+  and has no number of its own.
 - **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
   **⌘Z** / **⇧⌘Z** undo and redo.
 
@@ -124,7 +132,9 @@ last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
 
 Double-click a text, net label, pin name or number, or a part's reference or
 value to edit it in place (**Return** or a click away saves, **Esc** cancels).
-Typing "R12" or "R?" on a reference sets its prefix and number. Double-click
+**Drag a part's reference, value, name or footprint label** to move just
+that label (in 1 mm steps, **⌥** for free); drag anywhere else on the part to
+move the whole part. Typing "R12" or "R?" on a reference sets its prefix and number. Double-click
 a pin's number or name to edit that one.
 
 Every editable box (labels on the sheet, the panel fields, the title block,
@@ -230,7 +240,8 @@ by side (inner layers by number); with more it becomes **‹ layer ›** buttons
 depth from the other side.
 
 Every choice in eCad — the layer chooser, a track's layer, a footprint's
-side, line style, fill, net symbol, layer count and the New IC layout — uses
+side, line style, fill, net symbol, a part's labels and pin names, layer count
+and the New IC layout — uses
 the same control: a grey strip with the chosen option raised in white.
 
 - **View from Below** (beside PCB Settings in the PCB toolbar) shows the board

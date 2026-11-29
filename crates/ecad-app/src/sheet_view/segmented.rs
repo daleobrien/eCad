@@ -1,8 +1,9 @@
 //! The one control style used for choices and buttons everywhere: a rounded
 //! grey strip of segments, with the chosen one raised in white, as the
 //! toolbar's copper-layer chooser has always looked. The toolbar, the details
-//! panel (line style, fill, net symbol, a track's layer, a footprint's side,
-//! the board's layer count) and the New IC dialog all draw with it. With more
+//! panel (line style, fill, net symbol, a part's labels, a track's layer, a
+//! footprint's side, the board's layer count) and the New IC dialog all draw
+//! with it. With more
 //! choices than fit, a chooser becomes a ‹ choice › stepper.
 
 use std::rc::Rc;
@@ -80,29 +81,61 @@ fn segmented<T: Copy + PartialEq + 'static>(
 ) -> Stateful<Div> {
     let mut control = strip(name);
     for (index, choice) in choices.into_iter().enumerate() {
-        let value = choice.value;
-        let on = on.clone();
-        let mut part = segment(name, index)
-            .px(px(10.0))
-            .child(choice.content)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                    on(this, value, cx);
-                    cx.notify();
-                }),
-            );
-        part = if value == current {
-            part.bg(rgb(0xffffff))
-        } else {
-            part.hover(|style| style.bg(rgb(HOVER_BG)))
-        };
-        if let Some(tip) = choice.tip {
-            part = part.tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: tip }).into());
-        }
-        control = control.child(part);
+        let raised = choice.value == current;
+        control = control.child(choice_segment(cx, name, index, choice, raised, 10.0, &on));
     }
     control
+}
+
+/// Choices that each turn on or off by themselves, such as which labels a
+/// part shows: every one that is on is raised. `on` is called with the choice
+/// clicked.
+pub(crate) fn toggles<T: Copy + 'static>(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    choices: Vec<(Choice<T>, bool)>,
+    on: impl Fn(&mut SheetView, T, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    let on: Choose<T> = Rc::new(on);
+    let mut control = strip(name);
+    for (index, (choice, raised)) in choices.into_iter().enumerate() {
+        control = control.child(choice_segment(cx, name, index, choice, raised, 7.0, &on));
+    }
+    control
+}
+
+/// The segment for one choice: raised in white, or lit under the pointer,
+/// with its tooltip if it has one. `pad` is the room either side of it.
+fn choice_segment<T: Copy + 'static>(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    index: usize,
+    choice: Choice<T>,
+    raised: bool,
+    pad: f32,
+    on: &Choose<T>,
+) -> Stateful<Div> {
+    let value = choice.value;
+    let on = on.clone();
+    let mut part = segment(name, index)
+        .px(px(pad))
+        .child(choice.content)
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                on(this, value, cx);
+                cx.notify();
+            }),
+        );
+    part = if raised {
+        part.bg(rgb(0xffffff))
+    } else {
+        part.hover(|style| style.bg(rgb(HOVER_BG)))
+    };
+    if let Some(tip) = choice.tip {
+        part = part.tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: tip }).into());
+    }
+    part
 }
 
 /// The current choice between ‹ and › buttons that step to the one before

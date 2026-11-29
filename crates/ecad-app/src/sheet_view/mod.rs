@@ -16,6 +16,7 @@ mod history;
 mod input;
 mod library;
 mod panels;
+mod part_save;
 mod placing;
 mod segmented;
 mod shape_panel;
@@ -85,6 +86,15 @@ pub(crate) enum Drag {
     Control {
         part: Uuid,
         index: usize,
+        recorded: bool,
+    },
+    /// One of a part's field labels (reference, value…), moved on its own.
+    Label {
+        part: Uuid,
+        item: usize,
+        /// Where the drag began, and where the label was then.
+        start: Pt,
+        origin: Pt,
         recorded: bool,
     },
     Band {
@@ -565,6 +575,20 @@ impl SheetView {
             }
         }
         best.map(|(id, _)| id)
+    }
+
+    /// The field label (reference, value…) of a part near `p`, with where it
+    /// sits, for dragging it on its own.
+    fn hit_label(&self, p: Pt) -> Option<(Uuid, usize, Pt)> {
+        let page = self.drawing.pages.get(self.page_index)?;
+        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        page.parts.iter().rev().find_map(|part| {
+            part.items.iter().enumerate().rev().find_map(|(i, item)| {
+                let near = rect_contains(item.bounds(), p) || item.distance_to(p) <= tolerance;
+                let at = *item.points.first()?;
+                (item.field.is_some() && !item.is_hidden() && near).then_some((part.id, i, at))
+            })
+        })
     }
 
     /// The text-bearing item (label, pin or text) near `p`, for editing.

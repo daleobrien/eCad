@@ -110,6 +110,19 @@ impl SheetView {
                         cx.notify();
                         return;
                     }
+                    // A part's name, value or other label drags on its own.
+                    if let Some((part, item, origin)) = self.hit_label(p) {
+                        self.selection = HashSet::from([part]);
+                        self.drag = Drag::Label {
+                            part,
+                            item,
+                            start: p,
+                            origin,
+                            recorded: false,
+                        };
+                        cx.notify();
+                        return;
+                    }
                 }
                 if let Some(id) = self.hit_test(p) {
                     if toggling {
@@ -263,6 +276,39 @@ impl SheetView {
                 self.drag = Drag::Control {
                     part,
                     index,
+                    recorded: true,
+                };
+                cx.notify();
+            }
+            Drag::Label {
+                part,
+                item,
+                start,
+                origin,
+                recorded,
+            } => {
+                // Labels move in 1 mm steps (⌥ for free), not by the grid.
+                let p = self.model_at(ev.position);
+                let mut to = origin + (p - start);
+                if !ev.modifiers.alt {
+                    to = to.snapped(1.0);
+                }
+                if !recorded {
+                    self.push_undo();
+                }
+                if let Some(label) = self
+                    .page_mut()
+                    .and_then(|page| page.parts.iter_mut().find(|x| x.id == part))
+                    .and_then(|found| found.items.get_mut(item))
+                {
+                    let d = to - label.points.first().copied().unwrap_or(to);
+                    label.move_by(d);
+                }
+                self.drag = Drag::Label {
+                    part,
+                    item,
+                    start,
+                    origin,
                     recorded: true,
                 };
                 cx.notify();

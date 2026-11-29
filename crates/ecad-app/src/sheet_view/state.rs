@@ -41,7 +41,7 @@ impl SheetView {
         let target = if self.board_selection.is_empty() {
             self.selection_bounds()
         } else {
-            self.board_ref().map(|board| board.frame())
+            self.board_selection_bounds()
         };
         match target {
             Some(r) => self.zoom_to_rect(r),
@@ -78,6 +78,23 @@ impl SheetView {
         self.fits = snap.fits;
     }
 
+    /// The area the selected footprints, tracks and vias cover, in sheet
+    /// millimetres, as the board is seen; the whole board if none is found.
+    fn board_selection_bounds(&self) -> Option<Rect> {
+        let board = self.board_ref()?;
+        let cache = &self.footprint_cache;
+        let found = board.bounds_of(&self.board_selection, |name| {
+            cache.get(name).cloned().flatten()
+        });
+        let Some(r) = found else {
+            return Some(board.frame());
+        };
+        let from_below = self.board_from_below;
+        let a = crate::render::board_to_sheet(board, from_below, Pt::new(r.x, r.y));
+        let b = crate::render::board_to_sheet(board, from_below, Pt::new(r.max_x(), r.max_y()));
+        Some(Rect::from_corners(a, b))
+    }
+
     /// The area the selected parts cover, in sheet millimetres.
     fn selection_bounds(&self) -> Option<Rect> {
         self.drawing
@@ -102,6 +119,24 @@ impl SheetView {
         self.ox = sx - c.x as f32 * zoom;
         self.oy = sy - (self.sheet_h - c.y as f32) * zoom;
         self.fits = false;
+    }
+
+    /// Look at the board from its other face, keeping the same part of the
+    /// board in the middle of the view. (A view fitted to the sheet stays
+    /// as it is.)
+    pub(crate) fn toggle_view_from_below(&mut self) {
+        self.board_from_below = !self.board_from_below;
+        if self.fits {
+            return;
+        }
+        let Some(centre) = self
+            .board_ref()
+            .map(|board| centre_from_other_face(board, self.centre_model()))
+        else {
+            return;
+        };
+        (self.ox, self.oy) =
+            origin_for_centre(centre, self.zoom, self.sheet_h, self.sheet_area_centre());
     }
 
     /// The centre of the area the sheet is drawn in, in window pixels.
@@ -291,6 +326,15 @@ fn model_at_screen(ox: f32, oy: f32, zoom: f32, sheet_h: f32, screen: (f32, f32)
     ]
 }
 
+/// Where the sheet point `centre` goes when the board turns over: the board
+/// is mirrored about its middle, so the same board point now shows at the
+/// mirror of `centre` about that line.
+fn centre_from_other_face(board: &ecad_core::Board, centre: [f64; 2]) -> [f64; 2] {
+    let b = board.outline_bounds();
+    let axis = board.origin.x + (b.x + b.w / 2.0) * board.scale;
+    [2.0 * axis - centre[0], centre[1]]
+}
+
 /// The screen origin that puts `centre` at `screen`, the inverse of
 /// [`model_at_screen`].
 fn origin_for_centre(centre: [f64; 2], zoom: f32, sheet_h: f32, screen: (f32, f32)) -> (f32, f32) {
@@ -328,7 +372,27 @@ pub(crate) fn fit_zoom(avail_w: f32, avail_h: f32, w: f32, h: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{fit_zoom, model_at_screen, origin_for_centre};
+    use super::{centre_from_other_face, fit_zoom, model_at_screen, origin_for_centre};
+    use crate::render::board_to_sheet;
+    use ecad_core::{Board, Pt};
+
+    #[test]
+    fn turning_the_board_over_keeps_the_same_board_point_in_the_middle() {
+        let board = Board {
+            origin: Pt::new(300.0, 40.0),
+            scale: 2.0,
+            ..Board::default()
+        };
+        // A board point, shown from above, then from below at the new centre.
+        let p = Pt::new(12.0, 30.0);
+        let above = board_to_sheet(&board, false, p);
+        let below = centre_from_other_face(&board, [above.x, above.y]);
+        let shown = board_to_sheet(&board, true, p);
+        assert!((below[0] - shown.x).abs() < 1e-9 && (below[1] - shown.y).abs() < 1e-9);
+        // And back again.
+        let back = centre_from_other_face(&board, below);
+        assert!((back[0] - above.x).abs() < 1e-9);
+    }
 
     #[test]
     fn a_saved_pan_round_trips_through_the_file() {

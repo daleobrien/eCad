@@ -31,9 +31,9 @@ Customise Toolbar sheet is planned.
 - **Two-finger scroll pans** the sheet; **⌘-scroll zooms** around the pointer.
   A middle-button drag pans too.
 - The toolbar's **− / +** zoom and **Fit** button (or **0**): Fit zooms to the
-  selection if something is selected (on the PCB, to the board), otherwise to
-  the whole sheet. The window remembers its size and position between
-  launches.
+  selection if something is selected (on the PCB, to the selected footprints,
+  tracks and vias), otherwise to the whole sheet. Press it again to go back.
+  The window remembers its size and position between launches.
 - Sheets are tabs along the bottom, as in a spreadsheet: click a tab to show
   its sheet, **double-click** it to rename it in place (**Enter** keeps the
   name, **Esc** cancels; names must be unique), and press **+** to add a sheet
@@ -264,8 +264,9 @@ the same control: a grey strip with the chosen option raised in white.
 
 - **View from Below** (beside PCB Settings in the PCB toolbar) shows the board
   as seen from underneath: mirrored left to right, with the bottom copper
-  nearest. Everything still works the same way; press it again to look from
-  above. It only changes the view, not the board.
+  nearest. The view moves with it, so the part of the board you were looking
+  at stays in the middle. Everything still works the same way; press it again
+  to look from above. It only changes the view, not the board.
 - Pads on the face you're looking at are gold: the top's from above, the
   bottom's from below. Pads on the far face take their layer's colour, and
   through-hole pads, on both faces, are always gold.

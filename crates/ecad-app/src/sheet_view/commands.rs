@@ -178,7 +178,7 @@ impl SheetView {
                 }
                 self.fits = true;
             }
-            ToolbarItem::ViewFromBelow => self.board_from_below = !self.board_from_below,
+            ToolbarItem::ViewFromBelow => self.toggle_view_from_below(),
             ToolbarItem::Check => {
                 if self.show_right && self.right_tab == RightTab::Check {
                     self.right_tab = self.clicked_tab();

@@ -5,6 +5,8 @@
 //! phases; this module is just the data, with defaults so older or partial
 //! files still open.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -365,6 +367,40 @@ impl Board {
         r.inset(Board::MARGIN)
     }
 
+    /// The area the placements, tracks and vias with these `ids` cover, in
+    /// board millimetres; `None` if none of them is on the board.
+    /// `footprint` finds a placement's footprint by name; one it can't find
+    /// counts as a small square about the placement.
+    pub fn bounds_of(
+        &self,
+        ids: &HashSet<Uuid>,
+        footprint: impl Fn(&str) -> Option<Footprint>,
+    ) -> Option<Rect> {
+        let around = |p: Pt, r: f64| Rect::new(p.x - r, p.y - r, 2.0 * r, 2.0 * r);
+        let placements = self
+            .placements
+            .iter()
+            .filter(|p| ids.contains(&p.id))
+            .map(|p| match footprint(&p.footprint) {
+                Some(f) => f.placed_bounds(p),
+                None => around(p.offset, 1.0),
+            });
+        let tracks = self
+            .tracks
+            .iter()
+            .filter(|t| ids.contains(&t.id))
+            .flat_map(|t| t.points.iter().map(move |q| around(*q, t.width / 2.0)));
+        let vias = self
+            .vias
+            .iter()
+            .filter(|v| ids.contains(&v.id))
+            .map(|v| around(v.at, v.diameter / 2.0));
+        placements
+            .chain(tracks)
+            .chain(vias)
+            .reduce(|a, b| a.union(b))
+    }
+
     /// The box on the sheet, in sheet millimetres.
     pub fn frame(&self) -> Rect {
         let c = self.content();
@@ -601,6 +637,37 @@ mod tests {
             layer: CopperLayer::Inner(3),
         });
         assert!(!board.fits_layers(4) && board.fits_layers(6) && board.fits_layers(32));
+    }
+
+    #[test]
+    fn bounds_of_covers_just_the_items_asked_for() {
+        let mut board = Board::default();
+        let placement = BoardPlacement {
+            id: Uuid::new_v4(),
+            part: Uuid::new_v4(),
+            footprint: "X".into(),
+            offset: Pt::new(10.0, 20.0),
+            rotation: 0.0,
+            side: None,
+        };
+        let track = Track::new(
+            CopperLayer::Top,
+            0.5,
+            vec![Pt::new(30.0, 5.0), Pt::new(40.0, 5.0)],
+        );
+        let ids_placement = HashSet::from([placement.id]);
+        let ids_both = HashSet::from([placement.id, track.id]);
+        board.placements.push(placement);
+        board.tracks.push(track);
+        // An unknown footprint is a 2 mm square about the placement.
+        assert_eq!(
+            board.bounds_of(&ids_placement, |_| None),
+            Some(Rect::new(9.0, 19.0, 2.0, 2.0))
+        );
+        let both = board.bounds_of(&ids_both, |_| None).unwrap();
+        assert_eq!((both.x, both.y), (9.0, 4.75));
+        assert_eq!((both.max_x(), both.max_y()), (40.25, 21.0));
+        assert_eq!(board.bounds_of(&HashSet::new(), |_| None), None);
     }
 
     #[test]

@@ -19,10 +19,10 @@ Use this skill when working on files in:
 
 | File | Symbols |
 |------|---------|
-| `crates/ecad-app/src/main.rs` | with_sheet, drawing, cx, cx, f, ... |
-| `crates/ecad-app/src/sheet_view/files.rs` | cx, export_manufacturing, cx, open |
-| `crates/ecad-app/src/sheet_view/history.rs` | undo, after_history, redo |
-| `crates/ecad-app/src/sheet_view/mod.rs` | viewport_w, undo, board_drag, toolbar_popup, page_index, ... |
+| `crates/ecad-app/src/main.rs` | main, path, name, open_window, with_sheet, ... |
+| `crates/ecad-app/src/sheet_view/files.rs` | cx, export_manufacturing, open, cx |
+| `crates/ecad-app/src/sheet_view/history.rs` | redo, undo, after_history |
+| `crates/ecad-app/src/sheet_view/mod.rs` | library_collapsed, SheetView, route_cursor, ink_width, ink_color, ... |
 
 ## Entry Points
 
@@ -30,16 +30,19 @@ Use this skill when working on files in:
 
 ## Connected Communities
 
-- **src/sheet_view +5 dirs · clear** (10 cross-edges)
-- **ecad-core/src +4 dirs** (7 cross-edges)
+- **src/sheet_view +5 dirs** (7 cross-edges)
+- **ecad-core/src +3 dirs · unwrap** (6 cross-edges)
 - **ecad-app/src · save** (3 cross-edges)
-- **ecad-core/src +2 dirs · run** (2 cross-edges)
-- **src/sheet_view +2 dirs · num** (1 cross-edges)
-- **ecad-core/src +5 dirs** (1 cross-edges)
-- **ecad-core/src · manufacturing** (1 cross-edges)
-- **ecad-core/src +6 dirs · len** (1 cross-edges)
+- **src/model +4 dirs** (2 cross-edges)
+- **ecad-app/src · key** (2 cross-edges)
+- **src/sheet_view +1 dirs · csv** (1 cross-edges)
+- **src/sheet_view · export_text** (1 cross-edges)
+- **ecad-core/src +6 dirs · NetStyle** (1 cross-edges)
+- **src/sheet_view +6 dirs** (1 cross-edges)
 - **ecad-app/src · push** (1 cross-edges)
-- **src/sheet_view +2 dirs · csv** (1 cross-edges)
+- **src/sheet_view +3 dirs · num** (1 cross-edges)
+- **ecad-core/src · run** (1 cross-edges)
+- **ecad-core/src · manufacturing** (1 cross-edges)
 
 ## How to Explore
 

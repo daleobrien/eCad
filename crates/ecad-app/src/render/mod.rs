@@ -8,6 +8,7 @@
 //! (`text_svg`, served by [`TextAssets`]).
 
 mod board;
+mod board_grid;
 mod icons;
 mod icons_actions;
 mod icons_net;
@@ -16,6 +17,7 @@ mod primitives;
 mod text_svg;
 mod title;
 pub(crate) use self::board::*;
+pub(crate) use self::board_grid::*;
 pub(crate) use self::icons::*;
 pub(crate) use self::icons_net::*;
 pub(crate) use self::labels::*;

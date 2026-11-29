@@ -50,13 +50,29 @@ pub(crate) fn layer_color(layer: CopperLayer) -> Rgba {
             Rgba { r, g, b, a: 0.75 }
         }
         CopperLayer::Bottom => Rgba {
-            r: 0.20,
-            g: 0.40,
-            b: 0.85,
-            a: 0.75,
+            r: 0.30,
+            g: 0.52,
+            b: 1.0,
+            a: 0.8,
         },
     }
 }
+
+/// The board's solder mask ("powder dusk").
+const SOLDER_MASK: Rgba = Rgba {
+    r: 0.34,
+    g: 0.44,
+    b: 0.54,
+    a: 1.0,
+};
+
+/// Footprint outlines and references, white as on a dark board.
+const SILKSCREEN: Rgba = Rgba {
+    r: 0.95,
+    g: 0.96,
+    b: 0.97,
+    a: 1.0,
+};
 
 /// Plated pads, as they look on the face being looked at.
 const GOLD: Rgba = Rgba {
@@ -95,46 +111,37 @@ pub fn paint_board(
         from_below: overlay.from_below,
     };
 
-    // The area panel the board sits in.
+    // The area panel the board sits in: warm paper with a dot grid.
     let frame = board.frame();
     fill_rect_model(
         view,
         frame,
         Rgba {
-            r: 0.94,
-            g: 0.955,
-            b: 0.98,
+            r: 0.937,
+            g: 0.925,
+            b: 0.902,
             a: 1.0,
         },
         window,
     );
+    paint_board_dots(view, board, frame, window);
     stroke_rect_model(
         view,
         frame,
         1.0,
         Rgba {
-            r: 0.55,
-            g: 0.65,
-            b: 0.78,
+            r: 0.71,
+            g: 0.68,
+            b: 0.635,
             a: 1.0,
         },
         window,
     );
 
-    // The board shape: a pale solder-mask green.
+    // The board shape: a dark, milky blue solder mask.
     let outline: Vec<Pt> = board.outline.iter().map(|p| bs.pt(*p)).collect();
     if outline.len() >= 3 {
-        fill_poly(
-            &outline,
-            Rgba {
-                r: 0.90,
-                g: 0.95,
-                b: 0.86,
-                a: 1.0,
-            },
-            view,
-            window,
-        );
+        fill_poly(&outline, SOLDER_MASK, view, window);
         let (edge, width) = if overlay.outline_selected {
             (SELECT, 2.5)
         } else if overlay.outline_hover {
@@ -142,9 +149,9 @@ pub fn paint_board(
         } else {
             (
                 Rgba {
-                    r: 0.0,
-                    g: 0.0,
-                    b: 0.0,
+                    r: 0.16,
+                    g: 0.22,
+                    b: 0.28,
                     a: 1.0,
                 },
                 1.0,
@@ -291,12 +298,7 @@ pub fn paint_board(
                 reference,
                 view.sp(bs.pt(center)),
                 size_px,
-                Rgba {
-                    r: 0.0,
-                    g: 0.0,
-                    b: 0.0,
-                    a: 1.0,
-                },
+                SILKSCREEN,
                 window,
                 cx,
             );
@@ -355,10 +357,10 @@ pub fn paint_board(
             false,
             1.0,
             Rgba {
-                r: 0.0,
-                g: 0.45,
+                r: 0.80,
+                g: 0.92,
                 b: 1.0,
-                a: 0.8,
+                a: 0.85,
             },
             view,
             window,
@@ -428,12 +430,7 @@ pub(crate) fn draw_silk(
     window: &mut Window,
 ) {
     let width = view.len(item.line_width * scale).max(0.6);
-    let color = Rgba {
-        r: 0.30,
-        g: 0.30,
-        b: 0.30,
-        a: 1.0,
-    };
+    let color = SILKSCREEN;
     let tf = |p: Pt| bs.pt(placement.world(p));
     match item.kind {
         PrimitiveKind::Line | PrimitiveKind::Wire => {

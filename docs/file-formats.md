@@ -1,0 +1,284 @@
+# File formats
+
+eCad keeps its own work in three kinds of file, writes a handful of small
+text files for itself, and exports the usual formats for other tools. This
+page describes them all. The code that reads and writes the eCad files is in
+`crates/ecad-core/src/document.rs`; the data structures are in
+`crates/ecad-core/src/model/` and `board.rs`.
+
+| File | What it holds | Where |
+| ---- | ------------- | ----- |
+| `.ecad` | A drawing: its sheets, parts, wires and PCB | Anywhere |
+| `.ecadpart` | One library part (a symbol with its details) | Under the library folder |
+| `.ecadfoot` | One PCB footprint | `<library>/Footprints/` |
+
+## The envelope
+
+The three eCad files share one shape: gzip-compressed JSON, an envelope
+around the data.
+
+```json
+{"format": "ecad.drawing", "version": 2, "body": { … }}
+```
+
+- **`format`** is `ecad.drawing`, `ecad.part` or `ecad.footprint`. Opening a
+  file of the wrong kind is refused.
+- **`version`** is the body's version. Each kind has its own, currently 2 for
+  all three. A file **newer** than the app understands is refused (rather than
+  half-read and saved back damaged); an **older** one is upgraded as it loads.
+- **`body`** is the data, described below.
+
+Reading is forgiving. A file that isn't gzipped is read as plain JSON, and a
+bare body with no envelope still opens: its version comes from a `version`
+key inside it (the Swift app's files carried `"version": 1`), or is taken as
+current. **Tools ▸ Upgrade Files…** re-saves every file in the library at the
+current version.
+
+### Versions
+
+| Version | Change |
+| ------- | ------ |
+| 1 | The Swift app's files: camelCase keys (`lineWidth`, `sheetSize`). |
+| 2 | snake_case keys (`line_width`, `sheet_size`). Upgrading renames every key. |
+
+Adding a field that has a default, and is left out of the file while it has
+that default, doesn't need a new version: older files simply don't have it,
+and older apps ignore it. Renaming, removing or changing the meaning of a
+field does: bump the kind's version in `document.rs` and add the step to
+`migrate`.
+
+Saving writes to a temporary file beside the target and renames it into
+place, so a crash never leaves half a file. Autosave writes the drawing's own
+file.
+
+## Conventions
+
+- **Units** are millimetres. A drawing's y axis points **up** (as in the Swift
+  app); a KiCad import flips its y.
+- **Points** are two-number arrays, `[x, y]`. A **size** is `[width, height]`.
+- **Angles** are radians. Rotations are anticlockwise, except a text's angle
+  (below).
+- **Ids** are UUID strings. Parts, placements, tracks, vias and zones have one;
+  one that is missing is made up as the file loads.
+- **Colours** are `{"r": 0, "g": 0, "b": 0, "a": 1}`, each from 0 to 1.
+- **Enum values** are camelCase strings (`"circle2pt"`, `"powerArrow"`), except
+  line styles, which are snake_case (`"dash_dot"`), and copper layers.
+- A field left out of a file takes its default; most optional fields are only
+  written when they're set.
+
+## Drawing (`.ecad`, `ecad.drawing`)
+
+```json
+{
+  "sheet_size": [420, 297],
+  "pages": [{"name": "Sheet 1", "parts": [ … ], "board": { … }}],
+  "title_block": {"title": "", "revision": "", "date": "", "author": "", "company": ""},
+  "view": { … }
+}
+```
+
+| Key | Meaning |
+| --- | ------- |
+| `sheet_size` | Every sheet's size; A3 landscape (`[420, 297]`) if missing. |
+| `pages` | The sheets, in tab order. |
+| `title_block` | The sheet's title block; missing until first edited. |
+| `view` | How the drawing was last seen, so it reopens the same way (below). |
+
+A **page** has a `name` (unique, ignoring case), its `parts`, and, on at most
+one page of the drawing, the PCB as `board`.
+
+### Parts
+
+Everything on a sheet is a part: a plain line is a part of one item, a group
+or a symbol is a part of several.
+
+```json
+{
+  "id": "6f1c…",
+  "items": [ … ],
+  "info": {"prefix": "R", "index": 12, "name": "", "value": "100kΩ",
+           "footprint": "0603", "manufacturer": "", "description": "",
+           "datasheet": "", "fields": [{"name": "LCSC", "value": "C25803"}]},
+  "link": {"path": "Resistors/100k 0603.ecadpart", "offset": [120, 80],
+           "rotation": 0, "mirrored": false, "revision": "…"},
+  "exploded_from": {"group": "…", "link": { … }, "info": { … }}
+}
+```
+
+| Key | Meaning |
+| --- | ------- |
+| `items` | The drawing primitives, in sheet coordinates. |
+| `info` | A component's details; missing for plain drawing. `index` is missing until the part is numbered (shown as `R?`). `fields` are any extra name and value pairs; an `LCSC` field goes into the manufacturing BOM. |
+| `link` | For a copy of a library part: the library file (relative to the library folder), where the copy sits (its library origin's place, turn and mirroring), and a fingerprint of the library file it was drawn from. |
+| `exploded_from` | For a piece of an exploded part: what it came from, so it can be put back. |
+
+A part belongs on the board when it has `info` and at least one pin; its
+`footprint` names a file in the library's `Footprints/` folder.
+
+### Primitives
+
+```json
+{"kind": "pin", "points": [[40, 30]], "line_width": 0.5,
+ "color": {"r": 0, "g": 0, "b": 0, "a": 1}, "filled": false,
+ "text": "VDD", "number": 3, "angle": 3.14159, "radius": 10,
+ "pin_type": "power"}
+```
+
+Every primitive has a `kind` and `points`; the rest have defaults:
+
+| Key | Default | Meaning |
+| --- | ------- | ------- |
+| `line_width` | 0.5 | Stroke width. |
+| `color` | black | Stroke (and fill) colour. |
+| `filled` | false | Solid rather than outline (shapes). |
+| `line_style` | `"solid"` | `"dashed"`, `"dotted"` or `"dash_dot"` (lines and shapes). |
+| `text` | `""` | A text's string, a pin's name, a net label's net. |
+| `number` | 1 | A pin's number. |
+| `angle` | 0 | A pin's direction, anticlockwise from +x. A text's angle: where its middle sits, clockwise from straight up. |
+| `radius` | 0 | A pin's length. For text, the radius of the arc it follows (0 for straight text). |
+| `field` | — | Text that shows one of the part's details: `"reference"`, `"value"`, `"name"` or `"footprint"`. |
+| `hidden` | — | `true` for such a label that has been turned off. |
+| `pin_type` | passive | `"passive"`, `"input"`, `"output"`, `"bidirectional"`, `"power"`, `"openCollector"` or `"noConnect"`. |
+| `name_hidden` | — | `true` when a pin's name isn't drawn. |
+| `no_connect` | — | `true` for a pin left open on purpose (drawn with ✕). |
+| `net_style` | plain | How a net label is drawn: `"label"`, `"powerBar"`, `"powerArrow"`, `"ground"`, `"signalGround"` or `"chassis"`. |
+
+What the `points` are depends on the kind:
+
+| `kind` | `points` |
+| ------ | -------- |
+| `text` | Where the text sits. |
+| `line`, `wire` | The corners, in order. |
+| `rectangle` | Its four corners. |
+| `circle2pt` | The centre, then a point on the circle. |
+| `circle3pt` | Three points on the circle. |
+| `arc2pt` | The centre, the start and the end (anticlockwise). |
+| `arc3pt` | The start, a point on the way and the end. |
+| `bezier` | The start, two control points and the end. |
+| `pin` | Its free end, where wires connect; the pin runs `radius` long in the direction `angle`. |
+| `netLabel` | Where it connects. |
+
+### The PCB
+
+```json
+{
+  "outline": [[0, 0], [80, 0], [80, 50], [0, 50]],
+  "origin": [300, 40], "scale": 2,
+  "placements": [{"id": "…", "part": "…", "footprint": "0603",
+                  "offset": [12.5, 30], "rotation": 0, "side": "bottom"}],
+  "tracks": [{"id": "…", "layer": "top", "width": 0.25, "points": [[0, 0], [5, 5]]}],
+  "vias": [{"id": "…", "at": [5, 5], "diameter": 0.6, "drill": 0.3}],
+  "zones": [{"id": "…", "net": "GND", "layer": "bottom"}],
+  "track_width": 0.25, "clearance": 0.2, "layer_count": 2,
+  "thickness": 1.6, "copper_weight": "1 oz", "mask_colour": "Green",
+  "finish": "HASL (lead free)", "auto_place": false
+}
+```
+
+The board has its own millimetres. `origin` and `scale` place it on the sheet:
+board point *p* is drawn at `origin + p × scale`.
+
+| Key | Meaning |
+| --- | ------- |
+| `outline` | The board's shape, a polygon's corners in order. |
+| `placements` | One per schematic part on the board: its `part` id, `footprint` name, where the footprint's origin sits (`offset`), its turn, and its `side` (`"bottom"`, or missing for the top). A footprint on the bottom is mirrored left to right before it is turned. |
+| `tracks` | Copper tracks: a layer, a width and the corners. |
+| `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. |
+| `zones` | Copper fills over the whole board on one layer, joined to one net. |
+| `track_width`, `clearance` | New tracks' width, and the least copper-to-copper spacing. |
+| `layer_count` | 1, 2, 4, 6 … 32. |
+| `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
+
+**Copper layers** are `"top"`, `"bottom"`, or `"inner1"` to `"inner30"`
+counting down from the top.
+
+### The view
+
+`view` remembers how the drawing was last seen: the sheet shown (`page`, an
+index), its `centre` (a sheet point) and `zoom` (pixels per millimetre, 0 to
+fit the sheet), every sheet's own `pages` view, whether the library and
+inspector were open (`show_library`, `show_inspector`) and which inspector tab
+showed (`inspector_tab`: `"details"`, `"check"`, `"title"` or `"board"`), the
+library folders folded away (`library_collapsed`), and the parts selected
+(`selection`). It doesn't change the design; a file without it opens fitted to
+the window.
+
+## Part (`.ecadpart`, `ecad.part`)
+
+The body is an array holding one part, as the Swift app stored it (a single
+part object is also read):
+
+```json
+[{"id": "…", "items": [ … ], "info": { … }}]
+```
+
+The part is in library coordinates: its first pin end (or, without pins, its
+first point) on the origin, on the grid. Placing it makes a copy whose `link`
+records the file and where the copy sits. Library parts are listed in the
+sidebar by their path under the library folder.
+
+## Footprint (`.ecadfoot`, `ecad.footprint`)
+
+```json
+{
+  "name": "Kailh_socket_PG1350",
+  "description": "Kailh hot-swap socket",
+  "pads": [
+    {"number": 1, "shape": "rect", "center": [-3.275, -5.95], "size": [2.6, 2.6],
+     "rotation": 0},
+    {"number": 1, "shape": "rect", "center": [3.275, -5.95], "size": [2.6, 2.6],
+     "rotation": 0, "back": true},
+    {"number": 0, "shape": "circle", "center": [0, 0], "size": [3.429, 3.429],
+     "rotation": 0, "drill": 3.429, "unplated": true}
+  ],
+  "silk": [ … ]
+}
+```
+
+A footprint is named after its file: a part with the footprint `0603` uses
+`Footprints/0603.ecadfoot` (a KiCad-style `Library:0603` looks up `0603`).
+Its millimetres have y up, with the origin at the footprint's centre.
+
+| Pad key | Meaning |
+| ------- | ------- |
+| `number` | The symbol pin it connects to; 0 for a mechanical pad. |
+| `shape` | `"rect"`, `"roundRect"`, `"circle"` or `"oval"`. |
+| `center`, `size`, `rotation` | Where it is, how big, and its turn. |
+| `drill` | A hole's diameter. A pad with a drill is through-hole, on every layer. |
+| `back` | `true` for a pad on the footprint's far face (KiCad's B.Cu): the board's bottom when the footprint is on the top, the top when it's on the bottom. |
+| `unplated` | `true` for a bare hole with no copper (KiCad's `np_thru_hole`), such as a mounting hole. |
+
+`silk` holds the silkscreen as primitives (lines, circles, arcs), in footprint
+millimetres. Only the front silkscreen (KiCad's F.SilkS) is imported.
+
+## eCad's own files
+
+eCad keeps a few small text files in its state folder:
+`~/Library/Application Support/eCad` on macOS, `$XDG_STATE_HOME/ecad`
+(`~/.local/state/ecad`) on Linux, `%APPDATA%\eCad` on Windows.
+
+| File | Contents |
+| ---- | -------- |
+| `recent.txt` | File ▸ Open Recent: one path per line, most recent first, at most 10. |
+| `window_state.txt` | The window's place and size: `x y width height` in points. |
+| `toolbar-schematic.txt`, `toolbar-pcb.txt` | A custom toolbar: one item id per line (`select`, `place-wire`, `no-connect`, `route` …), with `space` and `flexible-space` between groups. Missing means the default layout. |
+
+The library folder is chosen at launch as described in
+[the parts library](library.md).
+
+## Exports
+
+| Export | Files |
+| ------ | ----- |
+| **File ▸ Export ▸ BOM (CSV)** | A bill of materials, one row per part, with a header row. |
+| **File ▸ Export ▸ KiCad Netlist** | A KiCad `.net` netlist of components and nets. |
+| **File ▸ Export ▸ SVG** | The shown sheet as an SVG picture. |
+| **File ▸ Export ▸ Manufacturing Files…** | Into a chosen folder, named after the drawing (*name*): Gerber copper layers *name*`-F_Cu.gbr`, `-In1_Cu.gbr` …, `-B_Cu.gbr`; solder mask `-F_Mask.gbr`, `-B_Mask.gbr`; paste `-F_Paste.gbr` (and `-B_Paste.gbr` with bottom pads); silkscreen `-F_SilkS.gbr` (and `-B_SilkS.gbr` with bottom parts); the outline `-Edge_Cuts.gbr`; Excellon drill files *name*`.drl` (plated holes) and *name*`-NPTH.drl` (bare holes, when there are any); and for assembly *name*`-bom.csv` (`Comment,Designator,Footprint,LCSC Part #`), *name*`-positions.csv` (`Designator,Mid X,Mid Y,Layer,Rotation`) and *name*`-fabrication.txt` (the board's specifications). |
+
+## Imports
+
+| Import | Becomes |
+| ------ | ------- |
+| **Tools ▸ Import KiCad Footprint…** (`.kicad_mod`) | `.ecadfoot` files in `<library>/Footprints/`. Pads keep their face (F.Cu or B.Cu), through-hole pads their drill, and bare holes stay bare. |
+| **Tools ▸ Import KiCad Symbols…** (`.kicad_sym`) | `.ecadpart` files in `<library>/Imported/`, one per symbol or per unit. |
+| **Tools ▸ Import KiCad Schematic…** (`.kicad_sch`) | A new drawing, including its no-connect flags. |

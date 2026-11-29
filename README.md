@@ -41,6 +41,7 @@ place a numbered, linked copy.
 | -------- | ------------ |
 | [Using eCad](docs/using.md) | Drawing, selecting, wiring, the panels, the PCB, exports |
 | [The parts library](docs/library.md) | `Library/`, making and saving parts, KiCad import, upgrading files |
+| [File formats](docs/file-formats.md) | `.ecad`, `.ecadpart`, `.ecadfoot`, eCad's own files, exports and imports |
 | [History](docs/history.md) | Octopus eCad, the ports, and how the cover is drawn |
 | [Rust port plan](docs/rust-port-plan.md) | Phases, decisions and the progress log |
 

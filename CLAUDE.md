@@ -10,7 +10,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `crates/ecad-core/` — UI-free model, geometry, file formats, exports (tested)
 - `crates/ecad-app/` — the GPUI app (binary `ecad`)
 - `Library/` — parts library (`.ecadpart`), footprints in `Library/Footprints`
-- `docs/` — user guide (`using.md`), `library.md`, port plan + progress log (`rust-port-plan.md`)
+- `docs/` — user guide (`using.md`), `library.md`, `file-formats.md` (keep it in step with the saved structs), port plan + progress log (`rust-port-plan.md`)
 - `Resources/` — macOS bundle `Info.plist` and icon
 - `eCad/`, `eCad.xcodeproj/`, `eCadTests/` — old Swift app, reference only (not built)
 - `build/` — generated (`make app` → `build/eCad.app`, old Xcode output); ignore

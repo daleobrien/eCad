@@ -249,6 +249,19 @@ impl PinType {
             PinType::NoConnect => "Not Connected",
         }
     }
+
+    /// A short name, for where there is little room: "I/O", "In", "Out"…
+    pub fn short(self) -> &'static str {
+        match self {
+            PinType::Passive => "Passive",
+            PinType::Input => "In",
+            PinType::Output => "Out",
+            PinType::Bidirectional => "I/O",
+            PinType::Power => "Power",
+            PinType::OpenCollector => "OC",
+            PinType::NoConnect => "NC",
+        }
+    }
 }
 
 #[cfg(test)]

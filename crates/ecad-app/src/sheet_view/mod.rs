@@ -17,6 +17,7 @@ mod input;
 mod library;
 mod panels;
 mod part_save;
+mod pins;
 mod placing;
 mod segmented;
 mod shape_panel;
@@ -364,6 +365,8 @@ pub struct SheetView {
     page_menu: Option<usize>,
     /// The footprint dialog, while a footprint is being chosen.
     footprint_dialog: Option<footprint_picker::FootprintDialog>,
+    /// The part whose library file is about to be replaced, once confirmed.
+    confirm_update: Option<Uuid>,
     /// A drag that began in the in-place text editor, selecting text.
     text_drag: bool,
     board_drag: BoardDrag,
@@ -456,6 +459,7 @@ impl SheetView {
             board_from_below: false,
             page_menu: None,
             footprint_dialog: None,
+            confirm_update: None,
             text_drag: false,
             board_drag: BoardDrag::Idle,
             routing: false,

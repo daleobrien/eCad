@@ -185,42 +185,10 @@ impl SheetView {
                     );
                 }
 
-                let pins: Vec<(i32, String, String)> = part
-                    .items
-                    .iter()
-                    .filter(|i| i.kind == PrimitiveKind::Pin)
-                    .map(|i| {
-                        (
-                            i.number,
-                            i.text.clone(),
-                            i.pin_type
-                                .map(|t| t.title().to_string())
-                                .unwrap_or_default(),
-                        )
-                    })
-                    .collect();
-                if !pins.is_empty() {
-                    content = content.child(
-                        div()
-                            .mt(px(4.0))
-                            .text_sm()
-                            .font_weight(FontWeight::BOLD)
-                            .child("Pins"),
-                    );
-                    for (number, name, ty) in pins {
-                        content = content.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.0))
-                                .text_sm()
-                                .child(div().w(px(28.0)).child(number.to_string()))
-                                .child(div().flex_1().child(name))
-                                .child(div().w(px(96.0)).child(ty)),
-                        );
-                    }
+                if let Some(table) = self.pin_table(id, part, cx) {
+                    content = content.child(table);
                 }
-                content = content.child(self.save_part_button(id, cx));
+                content = content.child(self.library_buttons(id, part, cx));
             } else if part.items.len() == 1 {
                 let item = part.items[0].clone();
                 content = content.child(self.shape_details(id, &item, cx));

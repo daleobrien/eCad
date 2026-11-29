@@ -74,6 +74,12 @@ impl SheetView {
             );
         }
 
+        if item.kind == PrimitiveKind::Pin {
+            content = content
+                .child(section("Type"))
+                .child(self.pin_type_chooser(id, 0, item, cx));
+        }
+
         if item.kind == PrimitiveKind::NetLabel {
             let angle = item.angle;
             let symbols = NetStyle::ALL

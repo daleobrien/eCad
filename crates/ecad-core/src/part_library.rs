@@ -1,6 +1,7 @@
 //! Turning drawing on the sheet into a library part: giving a group its own
-//! details (so it has a reference, value, footprint…), and the definition
-//! that is saved to the library for it.
+//! details (so it has a reference, value, footprint…), the definition that
+//! is saved to the library for it, and redrawing the other copies of a
+//! library part when it is saved again.
 //!
 //! A library part is drawn about its own origin, which is where it lands on
 //! the grid when placed, so the definition is the part moved to put its
@@ -8,7 +9,9 @@
 //! origin.
 
 use crate::geometry::Pt;
-use crate::model::{Part, PartInfo};
+use uuid::Uuid;
+
+use crate::model::{Drawing, Part, PartInfo};
 use crate::primitive::Transform;
 
 /// Give a group of drawing (a part with no details) the details of a part,
@@ -39,6 +42,32 @@ pub fn library_definition(part: &Part, pitch: f64) -> (Part, Pt) {
     }
     definition.sync_labels();
     (definition, origin)
+}
+
+/// Redraw every copy of library part `path` (other than `except`, the part
+/// it was just saved from) from its new `definition`: each copy keeps where
+/// it is, its turn and mirroring, and its own details (reference, value…),
+/// which its labels show. Returns how many copies were redrawn.
+pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, except: Uuid) -> usize {
+    let mut redrawn = 0;
+    for page in &mut drawing.pages {
+        for part in page.parts.iter_mut().filter(|p| p.id != except) {
+            let Some(link) = part.link.as_ref().filter(|link| link.path == path) else {
+                continue;
+            };
+            part.items = definition
+                .items
+                .iter()
+                .map(|item| link.apply(item))
+                .collect();
+            if part.info.is_none() {
+                part.info = definition.info.clone();
+            }
+            part.sync_labels();
+            redrawn += 1;
+        }
+    }
+    redrawn
 }
 
 /// A file name (without extension) for saving `part`: its name, else its
@@ -100,6 +129,54 @@ mod tests {
         assert_eq!(definition.info.as_ref().and_then(|i| i.index), None);
         assert_eq!(definition.link, None);
         assert_eq!(part.items[0].points[0], Pt::new(42.0, 31.0));
+    }
+
+    #[test]
+    fn copies_of_an_updated_part_are_redrawn_where_they_are() {
+        use crate::model::{LibraryLink, Page};
+        let mut part = group();
+        make_part(&mut part);
+        let (old, _) = library_definition(&part, 10.0);
+        let place = |at: Pt, index: i32| {
+            let link = LibraryLink::new("ICs/X.ecadpart", at);
+            let mut copy = Part::new(
+                old.items.iter().map(|i| link.apply(i)).collect(),
+                old.info.clone(),
+            );
+            if let Some(info) = copy.info.as_mut() {
+                info.index = Some(index);
+            }
+            copy.link = Some(link);
+            copy
+        };
+        let edited = place(Pt::new(100.0, 100.0), 1);
+        let other = place(Pt::new(200.0, 50.0), 2);
+        let mut unrelated = place(Pt::ORIGIN, 3);
+        if let Some(link) = unrelated.link.as_mut() {
+            link.path = "ICs/Y.ecadpart".into();
+        }
+        let mut drawing = Drawing::new_drawing();
+        drawing.pages[0].parts = vec![edited.clone(), other];
+        drawing.pages.push(Page {
+            parts: vec![unrelated],
+            ..Page::new("Sheet 2")
+        });
+
+        // The edited part gains a line, and is saved over the library part.
+        let mut changed = edited.clone();
+        changed.items.push(Primitive::new(
+            PrimitiveKind::Line,
+            vec![Pt::new(100.0, 90.0), Pt::new(110.0, 90.0)],
+        ));
+        let (new, _) = library_definition(&changed, 10.0);
+        let redrawn = refresh_copies(&mut drawing, "ICs/X.ecadpart", &new, edited.id);
+        assert_eq!(redrawn, 1);
+        let other = &drawing.pages[0].parts[1];
+        assert_eq!(other.items.len(), 3);
+        assert_eq!(other.items[2].points[0], Pt::new(200.0, 40.0));
+        assert_eq!(other.info.as_ref().and_then(|i| i.index), Some(2));
+        assert_eq!(drawing.pages[0].parts[0].items.len(), 2);
+        assert_eq!(drawing.pages[1].parts[0].items.len(), 2);
     }
 
     #[test]

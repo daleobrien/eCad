@@ -84,6 +84,16 @@ anything.
   library, it appears in the sidebar, and the part on the sheet becomes a copy
   of it. The saved part sits on its first pin (or first point), on the grid,
   and has no number of its own.
+- **Pin types:** a lone pin's details, and the **Pins** list in a part's
+  details, choose each pin's type — Passive, In, Out, I/O, Power, OC (open
+  collector) or NC (not connected) — with **‹ ›** (hover for the full name).
+  The design check uses them. A pin with no type counts as passive.
+- **Updating the library:** a part that is a copy of a library part also has
+  **Update Library Part**. After you change the part (its pins, details or
+  drawing), it replaces the library's file with this part, once you confirm,
+  and redraws every other copy of it on the schematic. Each copy stays where it
+  is, turned and mirrored as it was, with its own reference and value. ⌘Z puts
+  the schematic back (the library file stays replaced).
 - **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
   **⌘Z** / **⇧⌘Z** undo and redo.
 

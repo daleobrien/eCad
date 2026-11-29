@@ -58,6 +58,27 @@ pub(crate) fn layer_color(layer: CopperLayer) -> Rgba {
     }
 }
 
+/// Plated pads, as they look on the face being looked at.
+const GOLD: Rgba = Rgba {
+    r: 0.85,
+    g: 0.68,
+    b: 0.22,
+    a: 1.0,
+};
+
+/// A pad's colour: gold on the face being looked at (the top from above, the
+/// bottom from below), else its layer's colour. Through-hole pads are on both
+/// faces, so always gold.
+fn pad_color(on_bottom: bool, through_hole: bool, from_below: bool) -> Rgba {
+    if through_hole || on_bottom == from_below {
+        GOLD
+    } else if on_bottom {
+        layer_color(CopperLayer::Bottom)
+    } else {
+        layer_color(CopperLayer::Top)
+    }
+}
+
 // MARK: - Icons
 
 pub fn paint_board(
@@ -239,21 +260,11 @@ pub fn paint_board(
                 .into_iter()
                 .map(|p| bs.pt(placement.world(p)))
                 .collect();
-            let color = if placement.is_bottom() && pad.drill.is_none() {
-                Rgba {
-                    r: 0.20,
-                    g: 0.40,
-                    b: 0.85,
-                    a: 0.75,
-                }
-            } else {
-                Rgba {
-                    r: 0.80,
-                    g: 0.45,
-                    b: 0.20,
-                    a: 1.0,
-                }
-            };
+            let color = pad_color(
+                placement.is_bottom(),
+                pad.drill.is_some(),
+                overlay.from_below,
+            );
             fill_poly(&pts, color, view, window);
             if let Some(drill) = pad.drill {
                 let center = bs.pt(placement.world(pad.center));
@@ -451,5 +462,28 @@ pub(crate) fn draw_silk(
             stroke_bezier(&pts, width, color, view, window);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: that brings in GPUI's own `test` attribute.
+    use super::{layer_color, pad_color, GOLD};
+    use ecad_core::CopperLayer;
+
+    #[test]
+    fn pads_on_the_face_looked_at_are_gold() {
+        // From above: top pads gold, bottom ones the bottom layer's blue.
+        assert_eq!(pad_color(false, false, false), GOLD);
+        assert_eq!(
+            pad_color(true, false, false),
+            layer_color(CopperLayer::Bottom)
+        );
+        // From below: the other way round.
+        assert_eq!(pad_color(true, false, true), GOLD);
+        assert_eq!(pad_color(false, false, true), layer_color(CopperLayer::Top));
+        // Through-hole pads show on both faces.
+        assert_eq!(pad_color(true, true, false), GOLD);
+        assert_eq!(pad_color(false, true, true), GOLD);
     }
 }

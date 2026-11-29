@@ -266,6 +266,9 @@ the same control: a grey strip with the chosen option raised in white.
   as seen from underneath: mirrored left to right, with the bottom copper
   nearest. Everything still works the same way; press it again to look from
   above. It only changes the view, not the board.
+- Pads on the face you're looking at are gold: the top's from above, the
+  bottom's from below. Pads on the far face take their layer's colour, and
+  through-hole pads, on both faces, are always gold.
 - Click the board's edge to select it: it turns blue and bolder, like a
   selected schematic item, and shows its corner handles; drag one to reshape
   the board. Click anywhere else to put the handles away.

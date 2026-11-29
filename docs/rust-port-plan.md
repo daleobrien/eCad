@@ -187,6 +187,38 @@ Footprints come from `Library/Footprints` by name.
 6. Ubuntu CI job, Linux packaging (`.desktop`, MIME type) and a command palette
    standing in for the menubar on Linux.
 
+### Phase 9 — Full KiCad footprints (from the Nov 2026 footprint review)
+
+A KiCad footprint carries more than pads and front silkscreen: each face's
+silkscreen, fab and courtyard drawing, user layers, the reference and value
+text, attributes (SMD or through-hole, left out of the BOM or positions, not
+fitted) and pad details (rounded corners, slots, offset holes, mask and paste
+margins, custom shapes). A footprint's layers are its own: its front is the
+face its part sits on, so a footprint on the bottom puts its front drawing on
+the bottom.
+
+1. **Import everything (done):** KiCad 5's `module` arcs (centre, start,
+   angle) and 6+'s three-point arcs; graphics on every silkscreen, fab,
+   courtyard and user layer, by face; `fp_text` and `property` text; `attr`;
+   pad slots, offsets, corner ratio, margins, paste and mask presence, and
+   custom pads as a rectangle round their shapes.
+2. **Footprint format v3 (done):** `silk` became `graphics`, each tagged with
+   its layer and face, plus `texts` and `attributes`; a v2 file's silkscreen
+   becomes front silkscreen as it loads. The footprint types moved to
+   `ecad_core::footprint`.
+3. **Show it on the board:** each face's silkscreen on the board face it lands
+   on (the far face faint or hidden, like far copper); the reference where the
+   footprint puts it; switches in the PCB's details for the fab, courtyard and
+   user layers, off by default.
+4. **Manufacturing:** paste only on pads that have it, mask and paste margins,
+   oval holes as routed slots, offset holes, and the attributes leaving parts
+   out of the BOM and positions file. (Each face's silkscreen already goes to
+   the Gerber for the face it lands on.)
+5. **Courtyards:** automatic placement keeps footprints a courtyard apart; the
+   design check warns where courtyards overlap.
+6. **Re-import:** footprints converted before step 1 lack what was dropped;
+   they need importing again from their `.kicad_mod` files.
+
 ### Later
 PDF/PNG export, print, app icon, accessibility labels, App-bundle polish. The
 original Swift sources stay in the repository for reference; they are no
@@ -445,3 +477,11 @@ longer built.
   is laid out per character, pin and net-label text turn with their pin or
   label; turned runs are drawn as SVG (`render/{text_svg,labels}.rs`) because
   GPUI can't rotate shaped text. The app reopens the last drawing at launch.
+- **2026-11-29 (Phase 9.1–9.2, KiCad footprints):** the footprint importer
+  reads KiCad 5 and 6+ footprints in full: old-style arcs (they used to be
+  dropped), silkscreen, fab, courtyard and user drawing on both faces, the
+  reference and value text, attributes, and pad slots, offsets, corner ratios,
+  margins and custom shapes. Footprints are now version 3 (`graphics`,
+  `texts`, `attributes`), with the v2 `silk` list migrated on load; the types
+  live in `ecad_core::footprint`. Back silkscreen goes to the Gerber for the
+  face it lands on. 6 new tests.

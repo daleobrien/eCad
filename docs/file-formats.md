@@ -23,8 +23,8 @@ around the data.
 
 - **`format`** is `ecad.drawing`, `ecad.part` or `ecad.footprint`. Opening a
   file of the wrong kind is refused.
-- **`version`** is the body's version. Each kind has its own, currently 2 for
-  all three. A file **newer** than the app understands is refused (rather than
+- **`version`** is the body's version. Each kind has its own: currently 2 for
+  drawings and parts, 3 for footprints. A file **newer** than the app understands is refused (rather than
   half-read and saved back damaged); an **older** one is upgraded as it loads.
 - **`body`** is the data, described below.
 
@@ -40,6 +40,7 @@ current version.
 | ------- | ------ |
 | 1 | The Swift app's files: camelCase keys (`lineWidth`, `sheetSize`). |
 | 2 | snake_case keys (`line_width`, `sheet_size`). Upgrading renames every key. |
+| 3 | Footprints only: `silk` became `graphics`, drawing tagged with its layer and face, and footprints gained `texts` and `attributes`. A version 2 footprint's silkscreen becomes front silkscreen. |
 
 Adding a field that has a default, and is left out of the file while it has
 that default, doesn't need a new version: older files simply don't have it,
@@ -221,7 +222,7 @@ sidebar by their path under the library folder.
 
 ```json
 {
-  "name": "Kailh_socket_PG1350",
+  "name": "Kailh_socket_PG1350_reversible",
   "description": "Kailh hot-swap socket",
   "pads": [
     {"number": 1, "shape": "rect", "center": [-3.275, -5.95], "size": [2.6, 2.6],
@@ -229,9 +230,19 @@ sidebar by their path under the library folder.
     {"number": 1, "shape": "rect", "center": [3.275, -5.95], "size": [2.6, 2.6],
      "rotation": 0, "back": true},
     {"number": 0, "shape": "circle", "center": [0, 0], "size": [3.429, 3.429],
-     "rotation": 0, "drill": 3.429, "unplated": true}
+     "rotation": 0, "drill": 3.429, "unplated": true, "no_paste": true}
   ],
-  "silk": [ … ]
+  "graphics": [
+    {"layer": "silk", "item": {"kind": "line", "points": [[-7, 6], [-7, 7]], "line_width": 0.15}},
+    {"layer": "silk", "back": true, "item": { … }},
+    {"layer": "fab", "back": true, "item": { … }}
+  ],
+  "texts": [
+    {"kind": "reference", "text": "REF**", "at": [4.445, 1.905], "size": 1, "layer": "silk"},
+    {"kind": "value", "text": "Kailh_socket", "at": [0, -8.89], "size": 1, "layer": "fab",
+     "hidden": true}
+  ],
+  "attributes": {"exclude_from_bom": true}
 }
 ```
 
@@ -239,17 +250,36 @@ A footprint is named after its file: a part with the footprint `0603` uses
 `Footprints/0603.ecadfoot` (a KiCad-style `Library:0603` looks up `0603`).
 Its millimetres have y up, with the origin at the footprint's centre.
 
+A footprint's **faces** are its own: its *front* is the face its part sits
+on, its *back* the other. A footprint placed on the board's bottom puts its
+front pads and drawing on the bottom and its back ones on the top.
+
 | Pad key | Meaning |
 | ------- | ------- |
-| `number` | The symbol pin it connects to; 0 for a mechanical pad. |
-| `shape` | `"rect"`, `"roundRect"`, `"circle"` or `"oval"`. |
+| `number` | The symbol pin it connects to; 0 for a mechanical pad. Pads with the same number are joined inside the footprint. |
+| `shape` | `"rect"`, `"roundRect"`, `"circle"` or `"oval"`. A KiCad custom pad becomes a rectangle round its shapes. |
 | `center`, `size`, `rotation` | Where it is, how big, and its turn. |
-| `drill` | A hole's diameter. A pad with a drill is through-hole, on every layer. |
-| `back` | `true` for a pad on the footprint's far face (KiCad's B.Cu): the board's bottom when the footprint is on the top, the top when it's on the bottom. |
+| `drill` | A hole's diameter (a slot's width). A pad with a drill is through-hole, on every layer. |
+| `slot` | `[width, length]` of a slot, along the pad's own axes. |
+| `drill_offset` | Where the hole sits from the pad's centre, along the pad's axes. |
+| `back` | `true` for a pad on the footprint's back (KiCad's B.Cu). |
 | `unplated` | `true` for a bare hole with no copper (KiCad's `np_thru_hole`), such as a mounting hole. |
+| `roundrect_ratio` | A rounded pad's corner radius, as a fraction of its shorter side (KiCad's default is 0.25). |
+| `mask_margin`, `paste_margin`, `paste_ratio` | The pad's own solder-mask and paste margins, when it sets them. |
+| `no_paste`, `no_mask` | `true` for a pad with no paste, or no mask opening. |
 
-`silk` holds the silkscreen as primitives (lines, circles, arcs), in footprint
-millimetres. Only the front silkscreen (KiCad's F.SilkS) is imported.
+**`graphics`** is the drawing on the footprint's layers: each entry has a
+`layer` — `"silk"` (silkscreen), `"fab"` (the part's outline, for assembly
+drawings), `"courtyard"` (the area to keep clear) or `"user"` (notes) —
+`back` for the back face, and the `item`, a primitive (line, rectangle,
+circle, arc or curve) in footprint millimetres.
+
+**`texts`** are where the part's `"reference"` and `"value"` go, and any
+`"user"` text, each with its `text` as KiCad wrote it (`REF**`, `%R`), its
+centre `at`, `rotation`, letter `size`, `layer`, `back` and `hidden`.
+
+**`attributes`** (all false unless set): `through_hole`, `board_only` (nothing
+is fitted), `exclude_from_bom`, `exclude_from_positions` and `not_fitted`.
 
 ## eCad's own files
 
@@ -279,6 +309,6 @@ The library folder is chosen at launch as described in
 
 | Import | Becomes |
 | ------ | ------- |
-| **Tools ▸ Import KiCad Footprint…** (`.kicad_mod`) | `.ecadfoot` files in `<library>/Footprints/`. Pads keep their face (F.Cu or B.Cu), through-hole pads their drill, and bare holes stay bare. |
+| **Tools ▸ Import KiCad Footprint…** (`.kicad_mod`, KiCad 5 or later) | `.ecadfoot` files in `<library>/Footprints/`, with pads on their faces (F.Cu or B.Cu), holes, slots and pad details, the drawing on each face's silkscreen, fab, courtyard and user layers, the reference and value text, and the attributes. |
 | **Tools ▸ Import KiCad Symbols…** (`.kicad_sym`) | `.ecadpart` files in `<library>/Imported/`, one per symbol or per unit. |
 | **Tools ▸ Import KiCad Schematic…** (`.kicad_sch`) | A new drawing, including its no-connect flags. |

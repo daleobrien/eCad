@@ -35,7 +35,7 @@ pub const FORMAT_FOOTPRINT: &str = "ecad.footprint";
 /// and add the matching step to [`migrate`].
 pub const DRAWING_VERSION: u32 = 2;
 pub const PART_VERSION: u32 = 2;
-pub const FOOTPRINT_VERSION: u32 = 2;
+pub const FOOTPRINT_VERSION: u32 = 3;
 
 /// The version and format found in a file, without decoding the body.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,7 +101,7 @@ fn decode_value(bytes: &[u8], format: &str, current: u32) -> Result<Value> {
         value
     };
     if version < current {
-        migrate(version, current, &mut body)?;
+        migrate(format, version, current, &mut body)?;
     }
     Ok(body)
 }
@@ -116,18 +116,39 @@ fn encode<T: Serialize>(value: &T, format: &str, version: u32) -> Result<Vec<u8>
     gzip::compress(&raw)
 }
 
-/// Upgrade a body from on-disk `from` to the current `to` version.
-fn migrate(from: u32, to: u32, body: &mut Value) -> Result<()> {
+/// Upgrade a `format` body from on-disk `from` to the current `to` version.
+fn migrate(format: &str, from: u32, to: u32, body: &mut Value) -> Result<()> {
     let mut version = from;
     while version < to {
-        match version {
+        match (format, version) {
             // v1 was the Swift camelCase format; v2 is snake_case keys.
-            1 => snake_case_keys(body),
-            other => bail!("no way to upgrade a version {other} file"),
+            (_, 1) => snake_case_keys(body),
+            // Footprints v3: the one silkscreen list became drawing on
+            // layers, tagged with its layer and face.
+            (FORMAT_FOOTPRINT, 2) => silk_to_graphics(body),
+            (_, other) => bail!("no way to upgrade a version {other} {format} file"),
         }
         version += 1;
     }
     Ok(())
+}
+
+/// A version 2 footprint's `silk` becomes front silkscreen in `graphics`.
+fn silk_to_graphics(body: &mut Value) {
+    let Value::Object(map) = body else {
+        return;
+    };
+    let Some(Value::Array(silk)) = map.remove("silk") else {
+        return;
+    };
+    let mut graphics: Vec<Value> = silk
+        .into_iter()
+        .map(|item| serde_json::json!({"layer": "silk", "item": item}))
+        .collect();
+    if let Some(Value::Array(existing)) = map.remove("graphics") {
+        graphics.extend(existing);
+    }
+    map.insert("graphics".to_string(), Value::Array(graphics));
 }
 
 /// Recursively rename object keys from camelCase to snake_case. Idempotent.
@@ -436,6 +457,29 @@ mod tests {
         let json = br#"{"format":"ecad.part","version":2,"body":{"items":[]}}"#;
         let error = read_drawing(json).unwrap_err().to_string();
         assert!(error.contains("ecad.drawing"), "message was: {error}");
+    }
+
+    #[test]
+    fn a_version_two_footprints_silk_moves_onto_the_silk_layer() {
+        let old = serde_json::json!({
+            "format": FORMAT_FOOTPRINT,
+            "version": 2,
+            "body": {
+                "name": "0603",
+                "pads": [],
+                "silk": [{"kind": "line", "points": [[0, 0], [1, 0]]}],
+            },
+        });
+        let bytes = gzip::compress(&serde_json::to_vec(&old).unwrap()).unwrap();
+        let footprint = read_footprint(&bytes).unwrap();
+        assert_eq!(footprint.name, "0603");
+        assert_eq!(footprint.silk().count(), 1);
+        assert_eq!(
+            inspect(&write_footprint(&footprint).unwrap())
+                .unwrap()
+                .version,
+            FOOTPRINT_VERSION
+        );
     }
 
     #[test]

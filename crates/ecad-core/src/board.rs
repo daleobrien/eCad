@@ -11,8 +11,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::geometry::{Pt, Rect};
-use crate::model::{Drawing, Part, Primitive, PrimitiveKind, Size};
-use crate::primitive::Extent;
+use crate::model::{Drawing, Part, PrimitiveKind, Size};
+
+pub use crate::footprint::{
+    Footprint, FootprintAttributes, FootprintGraphic, FootprintLayer, FootprintText,
+    FootprintTextKind, Pad, PadShape,
+};
 
 /// The copper layer counts a board can have.
 pub const LAYER_COUNTS: [u32; 13] = [1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32];
@@ -165,50 +169,6 @@ fn new_id() -> Uuid {
 }
 fn default_zero() -> f64 {
     0.0
-}
-
-/// The shape of a copper pad.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum PadShape {
-    Rect,
-    RoundRect,
-    Circle,
-    Oval,
-}
-
-/// One copper pad of a footprint.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Pad {
-    /// Matches the symbol's pin number; 0 for a mechanical pad.
-    #[serde(default)]
-    pub number: i32,
-    pub shape: PadShape,
-    pub center: Pt,
-    pub size: Size,
-    #[serde(default = "default_zero")]
-    pub rotation: f64,
-    /// Hole diameter for a through-hole pad.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub drill: Option<f64>,
-    /// On the footprint's far face (KiCad's B.Cu): the board's bottom when
-    /// the footprint is on the top. Only for pads without a drill.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub back: bool,
-    /// A bare hole, `drill` across, with no copper (KiCad's np_thru_hole).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unplated: bool,
-}
-
-/// A PCB footprint: pads plus silkscreen.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Footprint {
-    pub name: String,
-    pub pads: Vec<Pad>,
-    /// Silkscreen lines and circles.
-    pub silk: Vec<Primitive>,
-    pub description: String,
 }
 
 /// One schematic part's footprint on the board.
@@ -413,96 +373,6 @@ impl Board {
     }
 }
 
-impl Pad {
-    /// Whether the copper of this one-faced pad is on the board's bottom,
-    /// with its footprint placed by `placement`.
-    pub fn on_bottom(&self, placement: &BoardPlacement) -> bool {
-        placement.is_bottom() != self.back
-    }
-
-    /// The pad as a rectangle, centred on the origin, before rotation.
-    fn rect_corners(&self) -> [Pt; 4] {
-        let hw = self.size.0 / 2.0;
-        let hh = self.size.1 / 2.0;
-        [
-            Pt::new(-hw, -hh),
-            Pt::new(hw, -hh),
-            Pt::new(hw, hh),
-            Pt::new(-hw, hh),
-        ]
-    }
-
-    /// The pad's outline in footprint millimetres, rotated by the pad and
-    /// placed at its centre.
-    pub fn outline(&self, steps: usize) -> Vec<Pt> {
-        let local: Vec<Pt> = match self.shape {
-            PadShape::Rect | PadShape::RoundRect => self.rect_corners().to_vec(),
-            PadShape::Circle => {
-                let r = self.size.0.min(self.size.1) / 2.0;
-                sample_ellipse(r, r, steps)
-            }
-            PadShape::Oval => sample_ellipse(self.size.0 / 2.0, self.size.1 / 2.0, steps),
-        };
-        local
-            .into_iter()
-            .map(|p| p.rotated(self.rotation, Pt::ORIGIN) + self.center)
-            .collect()
-    }
-
-    pub fn bounds(&self) -> Rect {
-        let mut corners = self
-            .rect_corners()
-            .into_iter()
-            .map(|p| p.rotated(self.rotation, Pt::ORIGIN) + self.center);
-        let first = corners.next().expect("four corners");
-        let mut r = Rect::new(first.x, first.y, 0.0, 0.0);
-        for c in corners {
-            r = r.union(Rect::new(c.x, c.y, 0.0, 0.0));
-        }
-        r
-    }
-}
-
-impl Footprint {
-    /// The bounds of the pads and silkscreen, in footprint millimetres.
-    pub fn bounds(&self) -> Rect {
-        let mut r: Option<Rect> = None;
-        for pad in &self.pads {
-            let b = pad.bounds();
-            r = Some(match r {
-                Some(x) => x.union(b),
-                None => b,
-            });
-        }
-        for item in &self.silk {
-            let b = item.bounds();
-            r = Some(match r {
-                Some(x) => x.union(b),
-                None => b,
-            });
-        }
-        r.unwrap_or(Rect::new(-1.0, -1.0, 2.0, 2.0))
-    }
-
-    /// The footprint's bounds on the board, after the placement's turn/mirror.
-    pub fn placed_bounds(&self, placement: &BoardPlacement) -> Rect {
-        let b = self.bounds();
-        let corners = [
-            Pt::new(b.x, b.y),
-            Pt::new(b.max_x(), b.y),
-            Pt::new(b.max_x(), b.max_y()),
-            Pt::new(b.x, b.max_y()),
-        ];
-        let mut world = Rect::new(0.0, 0.0, 0.0, 0.0);
-        for (i, corner) in corners.iter().enumerate() {
-            let w = placement.world(*corner);
-            let point = Rect::new(w.x, w.y, 0.0, 0.0);
-            world = if i == 0 { point } else { world.union(point) };
-        }
-        world
-    }
-}
-
 impl BoardPlacement {
     /// A footprint point on the board. On the bottom the footprint is seen
     /// from above, so it is mirrored left to right before it is turned.
@@ -567,17 +437,6 @@ impl Drawing {
         }
         changed
     }
-}
-
-/// Points around an ellipse, starting on the +x axis.
-fn sample_ellipse(rx: f64, ry: f64, steps: usize) -> Vec<Pt> {
-    let steps = steps.max(8);
-    (0..steps)
-        .map(|k| {
-            let a = k as f64 / steps as f64 * std::f64::consts::TAU;
-            Pt::new(rx * a.cos(), ry * a.sin())
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -760,38 +619,5 @@ mod tests {
         assert_eq!(placement.world(Pt::new(1.0, 0.0)), Pt::new(11.0, 0.0));
         placement.side = Some(CopperLayer::Bottom);
         assert_eq!(placement.world(Pt::new(1.0, 0.0)), Pt::new(9.0, 0.0));
-    }
-
-    #[test]
-    fn pad_outline_and_bounds() {
-        let pad = Pad {
-            number: 1,
-            shape: PadShape::Rect,
-            center: Pt::new(0.0, 0.0),
-            size: Size::new(2.0, 1.0),
-            rotation: 0.0,
-            drill: None,
-            back: false,
-            unplated: false,
-        };
-        let mut placement = BoardPlacement {
-            id: Uuid::nil(),
-            part: Uuid::nil(),
-            footprint: String::new(),
-            offset: Pt::ORIGIN,
-            rotation: 0.0,
-            side: None,
-        };
-        assert!(!pad.on_bottom(&placement));
-        let back = Pad {
-            back: true,
-            ..pad.clone()
-        };
-        assert!(back.on_bottom(&placement));
-        placement.side = Some(CopperLayer::Bottom);
-        assert!(pad.on_bottom(&placement) && !back.on_bottom(&placement));
-        assert!(pad.outline(8).len() >= 4);
-        let b = pad.bounds();
-        assert!((b.w - 2.0).abs() < 1e-9 && (b.h - 1.0).abs() < 1e-9);
     }
 }

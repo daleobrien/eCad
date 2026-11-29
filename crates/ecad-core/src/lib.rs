@@ -12,6 +12,7 @@ pub mod copper_edit;
 pub mod design_check;
 pub mod document;
 pub mod follow;
+pub mod footprint;
 pub mod footprints;
 pub mod fsutil;
 pub mod geometry;
@@ -31,10 +32,14 @@ pub mod svg;
 pub mod text_layout;
 pub mod wiretidy;
 
-pub use board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via, Zone};
+pub use board::{Board, BoardPlacement, CopperLayer, Track, Via, Zone};
 pub use board_copper::{BoardCopper, PadSite, Problem, RatsnestLine};
 pub use bom::{Bom, BomRow};
 pub use design_check::{DesignCheck, DesignIssue, Severity};
+pub use footprint::{
+    Footprint, FootprintAttributes, FootprintGraphic, FootprintLayer, FootprintText,
+    FootprintTextKind, Pad, PadShape,
+};
 pub use geometry::{Geometry, Pt, Rect};
 pub use grouping::{explode, group};
 pub use line_style::LineStyle;

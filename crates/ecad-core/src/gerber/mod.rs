@@ -16,7 +16,7 @@ use std::f64::consts::PI;
 
 use uuid::Uuid;
 
-use crate::board::{BoardPlacement, CopperLayer, Footprint, PadShape};
+use crate::board::{BoardPlacement, CopperLayer, Footprint, FootprintLayer, PadShape};
 use crate::board_copper::{BoardCopper, PadSite};
 use crate::geometry::Pt;
 use crate::model::{Drawing, Part, Primitive, PrimitiveKind};
@@ -72,34 +72,24 @@ mod tests {
             pads: vec![
                 Pad {
                     number: 1,
-                    shape: PadShape::Rect,
                     center: Pt::new(-1.0, 0.0),
                     size: Size::new(1.0, 0.6),
-                    rotation: 0.0,
-                    drill: None,
-                    back: false,
-                    unplated: false,
+                    ..Pad::default()
                 },
                 Pad {
                     number: 2,
-                    shape: PadShape::Rect,
                     center: Pt::new(1.0, 0.0),
                     size: Size::new(1.0, 0.6),
-                    rotation: 0.0,
-                    drill: None,
-                    back: false,
-                    unplated: false,
+                    ..Pad::default()
                 },
                 // A mounting hole.
                 Pad {
-                    number: 0,
                     shape: PadShape::Circle,
                     center: Pt::new(0.0, 3.0),
                     size: Size::new(3.0, 3.0),
-                    rotation: 0.0,
                     drill: Some(3.0),
-                    back: false,
                     unplated: true,
+                    ..Pad::default()
                 },
             ],
             ..Footprint::default()

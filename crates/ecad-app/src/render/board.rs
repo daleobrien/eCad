@@ -274,7 +274,7 @@ pub fn paint_board(
                 window,
             );
         }
-        for item in &footprint.silk {
+        for item in footprint.silk() {
             draw_silk(item, placement, bs, board.scale, view, window);
         }
         for pad in &footprint.pads {

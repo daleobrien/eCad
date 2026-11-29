@@ -103,17 +103,24 @@ pub fn manufacturing(
     // small stroke font.
     let mut top_silk = GerberWriter::new("Legend,Top", false);
     let mut bottom_silk = GerberWriter::new("Legend,Bot", false);
+    let mut any_bottom_silk = false;
     for placement in &board.placements {
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
         };
-        for item in &footprint.silk {
-            for run in styled_polylines(item, 24) {
+        // Each face's silkscreen goes on the board face it lands on.
+        for graphic in &footprint.graphics {
+            if graphic.layer != FootprintLayer::Silk {
+                continue;
+            }
+            let bottom = placement.is_bottom() != graphic.back;
+            any_bottom_silk |= bottom;
+            for run in styled_polylines(&graphic.item, 24) {
                 let pts: Vec<Pt> = run.iter().map(|p| placement.world(*p)).collect();
-                if placement.is_bottom() {
-                    bottom_silk.line(&pts, item.line_width);
+                if bottom {
+                    bottom_silk.line(&pts, graphic.item.line_width);
                 } else {
-                    top_silk.line(&pts, item.line_width);
+                    top_silk.line(&pts, graphic.item.line_width);
                 }
             }
         }
@@ -146,7 +153,7 @@ pub fn manufacturing(
         }
     }
     files.push((format!("{name}-F_SilkS.gbr"), top_silk.text()));
-    if board.placements.iter().any(|p| p.is_bottom()) {
+    if any_bottom_silk || board.placements.iter().any(|p| p.is_bottom()) {
         files.push((format!("{name}-B_SilkS.gbr"), bottom_silk.text()));
     }
 

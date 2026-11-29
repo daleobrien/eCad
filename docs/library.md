@@ -66,9 +66,11 @@ footprint.
 ## Importing from KiCad
 
 - **Tools ▸ Import KiCad Footprint…** adds `.kicad_mod` files to
-  `Library/Footprints`. Pads on the back (B.Cu) stay on the back, and bare
-  holes (mounting holes) keep their drill; footprints imported before this
-  need importing again.
+  `Library/Footprints`, from KiCad 5 or later. Pads stay on their face (B.Cu
+  pads on the back), holes, slots and mounting holes keep their drills, and
+  the drawing on each face's silkscreen, fab, courtyard and user layers comes
+  across with the reference and value text. Footprints imported before
+  29 Nov 2026 are missing some of this and need importing again.
 - **Tools ▸ Import KiCad Symbols…** converts `.kicad_sym` symbols to parts in
   `Library/Imported` (one file per symbol, or per unit).
 - **Tools ▸ Import KiCad Schematic…** opens a `.kicad_sch` as a drawing.

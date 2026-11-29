@@ -102,6 +102,7 @@ impl SheetView {
                 ItemState::active_if(self.draft_tool == Some(DraftTool::Shape(kind)))
             }
             ToolbarItem::SaveFootprint => ItemState::enabled_if(self.selected_drafts() > 0),
+            ToolbarItem::SavePart => ItemState::enabled_if(selected),
             _ => ItemState::ENABLED,
         }
     }
@@ -199,6 +200,7 @@ impl SheetView {
             ToolbarItem::DraftGrid => self.toggle_draft_tool(DraftTool::Grid, cx),
             ToolbarItem::DraftShape(kind) => self.toggle_draft_tool(DraftTool::Shape(kind), cx),
             ToolbarItem::SaveFootprint => self.save_footprint(cx),
+            ToolbarItem::SavePart => self.save_selection_as_part(cx),
             ToolbarItem::Check => {
                 if self.show_right && self.right_tab == RightTab::Check {
                     self.right_tab = self.clicked_tab();

@@ -277,14 +277,25 @@ pub fn paint_board(
     // Footprints: their drawing, pads, and text (the reference in the
     // middle when the footprint doesn't place it).
     for placement in &board.placements {
+        let picked =
+            overlay.selection.contains(&placement.id) || overlay.linked.contains(&placement.id);
         let Some(footprint) = footprints.get(&placement.footprint) else {
+            draw_missing_footprint(
+                view,
+                placement,
+                labels.get(&placement.part),
+                bs,
+                picked,
+                window,
+                cx,
+            );
             continue;
         };
         let world = footprint.placed_bounds(placement);
         let corner_a = bs.pt(Pt::new(world.x, world.y));
         let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
         let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
-        if overlay.selection.contains(&placement.id) {
+        if picked {
             fill_rect_model(
                 view,
                 halo,

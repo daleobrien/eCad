@@ -85,6 +85,10 @@ anything.
   library, it appears in the sidebar, and the part on the sheet becomes a copy
   of it. The saved part sits on its first pin (or first point), on the grid,
   and has no number of its own.
+- **Save Part…** in the schematic toolbar (the same button as the PCB's Save
+  Footprint…) does it all in one go: it groups the selection if it's more than
+  one part, gives it a part's details if it has none, and asks where to save
+  it.
 - **Pin types:** a lone pin's details, and the **Pins** list in a part's
   details, choose each pin's type — Passive, In, Out, I/O, Power, OC (open
   collector) or NC (not connected) — with **‹ ›** (hover for the full name).
@@ -289,6 +293,12 @@ the same control: a grey strip with the chosen option raised in white.
   Changing a part's footprint keeps its place on the board, and deleting the
   part, or clearing its footprint, takes it off. One ⌘Z undoes the change and the board's response together.
   **Placing: By hand** in the PCB's details turns this off.
+- Selecting a part on the schematic shows its footprint selected on the PCB,
+  and selecting a footprint shows its part selected on the schematic.
+- A part whose footprint isn't in the library still gets a place on the
+  board, as an amber box with its reference and a question mark; the design
+  check names it. Give it a footprint the library has (or import the
+  footprint) and it's drawn properly.
 - Click a footprint to select it; drag to place it in 0.5 mm steps (**⌥** for
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.
 - Clicking on a pad also picks the pad. Its net lights up: a cyan ring round

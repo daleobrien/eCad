@@ -101,6 +101,23 @@ impl Render for SheetView {
             }
         }
         let board_selection: HashSet<Uuid> = self.board_selection.clone();
+        // A part selected on one side shows selected on the other.
+        let placements = self
+            .drawing
+            .board_page_index()
+            .and_then(|i| self.drawing.pages[i].board.as_ref())
+            .map(|board| board.placements.clone())
+            .unwrap_or_default();
+        let linked_parts: HashSet<Uuid> = placements
+            .iter()
+            .filter(|p| self.board_selection.contains(&p.id))
+            .map(|p| p.part)
+            .collect();
+        let linked_placements: HashSet<Uuid> = placements
+            .iter()
+            .filter(|p| self.selection.contains(&p.part))
+            .map(|p| p.id)
+            .collect();
         // A picked pad's net, lit on the board and the schematic.
         let lit = self.net_highlight().unwrap_or_default();
         let net_items = lit.items.clone();
@@ -152,6 +169,16 @@ impl Render for SheetView {
                         .map(|net| net.name.clone())
                         .unwrap_or_default()
                 });
+                problems.extend(ecad_core::footprint_check::missing_footprints(
+                    board,
+                    &board_footprints,
+                    |part| {
+                        board_refs
+                            .get(&part)
+                            .map(|(reference, _)| reference.clone())
+                            .unwrap_or_default()
+                    },
+                ));
                 problems.extend(ecad_core::courtyard::overlaps(
                     board,
                     &board_footprints,
@@ -209,6 +236,7 @@ impl Render for SheetView {
             edit,
             issues: issue_marks,
             net: net_items,
+            linked: linked_parts,
         };
 
         let toolbar = self.toolbar(cx);
@@ -287,6 +315,7 @@ impl Render for SheetView {
                                     lit_copper: &lit_copper,
                                     draft_preview: draft_preview.as_ref(),
                                     draft_layer,
+                                    linked: &linked_placements,
                                 };
                                 paint_board(
                                     &view,

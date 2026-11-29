@@ -96,6 +96,59 @@ pub(crate) fn draw_footprint_texts(
     reference_drawn
 }
 
+/// A placement whose footprint isn't in the library: an amber box with its
+/// reference and a question mark, so it can still be found and moved.
+pub(crate) fn draw_missing_footprint(
+    view: &View,
+    placement: &BoardPlacement,
+    labels: Option<&(String, String)>,
+    bs: BoardToSheet<'_>,
+    picked: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let local = Footprint::MISSING;
+    let corners: Vec<Pt> = [
+        Pt::new(local.x, local.y),
+        Pt::new(local.max_x(), local.y),
+        Pt::new(local.max_x(), local.max_y()),
+        Pt::new(local.x, local.max_y()),
+    ]
+    .into_iter()
+    .map(|p| bs.pt(placement.world(p)))
+    .collect();
+    if picked {
+        fill_poly(
+            &corners,
+            Rgba {
+                r: 0.0,
+                g: 0.48,
+                b: 1.0,
+                a: 0.22,
+            },
+            view,
+            window,
+        );
+    }
+    let amber = Rgba {
+        r: 0.98,
+        g: 0.72,
+        b: 0.2,
+        a: 1.0,
+    };
+    stroke_poly(&corners, true, 1.5, amber, view, window);
+    let reference = labels.map(|l| l.0.as_str()).unwrap_or("");
+    let size = view.len(1.0 * bs.scale()).max(6.0);
+    draw_text_centered(
+        &format!("{reference}?"),
+        view.sp(bs.pt(placement.offset)),
+        size,
+        amber,
+        window,
+        cx,
+    );
+}
+
 /// What a footprint text shows: the part's reference or value, for the
 /// reference and value texts and for KiCad's `%R`, `${REFERENCE}`, `%V` and
 /// `${VALUE}`; any other text as written. `None` when it's the reference or

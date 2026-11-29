@@ -529,3 +529,11 @@ longer built.
 - **2026-11-30 (turning pads):** R and Rotate turn selected drafts a quarter
   turn about their middle (`Board::rotate_drafts`), pads turning their shape;
   a lone pad's rotation edits in degrees. 1 new test.
+- **2026-11-30 (Save Part…):** the schematic toolbar has Save Part…, with the
+  Save Footprint… icon: group the selection if need be, make it a part, and
+  save it to the library.
+- **2026-11-30 (linked selection):** a part selected on the schematic shows
+  its footprint selected on the PCB and the other way round. A placement
+  whose footprint isn't in the library is drawn and picked as an amber box
+  (`Footprint::MISSING`) instead of not at all, and the design check names it
+  (`ecad_core::footprint_check`). 1 new test.

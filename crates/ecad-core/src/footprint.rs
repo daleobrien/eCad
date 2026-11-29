@@ -289,6 +289,10 @@ impl Pad {
 }
 
 impl Footprint {
+    /// The box a placement stands in for when its footprint can't be found,
+    /// in footprint millimetres.
+    pub const MISSING: Rect = Rect::new(-2.0, -2.0, 4.0, 4.0);
+
     /// The drawing on `layer`, on the footprint's back or front.
     pub fn graphics_on(
         &self,

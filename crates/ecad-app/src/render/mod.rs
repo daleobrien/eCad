@@ -105,6 +105,8 @@ pub struct Overlay {
     pub issues: Vec<(Pt, bool)>,
     /// A picked pad's net: its wires, labels and pins, drawn lit.
     pub net: HashSet<ItemRef>,
+    /// Parts whose footprint is selected on the PCB, drawn as selected.
+    pub linked: HashSet<Uuid>,
 }
 
 const SELECT: Rgba = Rgba {
@@ -166,7 +168,8 @@ pub fn paint_page(
     for part in &page.parts {
         // Selected parts are drawn blue and bolder, hovered ones a lighter
         // blue and a little bolder, instead of being boxed.
-        let emphasis = if overlay.selection.contains(&part.id) {
+        let emphasis = if overlay.selection.contains(&part.id) || overlay.linked.contains(&part.id)
+        {
             Some((SELECT, 1.5))
         } else if overlay.hover == Some(part.id) {
             Some((HOVER, 0.75))
@@ -251,4 +254,7 @@ pub struct BoardOverlay<'a> {
     /// The footprint shape being drawn, and the layer it's on.
     pub draft_preview: Option<&'a Primitive>,
     pub draft_layer: FootprintLayer,
+    /// Placements whose part is selected on the schematic, drawn as
+    /// selected.
+    pub linked: &'a HashSet<Uuid>,
 }

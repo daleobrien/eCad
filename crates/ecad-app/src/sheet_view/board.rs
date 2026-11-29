@@ -146,10 +146,13 @@ impl SheetView {
     pub(crate) fn board_placement_at(&self, bp: Pt) -> Option<Uuid> {
         let board = self.board_ref()?;
         for placement in board.placements.iter().rev() {
-            if let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) {
-                if rect_contains(footprint.placed_bounds(placement).inset(0.5), bp) {
-                    return Some(placement.id);
-                }
+            // One whose footprint can't be found stands in a small box.
+            let area = match self.footprint_cache.get(&placement.footprint) {
+                Some(Some(footprint)) => footprint.placed_bounds(placement),
+                _ => placement.world_rect(Footprint::MISSING),
+            };
+            if rect_contains(area.inset(0.5), bp) {
+                return Some(placement.id);
             }
         }
         None

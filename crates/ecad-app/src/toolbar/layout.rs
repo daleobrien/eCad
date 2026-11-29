@@ -61,7 +61,7 @@ impl Layout {
                 slots.extend(PrimitiveKind::ALL.map(|kind| Slot::Item(Place(kind))));
                 slots.push(Slot::Item(NoConnect));
                 slots.push(Slot::Space);
-                slots.extend([Rotate, Flip, Fill, Group, Explode].map(Slot::Item));
+                slots.extend([Rotate, Flip, Fill, Group, Explode, SavePart].map(Slot::Item));
                 slots.push(Slot::Space);
                 slots.extend([LineWidth, LineStyle, Colour].map(Slot::Item));
             }

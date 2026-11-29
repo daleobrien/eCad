@@ -60,7 +60,7 @@ pub fn synced(drawing: &Drawing, bounds: impl Fn(&str) -> Option<Rect>) -> Optio
             }
         }
     }
-    let size = |name: &str| bounds(name).unwrap_or(Rect::new(-1.0, -1.0, 2.0, 2.0));
+    let size = |name: &str| bounds(name).unwrap_or(crate::footprint::Footprint::MISSING);
     for (part, name, _) in &wanted {
         if next.placements.iter().any(|p| p.part == *part) {
             continue;

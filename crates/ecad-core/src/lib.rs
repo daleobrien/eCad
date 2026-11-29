@@ -16,6 +16,7 @@ pub mod draft;
 pub mod draft_edit;
 pub mod follow;
 pub mod footprint;
+pub mod footprint_check;
 pub mod footprints;
 pub mod fsutil;
 pub mod geometry;

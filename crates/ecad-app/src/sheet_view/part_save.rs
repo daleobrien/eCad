@@ -143,6 +143,29 @@ impl SheetView {
         cx.notify();
     }
 
+    /// Save the selection as a library part in one go: group it if it's more
+    /// than one part, give it a part's details if it has none, then ask
+    /// where to save it.
+    pub(crate) fn save_selection_as_part(&mut self, cx: &mut Context<Self>) {
+        if self.selection.len() > 1 {
+            self.group_selection();
+        }
+        let mut ids = self.selection.iter();
+        let (Some(&id), None) = (ids.next(), ids.next()) else {
+            return;
+        };
+        let has_details = self
+            .drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.parts.iter().find(|p| p.id == id))
+            .is_some_and(|part| part.info.is_some());
+        if !has_details {
+            self.make_part_of(id, cx);
+        }
+        self.save_part_to_library(id, cx);
+    }
+
     /// Ask where to save part `id` (the library folder to start with) and
     /// save its definition there. Saved inside the library, the part on the
     /// sheet becomes a copy of the saved part, and the library list shows it.

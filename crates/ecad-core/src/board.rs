@@ -348,7 +348,7 @@ impl Board {
             .filter(|p| ids.contains(&p.id))
             .map(|p| match footprint(&p.footprint) {
                 Some(f) => f.placed_bounds(p),
-                None => around(p.offset, 1.0),
+                None => p.world_rect(Footprint::MISSING),
             });
         let tracks = self
             .tracks
@@ -554,14 +554,14 @@ mod tests {
         let ids_both = HashSet::from([placement.id, track.id]);
         board.placements.push(placement);
         board.tracks.push(track);
-        // An unknown footprint is a 2 mm square about the placement.
+        // An unknown footprint is a 4 mm square about the placement.
         assert_eq!(
             board.bounds_of(&ids_placement, |_| None),
-            Some(Rect::new(9.0, 19.0, 2.0, 2.0))
+            Some(Rect::new(8.0, 18.0, 4.0, 4.0))
         );
         let both = board.bounds_of(&ids_both, |_| None).unwrap();
-        assert_eq!((both.x, both.y), (9.0, 4.75));
-        assert_eq!((both.max_x(), both.max_y()), (40.25, 21.0));
+        assert_eq!((both.x, both.y), (8.0, 4.75));
+        assert_eq!((both.max_x(), both.max_y()), (40.25, 22.0));
         assert_eq!(board.bounds_of(&HashSet::new(), |_| None), None);
     }
 

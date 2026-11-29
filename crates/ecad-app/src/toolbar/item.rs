@@ -77,6 +77,9 @@ pub(crate) enum ToolbarItem {
     DraftShape(PrimitiveKind),
     /// Save the selected pads and drawing as a library footprint.
     SaveFootprint,
+    /// Save the selected schematic drawing as a library part, grouping it
+    /// and giving it a part's details first if need be.
+    SavePart,
 }
 
 /// The shapes the PCB's drawing tools draw on a footprint layer.
@@ -125,6 +128,7 @@ impl ToolbarItem {
         ]);
         items.extend(DRAFT_SHAPES.map(ToolbarItem::DraftShape));
         items.push(ToolbarItem::SaveFootprint);
+        items.push(ToolbarItem::SavePart);
         items
     }
 
@@ -179,6 +183,7 @@ impl ToolbarItem {
                 _ => "draw-arc",
             },
             ToolbarItem::SaveFootprint => "save-footprint",
+            ToolbarItem::SavePart => "save-part",
         }
     }
 
@@ -209,6 +214,7 @@ impl ToolbarItem {
             ToolbarItem::BoardSettings => "PCB Settings",
             ToolbarItem::ViewFromBelow => "View from Below",
             ToolbarItem::Check => "Check Connections",
+            ToolbarItem::SavePart => "Save Part…",
             ToolbarItem::DraftShape(kind) => match kind {
                 PrimitiveKind::Line => "Draw a Line (footprint layer)",
                 PrimitiveKind::Rectangle => "Draw a Rectangle (footprint layer)",
@@ -249,7 +255,8 @@ impl ToolbarItem {
             ToolbarItem::DraftPad(PadKind::Hole) => Icon::Hole,
             ToolbarItem::DraftGrid => Icon::PadGrid,
             ToolbarItem::DraftShape(kind) => Icon::for_kind(kind),
-            ToolbarItem::SaveFootprint => Icon::SaveFootprint,
+            // Saving a part looks like saving a footprint.
+            ToolbarItem::SaveFootprint | ToolbarItem::SavePart => Icon::SaveFootprint,
             ToolbarItem::LineWidth
             | ToolbarItem::LineStyle
             | ToolbarItem::Colour
@@ -263,6 +270,7 @@ impl ToolbarItem {
             self,
             ToolbarItem::Place(_)
                 | ToolbarItem::NoConnect
+                | ToolbarItem::SavePart
                 | ToolbarItem::Flip
                 | ToolbarItem::Fill
                 | ToolbarItem::Group
@@ -333,6 +341,8 @@ mod tests {
         // The footprint tools are the PCB's.
         assert!(ToolbarItem::DraftGrid.fits(ToolbarContext::Pcb));
         assert!(!ToolbarItem::SaveFootprint.fits(ToolbarContext::Schematic));
+        assert!(ToolbarItem::SavePart.fits(ToolbarContext::Schematic));
+        assert!(!ToolbarItem::SavePart.fits(ToolbarContext::Pcb));
         // Shared items fit both.
         assert!(ToolbarItem::Rotate.fits(ToolbarContext::Pcb));
         assert!(ToolbarItem::ZoomIn.fits(ToolbarContext::Schematic));

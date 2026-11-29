@@ -86,6 +86,31 @@ mod tests {
     }
 
     #[test]
+    fn back_pads_and_bare_holes_keep_their_face_and_drill() {
+        let text = r#"(footprint "Test:Socket"
+            (pad "1" smd rect (at -3 0) (size 2.6 2.6) (layers "F.Cu" "F.Paste" "F.Mask"))
+            (pad "1" smd rect (at 3 0) (size 2.6 2.6) (layers "B.Cu" "B.Paste" "B.Mask"))
+            (pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask"))
+            (pad "2" thru_hole circle (at 0 5) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask"))
+        )"#;
+        let fp = import_footprint(text).unwrap();
+        let faces: Vec<(bool, bool, Option<f64>)> = fp
+            .pads
+            .iter()
+            .map(|p| (p.back, p.unplated, p.drill))
+            .collect();
+        assert_eq!(
+            faces,
+            vec![
+                (false, false, None),
+                (true, false, None),
+                (false, true, Some(3.0)),
+                (false, false, Some(1.0)),
+            ]
+        );
+    }
+
+    #[test]
     fn rejects_a_non_footprint() {
         assert!(import_footprint("(kicad_sch (version 20211123))").is_err());
     }

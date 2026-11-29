@@ -50,9 +50,25 @@ pub fn import_footprint(text: &str) -> Result<Footprint> {
                 if drill.map(|v| !v.is_finite()).unwrap_or(false) {
                     drill = None;
                 }
-                if matches!(kind, "smd" | "connect" | "np_thru_hole") {
+                if matches!(kind, "smd" | "connect") {
                     drill = None;
                 }
+                let unplated = kind == "np_thru_hole" && drill.is_some();
+                let layers: Vec<&str> = item
+                    .child("layers")
+                    .map(|l| {
+                        l.items()
+                            .iter()
+                            .skip(1)
+                            .filter_map(|e| match e {
+                                SExpr::Atom(a) => Some(a.as_str()),
+                                _ => None,
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let on = |layer: &str| layers.contains(&layer);
+                let back = drill.is_none() && on("B.Cu") && !on("F.Cu") && !on("*.Cu");
                 let rotation = item
                     .child("at")
                     .and_then(|a| a.number(3))
@@ -68,6 +84,8 @@ pub fn import_footprint(text: &str) -> Result<Footprint> {
                     size: Size::new(w, h),
                     rotation,
                     drill,
+                    back,
+                    unplated,
                 });
             }
             Some("fp_line") | Some("fp_circle") | Some("fp_arc") | Some("fp_rect")

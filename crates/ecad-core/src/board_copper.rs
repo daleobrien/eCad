@@ -34,7 +34,10 @@ pub struct PadSite {
     /// Placement rotation plus the pad's own rotation, radians.
     pub rotation: f64,
     pub drill: Option<f64>,
+    /// A one-faced pad's copper is on the bottom.
     pub bottom: bool,
+    /// A bare hole: no copper, no connections.
+    pub unplated: bool,
 }
 
 impl PadSite {
@@ -484,15 +487,21 @@ fn pad_site(
         }
         Some(out)
     };
-    let layers = if pad.drill.is_none() {
-        layer_bit(placement.side.unwrap_or(CopperLayer::Top))
+    let layers = if pad.unplated {
+        0
+    } else if pad.drill.is_none() {
+        layer_bit(if pad.on_bottom(placement) {
+            CopperLayer::Bottom
+        } else {
+            CopperLayer::Top
+        })
     } else {
         board
             .layers()
             .iter()
             .fold(0u32, |mask, layer| mask | layer_bit(*layer))
     };
-    let net = if pad.number == 0 {
+    let net = if pad.number == 0 || pad.unplated {
         None
     } else {
         net_of_pin
@@ -514,7 +523,8 @@ fn pad_site(
         size: pad.size,
         rotation: placement.rotation + pad.rotation,
         drill: pad.drill,
-        bottom: placement.is_bottom(),
+        bottom: pad.drill.is_none() && pad.on_bottom(placement),
+        unplated: pad.unplated,
     }
 }
 
@@ -622,6 +632,7 @@ mod tests {
             rotation: 0.0,
             drill: None,
             bottom: false,
+            unplated: false,
         };
         assert!(pad.contains(Pt::new(0.5, 0.0)));
         assert!(!pad.contains(Pt::new(2.0, 0.0)));

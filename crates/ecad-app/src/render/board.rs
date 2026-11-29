@@ -58,6 +58,32 @@ pub(crate) fn layer_color(layer: CopperLayer) -> Rgba {
     }
 }
 
+/// The board area's background, which holes show through.
+const PAPER: Rgba = Rgba {
+    r: 0.937,
+    g: 0.925,
+    b: 0.902,
+    a: 1.0,
+};
+
+/// A bare hole through the board (a mounting hole), `r` pixels across: the
+/// paper behind, with a thin rim.
+fn draw_hole(center: Point<Pixels>, r: f32, window: &mut Window) {
+    let r = r.max(1.0);
+    fill_circle(
+        center,
+        r + 0.75,
+        Rgba {
+            r: 0.16,
+            g: 0.22,
+            b: 0.28,
+            a: 1.0,
+        },
+        window,
+    );
+    fill_circle(center, r, PAPER, window);
+}
+
 /// The board's solder mask ("powder dusk").
 const SOLDER_MASK: Rgba = Rgba {
     r: 0.34,
@@ -113,17 +139,7 @@ pub fn paint_board(
 
     // The area panel the board sits in: warm paper with a dot grid.
     let frame = board.frame();
-    fill_rect_model(
-        view,
-        frame,
-        Rgba {
-            r: 0.937,
-            g: 0.925,
-            b: 0.902,
-            a: 1.0,
-        },
-        window,
-    );
+    fill_rect_model(view, frame, PAPER, window);
     paint_board_dots(view, board, frame, window);
     stroke_rect_model(
         view,
@@ -262,13 +278,23 @@ pub fn paint_board(
             draw_silk(item, placement, bs, board.scale, view, window);
         }
         for pad in &footprint.pads {
+            if pad.unplated {
+                if let Some(drill) = pad.drill {
+                    draw_hole(
+                        view.sp(bs.pt(placement.world(pad.center))),
+                        view.len(drill * board.scale / 2.0),
+                        window,
+                    );
+                }
+                continue;
+            }
             let pts: Vec<Pt> = pad
                 .outline(32)
                 .into_iter()
                 .map(|p| bs.pt(placement.world(p)))
                 .collect();
             let color = pad_color(
-                placement.is_bottom(),
+                pad.on_bottom(placement),
                 pad.drill.is_some(),
                 overlay.from_below,
             );

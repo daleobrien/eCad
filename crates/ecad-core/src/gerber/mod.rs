@@ -77,6 +77,8 @@ mod tests {
                     size: Size::new(1.0, 0.6),
                     rotation: 0.0,
                     drill: None,
+                    back: false,
+                    unplated: false,
                 },
                 Pad {
                     number: 2,
@@ -85,6 +87,19 @@ mod tests {
                     size: Size::new(1.0, 0.6),
                     rotation: 0.0,
                     drill: None,
+                    back: false,
+                    unplated: false,
+                },
+                // A mounting hole.
+                Pad {
+                    number: 0,
+                    shape: PadShape::Circle,
+                    center: Pt::new(0.0, 3.0),
+                    size: Size::new(3.0, 3.0),
+                    rotation: 0.0,
+                    drill: Some(3.0),
+                    back: false,
+                    unplated: true,
                 },
             ],
             ..Footprint::default()
@@ -126,6 +141,15 @@ mod tests {
             .1;
         assert!(drill.contains("M48"));
         assert!(drill.contains("M30"));
+        // The mounting hole goes in a file of its own, and nowhere in copper.
+        assert!(!drill.contains("C3.000"));
+        let npth = &output
+            .files
+            .iter()
+            .find(|(n, _)| n == "test-NPTH.drl")
+            .unwrap()
+            .1;
+        assert!(npth.contains("T1C3.000") && npth.contains("X10.000Y13.000"));
     }
 
     #[test]

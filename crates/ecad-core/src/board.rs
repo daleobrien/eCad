@@ -189,6 +189,13 @@ pub struct Pad {
     /// Hole diameter for a through-hole pad.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drill: Option<f64>,
+    /// On the footprint's far face (KiCad's B.Cu): the board's bottom when
+    /// the footprint is on the top. Only for pads without a drill.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub back: bool,
+    /// A bare hole, `drill` across, with no copper (KiCad's np_thru_hole).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unplated: bool,
 }
 
 /// A PCB footprint: pads plus silkscreen.
@@ -371,6 +378,12 @@ impl Board {
 }
 
 impl Pad {
+    /// Whether the copper of this one-faced pad is on the board's bottom,
+    /// with its footprint placed by `placement`.
+    pub fn on_bottom(&self, placement: &BoardPlacement) -> bool {
+        placement.is_bottom() != self.back
+    }
+
     /// The pad as a rectangle, centred on the origin, before rotation.
     fn rect_corners(&self) -> [Pt; 4] {
         let hw = self.size.0 / 2.0;
@@ -691,7 +704,25 @@ mod tests {
             size: Size::new(2.0, 1.0),
             rotation: 0.0,
             drill: None,
+            back: false,
+            unplated: false,
         };
+        let mut placement = BoardPlacement {
+            id: Uuid::nil(),
+            part: Uuid::nil(),
+            footprint: String::new(),
+            offset: Pt::ORIGIN,
+            rotation: 0.0,
+            side: None,
+        };
+        assert!(!pad.on_bottom(&placement));
+        let back = Pad {
+            back: true,
+            ..pad.clone()
+        };
+        assert!(back.on_bottom(&placement));
+        placement.side = Some(CopperLayer::Bottom);
+        assert!(pad.on_bottom(&placement) && !back.on_bottom(&placement));
         assert!(pad.outline(8).len() >= 4);
         let b = pad.bounds();
         assert!((b.w - 2.0).abs() < 1e-9 && (b.h - 1.0).abs() < 1e-9);

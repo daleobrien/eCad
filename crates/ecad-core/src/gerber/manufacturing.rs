@@ -75,7 +75,7 @@ pub fn manufacturing(
     ] {
         let mut g = GerberWriter::new(function, true);
         for site in &copper.pads {
-            if site.has_layer(layer) {
+            if site.has_layer(layer) || site.unplated {
                 g.pad(site, 0.05);
             }
         }
@@ -159,44 +159,31 @@ pub fn manufacturing(
     edge.line(&outline, 0.1);
     files.push((format!("{name}-Edge_Cuts.gbr"), edge.text()));
 
-    // Drill: plated holes in through-hole pads and vias.
-    let mut holes: BTreeMap<i64, Vec<Pt>> = BTreeMap::new();
+    // Drill: plated holes in through-hole pads and vias, then bare holes in
+    // a file of their own.
+    let mut plated: BTreeMap<i64, Vec<Pt>> = BTreeMap::new();
+    let mut bare: BTreeMap<i64, Vec<Pt>> = BTreeMap::new();
+    let size = |d: f64| (d * 1000.0).round() as i64;
     for site in &copper.pads {
         if let Some(d) = site.drill {
-            holes
-                .entry((d * 1000.0).round() as i64)
-                .or_default()
-                .push(site.center);
+            let holes = if site.unplated {
+                &mut bare
+            } else {
+                &mut plated
+            };
+            holes.entry(size(d)).or_default().push(site.center);
         }
     }
     for via in &copper.vias {
-        holes
-            .entry((via.drill * 1000.0).round() as i64)
-            .or_default()
-            .push(via.at);
+        plated.entry(size(via.drill)).or_default().push(via.at);
     }
-    let sizes: Vec<i64> = holes.keys().copied().collect();
-    let mut drill = vec![
-        "M48".to_string(),
-        "; eCad drill file, plated holes".to_string(),
-        "FMAT,2".to_string(),
-        "METRIC,TZ".to_string(),
-    ];
-    for (i, d) in sizes.iter().enumerate() {
-        drill.push(format!("T{}C{:.3}", i + 1, *d as f64 / 1000.0));
+    files.push((format!("{name}.drl"), excellon("plated holes", &plated)));
+    if !bare.is_empty() {
+        files.push((
+            format!("{name}-NPTH.drl"),
+            excellon("unplated holes", &bare),
+        ));
     }
-    drill.push("%".to_string());
-    drill.push("G90".to_string());
-    drill.push("G05".to_string());
-    for (i, d) in sizes.iter().enumerate() {
-        drill.push(format!("T{}", i + 1));
-        for p in &holes[d] {
-            drill.push(format!("X{:.3}Y{:.3}", p.x, p.y));
-        }
-    }
-    drill.push("T0".to_string());
-    drill.push("M30".to_string());
-    files.push((format!("{name}.drl"), drill.join("\n") + "\n"));
 
     // Assembly: positions and a bill of materials, as JLCPCB lays them out.
     let mut parts: HashMap<Uuid, &Part> = HashMap::new();
@@ -442,4 +429,29 @@ pub(crate) fn sample_cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, steps: usize) -> Vec<
             )
         })
         .collect()
+}
+
+/// An Excellon drill file for `holes` (positions by diameter in microns).
+fn excellon(what: &str, holes: &BTreeMap<i64, Vec<Pt>>) -> String {
+    let mut drill = vec![
+        "M48".to_string(),
+        format!("; eCad drill file, {what}"),
+        "FMAT,2".to_string(),
+        "METRIC,TZ".to_string(),
+    ];
+    for (i, d) in holes.keys().enumerate() {
+        drill.push(format!("T{}C{:.3}", i + 1, *d as f64 / 1000.0));
+    }
+    drill.push("%".to_string());
+    drill.push("G90".to_string());
+    drill.push("G05".to_string());
+    for (i, points) in holes.values().enumerate() {
+        drill.push(format!("T{}", i + 1));
+        for p in points {
+            drill.push(format!("X{:.3}Y{:.3}", p.x, p.y));
+        }
+    }
+    drill.push("T0".to_string());
+    drill.push("M30".to_string());
+    drill.join("\n") + "\n"
 }

@@ -571,13 +571,13 @@ impl SheetView {
             let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) else {
                 continue;
             };
-            let pad_layer = if placement.is_bottom() {
-                CopperLayer::Bottom
-            } else {
-                CopperLayer::Top
-            };
             for pad in &footprint.pads {
-                let matches = pad.drill.is_some() || pad_layer == layer;
+                let pad_layer = if pad.on_bottom(placement) {
+                    CopperLayer::Bottom
+                } else {
+                    CopperLayer::Top
+                };
+                let matches = !pad.unplated && (pad.drill.is_some() || pad_layer == layer);
                 if !matches {
                     continue;
                 }

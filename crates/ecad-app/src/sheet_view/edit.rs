@@ -307,6 +307,11 @@ impl SheetView {
                     };
                 }
             }
+            EditTarget::CopperField { id, field } => {
+                changed = self
+                    .board_mut()
+                    .is_some_and(|board| field.apply(board, id, &buffer));
+            }
             EditTarget::PlacementField { id, field } => {
                 if let Some(board) = self.board_mut() {
                     if let Some(placement) = board.placements.iter_mut().find(|p| p.id == id) {

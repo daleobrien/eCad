@@ -1,3 +1,4 @@
+use super::segmented::{chooser, Choice};
 use super::*;
 
 impl SheetView {
@@ -90,7 +91,7 @@ impl SheetView {
                     };
                     let editing = editing_buffer.is_some();
                     let spot = FieldSpot::default();
-                    let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
+                    let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on, &spot);
                     let bg = if editing {
                         rgb(0xd6e4ff)
                     } else {
@@ -114,13 +115,25 @@ impl SheetView {
                                 .child(shown)
                                 .child(spot.tracker()),
                         )
+                        .on_mouse_move({
+                            let spot = spot.clone();
+                            cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                                this.drag_field(
+                                    EditTarget::Field { part: id, field },
+                                    &spot,
+                                    ev,
+                                    window,
+                                    cx,
+                                )
+                            })
+                        })
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                                 this.click_field(
                                     EditTarget::Field { part: id, field },
                                     &spot,
-                                    ev.position,
+                                    ev,
                                     window,
                                     cx,
                                     |this, cx| this.start_field_edit(id, field, cx),
@@ -310,10 +323,11 @@ impl SheetView {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
-        content = content.child(div().font_weight(FontWeight::BOLD).child("Board"));
 
         let Some(board) = self.board_ref().cloned() else {
-            content = content.child(div().text_sm().child("No PCB on this page."));
+            content = content
+                .child(div().font_weight(FontWeight::BOLD).child("Board"))
+                .child(div().text_sm().child("No PCB on this page."));
             return div()
                 .id("ecad-board")
                 .absolute()
@@ -330,81 +344,15 @@ impl SheetView {
                 .into_any_element();
         };
 
-        let bounds = board.outline_bounds();
-        let fields = [
-            (BoardField::Scale, format!("{}", board.scale)),
-            (BoardField::Width, format!("{}", bounds.w)),
-            (BoardField::Height, format!("{}", bounds.h)),
-        ];
-        for (field, value) in fields {
-            let editing_buffer = match &self.editing {
-                Some(state) => match &state.target {
-                    EditTarget::BoardField(f) if *f == field => Some(state.buffer.clone()),
-                    _ => None,
-                },
-                None => None,
-            };
-            let editing = editing_buffer.is_some();
-            let spot = FieldSpot::default();
-            let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
-            let bg = if editing {
-                rgb(0xd6e4ff)
-            } else {
-                rgb(0xffffff)
-            };
-            content = content.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(div().w(px(90.0)).text_sm().child(field.label()))
-                    .child(
-                        div()
-                            .flex_1()
-                            .px(px(4.0))
-                            .py(px(2.0))
-                            .border_1()
-                            .border_color(rgb(0xcccccc))
-                            .bg(bg)
-                            .relative()
-                            .text_size(px(FIELD_FONT))
-                            .child(shown)
-                            .child(spot.tracker()),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                            this.click_field(
-                                EditTarget::BoardField(field),
-                                &spot,
-                                ev.position,
-                                window,
-                                cx,
-                                |this, cx| this.start_board_field_edit(field, cx),
-                            )
-                        }),
-                    ),
-            );
-        }
-
-        content = content.child(self.layers_row(&board, cx));
-        for (label, value) in [
-            ("Thickness", format!("{:.2} mm", board.thickness)),
-            ("Copper", board.copper_weight.clone()),
-            ("Mask", board.mask_colour.clone()),
-            ("Finish", board.finish.clone()),
-            ("Footprints", format!("{}", board.placements.len())),
-            ("Tracks", format!("{}", board.tracks.len())),
-            ("Vias", format!("{}", board.vias.len())),
-        ] {
-            content = content.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(div().w(px(90.0)).text_sm().child(label))
-                    .child(div().flex_1().text_sm().child(value)),
-            );
+        // Something on the board selected shows just its details; the board's
+        // own settings show when the board itself is clicked.
+        let picked = self.board_selection.len();
+        if picked == 0 {
+            content = content
+                .child(div().font_weight(FontWeight::BOLD).child("Board"))
+                .child(self.board_settings(&board, cx));
+        } else if picked > 1 {
+            content = content.child(div().text_sm().child(format!("{picked} selected")));
         }
 
         let selected: Vec<Uuid> = self
@@ -431,18 +379,22 @@ impl SheetView {
                         .child(format!("Placement {reference}")),
                 );
                 let bottom = placement.is_bottom();
-                let mut side_row = div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(div().w(px(90.0)).text_sm().child("Side"));
-                side_row = side_row.child(tool_button(cx, "Top", !bottom, move |this, cx| {
-                    this.set_placement_side(id, false, cx)
-                }));
-                side_row = side_row.child(tool_button(cx, "Bottom", bottom, move |this, cx| {
-                    this.set_placement_side(id, true, cx)
-                }));
-                content = content.child(side_row);
+                let sides = vec![Choice::text("Top", false), Choice::text("Bottom", true)];
+                let side = chooser(
+                    cx,
+                    "placement-side",
+                    sides,
+                    bottom,
+                    move |this, bottom, cx| this.set_placement_side(id, bottom, cx),
+                );
+                content = content.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(div().w(px(90.0)).text_sm().child("Side"))
+                        .child(side),
+                );
 
                 let pfields = [
                     (
@@ -466,7 +418,7 @@ impl SheetView {
                     };
                     let editing = editing_buffer.is_some();
                     let spot = FieldSpot::default();
-                    let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on);
+                    let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on, &spot);
                     let bg = if editing {
                         rgb(0xd6e4ff)
                     } else {
@@ -491,13 +443,25 @@ impl SheetView {
                                     .child(shown)
                                     .child(spot.tracker()),
                             )
+                            .on_mouse_move({
+                                let spot = spot.clone();
+                                cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                                    this.drag_field(
+                                        EditTarget::PlacementField { id, field },
+                                        &spot,
+                                        ev,
+                                        window,
+                                        cx,
+                                    )
+                                })
+                            })
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                                     this.click_field(
                                         EditTarget::PlacementField { id, field },
                                         &spot,
-                                        ev.position,
+                                        ev,
                                         window,
                                         cx,
                                         |this, cx| this.start_placement_field_edit(id, field, cx),
@@ -507,6 +471,10 @@ impl SheetView {
                     );
                 }
             }
+        }
+
+        if let Some(section) = self.copper_details(&board, cx) {
+            content = content.child(section);
         }
 
         div()
@@ -523,5 +491,93 @@ impl SheetView {
             .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
             .child(content)
             .into_any_element()
+    }
+
+    /// The board's own settings: scale, size, copper layers and its make-up.
+    fn board_settings(&self, board: &ecad_core::Board, cx: &mut Context<Self>) -> Div {
+        let mut content = div().flex().flex_col().gap(px(3.0));
+        let bounds = board.outline_bounds();
+        let fields = [
+            (BoardField::Scale, format!("{}", board.scale)),
+            (BoardField::Width, format!("{}", bounds.w)),
+            (BoardField::Height, format!("{}", bounds.h)),
+        ];
+        for (field, value) in fields {
+            let editing_buffer = match &self.editing {
+                Some(state) => match &state.target {
+                    EditTarget::BoardField(f) if *f == field => Some(state.buffer.clone()),
+                    _ => None,
+                },
+                None => None,
+            };
+            let editing = editing_buffer.is_some();
+            let spot = FieldSpot::default();
+            let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on, &spot);
+            let bg = if editing {
+                rgb(0xd6e4ff)
+            } else {
+                rgb(0xffffff)
+            };
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().w(px(90.0)).text_sm().child(field.label()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .px(px(4.0))
+                            .py(px(2.0))
+                            .border_1()
+                            .border_color(rgb(0xcccccc))
+                            .bg(bg)
+                            .relative()
+                            .text_size(px(FIELD_FONT))
+                            .child(shown)
+                            .child(spot.tracker()),
+                    )
+                    .on_mouse_move({
+                        let spot = spot.clone();
+                        cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                            this.drag_field(EditTarget::BoardField(field), &spot, ev, window, cx)
+                        })
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            this.click_field(
+                                EditTarget::BoardField(field),
+                                &spot,
+                                ev,
+                                window,
+                                cx,
+                                |this, cx| this.start_board_field_edit(field, cx),
+                            )
+                        }),
+                    ),
+            );
+        }
+
+        content = content.child(self.layers_row(board, cx));
+        for (label, value) in [
+            ("Thickness", format!("{:.2} mm", board.thickness)),
+            ("Copper", board.copper_weight.clone()),
+            ("Mask", board.mask_colour.clone()),
+            ("Finish", board.finish.clone()),
+            ("Footprints", format!("{}", board.placements.len())),
+            ("Tracks", format!("{}", board.tracks.len())),
+            ("Vias", format!("{}", board.vias.len())),
+        ] {
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().w(px(90.0)).text_sm().child(label))
+                    .child(div().flex_1().text_sm().child(value)),
+            );
+        }
+        content
     }
 }

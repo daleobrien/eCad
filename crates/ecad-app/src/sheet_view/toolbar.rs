@@ -2,6 +2,7 @@
 //! Swift app's unified toolbar, with the line width, colour well and copper
 //! layer drawn as controls.
 
+use super::segmented::{chooser, layer_choices};
 use super::*;
 use crate::toolbar::{format_width, Segment, ToolbarContext, ToolbarItem};
 
@@ -300,105 +301,28 @@ impl SheetView {
         self.popup_control(ToolbarItem::Colour, face, popup, cx)
     }
 
-    /// One segment per copper layer of the board; the chosen one is where new
-    /// tracks go.
+    /// The copper layer new tracks go on, in the shared chooser: side by side
+    /// for up to six layers, a stepper beyond.
     fn layer_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let layers = self
             .board_ref()
             .map(|board| board.layers())
             .unwrap_or_else(|| vec![CopperLayer::Top, CopperLayer::Bottom]);
-        if layers.len() > 6 {
-            return self.layer_stepper(cx);
-        }
-        let mut control = div()
-            .flex()
-            .items_center()
-            .h(px(28.0))
-            .p(px(2.0))
-            .rounded(px(8.0))
-            .bg(rgb(0xe6e6e6));
-        for layer in layers {
-            let mut segment = div()
-                .h_full()
-                .px(px(10.0))
-                .flex()
-                .items_center()
-                .rounded(px(6.0))
-                .text_size(px(13.0))
-                .text_color(rgb(INK))
-                .child(layer_short_name(layer))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                        this.route_layer = layer;
-                        cx.notify();
-                    }),
-                );
-            if layer == self.route_layer {
-                segment = segment.bg(rgb(0xffffff));
-            }
-            control = control.child(segment);
-        }
-        control.into_any_element()
-    }
-
-    /// With more than six layers: the routing layer between
-    /// buttons that step up and down the stack.
-    fn layer_stepper(&self, cx: &mut Context<Self>) -> AnyElement {
-        let step = |label: &'static str, forward: bool, cx: &mut Context<Self>| {
-            div()
-                .h_full()
-                .px(px(8.0))
-                .flex()
-                .items_center()
-                .rounded(px(6.0))
-                .text_size(px(13.0))
-                .text_color(rgb(INK))
-                .hover(|style| style.bg(rgb(HOVER_BG)))
-                .child(label)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                        this.step_route_layer(forward, cx)
-                    }),
-                )
-        };
-        div()
-            .flex()
-            .items_center()
-            .h(px(28.0))
-            .p(px(2.0))
-            .rounded(px(8.0))
-            .bg(rgb(0xe6e6e6))
-            .child(step("‹", false, cx))
-            .child(
-                div()
-                    .h_full()
-                    .w(px(64.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(6.0))
-                    .bg(rgb(0xffffff))
-                    .text_size(px(13.0))
-                    .text_color(rgb(INK))
-                    .child(self.route_layer.title()),
-            )
-            .child(step("›", true, cx))
-            .into_any_element()
-    }
-}
-
-/// A layer's name in the side-by-side chooser: inner layers by number alone.
-fn layer_short_name(layer: CopperLayer) -> String {
-    match layer {
-        CopperLayer::Inner(n) => n.to_string(),
-        other => other.title(),
+        chooser(
+            cx,
+            "route-layer",
+            layer_choices(&layers),
+            self.route_layer,
+            |this, layer, _cx| {
+                this.route_layer = layer;
+            },
+        )
+        .into_any_element()
     }
 }
 
 /// A short horizontal line drawn in `style`, `width` pixels long.
-fn style_sample(style: LineStyle, width: f32) -> impl IntoElement {
+pub(crate) fn style_sample(style: LineStyle, width: f32) -> impl IntoElement {
     let color: Rgba = rgb(INK);
     canvas(
         move |_bounds, _window, _cx| (),

@@ -94,17 +94,41 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
             Rgba { a: 0.9, ..SELECT },
             window,
         );
-        draw_text_left(
-            &edit.text,
-            point(px(edit.x + 3.0), px(edit.y + edit.h / 2.0)),
-            edit.size_px,
-            INK,
+        // The text is laid out once; the caret and selection go at the
+        // letters' real positions in that layout.
+        let run = text_run(&edit.text, INK.into());
+        let line = window.text_system().shape_line(
+            SharedString::from(edit.text.clone()),
+            px(edit.size_px),
+            std::slice::from_ref(&run),
+            None,
+        );
+        let at = |index: usize| -> f32 { line.x_for_index(index).into() };
+        if let Some((start, end)) = edit.selection {
+            let from = edit.x + 3.0 + at(start);
+            let to = edit.x + 3.0 + at(end);
+            window.paint_quad(fill(
+                Bounds::new(
+                    point(px(from), px(edit.y + 3.0)),
+                    size(px(to - from), px(edit.h - 6.0)),
+                ),
+                Rgba {
+                    r: 0.71,
+                    g: 0.84,
+                    b: 1.0,
+                    a: 1.0,
+                },
+            ));
+        }
+        let top = edit.y + edit.h / 2.0 - edit.size_px / 2.0;
+        let _ = line.paint(
+            point(px(edit.x + 3.0), px(top)),
+            px(edit.size_px),
             window,
             cx,
         );
         if edit.caret_on {
-            let before = edit.text.get(..edit.caret).unwrap_or(&edit.text);
-            let caret = edit.x + 3.0 + text_width(before, edit.size_px, window) + 0.5;
+            let caret = edit.x + 3.0 + at(edit.caret);
             stroke_screen_line(
                 caret,
                 edit.y + 3.0,

@@ -84,6 +84,8 @@ pub struct EditOverlay {
     /// showing (it blinks).
     pub caret: usize,
     pub caret_on: bool,
+    /// The selected byte range, if any, drawn highlighted.
+    pub selection: Option<(usize, usize)>,
 }
 
 pub struct Overlay {

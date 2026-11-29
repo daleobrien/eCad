@@ -32,7 +32,8 @@ impl SheetView {
                     w,
                     h,
                     text: state.buffer.text().to_string(),
-                    caret: state.buffer.split().0.len(),
+                    caret: state.buffer.caret(),
+                    selection: state.buffer.selection(),
                     caret_on: self.caret_on,
                     size_px: (5.0 * view.zoom).max(10.0),
                 })
@@ -40,7 +41,9 @@ impl SheetView {
             EditTarget::Field { .. } | EditTarget::Shape { .. } => None,
             // Typed into its tab at the bottom.
             EditTarget::PageName(_) => None,
-            EditTarget::BoardField(_) | EditTarget::PlacementField { .. } => None,
+            EditTarget::BoardField(_)
+            | EditTarget::PlacementField { .. }
+            | EditTarget::CopperField { .. } => None,
             EditTarget::TitleField(field) => {
                 let r = title_cell(sheet, (*field).cell());
                 let top_left = view.sp(Pt::new(r.x, r.max_y()));
@@ -54,7 +57,8 @@ impl SheetView {
                     w,
                     h,
                     text: state.buffer.text().to_string(),
-                    caret: state.buffer.split().0.len(),
+                    caret: state.buffer.caret(),
+                    selection: state.buffer.selection(),
                     caret_on: self.caret_on,
                     size_px: (6.0 * view.zoom).max(11.0),
                 })
@@ -67,7 +71,8 @@ impl SheetView {
                     w,
                     h: 26.0,
                     text: state.buffer.text().to_string(),
-                    caret: state.buffer.split().0.len(),
+                    caret: state.buffer.caret(),
+                    selection: state.buffer.selection(),
                     caret_on: self.caret_on,
                     size_px: 14.0,
                 })

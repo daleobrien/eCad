@@ -1,0 +1,217 @@
+//! The one control style used for choices and buttons everywhere: a rounded
+//! grey strip of segments, with the chosen one raised in white, as the
+//! toolbar's copper-layer chooser has always looked. The toolbar, the details
+//! panel (line style, fill, net symbol, a track's layer, a footprint's side,
+//! the board's layer count) and the New IC dialog all draw with it. With more
+//! choices than fit, a chooser becomes a ‹ choice › stepper.
+
+use std::rc::Rc;
+
+use super::*;
+
+/// The strip, its text, a segment under the pointer, and a main action.
+const TRACK_BG: u32 = 0xe6e6e6;
+const INK: u32 = 0x1d1d1f;
+const HOVER_BG: u32 = 0xd8d8d8;
+const MAIN_INK: u32 = 0x0a64e6;
+
+/// The most choices shown side by side; past this a stepper is used.
+pub(crate) const MOST_SEGMENTS: usize = 6;
+
+/// One choice: what its segment shows, the value it picks, and an optional
+/// tooltip (for choices shown as pictures).
+pub(crate) struct Choice<T> {
+    content: AnyElement,
+    value: T,
+    tip: Option<&'static str>,
+}
+
+impl<T> Choice<T> {
+    /// A choice shown as `label`.
+    pub(crate) fn text(label: impl Into<SharedString>, value: T) -> Self {
+        Self::shown(div().child(label.into()), value)
+    }
+
+    /// A choice shown as `content` (a picture, say).
+    pub(crate) fn shown(content: impl IntoElement, value: T) -> Self {
+        Self {
+            content: content.into_any_element(),
+            value,
+            tip: None,
+        }
+    }
+
+    /// Name the choice in a tooltip.
+    pub(crate) fn tip(mut self, tip: &'static str) -> Self {
+        self.tip = Some(tip);
+        self
+    }
+}
+
+/// What picking a choice does.
+type Choose<T> = Rc<dyn Fn(&mut SheetView, T, &mut Context<SheetView>)>;
+
+/// The `choices` side by side when they fit, otherwise as a stepper, with
+/// `current` raised. `name` keeps the control's segments apart from other
+/// controls' (it must differ between controls shown together). `on` is called
+/// with the choice picked.
+pub(crate) fn chooser<T: Copy + PartialEq + 'static>(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    choices: Vec<Choice<T>>,
+    current: T,
+    on: impl Fn(&mut SheetView, T, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    let on: Choose<T> = Rc::new(on);
+    if choices.len() > MOST_SEGMENTS {
+        stepper(cx, name, choices, current, on)
+    } else {
+        segmented(cx, name, choices, current, on)
+    }
+}
+
+/// Every choice side by side.
+fn segmented<T: Copy + PartialEq + 'static>(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    choices: Vec<Choice<T>>,
+    current: T,
+    on: Choose<T>,
+) -> Stateful<Div> {
+    let mut control = strip(name);
+    for (index, choice) in choices.into_iter().enumerate() {
+        let value = choice.value;
+        let on = on.clone();
+        let mut part = segment(name, index)
+            .px(px(10.0))
+            .child(choice.content)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    on(this, value, cx);
+                    cx.notify();
+                }),
+            );
+        part = if value == current {
+            part.bg(rgb(0xffffff))
+        } else {
+            part.hover(|style| style.bg(rgb(HOVER_BG)))
+        };
+        if let Some(tip) = choice.tip {
+            part = part.tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: tip }).into());
+        }
+        control = control.child(part);
+    }
+    control
+}
+
+/// The current choice between ‹ and › buttons that step to the one before
+/// or after, wrapping round.
+fn stepper<T: Copy + PartialEq + 'static>(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    choices: Vec<Choice<T>>,
+    current: T,
+    on: Choose<T>,
+) -> Stateful<Div> {
+    let values: Vec<T> = choices.iter().map(|c| c.value).collect();
+    let n = values.len();
+    if n == 0 {
+        return strip(name);
+    }
+    let i = values.iter().position(|v| *v == current).unwrap_or(0);
+    let step = |index: usize, label: &'static str, to: usize| {
+        let value = values[to];
+        let on = on.clone();
+        segment(name, index)
+            .px(px(8.0))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .child(label)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    on(this, value, cx);
+                    cx.notify();
+                }),
+            )
+    };
+    let shown = choices.into_iter().nth(i).map(|c| c.content);
+    strip(name)
+        .child(step(0, "‹", (i + n - 1) % n))
+        .child(
+            segment(name, 1)
+                .min_w(px(64.0))
+                .px(px(8.0))
+                .justify_center()
+                .bg(rgb(0xffffff))
+                .children(shown),
+        )
+        .child(step(2, "›", (i + 1) % n))
+}
+
+/// A button in the same style: one raised segment, its label in blue when it
+/// is the main action (such as Create).
+pub(crate) fn action_button(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    label: &'static str,
+    main: bool,
+    on: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    strip(name).child(
+        segment(name, 0)
+            .px(px(12.0))
+            .bg(rgb(0xffffff))
+            .text_color(rgb(if main { MAIN_INK } else { INK }))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .child(label)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    on(this, cx);
+                    cx.notify();
+                }),
+            ),
+    )
+}
+
+/// The control's rounded grey strip.
+fn strip(name: &'static str) -> Stateful<Div> {
+    div()
+        .id(name)
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(28.0))
+        .p(px(2.0))
+        .rounded(px(8.0))
+        .bg(rgb(TRACK_BG))
+}
+
+/// Segment `index` inside the strip of control `name`.
+fn segment(name: &'static str, index: usize) -> Stateful<Div> {
+    div()
+        .id((name, index))
+        .h_full()
+        .flex()
+        .items_center()
+        .rounded(px(6.0))
+        .text_size(px(13.0))
+        .text_color(rgb(INK))
+}
+
+/// The copper layers as choices. Side by side, inner layers go by number
+/// alone ("Top", "1", "2", "Bottom"); in a stepper, by full name.
+pub(crate) fn layer_choices(layers: &[CopperLayer]) -> Vec<Choice<CopperLayer>> {
+    let short = layers.len() <= MOST_SEGMENTS;
+    layers
+        .iter()
+        .map(|&layer| {
+            let label = match layer {
+                CopperLayer::Inner(n) if short => n.to_string(),
+                other => other.title(),
+            };
+            Choice::text(label, layer)
+        })
+        .collect()
+}

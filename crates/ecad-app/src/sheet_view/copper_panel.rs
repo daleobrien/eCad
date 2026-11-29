@@ -1,0 +1,155 @@
+//! The PCB details for one selected via or track: its numbers, each editable
+//! in place, and for a track the copper layer it is on.
+
+use super::segmented::{chooser, layer_choices};
+use super::*;
+use ecad_core::copper_edit::CopperField;
+use ecad_core::Board;
+
+impl SheetView {
+    /// The via or track selected on its own, if one is.
+    fn lone_copper(&self, board: &Board) -> Option<Uuid> {
+        let mut ids = self.board_selection.iter();
+        let id = *ids.next()?;
+        if ids.next().is_some() {
+            return None;
+        }
+        let known =
+            board.vias.iter().any(|v| v.id == id) || board.tracks.iter().any(|t| t.id == id);
+        known.then_some(id)
+    }
+
+    /// The section for a lone selected via or track, if there is one.
+    pub(crate) fn copper_details(&self, board: &Board, cx: &mut Context<Self>) -> Option<Div> {
+        let id = self.lone_copper(board)?;
+        let mut content = div().flex().flex_col().gap(px(3.0)).mt(px(6.0));
+        let fields = match board.tracks.iter().find(|t| t.id == id) {
+            Some(track) => {
+                let length: f64 = track.segments().iter().map(|(a, b)| a.distance(*b)).sum();
+                content = content
+                    .child(heading("Track"))
+                    .child(div().text_sm().child(format!("{length:.2} mm long")));
+                let layers = chooser(
+                    cx,
+                    "track-layer",
+                    layer_choices(&board.layers()),
+                    track.layer,
+                    move |this, layer, cx| this.set_track_layer(id, layer, cx),
+                );
+                content = content.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(div().w(px(90.0)).text_sm().child("Layer"))
+                        .child(layers),
+                );
+                CopperField::for_track(track)
+            }
+            None => {
+                content = content.child(heading("Via"));
+                CopperField::VIA.to_vec()
+            }
+        };
+        for field in fields {
+            content = content.child(self.copper_row(board, id, field, cx));
+        }
+        Some(content)
+    }
+
+    /// One editable number of via or track `id`.
+    fn copper_row(
+        &self,
+        board: &Board,
+        id: Uuid,
+        field: CopperField,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let target = EditTarget::CopperField { id, field };
+        let editing = match &self.editing {
+            Some(EditState { target: t, buffer }) if *t == target => Some(buffer.clone()),
+            _ => None,
+        };
+        let bg = if editing.is_some() {
+            rgb(0xd6e4ff)
+        } else {
+            rgb(0xffffff)
+        };
+        let value = field.value(board, id).unwrap_or_default();
+        let spot = FieldSpot::default();
+        let shown = edit_text(editing.as_ref(), value, self.caret_on, &spot);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(div().w(px(90.0)).text_sm().child(field.label()))
+            .child(
+                div()
+                    .flex_1()
+                    .px(px(4.0))
+                    .py(px(2.0))
+                    .border_1()
+                    .border_color(rgb(0xcccccc))
+                    .bg(bg)
+                    .relative()
+                    .text_size(px(FIELD_FONT))
+                    .child(shown)
+                    .child(spot.tracker()),
+            )
+            .on_mouse_move({
+                let spot = spot.clone();
+                cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                    this.drag_field(target, &spot, ev, window, cx)
+                })
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                    this.click_field(target, &spot, ev, window, cx, |this, cx| {
+                        this.start_copper_edit(id, field, cx)
+                    })
+                }),
+            )
+    }
+
+    /// Start typing a new value for `field` of via or track `id`.
+    pub(crate) fn start_copper_edit(
+        &mut self,
+        id: Uuid,
+        field: CopperField,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(value) = self.board_ref().and_then(|board| field.value(board, id)) else {
+            return;
+        };
+        self.drag = Drag::Idle;
+        self.editing = Some(EditState {
+            target: EditTarget::CopperField { id, field },
+            buffer: TextEdit::new(value),
+        });
+        cx.notify();
+    }
+
+    /// Move track `id` to copper `layer`.
+    pub(crate) fn set_track_layer(&mut self, id: Uuid, layer: CopperLayer, cx: &mut Context<Self>) {
+        let unchanged = self
+            .board_ref()
+            .and_then(|board| board.tracks.iter().find(|t| t.id == id))
+            .is_none_or(|track| track.layer == layer);
+        if unchanged {
+            return;
+        }
+        self.push_undo();
+        if let Some(track) = self
+            .board_mut()
+            .and_then(|board| board.tracks.iter_mut().find(|t| t.id == id))
+        {
+            track.layer = layer;
+        }
+        cx.notify();
+    }
+}
+
+fn heading(title: &'static str) -> Div {
+    div().text_sm().font_weight(FontWeight::BOLD).child(title)
+}

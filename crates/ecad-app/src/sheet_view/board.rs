@@ -352,6 +352,10 @@ impl SheetView {
             } else {
                 self.board_selection.clear();
                 self.board_selection.insert(id);
+                // Double-clicking a track or via shows its details.
+                if ev.click_count >= 2 {
+                    self.show_inspector_tab(RightTab::Board);
+                }
             }
             self.board_drag = BoardDrag::Idle;
             cx.notify();

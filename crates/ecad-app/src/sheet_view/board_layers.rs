@@ -1,48 +1,44 @@
 //! The PCB's copper layer count, chosen in its details from
 //! [`LAYER_COUNTS`]: 1, 2, 4 … 32 layers.
 
+use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::board::LAYER_COUNTS;
 use ecad_core::Board;
 
 impl SheetView {
-    /// The "Layers" rows: one button per count. A count that would leave a
-    /// track or zone without its layer is greyed out.
+    /// The "Layers" row: the shared chooser, offering only the counts that
+    /// keep every track and zone on a layer the board still has.
     pub(crate) fn layers_row(&self, board: &Board, cx: &mut Context<Self>) -> Div {
-        let mut buttons = div().flex().flex_wrap().items_center().gap(px(4.0));
-        let mut blocked = false;
-        for count in LAYER_COUNTS {
-            if board.fits_layers(count) {
-                let active = board.layer_count == count;
-                buttons = buttons.child(tool_button(
+        let counts: Vec<u32> = LAYER_COUNTS
+            .into_iter()
+            .filter(|&count| board.fits_layers(count))
+            .collect();
+        let blocked = counts.len() < LAYER_COUNTS.len();
+        let choices = counts
+            .into_iter()
+            .map(|count| Choice::text(count.to_string(), count))
+            .collect();
+        let mut column = div().flex().flex_col().gap(px(2.0)).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(div().w(px(90.0)).text_sm().child("Layers"))
+                .child(chooser(
                     cx,
-                    &count.to_string(),
-                    active,
-                    move |this, cx| this.set_layer_count(count, cx),
-                ));
-            } else {
-                blocked = true;
-                buttons = buttons.child(
-                    div()
-                        .px(px(8.0))
-                        .py(px(3.0))
-                        .text_color(rgb(0xb4b4b4))
-                        .child(count.to_string()),
-                );
-            }
-        }
-        let mut column = div()
-            .flex()
-            .flex_col()
-            .gap(px(2.0))
-            .child(div().text_sm().child("Copper layers"))
-            .child(buttons);
+                    "layer-count",
+                    choices,
+                    board.layer_count,
+                    |this, count, cx| this.set_layer_count(count, cx),
+                )),
+        );
         if blocked {
             column = column.child(
                 div()
                     .text_xs()
                     .text_color(rgb(0x707070))
-                    .child("Greyed counts would drop layers that have copper."),
+                    .child("Fewer layers would leave copper with no layer."),
             );
         }
         column

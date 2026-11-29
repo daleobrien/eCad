@@ -25,7 +25,7 @@ impl SheetView {
         if self.toolbar_popup.take().is_some() || self.page_menu.take().is_some() {
             cx.notify();
         }
-        if ev.button == MouseButton::Left && self.click_in_place_editor(ev.position, window, cx) {
+        if ev.button == MouseButton::Left && self.click_in_place_editor(ev, window, cx) {
             return;
         }
         if self.in_chrome(ev.position) {
@@ -171,7 +171,15 @@ impl SheetView {
         cx.notify();
     }
 
-    pub(crate) fn on_mouse_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+    pub(crate) fn on_mouse_move(
+        &mut self,
+        ev: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.drag_in_place_editor(ev, window, cx) {
+            return;
+        }
         self.placing_move(ev.position, cx);
         if matches!(self.drag, Drag::Idle) && self.in_chrome(ev.position) {
             if self.hover.take().is_some() {
@@ -325,6 +333,7 @@ impl SheetView {
     }
 
     pub(crate) fn on_mouse_up(&mut self, cx: &mut Context<Self>) {
+        self.text_drag = false;
         self.finish_follow();
         self.finish_segment_drag();
         self.board_mouse_up(cx);
@@ -387,17 +396,12 @@ impl SheetView {
                     self.commit_edit(cx);
                     return;
                 }
-                "v" if command => {
-                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                        if let Some(edit) = self.editing.as_mut() {
-                            edit.buffer.insert(&text);
-                        }
-                    }
-                }
                 _ => {
                     let typed = ev.keystroke.key_char.as_deref();
                     if let Some(edit) = self.editing.as_mut() {
-                        edit.buffer.key(&key, typed, modifiers.alt, command);
+                        if !clipboard_key(&key, command, &mut edit.buffer, cx) {
+                            edit.buffer.key(&key, typed, key_mods(modifiers));
+                        }
                     }
                 }
             }

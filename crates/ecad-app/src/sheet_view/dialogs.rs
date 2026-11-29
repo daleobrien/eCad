@@ -1,3 +1,4 @@
+use super::segmented::{action_button, chooser, Choice};
 use super::*;
 
 impl SheetView {
@@ -34,14 +35,11 @@ impl SheetView {
             self.create_pin_part(cx);
             return;
         }
-        if key == "v" && command {
-            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                if let Some(dialog) = self.dialog.as_mut() {
-                    dialog.focused_text_mut().insert(&text);
-                }
+        if let Some(dialog) = self.dialog.as_mut() {
+            if clipboard_key(&key, command, dialog.focused_text_mut(), cx) {
+                cx.notify();
+                return;
             }
-            cx.notify();
-            return;
         }
         let Some(dialog) = self.dialog.as_mut() else {
             return;
@@ -57,8 +55,9 @@ impl SheetView {
             "tab" => dialog.focus = next_field(dialog.focus, shift),
             _ => {
                 let typed = ev.keystroke.key_char.as_deref();
-                let alt = ev.keystroke.modifiers.alt;
-                dialog.focused_text_mut().key(&key, typed, alt, command);
+                dialog
+                    .focused_text_mut()
+                    .key(&key, typed, key_mods(&ev.keystroke.modifiers));
             }
         }
         self.caret_on = true;
@@ -118,8 +117,9 @@ impl SheetView {
             } else {
                 value.text().to_string()
             };
-            let spot = FieldSpot::default();
-            let shown = edit_text(focused.then_some(value), placeholder, caret_on);
+            // Its text starts past the border and 5 px padding.
+            let spot = FieldSpot::with_inset(6.0);
+            let shown = edit_text(focused.then_some(value), placeholder, caret_on, &spot);
             panel = panel.child(
                 div()
                     .flex()
@@ -138,6 +138,27 @@ impl SheetView {
                             .text_size(px(FIELD_FONT))
                             .child(shown)
                             .child(spot.tracker())
+                            .on_mouse_move({
+                                let spot = spot.clone();
+                                cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                                    if ev.pressed_button != Some(MouseButton::Left) {
+                                        return;
+                                    }
+                                    let Some(d) = this.dialog.as_mut() else {
+                                        return;
+                                    };
+                                    if d.focus != field {
+                                        return;
+                                    }
+                                    let text = d.focused_text_mut();
+                                    if let Some(at) =
+                                        spot.caret_at(text.text(), ev.position, window)
+                                    {
+                                        text.extend_to(at);
+                                        cx.notify();
+                                    }
+                                })
+                            })
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
@@ -146,9 +167,9 @@ impl SheetView {
                                         let text = d.focused_text_mut();
                                         // Its text starts past the border and 5 px padding.
                                         if let Some(at) =
-                                            spot.caret_at(text.text(), ev.position, 6.0, window)
+                                            spot.caret_at(text.text(), ev.position, window)
                                         {
-                                            text.set_caret(at);
+                                            click_text(text, at, ev);
                                         }
                                     }
                                     this.caret_on = true;
@@ -159,44 +180,27 @@ impl SheetView {
             );
         }
 
-        let mut layout_row = div()
+        let layouts = vec![
+            Choice::text("Power left", PinLayout::PowerLeft),
+            Choice::text("Split", PinLayout::Split),
+            Choice::text("Package", PinLayout::Package),
+        ];
+        let layout_row = div()
             .flex()
             .items_center()
             .gap(px(6.0))
-            .child(div().w(px(72.0)).text_sm().child("Layout"));
-        layout_row = layout_row.child(tool_button(
-            cx,
-            "Power left",
-            layout == PinLayout::PowerLeft,
-            |this, cx| {
-                if let Some(d) = this.dialog.as_mut() {
-                    d.layout = PinLayout::PowerLeft;
-                }
-                cx.notify();
-            },
-        ));
-        layout_row = layout_row.child(tool_button(
-            cx,
-            "Split",
-            layout == PinLayout::Split,
-            |this, cx| {
-                if let Some(d) = this.dialog.as_mut() {
-                    d.layout = PinLayout::Split;
-                }
-                cx.notify();
-            },
-        ));
-        layout_row = layout_row.child(tool_button(
-            cx,
-            "Package",
-            layout == PinLayout::Package,
-            |this, cx| {
-                if let Some(d) = this.dialog.as_mut() {
-                    d.layout = PinLayout::Package;
-                }
-                cx.notify();
-            },
-        ));
+            .child(div().w(px(72.0)).text_sm().child("Layout"))
+            .child(chooser(
+                cx,
+                "pin-layout",
+                layouts,
+                layout,
+                |this, layout, _cx| {
+                    if let Some(d) = this.dialog.as_mut() {
+                        d.layout = layout;
+                    }
+                },
+            ));
         panel = panel.child(layout_row);
 
         let table_focused = focus == DialogField::Table;
@@ -251,11 +255,10 @@ impl SheetView {
             footer = footer.child(div().text_sm().child(format!("\u{26a0} {error}")));
         }
         footer = footer.child(div().flex_1());
-        footer = footer.child(tool_button(cx, "Cancel", false, |this, cx| {
+        footer = footer.child(action_button(cx, "cancel", "Cancel", false, |this, _cx| {
             this.dialog = None;
-            cx.notify();
         }));
-        footer = footer.child(tool_button(cx, "Create", true, |this, cx| {
+        footer = footer.child(action_button(cx, "create", "Create", true, |this, cx| {
             this.create_pin_part(cx)
         }));
         panel = panel.child(footer);

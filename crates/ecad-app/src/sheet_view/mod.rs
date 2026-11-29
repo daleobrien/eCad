@@ -5,6 +5,7 @@ mod board;
 mod board_layers;
 mod caret;
 mod commands;
+mod copper_panel;
 mod dialogs;
 mod edit;
 mod edit_overlay;
@@ -16,6 +17,7 @@ mod input;
 mod library;
 mod panels;
 mod placing;
+mod segmented;
 mod shape_panel;
 mod sheet_panel;
 mod sheet_tabs;
@@ -23,10 +25,13 @@ mod state;
 mod toolbar;
 mod view;
 
-use self::caret::{caret_text, edit_text, FieldSpot, FIELD_FONT};
+use self::caret::{
+    caret_text, click_text, clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT,
+};
 pub(crate) use self::library::LibraryDrag;
 use self::toolbar::ToolbarPopup;
 use crate::text_edit::TextEdit;
+use ecad_core::copper_edit::CopperField;
 use ecad_core::shape_edit::ShapeField;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -279,6 +284,11 @@ pub(crate) enum EditTarget {
         id: Uuid,
         field: PlacementField,
     },
+    /// A number of a via or track, in the PCB details.
+    CopperField {
+        id: Uuid,
+        field: CopperField,
+    },
     Shape {
         part: Uuid,
         field: ShapeField,
@@ -392,6 +402,8 @@ pub struct SheetView {
     board_from_below: bool,
     /// The sheet whose tab's right-click menu is open.
     page_menu: Option<usize>,
+    /// A drag that began in the in-place text editor, selecting text.
+    text_drag: bool,
     board_drag: BoardDrag,
     /// Routing tracks: pending corners and cursor in board millimetres.
     routing: bool,
@@ -482,6 +494,7 @@ impl SheetView {
             outline_hover: false,
             board_from_below: false,
             page_menu: None,
+            text_drag: false,
             board_drag: BoardDrag::Idle,
             routing: false,
             route_layer: CopperLayer::Top,
@@ -823,23 +836,4 @@ impl Render for IconTooltip {
             .text_sm()
             .child(self.text)
     }
-}
-
-fn tool_button<F>(cx: &Context<SheetView>, label: &str, active: bool, on: F) -> Div
-where
-    F: Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
-{
-    let bg = if active { rgb(0xd6e4ff) } else { rgb(0xffffff) };
-    div()
-        .px(px(8.0))
-        .py(px(3.0))
-        .rounded(px(4.0))
-        .border_1()
-        .border_color(rgb(0x9a9a9a))
-        .bg(bg)
-        .child(label.to_string())
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| on(this, cx)),
-        )
 }

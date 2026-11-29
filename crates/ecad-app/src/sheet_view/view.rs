@@ -222,9 +222,9 @@ impl Render for SheetView {
                 MouseButton::Middle,
                 cx.listener(|this, _ev: &MouseUpEvent, _window, cx| this.on_mouse_up(cx)),
             )
-            .on_mouse_move(
-                cx.listener(|this, ev: &MouseMoveEvent, _window, cx| this.on_mouse_move(ev, cx)),
-            )
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
+                this.on_mouse_move(ev, window, cx)
+            }))
             .on_drop(cx.listener(|this, drag: &LibraryDrag, window, cx| {
                 this.drop_library_part(drag, window, cx)
             }))

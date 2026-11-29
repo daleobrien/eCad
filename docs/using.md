@@ -128,11 +128,15 @@ Typing "R12" or "R?" on a reference sets its prefix and number. Double-click
 a pin's number or name to edit that one.
 
 Every editable box (labels on the sheet, the panel fields, the title block,
-Find and New IC) shows a blinking caret; **click** in the text to put the
-caret there. **← / →** move it, **⌥← / ⌥→** (Alt
-on Linux) by a word, **⌘← / ⌘→** or **Home / End** to the start or end of the
-line; **Backspace** and **Delete** remove the character before or after it
-(**⌥Backspace** the word before), and **⌘V** pastes.
+the sheet tabs, Find and New IC) shows a blinking caret. **Click** in the text
+to put the caret there, **drag** or **shift-click** to select, **double-click**
+to select a word and **triple-click** to select it all. **← / →** move the caret,
+**⌥← / ⌥→** (Alt on Linux) by a word, **⌘← / ⌘→** or **Home / End** to the
+start or end of the line, and with **⇧** they select as they go; **⌘A**
+selects everything. **⌘C**, **⌘X** and **⌘V** copy, cut and paste (pasting or
+typing replaces the selection), and **Backspace** and **Delete** remove the
+selection or the character before or after the caret (**⌥Backspace** the word
+before).
 
 ## Panels
 
@@ -148,8 +152,10 @@ the details of whatever you last clicked:
   style, colour and fill. With nothing selected (click the bare sheet, or
   double-click it to open the panel) it shows the sheet: its page and size,
   and the title block fields, editable here or in place on the sheet.
-- **PCB** — shown only when you click on the board: the PCB settings (scale,
-  width, height, layers) and the selected footprint's side, rotation and position.
+- **PCB** — shown when you click on the board. Clicking the board itself shows
+  its settings (scale, width, height, layers); clicking a footprint, track or
+  via shows only that item's details (a footprint's side, rotation and
+  position, or the via or track below).
 
 The **Check Connections** button, in a group of its own in the toolbar, swaps
 the panel for the design check's problems (see below) until you press it again.
@@ -217,10 +223,15 @@ Under **File ▸ Export**:
 A page can hold a board, drawn as a tinted panel on the sheet; drag any blank
 part of the panel to move it, and use the PCB details to change its scale,
 size and number of copper layers: 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28 or
-32. A count that would leave a track or copper fill without its layer is
-greyed out. The toolbar's layer chooser shows up to six layers side by side
-(inner layers by number); with more it becomes **‹ layer ›** buttons; **L** still steps through the layers, and a via
-swaps to the layer at the same depth from the other side.
+32, picked with **‹ ›**. Only counts that keep every track and copper fill on
+a layer are offered. The toolbar's layer chooser shows up to six layers side
+by side (inner layers by number); with more it becomes **‹ layer ›** buttons.
+**L** still steps through the layers, and a via swaps to the layer at the same
+depth from the other side.
+
+Every choice in eCad — the layer chooser, a track's layer, a footprint's
+side, line style, fill, net symbol, layer count and the New IC layout — uses
+the same control: a grey strip with the chosen option raised in white.
 
 - **View from Below** (beside PCB Settings in the PCB toolbar) shows the board
   as seen from underneath: mirrored left to right, with the bottom copper
@@ -234,6 +245,11 @@ swaps to the layer at the same depth from the other side.
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.
 - Click a track or via to select it (**shift/⌘** toggles) — it gets a blue halo
   — and **Delete** removes the selected copper.
+- With one track or via selected, the PCB details show it: a via's X, Y, pad
+  diameter and drill, or a track's length, layer (the same chooser as the
+  toolbar's), width
+  and each corner's X and Y, all editable in place (double-click a track or via
+  to open the details). A drill must be smaller than its pad.
 - **Tools ▸ Route Tracks** starts the router: click to drop corners (they run
   straight then at 45°), **L** switches layer, **V** drops a via and switches
   layer, **Enter** finishes, **Backspace** removes the last corner and **Esc**

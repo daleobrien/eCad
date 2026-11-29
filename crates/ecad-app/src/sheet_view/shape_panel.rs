@@ -2,7 +2,8 @@
 //! net label or wire): its numbers and words, each editable in place, and
 //! its line style, colour and fill, and for a net label its symbol.
 
-use super::toolbar::{palette, to_rgba};
+use super::segmented::{chooser, Choice};
+use super::toolbar::{palette, style_sample, to_rgba};
 use super::*;
 
 impl SheetView {
@@ -25,7 +26,7 @@ impl SheetView {
                 rgb(0xffffff)
             };
             let spot = FieldSpot::default();
-            let shown = edit_text(editing.as_ref(), field.value(item), self.caret_on);
+            let shown = edit_text(editing.as_ref(), field.value(item), self.caret_on, &spot);
             content = content.child(
                 div()
                     .flex()
@@ -45,13 +46,25 @@ impl SheetView {
                             .child(shown)
                             .child(spot.tracker()),
                     )
+                    .on_mouse_move({
+                        let spot = spot.clone();
+                        cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                            this.drag_field(
+                                EditTarget::Shape { part: id, field },
+                                &spot,
+                                ev,
+                                window,
+                                cx,
+                            )
+                        })
+                    })
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                             this.click_field(
                                 EditTarget::Shape { part: id, field },
                                 &spot,
-                                ev.position,
+                                ev,
                                 window,
                                 cx,
                                 |this, cx| this.start_shape_edit(id, field, cx),
@@ -62,32 +75,33 @@ impl SheetView {
         }
 
         if item.kind == PrimitiveKind::NetLabel {
+            let angle = item.angle;
+            let symbols = NetStyle::ALL
+                .into_iter()
+                .map(|style| Choice::shown(symbol_icon(style, angle), style).tip(style.title()))
+                .collect();
             let current = item.net_style.unwrap_or(NetStyle::Label);
-            let mut row = div().flex().items_center().gap(px(4.0));
-            for (index, style) in NetStyle::ALL.into_iter().enumerate() {
-                row = row.child(symbol_button(
-                    cx,
-                    id,
-                    index,
-                    style,
-                    item.angle,
-                    current == style,
-                ));
-            }
-            content = content.child(section("Symbol")).child(row);
+            content = content.child(section("Symbol")).child(chooser(
+                cx,
+                "net-symbol",
+                symbols,
+                current,
+                move |this, style, cx| this.set_net_style(id, style, cx),
+            ));
         }
 
         if item.can_style() {
-            let mut row = div().flex().flex_wrap().items_center().gap(px(4.0));
-            for style in LineStyle::ALL {
-                row = row.child(tool_button(
-                    cx,
-                    style.name(),
-                    item.line_style == style,
-                    move |this, cx| this.set_ink_style(style, cx),
-                ));
-            }
-            content = content.child(section("Line style")).child(row);
+            let styles = LineStyle::ALL
+                .into_iter()
+                .map(|style| Choice::shown(style_sample(style, 28.0), style).tip(style.name()))
+                .collect();
+            content = content.child(section("Line style")).child(chooser(
+                cx,
+                "line-style",
+                styles,
+                item.line_style,
+                |this, style, cx| this.set_ink_style(style, cx),
+            ));
         }
 
         let mut swatches = div().flex().flex_wrap().items_center().gap(px(4.0));
@@ -116,16 +130,19 @@ impl SheetView {
         content = content.child(section("Colour")).child(swatches);
 
         if item.can_fill() {
-            content = content
-                .child(section("Fill"))
-                .child(
-                    div()
-                        .flex()
-                        .child(tool_button(cx, "Filled", item.filled, |this, cx| {
-                            this.toggle_fill();
-                            cx.notify();
-                        })),
-                );
+            let filled = item.filled;
+            let fills = vec![Choice::text("Outline", false), Choice::text("Filled", true)];
+            content = content.child(section("Fill")).child(chooser(
+                cx,
+                "fill",
+                fills,
+                filled,
+                move |this, fill, _cx| {
+                    if fill != filled {
+                        this.toggle_fill();
+                    }
+                },
+            ));
         }
         content
     }
@@ -190,43 +207,15 @@ fn section(title: &'static str) -> Div {
         .child(title)
 }
 
-/// One net-label symbol to pick, drawn as it would look on this label.
-fn symbol_button(
-    cx: &Context<SheetView>,
-    part: Uuid,
-    index: usize,
-    style: NetStyle,
-    angle: f64,
-    active: bool,
-) -> Stateful<Div> {
-    let ink: Rgba = rgb(if active { 0x0a64e6 } else { 0x1d1d1f });
-    let icon = canvas(
+/// A net-label symbol, drawn as it would look on a label turned to `angle`.
+fn symbol_icon(style: NetStyle, angle: f64) -> impl IntoElement {
+    let ink: Rgba = rgb(0x1d1d1f);
+    canvas(
         move |_bounds, _window, _cx| (),
         move |bounds, _state, window, cx| {
             crate::render::paint_net_style_icon(style, angle, bounds, ink, window, cx)
         },
     )
-    .w(px(26.0))
-    .h(px(26.0));
-    div()
-        .id(("net-symbol", index))
-        .p(px(2.0))
-        .rounded(px(4.0))
-        .border_1()
-        .border_color(rgb(if active { 0x0a64e6 } else { 0xcccccc }))
-        .bg(rgb(if active { 0xe3ecff } else { 0xffffff }))
-        .hover(|style| style.bg(rgb(0xebebeb)))
-        .tooltip(move |_window, cx| {
-            cx.new(|_cx| IconTooltip {
-                text: style.title(),
-            })
-            .into()
-        })
-        .child(icon)
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                this.set_net_style(part, style, cx)
-            }),
-        )
+    .w(px(22.0))
+    .h(px(22.0))
 }

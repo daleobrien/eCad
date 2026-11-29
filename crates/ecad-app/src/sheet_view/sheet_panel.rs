@@ -45,6 +45,7 @@ impl SheetView {
                 editing.as_ref(),
                 field.value(&block).to_string(),
                 self.caret_on,
+                &spot,
             );
             content = content.child(
                 div()
@@ -65,13 +66,19 @@ impl SheetView {
                             .child(shown)
                             .child(spot.tracker()),
                     )
+                    .on_mouse_move({
+                        let spot = spot.clone();
+                        cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                            this.drag_field(EditTarget::TitleField(field), &spot, ev, window, cx)
+                        })
+                    })
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                             this.click_field(
                                 EditTarget::TitleField(field),
                                 &spot,
-                                ev.position,
+                                ev,
                                 window,
                                 cx,
                                 |this, cx| this.start_title_edit(field, cx),

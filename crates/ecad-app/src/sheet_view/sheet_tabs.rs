@@ -76,7 +76,15 @@ impl SheetView {
             }) if *i == index => Some(buffer.clone()),
             _ => None,
         };
-        let label = edit_text(renaming.as_ref(), name, self.caret_on);
+        let is_renaming = renaming.is_some();
+        let spot = FieldSpot::with_inset(0.0);
+        // The name, with a tracker so a click in it can place the caret.
+        let label = div()
+            .relative()
+            .child(edit_text(renaming.as_ref(), name, self.caret_on, &spot))
+            .child(spot.tracker());
+        // One copy for the click handler, one for the drag handler.
+        let click_spot = spot.clone();
         let mut tab = div()
             .id(("sheet-tab", index))
             .relative()
@@ -86,26 +94,40 @@ impl SheetView {
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(13.0))
+            .text_size(px(FIELD_FONT))
             .border_l_1()
             .border_r_1()
             .border_color(if active { rgb(EDGE) } else { rgba(0x00000000) })
             .child(label)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                     this.page_menu = None;
-                    if ev.click_count >= 2 {
+                    if is_renaming {
+                        // Clicks in the name being typed move the caret
+                        // (shift-click selects, double-click a word).
+                        this.click_field(
+                            EditTarget::PageName(index),
+                            &click_spot,
+                            ev,
+                            window,
+                            cx,
+                            |_, _| {},
+                        );
+                    } else if ev.click_count >= 2 {
                         this.start_page_rename(index, cx);
-                    } else if !matches!(
-                        this.editing.as_ref().map(|e| e.target),
-                        Some(EditTarget::PageName(i)) if i == index
-                    ) {
+                    } else {
                         this.commit_edit(cx);
                         this.set_page(index, cx);
                     }
                 }),
             )
+            .on_mouse_move({
+                let spot = spot.clone();
+                cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                    this.drag_field(EditTarget::PageName(index), &spot, ev, window, cx)
+                })
+            })
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
@@ -228,6 +250,7 @@ impl SheetView {
 
     /// Start typing a new name for sheet `index`, in its tab.
     pub(crate) fn start_page_rename(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
         let Some(name) = self.drawing.pages.get(index).map(|p| p.name.clone()) else {
             return;
         };
@@ -235,9 +258,12 @@ impl SheetView {
             self.set_page(index, cx);
         }
         self.drag = Drag::Idle;
+        // As in a spreadsheet, renaming starts with the whole name selected.
+        let mut buffer = TextEdit::new(name);
+        buffer.select_all();
         self.editing = Some(EditState {
             target: EditTarget::PageName(index),
-            buffer: TextEdit::new(name),
+            buffer,
         });
         cx.notify();
     }

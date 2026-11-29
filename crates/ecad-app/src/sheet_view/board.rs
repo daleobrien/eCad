@@ -293,6 +293,8 @@ impl SheetView {
         };
         let toggling = ev.modifiers.shift || ev.modifiers.secondary();
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
+        self.board_pad = None;
+        self.net_pick = None;
         self.selection.clear();
         self.hover = None;
         self.drag = Drag::Idle;
@@ -311,6 +313,8 @@ impl SheetView {
             return;
         }
         if let Some(id) = self.board_placement_at(bp) {
+            // A click on a pad picks the pad too, lighting up its net.
+            self.board_pad = self.board_pad_at(bp).filter(|pad| pad.0 == id);
             if ev.click_count >= 2 && !toggling {
                 // Double-clicking a footprint shows its placement settings.
                 self.board_selection = HashSet::from([id]);

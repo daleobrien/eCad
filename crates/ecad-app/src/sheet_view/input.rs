@@ -75,6 +75,7 @@ impl SheetView {
             if !self.board_selection.is_empty() || !matches!(self.board_drag, BoardDrag::Idle) {
                 self.board_selection.clear();
                 self.board_drag = BoardDrag::Idle;
+                self.board_pad = None;
             }
         }
 
@@ -128,7 +129,15 @@ impl SheetView {
                         return;
                     }
                 }
+                // A wire, net label or pin clicked on its own picks its net.
+                self.net_pick = None;
                 if let Some(id) = self.hit_test(p) {
+                    if !toggling {
+                        self.net_pick = self.net_item_at(id, p);
+                        if self.net_pick.is_some() {
+                            self.board_pad = None;
+                        }
+                    }
                     if toggling {
                         if !self.selection.remove(&id) {
                             self.selection.insert(id);
@@ -507,6 +516,8 @@ impl SheetView {
             match key.as_str() {
                 "escape" => {
                     self.board_selection.clear();
+                    self.board_pad = None;
+                    self.net_pick = None;
                     self.board_drag = BoardDrag::Idle;
                     cx.notify();
                     return;
@@ -560,6 +571,8 @@ impl SheetView {
                     }
                 } else {
                     self.selection.clear();
+                    self.board_pad = None;
+                    self.net_pick = None;
                     self.outline_selected = false;
                     self.drag = Drag::Idle;
                     self.fits = true;

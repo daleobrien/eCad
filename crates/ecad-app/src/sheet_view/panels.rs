@@ -357,6 +357,10 @@ impl SheetView {
                 );
                 content =
                     content.child(self.footprint_row(placement.part, &placement.footprint, cx));
+                let lit = self.net_highlight();
+                if let Some(pad) = self.pad_details(lit.as_ref()) {
+                    content = content.child(pad);
+                }
 
                 let pfields = [
                     (

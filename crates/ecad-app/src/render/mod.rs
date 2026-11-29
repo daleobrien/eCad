@@ -30,8 +30,8 @@ use ecad_core::line_style::{bezier_points, dash};
 use ecad_core::primitive::{Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
 use ecad_core::LineStyle;
 use ecad_core::{
-    Board, BoardPlacement, CopperLayer, Footprint, FootprintLayer, Pad, PadShape, Page, Primitive,
-    PrimitiveKind, Pt, RatsnestLine, Rect, Size, TitleBlock, RGBA,
+    Board, BoardPlacement, CopperLayer, Footprint, FootprintLayer, ItemRef, Pad, PadShape, Page,
+    Primitive, PrimitiveKind, Pt, RatsnestLine, Rect, Size, TitleBlock, RGBA,
 };
 use gpui::*;
 use std::collections::{HashMap, HashSet};
@@ -101,12 +101,22 @@ pub struct Overlay {
     pub wire_cursor: Option<Pt>,
     pub edit: Option<EditOverlay>,
     pub issues: Vec<(Pt, bool)>,
+    /// A picked pad's net: its wires, labels and pins, drawn lit.
+    pub net: HashSet<ItemRef>,
 }
 
 const SELECT: Rgba = Rgba {
     r: 0.0,
     g: 0.45,
     b: 1.0,
+    a: 1.0,
+};
+
+/// A picked pad's net on the schematic.
+const NET_LIT: Rgba = Rgba {
+    r: 0.95,
+    g: 0.45,
+    b: 0.0,
     a: 1.0,
 };
 
@@ -161,7 +171,20 @@ pub fn paint_page(
         } else {
             None
         };
-        for item in part.visible_items() {
+        for (index, item) in part.items.iter().enumerate() {
+            if item.is_hidden() {
+                continue;
+            }
+            let lit = overlay.net.contains(&ItemRef {
+                part: part.id,
+                item: index,
+            });
+            // Selection wins; a lit net shows over hovering.
+            let emphasis = if lit && !overlay.selection.contains(&part.id) {
+                Some((NET_LIT, 1.5))
+            } else {
+                emphasis
+            };
             // Light ink from the old navy sheet would vanish on white.
             let ink = if item.color.luminance() > 0.7 {
                 INK
@@ -219,4 +242,8 @@ pub struct BoardOverlay<'a> {
     pub ratsnest: &'a [RatsnestLine],
     /// The footprint layers shown besides the silkscreen.
     pub shown: &'a ShownLayers,
+    /// The picked pad, and every pad and track or via on its net.
+    pub pad: Option<(Uuid, usize)>,
+    pub lit_pads: &'a HashSet<(Uuid, usize)>,
+    pub lit_copper: &'a HashSet<Uuid>,
 }

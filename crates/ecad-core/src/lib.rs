@@ -23,6 +23,7 @@ pub mod gzip;
 pub mod kicad;
 pub mod line_style;
 pub mod model;
+pub mod net_highlight;
 pub mod netlist;
 pub mod no_connect;
 pub mod part_library;

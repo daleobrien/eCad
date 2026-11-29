@@ -101,6 +101,12 @@ impl Render for SheetView {
             }
         }
         let board_selection: HashSet<Uuid> = self.board_selection.clone();
+        // A picked pad's net, lit on the board and the schematic.
+        let lit = self.net_highlight().unwrap_or_default();
+        let net_items = lit.items.clone();
+        let lit_pads = lit.pads.clone();
+        let lit_copper = lit.copper.clone();
+        let picked_pad = self.board_pad;
         let board_hover: Option<Uuid> = self.board_hover;
         let outline_selected = self.outline_selected;
         let from_below = self.board_from_below;
@@ -200,6 +206,7 @@ impl Render for SheetView {
             wire_cursor,
             edit,
             issues: issue_marks,
+            net: net_items,
         };
 
         let toolbar = self.toolbar(cx);
@@ -273,6 +280,9 @@ impl Render for SheetView {
                                     route_cursor,
                                     ratsnest: &ratsnest,
                                     shown: &board_layers,
+                                    pad: picked_pad,
+                                    lit_pads: &lit_pads,
+                                    lit_copper: &lit_copper,
                                 };
                                 paint_board(
                                     &view,

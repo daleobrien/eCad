@@ -219,6 +219,17 @@ impl Pad {
             .collect()
     }
 
+    /// Whether the pad's copper covers `p` (footprint millimetres).
+    pub fn contains(&self, p: Pt) -> bool {
+        let q = (p - self.center).rotated(-self.rotation, Pt::ORIGIN);
+        let (hw, hh) = (self.size.0 / 2.0, self.size.1 / 2.0);
+        match self.shape {
+            PadShape::Circle => q.distance(Pt::ORIGIN) <= hw.min(hh),
+            PadShape::Oval => (q.x / hw).powi(2) + (q.y / hh).powi(2) <= 1.0,
+            PadShape::Rect | PadShape::RoundRect => q.x.abs() <= hw && q.y.abs() <= hh,
+        }
+    }
+
     /// Where the hole is, in footprint millimetres.
     pub fn hole_center(&self) -> Pt {
         let offset = self.drill_offset.unwrap_or(Pt::ORIGIN);
@@ -381,6 +392,26 @@ mod tests {
         assert!(pad.outline(8).len() >= 4);
         let b = pad.bounds();
         assert!((b.w - 2.0).abs() < 1e-9 && (b.h - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_pad_covers_its_own_shape() {
+        let rect = Pad {
+            center: Pt::new(1.0, 0.0),
+            size: Size::new(2.0, 1.0),
+            rotation: std::f64::consts::FRAC_PI_2,
+            ..Pad::default()
+        };
+        // Turned upright: 1 wide, 2 tall about (1, 0).
+        assert!(rect.contains(Pt::new(1.0, 0.9)));
+        assert!(!rect.contains(Pt::new(1.8, 0.0)));
+        let round = Pad {
+            shape: PadShape::Circle,
+            size: Size::new(2.0, 2.0),
+            ..Pad::default()
+        };
+        assert!(round.contains(Pt::new(0.7, 0.7)));
+        assert!(!round.contains(Pt::new(0.8, 0.8)));
     }
 
     #[test]

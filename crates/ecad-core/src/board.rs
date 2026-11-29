@@ -392,6 +392,19 @@ impl BoardPlacement {
         .unwrap_or(local)
     }
 
+    /// The footprint point at board point `p`: [`world`](Self::world)
+    /// undone.
+    pub fn local(&self, p: Pt) -> Pt {
+        let d = Pt::new(p.x - self.offset.x, p.y - self.offset.y);
+        let (sin, cos) = self.rotation.sin_cos();
+        let q = Pt::new(d.x * cos + d.y * sin, -d.x * sin + d.y * cos);
+        if self.is_bottom() {
+            Pt::new(-q.x, q.y)
+        } else {
+            q
+        }
+    }
+
     /// A footprint point on the board. On the bottom the footprint is seen
     /// from above, so it is mirrored left to right before it is turned.
     pub fn world(&self, p: Pt) -> Pt {
@@ -637,5 +650,10 @@ mod tests {
         assert_eq!(placement.world(Pt::new(1.0, 0.0)), Pt::new(11.0, 0.0));
         placement.side = Some(CopperLayer::Bottom);
         assert_eq!(placement.world(Pt::new(1.0, 0.0)), Pt::new(9.0, 0.0));
+        // Turned and on the bottom, a point comes back where it started.
+        placement.rotation = 0.7;
+        let p = Pt::new(1.5, -2.0);
+        let back = placement.local(placement.world(p));
+        assert!(back.distance(p) < 1e-9, "{back:?}");
     }
 }

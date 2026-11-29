@@ -17,6 +17,7 @@ mod history;
 mod input;
 mod library;
 mod no_connect;
+mod pad_select;
 mod panels;
 mod part_save;
 mod pins;
@@ -365,6 +366,10 @@ pub struct SheetView {
     outline_hover: bool,
     /// The board is shown as seen from below.
     board_from_below: bool,
+    /// The pad picked on the PCB, whose net is lit up.
+    board_pad: Option<ecad_core::net_highlight::PadRef>,
+    /// The wire, net label or pin picked on the schematic, whose net is lit.
+    net_pick: Option<ecad_core::ItemRef>,
     /// Footprint layers shown on the PCB besides the silkscreen.
     board_layers: HashSet<ecad_core::FootprintLayer>,
     /// The sheet whose tab's right-click menu is open.
@@ -466,6 +471,8 @@ impl SheetView {
             outline_selected: false,
             outline_hover: false,
             board_from_below: false,
+            board_pad: None,
+            net_pick: None,
             board_layers: HashSet::new(),
             page_menu: None,
             footprint_dialog: None,

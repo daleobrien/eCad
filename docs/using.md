@@ -291,6 +291,13 @@ the same control: a grey strip with the chosen option raised in white.
   **Placing: By hand** in the PCB's details turns this off.
 - Click a footprint to select it; drag to place it in 0.5 mm steps (**⌥** for
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.
+- Clicking on a pad also picks the pad. Its net lights up: a cyan ring round
+  every pad on the net (bolder on the one picked) and a glow along the tracks
+  and vias joined to them on the board, and the net's wires, labels and pins
+  in orange on the schematic, on every sheet. The PCB's details show the pad's
+  number, pin, net and how many other pads it's joined to. Clicking a wire, net
+  label or pin on the schematic picks its net the same way, lighting its pads
+  and copper on the board. Clicking elsewhere, or **Esc**, puts it away.
 - Click a track or via to select it (**shift/⌘** toggles) — it gets a blue halo
   — and **Delete** removes the selected copper.
 - With one track or via selected, the PCB details show it: a via's X, Y, pad

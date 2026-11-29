@@ -509,3 +509,12 @@ longer built.
   of "a footprint box on the board". Circles, round pads and arcs are now drawn
   with pieces a couple of pixels long, so they stay round when zoomed in.
   3 new tests.
+- **2026-11-30 (pad picking):** clicking a pad picks it as well as its
+  footprint; `ecad_core::net_highlight` works out its net, the schematic's
+  wires, labels and pins on it, the board's pads on it and the copper joining
+  them, and both views light them up (`sheet_view/pad_select.rs`). The PCB's
+  details show the pad. `BoardPlacement::local` and `Pad::contains` find the
+  pad under the pointer. 4 new tests.
+- **2026-11-30 (net picking):** clicking a wire, net label or pin on the
+  schematic picks its net too (`NetHighlight::of_item`): the board lights the
+  net's pads and copper, the schematic its wires, labels and pins. 1 new test.

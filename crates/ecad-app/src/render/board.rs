@@ -118,6 +118,15 @@ fn draw_pad_hole(
     }
 }
 
+/// A picked pad's net on the board: bright cyan against the blue mask and
+/// gold pads.
+const NET_LIT_BOARD: Rgba = Rgba {
+    r: 0.30,
+    g: 0.95,
+    b: 1.0,
+    a: 0.9,
+};
+
 /// The board's solder mask ("powder dusk").
 const SOLDER_MASK: Rgba = Rgba {
     r: 0.34,
@@ -262,7 +271,7 @@ pub fn paint_board(
         if layer == near {
             continue;
         }
-        draw_board_tracks(view, board, layer, bs, overlay.selection, window);
+        draw_board_tracks(view, board, layer, bs, overlay, window);
     }
 
     // Footprints: their drawing, pads, and text (the reference in the
@@ -335,6 +344,22 @@ pub fn paint_board(
             }
             draw_pad_hole(pad, placement, bs, view, window);
         }
+        // The picked pad's net: a ring round each of its pads.
+        for (index, pad) in footprint.pads.iter().enumerate() {
+            let key = (placement.id, index);
+            if !overlay.lit_pads.contains(&key) {
+                continue;
+            }
+            let ring: Vec<Pt> = pad
+                .outline(circle_steps(
+                    view.len(pad.size.0.max(pad.size.1) * board.scale / 2.0),
+                ))
+                .into_iter()
+                .map(|p| bs.pt(placement.world(p)))
+                .collect();
+            let width = if overlay.pad == Some(key) { 3.0 } else { 1.75 };
+            stroke_poly(&ring, true, width, NET_LIT_BOARD, view, window);
+        }
 
         let part_labels = labels.get(&placement.part);
         let placed = draw_footprint_texts(
@@ -366,10 +391,13 @@ pub fn paint_board(
     }
 
     // The near face's copper, then vias on top of everything.
-    draw_board_tracks(view, board, near, bs, overlay.selection, window);
+    draw_board_tracks(view, board, near, bs, overlay, window);
     for via in &board.vias {
         let center = bs.pt(via.at);
         let r = view.len(via.diameter * board.scale / 2.0).max(1.0);
+        if overlay.lit_copper.contains(&via.id) {
+            fill_circle(view.sp(center), r + 2.5, NET_LIT_BOARD, window);
+        }
         if overlay.selection.contains(&via.id) {
             fill_circle(
                 view.sp(center),
@@ -453,9 +481,10 @@ pub(crate) fn draw_board_tracks(
     board: &Board,
     layer: CopperLayer,
     bs: BoardToSheet<'_>,
-    selection: &HashSet<Uuid>,
+    overlay: &BoardOverlay,
     window: &mut Window,
 ) {
+    let selection = overlay.selection;
     for track in &board.tracks {
         if track.layer != layer || track.points.len() < 2 {
             continue;
@@ -476,6 +505,9 @@ pub(crate) fn draw_board_tracks(
                 view,
                 window,
             );
+        }
+        if overlay.lit_copper.contains(&track.id) {
+            stroke_poly(&pts, false, width + 4.0, NET_LIT_BOARD, view, window);
         }
         stroke_poly(&pts, false, width, layer_color(layer), view, window);
     }

@@ -138,7 +138,7 @@ move the whole part. Typing "R12" or "R?" on a reference sets its prefix and num
 a pin's number or name to edit that one.
 
 Every editable box (labels on the sheet, the panel fields, the title block,
-the sheet tabs, Find and New IC) shows a blinking caret. **Click** in the text
+the sheet tabs and Find) shows a blinking caret. **Click** in the text
 to put the caret there, **drag** or **shift-click** to select, **double-click**
 to select a word and **triple-click** to select it all. **← / →** move the caret,
 **⌥← / ⌥→** (Alt on Linux) by a word, **⌘← / ⌘→** or **Home / End** to the
@@ -240,8 +240,8 @@ by side (inner layers by number); with more it becomes **‹ layer ›** buttons
 depth from the other side.
 
 Every choice in eCad — the layer chooser, a track's layer, a footprint's
-side, line style, fill, net symbol, a part's labels and pin names, layer count
-and the New IC layout — uses
+side, line style, fill, net symbol, a part's labels and pin names and the
+layer count — uses
 the same control: a grey strip with the chosen option raised in white.
 
 - **View from Below** (beside PCB Settings in the PCB toolbar) shows the board

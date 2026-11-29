@@ -33,7 +33,6 @@ gpui::actions!(
         ExportNetlist,
         ExportSvg,
         ExportManufacturing,
-        NewIc,
         Annotate,
         Route,
         Upgrade,
@@ -87,9 +86,6 @@ fn main() {
             });
             cx.on_action(|_: &ExportManufacturing, cx| {
                 with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
-            });
-            cx.on_action(|_: &NewIc, cx| {
-                with_sheet(cx, |view, window, cx| view.open_pin_dialog(window, cx));
             });
             cx.on_action(|_: &Annotate, cx| {
                 with_sheet(cx, |view, _window, cx| view.annotate(cx));
@@ -327,7 +323,6 @@ fn menus() -> Vec<Menu> {
         Menu {
             name: "Tools".into(),
             items: vec![
-                MenuItem::action("New IC…", NewIc),
                 MenuItem::action("Annotate Parts", Annotate),
                 MenuItem::separator(),
                 MenuItem::action("Route Tracks", Route),

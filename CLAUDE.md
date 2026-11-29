@@ -36,7 +36,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `input.rs` (mouse/keys), `edit.rs` (edits, commit), `panels.rs` /
   `shape_panel.rs` / `sheet_panel.rs` (right panel), `sheet_tabs.rs` (sheet tabs), `toolbar.rs` +
   `commands.rs` (toolbar UI/actions), `board.rs` (PCB), `follow.rs` (drag wiring),
-  `files.rs` (open/save/export/import), `library.rs`, `dialogs.rs` (New IC),
+  `files.rs` (open/save/export/import), `library.rs`, `part_save.rs` (Make Part, Save to Library), `footprint_picker.rs`,
   `find.rs`, `history.rs` (undo), `state.rs` (view/zoom), `caret.rs`
 - `render/` — painting: `primitives.rs`, `labels.rs` (text), `board.rs`, `icons*.rs`, `title.rs`
 - `toolbar/` — toolbar items and layouts (pure, tested)

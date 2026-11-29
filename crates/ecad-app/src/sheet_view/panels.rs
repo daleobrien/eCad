@@ -80,6 +80,11 @@ impl SheetView {
                     ),
                 ];
                 for (label, field, value) in rows {
+                    // The footprint is picked from the library's.
+                    if field == InspectorField::Footprint {
+                        content = content.child(self.footprint_row(id, &value, cx));
+                        continue;
+                    }
                     let editing_buffer = match &self.editing {
                         Some(state) => match &state.target {
                             EditTarget::Field { part, field: f } if *part == id && *f == field => {
@@ -382,6 +387,8 @@ impl SheetView {
                         .child(div().w(px(90.0)).text_sm().child("Side"))
                         .child(side),
                 );
+                content =
+                    content.child(self.footprint_row(placement.part, &placement.footprint, cx));
 
                 let pfields = [
                     (

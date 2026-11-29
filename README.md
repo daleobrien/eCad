@@ -40,7 +40,7 @@ place a numbered, linked copy.
 | Document | What's in it |
 | -------- | ------------ |
 | [Using eCad](docs/using.md) | Drawing, selecting, wiring, the panels, the PCB, exports |
-| [The parts library](docs/library.md) | `Library/`, New IC from a pin table, KiCad import, upgrading files |
+| [The parts library](docs/library.md) | `Library/`, making and saving parts, KiCad import, upgrading files |
 | [History](docs/history.md) | Octopus eCad, the ports, and how the cover is drawn |
 | [Rust port plan](docs/rust-port-plan.md) | Phases, decisions and the progress log |
 

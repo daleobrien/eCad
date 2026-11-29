@@ -40,18 +40,11 @@ Check pinouts against the datasheet before ordering boards: the diodes put the
 cathode on pin 1, and the nRF54L15 pin numbers come from a published QFN48 board
 schematic.
 
-## New ICs from a pin table
+## Making new parts
 
-**Tools ▸ New IC…** builds a symbol from a pin list pasted from a datasheet: one
-pin per line — number and name, then optionally a type (`in`, `out`, `io`,
-`power`, `passive`, `nc`, `oc`) and a side (`L`, `R`, `T`, `B`) — separated by
-tabs, commas or spaces. Header lines are skipped, and without a type, supply and
-ground names (VDD, GND, VBAT…) become power pins and NC becomes not connected.
-
-Pins without a side are laid out one of three ways — power and ground on the
-left, split half and half, or around the package like an IC — and the box is
-sized to fit the names with every pin end on the grid. **Create** places the
-numbered part; ⌘V pastes the table from the clipboard.
+Draw the symbol on the sheet (lines, shapes, pins, text), select it and
+**Group** it, then press **Make Part** in the Details panel and fill in its
+details. **Save to Library…** saves it as an `.ecadpart`; see the user guide.
 
 **Tools ▸ Annotate Parts** numbers any parts still showing "R?".
 
@@ -60,6 +53,14 @@ numbered part; ⌘V pastes the table from the clipboard.
 A part's **Footprint** field names a `.ecadfoot` file in the library's
 `Footprints/` folder (`0603` → `Footprints/0603.ecadfoot`; a KiCad-style
 `Library:Name` looks up `Name`). The PCB draws each placement from its
+footprint.
+
+Pick it in the part's details, or in its placement's details on the PCB:
+clicking **Footprint** opens a dialog listing the library's footprints (and
+None). Type to narrow the list (every word typed must appear, so `sot 23`
+finds SOT-23-5), use **↑ ↓** and **Enter** or click one, and **Esc** to
+close. Either one
+changes both, so the schematic part and its PCB placement always have the same
 footprint.
 
 ## Importing from KiCad
@@ -76,6 +77,6 @@ footprint.
 `.ecadpart` and every `.ecadfoot` at the current format version, and re-saves the
 open drawing if its file is older. It's idempotent.
 
-> The Rust app doesn't yet have the in-place part editor, *Save as Library
-> Part*, *Explode/Group* or *Update from Library* that the earlier Swift app
-> had; new parts come from the New IC dialog and from KiCad import.
+> The Rust app doesn't yet have the in-place part editor or *Update from
+> Library* that the earlier Swift app had; new parts are made on the sheet
+> (Group, Make Part, Save to Library…) or imported from KiCad.

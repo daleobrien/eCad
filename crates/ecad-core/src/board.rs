@@ -481,6 +481,34 @@ impl Drawing {
             })
             .collect()
     }
+
+    /// Give part `part` the footprint `name` (trimmed) both on the schematic,
+    /// in its details, and on the board, in its placement, so the two always
+    /// agree whichever one is changed. Returns whether anything changed.
+    pub fn set_footprint(&mut self, part: Uuid, name: &str) -> bool {
+        let name = name.trim();
+        let mut changed = false;
+        for page in &mut self.pages {
+            for found in page.parts.iter_mut().filter(|p| p.id == part) {
+                if let Some(info) = found.info.as_mut() {
+                    if info.footprint != name {
+                        info.footprint = name.to_string();
+                        changed = true;
+                    }
+                }
+                found.sync_labels();
+            }
+            if let Some(board) = page.board.as_mut() {
+                for placement in board.placements.iter_mut().filter(|p| p.part == part) {
+                    if placement.footprint != name {
+                        placement.footprint = name.to_string();
+                        changed = true;
+                    }
+                }
+            }
+        }
+        changed
+    }
 }
 
 /// Points around an ellipse, starting on the +x axis.
@@ -497,6 +525,42 @@ fn sample_ellipse(rx: f64, ry: f64, steps: usize) -> Vec<Pt> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_footprint_set_on_either_side_reaches_both() {
+        use crate::model::{Page, PartInfo};
+        let part = Part::new(
+            Vec::new(),
+            Some(PartInfo {
+                footprint: "0805".into(),
+                ..PartInfo::default()
+            }),
+        );
+        let placement = BoardPlacement {
+            id: Uuid::new_v4(),
+            part: part.id,
+            footprint: "0805".into(),
+            offset: Pt::ORIGIN,
+            rotation: 0.0,
+            side: None,
+        };
+        let id = part.id;
+        let mut drawing = Drawing::new_drawing();
+        drawing.pages[0].parts.push(part);
+        drawing.pages.push(Page {
+            board: Some(Board {
+                placements: vec![placement],
+                ..Board::default()
+            }),
+            ..Page::new("Board")
+        });
+        assert!(drawing.set_footprint(id, " SOT-23 "));
+        let info = drawing.pages[0].parts[0].info.as_ref().unwrap();
+        assert_eq!(info.footprint, "SOT-23");
+        let board = drawing.pages[1].board.as_ref().unwrap();
+        assert_eq!(board.placements[0].footprint, "SOT-23");
+        assert!(!drawing.set_footprint(id, "SOT-23"));
+    }
 
     #[test]
     fn copper_only_fits_stacks_that_still_have_its_layers() {

@@ -423,9 +423,9 @@ impl SheetView {
         let modifiers = &ev.keystroke.modifiers;
         let command = modifiers.secondary();
 
-        // While the New IC dialog is open, keys go to it.
-        if self.dialog.is_some() {
-            self.pin_dialog_key(ev, cx);
+        // While the footprint dialog is open, keys go to it.
+        if self.footprint_dialog.is_some() {
+            self.footprint_dialog_key(ev, cx);
             return;
         }
 

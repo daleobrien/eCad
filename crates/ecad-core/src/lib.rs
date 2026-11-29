@@ -22,7 +22,6 @@ pub mod line_style;
 pub mod model;
 pub mod netlist;
 pub mod part_library;
-pub mod pintable;
 pub mod primitive;
 pub mod segment_drag;
 pub mod shape_edit;
@@ -43,7 +42,6 @@ pub use model::{
     TitleBlock, ViewState, RGBA,
 };
 pub use netlist::{ItemRef, Net, Netlist};
-pub use pintable::{Layout as PinLayout, PinRow, PinSide, PinTable};
 pub use primitive::{Extent, Transform};
 pub use svg::Svg;
 

@@ -284,7 +284,7 @@ impl Render for SheetView {
         let inspector_panel = self.inspector_panel(cx);
         let check_panel = self.check_panel(cx, &check_issues);
         let board_panel = self.board_panel(cx);
-        let pin_dialog = self.pin_dialog(cx);
+        let footprint_dialog = self.footprint_dialog_view(cx);
 
         div()
             .size_full()
@@ -302,6 +302,6 @@ impl Render for SheetView {
             .child(check_panel)
             .child(board_panel)
             .child(tab_bar)
-            .child(pin_dialog)
+            .child(footprint_dialog)
     }
 }

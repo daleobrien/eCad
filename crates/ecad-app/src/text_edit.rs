@@ -1,8 +1,7 @@
 //! The text being typed into a field, its caret and any selection.
 //!
 //! Every editable place (labels on the sheet, the inspector's fields, the
-//! title block, the sheet tabs, the find box and the New IC dialog) keeps one
-//! of these, so they all move the caret, select and delete the same way:
+//! title block, the sheet tabs and the find box) keeps one of these, so they all move the caret, select and delete the same way:
 //!
 //! | Key                     | Does                                  |
 //! | ----------------------- | ------------------------------------- |
@@ -59,8 +58,10 @@ impl TextEdit {
         self.text
     }
 
-    /// The text before and after the caret.
-    pub(crate) fn split(&self) -> (&str, &str) {
+    /// The text before and after the caret (for the tests; the app draws
+    /// the caret at [`TextEdit::caret`]).
+    #[cfg(test)]
+    fn split(&self) -> (&str, &str) {
         self.text.split_at(self.caret)
     }
 

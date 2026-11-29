@@ -2,8 +2,7 @@
 //! grey strip of segments, with the chosen one raised in white, as the
 //! toolbar's copper-layer chooser has always looked. The toolbar, the details
 //! panel (line style, fill, net symbol, a part's labels, a track's layer, a
-//! footprint's side, the board's layer count) and the New IC dialog all draw
-//! with it. With more
+//! footprint's side, the board's layer count) all draw with it. With more
 //! choices than fit, a chooser becomes a ‹ choice › stepper.
 
 use std::rc::Rc;
@@ -183,7 +182,7 @@ fn stepper<T: Copy + PartialEq + 'static>(
 }
 
 /// A button in the same style: one raised segment, its label in blue when it
-/// is the main action (such as Create).
+/// is the main action (such as Make Part).
 pub(crate) fn action_button(
     cx: &Context<SheetView>,
     name: &'static str,

@@ -20,36 +20,6 @@ pub(crate) const FIELD_INSET: f32 = 5.0;
 /// How long the caret stays on, then off.
 const BLINK: Duration = Duration::from_millis(530);
 
-/// Text with the caret drawn between `before` and `after`.
-pub(crate) fn caret_text(before: &str, after: &str, caret_on: bool) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .child(before.to_string())
-        .child(caret_bar(caret_on))
-        .child(after.to_string())
-        .into_any_element()
-}
-
-/// The caret: a thin bar drawn over the gap between two letters. It takes
-/// up no width itself, so showing it (or moving it) never shifts the text.
-fn caret_bar(caret_on: bool) -> Div {
-    let color = if caret_on {
-        rgb(0x1d1d1f)
-    } else {
-        rgba(0x00000000)
-    };
-    div().relative().w(px(0.0)).h(px(15.0)).child(
-        div()
-            .absolute()
-            .top(px(0.0))
-            .left(px(-0.75))
-            .w(px(1.5))
-            .h_full()
-            .bg(color),
-    )
-}
-
 /// The colour behind selected text.
 pub(crate) const SELECTION_BG: u32 = 0xb4d5fe;
 
@@ -368,7 +338,7 @@ impl SheetView {
     /// Keep the caret blinking while something is being typed into, and stop
     /// the timer when nothing is.
     pub(crate) fn update_caret_blink(&mut self, cx: &mut Context<Self>) {
-        if self.editing.is_none() && self.dialog.is_none() {
+        if self.editing.is_none() && self.footprint_dialog.is_none() {
             self.caret_blink = None;
             self.caret_on = true;
             return;

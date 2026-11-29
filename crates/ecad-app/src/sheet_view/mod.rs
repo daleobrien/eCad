@@ -6,12 +6,12 @@ mod board_layers;
 mod caret;
 mod commands;
 mod copper_panel;
-mod dialogs;
 mod edit;
 mod edit_overlay;
 mod files;
 mod find;
 mod follow;
+mod footprint_picker;
 mod history;
 mod input;
 mod library;
@@ -26,9 +26,7 @@ mod state;
 mod toolbar;
 mod view;
 
-use self::caret::{
-    caret_text, click_text, clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT,
-};
+use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT};
 pub(crate) use self::library::LibraryDrag;
 use self::toolbar::ToolbarPopup;
 use crate::text_edit::TextEdit;
@@ -42,8 +40,8 @@ use std::time::Duration;
 use ecad_core::{
     number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Extent, Footprint, Geometry,
     InspectorTab, ItemRef, LabelField, LibraryLink, LineStyle, NetStyle, Netlist, Page, PageView,
-    Part, PartInfo, PinLayout, PinTable, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock,
-    Transform, ViewState, GRID_PITCH, RGBA,
+    Part, PartInfo, Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, Transform, ViewState,
+    GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -318,53 +316,6 @@ pub(crate) struct EditState {
     buffer: TextEdit,
 }
 
-/// Which field of the New IC dialog has the keyboard.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum DialogField {
-    Name,
-    Prefix,
-    Footprint,
-    Table,
-}
-
-/// The New IC from a pasted pin table.
-pub(crate) struct PinDialog {
-    name: TextEdit,
-    prefix: TextEdit,
-    footprint: TextEdit,
-    table: TextEdit,
-    layout: PinLayout,
-    focus: DialogField,
-    error: Option<String>,
-}
-
-impl PinDialog {
-    fn focused_text_mut(&mut self) -> &mut TextEdit {
-        match self.focus {
-            DialogField::Name => &mut self.name,
-            DialogField::Prefix => &mut self.prefix,
-            DialogField::Footprint => &mut self.footprint,
-            DialogField::Table => &mut self.table,
-        }
-    }
-}
-
-fn next_field(field: DialogField, backward: bool) -> DialogField {
-    let order = [
-        DialogField::Name,
-        DialogField::Prefix,
-        DialogField::Footprint,
-        DialogField::Table,
-    ];
-    let i = order.iter().position(|f| *f == field).unwrap_or(0);
-    let n = order.len();
-    if backward {
-        order[(i + n - 1) % n]
-    } else {
-        order[(i + 1) % n]
-    }
-}
-
 /// One part found in the parts library.
 #[derive(Clone)]
 pub(crate) struct LibraryEntry {
@@ -389,7 +340,6 @@ pub struct SheetView {
     redo: Vec<Drawing>,
     clipboard: Vec<Part>,
     editing: Option<EditState>,
-    dialog: Option<PinDialog>,
     ink_color: RGBA,
     ink_width: f64,
     ink_style: LineStyle,
@@ -412,6 +362,8 @@ pub struct SheetView {
     board_from_below: bool,
     /// The sheet whose tab's right-click menu is open.
     page_menu: Option<usize>,
+    /// The footprint dialog, while a footprint is being chosen.
+    footprint_dialog: Option<footprint_picker::FootprintDialog>,
     /// A drag that began in the in-place text editor, selecting text.
     text_drag: bool,
     board_drag: BoardDrag,
@@ -488,7 +440,6 @@ impl SheetView {
             redo: Vec::new(),
             clipboard: Vec::new(),
             editing: None,
-            dialog: None,
             ink_color: RGBA::INK,
             ink_width: 0.5,
             ink_style: LineStyle::Solid,
@@ -504,6 +455,7 @@ impl SheetView {
             outline_hover: false,
             board_from_below: false,
             page_menu: None,
+            footprint_dialog: None,
             text_drag: false,
             board_drag: BoardDrag::Idle,
             routing: false,
@@ -694,46 +646,6 @@ impl SheetView {
         if self.library_default_collapsed {
             self.fold_library_categories();
         }
-    }
-
-    fn create_pin_part(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = self.dialog.as_ref() else {
-            return;
-        };
-        let rows = PinTable::parse(dialog.table.text());
-        if rows.is_empty() {
-            if let Some(d) = self.dialog.as_mut() {
-                d.error = Some("No pins found in the table.".to_string());
-            }
-            cx.notify();
-            return;
-        }
-        let name = dialog.name.text().to_string();
-        let prefix = dialog.prefix.text().to_string();
-        let footprint = dialog.footprint.text().to_string();
-        let layout = dialog.layout;
-        let mut placed = PinTable::make_part(&rows, &name, &prefix, &footprint, layout);
-        let centre = self
-            .model_at(point(px(self.viewport_w / 2.0), px(self.viewport_h / 2.0)))
-            .snapped(GRID_PITCH);
-        for item in &mut placed.items {
-            item.move_by(centre);
-        }
-        let mut used = self.drawing.used_indices();
-        let mut one = vec![placed];
-        number_parts(&mut one, &mut used);
-        let mut placed = one.pop().unwrap();
-        placed.sync_labels();
-        let id = placed.id;
-        self.push_undo();
-        if let Some(page) = self.page_mut() {
-            page.parts.push(placed);
-        }
-        self.selection.clear();
-        self.selection.insert(id);
-        self.dialog = None;
-        self.drag = Drag::Idle;
-        cx.notify();
     }
 
     fn zoom_by(&mut self, factor: f32) {

@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use ecad_core::{
     gzip, number_parts, Board, CopperLayer, Drawing, LibraryLink, Netlist, Page, Part, PartInfo,
-    PinLayout, PinSide, PinTable, Primitive, PrimitiveKind, Pt, TitleBlock, Track, Transform,
+    Primitive, PrimitiveKind, Pt, TitleBlock, Track, Transform,
 };
 
 fn pt(x: f64, y: f64) -> Pt {
@@ -214,45 +214,6 @@ fn parse_reference_handles_the_forms() {
         Some(("R".to_string(), None))
     );
     assert_eq!(PartInfo::parse_reference("12"), None);
-}
-
-// MARK: - Pin tables
-
-#[test]
-fn pin_table_parses_types_sides_and_swapped_columns() {
-    let rows =
-        PinTable::parse("Pin\tName\tType\n1\tVDD\tpower\n2\tP0.00\tio\tR\nNC,3\n4 nRESET in");
-    assert_eq!(
-        rows.iter().map(|r| r.number).collect::<Vec<_>>(),
-        vec![1, 2, 3, 4]
-    );
-    assert_eq!(rows[0].pin_type, ecad_core::PinType::Power);
-    assert_eq!(rows[1].pin_type, ecad_core::PinType::Bidirectional);
-    assert_eq!(rows[1].side, Some(PinSide::Right));
-    assert_eq!(rows[2].name, "NC");
-    assert_eq!(rows[2].pin_type, ecad_core::PinType::NoConnect);
-    assert_eq!(rows[3].pin_type, ecad_core::PinType::Input);
-}
-
-#[test]
-fn pin_table_part_pins_are_on_the_grid() {
-    let text = (1..=13)
-        .map(|n| format!("{}\tP{}", n, n))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let rows = PinTable::parse(&text);
-    let part = PinTable::make_part(&rows, "X", "U", "", PinLayout::Package);
-    let pins: Vec<&Primitive> = part
-        .items
-        .iter()
-        .filter(|i| i.kind == PrimitiveKind::Pin)
-        .collect();
-    assert_eq!(pins.len(), 13);
-    for p in pins {
-        let q = p.points[0];
-        assert!((q.x % 10.0).abs() < 1e-9, "pin x {} off grid", q.x);
-        assert!((q.y % 10.0).abs() < 1e-9, "pin y {} off grid", q.y);
-    }
 }
 
 // MARK: - Files

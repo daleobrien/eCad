@@ -18,6 +18,7 @@ mod footprint_picker;
 mod history;
 mod input;
 mod library;
+mod library_edit;
 mod no_connect;
 mod pad_select;
 mod panels;
@@ -379,6 +380,10 @@ pub struct SheetView {
     /// The footprint tool in hand, the clicks so far of the shape it's
     /// drawing and the pointer, and what it draws on and with.
     draft_tool: Option<draft::DraftTool>,
+    /// A library part or footprint being edited in place of the drawing,
+    /// which it holds meanwhile; and whether closing it asks to discard.
+    library_edit: Option<Box<library_edit::LibraryEdit>>,
+    edit_close_confirm: bool,
     draft_points: Vec<Pt>,
     draft_cursor: Option<Pt>,
     draft_layer: ecad_core::FootprintLayer,
@@ -490,6 +495,8 @@ impl SheetView {
             board_from_below: false,
             board_pad: None,
             draft_tool: None,
+            library_edit: None,
+            edit_close_confirm: false,
             draft_points: Vec::new(),
             draft_cursor: None,
             draft_layer: ecad_core::FootprintLayer::Silk,

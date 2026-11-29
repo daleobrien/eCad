@@ -354,6 +354,27 @@ its pads, and it gets a reference on the silkscreen above its top edge. The
 drafts stay on the board, so you can change them and save again; delete them
 when you're done.
 
+## Editing library parts and footprints
+
+**Edit…** opens a library part or footprint in a sheet of its own, in place
+of your drawing:
+
+- **A part:** Edit… in the details of a copy of a library part (beside
+  Update Library Part). The part opens on a sheet with all the schematic
+  tools and its details in the panel. Anything drawn beside it joins it when
+  it's saved.
+- **A footprint:** Edit… beside a part's or placement's Footprint. The
+  footprint opens as loose pads and drawing on a small board, with the PCB's
+  footprint tools; its origin is the middle of the board.
+
+A bar along the bottom says what's being edited. **Save** (or **⌘S**) writes
+it back to the library: a part's copies in your drawing are redrawn from it
+(one ⌘Z there puts them back, though not the file), and a footprint's
+placements show its new pads and drawing. **Close** puts your drawing back as
+it was, asking first if there are changes not saved. Your drawing is saved
+before an edit starts, and left alone while it's put aside; opening another
+drawing leaves the edit without saving.
+
 ## Importing from KiCad
 
 Under **Tools**:

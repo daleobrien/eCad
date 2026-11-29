@@ -62,6 +62,11 @@ impl SheetView {
     }
 
     pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // ⌘S while editing a library part or footprint saves that.
+        if self.library_edit.is_some() {
+            self.save_library_edit(cx);
+            return;
+        }
         if let Some(path) = self.path.clone() {
             if self.write_to(&path) {
                 crate::refresh_menus(cx);
@@ -430,6 +435,13 @@ impl SheetView {
     }
 
     pub(crate) fn load_path(&mut self, path: &Path, cx: &mut Context<Self>) {
+        // Opening a drawing mid-edit leaves the edit, unsaved, first.
+        if self.library_edit.is_some() {
+            self.end_library_edit(cx);
+            if self.dirty {
+                self.autosave();
+            }
+        }
         match ecad_core::document::load_drawing(path) {
             Ok(drawing) => {
                 self.drawing = Arc::new(drawing);
@@ -439,25 +451,10 @@ impl SheetView {
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
-                self.page_index = 0;
-                self.selection.clear();
-                self.hover = None;
-                self.drag = Drag::Idle;
-                self.editing = None;
                 self.undo.clear();
                 self.redo.clear();
-                self.board_selection.clear();
-                self.board_hover = None;
-                self.outline_selected = false;
-                self.board_drag = BoardDrag::Idle;
-                self.routing = false;
-                self.route_pending.clear();
-                self.route_cursor = None;
                 self.dirty = false;
-                self.autosave_scheduled = false;
-                self.restore_centre = None;
-                self.view_synced = None;
-                self.page_views.clear();
+                self.clear_for_drawing();
                 match self.drawing.view.clone() {
                     Some(state) => self.apply_view_state(&state),
                     None => {
@@ -471,6 +468,33 @@ impl SheetView {
             Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
         }
         cx.notify();
+    }
+
+    /// Forget what belonged to the drawing shown before (the selection,
+    /// drags, tools in hand, each sheet's view), for showing another.
+    pub(crate) fn clear_for_drawing(&mut self) {
+        self.page_index = 0;
+        self.selection.clear();
+        self.hover = None;
+        self.drag = Drag::Idle;
+        self.editing = None;
+        self.board_selection.clear();
+        self.board_hover = None;
+        self.board_pad = None;
+        self.net_pick = None;
+        self.outline_selected = false;
+        self.board_drag = BoardDrag::Idle;
+        self.routing = false;
+        self.route_pending.clear();
+        self.route_cursor = None;
+        self.draft_tool = None;
+        self.draft_points.clear();
+        self.draft_cursor = None;
+        self.autosave_scheduled = false;
+        self.restore_centre = None;
+        self.view_synced = None;
+        self.page_views.clear();
+        self.fit_undo = None;
     }
 
     pub(crate) fn open(&mut self, cx: &mut Context<Self>) {

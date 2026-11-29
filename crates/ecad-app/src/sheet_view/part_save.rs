@@ -52,6 +52,14 @@ impl SheetView {
             false,
             move |this, _cx| this.confirm_update = Some(id),
         ));
+        let rel = link.path.clone();
+        row = row.child(action_button(
+            cx,
+            "edit-library-part",
+            "Edit…",
+            false,
+            move |this, cx| this.edit_library_part(&rel, cx),
+        ));
         column = column.child(row);
         if self.confirm_update == Some(id) {
             column = column

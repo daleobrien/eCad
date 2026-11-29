@@ -108,7 +108,7 @@ impl SheetView {
     }
 
     /// Show `r` (sheet millimetres) as large as it fits, centred.
-    fn zoom_to_rect(&mut self, r: Rect) {
+    pub(crate) fn zoom_to_rect(&mut self, r: Rect) {
         let (left, top, right, bottom) = self.sheet_insets();
         let avail_w = (self.viewport_w - left - right).max(1.0);
         let avail_h = (self.viewport_h - top - bottom).max(1.0);

@@ -5,7 +5,7 @@
 //! last segment is matched, case-insensitively, like the Swift
 //! `FootprintLibrary`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::board::Footprint;
 use crate::document;
@@ -48,43 +48,38 @@ pub fn matching<'a>(names: &'a [String], search: &str) -> Vec<&'a String> {
 
 /// Look up a footprint by name in `<library_root>/Footprints`.
 pub fn find(library_root: &Path, name: &str) -> Option<Footprint> {
+    document::load_footprint(&path_of(library_root, name)?).ok()
+}
+
+/// The file in `<library_root>/Footprints` for the footprint called `name`:
+/// a KiCad-style `Library:Name` looks up `Name`, and case is ignored when
+/// there's no exact match.
+pub fn path_of(library_root: &Path, name: &str) -> Option<PathBuf> {
     let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
     let base = trimmed.rsplit([':', '/']).next().unwrap_or(trimmed).trim();
     if base.is_empty() {
         return None;
     }
     let dir = library_root.join("Footprints");
-
     let exact = dir.join(format!("{base}.{EXTENSION}"));
     if exact.is_file() {
-        if let Ok(footprint) = document::load_footprint(&exact) {
-            return Some(footprint);
-        }
+        return Some(exact);
     }
-
-    for entry in std::fs::read_dir(&dir).ok()?.flatten() {
-        let path = entry.path();
-        let is_footprint = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION));
-        if !is_footprint {
-            continue;
-        }
-        let matches = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .is_some_and(|stem| stem.eq_ignore_ascii_case(base));
-        if matches {
-            if let Ok(footprint) = document::load_footprint(&path) {
-                return Some(footprint);
-            }
-        }
-    }
-    None
+    std::fs::read_dir(&dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| {
+            let is_footprint = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION));
+            is_footprint
+                && path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|stem| stem.eq_ignore_ascii_case(base))
+        })
 }
 
 #[cfg(test)]

@@ -537,3 +537,12 @@ longer built.
   whose footprint isn't in the library is drawn and picked as an amber box
   (`Footprint::MISSING`) instead of not at all, and the design check names it
   (`ecad_core::footprint_check`). 1 new test.
+- **2026-11-30 (editing library parts and footprints):** Edit… opens a
+  library part (from a copy's details) or footprint (beside a Footprint row)
+  as a drawing of its own, swapped in for yours (`sheet_view/library_edit.rs`)
+  with its own undo, and a bar with Save and Close in place of the sheet tabs.
+  Saving writes the library file and redraws a part's copies in your drawing
+  (`part_library::{for_editing, merge_parts}`); a footprint opens as drafts and
+  saves back in its own frame (`draft::drafts_of`, `Board::footprint_at`),
+  keeping its text and attributes. `footprints::path_of` finds a footprint's
+  file. 2 new tests.

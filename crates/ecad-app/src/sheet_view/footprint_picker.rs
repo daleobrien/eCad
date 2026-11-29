@@ -59,6 +59,7 @@ impl SheetView {
             current.to_string()
         };
         let current = current.to_string();
+        let shown_name = current.clone();
         let face = div()
             .id("footprint-choice")
             .flex_1()
@@ -79,12 +80,23 @@ impl SheetView {
                     this.open_footprint_dialog(part, &current, window, cx)
                 }),
             );
-        div()
+        let mut row = div()
             .flex()
             .items_center()
             .gap(px(6.0))
             .child(div().w(px(84.0)).text_sm().child("Footprint"))
-            .child(face)
+            .child(face);
+        // Edit the footprint itself, in a sheet of its own.
+        if !shown_name.is_empty() && self.library_edit.is_none() {
+            row = row.child(action_button(
+                cx,
+                "edit-footprint",
+                "Edit…",
+                false,
+                move |this, cx| this.edit_footprint(&shown_name, cx),
+            ));
+        }
+        row
     }
 
     /// Open the footprint dialog for part `part`, whose footprint is

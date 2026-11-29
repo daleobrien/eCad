@@ -271,6 +271,42 @@ impl Board {
     }
 }
 
+/// A footprint laid out as drafts with its origin at `at` (board
+/// millimetres), for editing: its pads and drawing, each loose.
+pub fn drafts_of(footprint: &Footprint, at: Pt) -> Vec<BoardDraft> {
+    let pads = footprint.pads.iter().cloned().map(BoardDraft::pad);
+    let graphics = footprint.graphics.iter().cloned().map(BoardDraft::graphic);
+    pads.chain(graphics)
+        .map(|mut draft| {
+            draft.move_by(at);
+            draft
+        })
+        .collect()
+}
+
+impl Board {
+    /// `original` with its pads and drawing replaced by every draft on the
+    /// board, taken back from `at` (where [`drafts_of`] laid it out). Its
+    /// name, description, text and attributes stay as they were.
+    pub fn footprint_at(&self, at: Pt, original: &Footprint) -> Footprint {
+        let mut footprint = Footprint {
+            pads: Vec::new(),
+            graphics: Vec::new(),
+            ..original.clone()
+        };
+        let back = Pt::new(-at.x, -at.y);
+        for draft in &self.drafts {
+            let mut moved = draft.clone();
+            moved.move_by(back);
+            match moved.item {
+                DraftItem::Pad(pad) => footprint.pads.push(pad),
+                DraftItem::Graphic(graphic) => footprint.graphics.push(graphic),
+            }
+        }
+        footprint
+    }
+}
+
 /// The default line width for drawing on `layer`, in millimetres.
 pub fn line_width(layer: FootprintLayer) -> f64 {
     match layer {
@@ -358,6 +394,35 @@ mod tests {
         assert!(pad(1).center.distance(Pt::new(1.0, 1.0)) < 1e-9);
         assert!((pad(0).rotation - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
         assert!(!board.rotate_drafts(&HashSet::new()));
+    }
+
+    #[test]
+    fn a_footprint_opened_as_drafts_saves_back_the_same() {
+        let original = Footprint {
+            name: "R".into(),
+            description: "a resistor".into(),
+            pads: vec![
+                PadKind::Smd.pad(Pt::new(-1.0, 0.0), 1),
+                PadKind::Smd.pad(Pt::new(1.0, 0.0), 2),
+            ],
+            graphics: vec![FootprintGraphic {
+                layer: FootprintLayer::Fab,
+                back: true,
+                item: Primitive::new(
+                    PrimitiveKind::Line,
+                    vec![Pt::new(-2.0, 1.0), Pt::new(2.0, 1.0)],
+                ),
+            }],
+            ..Footprint::default()
+        };
+        let at = Pt::new(40.0, 25.0);
+        let board = Board {
+            drafts: drafts_of(&original, at),
+            ..Board::default()
+        };
+        assert_eq!(board.drafts.len(), 3);
+        assert_eq!(board.drafts[0].bounds().center(), Pt::new(39.0, 25.0));
+        assert_eq!(board.footprint_at(at, &original), original);
     }
 
     #[test]

@@ -24,6 +24,10 @@ enum TabAction {
 impl SheetView {
     /// The bar of sheet tabs, with the add button at its left.
     pub(crate) fn sheet_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+        // While editing a library part or footprint, its bar stands in.
+        if let Some(bar) = self.library_edit_bar(cx) {
+            return bar;
+        }
         let add = div()
             .id("add-sheet")
             .w(px(26.0))

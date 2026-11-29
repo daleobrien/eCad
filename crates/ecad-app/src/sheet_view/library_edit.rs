@@ -1,0 +1,319 @@
+//! Editing a library part or footprint in a sheet of its own. **Edit** in a
+//! part's details (for a copy of a library part) or by its Footprint opens
+//! it as a drawing of its own in place of yours: a part on a sheet, with the
+//! schematic tools; a footprint as loose pads and drawing on a small board,
+//! with the footprint tools. A bar along the bottom says what's being
+//! edited, with **Save** and **Close**.
+//!
+//! Save (or ⌘S) writes it back to the library, and redraws the copies of a
+//! part in your drawing (one undo step there) or the placements of a
+//! footprint. Close puts your drawing back as it was, asking first if there
+//! are changes not saved. Your drawing is saved before an edit starts, and
+//! isn't autosaved or touched while it's put aside.
+
+use std::path::PathBuf;
+
+use super::segmented::action_button;
+use super::*;
+use ecad_core::draft::drafts_of;
+use ecad_core::part_library::{for_editing, library_definition, merge_parts, refresh_copies};
+use ecad_core::{Board, Size};
+
+/// What is being edited, and where it saves to.
+pub(crate) enum EditKind {
+    /// A library part: its file, and its path in the library (as copies
+    /// link to it).
+    Part { file: PathBuf, rel: String },
+    /// A library footprint: its file, the footprint as last saved (for what
+    /// isn't drawn: its text, attributes and description), and where its
+    /// origin sits on the editing board.
+    Footprint {
+        file: PathBuf,
+        original: Footprint,
+        at: Pt,
+    },
+}
+
+/// An edit in progress, holding your drawing while it's put aside.
+pub(crate) struct LibraryEdit {
+    pub(crate) kind: EditKind,
+    /// What the bar and the window title call it.
+    pub(crate) title: String,
+    drawing: Arc<Drawing>,
+    path: Option<PathBuf>,
+    display_name: String,
+    dirty: bool,
+    undo: Vec<Drawing>,
+    redo: Vec<Drawing>,
+    view: ViewState,
+}
+
+impl SheetView {
+    /// Open library part `rel` (a path in the library) for editing.
+    pub(crate) fn edit_library_part(&mut self, rel: &str, cx: &mut Context<Self>) {
+        let Some(root) = crate::library_location::library_root() else {
+            return;
+        };
+        let file = root.join(rel);
+        let part = match ecad_core::document::load_part(&file) {
+            Ok(part) => part,
+            Err(error) => {
+                eprintln!("could not open {}: {error:#}", file.display());
+                return;
+            }
+        };
+        let mut drawing = Drawing::new_drawing();
+        let Size(w, h) = drawing.sheet_size;
+        let at = Pt::new(w / 2.0, h / 2.0).snapped(GRID_PITCH);
+        let placed = for_editing(&part, at);
+        let area = placed.bounds();
+        drawing.pages[0].parts.push(placed);
+        let name = rel.rsplit('/').next().unwrap_or(rel);
+        let name = name.strip_suffix(".ecadpart").unwrap_or(name);
+        drawing.pages[0].name = name.to_string();
+        self.begin_library_edit(
+            EditKind::Part {
+                file,
+                rel: rel.to_string(),
+            },
+            format!("part {name}"),
+            drawing,
+            cx,
+        );
+        self.zoom_to_rect(area.inset(15.0));
+    }
+
+    /// Open library footprint `name` for editing.
+    pub(crate) fn edit_footprint(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some(file) = crate::library_location::library_root()
+            .and_then(|root| ecad_core::footprints::path_of(&root, name))
+        else {
+            eprintln!("there's no footprint {name:?} in the library");
+            return;
+        };
+        let original = match ecad_core::document::load_footprint(&file) {
+            Ok(footprint) => footprint,
+            Err(error) => {
+                eprintln!("could not open {}: {error:#}", file.display());
+                return;
+            }
+        };
+        // A square board a little bigger than the footprint, its origin in
+        // the middle, the board in the middle of the sheet.
+        let b = original.keep_out().union(original.bounds());
+        let reach = [b.x, b.y, b.max_x(), b.max_y()]
+            .into_iter()
+            .fold(5.0_f64, |m, v| m.max(v.abs()));
+        let side = (2.0 * reach + 10.0).ceil();
+        let at = Pt::new(side / 2.0, side / 2.0);
+        let mut drawing = Drawing::new_drawing();
+        let Size(w, h) = drawing.sheet_size;
+        let scale = (200.0 / side).clamp(1.0, 8.0);
+        let board = Board {
+            outline: Board::rectangle(Size::new(side, side), Pt::ORIGIN),
+            origin: Pt::new(w / 2.0 - side * scale / 2.0, h / 2.0 - side * scale / 2.0)
+                .snapped(GRID_PITCH),
+            scale,
+            drafts: drafts_of(&original, at),
+            auto_place: false,
+            ..Board::default()
+        };
+        let frame = board.frame();
+        drawing.pages[0].name = original.name.clone();
+        drawing.pages[0].board = Some(board);
+        let title = format!("footprint {}", original.name);
+        self.begin_library_edit(
+            EditKind::Footprint { file, original, at },
+            title,
+            drawing,
+            cx,
+        );
+        self.in_pcb = true;
+        self.zoom_to_rect(frame);
+    }
+
+    /// Put your drawing aside and show `drawing` for editing.
+    fn begin_library_edit(
+        &mut self,
+        kind: EditKind,
+        title: String,
+        drawing: Drawing,
+        cx: &mut Context<Self>,
+    ) {
+        if self.library_edit.is_some() {
+            self.end_library_edit(cx);
+        }
+        // Your drawing is saved as it is, before it's put aside.
+        if self.path.is_some() && self.dirty {
+            self.autosave();
+        }
+        self.sync_view_state();
+        let view = self.capture_view();
+        let edit = LibraryEdit {
+            kind,
+            title: title.clone(),
+            drawing: std::mem::replace(&mut self.drawing, Arc::new(drawing)),
+            path: self.path.take(),
+            display_name: std::mem::replace(&mut self.display_name, format!("Editing {title}")),
+            dirty: std::mem::take(&mut self.dirty),
+            undo: std::mem::take(&mut self.undo),
+            redo: std::mem::take(&mut self.redo),
+            view,
+        };
+        self.clear_for_drawing();
+        self.fits = false;
+        self.library_edit = Some(Box::new(edit));
+        self.edit_close_confirm = false;
+        cx.notify();
+    }
+
+    /// Put your drawing back, leaving the edit.
+    pub(crate) fn end_library_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(edit) = self.library_edit.take() else {
+            return;
+        };
+        let edit = *edit;
+        self.drawing = edit.drawing;
+        self.path = edit.path;
+        self.display_name = edit.display_name;
+        self.dirty = edit.dirty;
+        self.undo = edit.undo;
+        self.redo = edit.redo;
+        self.clear_for_drawing();
+        self.apply_view_state(&edit.view);
+        self.edit_close_confirm = false;
+        self.library = None;
+        cx.notify();
+    }
+
+    /// Close, asking first if there are changes not saved.
+    pub(crate) fn close_library_edit(&mut self, cx: &mut Context<Self>) {
+        if self.dirty {
+            self.edit_close_confirm = true;
+            cx.notify();
+        } else {
+            self.end_library_edit(cx);
+        }
+    }
+
+    /// Save the edit back to the library.
+    pub(crate) fn save_library_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(edit) = self.library_edit.as_mut() else {
+            return;
+        };
+        match &mut edit.kind {
+            EditKind::Part { file, rel } => {
+                let parts = self
+                    .drawing
+                    .pages
+                    .first()
+                    .map(|page| page.parts.clone())
+                    .unwrap_or_default();
+                let Some(merged) = merge_parts(&parts) else {
+                    eprintln!("nothing to save: no part on the sheet has details");
+                    return;
+                };
+                let (definition, _) = library_definition(&merged, GRID_PITCH);
+                if let Err(error) = ecad_core::document::save_part(&definition, &*file) {
+                    eprintln!("could not save {}: {error:#}", file.display());
+                    return;
+                }
+                // Redraw the copies in your drawing, as one undo step there.
+                let before = edit.drawing.as_ref().clone();
+                let redrawn = refresh_copies(
+                    Arc::make_mut(&mut edit.drawing),
+                    rel,
+                    &definition,
+                    Uuid::nil(),
+                );
+                if redrawn > 0 {
+                    edit.undo.push(before);
+                    edit.redo.clear();
+                    // Saved straight away, so quitting mid-edit keeps it.
+                    edit.dirty = match &edit.path {
+                        Some(path) => {
+                            ecad_core::document::save_drawing(edit.drawing.as_ref(), path).is_err()
+                        }
+                        None => true,
+                    };
+                }
+            }
+            EditKind::Footprint { file, original, at } => {
+                let Some(board) = self.drawing.pages.first().and_then(|p| p.board.as_ref()) else {
+                    return;
+                };
+                let saved = board.footprint_at(*at, original);
+                if let Err(error) = ecad_core::document::save_footprint(&saved, &*file) {
+                    eprintln!("could not save {}: {error:#}", file.display());
+                    return;
+                }
+                self.footprint_cache.remove(&saved.name);
+                *original = saved;
+            }
+        }
+        self.dirty = false;
+        self.library = None;
+        cx.notify();
+    }
+
+    /// The bar along the bottom while editing: what's being edited, and
+    /// Save and Close (or, closing with changes, Discard and Keep Editing).
+    pub(crate) fn library_edit_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let edit = self.library_edit.as_ref()?;
+        let state = if self.dirty { " (changed)" } else { "" };
+        let mut bar = div()
+            .absolute()
+            .bottom(px(0.0))
+            .left(px(0.0))
+            .w_full()
+            .h(px(BOTTOM_CHROME))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(10.0))
+            .bg(rgb(0xfff6dc))
+            .border_t_1()
+            .border_color(rgb(0xd9c27a))
+            .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
+            .child(
+                div()
+                    .flex_1()
+                    .text_sm()
+                    .child(format!("Editing {}{state}", edit.title)),
+            );
+        if self.edit_close_confirm {
+            bar = bar
+                .child(div().text_sm().child("Close without saving?"))
+                .child(action_button(
+                    cx,
+                    "edit-discard",
+                    "Discard",
+                    true,
+                    |this, cx| this.end_library_edit(cx),
+                ))
+                .child(action_button(
+                    cx,
+                    "edit-keep",
+                    "Keep Editing",
+                    false,
+                    |this, cx| {
+                        this.edit_close_confirm = false;
+                        cx.notify();
+                    },
+                ));
+        } else {
+            bar = bar
+                .child(action_button(cx, "edit-save", "Save", true, |this, cx| {
+                    this.save_library_edit(cx)
+                }))
+                .child(action_button(
+                    cx,
+                    "edit-close",
+                    "Close",
+                    false,
+                    |this, cx| this.close_library_edit(cx),
+                ));
+        }
+        Some(bar.into_any_element())
+    }
+}

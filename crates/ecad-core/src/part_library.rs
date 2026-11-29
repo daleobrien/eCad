@@ -72,6 +72,28 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
     redrawn
 }
 
+/// Library part `definition` laid out on an editing sheet with its origin
+/// at `at`: a fresh copy with the same details, not linked to the library.
+pub fn for_editing(definition: &Part, at: Pt) -> Part {
+    let mut part = Part::new(definition.items.clone(), definition.info.clone());
+    part.move_by(at);
+    part
+}
+
+/// The one part to save from an editing sheet's `parts`: the first with
+/// details, with every other part's drawing added to it (anything drawn
+/// alongside). `None` if no part has details.
+pub fn merge_parts(parts: &[Part]) -> Option<Part> {
+    let base = parts.iter().position(|p| p.info.is_some())?;
+    let mut merged = parts[base].clone();
+    for (i, part) in parts.iter().enumerate() {
+        if i != base {
+            merged.items.extend(part.items.iter().cloned());
+        }
+    }
+    Some(merged)
+}
+
 /// A file name (without extension) for saving `part`: its name, else its
 /// prefix, with anything that cannot go in a file name replaced.
 pub fn file_name(part: &Part) -> String {
@@ -94,6 +116,27 @@ pub fn file_name(part: &Part) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edited_part_takes_in_whatever_was_drawn_beside_it() {
+        use crate::model::{Primitive, PrimitiveKind};
+        let pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(0.0, 0.0)]);
+        let library = Part::new(vec![pin], Some(PartInfo::default()));
+        let placed = for_editing(&library, Pt::new(200.0, 150.0));
+        assert_eq!(placed.items[0].points[0], Pt::new(200.0, 150.0));
+        assert!(placed.link.is_none() && placed.info.is_some());
+        let line = Part::new(
+            vec![Primitive::new(
+                PrimitiveKind::Line,
+                vec![Pt::new(0.0, 0.0), Pt::new(1.0, 0.0)],
+            )],
+            None,
+        );
+        let merged = merge_parts(&[line.clone(), placed.clone()]).unwrap();
+        assert_eq!(merged.id, placed.id);
+        assert_eq!(merged.items.len(), 2);
+        assert!(merge_parts(&[line]).is_none());
+    }
     use crate::model::{Primitive, PrimitiveKind};
 
     fn group() -> Part {

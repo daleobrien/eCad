@@ -121,6 +121,25 @@ impl SheetView {
         self.fits = false;
     }
 
+    /// Show `r` (sheet millimetres) as large as the view allows, centred,
+    /// with a little room round it: unlike [`zoom_to_rect`](Self::zoom_to_rect),
+    /// small things fill the view too.
+    pub(crate) fn fill_view_with(&mut self, r: Rect) {
+        let (left, top, right, bottom) = self.sheet_insets();
+        let avail_w = (self.viewport_w - left - right).max(1.0);
+        let avail_h = (self.viewport_h - top - bottom).max(1.0);
+        let w = (r.w as f32 * 1.15).max(1.0);
+        let h = (r.h as f32 * 1.15).max(1.0);
+        let zoom = (avail_w / w).min(avail_h / h).clamp(MIN_ZOOM, MAX_ZOOM);
+        let c = r.center();
+        let (sx, sy) = self.sheet_area_centre();
+        self.zoom = zoom;
+        self.ox = sx - c.x as f32 * zoom;
+        self.oy = sy - (self.sheet_h - c.y as f32) * zoom;
+        self.fits = false;
+        self.fit_undo = None;
+    }
+
     /// Look at the board from its other face, keeping the same part of the
     /// board in the middle of the view. (A view fitted to the sheet stays
     /// as it is.)

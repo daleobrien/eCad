@@ -150,6 +150,9 @@ pub struct PageContext<'a> {
     /// Shown as the title when the title block has none.
     /// Nets labelled on other pages too; their labels are drawn as flags.
     pub off_page: &'a HashSet<String>,
+    /// Draw the sheet's border and title block (not while editing a
+    /// library part or footprint, which has neither).
+    pub chrome: bool,
 }
 
 pub fn paint_page(
@@ -162,8 +165,10 @@ pub fn paint_page(
 ) {
     let PageContext { sheet, page, .. } = *context;
     draw_grid(view, sheet, window);
-    draw_border(view, sheet, window);
-    draw_title_block(view, context, window, cx);
+    if context.chrome {
+        draw_border(view, sheet, window);
+        draw_title_block(view, context, window, cx);
+    }
 
     for part in &page.parts {
         // Selected parts are drawn blue and bolder, hovered ones a lighter

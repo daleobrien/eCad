@@ -186,6 +186,89 @@ impl SheetView {
     }
 
     /// The dialog, over everything else, or nothing when it is closed.
+    /// Look up the footprint highlighted in the dialog, for its preview.
+    pub(crate) fn cache_dialog_footprint(&mut self) {
+        let Some(name) = self
+            .footprint_dialog
+            .as_ref()
+            .and_then(|d| d.rows().get(d.highlight).map(|(_, name)| name.clone()))
+            .filter(|name| !name.is_empty())
+        else {
+            return;
+        };
+        if self.footprint_cache.contains_key(&name) {
+            return;
+        }
+        let found = crate::library_location::library_root()
+            .and_then(|root| ecad_core::footprints::find(&root, &name));
+        self.footprint_cache.insert(name, found);
+    }
+
+    /// The highlighted footprint drawn, with its size and an Edit button.
+    fn footprint_preview(&self, name: &str, cx: &mut Context<Self>) -> Div {
+        let column = div().w(px(220.0)).flex().flex_col().gap(px(6.0));
+        let Some(Some(footprint)) = self.footprint_cache.get(name) else {
+            return column.child(
+                div()
+                    .h(px(220.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_1()
+                    .border_color(rgb(EDGE))
+                    .text_sm()
+                    .text_color(rgb(QUIET))
+                    .child(if name.is_empty() {
+                        "No footprint"
+                    } else {
+                        "Not in the library"
+                    }),
+            );
+        };
+        let shown = footprint.clone();
+        let b = footprint.bounds();
+        let pads = footprint.pads.iter().filter(|p| !p.unplated).count();
+        let holes = footprint.pads.len() - pads;
+        let mut facts = format!("{pads} pads · {:.2} × {:.2} mm", b.w, b.h);
+        if holes > 0 {
+            facts.push_str(&format!(" · {holes} holes"));
+        }
+        let mut column = column
+            .child(
+                canvas(
+                    move |_bounds, _window, _cx| (),
+                    move |bounds, _state, window, _cx| {
+                        crate::render::paint_footprint_preview(&shown, bounds, window)
+                    },
+                )
+                .w(px(220.0))
+                .h(px(220.0)),
+            )
+            .child(div().text_xs().text_color(rgb(QUIET)).child(facts));
+        if !footprint.description.is_empty() {
+            column = column.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(QUIET))
+                    .child(footprint.description.clone()),
+            );
+        }
+        if self.library_edit.is_none() {
+            let name = name.to_string();
+            column = column.child(action_button(
+                cx,
+                "footprint-edit",
+                "Edit…",
+                false,
+                move |this, cx| {
+                    this.footprint_dialog = None;
+                    this.edit_footprint(&name, cx)
+                },
+            ));
+        }
+        column
+    }
+
     pub(crate) fn footprint_dialog_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(dialog) = self.footprint_dialog.as_ref() else {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
@@ -271,8 +354,13 @@ impl SheetView {
         }
 
         let found = rows.iter().filter(|(_, name)| !name.is_empty()).count();
+        let highlighted = rows
+            .get(dialog.highlight)
+            .map(|(_, name)| name.clone())
+            .unwrap_or_default();
+        let preview = self.footprint_preview(&highlighted, cx);
         let panel = div()
-            .w(px(380.0))
+            .w(px(640.0))
             .p(px(14.0))
             .flex()
             .flex_col()
@@ -286,8 +374,21 @@ impl SheetView {
                     .font_weight(FontWeight::BOLD)
                     .child(dialog.title.clone()),
             )
-            .child(search_box)
-            .child(list)
+            .child(
+                div()
+                    .flex()
+                    .gap(px(12.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.0))
+                            .child(search_box)
+                            .child(list),
+                    )
+                    .child(preview),
+            )
             .child(
                 div()
                     .flex()

@@ -7,7 +7,7 @@ use ecad_core::draft::DraftItem;
 
 /// A placement that leaves points where they are, so drafts (already in
 /// board millimetres) draw with the footprint drawing code.
-fn in_place() -> BoardPlacement {
+pub(crate) fn in_place() -> BoardPlacement {
     BoardPlacement {
         id: Uuid::nil(),
         part: Uuid::nil(),

@@ -17,6 +17,10 @@ impl Render for SheetView {
 
         let sheet = self.drawing.sheet_size;
         self.sheet_h = sheet.1 as f32;
+        // What an edit opened with fills the view, once its size is known.
+        if let Some(area) = self.zoom_target.take() {
+            self.fill_view_with(area);
+        }
         if self.fits || self.zoom <= 0.0 {
             let (left, top, right, bottom) = self.sheet_insets();
             let sw = (sheet.0 as f32).max(1.0);
@@ -212,6 +216,7 @@ impl Render for SheetView {
             .map(|issue| (issue.point, issue.severity == Severity::Error))
             .collect();
         let title = drawing.title_block.clone();
+        let chrome = self.library_edit.is_none();
         let page_count = drawing.pages.len();
         let off_page = drawing.off_page_nets();
         let junctions = Netlist::new(drawing.as_ref())
@@ -293,6 +298,7 @@ impl Render for SheetView {
                                 page_count,
                                 title: title.as_ref(),
                                 off_page: &off_page,
+                                chrome,
                             };
                             paint_page(&view, &context, &junctions, &overlay, window, cx);
                             if let Some(board) = page.board.as_ref() {
@@ -340,6 +346,7 @@ impl Render for SheetView {
         let inspector_panel = self.inspector_panel(cx);
         let check_panel = self.check_panel(cx, &check_issues);
         let board_panel = self.board_panel(cx);
+        self.cache_dialog_footprint();
         let footprint_dialog = self.footprint_dialog_view(cx);
 
         div()

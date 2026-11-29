@@ -359,15 +359,17 @@ when you're done.
 **Edit…** opens a library part or footprint in a sheet of its own, in place
 of your drawing:
 
-- **A part:** Edit… in the details of a copy of a library part (beside
-  Update Library Part). The part opens on a sheet with all the schematic
+- **A part:** Edit beside it in the library sidebar, or Edit… in the details
+  of a copy of a library part (beside Update Library Part). The part opens on a sheet with all the schematic
   tools and its details in the panel. Anything drawn beside it joins it when
   it's saved.
-- **A footprint:** Edit… beside a part's or placement's Footprint. The
+- **A footprint:** Edit… beside a part's or placement's Footprint, or under
+  the preview in the footprint dialog. The
   footprint opens as loose pads and drawing on a small board, with the PCB's
   footprint tools; its origin is the middle of the board.
 
-A bar along the bottom says what's being edited. **Save** (or **⌘S**) writes
+It opens zoomed in to fill the view, without the sheet's border and title
+block. A bar along the bottom says what's being edited. **Save** (or **⌘S**) writes
 it back to the library: a part's copies in your drawing are redrawn from it
 (one ⌘Z there puts them back, though not the file), and a footprint's
 placements show its new pads and drawing. **Close** puts your drawing back as

@@ -59,7 +59,9 @@ Pick it in the part's details, or in its placement's details on the PCB:
 clicking **Footprint** opens a dialog listing the library's footprints (and
 None). Type to narrow the list (every word typed must appear, so `sot 23`
 finds SOT-23-5), use **↑ ↓** and **Enter** or click one, and **Esc** to
-close. Either one
+close. The footprint highlighted is drawn beside the list (pads, holes
+and silkscreen) with its pad count, size and description, and **Edit…** opens
+it for editing. Either one
 changes both, so the schematic part and its PCB placement always have the same
 footprint.
 

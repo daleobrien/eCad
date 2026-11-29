@@ -546,3 +546,7 @@ longer built.
   saves back in its own frame (`draft::drafts_of`, `Board::footprint_at`),
   keeping its text and attributes. `footprints::path_of` finds a footprint's
   file. 2 new tests.
+- **2026-11-30 (browsing):** the footprint dialog previews the highlighted
+  footprint (`render::paint_footprint_preview`) with its pads, size and
+  description, and an Edit… button; the library sidebar has Edit beside each
+  part.

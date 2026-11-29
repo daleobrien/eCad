@@ -139,27 +139,52 @@ impl SheetView {
             }
         }
         for &index in &folder.parts {
-            column = column.child(self.part_row(index, depth, entries));
+            column = column.child(self.part_row(index, depth, entries, cx));
         }
         column.into_any_element()
     }
 
-    fn part_row(&self, index: usize, depth: usize, entries: &[LibraryEntry]) -> AnyElement {
+    fn part_row(
+        &self,
+        index: usize,
+        depth: usize,
+        entries: &[LibraryEntry],
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let Some(entry) = entries.get(index) else {
             return div().into_any_element();
         };
         let drag = LibraryDrag::new(entry);
         let label = drag.name.clone();
         let sheet = self.view();
+        // Edit, beside each part, opens it in a sheet of its own.
+        let rel = entry.rel.clone();
+        let edit = div()
+            .id(("library-edit", index))
+            .px(px(4.0))
+            .text_xs()
+            .text_color(rgb(0x8a8a8a))
+            .hover(|style| style.text_color(rgb(0x0a64e6)))
+            .child("Edit")
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    this.edit_library_part(&rel, cx)
+                }),
+            );
         div()
             .id(("library-part", index))
+            .flex()
+            .items_center()
             .text_sm()
             .pl(px(16.0 + depth as f32 * 12.0))
             .py(px(2.0))
             .rounded(px(3.0))
             .cursor_pointer()
             .hover(|style| style.bg(rgb(0xeeeeee)))
-            .child(label)
+            .child(div().flex_1().child(label))
+            .children(self.library_edit.is_none().then_some(edit))
             .on_drag(drag, move |drag: &LibraryDrag, _offset, _window, cx| {
                 cx.new(|_| LibraryDragPreview::new(drag, sheet))
             })

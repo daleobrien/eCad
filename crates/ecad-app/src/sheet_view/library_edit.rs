@@ -80,7 +80,7 @@ impl SheetView {
             drawing,
             cx,
         );
-        self.zoom_to_rect(area.inset(15.0));
+        self.zoom_target = Some(area);
     }
 
     /// Open library footprint `name` for editing.
@@ -129,7 +129,7 @@ impl SheetView {
             cx,
         );
         self.in_pcb = true;
-        self.zoom_to_rect(frame);
+        self.zoom_target = Some(frame);
     }
 
     /// Put your drawing aside and show `drawing` for editing.

@@ -220,6 +220,58 @@ pub(crate) fn draw_graphic(
     }
 }
 
+/// `footprint` drawn on its own to fill `bounds`, as on the board seen from
+/// above: its pads, holes and both faces' silkscreen on solder mask.
+pub(crate) fn paint_footprint_preview(
+    footprint: &Footprint,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
+    window.paint_quad(fill(bounds, SOLDER_MASK));
+    let area = footprint.bounds().union(footprint.keep_out()).inset(0.5);
+    let w: f32 = bounds.size.width.into();
+    let h: f32 = bounds.size.height.into();
+    if area.w <= 0.0 || area.h <= 0.0 {
+        return;
+    }
+    let zoom = (w / area.w as f32).min(h / area.h as f32) * 0.9;
+    let left: f32 = bounds.origin.x.into();
+    let top: f32 = bounds.origin.y.into();
+    let c = area.center();
+    let view = View {
+        zoom,
+        ox: left + w / 2.0 - c.x as f32 * zoom,
+        oy: top + h / 2.0 + c.y as f32 * zoom,
+        sheet_h: 0.0,
+    };
+    let board = Board {
+        scale: 1.0,
+        origin: Pt::new(0.0, 0.0),
+        ..Board::default()
+    };
+    let bs = BoardToSheet::new(&board, false);
+    let here = in_place();
+    let shown = ShownLayers::new();
+    draw_footprint_graphics(footprint, &here, bs, &shown, &view, window);
+    for pad in &footprint.pads {
+        if pad.unplated {
+            if let Some(drill) = pad.drill {
+                draw_hole(view.sp(pad.hole_center()), view.len(drill / 2.0), window);
+            }
+            continue;
+        }
+        let color = pad_color(pad.back, pad.drill.is_some(), false);
+        if pad.shape == PadShape::Circle {
+            let r = pad.size.0.min(pad.size.1) / 2.0;
+            fill_circle(view.sp(pad.center), view.len(r), color, window);
+        } else {
+            let steps = circle_steps(view.len(pad.size.0.max(pad.size.1) / 2.0));
+            fill_poly(&pad.outline(steps), color, &view, window);
+        }
+        draw_pad_hole(pad, &here, bs, &view, window);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in GPUI's own `test` attribute.

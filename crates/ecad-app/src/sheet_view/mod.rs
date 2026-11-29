@@ -383,6 +383,8 @@ pub struct SheetView {
     /// A library part or footprint being edited in place of the drawing,
     /// which it holds meanwhile; and whether closing it asks to discard.
     library_edit: Option<Box<library_edit::LibraryEdit>>,
+    /// An area to fill the view with at the next draw (what an edit opened).
+    zoom_target: Option<Rect>,
     edit_close_confirm: bool,
     draft_points: Vec<Pt>,
     draft_cursor: Option<Pt>,
@@ -496,6 +498,7 @@ impl SheetView {
             board_pad: None,
             draft_tool: None,
             library_edit: None,
+            zoom_target: None,
             edit_close_confirm: false,
             draft_points: Vec::new(),
             draft_cursor: None,

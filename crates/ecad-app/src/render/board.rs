@@ -8,9 +8,14 @@ pub(crate) struct BoardToSheet<'a> {
     from_below: bool,
 }
 
-impl BoardToSheet<'_> {
+impl<'a> BoardToSheet<'a> {
     pub(crate) fn pt(&self, p: Pt) -> Pt {
         board_to_sheet(self.board, self.from_below, p)
+    }
+
+    /// A mapping for `board`, seen from below or above.
+    pub(crate) fn new(board: &'a Board, from_below: bool) -> Self {
+        Self { board, from_below }
     }
 
     /// Whether the board is seen from below.
@@ -128,7 +133,7 @@ const NET_LIT_BOARD: Rgba = Rgba {
 };
 
 /// The board's solder mask ("powder dusk").
-const SOLDER_MASK: Rgba = Rgba {
+pub(crate) const SOLDER_MASK: Rgba = Rgba {
     r: 0.34,
     g: 0.44,
     b: 0.54,

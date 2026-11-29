@@ -225,6 +225,44 @@ impl Pad {
         self.center + offset.rotated(self.rotation, Pt::ORIGIN)
     }
 
+    /// A slot's two end centres, in footprint millimetres: the hole runs
+    /// between them, `drill` wide. `None` for a round hole.
+    pub fn slot_ends(&self) -> Option<(Pt, Pt)> {
+        let slot = self.slot?;
+        let (width, length) = (slot.0.min(slot.1), slot.0.max(slot.1));
+        let half = (length - width) / 2.0;
+        let along = if slot.0 >= slot.1 {
+            Pt::new(half, 0.0)
+        } else {
+            Pt::new(0.0, half)
+        };
+        let turned = along.rotated(self.rotation, Pt::ORIGIN);
+        let c = self.hole_center();
+        Some((c - turned, c + turned))
+    }
+
+    /// How far the solder-mask opening reaches past the copper; `None` for
+    /// no opening. 0.05 mm unless the pad says otherwise.
+    pub fn mask_grow(&self) -> Option<f64> {
+        (!self.no_mask).then(|| self.mask_margin.unwrap_or(0.05))
+    }
+
+    /// How far the paste reaches past the copper (negative to hold it back)
+    /// on a surface-mount pad; `None` for no paste. The ratio is of the pad's
+    /// shorter side.
+    pub fn paste_grow(&self) -> Option<f64> {
+        if self.drill.is_some() || self.no_paste {
+            return None;
+        }
+        let ratio = self.paste_ratio.unwrap_or(0.0) * self.size.0.min(self.size.1);
+        Some(self.paste_margin.unwrap_or(0.0) + ratio)
+    }
+
+    /// A round-cornered pad's corner radius.
+    pub fn corner_radius(&self) -> f64 {
+        self.roundrect_ratio.unwrap_or(0.25) * self.size.0.min(self.size.1)
+    }
+
     pub fn bounds(&self) -> Rect {
         let mut corners = self
             .rect_corners()
@@ -273,22 +311,29 @@ impl Footprint {
             .unwrap_or(Rect::new(-1.0, -1.0, 2.0, 2.0))
     }
 
+    /// The courtyard on the footprint's back (or front): the area its part
+    /// keeps clear on that face. `None` if it has none there.
+    pub fn courtyard(&self, back: bool) -> Option<Rect> {
+        // The outline itself, not widened by its stroke: courtyards that
+        // only touch don't overlap.
+        self.graphics_on(FootprintLayer::Courtyard, back)
+            .map(Primitive::outline_bounds)
+            .reduce(|a, b| a.union(b))
+    }
+
+    /// The area to keep other parts out of: the courtyard (both faces), or
+    /// the pads and silkscreen for a footprint without one.
+    pub fn keep_out(&self) -> Rect {
+        match (self.courtyard(false), self.courtyard(true)) {
+            (Some(a), Some(b)) => a.union(b),
+            (Some(r), None) | (None, Some(r)) => r,
+            (None, None) => self.bounds(),
+        }
+    }
+
     /// The footprint's bounds on the board, after the placement's turn/mirror.
     pub fn placed_bounds(&self, placement: &BoardPlacement) -> Rect {
-        let b = self.bounds();
-        let corners = [
-            Pt::new(b.x, b.y),
-            Pt::new(b.max_x(), b.y),
-            Pt::new(b.max_x(), b.max_y()),
-            Pt::new(b.x, b.max_y()),
-        ];
-        let mut world = Rect::new(0.0, 0.0, 0.0, 0.0);
-        for (i, corner) in corners.iter().enumerate() {
-            let w = placement.world(*corner);
-            let point = Rect::new(w.x, w.y, 0.0, 0.0);
-            world = if i == 0 { point } else { world.union(point) };
-        }
-        world
+        placement.world_rect(self.bounds())
     }
 }
 
@@ -349,6 +394,41 @@ mod tests {
         };
         let hole = pad.hole_center();
         assert!((hole.x - 5.0).abs() < 1e-9 && (hole.y - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn slots_run_along_their_long_side_and_margins_have_defaults() {
+        let pad = Pad {
+            center: Pt::new(2.0, 0.0),
+            size: Size::new(2.0, 3.0),
+            drill: Some(1.0),
+            slot: Some(Size::new(1.0, 2.0)),
+            ..Pad::default()
+        };
+        assert_eq!(
+            pad.slot_ends(),
+            Some((Pt::new(2.0, -0.5), Pt::new(2.0, 0.5)))
+        );
+        assert_eq!(pad.paste_grow(), None);
+        assert_eq!(pad.mask_grow(), Some(0.05));
+
+        let smd = Pad {
+            size: Size::new(1.0, 2.0),
+            paste_margin: Some(-0.05),
+            paste_ratio: Some(-0.1),
+            mask_margin: Some(0.0),
+            roundrect_ratio: Some(0.1),
+            ..Pad::default()
+        };
+        assert!((smd.paste_grow().unwrap() + 0.15).abs() < 1e-9);
+        assert_eq!(smd.mask_grow(), Some(0.0));
+        assert!((smd.corner_radius() - 0.1).abs() < 1e-9);
+        let bare = Pad {
+            no_paste: true,
+            no_mask: true,
+            ..Pad::default()
+        };
+        assert_eq!((bare.paste_grow(), bare.mask_grow()), (None, None));
     }
 
     #[test]

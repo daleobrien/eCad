@@ -18,7 +18,12 @@ impl SheetView {
         }
         self.cache_board_footprints();
         let cache = &self.footprint_cache;
-        let bounds = |name: &str| cache.get(name).and_then(|f| f.as_ref()).map(|f| f.bounds());
+        let bounds = |name: &str| {
+            cache
+                .get(name)
+                .and_then(|f| f.as_ref())
+                .map(|f| f.keep_out())
+        };
         if let Some(board) = auto_place::synced(&self.drawing, bounds) {
             if let Some(index) = self.drawing.board_page_index() {
                 Arc::make_mut(&mut self.drawing).pages[index].board = Some(board);

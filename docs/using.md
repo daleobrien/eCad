@@ -201,7 +201,7 @@ orange warnings); click a line to jump to it. It runs the schematic electrical
 rules — unconnected or single-pin nets, outputs fighting, unsupplied power,
 duplicate or missing references, loose wire ends — and, when the page has a
 PCB, the board rules: copper of different nets too close, nets still to route,
-and parts or tracks off the board.
+parts or tracks off the board, and parts whose courtyards overlap.
 
 ## Finding
 
@@ -267,6 +267,13 @@ the same control: a grey strip with the chosen option raised in white.
   nearest. The view moves with it, so the part of the board you were looking
   at stays in the middle. Everything still works the same way; press it again
   to look from above. It only changes the view, not the board.
+- Each footprint's silkscreen is drawn on the face it lands on: solid on the
+  face you're looking at, faint on the far one. A reversible footprint shows
+  its front drawing on one face and its back drawing on the other. The
+  reference sits where the footprint puts it (in the middle if it doesn't
+  say). **Show** in the PCB's details adds each footprint's **Fab** outline,
+  **Courtyard** and **Notes** (user layers); they're off until you turn them
+  on, and the drawing remembers them.
 - Pads on the face you're looking at are gold: the top's from above, the
   bottom's from below. Pads on the far face take their layer's colour, and
   through-hole pads, on both faces, are always gold.
@@ -277,9 +284,10 @@ the same control: a grey strip with the chosen option raised in white.
 - Footprints follow the schematic. A part with a footprint and pins appears
   on the board as soon as it's on the schematic (or gets a footprint), in the
   first free space from the board's top left, in reference order; when the
-  board is full it goes beside it. Changing a part's footprint keeps its
-  place on the board, and deleting the part, or clearing its footprint, takes
-  it off. One ⌘Z undoes the change and the board's response together.
+  board is full it goes beside it. Each footprint is kept clear of the
+  others' courtyards (the area KiCad footprints keep free round a part).
+  Changing a part's footprint keeps its place on the board, and deleting the
+  part, or clearing its footprint, takes it off. One ⌘Z undoes the change and the board's response together.
   **Placing: By hand** in the PCB's details turns this off.
 - Click a footprint to select it; drag to place it in 0.5 mm steps (**⌥** for
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.

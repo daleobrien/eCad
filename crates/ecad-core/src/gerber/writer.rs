@@ -96,7 +96,7 @@ impl GerberWriter {
             let radius = if site.shape == PadShape::Oval {
                 w.min(h) / 2.0
             } else {
-                site.size.0.min(site.size.1) * 0.25 + grow
+                site.corner_radius + grow
             };
             let poly = rounded_rectangle(site.center, w, h, radius, site.rotation);
             self.region(&poly);

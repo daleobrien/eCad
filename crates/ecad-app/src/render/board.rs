@@ -12,6 +12,16 @@ impl BoardToSheet<'_> {
     pub(crate) fn pt(&self, p: Pt) -> Pt {
         board_to_sheet(self.board, self.from_below, p)
     }
+
+    /// Whether the board is seen from below.
+    pub(crate) fn seen_from_below(&self) -> bool {
+        self.from_below
+    }
+
+    /// Sheet millimetres per board millimetre.
+    pub(crate) fn scale(&self) -> f64 {
+        self.board.scale
+    }
 }
 
 /// Where board point `p` is on the sheet, seen from above or below.
@@ -84,19 +94,35 @@ fn draw_hole(center: Point<Pixels>, r: f32, window: &mut Window) {
     fill_circle(center, r, PAPER, window);
 }
 
+/// A plated pad's hole, round or slotted, showing the paper behind.
+fn draw_pad_hole(
+    pad: &Pad,
+    placement: &BoardPlacement,
+    bs: BoardToSheet<'_>,
+    view: &View,
+    window: &mut Window,
+) {
+    let Some(drill) = pad.drill else {
+        return;
+    };
+    let r = view.len(drill * bs.scale() / 2.0).max(0.5);
+    let on_board = |p: Pt| bs.pt(placement.world(p));
+    match pad.slot_ends() {
+        Some((a, b)) => {
+            let (a, b) = (on_board(a), on_board(b));
+            fill_circle(view.sp(a), r, PAPER, window);
+            fill_circle(view.sp(b), r, PAPER, window);
+            stroke_poly(&[a, b], false, 2.0 * r, PAPER, view, window);
+        }
+        None => fill_circle(view.sp(on_board(pad.hole_center())), r, PAPER, window),
+    }
+}
+
 /// The board's solder mask ("powder dusk").
 const SOLDER_MASK: Rgba = Rgba {
     r: 0.34,
     g: 0.44,
     b: 0.54,
-    a: 1.0,
-};
-
-/// Footprint outlines and references, white as on a dark board.
-const SILKSCREEN: Rgba = Rgba {
-    r: 0.95,
-    g: 0.96,
-    b: 0.97,
     a: 1.0,
 };
 
@@ -127,7 +153,7 @@ pub fn paint_board(
     view: &View,
     board: &Board,
     footprints: &HashMap<String, Footprint>,
-    references: &HashMap<Uuid, String>,
+    labels: &PartLabels,
     overlay: &BoardOverlay,
     window: &mut Window,
     cx: &mut App,
@@ -239,7 +265,8 @@ pub fn paint_board(
         draw_board_tracks(view, board, layer, bs, overlay.selection, window);
     }
 
-    // Footprints: silkscreen, pads, and a reference label in the middle.
+    // Footprints: their drawing, pads, and text (the reference in the
+    // middle when the footprint doesn't place it).
     for placement in &board.placements {
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
@@ -274,49 +301,53 @@ pub fn paint_board(
                 window,
             );
         }
-        for item in footprint.silk() {
-            draw_silk(item, placement, bs, board.scale, view, window);
-        }
+        draw_footprint_graphics(footprint, placement, bs, overlay.shown, view, window);
         for pad in &footprint.pads {
             if pad.unplated {
                 if let Some(drill) = pad.drill {
                     draw_hole(
-                        view.sp(bs.pt(placement.world(pad.center))),
+                        view.sp(bs.pt(placement.world(pad.hole_center()))),
                         view.len(drill * board.scale / 2.0),
                         window,
                     );
                 }
                 continue;
             }
-            let pts: Vec<Pt> = pad
-                .outline(32)
-                .into_iter()
-                .map(|p| bs.pt(placement.world(p)))
-                .collect();
             let color = pad_color(
                 pad.on_bottom(placement),
                 pad.drill.is_some(),
                 overlay.from_below,
             );
-            fill_poly(&pts, color, view, window);
-            if let Some(drill) = pad.drill {
-                let center = bs.pt(placement.world(pad.center));
-                let r = view.len(drill * board.scale / 2.0).max(0.5);
-                fill_circle(
-                    view.sp(center),
-                    r,
-                    Rgba {
-                        r: 1.0,
-                        g: 1.0,
-                        b: 1.0,
-                        a: 1.0,
-                    },
-                    window,
-                );
+            if pad.shape == PadShape::Circle {
+                // A true circle rather than an outline of straight pieces.
+                let r = pad.size.0.min(pad.size.1) / 2.0;
+                let center = view.sp(bs.pt(placement.world(pad.center)));
+                fill_circle(center, view.len(r * board.scale), color, window);
+            } else {
+                let pts: Vec<Pt> = pad
+                    .outline(circle_steps(
+                        view.len(pad.size.0.max(pad.size.1) * board.scale / 2.0),
+                    ))
+                    .into_iter()
+                    .map(|p| bs.pt(placement.world(p)))
+                    .collect();
+                fill_poly(&pts, color, view, window);
             }
+            draw_pad_hole(pad, placement, bs, view, window);
         }
 
-        if let Some(reference) = references.get(&placement.part) {
+        let part_labels = labels.get(&placement.part);
+        let placed = draw_footprint_texts(
+            footprint,
+            placement,
+            part_labels,
+            bs,
+            overlay.shown,
+            view,
+            window,
+            cx,
+        );
+        if let Some((reference, _)) = part_labels.filter(|_| !placed) {
             let center = world.center();
             let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
             let size_px = view.len(size_mm * board.scale).max(6.0);
@@ -324,7 +355,10 @@ pub fn paint_board(
                 reference,
                 view.sp(bs.pt(center)),
                 size_px,
-                SILKSCREEN,
+                graphic_color(
+                    FootprintLayer::Silk,
+                    placement.is_bottom() == overlay.from_below,
+                ),
                 window,
                 cx,
             );
@@ -444,47 +478,6 @@ pub(crate) fn draw_board_tracks(
             );
         }
         stroke_poly(&pts, false, width, layer_color(layer), view, window);
-    }
-}
-
-pub(crate) fn draw_silk(
-    item: &Primitive,
-    placement: &BoardPlacement,
-    bs: BoardToSheet<'_>,
-    scale: f64,
-    view: &View,
-    window: &mut Window,
-) {
-    let width = view.len(item.line_width * scale).max(0.6);
-    let color = SILKSCREEN;
-    let tf = |p: Pt| bs.pt(placement.world(p));
-    match item.kind {
-        PrimitiveKind::Line | PrimitiveKind::Wire => {
-            if item.points.len() >= 2 {
-                let pts: Vec<Pt> = item.points.iter().map(|p| tf(*p)).collect();
-                stroke_poly(&pts, false, width, color, view, window);
-            }
-        }
-        PrimitiveKind::Rectangle => {
-            if item.points.len() >= 2 {
-                let pts: Vec<Pt> = item.points.iter().map(|p| tf(*p)).collect();
-                stroke_poly(&pts, true, width, color, view, window);
-            }
-        }
-        PrimitiveKind::Circle2pt
-        | PrimitiveKind::Circle3pt
-        | PrimitiveKind::Arc2pt
-        | PrimitiveKind::Arc3pt => {
-            if let Some(arc) = item.arc() {
-                let pts: Vec<Pt> = sample_arc(&arc, 64).into_iter().map(tf).collect();
-                stroke_poly(&pts, arc.is_full_circle(), width, color, view, window);
-            }
-        }
-        PrimitiveKind::Bezier if item.points.len() >= 4 => {
-            let pts: Vec<Pt> = item.points.iter().take(4).map(|p| tf(*p)).collect();
-            stroke_bezier(&pts, width, color, view, window);
-        }
-        _ => {}
     }
 }
 

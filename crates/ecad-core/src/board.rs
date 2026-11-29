@@ -374,6 +374,24 @@ impl Board {
 }
 
 impl BoardPlacement {
+    /// The board area covering `local` (footprint millimetres) once placed:
+    /// the box round its turned (and mirrored) corners.
+    pub fn world_rect(&self, local: Rect) -> Rect {
+        [
+            Pt::new(local.x, local.y),
+            Pt::new(local.max_x(), local.y),
+            Pt::new(local.max_x(), local.max_y()),
+            Pt::new(local.x, local.max_y()),
+        ]
+        .into_iter()
+        .map(|c| {
+            let p = self.world(c);
+            Rect::new(p.x, p.y, 0.0, 0.0)
+        })
+        .reduce(|a, b| a.union(b))
+        .unwrap_or(local)
+    }
+
     /// A footprint point on the board. On the bottom the footprint is seen
     /// from above, so it is mirrored left to right before it is turned.
     pub fn world(&self, p: Pt) -> Pt {

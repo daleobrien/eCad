@@ -1,7 +1,7 @@
 //! Keeping the board's footprints in step with the schematic. A part that
 //! has a footprint and pins gets a placement on the board as soon as it is on
 //! the schematic, put in the first free space on the board (or beside it when
-//! the board is full). A part whose footprint changes keeps its place with
+//! the board is full), kept clear of the others' courtyards. A part whose footprint changes keeps its place with
 //! the new footprint; a part that is deleted, or loses its footprint, leaves
 //! the board.
 
@@ -69,7 +69,7 @@ pub fn synced(drawing: &Drawing, bounds: impl Fn(&str) -> Option<Rect>) -> Optio
         let taken: Vec<Rect> = next
             .placements
             .iter()
-            .map(|p| placed(size(&p.footprint), p))
+            .map(|p| p.world_rect(size(&p.footprint)))
             .collect();
         let offset = free_spot(&next, local, &taken);
         next.placements.push(BoardPlacement {
@@ -94,24 +94,6 @@ pub fn sync(drawing: &mut Drawing, bounds: impl Fn(&str) -> Option<Rect>) -> boo
     };
     drawing.pages[index].board = Some(board);
     true
-}
-
-/// `local` (footprint millimetres) where `placement` puts it on the board.
-fn placed(local: Rect, placement: &BoardPlacement) -> Rect {
-    let corners = [
-        Pt::new(local.x, local.y),
-        Pt::new(local.max_x(), local.y),
-        Pt::new(local.max_x(), local.max_y()),
-        Pt::new(local.x, local.max_y()),
-    ];
-    corners
-        .iter()
-        .map(|c| placement.world(*c))
-        .fold(None, |r: Option<Rect>, p| {
-            let point = Rect::new(p.x, p.y, 0.0, 0.0);
-            Some(r.map_or(point, |r| r.union(point)))
-        })
-        .unwrap_or(local)
 }
 
 /// Where to put a footprint with bounds `local`, unturned on the top: the
@@ -198,8 +180,8 @@ mod tests {
         // The first sits a gap in from the top left corner.
         assert_eq!(placements[0].offset, Pt::new(3.0, 48.0));
         // The next is beside it, a gap clear of its gap.
-        let b0 = placed(Rect::new(-2.0, -1.0, 4.0, 2.0), &placements[0]);
-        let b1 = placed(Rect::new(-2.0, -1.0, 4.0, 2.0), &placements[1]);
+        let b0 = placements[0].world_rect(Rect::new(-2.0, -1.0, 4.0, 2.0));
+        let b1 = placements[1].world_rect(Rect::new(-2.0, -1.0, 4.0, 2.0));
         assert!(!overlaps(b0.inset(GAP), b1));
         assert_eq!(placements[1].offset.y, 48.0);
         // In step now, so nothing more to do.

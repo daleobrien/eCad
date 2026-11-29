@@ -236,7 +236,7 @@ pub(crate) fn stroke_circle(
 ) {
     let cx: f32 = center.x.into();
     let cy: f32 = center.y.into();
-    let steps = 16;
+    let steps = circle_steps(radius);
     let mut pb = PathBuilder::stroke(px(width));
     for k in 0..=steps {
         let a = k as f32 / steps as f32 * std::f32::consts::TAU;
@@ -334,7 +334,7 @@ pub(crate) fn draw_primitive_bolder(
         | PrimitiveKind::Arc2pt
         | PrimitiveKind::Arc3pt => match p.arc() {
             Some(a) => {
-                let pts = sample_arc(&a, 96);
+                let pts = sample_arc(&a, circle_steps(view.len(a.radius)).max(96));
                 if p.filled && a.is_full_circle() {
                     fill_poly(&pts, color, view, window);
                 }
@@ -392,7 +392,7 @@ fn draw_styled(
         | PrimitiveKind::Arc2pt
         | PrimitiveKind::Arc3pt => match p.arc() {
             Some(a) => {
-                let pts = sample_arc(&a, 96);
+                let pts = sample_arc(&a, circle_steps(view.len(a.radius)).max(96));
                 if p.filled && a.is_full_circle() {
                     fill_poly(&pts, color, view, window);
                 }
@@ -467,24 +467,21 @@ pub(crate) fn fill_bezier(pts: &[Pt], color: Rgba, view: &View, window: &mut Win
     }
 }
 
+/// How many straight pieces make a circle `radius` pixels across look round:
+/// one every couple of pixels, from 16 for small circles up to 720.
+pub(crate) fn circle_steps(radius: f32) -> usize {
+    ((std::f32::consts::TAU * radius.max(0.0) / 2.0).ceil() as usize).clamp(16, 720)
+}
+
+/// A filled circle: a square with its corners rounded all the way, which
+/// GPUI draws as a true, smooth circle at any size.
 pub(crate) fn fill_circle(center: Point<Pixels>, radius: f32, color: Rgba, window: &mut Window) {
-    let cx: f32 = center.x.into();
-    let cy: f32 = center.y.into();
-    let steps = 16;
-    let mut pb = PathBuilder::fill();
-    for k in 0..steps {
-        let a = k as f32 / steps as f32 * std::f32::consts::TAU;
-        let p = point(px(cx + radius * a.cos()), px(cy + radius * a.sin()));
-        if k == 0 {
-            pb.move_to(p);
-        } else {
-            pb.line_to(p);
-        }
-    }
-    pb.close();
-    if let Ok(path) = pb.build() {
-        window.paint_path(path, color);
-    }
+    let radius = radius.max(0.0);
+    let bounds = Bounds::new(
+        point(center.x - px(radius), center.y - px(radius)),
+        size(px(2.0 * radius), px(2.0 * radius)),
+    );
+    window.paint_quad(fill(bounds, color).corner_radii(Corners::all(px(radius))));
 }
 
 pub(crate) fn sample_arc(a: &Arc, steps: usize) -> Vec<Pt> {
@@ -599,7 +596,14 @@ pub(crate) fn draw_text_left(
 
 #[cfg(test)]
 mod tests {
-    use super::nearest_caret;
+    use super::{circle_steps, nearest_caret};
+
+    #[test]
+    fn bigger_circles_get_more_pieces() {
+        assert_eq!(circle_steps(1.0), 16);
+        assert_eq!(circle_steps(100.0), 315);
+        assert_eq!(circle_steps(1e6), 720);
+    }
 
     /// Every character 10 px wide.
     fn mono(before: &str) -> f32 {

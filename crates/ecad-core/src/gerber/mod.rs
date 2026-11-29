@@ -82,6 +82,25 @@ mod tests {
                     size: Size::new(1.0, 0.6),
                     ..Pad::default()
                 },
+                // A slotted through-hole pad, its hole offset.
+                Pad {
+                    number: 3,
+                    shape: PadShape::Oval,
+                    center: Pt::new(5.0, 0.0),
+                    size: Size::new(2.0, 3.0),
+                    drill: Some(1.0),
+                    slot: Some(Size::new(1.0, 2.0)),
+                    drill_offset: Some(Pt::new(0.0, 0.5)),
+                    ..Pad::default()
+                },
+                // A pad with no paste.
+                Pad {
+                    number: 4,
+                    center: Pt::new(-5.0, 0.0),
+                    size: Size::new(1.0, 1.0),
+                    no_paste: true,
+                    ..Pad::default()
+                },
                 // A mounting hole.
                 Pad {
                     shape: PadShape::Circle,
@@ -140,6 +159,45 @@ mod tests {
             .unwrap()
             .1;
         assert!(npth.contains("T1C3.000") && npth.contains("X10.000Y13.000"));
+        // The slot is routed between its ends, about the offset hole.
+        assert!(drill.contains("T1C1.000"), "{drill}");
+        assert!(drill.contains("X15.000Y10.000G85X15.000Y11.000"), "{drill}");
+        // Paste for the two plain pads only.
+        let paste = &output
+            .files
+            .iter()
+            .find(|(n, _)| n == "test-F_Paste.gbr")
+            .unwrap()
+            .1;
+        assert_eq!(paste.matches("D03*").count(), 2, "{paste}");
+    }
+
+    #[test]
+    fn parts_the_footprint_leaves_out_stay_out_of_the_bom_and_positions() {
+        let mut drawing = sample_drawing();
+        let pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(0.0, 0.0)]);
+        let info = crate::model::PartInfo {
+            prefix: "R".into(),
+            index: Some(1),
+            ..crate::model::PartInfo::default()
+        };
+        let mut part = Part::new(vec![pin], Some(info));
+        part.id = Uuid::nil();
+        drawing.pages[0].parts.push(part);
+        let mut footprint = sample_footprint();
+        footprint.attributes.exclude_from_bom = true;
+        let footprints = HashMap::from([("TEST".to_string(), footprint)]);
+        let output = manufacturing(&drawing, &footprints, "test").expect("output");
+        let file = |name: &str| {
+            output
+                .files
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, text)| text.lines().count())
+        };
+        // The BOM keeps just its header; the positions still list the part.
+        assert_eq!(file("test-bom.csv"), Some(1));
+        assert_eq!(file("test-positions.csv"), Some(2));
     }
 
     #[test]

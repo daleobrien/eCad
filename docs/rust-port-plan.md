@@ -206,16 +206,23 @@ the bottom.
    its layer and face, plus `texts` and `attributes`; a v2 file's silkscreen
    becomes front silkscreen as it loads. The footprint types moved to
    `ecad_core::footprint`.
-3. **Show it on the board:** each face's silkscreen on the board face it lands
-   on (the far face faint or hidden, like far copper); the reference where the
-   footprint puts it; switches in the PCB's details for the fab, courtyard and
-   user layers, off by default.
-4. **Manufacturing:** paste only on pads that have it, mask and paste margins,
-   oval holes as routed slots, offset holes, and the attributes leaving parts
-   out of the BOM and positions file. (Each face's silkscreen already goes to
-   the Gerber for the face it lands on.)
-5. **Courtyards:** automatic placement keeps footprints a courtyard apart; the
-   design check warns where courtyards overlap.
+3. **Show it on the board (done):** each face's silkscreen on the board face it
+   lands on, the far face faint like far copper; the reference and value where
+   the footprint puts them (KiCad's `%R`, `${REFERENCE}`, `%V` and `${VALUE}`
+   too), the reference in the middle otherwise; **Show** switches in the PCB's
+   details for the fab, courtyard and user layers, off by default and saved
+   with the view. Text is drawn upright: turned text waits on shaped-text
+   rotation.
+4. **Manufacturing (done):** paste only on pads that have it, each pad's mask
+   and paste margins (0.05 mm mask, no paste margin by default), its corner
+   radius, slots routed in the drill files (Excellon `G85`), offset holes, and
+   board-only, not-fitted and excluded parts left out of the BOM and positions
+   file. Each face's silkscreen goes to the Gerber for the face it lands on.
+   (File ▸ Export ▸ BOM still lists every part: it doesn't look at
+   footprints.)
+5. **Courtyards (done):** automatic placement keeps footprints clear of each
+   other's courtyards (pads and silkscreen for a footprint without one); the
+   design check warns where two parts' courtyards overlap on one face.
 6. **Re-import:** footprints converted before step 1 lack what was dropped;
    they need importing again from their `.kicad_mod` files.
 
@@ -485,3 +492,20 @@ longer built.
   `texts`, `attributes`), with the v2 `silk` list migrated on load; the types
   live in `ecad_core::footprint`. Back silkscreen goes to the Gerber for the
   face it lands on. 6 new tests.
+- **2026-11-29 (Phase 9.3, footprints on the board):** `render/footprint.rs`
+  draws each footprint's drawing on the face it lands on (faint on the far
+  face), its reference and value text where it places them, and the fab,
+  courtyard and user layers when **Show** turns them on (saved in the view as
+  `board_layers`). 2 new tests.
+- **2026-11-29 (Phase 9.4, manufacturing):** pad sites carry the hole (offset
+  if need be), slot ends, corner radius and mask and paste reach from the
+  footprint; the Gerbers use them, the drill files route slots with `G85`, and
+  footprint attributes keep parts out of the BOM and positions. The board
+  draws slotted and offset holes where they are. 2 new tests.
+- **2026-11-29 (Phase 9.5, courtyards):** `ecad_core::courtyard` reports parts
+  whose courtyards overlap on a face of the board, in the design check;
+  automatic placement keeps footprints clear of courtyards
+  (`Footprint::keep_out`). `BoardPlacement::world_rect` replaces the two copies
+  of "a footprint box on the board". Circles, round pads and arcs are now drawn
+  with pieces a couple of pixels long, so they stay round when zoomed in.
+  3 new tests.

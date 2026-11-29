@@ -165,6 +165,10 @@ impl SheetView {
         library_collapsed.sort();
         let mut selection: Vec<Uuid> = self.selection.iter().copied().collect();
         selection.sort();
+        let board_layers: Vec<_> = super::board_layers::SHOWABLE
+            .into_iter()
+            .filter(|layer| self.board_layers.contains(layer))
+            .collect();
         let shown = self.current_page_view();
         let mut pages = self.page_views.clone();
         pages.resize(self.drawing.pages.len(), PageView::default());
@@ -181,6 +185,7 @@ impl SheetView {
             inspector_tab: self.right_tab.into(),
             library_collapsed,
             selection,
+            board_layers,
         }
     }
 
@@ -239,6 +244,7 @@ impl SheetView {
         self.show_right = state.show_inspector;
         self.right_tab = state.inspector_tab.into();
         self.library_collapsed = state.library_collapsed.iter().cloned().collect();
+        self.board_layers = state.board_layers.iter().copied().collect();
         self.library_default_collapsed = false;
 
         let on_page: HashSet<Uuid> = self

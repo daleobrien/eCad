@@ -38,6 +38,16 @@ pub struct PadSite {
     pub bottom: bool,
     /// A bare hole: no copper, no connections.
     pub unplated: bool,
+    /// Where the hole is drilled (the pad's centre unless it is offset).
+    pub hole: Pt,
+    /// A slot's end centres on the board, for a slotted hole.
+    pub slot: Option<(Pt, Pt)>,
+    /// A round-cornered pad's corner radius.
+    pub corner_radius: f64,
+    /// How far the mask opening reaches past the copper; `None` for none.
+    pub mask_grow: Option<f64>,
+    /// How far the paste reaches past the copper; `None` for no paste.
+    pub paste_grow: Option<f64>,
 }
 
 impl PadSite {
@@ -525,6 +535,13 @@ fn pad_site(
         drill: pad.drill,
         bottom: pad.drill.is_none() && pad.on_bottom(placement),
         unplated: pad.unplated,
+        hole: placement.world(pad.hole_center()),
+        slot: pad
+            .slot_ends()
+            .map(|(a, b)| (placement.world(a), placement.world(b))),
+        corner_radius: pad.corner_radius(),
+        mask_grow: pad.mask_grow(),
+        paste_grow: pad.paste_grow(),
     }
 }
 
@@ -633,6 +650,11 @@ mod tests {
             drill: None,
             bottom: false,
             unplated: false,
+            hole: Pt::new(0.0, 0.0),
+            slot: None,
+            corner_radius: 0.25,
+            mask_grow: Some(0.05),
+            paste_grow: Some(0.0),
         };
         assert!(pad.contains(Pt::new(0.5, 0.0)));
         assert!(!pad.contains(Pt::new(2.0, 0.0)));

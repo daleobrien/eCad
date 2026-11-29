@@ -75,8 +75,10 @@ pub fn manufacturing(
     ] {
         let mut g = GerberWriter::new(function, true);
         for site in &copper.pads {
-            if site.has_layer(layer) || site.unplated {
-                g.pad(site, 0.05);
+            if let Some(grow) = site.mask_grow {
+                if site.has_layer(layer) || site.unplated {
+                    g.pad(site, grow);
+                }
             }
         }
         files.push((format!("{name}-{file}.gbr"), g.text()));
@@ -89,8 +91,10 @@ pub fn manufacturing(
     ] {
         let mut g = GerberWriter::new(function, false);
         for site in &copper.pads {
-            if site.drill.is_none() && site.bottom == bottom {
-                g.pad(site, 0.0);
+            if let Some(grow) = site.paste_grow.filter(|_| site.bottom == bottom) {
+                // Never shrink a pad's paste away to nothing.
+                let least = -(site.size.0.min(site.size.1) / 2.0) * 0.9;
+                g.pad(site, grow.max(least));
             }
         }
         if bottom && !copper.pads.iter().any(|s| s.bottom) {
@@ -168,8 +172,8 @@ pub fn manufacturing(
 
     // Drill: plated holes in through-hole pads and vias, then bare holes in
     // a file of their own.
-    let mut plated: BTreeMap<i64, Vec<Pt>> = BTreeMap::new();
-    let mut bare: BTreeMap<i64, Vec<Pt>> = BTreeMap::new();
+    let mut plated: BTreeMap<i64, Vec<(Pt, Pt)>> = BTreeMap::new();
+    let mut bare: BTreeMap<i64, Vec<(Pt, Pt)>> = BTreeMap::new();
     let size = |d: f64| (d * 1000.0).round() as i64;
     for site in &copper.pads {
         if let Some(d) = site.drill {
@@ -178,11 +182,15 @@ pub fn manufacturing(
             } else {
                 &mut plated
             };
-            holes.entry(size(d)).or_default().push(site.center);
+            let run = site.slot.unwrap_or((site.hole, site.hole));
+            holes.entry(size(d)).or_default().push(run);
         }
     }
     for via in &copper.vias {
-        plated.entry(size(via.drill)).or_default().push(via.at);
+        plated
+            .entry(size(via.drill))
+            .or_default()
+            .push((via.at, via.at));
     }
     files.push((format!("{name}.drl"), excellon("plated holes", &plated)));
     if !bare.is_empty() {
@@ -216,6 +224,11 @@ pub fn manufacturing(
         else {
             continue;
         };
+        let attributes = footprints
+            .get(&placement.footprint)
+            .map(|f| f.attributes.clone())
+            .unwrap_or_default();
+        let unfitted = attributes.board_only || attributes.not_fitted;
         let mut degrees = (placement.rotation * 180.0 / PI) % 360.0;
         if degrees < 0.0 {
             degrees += 360.0;
@@ -225,16 +238,21 @@ pub fn manufacturing(
         } else {
             "Top"
         };
-        positions.push(
-            [
-                csv(&info.reference()),
-                csv(&format!("{:.3}mm", placement.offset.x)),
-                csv(&format!("{:.3}mm", placement.offset.y)),
-                csv(layer),
-                csv(&format!("{:.0}", degrees)),
-            ]
-            .join(","),
-        );
+        if !(unfitted || attributes.exclude_from_positions) {
+            positions.push(
+                [
+                    csv(&info.reference()),
+                    csv(&format!("{:.3}mm", placement.offset.x)),
+                    csv(&format!("{:.3}mm", placement.offset.y)),
+                    csv(layer),
+                    csv(&format!("{:.0}", degrees)),
+                ]
+                .join(","),
+            );
+        }
+        if unfitted || attributes.exclude_from_bom {
+            continue;
+        }
         let comment = if info.value.is_empty() {
             info.name.clone()
         } else {
@@ -438,8 +456,9 @@ pub(crate) fn sample_cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, steps: usize) -> Vec<
         .collect()
 }
 
-/// An Excellon drill file for `holes` (positions by diameter in microns).
-fn excellon(what: &str, holes: &BTreeMap<i64, Vec<Pt>>) -> String {
+/// An Excellon drill file for `holes`: by diameter in microns, each hole's
+/// two ends (the same point for a round hole; a slot is routed between them).
+fn excellon(what: &str, holes: &BTreeMap<i64, Vec<(Pt, Pt)>>) -> String {
     let mut drill = vec![
         "M48".to_string(),
         format!("; eCad drill file, {what}"),
@@ -454,8 +473,12 @@ fn excellon(what: &str, holes: &BTreeMap<i64, Vec<Pt>>) -> String {
     drill.push("G05".to_string());
     for (i, points) in holes.values().enumerate() {
         drill.push(format!("T{}", i + 1));
-        for p in points {
-            drill.push(format!("X{:.3}Y{:.3}", p.x, p.y));
+        for (a, b) in points {
+            if a.distance(*b) < 1e-6 {
+                drill.push(format!("X{:.3}Y{:.3}", a.x, a.y));
+            } else {
+                drill.push(format!("X{:.3}Y{:.3}G85X{:.3}Y{:.3}", a.x, a.y, b.x, b.y));
+            }
         }
     }
     drill.push("T0".to_string());

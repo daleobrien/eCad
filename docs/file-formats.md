@@ -200,8 +200,9 @@ index), its `centre` (a sheet point) and `zoom` (pixels per millimetre, 0 to
 fit the sheet), every sheet's own `pages` view, whether the library and
 inspector were open (`show_library`, `show_inspector`) and which inspector tab
 showed (`inspector_tab`: `"details"`, `"check"`, `"title"` or `"board"`), the
-library folders folded away (`library_collapsed`), and the parts selected
-(`selection`). It doesn't change the design; a file without it opens fitted to
+library folders folded away (`library_collapsed`), the parts selected
+(`selection`), and the footprint layers shown on the PCB besides the
+silkscreen (`board_layers`: any of `"fab"`, `"courtyard"` and `"user"`). It doesn't change the design; a file without it opens fitted to
 the window.
 
 ## Part (`.ecadpart`, `ecad.part`)
@@ -303,7 +304,7 @@ The library folder is chosen at launch as described in
 | **File ▸ Export ▸ BOM (CSV)** | A bill of materials, one row per part, with a header row. |
 | **File ▸ Export ▸ KiCad Netlist** | A KiCad `.net` netlist of components and nets. |
 | **File ▸ Export ▸ SVG** | The shown sheet as an SVG picture. |
-| **File ▸ Export ▸ Manufacturing Files…** | Into a chosen folder, named after the drawing (*name*): Gerber copper layers *name*`-F_Cu.gbr`, `-In1_Cu.gbr` …, `-B_Cu.gbr`; solder mask `-F_Mask.gbr`, `-B_Mask.gbr`; paste `-F_Paste.gbr` (and `-B_Paste.gbr` with bottom pads); silkscreen `-F_SilkS.gbr` (and `-B_SilkS.gbr` with bottom parts); the outline `-Edge_Cuts.gbr`; Excellon drill files *name*`.drl` (plated holes) and *name*`-NPTH.drl` (bare holes, when there are any); and for assembly *name*`-bom.csv` (`Comment,Designator,Footprint,LCSC Part #`), *name*`-positions.csv` (`Designator,Mid X,Mid Y,Layer,Rotation`) and *name*`-fabrication.txt` (the board's specifications). |
+| **File ▸ Export ▸ Manufacturing Files…** | Into a chosen folder, named after the drawing (*name*): Gerber copper layers *name*`-F_Cu.gbr`, `-In1_Cu.gbr` …, `-B_Cu.gbr`; solder mask `-F_Mask.gbr`, `-B_Mask.gbr`; paste `-F_Paste.gbr` (and `-B_Paste.gbr` with bottom pads); silkscreen `-F_SilkS.gbr` (and `-B_SilkS.gbr` with bottom parts); the outline `-Edge_Cuts.gbr`; Excellon drill files *name*`.drl` (plated holes) and *name*`-NPTH.drl` (bare holes, when there are any), with slots routed (`G85`); and for assembly *name*`-bom.csv` (`Comment,Designator,Footprint,LCSC Part #`), *name*`-positions.csv` (`Designator,Mid X,Mid Y,Layer,Rotation`), leaving out parts whose footprint is board-only, not fitted, or excluded from that file, and *name*`-fabrication.txt` (the board's specifications). |
 
 ## Imports
 

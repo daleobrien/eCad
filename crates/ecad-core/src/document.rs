@@ -428,6 +428,7 @@ mod tests {
                 centre: [120.0, 80.0],
                 zoom: 2.5,
             }],
+            board_layers: vec![crate::footprint::FootprintLayer::Courtyard],
         });
 
         let bytes = write_drawing(&drawing).unwrap();

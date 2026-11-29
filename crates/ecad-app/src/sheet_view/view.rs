@@ -74,7 +74,7 @@ impl Render for SheetView {
 
         // Resolve the board's footprints once (cached), for painting.
         let mut board_footprints: HashMap<String, Footprint> = HashMap::new();
-        let mut board_refs: HashMap<Uuid, String> = HashMap::new();
+        let mut board_refs: crate::render::PartLabels = HashMap::new();
         if let Some(board) = drawing
             .pages
             .get(page_index)
@@ -97,13 +97,14 @@ impl Render for SheetView {
         }
         for part in drawing.board_parts() {
             if let Some(info) = part.info.as_ref() {
-                board_refs.insert(part.id, info.reference());
+                board_refs.insert(part.id, (info.reference(), info.value.clone()));
             }
         }
         let board_selection: HashSet<Uuid> = self.board_selection.clone();
         let board_hover: Option<Uuid> = self.board_hover;
         let outline_selected = self.outline_selected;
         let from_below = self.board_from_below;
+        let board_layers = self.board_layers.clone();
         let outline_hover = self.outline_hover;
         let route_layer = self.route_layer;
         let route_cursor = if self.routing {
@@ -136,13 +137,23 @@ impl Render for SheetView {
             if let Some(board) = drawing.pages.get(page_index).and_then(|p| p.board.as_ref()) {
                 let copper = ecad_core::BoardCopper::new(drawing.as_ref(), &board_footprints);
                 let netlist = Netlist::new(drawing.as_ref());
-                let problems = copper.problems(board, |n| {
+                let mut problems = copper.problems(board, |n| {
                     netlist
                         .nets
                         .get(n)
                         .map(|net| net.name.clone())
                         .unwrap_or_default()
                 });
+                problems.extend(ecad_core::courtyard::overlaps(
+                    board,
+                    &board_footprints,
+                    |part| {
+                        board_refs
+                            .get(&part)
+                            .map(|(reference, _)| reference.clone())
+                            .unwrap_or_default()
+                    },
+                ));
                 for problem in problems {
                     let point =
                         crate::render::board_to_sheet(board, self.board_from_below, problem.at);
@@ -261,6 +272,7 @@ impl Render for SheetView {
                                     route_layer,
                                     route_cursor,
                                     ratsnest: &ratsnest,
+                                    shown: &board_layers,
                                 };
                                 paint_board(
                                     &view,

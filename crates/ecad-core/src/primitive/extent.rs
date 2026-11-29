@@ -147,10 +147,11 @@ impl Extent for Part {
 
 impl Primitive {
     /// The bounds of the geometric outline (before line width).
-    fn outline_bounds(&self) -> Rect {
+    pub(crate) fn outline_bounds(&self) -> Rect {
         match self.kind {
-            PrimitiveKind::Line => Rect::from_corners(self.points[0], self.points[1]),
-            PrimitiveKind::Rectangle | PrimitiveKind::Wire => points_bounds(&self.points),
+            PrimitiveKind::Line | PrimitiveKind::Rectangle | PrimitiveKind::Wire => {
+                points_bounds(&self.points)
+            }
             PrimitiveKind::Circle2pt
             | PrimitiveKind::Circle3pt
             | PrimitiveKind::Arc2pt

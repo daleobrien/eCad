@@ -130,6 +130,9 @@ pub struct ViewState {
     /// Each sheet's own zoom and pan, in sheet order. `centre` and `zoom`
     /// above are the shown sheet's (and all there is in older files).
     pub pages: Vec<PageView>,
+    /// The footprint layers shown on the PCB besides the silkscreen.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub board_layers: Vec<crate::footprint::FootprintLayer>,
 }
 
 impl ViewState {
@@ -142,6 +145,7 @@ impl ViewState {
             && self.inspector_tab == other.inspector_tab
             && self.library_collapsed == other.library_collapsed
             && self.selection == other.selection
+            && self.board_layers == other.board_layers
             && self.shown().similar(&other.shown())
             && self.pages.len() == other.pages.len()
             && self
@@ -311,6 +315,7 @@ mod tests {
                     zoom: 1.75,
                 },
             ],
+            board_layers: vec![crate::footprint::FootprintLayer::Fab],
         }
     }
 

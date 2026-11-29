@@ -365,6 +365,8 @@ pub struct SheetView {
     outline_hover: bool,
     /// The board is shown as seen from below.
     board_from_below: bool,
+    /// Footprint layers shown on the PCB besides the silkscreen.
+    board_layers: HashSet<ecad_core::FootprintLayer>,
     /// The sheet whose tab's right-click menu is open.
     page_menu: Option<usize>,
     /// The footprint dialog, while a footprint is being chosen.
@@ -464,6 +466,7 @@ impl SheetView {
             outline_selected: false,
             outline_hover: false,
             board_from_below: false,
+            board_layers: HashSet::new(),
             page_menu: None,
             footprint_dialog: None,
             confirm_update: None,

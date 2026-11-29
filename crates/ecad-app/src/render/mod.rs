@@ -9,6 +9,7 @@
 
 mod board;
 mod board_grid;
+mod footprint;
 mod icons;
 mod icons_actions;
 mod icons_net;
@@ -18,6 +19,7 @@ mod text_svg;
 mod title;
 pub(crate) use self::board::*;
 pub(crate) use self::board_grid::*;
+pub(crate) use self::footprint::*;
 pub(crate) use self::icons::*;
 pub(crate) use self::icons_net::*;
 pub(crate) use self::labels::*;
@@ -28,8 +30,8 @@ use ecad_core::line_style::{bezier_points, dash};
 use ecad_core::primitive::{Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
 use ecad_core::LineStyle;
 use ecad_core::{
-    Board, BoardPlacement, CopperLayer, Footprint, Page, Primitive, PrimitiveKind, Pt,
-    RatsnestLine, Rect, Size, TitleBlock, RGBA,
+    Board, BoardPlacement, CopperLayer, Footprint, FootprintLayer, Pad, PadShape, Page, Primitive,
+    PrimitiveKind, Pt, RatsnestLine, Rect, Size, TitleBlock, RGBA,
 };
 use gpui::*;
 use std::collections::{HashMap, HashSet};
@@ -215,4 +217,6 @@ pub struct BoardOverlay<'a> {
     pub route_cursor: Option<Pt>,
     /// Connections still to route, drawn as the ratsnest.
     pub ratsnest: &'a [RatsnestLine],
+    /// The footprint layers shown besides the silkscreen.
+    pub shown: &'a ShownLayers,
 }

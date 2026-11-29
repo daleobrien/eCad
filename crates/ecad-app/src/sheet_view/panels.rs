@@ -523,6 +523,7 @@ impl SheetView {
 
         content = content.child(self.layers_row(board, cx));
         content = content.child(self.placing_row(board, cx));
+        content = content.child(self.shown_layers_row(cx));
         for (label, value) in [
             ("Thickness", format!("{:.2} mm", board.thickness)),
             ("Copper", board.copper_weight.clone()),

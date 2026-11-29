@@ -4,6 +4,7 @@ impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.save_window_state(window);
         self.update_caret_blink(cx);
+        self.sync_board();
         let title = format!("eCad — {}", self.display_name);
         if window.window_title() != title {
             window.set_window_title(&title);

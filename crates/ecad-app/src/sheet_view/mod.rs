@@ -1,6 +1,7 @@
 //! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
 //! control points, in-place text editing, clipboard, undo and saving.
 
+mod auto_place;
 mod board;
 mod board_layers;
 mod caret;
@@ -353,6 +354,8 @@ pub struct SheetView {
     library_collapsed: HashSet<String>,
     /// Footprint definitions by the name a placement uses, cached after lookup.
     footprint_cache: HashMap<String, Option<Footprint>>,
+    /// The drawing as the board was last brought in step with it.
+    board_synced: std::sync::Weak<Drawing>,
     /// Board items (placements) selected by clicking in the PCB.
     board_selection: HashSet<Uuid>,
     board_hover: Option<Uuid>,
@@ -455,6 +458,7 @@ impl SheetView {
             library: None,
             library_collapsed: HashSet::new(),
             footprint_cache: HashMap::new(),
+            board_synced: std::sync::Weak::new(),
             board_selection: HashSet::new(),
             board_hover: None,
             outline_selected: false,

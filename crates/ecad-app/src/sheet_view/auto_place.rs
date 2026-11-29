@@ -1,0 +1,92 @@
+//! Footprints following the schematic onto the board (see
+//! [`ecad_core::auto_place`]): checked whenever the drawing has changed, the
+//! board's changes joining the change that caused them, so one ⌘Z undoes
+//! both. The PCB's details can turn it off.
+
+use std::sync::Weak;
+
+use super::segmented::{chooser, Choice};
+use super::*;
+use ecad_core::{auto_place, Board};
+
+impl SheetView {
+    /// Bring the board in step with the schematic, if the drawing changed
+    /// since the last look.
+    pub(crate) fn sync_board(&mut self) {
+        if Weak::as_ptr(&self.board_synced) == Arc::as_ptr(&self.drawing) {
+            return;
+        }
+        self.cache_board_footprints();
+        let cache = &self.footprint_cache;
+        let bounds = |name: &str| cache.get(name).and_then(|f| f.as_ref()).map(|f| f.bounds());
+        if let Some(board) = auto_place::synced(&self.drawing, bounds) {
+            if let Some(index) = self.drawing.board_page_index() {
+                Arc::make_mut(&mut self.drawing).pages[index].board = Some(board);
+                self.dirty = true;
+            }
+        }
+        self.board_synced = Arc::downgrade(&self.drawing);
+    }
+
+    /// Look up every footprint the schematic's parts and the board name.
+    fn cache_board_footprints(&mut self) {
+        let mut names: Vec<String> = self
+            .drawing
+            .board_parts()
+            .into_iter()
+            .filter_map(|part| part.info.as_ref())
+            .map(|info| info.footprint.trim().to_string())
+            .filter(|name| !name.is_empty())
+            .collect();
+        if let Some(board) = self
+            .drawing
+            .board_page_index()
+            .and_then(|i| self.drawing.pages[i].board.as_ref())
+        {
+            names.extend(board.placements.iter().map(|p| p.footprint.clone()));
+        }
+        names.retain(|name| !self.footprint_cache.contains_key(name));
+        if names.is_empty() {
+            return;
+        }
+        let root = crate::library_location::library_root();
+        for name in names {
+            let found = root
+                .as_ref()
+                .and_then(|root| ecad_core::footprints::find(root, &name));
+            self.footprint_cache.insert(name, found);
+        }
+    }
+
+    /// The "Placing" row of the PCB's details: automatic or by hand.
+    pub(crate) fn placing_row(&self, board: &Board, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::text("Automatic", true)
+                .tip("New parts with footprints appear on the board by themselves"),
+            Choice::text("By hand", false).tip("The board changes only when you change it"),
+        ];
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(div().w(px(90.0)).text_sm().child("Placing"))
+            .child(chooser(
+                cx,
+                "auto-place",
+                choices,
+                board.auto_place,
+                |this, on, cx| this.set_auto_place(on, cx),
+            ))
+    }
+
+    fn set_auto_place(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.board_ref().is_none_or(|board| board.auto_place == on) {
+            return;
+        }
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            board.auto_place = on;
+        }
+        cx.notify();
+    }
+}

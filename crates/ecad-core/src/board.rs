@@ -250,6 +250,14 @@ pub struct Board {
     pub copper_weight: String,
     pub mask_colour: String,
     pub finish: String,
+    /// Give each schematic part with a footprint a placement as it appears
+    /// (see [`crate::auto_place`]). Saved only when off.
+    #[serde(skip_serializing_if = "is_true")]
+    pub auto_place: bool,
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 impl Default for Board {
@@ -269,6 +277,7 @@ impl Default for Board {
             copper_weight: "1 oz".to_string(),
             mask_colour: "Green".to_string(),
             finish: "HASL (lead free)".to_string(),
+            auto_place: true,
         }
     }
 }

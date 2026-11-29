@@ -273,6 +273,13 @@ the same control: a grey strip with the chosen option raised in white.
   selected schematic item, and shows its corner handles; drag one to reshape
   the board. Click anywhere else to put the handles away.
 
+- Footprints follow the schematic. A part with a footprint and pins appears
+  on the board as soon as it's on the schematic (or gets a footprint), in the
+  first free space from the board's top left, in reference order; when the
+  board is full it goes beside it. Changing a part's footprint keeps its
+  place on the board, and deleting the part, or clearing its footprint, takes
+  it off. One ⌘Z undoes the change and the board's response together.
+  **Placing: By hand** in the PCB's details turns this off.
 - Click a footprint to select it; drag to place it in 0.5 mm steps (**⌥** for
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.
 - Click a track or via to select it (**shift/⌘** toggles) — it gets a blue halo
@@ -286,7 +293,7 @@ the same control: a grey strip with the chosen option raised in white.
   straight then at 45°), **L** switches layer, **V** drops a via and switches
   layer, **Enter** finishes, **Backspace** removes the last corner and **Esc**
   stops. Tracks snap to pads, track corners and vias.
-- Thin blue **ratsnest** lines join the pads still to be connected; copper
+- Pale **ratsnest** lines join the pads still to be connected; copper
   zones (pours) draw as a faint fill on their layer.
 - The **Board** panel edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.

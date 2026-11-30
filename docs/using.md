@@ -376,8 +376,7 @@ of your drawing:
 - **A part:** the pencil on its row in the library sidebar. The part opens on
   a sheet with all the schematic tools and its details in the panel. Anything drawn beside it joins it when
   it's saved.
-- **A footprint:** the pencil on its row in the sidebar's Footprints list,
-  or Edit… under the preview in the footprint dialog. The
+- **A footprint:** the pencil on its row in the sidebar's Footprints list. The
   footprint opens as loose pads and drawing on an endless board — solder mask
   filling the whole view, with no sheet or board edge — with the PCB's
   footprint tools. Zoom to Fit with nothing picked shows the footprint's area,

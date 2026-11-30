@@ -4,8 +4,9 @@
 //! both, so the schematic part and its placement always agree
 //! ([`ecad_core::Drawing::set_footprint`]).
 //!
-//! In the dialog, typing searches, ↑ and ↓ move the highlight, Enter or a
-//! click chooses, and Esc closes it.
+//! In the dialog, typing searches, a click or ↑ and ↓ move the highlight (and
+//! its preview), and Save (or Enter, or a double-click) gives the part the
+//! highlighted footprint. Cancel or Esc closes it unchanged.
 
 use super::caret::click_text;
 use super::panels::field_label;
@@ -28,6 +29,46 @@ pub(crate) struct FootprintDialog {
     search: TextEdit,
     /// The highlighted row of [`FootprintDialog::rows`].
     highlight: usize,
+    /// The list's scrolling, kept so the highlighted row stays in view.
+    scroll: ScrollHandle,
+}
+
+/// The height of a row of the list, and of the list (in window pixels).
+const ROW_H: f32 = 22.0;
+const LIST_H: f32 = 300.0;
+/// The list's padding above its first row and below its last.
+const LIST_PAD: f32 = 2.0;
+
+/// Scroll the list so row `index` shows: in the middle of the list when
+/// `centre` (on opening), otherwise as little as it takes (moving with ↑ ↓).
+/// Worked out from the rows' fixed height, so it works before the list has
+/// been laid out; the list keeps it within what it can scroll.
+fn reveal_row(scroll: &ScrollHandle, index: usize, centre: bool) {
+    let top = LIST_PAD + index as f32 * ROW_H;
+    // Less the padding and the list's border.
+    let view = LIST_H - 2.0 * LIST_PAD - 2.0;
+    let shown: f32 = scroll.offset().y.into();
+    let shown = -shown;
+    let wanted = if centre {
+        top - (view - ROW_H) / 2.0
+    } else if top < shown {
+        top
+    } else if top + ROW_H > shown + view {
+        top + ROW_H - view
+    } else {
+        return;
+    };
+    scroll.set_offset(point(px(0.0), px(-wanted.max(0.0))));
+}
+
+/// Whether footprint `name` (from the library) is `current` (a part's): a
+/// KiCad-style `Library:Name` is `Name`, and case is ignored.
+fn same_footprint(name: &str, current: &str) -> bool {
+    fn base(s: &str) -> String {
+        let last = s.trim().rsplit([':', '/']).next().unwrap_or("");
+        last.trim().to_lowercase()
+    }
+    !name.trim().is_empty() && base(name) == base(current)
 }
 
 impl FootprintDialog {
@@ -118,12 +159,15 @@ impl SheetView {
             names,
             search: TextEdit::default(),
             highlight: 0,
+            scroll: ScrollHandle::new(),
         };
+        // The part's footprint starts highlighted, scrolled into view.
         dialog.highlight = dialog
             .rows()
             .iter()
-            .position(|(_, name)| name.eq_ignore_ascii_case(current))
+            .position(|(_, name)| same_footprint(name, current))
             .unwrap_or(0);
+        reveal_row(&dialog.scroll, dialog.highlight, true);
         self.commit_edit(cx);
         self.footprint_dialog = Some(dialog);
         window.focus(&self.focus);
@@ -148,8 +192,14 @@ impl SheetView {
                     None => self.footprint_dialog = None,
                 }
             }
-            "up" => dialog.highlight = dialog.highlight.saturating_sub(1),
-            "down" => dialog.highlight = (dialog.highlight + 1).min(count.saturating_sub(1)),
+            "up" => {
+                dialog.highlight = dialog.highlight.saturating_sub(1);
+                reveal_row(&dialog.scroll, dialog.highlight, false);
+            }
+            "down" => {
+                dialog.highlight = (dialog.highlight + 1).min(count.saturating_sub(1));
+                reveal_row(&dialog.scroll, dialog.highlight, false);
+            }
             _ => {
                 let before = dialog.search.text().to_string();
                 if !clipboard_key(&key, modifiers.secondary(), &mut dialog.search, cx) {
@@ -158,6 +208,7 @@ impl SheetView {
                 }
                 if dialog.search.text() != before {
                     dialog.highlight = 0;
+                    reveal_row(&dialog.scroll, 0, false);
                 }
             }
         }
@@ -195,8 +246,8 @@ impl SheetView {
         self.footprint_cache.insert(name, found);
     }
 
-    /// The highlighted footprint drawn, with its size and an Edit button.
-    fn footprint_preview(&self, name: &str, cx: &mut Context<Self>) -> Div {
+    /// The highlighted footprint drawn, with its size and description.
+    fn footprint_preview(&self, name: &str) -> Div {
         let column = div().w(px(220.0)).flex().flex_col().gap(px(6.0));
         let Some(Some(footprint)) = self.footprint_cache.get(name) else {
             return column.child(
@@ -244,19 +295,6 @@ impl SheetView {
                     .child(footprint.description.clone()),
             );
         }
-        if self.library_edit.is_none() {
-            let name = name.to_string();
-            column = column.child(action_button(
-                cx,
-                "footprint-edit",
-                "Edit…",
-                false,
-                move |this, cx| {
-                    this.footprint_dialog = None;
-                    this.edit_footprint(&name, cx)
-                },
-            ));
-        }
         column
     }
 
@@ -268,14 +306,28 @@ impl SheetView {
         let rows = dialog.rows();
 
         let spot = FieldSpot::default();
+        // A magnifier says it's a search box.
+        let magnifier = canvas(
+            move |_bounds, _window, _cx| (),
+            move |bounds, _state, window, cx| {
+                crate::render::paint_icon(Icon::Search, bounds, rgb(QUIET), window, cx)
+            },
+        )
+        .flex_none()
+        .w(px(14.0))
+        .h(px(14.0));
         let search_box = div()
             .relative()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
             .px(px(4.0))
             .py(px(2.0))
             .border_1()
             .border_color(rgb(0x0a64e6))
             .bg(rgb(0xffffff))
             .text_size(px(FIELD_FONT))
+            .child(magnifier)
             .child(edit_text(
                 Some(&dialog.search),
                 String::new(),
@@ -298,11 +350,12 @@ impl SheetView {
 
         let mut list = div()
             .id("footprint-list")
-            .h(px(300.0))
+            .h(px(LIST_H))
             .overflow_y_scroll()
+            .track_scroll(&dialog.scroll)
             .flex()
             .flex_col()
-            .py(px(2.0))
+            .py(px(LIST_PAD))
             .border_1()
             .border_color(rgb(EDGE))
             .bg(rgb(0xffffff));
@@ -321,19 +374,27 @@ impl SheetView {
             );
         }
         for (index, (label, name)) in rows.iter().cloned().enumerate() {
-            let current = name.eq_ignore_ascii_case(&dialog.current);
+            let current = same_footprint(&name, &dialog.current);
             let mut row = div()
                 .id(("footprint", index))
                 .flex()
+                .flex_none()
+                .items_center()
+                .h(px(ROW_H))
                 .px(px(10.0))
-                .py(px(3.0))
                 .text_size(px(13.0))
                 .child(div().flex_1().child(label))
                 .children(current.then(|| div().text_color(rgb(QUIET)).child("current")))
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                        this.choose_footprint(part, &name, cx)
+                    cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                        // A click picks it; a double-click saves it too.
+                        if ev.click_count >= 2 {
+                            this.choose_footprint(part, &name, cx);
+                        } else if let Some(dialog) = this.footprint_dialog.as_mut() {
+                            dialog.highlight = index;
+                            cx.notify();
+                        }
                     }),
                 );
             row = if index == dialog.highlight {
@@ -349,7 +410,7 @@ impl SheetView {
             .get(dialog.highlight)
             .map(|(_, name)| name.clone())
             .unwrap_or_default();
-        let preview = self.footprint_preview(&highlighted, cx);
+        let preview = self.footprint_preview(&highlighted);
         let panel = div()
             .w(px(640.0))
             .p(px(14.0))
@@ -391,7 +452,7 @@ impl SheetView {
                             .text_xs()
                             .text_color(rgb(QUIET))
                             .child(format!(
-                                "{found} of {} · ↑↓ and Enter to choose",
+                                "{found} of {} · ↑↓ to pick, Enter to save",
                                 dialog.names.len()
                             )),
                     )
@@ -401,6 +462,13 @@ impl SheetView {
                         "Cancel",
                         false,
                         |this, _cx| this.footprint_dialog = None,
+                    ))
+                    .child(action_button(
+                        cx,
+                        "footprint-save",
+                        "Save",
+                        true,
+                        move |this, cx| this.choose_footprint(part, &highlighted, cx),
                     )),
             );
 
@@ -417,5 +485,20 @@ impl SheetView {
             .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
             .child(panel)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: that brings in GPUI's own `test` attribute.
+    use super::same_footprint;
+
+    #[test]
+    fn a_parts_footprint_is_found_by_its_last_name_ignoring_case() {
+        assert!(same_footprint("SOT-23", "SOT-23"));
+        assert!(same_footprint("sot-23", "Package_TO_SOT_SMD:SOT-23"));
+        assert!(same_footprint("R_0603", " r_0603 "));
+        assert!(!same_footprint("SOT-23-5", "SOT-23"));
+        assert!(!same_footprint("", ""));
     }
 }

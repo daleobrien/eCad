@@ -2,6 +2,7 @@
 //! footprints), the small drawing at the start of each row, and the pencil at
 //! the end that opens the item in a sheet of its own for editing.
 
+use super::library_search::lit_name;
 use super::*;
 use crate::render::{paint_footprint_preview, paint_icon, paint_part_thumbnail};
 
@@ -125,9 +126,14 @@ pub(crate) fn library_row(id: impl Into<ElementId>, depth: usize) -> Stateful<Di
         .hover(|style| style.bg(rgb(ROW_HOVER)))
 }
 
-/// An item's name, cut short with an ellipsis when the sidebar is too narrow.
-pub(crate) fn row_name(name: String) -> Div {
-    div().flex_1().min_w(px(0.0)).truncate().child(name)
+/// An item's name, cut short with an ellipsis when the sidebar is too narrow,
+/// and the words of `search` lit in it.
+pub(crate) fn row_name(name: String, search: Option<&str>) -> Div {
+    let shown = match search {
+        Some(search) => lit_name(name, search),
+        None => name.into_any_element(),
+    };
+    div().flex_1().min_w(px(0.0)).truncate().child(shown)
 }
 
 /// The pencil at the end of a row, `tip` naming what it does: pressing it
@@ -188,7 +194,7 @@ impl SheetView {
         });
         library_row(("library-footprint", index), depth)
             .child(footprint_thumb(self.library_thumbs.footprint(name)))
-            .child(row_name(name.clone()))
+            .child(row_name(name.clone(), self.library_query()))
             .children(edit)
             .into_any_element()
     }

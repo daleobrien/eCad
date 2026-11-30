@@ -574,3 +574,8 @@ longer built.
   `library.txt`). A part's details no longer have Save to Library / Update
   Library Part / Edit, nor a pencil on its footprint: they change only that
   part. Editing a library item never shows the sheet's details.
+- **2026-11-30 (library search):** a magnifier beside the library sidebar's
+  switch (or ⌥⌘F) opens a search box (`sheet_view::library_search`) that
+  narrows the list showing to names holding every word typed, lights the
+  matches and opens their folders. The library's folder moved to the
+  sidebar's foot and the File menu. 4 new tests.

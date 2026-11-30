@@ -21,6 +21,7 @@ mod library;
 mod library_edit;
 mod library_folder;
 mod library_rows;
+mod library_search;
 mod no_connect;
 mod pad_select;
 mod panels;
@@ -38,6 +39,7 @@ mod view;
 use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT};
 pub(crate) use self::library::LibraryDrag;
 use self::library_rows::{LibraryTab, LibraryThumbs};
+use self::library_search::LibrarySearch;
 use self::toolbar::ToolbarPopup;
 use crate::text_edit::TextEdit;
 use ecad_core::copper_edit::CopperField;
@@ -367,6 +369,8 @@ pub struct SheetView {
     library_footprints: Vec<String>,
     /// Which list the library sidebar shows.
     library_tab: LibraryTab,
+    /// The library sidebar's search box, while it's open.
+    library_search: Option<LibrarySearch>,
     /// The drawings behind the library rows' thumbnails.
     library_thumbs: LibraryThumbs,
     /// Library folders the user has collapsed, by relative path.
@@ -498,6 +502,7 @@ impl SheetView {
             library: None,
             library_footprints: Vec::new(),
             library_tab: LibraryTab::default(),
+            library_search: None,
             library_thumbs: LibraryThumbs::default(),
             library_collapsed: HashSet::new(),
             footprint_cache: HashMap::new(),

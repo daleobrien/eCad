@@ -25,6 +25,12 @@ impl SheetView {
         if self.toolbar_popup.take().is_some() || self.page_menu.take().is_some() {
             cx.notify();
         }
+        // A click elsewhere takes the typing from the library's search box.
+        if let Some(search) = self.library_search.as_mut().filter(|s| s.focused) {
+            search.focused = false;
+            self.update_caret_blink(cx);
+            cx.notify();
+        }
         if ev.button == MouseButton::Left && self.click_in_place_editor(ev, window, cx) {
             return;
         }
@@ -439,7 +445,7 @@ impl SheetView {
     pub(crate) fn on_key(
         &mut self,
         ev: &KeyDownEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let key = ev.keystroke.key.to_lowercase();
@@ -449,6 +455,17 @@ impl SheetView {
         // While the footprint dialog is open, keys go to it.
         if self.footprint_dialog.is_some() {
             self.footprint_dialog_key(ev, cx);
+            return;
+        }
+
+        // ⌥⌘F opens (or closes) the library's search box.
+        if command && modifiers.alt && key == "f" {
+            self.toggle_library_search(window, cx);
+            return;
+        }
+        // While the library's search box has the typing, keys go to it.
+        if self.library_search_focused() {
+            self.library_search_key(ev, cx);
             return;
         }
 

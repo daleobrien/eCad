@@ -4,6 +4,7 @@
 //! onto the sheet; while dragging, the part's symbol follows the pointer.
 
 use super::library_rows::{edit_pencil, library_row, part_thumb, row_name, LibraryTab};
+use super::library_search::matches_search;
 use super::segmented::{chooser, Choice};
 use super::*;
 use crate::render::{draw_primitive, to_gpui};
@@ -45,10 +46,14 @@ struct Folder {
 }
 
 /// The folder tree of library items named by `rels`, their paths within the
-/// library: an item's index in `rels` is filed in its folder.
-fn build_tree(rels: &[&str]) -> Folder {
+/// library: an item's index in `rels` is filed in its folder, if `keep` keeps
+/// it (a search, say).
+fn build_tree(rels: &[&str], keep: impl Fn(&str) -> bool) -> Folder {
     let mut root = Folder::default();
     for (index, rel) in rels.iter().enumerate() {
+        if !keep(rel) {
+            continue;
+        }
         let segments: Vec<&str> = rel.split('/').collect();
         let mut node = &mut root;
         for (depth, segment) in segments.iter().enumerate() {
@@ -96,12 +101,26 @@ impl SheetView {
         self.ensure_library();
         let tab = self.library_tab;
         let tree = self.library_tree(tab);
+        // While searching, every folder holding a match is open.
+        let searching = self.library_query().is_some();
+        let open_all = HashSet::new();
+        let collapsed = if searching {
+            &open_all
+        } else {
+            &self.library_collapsed
+        };
         let mut shown = Vec::new();
-        shown_items(&tree, &self.library_collapsed, &mut shown);
+        shown_items(&tree, collapsed, &mut shown);
         self.load_thumbs(tab, &shown);
 
         let cx: &Context<Self> = cx;
         let rows = match tab {
+            _ if searching && shown.is_empty() => div()
+                .p(px(6.0))
+                .text_sm()
+                .text_color(rgb(0x8a8a8e))
+                .child("No matches")
+                .into_any_element(),
             LibraryTab::Parts => self.folder_rows(
                 &tree,
                 0,
@@ -128,8 +147,14 @@ impl SheetView {
             |this, tab, _cx| this.library_tab = tab,
         );
 
-        // The switch stays put above the rows, which scroll, and the
-        // library's folder below them.
+        // The switch (and the search box) stay put above the rows, which
+        // scroll, and the library's folder below them.
+        let switch_row = div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(div().flex_1().flex().justify_center().child(switch))
+            .child(self.library_search_button(cx));
         let header = div()
             .flex_none()
             .flex()
@@ -138,7 +163,8 @@ impl SheetView {
             .p(px(6.0))
             .border_b_1()
             .border_color(rgb(0xe2e2e2))
-            .child(div().flex().justify_center().child(switch));
+            .child(switch_row)
+            .children(self.library_search_field(cx));
         div()
             .id("ecad-library")
             .absolute()
@@ -166,17 +192,22 @@ impl SheetView {
             .into_any_element()
     }
 
-    /// The folder tree of the list `tab` shows.
+    /// The folder tree of the list `tab` shows: the items matching the
+    /// search, if there is one.
     fn library_tree(&self, tab: LibraryTab) -> Folder {
+        let search = self.library_query().unwrap_or_default();
         match tab {
             LibraryTab::Parts => {
                 let entries = self.library.as_deref().unwrap_or_default();
                 let rels: Vec<&str> = entries.iter().map(|e| e.rel.as_str()).collect();
-                build_tree(&rels)
+                build_tree(&rels, |rel| {
+                    let name = rel.strip_suffix(".ecadpart").unwrap_or(rel);
+                    matches_search(name, search)
+                })
             }
             LibraryTab::Footprints => {
                 let rels: Vec<&str> = self.library_footprints.iter().map(String::as_str).collect();
-                build_tree(&rels)
+                build_tree(&rels, |name| matches_search(name, search))
             }
         }
     }
@@ -214,7 +245,8 @@ impl SheetView {
     ) -> AnyElement {
         let mut column = div().flex().flex_col().gap(px(1.0));
         for child in &folder.folders {
-            let collapsed = self.library_collapsed.contains(&child.rel);
+            let collapsed =
+                self.library_query().is_none() && self.library_collapsed.contains(&child.rel);
             let marker = if collapsed { "▸" } else { "▾" };
             let rel = child.rel.clone();
             let folder_row = div()
@@ -259,7 +291,7 @@ impl SheetView {
         });
         library_row(("library-part", index), depth)
             .child(part_thumb(self.library_thumbs.part(&entry.path)))
-            .child(row_name(label))
+            .child(row_name(label, self.library_query()))
             .children(edit)
             .on_drag(drag, move |drag: &LibraryDrag, _offset, _window, cx| {
                 cx.new(|_| LibraryDragPreview::new(drag, sheet))
@@ -361,11 +393,14 @@ mod tests {
 
     #[test]
     fn the_tree_groups_parts_into_their_folders() {
-        let tree = build_tree(&[
-            "Alpha/one.ecadpart",
-            "Alpha/two.ecadpart",
-            "Beta/sub/three.ecadpart",
-        ]);
+        let tree = build_tree(
+            &[
+                "Alpha/one.ecadpart",
+                "Alpha/two.ecadpart",
+                "Beta/sub/three.ecadpart",
+            ],
+            |_| true,
+        );
 
         assert_eq!(tree.folders.len(), 2);
         assert!(tree.parts.is_empty());
@@ -386,14 +421,29 @@ mod tests {
 
     #[test]
     fn flat_names_are_all_at_the_top() {
-        let tree = build_tree(&["SOT-23", "R_0603", "MX_1u"]);
+        let tree = build_tree(&["SOT-23", "R_0603", "MX_1u"], |_| true);
         assert!(tree.folders.is_empty());
         assert_eq!(tree.parts, vec![0, 1, 2]);
     }
 
     #[test]
+    fn a_search_keeps_only_matches_in_their_folders() {
+        let rels = [
+            "Passives/R 0603",
+            "Passives/C 0805",
+            "ICs/XIAO",
+            "R 0603 loose",
+        ];
+        let tree = build_tree(&rels, |rel| rel.contains("0603"));
+        assert_eq!(tree.parts, vec![3]);
+        assert_eq!(tree.folders.len(), 1);
+        assert_eq!(tree.folders[0].name, "Passives");
+        assert_eq!(tree.folders[0].parts, vec![0]);
+    }
+
+    #[test]
     fn only_rows_in_open_folders_are_shown() {
-        let tree = build_tree(&["A/one", "A/two", "B/sub/three", "top"]);
+        let tree = build_tree(&["A/one", "A/two", "B/sub/three", "top"], |_| true);
         let mut all = Vec::new();
         shown_items(&tree, &HashSet::new(), &mut all);
         assert_eq!(all, vec![0, 1, 2, 3]);

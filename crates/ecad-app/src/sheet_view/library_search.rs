@@ -1,0 +1,276 @@
+//! Searching the library sidebar: the magnifier beside the Parts / Footprints
+//! switch (or ⌥⌘F) opens a search box under it that narrows the list showing
+//! to the items whose names hold every word typed, ignoring case, with the
+//! matches lit and their folders open. Esc, or the magnifier again, closes it.
+
+use std::ops::Range;
+
+use super::caret::{click_text, clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT};
+use super::*;
+use crate::render::paint_icon;
+use crate::text_edit::TextEdit;
+
+const EDGE: u32 = 0xcccccc;
+const FOCUS_EDGE: u32 = 0x0a64e6;
+const QUIET: u32 = 0x6e6e73;
+const HOVER_BG: u32 = 0xe4e4e4;
+/// The highlight behind the matching letters of a name.
+const LIT: u32 = 0xfde68a;
+
+/// The open search box.
+pub(crate) struct LibrarySearch {
+    pub(crate) edit: TextEdit,
+    /// Typing goes to the box (until a click elsewhere).
+    pub(crate) focused: bool,
+}
+
+/// The words of `search`, lower case.
+fn words(search: &str) -> Vec<String> {
+    search.split_whitespace().map(str::to_lowercase).collect()
+}
+
+/// Whether `name` holds every word of `search`, ignoring case. An empty
+/// search matches everything.
+pub(crate) fn matches_search(name: &str, search: &str) -> bool {
+    let name = name.to_lowercase();
+    words(search)
+        .iter()
+        .all(|word| name.contains(word.as_str()))
+}
+
+/// Where the words of `search` appear in `name` (byte ranges, in order and
+/// not overlapping), for lighting them. None when case folding changes the
+/// name's length, so the ranges couldn't be trusted.
+pub(crate) fn match_ranges(name: &str, search: &str) -> Vec<Range<usize>> {
+    let lower = name.to_lowercase();
+    if lower.len() != name.len() {
+        return Vec::new();
+    }
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    for word in words(search) {
+        let mut from = 0;
+        while let Some(at) = lower[from..].find(word.as_str()) {
+            let start = from + at;
+            ranges.push(start..start + word.len());
+            from = start + word.len();
+        }
+    }
+    ranges.sort_by_key(|r| r.start);
+    let mut merged: Vec<Range<usize>> = Vec::new();
+    for range in ranges {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    merged
+}
+
+/// `name`, with the words of `search` lit.
+pub(crate) fn lit_name(name: String, search: &str) -> AnyElement {
+    let ranges = match_ranges(&name, search);
+    if ranges.is_empty() {
+        return name.into_any_element();
+    }
+    let lit = HighlightStyle {
+        background_color: Some(rgb(LIT).into()),
+        ..HighlightStyle::default()
+    };
+    StyledText::new(name)
+        .with_highlights(ranges.into_iter().map(|range| (range, lit)))
+        .into_any_element()
+}
+
+impl SheetView {
+    /// The search typed, if the box is open with something in it.
+    pub(crate) fn library_query(&self) -> Option<&str> {
+        self.library_search
+            .as_ref()
+            .map(|search| search.edit.text())
+            .filter(|text| !text.trim().is_empty())
+    }
+
+    /// Whether typing goes to the search box.
+    pub(crate) fn library_search_focused(&self) -> bool {
+        self.library_search
+            .as_ref()
+            .is_some_and(|search| search.focused)
+    }
+
+    /// Open the search box (showing the library if it's hidden) and type into
+    /// it, or close it if it's open.
+    pub(crate) fn toggle_library_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.library_search.is_some() && self.show_library {
+            self.library_search = None;
+        } else {
+            self.show_library = true;
+            self.commit_edit(cx);
+            self.library_search = Some(LibrarySearch {
+                edit: TextEdit::default(),
+                focused: true,
+            });
+            window.focus(&self.focus);
+        }
+        self.update_caret_blink(cx);
+        cx.notify();
+    }
+
+    /// A key press while the search box has the typing.
+    pub(crate) fn library_search_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
+        let key = ev.keystroke.key.to_lowercase();
+        let modifiers = &ev.keystroke.modifiers;
+        match key.as_str() {
+            "escape" => self.library_search = None,
+            "enter" | "return" => {
+                if let Some(search) = self.library_search.as_mut() {
+                    search.focused = false;
+                }
+            }
+            _ => {
+                if let Some(search) = self.library_search.as_mut() {
+                    if !clipboard_key(&key, modifiers.secondary(), &mut search.edit, cx) {
+                        let typed = ev.keystroke.key_char.as_deref();
+                        search.edit.key(&key, typed, key_mods(modifiers));
+                    }
+                }
+            }
+        }
+        self.caret_on = true;
+        self.update_caret_blink(cx);
+        cx.notify();
+    }
+
+    /// The magnifier beside the switch, lit while the search box is open.
+    pub(crate) fn library_search_button(&self, cx: &Context<Self>) -> Stateful<Div> {
+        let open = self.library_search.is_some();
+        let mut button = div()
+            .id("library-search")
+            .flex_none()
+            .w(px(26.0))
+            .h(px(24.0))
+            .p(px(4.0))
+            .rounded(px(5.0))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .tooltip(|_window, cx| {
+                cx.new(|_cx| IconTooltip {
+                    text: "Search (⌥⌘F)",
+                })
+                .into()
+            })
+            .child(
+                canvas(
+                    move |_bounds, _window, _cx| (),
+                    move |bounds, _state, window, cx| {
+                        paint_icon(Icon::Search, bounds, rgb(QUIET), window, cx)
+                    },
+                )
+                .size_full(),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.toggle_library_search(window, cx)
+                }),
+            );
+        if open {
+            button = button.bg(rgb(0xdde6f5));
+        }
+        button
+    }
+
+    /// The search box under the switch, while it's open.
+    pub(crate) fn library_search_field(&self, cx: &Context<Self>) -> Option<Div> {
+        let search = self.library_search.as_ref()?;
+        let spot = FieldSpot::default();
+        let edge = if search.focused { FOCUS_EDGE } else { EDGE };
+        let shown = edit_text(
+            search.focused.then_some(&search.edit),
+            search.edit.text().to_string(),
+            self.caret_on,
+            &spot,
+        );
+        let field = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .relative()
+            .overflow_hidden()
+            .px(px(4.0))
+            .py(px(2.0))
+            .border_1()
+            .border_color(rgb(edge))
+            .rounded(px(4.0))
+            .bg(rgb(0xffffff))
+            .text_size(px(FIELD_FONT))
+            .child(shown)
+            .child(spot.tracker())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    if let Some(search) = this.library_search.as_mut() {
+                        search.focused = true;
+                        if let Some(at) = spot.caret_at(search.edit.text(), ev.position, window) {
+                            click_text(&mut search.edit, at, ev);
+                        }
+                    }
+                    window.focus(&this.focus);
+                    this.caret_on = true;
+                    this.update_caret_blink(cx);
+                    cx.notify();
+                }),
+            );
+        let clear = div()
+            .id("library-search-close")
+            .flex_none()
+            .px(px(4.0))
+            .rounded(px(4.0))
+            .text_color(rgb(QUIET))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .child("✕")
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    this.library_search = None;
+                    this.update_caret_blink(cx);
+                    cx.notify();
+                }),
+            );
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(field)
+                .child(clear),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: that brings in GPUI's own `test` attribute.
+    use super::{match_ranges, matches_search};
+
+    #[test]
+    fn every_word_must_appear_in_any_order_and_case() {
+        assert!(matches_search("SOT-23-5", "sot 5"));
+        assert!(matches_search("XIAO-nRF54L15", "nrf xiao"));
+        assert!(matches_search("Anything", ""));
+        assert!(matches_search("Anything", "   "));
+        assert!(!matches_search("R_0603", "0805"));
+        assert!(!matches_search("R_0603", "r 0805"));
+    }
+
+    #[test]
+    fn matches_are_lit_in_order_without_overlap() {
+        assert_eq!(match_ranges("SOT-23-5", "sot"), vec![0..3]);
+        assert_eq!(match_ranges("R_0603_0603", "0603"), vec![2..6, 7..11]);
+        assert_eq!(match_ranges("abcdef", "cde bcd"), vec![1..5]);
+        assert_eq!(
+            match_ranges("XIAO", "nope"),
+            Vec::<std::ops::Range<usize>>::new()
+        );
+    }
+}

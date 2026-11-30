@@ -159,6 +159,11 @@ pub(crate) fn action_shape(
                 false,
             );
         }
+        Icon::Search => {
+            // A magnifying glass: a lens with its handle to the bottom right.
+            icon_arc(stroke, sp, 10.0, 14.0, 6.5, 0.0, std::f32::consts::TAU);
+            icon_line(stroke, sp, (14.8, 9.2), (20.5, 3.5));
+        }
         Icon::Pencil => {
             // A pencil lying corner to corner, its point at the bottom left.
             icon_poly(

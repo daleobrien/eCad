@@ -51,7 +51,11 @@ Customise Toolbar sheet is planned.
 
 The sidebar (the **Library** button at the toolbar's left end) has a switch
 at the top between **Parts** and **Footprints**, each with its count, which
-stays in view as the list scrolls. The library's folder is named quietly at
+stays in view as the list scrolls. The magnifier beside it (or **⌥⌘F**) opens
+a search box: the list shows only the items whose names hold every word
+typed, in any order and ignoring case, with the matches lit and their folders
+open. Enter or a click elsewhere leaves the search in place; **Esc**, the ✕
+or the magnifier again closes it. The library's folder is named quietly at
 the foot (hover for its full path); its pencil, or **File ▸ Library
 Folder…**, picks another folder, remembered between launches. **File ▸ Show
 Library Folder** shows it in Finder. Parts show

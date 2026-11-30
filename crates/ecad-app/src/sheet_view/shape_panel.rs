@@ -2,6 +2,7 @@
 //! net label or wire): its numbers and words, each editable in place, and
 //! its line style, colour and fill, and for a net label its symbol.
 
+use super::panels::field_label;
 use super::segmented::{chooser, Choice};
 use super::toolbar::{palette, style_sample, to_rgba};
 use super::*;
@@ -32,10 +33,12 @@ impl SheetView {
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .child(div().w(px(84.0)).text_sm().child(field.label(item)))
+                    .child(field_label(field.label(item)))
                     .child(
                         div()
                             .flex_1()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
                             .px(px(4.0))
                             .py(px(2.0))
                             .border_1()
@@ -77,7 +80,7 @@ impl SheetView {
         if item.kind == PrimitiveKind::Pin {
             content = content
                 .child(section("Type"))
-                .child(self.pin_type_chooser(id, 0, item, cx))
+                .child(self.pin_type_menu(id, 0, item, true, cx))
                 .child(section("Connection"))
                 .child(self.no_connect_chooser(id, 0, item, cx));
         }

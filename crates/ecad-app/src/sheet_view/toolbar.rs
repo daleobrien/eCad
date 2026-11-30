@@ -113,7 +113,7 @@ impl SheetView {
     fn toolbar_group(&self, items: &[ToolbarItem], cx: &mut Context<Self>) -> AnyElement {
         let mut group = div().flex().items_center().gap(px(6.0));
         let mut buttons: Vec<AnyElement> = Vec::new();
-        for &item in items {
+        for &item in items.iter().filter(|&&item| self.item_shown(item)) {
             match item.icon() {
                 Some(icon) => buttons.push(self.toolbar_button(item, icon, cx)),
                 None => {
@@ -132,6 +132,7 @@ impl SheetView {
 
     fn toolbar_button(&self, item: ToolbarItem, icon: Icon, cx: &mut Context<Self>) -> AnyElement {
         let state = self.item_state(item);
+        let label = self.item_label(item);
         let color = match (state.enabled, state.active) {
             (false, _) => DISABLED,
             (true, true) => ACTIVE,
@@ -145,7 +146,7 @@ impl SheetView {
             .flex()
             .items_center()
             .justify_center()
-            .tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: item.label() }).into())
+            .tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: label }).into())
             .child(icon_canvas(icon, color));
         if state.active {
             button = button.bg(rgb(ACTIVE_BG));

@@ -118,7 +118,7 @@ impl SheetView {
 
     pub(crate) fn board_contains(&self, sheet: Pt) -> bool {
         self.board_ref()
-            .is_some_and(|board| rect_contains(board.frame(), sheet))
+            .is_some_and(|board| self.board_is_endless() || rect_contains(board.frame(), sheet))
     }
 
     pub(crate) fn ensure_board_footprints(&mut self) {
@@ -355,17 +355,20 @@ impl SheetView {
             // A click on a pad picks the pad too, lighting up its net.
             self.board_pad = self.board_pad_at(bp).filter(|pad| pad.0 == id);
             if ev.click_count >= 2 && !toggling {
-                // Double-clicking a footprint shows its placement settings.
+                // Double-clicking a footprint picks it alone.
                 self.board_selection = HashSet::from([id]);
-                self.show_inspector_tab(RightTab::Board);
             }
             if toggling {
                 if !self.board_selection.remove(&id) {
                     self.board_selection.insert(id);
                 }
-            } else if !self.board_selection.contains(&id) {
-                self.board_selection.clear();
-                self.board_selection.insert(id);
+            } else {
+                if !self.board_selection.contains(&id) {
+                    self.board_selection.clear();
+                    self.board_selection.insert(id);
+                }
+                // Clicking a footprint shows its placement's details.
+                self.show_inspector_tab(RightTab::Board);
             }
             let reference = self
                 .board_ref()
@@ -404,16 +407,17 @@ impl SheetView {
             cx.notify();
             return;
         }
-        if self.board_edge_at(bp) {
+        if !self.board_is_endless() && self.board_edge_at(bp) {
             self.outline_selected = true;
             self.board_selection.clear();
             self.board_drag = BoardDrag::Idle;
             cx.notify();
             return;
         }
-        let inside = self
-            .board_ref()
-            .is_some_and(|board| point_in_polygon(bp, &board.outline));
+        let inside = self.board_is_endless()
+            || self
+                .board_ref()
+                .is_some_and(|board| point_in_polygon(bp, &board.outline));
         if inside {
             if !toggling {
                 self.board_selection.clear();
@@ -444,7 +448,7 @@ impl SheetView {
         match self.board_drag {
             BoardDrag::Idle => {
                 let hot = self.board_placement_at(bp);
-                let edge = hot.is_none() && self.board_edge_at(bp);
+                let edge = hot.is_none() && !self.board_is_endless() && self.board_edge_at(bp);
                 if self.board_hover != hot || self.outline_hover != edge {
                     self.board_hover = hot;
                     self.outline_hover = edge;

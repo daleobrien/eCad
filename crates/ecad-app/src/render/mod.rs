@@ -14,6 +14,7 @@ mod footprint;
 mod icons;
 mod icons_actions;
 mod icons_net;
+mod icons_pin;
 mod labels;
 mod primitives;
 mod text_svg;
@@ -264,4 +265,7 @@ pub struct BoardOverlay<'a> {
     /// Placements whose part is selected on the schematic, drawn as
     /// selected.
     pub linked: &'a HashSet<Uuid>,
+    /// While a footprint is edited, the board has no edge: solder mask fills
+    /// this area (sheet millimetres, the whole view), with no outline.
+    pub endless: Option<Rect>,
 }

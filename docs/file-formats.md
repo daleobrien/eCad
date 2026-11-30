@@ -139,7 +139,7 @@ Every primitive has a `kind` and `points`; the rest have defaults:
 | `radius` | 0 | A pin's length. For text, the radius of the arc it follows (0 for straight text). |
 | `field` | — | Text that shows one of the part's details: `"reference"`, `"value"`, `"name"` or `"footprint"`. |
 | `hidden` | — | `true` for such a label that has been turned off. |
-| `pin_type` | passive | `"passive"`, `"input"`, `"output"`, `"bidirectional"`, `"power"`, `"openCollector"` or `"noConnect"`. |
+| `pin_type` | passive | `"passive"`, `"input"`, `"output"`, `"bidirectional"`, `"power"`, `"ground"`, `"openCollector"` or `"noConnect"`. |
 | `name_hidden` | — | `true` when a pin's name isn't drawn. |
 | `no_connect` | — | `true` for a pin left open on purpose (drawn with ✕). |
 | `net_style` | plain | How a net label is drawn: `"label"`, `"powerBar"`, `"powerArrow"`, `"ground"`, `"signalGround"` or `"chassis"`. |

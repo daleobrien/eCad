@@ -1,8 +1,9 @@
 //! Design ▸ Check Design: an electrical rules check (the schematic rules).
 //!
 //! It lists pins left unconnected, nets with only one pin, outputs fighting,
-//! power pins with no supply, duplicate or missing reference numbers, and loose
-//! wire ends and net labels. Pins marked Not Connected (✕) are left alone.
+//! power pins with no supply, ground pins with no ground symbol or on a power
+//! net, duplicate or missing reference numbers, and loose wire ends and net
+//! labels. Pins marked Not Connected (✕) are left alone.
 //!
 //! The PCB rules (copper spacing, unrouted nets, parts off the board) arrive
 //! with the board phases.
@@ -185,6 +186,33 @@ impl DesignCheck {
                     }
                 }
             }
+
+            // Ground pins: wanted on a net with a ground symbol, never on a
+            // power net.
+            let ground: Option<ItemRef> = types
+                .iter()
+                .find(|(_, t)| *t == PinType::Ground)
+                .map(|(r, _)| *r);
+            if let Some(g) = ground {
+                let styles: Vec<NetStyle> = net
+                    .labels
+                    .iter()
+                    .filter_map(|r| label_style.get(r).copied())
+                    .collect();
+                let at = pins.get(&g);
+                let point = at.and_then(|at| at.item.points.first().copied());
+                if let (Some((severity, problem)), Some(at), Some(point)) =
+                    (ground_problem(&styles), at, point)
+                {
+                    issues.push(DesignIssue {
+                        severity,
+                        message: problem.message(&net.name, &name(&g)),
+                        page: at.page,
+                        point,
+                        part: Some(at.part.id),
+                    });
+                }
+            }
         }
 
         // References: missing or used twice.
@@ -301,14 +329,50 @@ impl DesignCheck {
 }
 
 fn is_supply(style: NetStyle) -> bool {
+    is_power(style) || is_ground(style)
+}
+
+/// A power symbol: a bar or an arrow.
+fn is_power(style: NetStyle) -> bool {
+    matches!(style, NetStyle::PowerBar | NetStyle::PowerArrow)
+}
+
+/// A ground symbol: ground, signal ground or chassis.
+fn is_ground(style: NetStyle) -> bool {
     matches!(
         style,
-        NetStyle::PowerBar
-            | NetStyle::PowerArrow
-            | NetStyle::Ground
-            | NetStyle::SignalGround
-            | NetStyle::Chassis
+        NetStyle::Ground | NetStyle::SignalGround | NetStyle::Chassis
     )
+}
+
+/// What is wrong with a net that has ground pins, from its labels' styles.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum GroundProblem {
+    /// It has a power symbol: the supply is shorted to ground.
+    OnPower,
+    /// It has no ground symbol, so nothing says it is ground.
+    NoGround,
+}
+
+impl GroundProblem {
+    /// What the design check says about ground pin `pin` on net `net`.
+    fn message(self, net: &str, pin: &str) -> String {
+        match self {
+            Self::OnPower => format!("Ground pin {pin} is on power net {net}"),
+            Self::NoGround => format!("Net {net} has ground pins but no ground symbol ({pin})"),
+        }
+    }
+}
+
+/// The trouble with ground pins on a net whose labels have `styles`, if any.
+fn ground_problem(styles: &[NetStyle]) -> Option<(Severity, GroundProblem)> {
+    if styles.iter().any(|s| is_power(*s)) {
+        Some((Severity::Error, GroundProblem::OnPower))
+    } else if !styles.iter().any(|s| is_ground(*s)) {
+        Some((Severity::Warning, GroundProblem::NoGround))
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -354,6 +418,48 @@ mod tests {
         assert!(issues
             .iter()
             .any(|i| i.message.contains("is not connected")));
+    }
+
+    /// U1, whose one pin (at the origin) is a ground pin, and a net label of
+    /// `style` on that pin.
+    fn grounded(style: NetStyle, net: &str) -> Drawing {
+        let mut chip = part("U", Some(1));
+        chip.items[0].pin_type = Some(PinType::Ground);
+        let mut label = Primitive::new(PrimitiveKind::NetLabel, vec![pt(0.0, 0.0)]);
+        label.text = net.to_string();
+        label.net_style = Some(style);
+        drawing(vec![chip, Part::new(vec![label], None)])
+    }
+
+    #[test]
+    fn ground_pins_want_a_ground_symbol_and_no_power_symbol() {
+        let about_ground = |i: &DesignIssue| i.message.to_lowercase().contains("ground pin");
+        let fine = DesignCheck::run(&grounded(NetStyle::Ground, "GND"));
+        assert!(!fine.iter().any(about_ground));
+
+        let plain = DesignCheck::run(&grounded(NetStyle::Label, "GND"));
+        assert!(plain
+            .iter()
+            .any(|i| i.message.contains("has ground pins but no ground symbol")));
+
+        let shorted = DesignCheck::run(&grounded(NetStyle::PowerBar, "3V3"));
+        let error = shorted.iter().find(|i| i.severity == Severity::Error);
+        assert!(error.is_some_and(|i| i.message.contains("Ground pin U1-1 is on power net 3V3")));
+    }
+
+    #[test]
+    fn the_ground_rule_reads_the_labels() {
+        use NetStyle::*;
+        assert_eq!(ground_problem(&[Ground]), None);
+        assert_eq!(ground_problem(&[Chassis, Label]), None);
+        assert_eq!(
+            ground_problem(&[]),
+            Some((Severity::Warning, GroundProblem::NoGround))
+        );
+        assert_eq!(
+            ground_problem(&[Ground, PowerArrow]),
+            Some((Severity::Error, GroundProblem::OnPower))
+        );
     }
 
     #[test]

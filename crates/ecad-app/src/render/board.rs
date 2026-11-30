@@ -177,43 +177,50 @@ pub fn paint_board(
         from_below: overlay.from_below,
     };
 
-    // The area panel the board sits in: warm paper with a dot grid.
-    let frame = board.frame();
-    fill_rect_model(view, frame, PAPER, window);
-    paint_board_dots(view, board, frame, window);
-    stroke_rect_model(
-        view,
-        frame,
-        1.0,
-        Rgba {
-            r: 0.71,
-            g: 0.68,
-            b: 0.635,
-            a: 1.0,
-        },
-        window,
-    );
-
-    // The board shape: a dark, milky blue solder mask.
+    // The board's shape on the sheet (also the extent of its copper zones).
     let outline: Vec<Pt> = board.outline.iter().map(|p| bs.pt(*p)).collect();
-    if outline.len() >= 3 {
-        fill_poly(&outline, SOLDER_MASK, view, window);
-        let (edge, width) = if overlay.outline_selected {
-            (SELECT, 2.5)
-        } else if overlay.outline_hover {
-            (HOVER, 1.75)
-        } else {
-            (
-                Rgba {
-                    r: 0.16,
-                    g: 0.22,
-                    b: 0.28,
-                    a: 1.0,
-                },
-                1.0,
-            )
-        };
-        stroke_poly(&outline, true, width, edge, view, window);
+    if let Some(area) = overlay.endless {
+        // A footprint being edited: solder mask without end, and no outline.
+        fill_rect_model(view, area, SOLDER_MASK, window);
+        paint_board_dots(view, board, area, MASK_DOT, window);
+    } else {
+        // The area panel the board sits in: warm paper with a dot grid.
+        let frame = board.frame();
+        fill_rect_model(view, frame, PAPER, window);
+        paint_board_dots(view, board, frame, PAPER_DOT, window);
+        stroke_rect_model(
+            view,
+            frame,
+            1.0,
+            Rgba {
+                r: 0.71,
+                g: 0.68,
+                b: 0.635,
+                a: 1.0,
+            },
+            window,
+        );
+
+        // The board shape: a dark, milky blue solder mask.
+        if outline.len() >= 3 {
+            fill_poly(&outline, SOLDER_MASK, view, window);
+            let (edge, width) = if overlay.outline_selected {
+                (SELECT, 2.5)
+            } else if overlay.outline_hover {
+                (HOVER, 1.75)
+            } else {
+                (
+                    Rgba {
+                        r: 0.16,
+                        g: 0.22,
+                        b: 0.28,
+                        a: 1.0,
+                    },
+                    1.0,
+                )
+            };
+            stroke_poly(&outline, true, width, edge, view, window);
+        }
     }
 
     // Corner handles for reshaping the outline, once it is selected.

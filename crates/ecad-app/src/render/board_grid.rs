@@ -10,16 +10,31 @@ const CLOSEST_PX: f32 = 6.0;
 /// The most dots drawn at once.
 const MOST_DOTS: usize = 40_000;
 
-const DOT: Rgba = Rgba {
+/// Dots on the warm paper around a board.
+pub(crate) const PAPER_DOT: Rgba = Rgba {
     r: 0.62,
     g: 0.59,
     b: 0.54,
     a: 1.0,
 };
 
+/// Dots on solder mask, where a footprint is edited on an endless board.
+pub(crate) const MASK_DOT: Rgba = Rgba {
+    r: 1.0,
+    g: 1.0,
+    b: 1.0,
+    a: 0.22,
+};
+
 /// Dot the area `frame` (sheet millimetres) every [`PITCH`] board
-/// millimetres from the board's origin, as one path.
-pub(crate) fn paint_board_dots(view: &View, board: &Board, frame: Rect, window: &mut Window) {
+/// millimetres from the board's origin in `color`, as one path.
+pub(crate) fn paint_board_dots(
+    view: &View,
+    board: &Board,
+    frame: Rect,
+    color: Rgba,
+    window: &mut Window,
+) {
     let step = PITCH * board.scale;
     if view.len(step) < CLOSEST_PX {
         return;
@@ -43,7 +58,7 @@ pub(crate) fn paint_board_dots(view: &View, board: &Board, frame: Rect, window: 
         }
     }
     if let Ok(path) = pb.build() {
-        window.paint_path(path, DOT);
+        window.paint_path(path, color);
     }
 }
 

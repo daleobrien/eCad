@@ -1,6 +1,21 @@
 use super::segmented::{chooser, toggles, Choice};
 use super::*;
 
+/// The width of the labels before the fields in the details panels: room for
+/// "Manufacturer" on one line.
+const FIELD_LABEL_WIDTH: f32 = 96.0;
+
+/// A field's label in a details panel, on one line, cut short with an
+/// ellipsis if it is too long for its column.
+pub(crate) fn field_label(label: impl Into<SharedString>) -> Div {
+    div()
+        .flex_none()
+        .w(px(FIELD_LABEL_WIDTH))
+        .text_sm()
+        .truncate()
+        .child(label.into())
+}
+
 impl SheetView {
     /// Open the inspector (if it is closed) on `tab`. The sheet keeps its
     /// zoom and position rather than refitting, so nothing jumps.
@@ -106,10 +121,12 @@ impl SheetView {
                         .flex()
                         .items_center()
                         .gap(px(6.0))
-                        .child(div().w(px(84.0)).text_sm().child(label))
+                        .child(field_label(label))
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(0.0))
+                                .overflow_hidden()
                                 .px(px(4.0))
                                 .py(px(2.0))
                                 .border_1()
@@ -170,7 +187,7 @@ impl SheetView {
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .child(div().w(px(84.0)).text_sm().child("Pin names"))
+                            .child(field_label("Pin names"))
                             .child(chooser(
                                 cx,
                                 "pin-names",
@@ -402,6 +419,8 @@ impl SheetView {
                             .child(
                                 div()
                                     .flex_1()
+                                    .min_w(px(0.0))
+                                    .overflow_hidden()
                                     .px(px(4.0))
                                     .py(px(2.0))
                                     .border_1()
@@ -502,6 +521,8 @@ impl SheetView {
                     .child(
                         div()
                             .flex_1()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
                             .px(px(4.0))
                             .py(px(2.0))
                             .border_1()

@@ -3,7 +3,7 @@
 //! it as a drawing of its own in place of yours: a part on a sheet, with the
 //! schematic tools; a footprint as loose pads and drawing on a small board,
 //! with the footprint tools. A bar along the bottom says what's being
-//! edited, with **Save** and **Close**.
+//! edited, with **Save** (once something has changed) and **Close**.
 //!
 //! Save (or ⌘S) writes it back to the library, and redraws the copies of a
 //! part in your drawing (one undo step there) or the placements of a
@@ -167,6 +167,14 @@ impl SheetView {
         cx.notify();
     }
 
+    /// Whether the board has no edge: while a footprint is edited, it is
+    /// drawn on solder mask that fills the view, with no sheet behind it.
+    pub(crate) fn board_is_endless(&self) -> bool {
+        self.library_edit
+            .as_ref()
+            .is_some_and(|edit| matches!(edit.kind, EditKind::Footprint { .. }))
+    }
+
     /// Put your drawing back, leaving the edit.
     pub(crate) fn end_library_edit(&mut self, cx: &mut Context<Self>) {
         let Some(edit) = self.library_edit.take() else {
@@ -302,17 +310,19 @@ impl SheetView {
                     },
                 ));
         } else {
-            bar = bar
-                .child(action_button(cx, "edit-save", "Save", true, |this, cx| {
+            // Save shows only once there is something to save.
+            if self.dirty {
+                bar = bar.child(action_button(cx, "edit-save", "Save", true, |this, cx| {
                     this.save_library_edit(cx)
-                }))
-                .child(action_button(
-                    cx,
-                    "edit-close",
-                    "Close",
-                    false,
-                    |this, cx| this.close_library_edit(cx),
-                ));
+                }));
+            }
+            bar = bar.child(action_button(
+                cx,
+                "edit-close",
+                "Close",
+                false,
+                |this, cx| this.close_library_edit(cx),
+            ));
         }
         Some(bar.into_any_element())
     }

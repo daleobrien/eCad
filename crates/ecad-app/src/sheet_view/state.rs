@@ -38,7 +38,8 @@ impl SheetView {
             Some(undo) => undo.before,
             None => self.view_snap(),
         };
-        let target = if self.board_selection.is_empty() {
+        // On an endless board, with nothing picked, the footprint's area.
+        let target = if self.board_selection.is_empty() && !self.board_is_endless() {
             self.selection_bounds()
         } else {
             self.board_selection_bounds()

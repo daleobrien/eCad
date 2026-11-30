@@ -454,6 +454,8 @@ pub struct SheetView {
     pcb_toolbar: crate::toolbar::Layout,
     /// The toolbar pop-up that is open (line width or colour), if any.
     toolbar_popup: Option<ToolbarPopup>,
+    /// The pin whose type drop-down is open: its part and item.
+    pin_menu: Option<(Uuid, usize)>,
     /// The last click was in the PCB, so the PCB toolbar is shown.
     in_pcb: bool,
     /// The wiring that follows the parts being dragged.
@@ -552,6 +554,7 @@ impl SheetView {
             ),
             pcb_toolbar: crate::toolbar::Layout::load(crate::toolbar::ToolbarContext::Pcb),
             toolbar_popup: None,
+            pin_menu: None,
             in_pcb: false,
             follow: None,
             caret_on: true,

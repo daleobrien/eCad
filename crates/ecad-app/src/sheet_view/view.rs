@@ -217,6 +217,7 @@ impl Render for SheetView {
             .collect();
         let title = drawing.title_block.clone();
         let chrome = self.library_edit.is_none();
+        let endless = self.board_is_endless();
         let page_count = drawing.pages.len();
         let off_page = drawing.off_page_nets();
         let junctions = Netlist::new(drawing.as_ref())
@@ -300,7 +301,14 @@ impl Render for SheetView {
                                 off_page: &off_page,
                                 chrome,
                             };
-                            paint_page(&view, &context, &junctions, &overlay, window, cx);
+                            // An endless board covers the whole view: no sheet.
+                            let endless = endless.then(|| {
+                                let top_left = view.model_at(bounds.origin);
+                                Rect::from_corners(top_left, view.model_at(bounds.bottom_right()))
+                            });
+                            if endless.is_none() {
+                                paint_page(&view, &context, &junctions, &overlay, window, cx);
+                            }
                             if let Some(board) = page.board.as_ref() {
                                 let copper =
                                     ecad_core::BoardCopper::new(&drawing, &board_footprints);
@@ -322,6 +330,7 @@ impl Render for SheetView {
                                     draft_preview: draft_preview.as_ref(),
                                     draft_layer,
                                     linked: &linked_placements,
+                                    endless,
                                 };
                                 paint_board(
                                     &view,

@@ -48,6 +48,28 @@ impl SheetView {
         }
     }
 
+    /// Whether `item` shows in the toolbar. While a library part or
+    /// footprint is edited, its Save button saves the edit, and shows only
+    /// once there is something to save.
+    pub(crate) fn item_shown(&self, item: ToolbarItem) -> bool {
+        match item {
+            ToolbarItem::SaveFootprint | ToolbarItem::SavePart => {
+                self.library_edit.is_none() || self.dirty
+            }
+            _ => true,
+        }
+    }
+
+    /// What `item`'s tooltip says.
+    pub(crate) fn item_label(&self, item: ToolbarItem) -> &'static str {
+        match item {
+            ToolbarItem::SaveFootprint | ToolbarItem::SavePart if self.library_edit.is_some() => {
+                "Save Changes to the Library (⌘S)"
+            }
+            _ => item.label(),
+        }
+    }
+
     pub(crate) fn item_state(&self, item: ToolbarItem) -> ItemState {
         let selected = !self.selection.is_empty();
         match item {
@@ -100,6 +122,10 @@ impl SheetView {
             }
             ToolbarItem::DraftShape(kind) => {
                 ItemState::active_if(self.draft_tool == Some(DraftTool::Shape(kind)))
+            }
+            // Editing a library item, it saves the edit (shown once changed).
+            ToolbarItem::SaveFootprint | ToolbarItem::SavePart if self.library_edit.is_some() => {
+                ItemState::ENABLED
             }
             ToolbarItem::SaveFootprint => ItemState::enabled_if(self.selected_drafts() > 0),
             ToolbarItem::SavePart => ItemState::enabled_if(selected),
@@ -199,6 +225,9 @@ impl SheetView {
             ToolbarItem::DraftPad(kind) => self.toggle_draft_tool(DraftTool::Pad(kind), cx),
             ToolbarItem::DraftGrid => self.toggle_draft_tool(DraftTool::Grid, cx),
             ToolbarItem::DraftShape(kind) => self.toggle_draft_tool(DraftTool::Shape(kind), cx),
+            ToolbarItem::SaveFootprint | ToolbarItem::SavePart if self.library_edit.is_some() => {
+                self.save_library_edit(cx)
+            }
             ToolbarItem::SaveFootprint => self.save_footprint(cx),
             ToolbarItem::SavePart => self.save_selection_as_part(cx),
             ToolbarItem::Check => {

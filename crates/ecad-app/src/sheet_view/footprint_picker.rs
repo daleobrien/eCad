@@ -8,6 +8,8 @@
 //! click chooses, and Esc closes it.
 
 use super::caret::click_text;
+use super::library_rows::edit_pencil;
+use super::panels::field_label;
 use super::segmented::action_button;
 use super::*;
 
@@ -63,6 +65,8 @@ impl SheetView {
         let face = div()
             .id("footprint-choice")
             .flex_1()
+            .min_w(px(0.0))
+            .gap(px(4.0))
             .flex()
             .items_center()
             .px(px(4.0))
@@ -72,8 +76,8 @@ impl SheetView {
             .bg(rgb(0xffffff))
             .text_size(px(FIELD_FONT))
             .hover(|style| style.bg(rgb(HOVER_BG)))
-            .child(div().flex_1().child(shown))
-            .child(div().text_color(rgb(QUIET)).child("Choose…"))
+            .child(div().flex_1().min_w(px(0.0)).truncate().child(shown))
+            .child(div().text_xs().text_color(rgb(QUIET)).child("▾"))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
@@ -84,17 +88,13 @@ impl SheetView {
             .flex()
             .items_center()
             .gap(px(6.0))
-            .child(div().w(px(84.0)).text_sm().child("Footprint"))
+            .child(field_label("Footprint"))
             .child(face);
         // Edit the footprint itself, in a sheet of its own.
         if !shown_name.is_empty() && self.library_edit.is_none() {
-            row = row.child(action_button(
-                cx,
-                "edit-footprint",
-                "Edit…",
-                false,
-                move |this, cx| this.edit_footprint(&shown_name, cx),
-            ));
+            row = row.child(edit_pencil("edit-footprint", cx, move |this, cx| {
+                this.edit_footprint(&shown_name, cx)
+            }));
         }
         row
     }

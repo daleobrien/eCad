@@ -44,16 +44,26 @@ pub(crate) fn unit_letter(unit: i32) -> String {
     ((64 + unit.clamp(1, 26)) as u8 as char).to_string()
 }
 
-pub(crate) fn pin_type(word: &str) -> PinType {
+/// The type of a pin whose KiCad electrical type is `word` and whose name is
+/// `name`: a power input named like a ground (GND, AGND, VSS…) is a ground.
+pub(crate) fn pin_type(word: &str, name: &str) -> PinType {
     match word {
         "input" => PinType::Input,
         "output" | "power_out" => PinType::Output,
         "bidirectional" | "tri_state" => PinType::Bidirectional,
+        "power_in" if is_ground_name(name) => PinType::Ground,
         "power_in" => PinType::Power,
         "open_collector" | "open_emitter" => PinType::OpenCollector,
         "no_connect" => PinType::NoConnect,
         _ => PinType::Passive,
     }
+}
+
+/// Whether a pin called `name` is a ground: GND in any form (AGND, GNDA,
+/// GND2), VSS in any form (VSSA, AVSS) or 0V.
+fn is_ground_name(name: &str) -> bool {
+    let name = name.trim().to_uppercase();
+    name.contains("GND") || name.starts_with("VSS") || name.ends_with("VSS") || name == "0V"
 }
 
 pub(crate) fn units(symbol: &SExpr) -> Vec<(i32, i32, &SExpr)> {
@@ -260,7 +270,7 @@ pub(crate) fn primitives_from(
                 .and_then(|n| n.atom(1))
                 .and_then(|s| s.parse::<i32>().ok())
                 .unwrap_or(0);
-            pin.pin_type = Some(pin_type(shape.atom(1).unwrap_or("passive")));
+            pin.pin_type = Some(pin_type(shape.atom(1).unwrap_or("passive"), name));
             if names_hidden || pin.text.is_empty() {
                 pin.name_hidden = Some(true);
             }
@@ -433,4 +443,22 @@ pub fn import_symbols(text: &str) -> Result<Vec<ImportedPart>> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pin_type;
+    use crate::model::PinType;
+
+    #[test]
+    fn power_inputs_named_like_ground_are_grounds() {
+        for name in ["GND", "AGND", "GNDA", "gnd2", "VSS", "AVSS", "VSSA", "0V"] {
+            assert_eq!(pin_type("power_in", name), PinType::Ground, "{name}");
+        }
+        for name in ["VCC", "3V3", "VDD", "VBUS"] {
+            assert_eq!(pin_type("power_in", name), PinType::Power, "{name}");
+        }
+        assert_eq!(pin_type("passive", "GND"), PinType::Passive);
+        assert_eq!(pin_type("input", "D0"), PinType::Input);
+    }
 }

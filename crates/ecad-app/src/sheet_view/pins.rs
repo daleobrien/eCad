@@ -1,33 +1,137 @@
-//! A pin's electrical type (passive, input, output, I/O, power, open
+//! A pin's electrical type (passive, input, output, I/O, power, ground, open
 //! collector, not connected), chosen in a lone pin's details or in a part's
-//! list of pins. The design check uses it to find outputs driving each other,
-//! power pins with no supply and so on.
+//! list of pins from a drop-down that shows each type's icon and name. The
+//! design check uses it to find outputs driving each other, power pins with no
+//! supply, ground pins on a power net and so on.
 
-use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::PinType;
 
+const EDGE: u32 = 0xcccccc;
+const INK: u32 = 0x1d1d1f;
+const QUIET: u32 = 0x707070;
+const HOVER_BG: u32 = 0xebebeb;
+const PICKED_BG: u32 = 0xe3ecff;
+
+/// `ty`'s icon, `size` pixels square.
+fn pin_type_icon(ty: PinType, size: f32) -> impl IntoElement {
+    canvas(
+        move |_bounds, _window, _cx| (),
+        move |bounds, _state, window, cx| {
+            crate::render::paint_icon(Icon::PinType(ty), bounds, rgb(INK), window, cx)
+        },
+    )
+    .flex_none()
+    .w(px(size))
+    .h(px(size))
+}
+
 impl SheetView {
-    /// The chooser for the type of `pin`, item `item` of part `part`. A pin
-    /// with no type set counts as passive.
-    pub(crate) fn pin_type_chooser(
+    /// The drop-down for the type of `pin`, item `item` of part `part`: a
+    /// button showing the type's icon (and its name, when `named`), which
+    /// opens a list of every type with its icon and name. A pin with no type
+    /// set counts as passive.
+    pub(crate) fn pin_type_menu(
         &self,
         part: Uuid,
         item: usize,
         pin: &Primitive,
+        named: bool,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let choices = PinType::ALL
-            .into_iter()
-            .map(|ty| Choice::text(ty.short(), ty).tip(ty.title()))
-            .collect();
-        chooser(
-            cx,
-            "pin-type",
-            choices,
-            pin.pin_type.unwrap_or(PinType::Passive),
-            move |this, ty, cx| this.set_pin_type(part, item, ty, cx),
-        )
+    ) -> Div {
+        let current = pin.pin_type.unwrap_or(PinType::Passive);
+        let open = self.pin_menu == Some((part, item));
+        let mut button = div()
+            .id(("pin-type", item))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(4.0))
+            .py(px(1.0))
+            .rounded(px(4.0))
+            .border_1()
+            .border_color(rgb(EDGE))
+            .bg(rgb(0xffffff))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .child(pin_type_icon(current, 16.0));
+        if named {
+            button = button.child(div().text_sm().child(current.title()));
+        } else {
+            button = button.tooltip(move |_window, cx| {
+                cx.new(|_cx| IconTooltip {
+                    text: current.title(),
+                })
+                .into()
+            });
+        }
+        let button = button
+            .child(div().text_xs().text_color(rgb(QUIET)).child("▾"))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    this.pin_menu = if open { None } else { Some((part, item)) };
+                    cx.notify();
+                }),
+            );
+        let menu = open.then(|| {
+            let mut list = div()
+                .w(px(160.0))
+                .py(px(4.0))
+                .flex()
+                .flex_col()
+                .bg(rgb(0xffffff))
+                .border_1()
+                .border_color(rgb(EDGE))
+                .rounded(px(6.0))
+                .text_color(rgb(INK))
+                .occlude()
+                .on_mouse_down_out(cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                    this.pin_menu = None;
+                    cx.notify();
+                }));
+            for ty in PinType::ALL {
+                let mut row = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(10.0))
+                    .py(px(3.0))
+                    .text_sm()
+                    .hover(|style| style.bg(rgb(HOVER_BG)))
+                    .child(pin_type_icon(ty, 16.0))
+                    .child(ty.title())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                            cx.stop_propagation();
+                            this.pin_menu = None;
+                            this.set_pin_type(part, item, ty, cx);
+                            cx.notify();
+                        }),
+                    );
+                if ty == current {
+                    row = row.bg(rgb(PICKED_BG));
+                }
+                list = list.child(row);
+            }
+            // Drawn over everything, hanging from the button's bottom edge
+            // (on the side it sits, at the left or right of its panel) and
+            // kept inside the window.
+            let corner = if named {
+                gpui::Corner::TopLeft
+            } else {
+                gpui::Corner::TopRight
+            };
+            deferred(anchored().anchor(corner).snap_to_window().child(list)).with_priority(1)
+        });
+        let column = div().flex().flex_col();
+        let column = if named {
+            column.items_start()
+        } else {
+            column.items_end()
+        };
+        column.child(button).children(menu)
     }
 
     /// Part `id`'s pins, each with its number, name and type, the type
@@ -49,7 +153,7 @@ impl SheetView {
             .mt(px(4.0))
             .child(div().text_sm().font_weight(FontWeight::BOLD).child("Pins"));
         for (index, pin) in pins {
-            // Each row has its own id, so its chooser's segments are its own.
+            // Each row has its own id, so its drop-down is its own.
             table = table.child(
                 div()
                     .id(("pin-row", index))
@@ -58,8 +162,14 @@ impl SheetView {
                     .gap(px(6.0))
                     .text_sm()
                     .child(div().w(px(28.0)).child(pin.number.to_string()))
-                    .child(div().flex_1().child(pin.text.clone()))
-                    .child(self.pin_type_chooser(id, index, pin, cx)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(pin.text.clone()),
+                    )
+                    .child(self.pin_type_menu(id, index, pin, false, cx)),
             );
         }
         Some(table)

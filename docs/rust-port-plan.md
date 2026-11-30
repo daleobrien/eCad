@@ -555,3 +555,16 @@ longer built.
   (`render::paint_part_thumbnail`, or the footprint preview) read as it is
   first shown, and a pencil icon (`Icon::Pencil`) that opens it for editing.
   5 new tests.
+- **2026-11-30 (details tidy):** a Ground pin type (`PinType::Ground`,
+  `"ground"`; KiCad power inputs named GND/VSS/0V import as it) with design
+  check rules: a ground pin wants a ground symbol on its net and is an error
+  on a power net. Pin types are chosen from a drop-down of icons and names
+  (`Icon::PinType`, `render::icons_pin`); the details panels' labels share
+  `field_label` (one line, wider), fields no longer stretch the panel, and a
+  part's footprint row has the pencil. 4 new tests.
+- **2026-11-30 (edit sessions):** clicking a part shows its details (Details
+  for the schematic, the placement's for the PCB). While editing, Save (in
+  the bar and as the toolbar's Save Part / Save Footprint button) shows only
+  once something has changed, and saves the edit. A footprint is edited on an
+  endless board (`BoardOverlay::endless`, `board_is_endless`): solder mask
+  over the whole view, no sheet, no outline to pick.

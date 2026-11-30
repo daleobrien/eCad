@@ -1,6 +1,7 @@
 //! The details panel when nothing is selected: the sheet itself — its page,
 //! size and title block, each title field editable in place.
 
+use super::panels::field_label;
 use super::*;
 use ecad_core::SheetSize;
 
@@ -52,10 +53,12 @@ impl SheetView {
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .child(div().w(px(84.0)).text_sm().child(field.label()))
+                    .child(field_label(field.label()))
                     .child(
                         div()
                             .flex_1()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
                             .px(px(4.0))
                             .py(px(2.0))
                             .border_1()

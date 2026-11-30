@@ -223,17 +223,20 @@ pub enum PinType {
     Output,
     Bidirectional,
     Power,
+    /// A power pin for the supply's 0 V side (GND, VSS).
+    Ground,
     OpenCollector,
     NoConnect,
 }
 
 impl PinType {
-    pub const ALL: [PinType; 7] = [
+    pub const ALL: [PinType; 8] = [
         PinType::Passive,
         PinType::Input,
         PinType::Output,
         PinType::Bidirectional,
         PinType::Power,
+        PinType::Ground,
         PinType::OpenCollector,
         PinType::NoConnect,
     ];
@@ -245,6 +248,7 @@ impl PinType {
             PinType::Output => "Output",
             PinType::Bidirectional => "Bidirectional",
             PinType::Power => "Power",
+            PinType::Ground => "Ground",
             PinType::OpenCollector => "Open Collector",
             PinType::NoConnect => "Not Connected",
         }
@@ -258,6 +262,7 @@ impl PinType {
             PinType::Output => "Out",
             PinType::Bidirectional => "I/O",
             PinType::Power => "Power",
+            PinType::Ground => "GND",
             PinType::OpenCollector => "OC",
             PinType::NoConnect => "NC",
         }
@@ -276,6 +281,8 @@ mod tests {
         assert_eq!(back, PrimitiveKind::Circle3pt);
         let pin: PinType = serde_json::from_str("\"openCollector\"").unwrap();
         assert_eq!(pin, PinType::OpenCollector);
+        let ground = serde_json::to_string(&PinType::Ground).unwrap();
+        assert_eq!(ground, "\"ground\"");
         let tab: InspectorTab = serde_json::from_str("\"title\"").unwrap();
         assert_eq!(tab, InspectorTab::Title);
     }

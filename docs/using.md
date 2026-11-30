@@ -94,9 +94,11 @@ anything.
   one part, gives it a part's details if it has none, and asks where to save
   it.
 - **Pin types:** a lone pin's details, and the **Pins** list in a part's
-  details, choose each pin's type — Passive, In, Out, I/O, Power, OC (open
-  collector) or NC (not connected) — with **‹ ›** (hover for the full name).
-  The design check uses them. A pin with no type counts as passive.
+  details, choose each pin's type from a drop-down — Passive, Input, Output,
+  Bidirectional, Power, Ground, Open Collector or Not Connected, each with its
+  icon. The list shows just the icon (hover for the name); the drop-down shows
+  both. The design check uses them. A pin with no type counts as passive, and
+  KiCad power inputs named like a ground (GND, AGND, VSS…) come in as Ground.
 - **Pins left open:** with the **Not Connected** tool (a pin crossed out, next
   to the drawing tools) on, click a pin's free end to put a ✕ on it, and click
   again to take it off. Esc or Select puts the tool away. A lone pin's details
@@ -177,7 +179,9 @@ before).
 ## Panels
 
 The right-hand panel (the inspector button at the toolbar's right end) shows
-the details of whatever you last clicked:
+the details of whatever you last clicked. Clicking a part, on the sheet or a
+footprint on the board, opens the panel on its details if it was closed or
+showing the design check:
 
 - **Part or item** — the selected part's reference, prefix, index, name, value,
   footprint, manufacturer, description and datasheet (all editable), which
@@ -207,7 +211,8 @@ or in the Details panel with nothing selected. An empty title stays empty.
 **Check Connections** lists problems and rings each on the sheet (red errors,
 orange warnings); click a line to jump to it. It runs the schematic electrical
 rules — unconnected or single-pin nets, outputs fighting, unsupplied power,
-duplicate or missing references, loose wire ends — and, when the page has a
+ground pins on a net with no ground symbol (a warning) or on a power net (an
+error), duplicate or missing references, loose wire ends — and, when the page has a
 PCB, the board rules: copper of different nets too close, nets still to route,
 parts or tracks off the board, and parts whose courtyards overlap.
 
@@ -368,13 +373,17 @@ of your drawing:
   tools and its details in the panel. Anything drawn beside it joins it when
   it's saved.
 - **A footprint:** the pencil on its row in the sidebar's Footprints list,
-  Edit… beside a part's or placement's Footprint, or under the preview in the
-  footprint dialog. The
-  footprint opens as loose pads and drawing on a small board, with the PCB's
-  footprint tools; its origin is the middle of the board.
+  the pencil beside a part's or placement's Footprint, or Edit… under the
+  preview in the footprint dialog. The
+  footprint opens as loose pads and drawing on an endless board — solder mask
+  filling the whole view, with no sheet or board edge — with the PCB's
+  footprint tools. Zoom to Fit with nothing picked shows the footprint's area,
+  whose middle is the footprint's origin.
 
 It opens zoomed in to fill the view, without the sheet's border and title
-block. A bar along the bottom says what's being edited. **Save** (or **⌘S**) writes
+block. A bar along the bottom says what's being edited. Once something has
+changed, **Save** appears there and as the toolbar's save button (the one
+that otherwise saves a new part or footprint); it (or **⌘S**) writes
 it back to the library: a part's copies in your drawing are redrawn from it
 (one ⌘Z there puts them back, though not the file), and a footprint's
 placements show its new pads and drawing. **Close** puts your drawing back as

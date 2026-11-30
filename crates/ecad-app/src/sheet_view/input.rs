@@ -120,6 +120,7 @@ impl SheetView {
                     // A part's name, value or other label drags on its own.
                     if let Some((part, item, origin)) = self.hit_label(p) {
                         self.selection = HashSet::from([part]);
+                        self.show_inspector_tab(RightTab::Details);
                         self.drag = Drag::Label {
                             part,
                             item,
@@ -150,6 +151,9 @@ impl SheetView {
                             self.selection.clear();
                             self.selection.insert(id);
                         }
+                        // Clicking a part shows its details, even over a
+                        // design check or with the panel put away.
+                        self.show_inspector_tab(RightTab::Details);
                         let reference = self.selection_reference(&self.selection);
                         self.drag = Drag::Move {
                             start: p,

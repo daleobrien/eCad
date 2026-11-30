@@ -1,4 +1,5 @@
 use super::*;
+use ecad_core::PinType;
 
 /// A toolbar icon, drawn in code on a 24×24 grid (y up, like the Swift icons).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -40,6 +41,8 @@ pub enum Icon {
     PadGrid,
     SaveFootprint,
     Pencil,
+    /// A pin's electrical type, as shown in the pin list.
+    PinType(PinType),
 }
 
 impl Icon {
@@ -98,6 +101,7 @@ impl Icon {
             Icon::PadGrid => "Row or Grid of Pads",
             Icon::SaveFootprint => "Save Footprint…",
             Icon::Pencil => "Edit",
+            Icon::PinType(ty) => ty.title(),
         }
     }
 }
@@ -408,6 +412,9 @@ pub fn paint_icon(
         | Icon::SaveFootprint
         | Icon::Pencil => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
+        }
+        Icon::PinType(ty) => {
+            super::icons_pin::pin_type_shape(ty, &mut stroke_pb, &mut fill_pb, &sp);
         }
     }
 

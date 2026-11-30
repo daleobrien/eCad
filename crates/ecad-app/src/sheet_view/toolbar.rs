@@ -315,7 +315,7 @@ impl SheetView {
             layer_choices(&layers),
             self.route_layer,
             |this, layer, _cx| {
-                this.route_layer = layer;
+                this.set_active_layer(ecad_core::BoardLayer::Copper(layer));
             },
         )
         .into_any_element()

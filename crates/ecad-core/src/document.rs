@@ -414,6 +414,8 @@ mod tests {
 
     #[test]
     fn the_saved_view_round_trips() {
+        use crate::footprint::FootprintLayer;
+        use crate::layer_view::{BoardLayer, LayerMode};
         let mut drawing = Drawing::new_drawing();
         drawing.view = Some(ViewState {
             page: 0,
@@ -429,7 +431,9 @@ mod tests {
                 centre: [120.0, 80.0],
                 zoom: 2.5,
             }],
-            board_layers: vec![crate::footprint::FootprintLayer::Courtyard],
+            board_layers: Vec::new(),
+            hidden_layers: Some(vec![BoardLayer::Back(FootprintLayer::Silk)]),
+            layer_mode: LayerMode::Dim,
         });
 
         let bytes = write_drawing(&drawing).unwrap();

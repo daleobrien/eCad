@@ -110,6 +110,9 @@ impl SheetView {
             ToolbarItem::BoardSettings => {
                 ItemState::active_if(self.show_right && self.right_tab == RightTab::Board)
             }
+            ToolbarItem::Layers => {
+                ItemState::active_if(self.show_right && self.right_tab == RightTab::Layers)
+            }
             ToolbarItem::Check => {
                 ItemState::active_if(self.show_right && self.right_tab == RightTab::Check)
             }
@@ -220,6 +223,16 @@ impl SheetView {
                     self.right_tab = RightTab::Board;
                 }
                 self.fits = true;
+            }
+            // Opening or closing the panel leaves the view's zoom and
+            // position as they were.
+            ToolbarItem::Layers => {
+                if self.show_right && self.right_tab == RightTab::Layers {
+                    self.show_right = false;
+                } else {
+                    self.show_right = true;
+                    self.right_tab = RightTab::Layers;
+                }
             }
             ToolbarItem::ViewFromBelow => self.toggle_view_from_below(),
             ToolbarItem::DraftPad(kind) => self.toggle_draft_tool(DraftTool::Pad(kind), cx),

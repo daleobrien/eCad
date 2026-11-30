@@ -201,9 +201,12 @@ pub fn paint_board(
             window,
         );
 
-        // The board shape: a dark, milky blue solder mask.
+        // The board shape: a dark, milky blue solder mask, edged when the
+        // Edge layer shows.
         if outline.len() >= 3 {
             fill_poly(&outline, SOLDER_MASK, view, window);
+        }
+        if outline.len() >= 3 && overlay.shown.shows(BoardLayer::Edge) {
             let (edge, width) = if overlay.outline_selected {
                 (SELECT, 2.5)
             } else if overlay.outline_hover {
@@ -258,33 +261,42 @@ pub fn paint_board(
 
     // Copper zones (fills), faint on their layer.
     for layer in board.layers() {
+        let Some(alpha) = overlay.shown.alpha(BoardLayer::Copper(layer)) else {
+            continue;
+        };
         for zone in &board.zones {
             if zone.layer != layer {
                 continue;
             }
             let mut color = layer_color(layer);
-            color.a = 0.22;
+            color.a = 0.22 * alpha;
             fill_poly(&outline, color, view, window);
         }
     }
 
-    // The far copper layers first, the face being looked at last: the top
-    // from above, the bottom from below.
+    // The far copper layers first, the face being looked at last (the top
+    // from above, the bottom from below), and the active layer over them all.
     let near = if overlay.from_below {
         CopperLayer::Bottom
     } else {
         CopperLayer::Top
+    };
+    let active = match overlay.shown.active {
+        BoardLayer::Copper(layer) => Some(layer),
+        _ => None,
     };
     let mut far = board.layers();
     if !overlay.from_below {
         far.reverse();
     }
     for layer in far {
-        if layer == near {
+        if layer == near || Some(layer) == active {
             continue;
         }
         draw_board_tracks(view, board, layer, bs, overlay, window);
     }
+    let copper = board.layers();
+    let holes = overlay.shown.shows(BoardLayer::Holes);
 
     // Footprints: their drawing, pads, and text (the reference in the
     // middle when the footprint doesn't place it).
@@ -336,7 +348,7 @@ pub fn paint_board(
         draw_footprint_graphics(footprint, placement, bs, overlay.shown, view, window);
         for pad in &footprint.pads {
             if pad.unplated {
-                if let Some(drill) = pad.drill {
+                if let Some(drill) = pad.drill.filter(|_| holes) {
                     draw_hole(
                         view.sp(bs.pt(placement.world(pad.hole_center()))),
                         view.len(drill * board.scale / 2.0),
@@ -345,10 +357,17 @@ pub fn paint_board(
                 }
                 continue;
             }
-            let color = pad_color(
-                pad.on_bottom(placement),
-                pad.drill.is_some(),
-                overlay.from_below,
+            let Some(alpha) = pad_alpha(pad, pad.on_bottom(placement), &copper, overlay.shown)
+            else {
+                continue;
+            };
+            let color = faded(
+                pad_color(
+                    pad.on_bottom(placement),
+                    pad.drill.is_some(),
+                    overlay.from_below,
+                ),
+                alpha,
             );
             if pad.shape == PadShape::Circle {
                 // A true circle rather than an outline of straight pieces.
@@ -365,7 +384,9 @@ pub fn paint_board(
                     .collect();
                 fill_poly(&pts, color, view, window);
             }
-            draw_pad_hole(pad, placement, bs, view, window);
+            if holes {
+                draw_pad_hole(pad, placement, bs, view, window);
+            }
         }
         // The picked pad's net: a ring round each of its pads.
         for (index, pad) in footprint.pads.iter().enumerate() {
@@ -395,21 +416,15 @@ pub fn paint_board(
             window,
             cx,
         );
-        if let Some((reference, _)) = part_labels.filter(|_| !placed) {
+        let silk = BoardLayer::of_drawing(FootprintLayer::Silk, placement.is_bottom());
+        let silk_alpha = overlay.shown.alpha(silk);
+        if let (Some((reference, _)), Some(alpha)) = (part_labels.filter(|_| !placed), silk_alpha) {
             let center = world.center();
             let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
             let size_px = view.len(size_mm * board.scale).max(6.0);
-            draw_text_centered(
-                reference,
-                view.sp(bs.pt(center)),
-                size_px,
-                graphic_color(
-                    FootprintLayer::Silk,
-                    placement.is_bottom() == overlay.from_below,
-                ),
-                window,
-                cx,
-            );
+            let near = placement.is_bottom() == overlay.from_below;
+            let ink = faded(graphic_color(FootprintLayer::Silk, near), alpha);
+            draw_text_centered(reference, view.sp(bs.pt(center)), size_px, ink, window, cx);
         }
     }
 
@@ -417,8 +432,16 @@ pub fn paint_board(
     draw_drafts(view, board, bs, overlay, window);
 
     // The near face's copper, then vias on top of everything.
-    draw_board_tracks(view, board, near, bs, overlay, window);
-    for via in &board.vias {
+    if Some(near) != active {
+        draw_board_tracks(view, board, near, bs, overlay, window);
+    }
+    if let Some(layer) = active {
+        draw_board_tracks(view, board, layer, bs, overlay, window);
+    }
+    // A via shows while any copper layer does.
+    let via_alpha = overlay.shown.strongest(&copper);
+    for via in board.vias.iter().filter(|_| via_alpha.is_some()) {
+        let alpha = via_alpha.unwrap_or(1.0);
         let center = bs.pt(via.at);
         let r = view.len(via.diameter * board.scale / 2.0).max(1.0);
         if overlay.lit_copper.contains(&via.id) {
@@ -444,10 +467,13 @@ pub fn paint_board(
                 r: 0.55,
                 g: 0.55,
                 b: 0.55,
-                a: 1.0,
+                a: alpha,
             },
             window,
         );
+        if !holes {
+            continue;
+        }
         let d = view.len(via.drill * board.scale / 2.0).max(0.5);
         fill_circle(
             view.sp(center),
@@ -463,7 +489,12 @@ pub fn paint_board(
     }
 
     // The ratsnest: connections still to route.
-    for line in overlay.ratsnest {
+    let ratsnest: &[RatsnestLine] = if overlay.shown.shows(BoardLayer::Ratsnest) {
+        overlay.ratsnest
+    } else {
+        &[]
+    };
+    for line in ratsnest {
         let a = bs.pt(line.from);
         let b = bs.pt(line.to);
         stroke_poly(
@@ -510,6 +541,10 @@ pub(crate) fn draw_board_tracks(
     overlay: &BoardOverlay,
     window: &mut Window,
 ) {
+    let Some(alpha) = overlay.shown.alpha(BoardLayer::Copper(layer)) else {
+        return;
+    };
+    let color = faded(layer_color(layer), alpha);
     let selection = overlay.selection;
     for track in &board.tracks {
         if track.layer != layer || track.points.len() < 2 {
@@ -535,8 +570,28 @@ pub(crate) fn draw_board_tracks(
         if overlay.lit_copper.contains(&track.id) {
             stroke_poly(&pts, false, width + 4.0, NET_LIT_BOARD, view, window);
         }
-        stroke_poly(&pts, false, width, layer_color(layer), view, window);
+        stroke_poly(&pts, false, width, color, view, window);
     }
+}
+
+/// How strongly a plated pad is drawn: by its layer's (the bottom's if it's
+/// `on_bottom`, else the top's), or for a through-hole pad the strongest of
+/// the board's `copper`. `None` when its copper doesn't show.
+pub(crate) fn pad_alpha(
+    pad: &Pad,
+    on_bottom: bool,
+    copper: &[CopperLayer],
+    shown: &LayerView,
+) -> Option<f32> {
+    if pad.drill.is_some() {
+        return shown.strongest(copper);
+    }
+    let layer = if on_bottom {
+        CopperLayer::Bottom
+    } else {
+        CopperLayer::Top
+    };
+    shown.alpha(BoardLayer::Copper(layer))
 }
 
 #[cfg(test)]

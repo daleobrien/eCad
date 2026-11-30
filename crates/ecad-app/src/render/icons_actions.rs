@@ -159,6 +159,37 @@ pub(crate) fn action_shape(
                 false,
             );
         }
+        Icon::Eye | Icon::EyeOff => {
+            // An almond-shaped eye with its pupil; crossed out when hidden.
+            let upper = [
+                (2.5, 12.0),
+                (6.0, 15.4),
+                (9.0, 17.0),
+                (12.0, 17.5),
+                (15.0, 17.0),
+                (18.0, 15.4),
+                (21.5, 12.0),
+            ];
+            let mut outline: Vec<(f32, f32)> = upper.to_vec();
+            outline.extend(upper.iter().rev().skip(1).map(|&(x, y)| (x, 24.0 - y)));
+            icon_poly(stroke, sp, &outline, true);
+            icon_dot(fill, sp.pt(12.0, 12.0), 2.8 * sp_scale(sp));
+            if icon == Icon::EyeOff {
+                icon_line(stroke, sp, (4.0, 3.5), (20.0, 20.5));
+            }
+        }
+        Icon::Layers => {
+            // Three sheets stacked, seen at an angle: the top one whole, the
+            // two below showing their front edges.
+            icon_poly(
+                stroke,
+                sp,
+                &[(12.0, 20.5), (21.0, 16.0), (12.0, 11.5), (3.0, 16.0)],
+                true,
+            );
+            icon_poly(stroke, sp, &[(3.0, 12.0), (12.0, 7.5), (21.0, 12.0)], false);
+            icon_poly(stroke, sp, &[(3.0, 8.0), (12.0, 3.5), (21.0, 8.0)], false);
+        }
         Icon::Search => {
             // A magnifying glass: a lens with its handle to the bottom right.
             icon_arc(stroke, sp, 10.0, 14.0, 6.5, 0.0, std::f32::consts::TAU);

@@ -65,8 +65,8 @@ impl SheetView {
             self.in_pcb = self.board_contains(p);
             // The inspector follows the click: the PCB's details for the
             // board, the selection's (or the sheet's) for the rest. A design
-            // check stays up until it is put away.
-            if self.right_tab != RightTab::Check {
+            // check, or the Layers panel, stays up until it is put away.
+            if !matches!(self.right_tab, RightTab::Check | RightTab::Layers) {
                 self.right_tab = self.clicked_tab();
             }
             if self.in_pcb {

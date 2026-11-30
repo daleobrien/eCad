@@ -3,6 +3,7 @@
 //! looks just as it was left.
 
 use super::*;
+use ecad_core::BoardLayer;
 
 impl SheetView {
     /// The margins (left, top, right, bottom) in window pixels between the
@@ -185,10 +186,8 @@ impl SheetView {
         library_collapsed.sort();
         let mut selection: Vec<Uuid> = self.selection.iter().copied().collect();
         selection.sort();
-        let board_layers: Vec<_> = super::board_layers::SHOWABLE
-            .into_iter()
-            .filter(|layer| self.board_layers.contains(layer))
-            .collect();
+        let mut hidden_layers: Vec<BoardLayer> = self.layers.hidden.iter().copied().collect();
+        hidden_layers.sort_by_key(|layer| layer.order());
         let shown = self.current_page_view();
         let mut pages = self.page_views.clone();
         pages.resize(self.drawing.pages.len(), PageView::default());
@@ -207,7 +206,9 @@ impl SheetView {
             library_list: library_tab.into(),
             library_collapsed,
             selection,
-            board_layers,
+            board_layers: Vec::new(),
+            hidden_layers: Some(hidden_layers),
+            layer_mode: self.layers.mode,
         }
     }
 
@@ -268,7 +269,21 @@ impl SheetView {
         self.show_right = state.show_inspector;
         self.right_tab = state.inspector_tab.into();
         self.library_collapsed = state.library_collapsed.iter().cloned().collect();
-        self.board_layers = state.board_layers.iter().copied().collect();
+        self.layers.hidden = match &state.hidden_layers {
+            Some(hidden) => hidden.iter().copied().collect(),
+            // Older files named the drawing layers shown besides the
+            // silkscreen; the rest of those start hidden.
+            None => {
+                let mut hidden = ecad_core::layer_view::default_hidden();
+                for &layer in &state.board_layers {
+                    hidden.remove(&BoardLayer::Front(layer));
+                    hidden.remove(&BoardLayer::Back(layer));
+                }
+                hidden
+            }
+        };
+        self.layers.mode = state.layer_mode;
+        self.layer_solo = None;
         self.library_default_collapsed = false;
 
         let on_page: HashSet<Uuid> = self

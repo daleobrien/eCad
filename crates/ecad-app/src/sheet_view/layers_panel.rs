@@ -1,0 +1,332 @@
+//! The Layers panel, a tab of the right-hand panel opened from the PCB
+//! toolbar: the board's layers in groups — its front, inner copper, back, and
+//! the board itself — each group folding away and with one eye for all of
+//! it. Clicking a layer makes it the one worked on (new tracks go on a copper
+//! layer, new footprint drawing on a drawing layer); its eye hides or shows
+//! it, and ⌥-clicking an eye shows that layer alone until ⌥-clicked again.
+//! A switch above says how the other layers look: as they are, dimmed, or
+//! hidden.
+
+use super::draft::DraftTool;
+use super::panels::field_label;
+use super::segmented::{chooser, Choice};
+use super::*;
+use crate::render::{graphic_color, layer_color, paint_icon};
+use ecad_core::layer_view::layer_groups;
+use ecad_core::{BoardLayer, LayerGroup, LayerMode, LayerView};
+
+/// The groups folded away at first.
+pub(crate) const FOLDED_AT_FIRST: [LayerGroup; 1] = [LayerGroup::Board];
+
+const QUIET: u32 = 0x707070;
+const ACTIVE_BG: u32 = 0xdbe7ff;
+const HOVER_BG: u32 = 0xebebeb;
+const EYE: u32 = 0x5f5e5a;
+const EYE_OFF: u32 = 0xb4b2a9;
+
+/// The colour of `layer`'s swatch: what it's drawn in on the board.
+fn swatch_color(layer: BoardLayer) -> Rgba {
+    match layer {
+        BoardLayer::Copper(copper) => Rgba {
+            a: 1.0,
+            ..layer_color(copper)
+        },
+        BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => graphic_color(drawing, true),
+        BoardLayer::Edge => rgb(0x29384a),
+        BoardLayer::Holes => rgb(0xefece6),
+        BoardLayer::Ratsnest => rgb(0xcceaff),
+    }
+}
+
+/// An eye, open or crossed out, `size` pixels square.
+fn eye(open: bool, size: f32) -> impl IntoElement {
+    let (icon, color) = if open {
+        (Icon::Eye, EYE)
+    } else {
+        (Icon::EyeOff, EYE_OFF)
+    };
+    canvas(
+        move |_bounds, _window, _cx| (),
+        move |bounds, _state, window, cx| paint_icon(icon, bounds, rgb(color), window, cx),
+    )
+    .flex_none()
+    .w(px(size))
+    .h(px(size))
+}
+
+impl SheetView {
+    /// The layer being worked on: the copper being routed on while routing,
+    /// the drawing layer while a drawing tool is in hand, otherwise the one
+    /// last picked (copper or drawing) as the toolbar and tools now have it.
+    pub(crate) fn active_layer(&self) -> BoardLayer {
+        let copper = BoardLayer::Copper(self.route_layer);
+        let drawing = BoardLayer::of_drawing(self.draft_layer, self.draft_back);
+        if self.routing {
+            return copper;
+        }
+        if matches!(self.draft_tool, Some(DraftTool::Shape(_))) {
+            return drawing;
+        }
+        match self.layers.active {
+            BoardLayer::Copper(_) => copper,
+            BoardLayer::Front(_) | BoardLayer::Back(_) => drawing,
+            other => other,
+        }
+    }
+
+    /// The layers as the board is to be drawn with them.
+    pub(crate) fn shown_layers(&self) -> LayerView {
+        LayerView {
+            active: self.active_layer(),
+            ..self.layers.clone()
+        }
+    }
+
+    /// Work on `layer`: new tracks go on it if it's copper, new footprint
+    /// drawing if it's a drawing layer.
+    pub(crate) fn set_active_layer(&mut self, layer: BoardLayer) {
+        match layer {
+            BoardLayer::Copper(copper) => self.route_layer = copper,
+            BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => {
+                self.draft_layer = drawing;
+                self.draft_back = matches!(layer, BoardLayer::Back(_));
+            }
+            _ => return,
+        }
+        self.layers.active = layer;
+    }
+
+    /// Every layer the board has, in the panel's order.
+    fn all_layers(&self) -> Vec<BoardLayer> {
+        let copper = self
+            .board_ref()
+            .map(|board| board.layers())
+            .unwrap_or_default();
+        layer_groups(&copper)
+            .into_iter()
+            .flat_map(|(_, layers)| layers)
+            .collect()
+    }
+
+    /// An eye pressed: hide or show `layer`, or with ⌥ show it alone (or,
+    /// pressed again, put back what showed before).
+    fn press_layer_eye(&mut self, layer: BoardLayer, alone: bool) {
+        if !alone {
+            self.layer_solo = None;
+            self.layers.toggle(layer);
+            return;
+        }
+        match self.layer_solo.take() {
+            Some((solo, before)) if solo == layer => self.layers.hidden = before,
+            Some((_, before)) => {
+                let all = self.all_layers();
+                self.layers.solo(layer, &all);
+                self.layer_solo = Some((layer, before));
+            }
+            None => {
+                let all = self.all_layers();
+                let before = self.layers.solo(layer, &all);
+                self.layer_solo = Some((layer, before));
+            }
+        }
+    }
+
+    /// The Layers tab of the right-hand panel.
+    pub(crate) fn layers_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if !self.show_right || self.right_tab != RightTab::Layers {
+            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
+        }
+        let mut content = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .p(px(8.0))
+            .child(div().font_weight(FontWeight::BOLD).child("Layers"));
+        match self.board_ref().map(|board| board.layers()) {
+            None => content = content.child(div().text_sm().child("No PCB on this page.")),
+            Some(copper) => {
+                let modes = vec![
+                    Choice::text("Show", LayerMode::Show),
+                    Choice::text("Dim", LayerMode::Dim),
+                    Choice::text("Hide", LayerMode::Hide),
+                ];
+                let mode = chooser(
+                    cx,
+                    "layer-mode",
+                    modes,
+                    self.layers.mode,
+                    |this, mode, _| {
+                        this.layers.mode = mode;
+                    },
+                );
+                content =
+                    content
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .pb(px(4.0))
+                                .child(field_label("Others"))
+                                .child(mode),
+                        )
+                        .child(
+                            div().text_xs().text_color(rgb(QUIET)).pb(px(4.0)).child(
+                                "Click a layer to work on it. ⌥-click an eye to show only it.",
+                            ),
+                        );
+                let active = self.active_layer();
+                for (group, layers) in layer_groups(&copper) {
+                    content = content.child(self.layer_group_row(group, &layers, cx));
+                    if self.layer_groups_folded.contains(&group) {
+                        continue;
+                    }
+                    for layer in layers {
+                        content = content.child(self.layer_row(layer, layer == active, cx));
+                    }
+                }
+            }
+        }
+        div()
+            .id("ecad-layers")
+            .absolute()
+            .top(px(INSPECTOR_TOP))
+            .bottom(px(34.0))
+            .right(px(0.0))
+            .w(px(INSPECTOR_WIDTH))
+            .bg(rgb(0xfafafa))
+            .border_1()
+            .border_color(rgb(0xcccccc))
+            .overflow_y_scroll()
+            .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
+            .child(content)
+            .into_any_element()
+    }
+
+    /// A group's heading: its fold marker and name, which fold it away or
+    /// open it, and one eye for all its layers.
+    fn layer_group_row(
+        &self,
+        group: LayerGroup,
+        layers: &[BoardLayer],
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let folded = self.layer_groups_folded.contains(&group);
+        let marker = if folded { "▸" } else { "▾" };
+        let any_shown = layers
+            .iter()
+            .any(|layer| !self.layers.hidden.contains(layer));
+        let all = layers.to_vec();
+        let group_eye = div()
+            .id(("layer-group-eye", group as usize))
+            .flex_none()
+            .p(px(2.0))
+            .rounded(px(4.0))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .child(eye(any_shown, 16.0))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    this.layer_solo = None;
+                    this.layers.toggle_all(&all);
+                    cx.notify();
+                }),
+            );
+        div()
+            .id(("layer-group", group as usize))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .mt(px(4.0))
+            .px(px(4.0))
+            .py(px(2.0))
+            .rounded(px(4.0))
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM)
+            .cursor_pointer()
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .child(div().w(px(10.0)).text_color(rgb(QUIET)).child(marker))
+            .child(div().flex_1().child(group.title()))
+            .child(group_eye)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    if !this.layer_groups_folded.remove(&group) {
+                        this.layer_groups_folded.insert(group);
+                    }
+                    cx.notify();
+                }),
+            )
+    }
+
+    /// One layer: its swatch and name, lit when it's the `active` one (a
+    /// click makes it so), and its eye.
+    fn layer_row(&self, layer: BoardLayer, active: bool, cx: &Context<Self>) -> Stateful<Div> {
+        let key = layer.order();
+        let id = format!("layer-{}-{}", key.0, key.1);
+        let shown = !self.layers.hidden.contains(&layer);
+        let solo = self
+            .layer_solo
+            .as_ref()
+            .is_some_and(|(solo, _)| *solo == layer);
+        let mut layer_eye = div()
+            .id(ElementId::Name(format!("{id}-eye").into()))
+            .flex_none()
+            .p(px(2.0))
+            .rounded(px(4.0))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .child(eye(shown, 16.0))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    this.press_layer_eye(layer, ev.modifiers.alt);
+                    cx.notify();
+                }),
+            );
+        if solo {
+            layer_eye = layer_eye.border_1().border_color(rgb(0x0a64e6));
+        }
+        let mut row = div()
+            .id(ElementId::Name(id.into()))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .pl(px(20.0))
+            .pr(px(4.0))
+            .py(px(2.0))
+            .rounded(px(4.0))
+            .text_sm()
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(12.0))
+                    .h(px(12.0))
+                    .rounded(px(3.0))
+                    .border_1()
+                    .border_color(rgba(0x00000026))
+                    .bg(swatch_color(layer)),
+            )
+            .child(div().flex_1().child(layer.title()))
+            .child(layer_eye);
+        if !shown {
+            row = row.text_color(rgb(QUIET));
+        }
+        if active {
+            row = row.bg(rgb(ACTIVE_BG));
+        } else if layer.can_be_active() {
+            row = row
+                .cursor_pointer()
+                .hover(|style| style.bg(rgb(HOVER_BG)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                        this.set_active_layer(layer);
+                        cx.notify();
+                    }),
+                );
+        }
+        row
+    }
+}

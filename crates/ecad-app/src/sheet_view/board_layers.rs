@@ -1,18 +1,11 @@
-//! The PCB's layers in its details: the copper layer count, chosen from
-//! [`LAYER_COUNTS`] (1, 2, 4 … 32), and which footprint layers show besides
-//! the silkscreen.
+//! The PCB's copper layer count in its details, chosen from
+//! [`LAYER_COUNTS`] (1, 2, 4 … 32). Which layers show is the Layers panel's
+//! business (`layers_panel`).
 
-use super::segmented::{chooser, toggles, Choice};
+use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::board::LAYER_COUNTS;
-use ecad_core::{Board, FootprintLayer};
-
-/// The footprint layers that can be shown or hidden, in the order offered.
-pub(crate) const SHOWABLE: [FootprintLayer; 3] = [
-    FootprintLayer::Fab,
-    FootprintLayer::Courtyard,
-    FootprintLayer::User,
-];
+use ecad_core::Board;
 
 impl SheetView {
     /// The "Layers" row: the shared chooser, offering only the counts that
@@ -68,41 +61,5 @@ impl SheetView {
             }
         }
         cx.notify();
-    }
-
-    /// The "Show" row: the footprint layers drawn besides the silkscreen.
-    pub(crate) fn shown_layers_row(&self, cx: &mut Context<Self>) -> Div {
-        let choices = SHOWABLE
-            .into_iter()
-            .map(|layer| {
-                let (label, tip) = match layer {
-                    FootprintLayer::Fab => ("Fab", "The parts' outlines, for assembly"),
-                    FootprintLayer::Courtyard => {
-                        ("Courtyard", "The area kept clear round each part")
-                    }
-                    _ => ("Notes", "The footprints' user drawing and notes"),
-                };
-                (
-                    Choice::text(label, layer).tip(tip),
-                    self.board_layers.contains(&layer),
-                )
-            })
-            .collect();
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().w(px(90.0)).text_sm().child("Show"))
-            .child(toggles(
-                cx,
-                "board-shown-layers",
-                choices,
-                |this, layer, cx| {
-                    if !this.board_layers.remove(&layer) {
-                        this.board_layers.insert(layer);
-                    }
-                    cx.notify();
-                },
-            ))
     }
 }

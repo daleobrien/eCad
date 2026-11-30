@@ -85,6 +85,7 @@ pub enum InspectorTab {
     Check,
     Title,
     Board,
+    Layers,
 }
 
 /// Which list the library sidebar showed, saved so reopening restores it.
@@ -141,9 +142,16 @@ pub struct ViewState {
     /// Each sheet's own zoom and pan, in sheet order. `centre` and `zoom`
     /// above are the shown sheet's (and all there is in older files).
     pub pages: Vec<PageView>,
-    /// The footprint layers shown on the PCB besides the silkscreen.
+    /// The footprint layers shown on the PCB besides the silkscreen, as
+    /// files saved before [`ViewState::hidden_layers`] had it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub board_layers: Vec<crate::footprint::FootprintLayer>,
+    /// The PCB layers switched off in the Layers panel; `None` in files from
+    /// before it, which had [`ViewState::board_layers`] instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden_layers: Option<Vec<crate::layer_view::BoardLayer>>,
+    /// How the PCB layers other than the active one are drawn.
+    pub layer_mode: crate::layer_view::LayerMode,
 }
 
 impl ViewState {
@@ -158,6 +166,8 @@ impl ViewState {
             && self.library_collapsed == other.library_collapsed
             && self.selection == other.selection
             && self.board_layers == other.board_layers
+            && self.hidden_layers == other.hidden_layers
+            && self.layer_mode == other.layer_mode
             && self.shown().similar(&other.shown())
             && self.pages.len() == other.pages.len()
             && self
@@ -329,6 +339,8 @@ mod tests {
                 },
             ],
             board_layers: vec![crate::footprint::FootprintLayer::Fab],
+            hidden_layers: None,
+            layer_mode: crate::layer_view::LayerMode::Show,
         }
     }
 

@@ -65,6 +65,8 @@ pub(crate) enum ToolbarItem {
     DeleteCopper,
     /// Show the board's settings in the inspector.
     BoardSettings,
+    /// Show the Layers panel: which layers show, and which is worked on.
+    Layers,
     /// Look at the board from below (mirrored, bottom copper nearest).
     ViewFromBelow,
     /// Check the design's connections; the problems show in the inspector.
@@ -119,6 +121,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide,
             ToolbarItem::DeleteCopper,
             ToolbarItem::BoardSettings,
+            ToolbarItem::Layers,
             ToolbarItem::ViewFromBelow,
             ToolbarItem::Check,
             ToolbarItem::DraftPad(PadKind::Smd),
@@ -170,6 +173,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => "other-side",
             ToolbarItem::DeleteCopper => "delete-copper",
             ToolbarItem::BoardSettings => "board-settings",
+            ToolbarItem::Layers => "layers",
             ToolbarItem::ViewFromBelow => "view-from-below",
             ToolbarItem::Check => "check",
             ToolbarItem::DraftPad(PadKind::Smd) => "pad-smd",
@@ -212,6 +216,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => "Other Side",
             ToolbarItem::DeleteCopper => "Delete Tracks and Vias",
             ToolbarItem::BoardSettings => "PCB Settings",
+            ToolbarItem::Layers => "Layers",
             ToolbarItem::ViewFromBelow => "View from Below",
             ToolbarItem::Check => "Check Connections",
             ToolbarItem::SavePart => "Save Part…",
@@ -248,6 +253,7 @@ impl ToolbarItem {
             ToolbarItem::OtherSide => Icon::OtherSide,
             ToolbarItem::DeleteCopper => Icon::Trash,
             ToolbarItem::BoardSettings => Icon::Settings,
+            ToolbarItem::Layers => Icon::Layers,
             ToolbarItem::ViewFromBelow => Icon::FromBelow,
             ToolbarItem::Check => Icon::Check,
             ToolbarItem::DraftPad(PadKind::Smd) => Icon::PadSmd,
@@ -287,6 +293,7 @@ impl ToolbarItem {
                 | ToolbarItem::OtherSide
                 | ToolbarItem::DeleteCopper
                 | ToolbarItem::BoardSettings
+                | ToolbarItem::Layers
                 | ToolbarItem::ViewFromBelow
                 | ToolbarItem::DraftPad(_)
                 | ToolbarItem::DraftGrid

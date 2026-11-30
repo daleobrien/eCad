@@ -289,9 +289,27 @@ the same control: a grey strip with the chosen option raised in white.
   face you're looking at, faint on the far one. A reversible footprint shows
   its front drawing on one face and its back drawing on the other. The
   reference sits where the footprint puts it (in the middle if it doesn't
-  say). **Show** in the PCB's details adds each footprint's **Fab** outline,
-  **Courtyard** and **Notes** (user layers); they're off until you turn them
-  on, and the drawing remembers them.
+  say). Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
+  layers) are off until you show them in the Layers panel (below).
+- **Layers** (beside PCB Settings in the PCB toolbar) opens the Layers panel:
+  the board's layers in four groups — **Front** (top copper, then the front's
+  silkscreen, courtyard, fab and notes), **Inner** (the inner copper, if any),
+  **Back** (bottom copper and the back's drawing layers) and **Board** (its
+  edge, the drilled holes and the ratsnest). Click a group's name to fold it
+  away; its eye hides or shows all of its layers at once.
+  - Each layer has its colour and an eye. Click a layer to work on it: new
+    tracks go on a copper layer, new footprint drawing on a drawing layer
+    (the same choice as the toolbar's copper chooser, **L**, and the drawing
+    tools' layer and face). The layer worked on is drawn over the others.
+  - An eye hides or shows its layer; **⌥-click** an eye to show only that
+    layer (the Board group stays), and ⌥-click it again to put back what
+    showed before.
+  - **Others** sets how the layers you aren't working on look: **Show** (as
+    they are), **Dim** (faded) or **Hide**. The Board group is never dimmed
+    or hidden that way.
+  - A pad shows while its copper does (a through-hole pad while any copper
+    does), and its hole while Holes does. The drawing remembers what's shown
+    and the Others setting.
 - Pads on the face you're looking at are gold: the top's from above, the
   bottom's from below. Pads on the far face take their layer's colour, and
   through-hole pads, on both faces, are always gold.
@@ -351,8 +369,8 @@ toolbar has the tools:
   is in hand.
 - **Drawing:** line, rectangle and circle (two clicks: a circle's centre then a
   point on it) and arc (three clicks through it), drawn on the footprint
-  layer and face chosen in the PCB's details: **Silk**, **Fab**, **Courtyard**
-  or **Notes**, top or bottom.
+  layer and face chosen in the PCB's details, or picked in the Layers panel:
+  **Silk**, **Fab**, **Courtyard** or **Notes**, top or bottom.
 
 Everything snaps to 0.05 mm (**⌥** for 0.01 mm). **Esc** drops the clicks so
 far, then puts the tool away. Click a pad or line to select it (**shift/⌘**

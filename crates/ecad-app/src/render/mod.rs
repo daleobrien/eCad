@@ -38,6 +38,7 @@ use ecad_core::{
     Board, BoardPlacement, CopperLayer, Footprint, FootprintLayer, ItemRef, Pad, PadShape, Page,
     Primitive, PrimitiveKind, Pt, RatsnestLine, Rect, Size, TitleBlock, RGBA,
 };
+use ecad_core::{BoardLayer, LayerView};
 use gpui::*;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -253,8 +254,8 @@ pub struct BoardOverlay<'a> {
     pub route_cursor: Option<Pt>,
     /// Connections still to route, drawn as the ratsnest.
     pub ratsnest: &'a [RatsnestLine],
-    /// The footprint layers shown besides the silkscreen.
-    pub shown: &'a ShownLayers,
+    /// Which layers show, which is active, and how the others look.
+    pub shown: &'a LayerView,
     /// The picked pad, and every pad and track or via on its net.
     pub pad: Option<(Uuid, usize)>,
     pub lit_pads: &'a HashSet<(Uuid, usize)>,

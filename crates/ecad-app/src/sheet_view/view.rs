@@ -133,7 +133,7 @@ impl Render for SheetView {
         let board_hover: Option<Uuid> = self.board_hover;
         let outline_selected = self.outline_selected;
         let from_below = self.board_from_below;
-        let board_layers = self.board_layers.clone();
+        let board_layers = self.shown_layers();
         let outline_hover = self.outline_hover;
         let route_layer = self.route_layer;
         let route_cursor = if self.routing {
@@ -355,6 +355,7 @@ impl Render for SheetView {
         let inspector_panel = self.inspector_panel(cx);
         let check_panel = self.check_panel(cx, &check_issues);
         let board_panel = self.board_panel(cx);
+        let layers_panel = self.layers_panel(cx);
 
         div()
             .size_full()
@@ -371,6 +372,7 @@ impl Render for SheetView {
             .child(inspector_panel)
             .child(check_panel)
             .child(board_panel)
+            .child(layers_panel)
             .child(tab_bar)
     }
 }

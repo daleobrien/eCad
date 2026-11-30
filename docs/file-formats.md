@@ -200,12 +200,18 @@ counting down from the top.
 index), its `centre` (a sheet point) and `zoom` (pixels per millimetre, 0 to
 fit the sheet), every sheet's own `pages` view, whether the library and
 inspector were open (`show_library`, `show_inspector`) and which inspector tab
-showed (`inspector_tab`: `"details"`, `"check"`, `"title"` or `"board"`),
+showed (`inspector_tab`: `"details"`, `"check"`, `"title"`, `"board"` or
+`"layers"`),
 which list the library showed (`library_list`: `"parts"` or `"footprints"`),
 the library folders folded away (`library_collapsed`), the parts selected
-(`selection`), and the footprint layers shown on the PCB besides the
-silkscreen (`board_layers`: any of `"fab"`, `"courtyard"` and `"user"`). It doesn't change the design; a file without it opens fitted to
-the window.
+(`selection`), the PCB layers switched off in the Layers panel
+(`hidden_layers`: each `{"copper": "top"}` and the like, `{"front": "fab"}` or
+`{"back": "silk"}` for a face's drawing layer, or `"edge"`, `"holes"` or
+`"ratsnest"`), and how the layers not being worked on look (`layer_mode`:
+`"show"`, `"dim"` or `"hide"`). Files from before the Layers panel have
+`board_layers` instead: the drawing layers shown besides the silkscreen (any
+of `"fab"`, `"courtyard"` and `"user"`). It doesn't change the design; a file
+without it opens fitted to the window.
 
 ## Part (`.ecadpart`, `ecad.part`)
 

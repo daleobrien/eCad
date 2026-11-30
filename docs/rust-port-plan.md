@@ -584,3 +584,12 @@ longer built.
   FootprintChoice`): a strip with Cancel / Save, a None row, the current one
   picked and scrolled to (rows have a fixed height, `LIBRARY_ROW_H`), and the
   picked one drawn large at the sidebar's foot.
+- **2026-12-01 (layers):** a Layers panel (`sheet_view::layers_panel`,
+  `ecad_core::layer_view`): the board's layers in Front / Inner / Back /
+  Board groups, each folding and with one eye; per-layer eyes, ⌥-click to
+  show one alone, a click to make it the active layer (the routing copper or
+  the drawing layer and face), and Show / Dim / Hide for the rest. The board
+  is drawn through it (`LayerView::alpha`): tracks, zones, pads, vias,
+  holes, the edge, the ratsnest and footprint drawing and text, the active
+  copper on top. Saved as `hidden_layers` and `layer_mode`; replaces the
+  PCB details' Show toggles. 7 new tests.

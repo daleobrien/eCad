@@ -24,6 +24,7 @@ pub mod gerber;
 pub mod grouping;
 pub mod gzip;
 pub mod kicad;
+pub mod layer_view;
 pub mod line_style;
 pub mod model;
 pub mod net_highlight;
@@ -47,6 +48,7 @@ pub use footprint::{
 };
 pub use geometry::{Geometry, Pt, Rect};
 pub use grouping::{explode, group};
+pub use layer_view::{BoardLayer, LayerGroup, LayerMode, LayerView};
 pub use line_style::LineStyle;
 pub use model::{
     number_parts, Drawing, ExplodedPart, InspectorTab, LabelField, LibraryLink, LibraryList,

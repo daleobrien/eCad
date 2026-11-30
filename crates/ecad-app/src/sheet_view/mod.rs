@@ -17,6 +17,7 @@ mod follow;
 mod footprint_picker;
 mod history;
 mod input;
+mod layers_panel;
 mod library;
 mod library_edit;
 mod library_folder;
@@ -264,6 +265,7 @@ pub(crate) enum RightTab {
     Details,
     Check,
     Board,
+    Layers,
 }
 
 impl From<RightTab> for InspectorTab {
@@ -272,6 +274,7 @@ impl From<RightTab> for InspectorTab {
             RightTab::Details => InspectorTab::Details,
             RightTab::Check => InspectorTab::Check,
             RightTab::Board => InspectorTab::Board,
+            RightTab::Layers => InspectorTab::Layers,
         }
     }
 }
@@ -284,6 +287,7 @@ impl From<InspectorTab> for RightTab {
             // The title block now lives in the sheet's details.
             InspectorTab::Title => RightTab::Details,
             InspectorTab::Board => RightTab::Board,
+            InspectorTab::Layers => RightTab::Layers,
         }
     }
 }
@@ -407,8 +411,13 @@ pub struct SheetView {
     draft_grid_kind: ecad_core::draft::PadKind,
     /// The wire, net label or pin picked on the schematic, whose net is lit.
     net_pick: Option<ecad_core::ItemRef>,
-    /// Footprint layers shown on the PCB besides the silkscreen.
-    board_layers: HashSet<ecad_core::FootprintLayer>,
+    /// Which PCB layers show, the one worked on, and how the others look.
+    layers: ecad_core::LayerView,
+    /// The Layers panel's groups folded away.
+    layer_groups_folded: HashSet<ecad_core::LayerGroup>,
+    /// The layer shown on its own (⌥-click), and the layers hidden before,
+    /// put back with another ⌥-click.
+    layer_solo: Option<(ecad_core::BoardLayer, HashSet<ecad_core::BoardLayer>)>,
     /// The sheet whose tab's right-click menu is open.
     page_menu: Option<usize>,
     /// A part's footprint being chosen in the library sidebar.
@@ -526,7 +535,9 @@ impl SheetView {
             draft_grid: ecad_core::draft::PadGrid::default(),
             draft_grid_kind: ecad_core::draft::PadKind::ThroughHole,
             net_pick: None,
-            board_layers: HashSet::new(),
+            layers: ecad_core::LayerView::default(),
+            layer_groups_folded: layers_panel::FOLDED_AT_FIRST.into_iter().collect(),
+            layer_solo: None,
             page_menu: None,
             footprint_choice: None,
             library_scroll: ScrollHandle::new(),

@@ -117,23 +117,36 @@ impl SheetView {
                     ));
             }
             DraftTool::Shape(_) => {
+                // The same layer as the Layers panel's active drawing layer.
+                let layer = chooser(
+                    cx,
+                    "draft-layer",
+                    layer_choices(),
+                    self.draft_layer,
+                    |this, layer, cx| {
+                        let back = this.draft_back;
+                        this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
+                        cx.notify();
+                    },
+                );
+                let face = chooser(
+                    cx,
+                    "draft-face",
+                    face_choices(),
+                    self.draft_back,
+                    |this, back, cx| {
+                        let layer = this.draft_layer;
+                        this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
+                        cx.notify();
+                    },
+                );
                 content = content
                     .child(heading("Draw on"))
-                    .child(labelled(
-                        "Layer",
-                        chooser(cx, "draft-layer", layer_choices(), self.draft_layer, |this, layer, cx| {
-                            this.draft_layer = layer;
-                            cx.notify();
-                        }),
-                    ))
-                    .child(labelled(
-                        "Face",
-                        chooser(cx, "draft-face", face_choices(), self.draft_back, |this, back, cx| {
-                            this.draft_back = back;
-                            cx.notify();
-                        }),
-                    ))
-                    .child(hint("Click to start and click to finish (an arc takes three clicks); Esc stops."));
+                    .child(labelled("Layer", layer))
+                    .child(labelled("Face", face))
+                    .child(hint(
+                        "Click to start and click to finish (an arc takes three clicks); Esc stops.",
+                    ));
             }
         }
         Some(content)

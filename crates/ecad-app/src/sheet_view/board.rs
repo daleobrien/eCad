@@ -758,7 +758,7 @@ impl SheetView {
         } else {
             (i + n - 1) % n
         };
-        self.route_layer = layers[next];
+        self.set_active_layer(ecad_core::BoardLayer::Copper(layers[next]));
         cx.notify();
     }
 

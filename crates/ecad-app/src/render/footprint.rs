@@ -1,13 +1,24 @@
 //! A footprint's drawing and text on the board. Each face's drawing goes on
 //! the board face it lands on: solid on the face being looked at, faint on
-//! the far one, like far-side copper. The silkscreen always shows; the fab,
-//! courtyard and user layers only when switched on.
+//! the far one, like far-side copper, and only where the Layers panel shows
+//! that face's layer ([`LayerView`]).
 
 use super::*;
 use ecad_core::{FootprintText, FootprintTextKind};
 
-/// The footprint layers shown besides the silkscreen.
-pub(crate) type ShownLayers = HashSet<FootprintLayer>;
+/// `color`, drawn `alpha` as strongly (a dimmed layer's).
+pub(crate) fn faded(color: Rgba, alpha: f32) -> Rgba {
+    Rgba {
+        a: color.a * alpha,
+        ..color
+    }
+}
+
+/// The layer that drawing on `layer`, on a footprint's `back` (or front)
+/// placed by `placement`, lands on.
+fn landing_layer(placement: &BoardPlacement, layer: FootprintLayer, back: bool) -> BoardLayer {
+    BoardLayer::of_drawing(layer, placement.is_bottom() != back)
+}
 
 /// The part's reference and value, by part id, for the footprints' text.
 pub(crate) type PartLabels = HashMap<Uuid, (String, String)>;
@@ -37,21 +48,22 @@ fn on_near_face(placement: &BoardPlacement, back: bool, from_below: bool) -> boo
     (placement.is_bottom() != back) == from_below
 }
 
-/// Draw `footprint`'s silkscreen, and any other shown layers.
+/// Draw `footprint`'s drawing on the layers `shown`.
 pub(crate) fn draw_footprint_graphics(
     footprint: &Footprint,
     placement: &BoardPlacement,
     bs: BoardToSheet<'_>,
-    shown: &ShownLayers,
+    shown: &LayerView,
     view: &View,
     window: &mut Window,
 ) {
     for graphic in &footprint.graphics {
-        if graphic.layer != FootprintLayer::Silk && !shown.contains(&graphic.layer) {
+        let landed = landing_layer(placement, graphic.layer, graphic.back);
+        let Some(alpha) = shown.alpha(landed) else {
             continue;
-        }
+        };
         let near = on_near_face(placement, graphic.back, bs.seen_from_below());
-        let color = graphic_color(graphic.layer, near);
+        let color = faded(graphic_color(graphic.layer, near), alpha);
         draw_graphic(&graphic.item, color, placement, bs, view, window);
     }
 }
@@ -65,16 +77,17 @@ pub(crate) fn draw_footprint_texts(
     placement: &BoardPlacement,
     labels: Option<&(String, String)>,
     bs: BoardToSheet<'_>,
-    shown: &ShownLayers,
+    shown: &LayerView,
     view: &View,
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
     let mut reference_drawn = false;
     for text in &footprint.texts {
-        if text.hidden || (text.layer != FootprintLayer::Silk && !shown.contains(&text.layer)) {
+        let landed = landing_layer(placement, text.layer, text.back);
+        let Some(alpha) = shown.alpha(landed).filter(|_| !text.hidden) else {
             continue;
-        }
+        };
         let Some(words) = shown_text(text, labels) else {
             continue;
         };
@@ -88,7 +101,7 @@ pub(crate) fn draw_footprint_texts(
             &words,
             at,
             size,
-            graphic_color(text.layer, near),
+            faded(graphic_color(text.layer, near), alpha),
             window,
             cx,
         );
@@ -251,7 +264,7 @@ pub(crate) fn paint_footprint_preview(
     };
     let bs = BoardToSheet::new(&board, false);
     let here = in_place();
-    let shown = ShownLayers::new();
+    let shown = LayerView::default();
     draw_footprint_graphics(footprint, &here, bs, &shown, &view, window);
     for pad in &footprint.pads {
         if pad.unplated {

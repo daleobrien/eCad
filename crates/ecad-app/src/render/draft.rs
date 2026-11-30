@@ -29,6 +29,8 @@ pub(crate) fn draw_drafts(
 ) {
     let here = in_place();
     let from_below = bs.seen_from_below();
+    let copper = board.layers();
+    let holes = overlay.shown.shows(BoardLayer::Holes);
     for draft in &board.drafts {
         if overlay.selection.contains(&draft.id) {
             let b = draft.bounds();
@@ -51,7 +53,7 @@ pub(crate) fn draw_drafts(
         }
         match &draft.item {
             DraftItem::Pad(pad) if pad.unplated => {
-                if let Some(drill) = pad.drill {
+                if let Some(drill) = pad.drill.filter(|_| holes) {
                     draw_hole(
                         view.sp(bs.pt(pad.hole_center())),
                         view.len(drill * board.scale / 2.0),
@@ -60,7 +62,10 @@ pub(crate) fn draw_drafts(
                 }
             }
             DraftItem::Pad(pad) => {
-                let color = pad_color(pad.back, pad.drill.is_some(), from_below);
+                let Some(alpha) = pad_alpha(pad, pad.back, &copper, overlay.shown) else {
+                    continue;
+                };
+                let color = faded(pad_color(pad.back, pad.drill.is_some(), from_below), alpha);
                 if pad.shape == PadShape::Circle {
                     let r = pad.size.0.min(pad.size.1) / 2.0;
                     fill_circle(
@@ -75,11 +80,17 @@ pub(crate) fn draw_drafts(
                     let pts: Vec<Pt> = pad.outline(steps).into_iter().map(|p| bs.pt(p)).collect();
                     fill_poly(&pts, color, view, window);
                 }
-                draw_pad_hole(pad, &here, bs, view, window);
+                if holes {
+                    draw_pad_hole(pad, &here, bs, view, window);
+                }
             }
             DraftItem::Graphic(graphic) => {
+                let layer = BoardLayer::of_drawing(graphic.layer, graphic.back);
+                let Some(alpha) = overlay.shown.alpha(layer) else {
+                    continue;
+                };
                 let near = graphic.back == from_below;
-                let color = graphic_color(graphic.layer, near);
+                let color = faded(graphic_color(graphic.layer, near), alpha);
                 draw_graphic(&graphic.item, color, &here, bs, view, window);
             }
         }

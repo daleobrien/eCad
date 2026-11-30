@@ -42,6 +42,9 @@ pub enum Icon {
     SaveFootprint,
     Pencil,
     Search,
+    Layers,
+    Eye,
+    EyeOff,
     /// A pin's electrical type, as shown in the pin list.
     PinType(PinType),
 }
@@ -103,6 +106,9 @@ impl Icon {
             Icon::SaveFootprint => "Save Footprint…",
             Icon::Pencil => "Edit",
             Icon::Search => "Search",
+            Icon::Layers => "Layers",
+            Icon::Eye => "Shown",
+            Icon::EyeOff => "Hidden",
             Icon::PinType(ty) => ty.title(),
         }
     }
@@ -413,7 +419,10 @@ pub fn paint_icon(
         | Icon::PadGrid
         | Icon::SaveFootprint
         | Icon::Pencil
-        | Icon::Search => {
+        | Icon::Search
+        | Icon::Layers
+        | Icon::Eye
+        | Icon::EyeOff => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::PinType(ty) => {

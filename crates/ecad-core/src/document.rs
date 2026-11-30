@@ -422,6 +422,7 @@ mod tests {
             show_library: true,
             show_inspector: false,
             inspector_tab: InspectorTab::Board,
+            library_list: crate::model::LibraryList::Footprints,
             library_collapsed: vec!["Connectors".into()],
             selection: vec![Uuid::nil()],
             pages: vec![PageView {

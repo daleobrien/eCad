@@ -195,14 +195,16 @@ impl SheetView {
         if let Some(slot) = pages.get_mut(self.page_index) {
             *slot = shown;
         }
+        let (show_library, library_tab) = self.library_to_save();
         ViewState {
             page: self.page_index,
             centre: shown.centre,
             zoom: shown.zoom,
             pages,
-            show_library: self.show_library,
+            show_library,
             show_inspector: self.show_right,
             inspector_tab: self.right_tab.into(),
+            library_list: library_tab.into(),
             library_collapsed,
             selection,
             board_layers,
@@ -260,7 +262,9 @@ impl SheetView {
         self.page_views = (0..self.drawing.pages.len())
             .map(|index| state.page_view(index))
             .collect();
+        self.footprint_choice = None;
         self.show_library = state.show_library;
+        self.library_tab = state.library_list.into();
         self.show_right = state.show_inspector;
         self.right_tab = state.inspector_tab.into();
         self.library_collapsed = state.library_collapsed.iter().cloned().collect();

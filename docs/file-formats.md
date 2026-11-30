@@ -200,8 +200,9 @@ counting down from the top.
 index), its `centre` (a sheet point) and `zoom` (pixels per millimetre, 0 to
 fit the sheet), every sheet's own `pages` view, whether the library and
 inspector were open (`show_library`, `show_inspector`) and which inspector tab
-showed (`inspector_tab`: `"details"`, `"check"`, `"title"` or `"board"`), the
-library folders folded away (`library_collapsed`), the parts selected
+showed (`inspector_tab`: `"details"`, `"check"`, `"title"` or `"board"`),
+which list the library showed (`library_list`: `"parts"` or `"footprints"`),
+the library folders folded away (`library_collapsed`), the parts selected
 (`selection`), and the footprint layers shown on the PCB besides the
 silkscreen (`board_layers`: any of `"fab"`, `"courtyard"` and `"user"`). It doesn't change the design; a file without it opens fitted to
 the window.

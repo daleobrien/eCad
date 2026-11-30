@@ -87,6 +87,15 @@ pub enum InspectorTab {
     Board,
 }
 
+/// Which list the library sidebar showed, saved so reopening restores it.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LibraryList {
+    #[default]
+    Parts,
+    Footprints,
+}
+
 /// How one sheet was last viewed: its zoom and pan.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -123,6 +132,8 @@ pub struct ViewState {
     pub show_inspector: bool,
     /// Which inspector tab was showing.
     pub inspector_tab: InspectorTab,
+    /// Which list the library showed: its parts or its footprints.
+    pub library_list: LibraryList,
     /// Library folders folded away, by path relative to the library root.
     pub library_collapsed: Vec<String>,
     /// The parts selected on the shown page.
@@ -143,6 +154,7 @@ impl ViewState {
             && self.show_library == other.show_library
             && self.show_inspector == other.show_inspector
             && self.inspector_tab == other.inspector_tab
+            && self.library_list == other.library_list
             && self.library_collapsed == other.library_collapsed
             && self.selection == other.selection
             && self.board_layers == other.board_layers
@@ -306,6 +318,7 @@ mod tests {
             show_library: true,
             show_inspector: true,
             inspector_tab: InspectorTab::Title,
+            library_list: LibraryList::Parts,
             library_collapsed: vec!["Connectors".into(), "ICs".into()],
             selection: vec![Uuid::nil()],
             pages: vec![
@@ -343,6 +356,10 @@ mod tests {
         let mut tab = base.clone();
         tab.inspector_tab = InspectorTab::Board;
         assert!(!base.similar(&tab));
+
+        let mut list = base.clone();
+        list.library_list = LibraryList::Footprints;
+        assert!(!base.similar(&list));
 
         let mut other_sheet = base.clone();
         other_sheet.pages[0].zoom = 3.0;

@@ -213,6 +213,15 @@ impl SheetView {
         true
     }
 
+    /// Whether the library sidebar is open, and on which list, as it is to
+    /// be saved with the drawing: as it was before choosing a footprint.
+    pub(crate) fn library_to_save(&self) -> (bool, LibraryTab) {
+        match self.footprint_choice.as_ref() {
+            Some(choice) => (choice.was_shown, choice.was_tab),
+            None => (self.show_library, self.library_tab),
+        }
+    }
+
     /// Stop choosing, putting the sidebar back as it was.
     pub(crate) fn end_footprint_choice(&mut self) {
         if let Some(choice) = self.footprint_choice.take() {

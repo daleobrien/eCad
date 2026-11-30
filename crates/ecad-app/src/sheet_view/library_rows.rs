@@ -14,6 +14,24 @@ pub(crate) enum LibraryTab {
     Footprints,
 }
 
+impl From<LibraryTab> for ecad_core::LibraryList {
+    fn from(tab: LibraryTab) -> Self {
+        match tab {
+            LibraryTab::Parts => Self::Parts,
+            LibraryTab::Footprints => Self::Footprints,
+        }
+    }
+}
+
+impl From<ecad_core::LibraryList> for LibraryTab {
+    fn from(list: ecad_core::LibraryList) -> Self {
+        match list {
+            ecad_core::LibraryList::Parts => Self::Parts,
+            ecad_core::LibraryList::Footprints => Self::Footprints,
+        }
+    }
+}
+
 /// The drawings behind the rows' thumbnails, read when a row is first shown
 /// and forgotten whenever the library is scanned again (after a save, say).
 #[derive(Default)]

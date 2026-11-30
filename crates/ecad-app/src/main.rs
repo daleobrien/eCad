@@ -44,6 +44,8 @@ gpui::actions!(
         ImportKicadSchematic,
         ClearRecent,
         NoRecentFiles,
+        ChooseLibraryFolder,
+        ShowLibraryFolder,
     ]
 );
 
@@ -123,6 +125,12 @@ fn main() {
             cx.on_action(|action: &OpenRecentFile, cx| {
                 let path = action.path.clone();
                 with_sheet(cx, move |view, _window, cx| view.load_path(&path, cx));
+            });
+            cx.on_action(|_: &ChooseLibraryFolder, cx| {
+                with_sheet(cx, |view, _window, cx| view.choose_library_folder(cx));
+            });
+            cx.on_action(|_: &ShowLibraryFolder, cx| {
+                with_sheet(cx, |view, _window, cx| view.show_library_folder(cx));
             });
             cx.on_action(|_: &ClearRecent, cx| {
                 recent::clear();
@@ -307,6 +315,9 @@ fn menus() -> Vec<Menu> {
                         MenuItem::action("Manufacturing Files…", ExportManufacturing),
                     ],
                 }),
+                MenuItem::separator(),
+                MenuItem::action("Library Folder…", ChooseLibraryFolder),
+                MenuItem::action("Show Library Folder", ShowLibraryFolder),
                 MenuItem::separator(),
                 MenuItem::action("Quit eCad", Quit),
             ],

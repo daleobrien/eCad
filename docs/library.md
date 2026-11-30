@@ -9,8 +9,9 @@ rotation and flip, so it can be redrawn from the library.
 The library folder is found at launch, taking the first of:
 
 1. the folder named by the `ECAD_LIBRARY` environment variable;
-2. the folder picked with **Change…** at the top of the library sidebar
-   (remembered in `library.txt` in eCad's state folder);
+2. the folder picked with the pencil at the foot of the library sidebar, or
+   **File ▸ Library Folder…** (remembered in `library.txt` in eCad's state
+   folder);
 3. the repo's `Library/`, when eCad runs from a source checkout (`make run`, or
    the `build/eCad.app` that `make app` makes);
 4. your own library in eCad's data folder:

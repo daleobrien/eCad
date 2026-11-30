@@ -3,8 +3,8 @@
 //! The first of these that exists is used:
 //!
 //! 1. the folder named by the `ECAD_LIBRARY` environment variable;
-//! 2. the folder chosen in the library sidebar, remembered in `library.txt`
-//!    in the [state folder](crate::paths::state_dir);
+//! 2. the folder chosen in the app (library sidebar or File menu), kept in
+//!    `library.txt` in the [state folder](crate::paths::state_dir);
 //! 3. the `Library` folder of a source checkout that the running program was
 //!    built in (so `cargo run` and `make app` use the repository's library);
 //! 4. the user's own library in the [data folder](crate::paths::data_dir).

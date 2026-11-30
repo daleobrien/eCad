@@ -130,10 +130,12 @@ pub(crate) fn row_name(name: String) -> Div {
     div().flex_1().min_w(px(0.0)).truncate().child(name)
 }
 
-/// The pencil at the end of a row: pressing it calls `on`, and nothing else
-/// (it doesn't start a drag of the row it sits in).
+/// The pencil at the end of a row, `tip` naming what it does: pressing it
+/// calls `on`, and nothing else (it doesn't start a drag of the row it sits
+/// in).
 pub(crate) fn edit_pencil(
     id: impl Into<ElementId>,
+    tip: &'static str,
     cx: &Context<SheetView>,
     on: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
 ) -> Stateful<Div> {
@@ -145,7 +147,7 @@ pub(crate) fn edit_pencil(
         .p(px(3.0))
         .rounded(px(4.0))
         .hover(|style| style.bg(rgb(PENCIL_HOVER)))
-        .tooltip(|_window, cx| cx.new(|_cx| IconTooltip { text: "Edit" }).into())
+        .tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: tip }).into())
         .child(
             canvas(
                 move |_bounds, _window, _cx| (),
@@ -177,9 +179,12 @@ impl SheetView {
         };
         let edit = self.library_edit.is_none().then(|| {
             let name = name.clone();
-            edit_pencil(("library-footprint-edit", index), cx, move |this, cx| {
-                this.edit_footprint(&name, cx)
-            })
+            edit_pencil(
+                ("library-footprint-edit", index),
+                "Edit",
+                cx,
+                move |this, cx| this.edit_footprint(&name, cx),
+            )
         });
         library_row(("library-footprint", index), depth)
             .child(footprint_thumb(self.library_thumbs.footprint(name)))

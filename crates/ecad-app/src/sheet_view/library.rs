@@ -1,7 +1,7 @@
-//! The library sidebar: the library's folder, a switch between its parts and
-//! its footprints, each shown as a folder tree of rows with a small drawing
-//! and a pencil to edit. Parts can be dragged onto the sheet; while dragging, the
-//! part's symbol follows the pointer.
+//! The library sidebar: a switch between the library's parts and its
+//! footprints, each shown as a folder tree of rows with a small drawing and a
+//! pencil to edit, and the library's folder at the foot. Parts can be dragged
+//! onto the sheet; while dragging, the part's symbol follows the pointer.
 
 use super::library_rows::{edit_pencil, library_row, part_thumb, row_name, LibraryTab};
 use super::segmented::{chooser, Choice};
@@ -128,7 +128,8 @@ impl SheetView {
             |this, tab, _cx| this.library_tab = tab,
         );
 
-        // The folder and the switch stay put above the rows, which scroll.
+        // The switch stays put above the rows, which scroll, and the
+        // library's folder below them.
         let header = div()
             .flex_none()
             .flex()
@@ -137,7 +138,6 @@ impl SheetView {
             .p(px(6.0))
             .border_b_1()
             .border_color(rgb(0xe2e2e2))
-            .child(self.library_folder_row(cx))
             .child(div().flex().justify_center().child(switch));
         div()
             .id("ecad-library")
@@ -162,6 +162,7 @@ impl SheetView {
                     .p(px(6.0))
                     .child(rows),
             )
+            .child(self.library_folder_footer(cx))
             .into_any_element()
     }
 
@@ -252,7 +253,7 @@ impl SheetView {
         let sheet = self.view();
         let edit = self.library_edit.is_none().then(|| {
             let rel = entry.rel.clone();
-            edit_pencil(("library-edit", index), cx, move |this, cx| {
+            edit_pencil(("library-edit", index), "Edit", cx, move |this, cx| {
                 this.edit_library_part(&rel, cx)
             })
         });

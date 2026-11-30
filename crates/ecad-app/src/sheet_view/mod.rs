@@ -835,6 +835,24 @@ pub(crate) struct IconTooltip {
     text: &'static str,
 }
 
+/// A tooltip whose text is worked out when shown (a file's path, say).
+pub(crate) struct TextTooltip {
+    pub(crate) text: SharedString,
+}
+
+impl Render for TextTooltip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(6.0))
+            .py(px(3.0))
+            .rounded(px(4.0))
+            .bg(rgb(0x303030))
+            .text_color(rgb(0xffffff))
+            .text_sm()
+            .child(self.text.clone())
+    }
+}
+
 impl Render for IconTooltip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()

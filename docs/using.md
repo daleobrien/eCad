@@ -49,10 +49,12 @@ Customise Toolbar sheet is planned.
 
 ## The library
 
-The sidebar (the **Library** button at the toolbar's left end) shows the
-library's folder at the top, with **Change…** to use another folder
-(remembered between launches), and a switch between **Parts** and
-**Footprints**, each with its count; both stay in view as the list scrolls. Parts show
+The sidebar (the **Library** button at the toolbar's left end) has a switch
+at the top between **Parts** and **Footprints**, each with its count, which
+stays in view as the list scrolls. The library's folder is named quietly at
+the foot (hover for its full path); its pencil, or **File ▸ Library
+Folder…**, picks another folder, remembered between launches. **File ▸ Show
+Library Folder** shows it in Finder. Parts show
 the parts folder as a tree; click a folder to fold it away. Every row starts
 with a small drawing (a part's symbol, or a footprint's pads and silkscreen on
 solder mask) and ends with a pencil that opens it for editing (see below).

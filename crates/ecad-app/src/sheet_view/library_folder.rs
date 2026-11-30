@@ -1,61 +1,57 @@
-//! Which folder is the library: shown at the top of the library sidebar, with
-//! **Change…** to pick another. The choice is remembered between launches
-//! (see [`crate::library_location`]).
+//! Which folder is the library: named quietly at the foot of the library
+//! sidebar (hover for its full path), with a pencil to pick another, and in
+//! the File menu (Library Folder…, Show Library Folder). The choice is
+//! remembered between launches (see [`crate::library_location`]).
 
-use super::segmented::action_button;
+use super::library_rows::edit_pencil;
 use super::*;
 
-const QUIET: u32 = 0x6e6e73;
+const QUIET: u32 = 0x8a8a8e;
 
 impl SheetView {
-    /// The library's folder name, its full path beneath, and Change….
-    pub(crate) fn library_folder_row(&self, cx: &Context<Self>) -> Div {
+    /// The foot of the library sidebar: the library folder's name, and a
+    /// pencil to change it.
+    pub(crate) fn library_folder_footer(&self, cx: &Context<Self>) -> Div {
         let root = crate::library_location::library_root();
         let name = root
             .as_deref()
             .and_then(|root| root.file_name())
             .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "No library".to_string());
-        let path = root
+            .unwrap_or_else(|| "No library folder".to_string());
+        let path: SharedString = root
             .as_deref()
             .map(|root| root.display().to_string())
-            .unwrap_or_else(|| "Choose a folder for your parts".to_string());
+            .unwrap_or_else(|| "Choose a folder for your parts".to_string())
+            .into();
+        let label = div()
+            .id("library-folder-name")
+            .flex_1()
+            .min_w(px(0.0))
+            .truncate()
+            .child(name)
+            .tooltip(move |_window, cx| cx.new(|_cx| TextTooltip { text: path.clone() }).into());
         div()
+            .flex_none()
             .flex()
             .items_center()
-            .gap(px(6.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
-                            .truncate()
-                            .child(name),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(QUIET))
-                            .truncate()
-                            .child(path),
-                    ),
-            )
-            .child(action_button(
-                cx,
+            .gap(px(4.0))
+            .px(px(8.0))
+            .py(px(3.0))
+            .border_t_1()
+            .border_color(rgb(0xe2e2e2))
+            .text_xs()
+            .text_color(rgb(QUIET))
+            .child(label)
+            .child(edit_pencil(
                 "library-folder",
-                "Change…",
-                false,
+                "Change Library Folder…",
+                cx,
                 |this, cx| this.choose_library_folder(cx),
             ))
     }
 
     /// Ask for a folder to use as the library, then show what's in it.
-    fn choose_library_folder(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn choose_library_folder(&mut self, cx: &mut Context<Self>) {
         let options = PathPromptOptions {
             files: false,
             directories: true,
@@ -86,5 +82,12 @@ impl SheetView {
             .ok();
         })
         .detach();
+    }
+
+    /// Show the library folder in the system's file browser.
+    pub(crate) fn show_library_folder(&self, cx: &mut Context<Self>) {
+        if let Some(root) = crate::library_location::library_root() {
+            cx.reveal_path(&root);
+        }
     }
 }

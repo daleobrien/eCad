@@ -10,8 +10,8 @@
 //! ([`ecad_core::Drawing::set_footprint`]); Cancel or Esc leaves it as it
 //! was. Either way the sidebar goes back to how it was.
 
+use super::help::{field_label_help, part_field_help};
 use super::library_rows::{footprint_thumb, library_row, row_name, LibraryTab, LIBRARY_ROW_H};
-use super::panels::field_label;
 use super::segmented::action_button;
 use super::*;
 
@@ -90,7 +90,10 @@ impl SheetView {
             .flex()
             .items_center()
             .gap(px(6.0))
-            .child(field_label("Footprint"))
+            .child(field_label_help(
+                "Footprint",
+                part_field_help(InspectorField::Footprint),
+            ))
             .child(face)
     }
 

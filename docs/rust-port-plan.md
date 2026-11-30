@@ -593,3 +593,8 @@ longer built.
   holes, the edge, the ratsnest and footprint drawing and text, the active
   copper on top. Saved as `hidden_layers` and `layer_mode`; replaces the
   PCB details' Show toggles. 7 new tests.
+- **2026-12-01 (help):** tooltips grow a line of help under the name
+  (`sheet_view::help::help_tip`): every toolbar command
+  (`ToolbarItem::help`), the Layers panel's layers and groups, the pin types,
+  and a part's details fields. The Layers button no longer refits the view.
+  1 new test.

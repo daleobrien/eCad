@@ -4,6 +4,7 @@
 //! design check uses it to find outputs driving each other, power pins with no
 //! supply, ground pins on a power net and so on.
 
+use super::help::help_tip;
 use super::*;
 use ecad_core::PinType;
 
@@ -12,6 +13,26 @@ const INK: u32 = 0x1d1d1f;
 const QUIET: u32 = 0x707070;
 const HOVER_BG: u32 = 0xebebeb;
 const PICKED_BG: u32 = 0xe3ecff;
+
+/// What a pin of type `ty` is, and what the design check makes of it.
+pub(crate) fn pin_type_help(ty: PinType) -> &'static str {
+    match ty {
+        PinType::Passive => {
+            "No direction, like a resistor's or capacitor's leg. The check takes it as it comes."
+        }
+        PinType::Input => "Takes a signal in, from an output on its net.",
+        PinType::Output => "Drives its net. Two outputs on one net is an error.",
+        PinType::Bidirectional => "Both in and out, like a GPIO or a data bus pin.",
+        PinType::Power => "Takes power in (VCC, 3V3). Its net needs a power symbol.",
+        PinType::Ground => {
+            "The supply's 0 V side (GND, VSS). Its net needs a ground symbol, and no power one."
+        }
+        PinType::OpenCollector => {
+            "Pulls its net low, and needs a pull-up to go high. Several can share a net."
+        }
+        PinType::NoConnect => "Meant to be left open: the check doesn't report it.",
+    }
+}
 
 /// `ty`'s icon, `size` pixels square.
 fn pin_type_icon(ty: PinType, size: f32) -> impl IntoElement {
@@ -56,14 +77,8 @@ impl SheetView {
             .child(pin_type_icon(current, 16.0));
         if named {
             button = button.child(div().text_sm().child(current.title()));
-        } else {
-            button = button.tooltip(move |_window, cx| {
-                cx.new(|_cx| IconTooltip {
-                    text: current.title(),
-                })
-                .into()
-            });
         }
+        let button = button.tooltip(help_tip(current.title(), pin_type_help(current)));
         let button = button
             .child(div().text_xs().text_color(rgb(QUIET)).child("▾"))
             .on_mouse_down(
@@ -92,6 +107,8 @@ impl SheetView {
                 }));
             for ty in PinType::ALL {
                 let mut row = div()
+                    .id(("pin-type-choice", ty as usize))
+                    .tooltip(help_tip(ty.title(), pin_type_help(ty)))
                     .flex()
                     .items_center()
                     .gap(px(8.0))

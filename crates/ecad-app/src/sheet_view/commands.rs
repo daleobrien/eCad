@@ -70,6 +70,17 @@ impl SheetView {
         }
     }
 
+    /// What `item`'s tooltip says under its name.
+    pub(crate) fn item_help(&self, item: ToolbarItem) -> &'static str {
+        match item {
+            ToolbarItem::SaveFootprint | ToolbarItem::SavePart if self.library_edit.is_some() => {
+                "Write your changes back to the library. Its copies in your drawing are \
+                 redrawn from it."
+            }
+            _ => item.help(),
+        }
+    }
+
     pub(crate) fn item_state(&self, item: ToolbarItem) -> ItemState {
         let selected = !self.selection.is_empty();
         match item {

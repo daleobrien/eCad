@@ -8,12 +8,13 @@
 //! hidden.
 
 use super::draft::DraftTool;
+use super::help::help_tip;
 use super::panels::field_label;
 use super::segmented::{chooser, Choice};
 use super::*;
 use crate::render::{graphic_color, layer_color, paint_icon};
 use ecad_core::layer_view::layer_groups;
-use ecad_core::{BoardLayer, LayerGroup, LayerMode, LayerView};
+use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerGroup, LayerMode, LayerView};
 
 /// The groups folded away at first.
 pub(crate) const FOLDED_AT_FIRST: [LayerGroup; 1] = [LayerGroup::Board];
@@ -35,6 +36,69 @@ fn swatch_color(layer: BoardLayer) -> Rgba {
         BoardLayer::Edge => rgb(0x29384a),
         BoardLayer::Holes => rgb(0xefece6),
         BoardLayer::Ratsnest => rgb(0xcceaff),
+    }
+}
+
+/// A layer's full name, for its tooltip: "Top copper", "Back silkscreen".
+fn layer_name(layer: BoardLayer) -> String {
+    match layer {
+        BoardLayer::Copper(copper) => format!("{} copper", copper.title()),
+        BoardLayer::Front(_) => format!("Front {}", layer.title().to_lowercase()),
+        BoardLayer::Back(_) => format!("Back {}", layer.title().to_lowercase()),
+        BoardLayer::Edge => "Board edge".to_string(),
+        other => other.title(),
+    }
+}
+
+/// What `layer` is, for its tooltip.
+fn layer_help(layer: BoardLayer) -> &'static str {
+    match layer {
+        BoardLayer::Copper(CopperLayer::Top) => {
+            "The copper on the board's top face: tracks, pads and copper fills. Most parts \
+             sit on this side."
+        }
+        BoardLayer::Copper(CopperLayer::Bottom) => {
+            "The copper on the board's bottom face. Through-hole pads reach it too."
+        }
+        BoardLayer::Copper(_) => {
+            "Copper sealed inside the board, between the top and bottom, often a ground or \
+             power plane. Vias reach it."
+        }
+        BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => match drawing {
+            FootprintLayer::Silk => {
+                "Ink printed on this face: references, part outlines and markings."
+            }
+            FootprintLayer::Courtyard => {
+                "The area each part keeps clear of others, for placing and soldering. \
+                 Overlaps show in Check. Not made."
+            }
+            FootprintLayer::Fab => {
+                "Each part's outline and value, for assembly drawings. Not etched or printed."
+            }
+            FootprintLayer::User => {
+                "Notes and drawings from the footprints (KiCad's user layers). Not made."
+            }
+        },
+        BoardLayer::Edge => "The board's outline, where it's cut out.",
+        BoardLayer::Holes => {
+            "Drilled holes: through-hole pads, mounting holes and vias. They go in the \
+             drill files."
+        }
+        BoardLayer::Ratsnest => "Thin lines for connections still to route, pad to pad.",
+    }
+}
+
+/// What a group of layers is, for its tooltip.
+fn group_help(group: LayerGroup) -> &'static str {
+    match group {
+        LayerGroup::Front => "The board's top face: its copper and what's printed or drawn on it.",
+        LayerGroup::Inner => "The copper layers inside the board.",
+        LayerGroup::Back => {
+            "The board's bottom face: its copper and what's printed or drawn under it."
+        }
+        LayerGroup::Board => {
+            "The board itself: its outline, its holes and the connections left to route."
+        }
     }
 }
 
@@ -146,9 +210,9 @@ impl SheetView {
             None => content = content.child(div().text_sm().child("No PCB on this page.")),
             Some(copper) => {
                 let modes = vec![
-                    Choice::text("Show", LayerMode::Show),
-                    Choice::text("Dim", LayerMode::Dim),
-                    Choice::text("Hide", LayerMode::Hide),
+                    Choice::text("Show", LayerMode::Show).tip("The other layers as they are"),
+                    Choice::text("Dim", LayerMode::Dim).tip("The other layers faded"),
+                    Choice::text("Hide", LayerMode::Hide).tip("Only the layer you're working on"),
                 ];
                 let mode = chooser(
                     cx,
@@ -249,6 +313,7 @@ impl SheetView {
             .child(div().w(px(10.0)).text_color(rgb(QUIET)).child(marker))
             .child(div().flex_1().child(group.title()))
             .child(group_eye)
+            .tooltip(help_tip(group.title(), group_help(group)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
@@ -309,7 +374,8 @@ impl SheetView {
                     .bg(swatch_color(layer)),
             )
             .child(div().flex_1().child(layer.title()))
-            .child(layer_eye);
+            .child(layer_eye)
+            .tooltip(help_tip(layer_name(layer), layer_help(layer)));
         if !shown {
             row = row.text_color(rgb(QUIET));
         }

@@ -15,6 +15,7 @@ mod files;
 mod find;
 mod follow;
 mod footprint_picker;
+mod help;
 mod history;
 mod input;
 mod layers_panel;

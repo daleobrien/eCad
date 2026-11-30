@@ -18,10 +18,12 @@ something on the board selected, or have just clicked in the board.
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
   **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
 - PCB: **Route**, **Via** (while routing), the **copper layer** for new
-  tracks, **Rotate**, **Other Side**, **Delete** tracks and vias, and
-  **PCB Settings**.
+  tracks, the footprint pad and drawing tools, **Rotate**, **Other Side**,
+  **Delete** tracks and vias, **Layers** (`layers`) and **PCB Settings**.
 
-Buttons grey out when they don't apply. A layout can be changed by listing
+Buttons grey out when they don't apply. Rest the pointer on a button for its
+name and a line on what it does; the same goes for the layers in the Layers
+panel, the pin types and the fields of a part's details. A layout can be changed by listing
 item names, one per line (`space` and `flexible-space` too), in
 `toolbar-schematic.txt` or `toolbar-pcb.txt` in eCad's state folder; a
 Customise Toolbar sheet is planned.

@@ -5,6 +5,7 @@
 //! code, so layouts can be tested; `sheet_view::toolbar` draws them and
 //! `sheet_view::commands` carries them out.
 
+mod help;
 mod item;
 mod layout;
 

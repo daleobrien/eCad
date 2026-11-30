@@ -2,6 +2,7 @@
 //! Swift app's unified toolbar, with the line width, colour well and copper
 //! layer drawn as controls.
 
+use super::help::help_tip;
 use super::segmented::{chooser, layer_choices};
 use super::*;
 use crate::toolbar::{format_width, Segment, ToolbarContext, ToolbarItem};
@@ -133,6 +134,7 @@ impl SheetView {
     fn toolbar_button(&self, item: ToolbarItem, icon: Icon, cx: &mut Context<Self>) -> AnyElement {
         let state = self.item_state(item);
         let label = self.item_label(item);
+        let help = self.item_help(item);
         let color = match (state.enabled, state.active) {
             (false, _) => DISABLED,
             (true, true) => ACTIVE,
@@ -146,7 +148,7 @@ impl SheetView {
             .flex()
             .items_center()
             .justify_center()
-            .tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: label }).into())
+            .tooltip(help_tip(label, help))
             .child(icon_canvas(icon, color));
         if state.active {
             button = button.bg(rgb(ACTIVE_BG));
@@ -186,7 +188,7 @@ impl SheetView {
             .flex()
             .items_center()
             .hover(|style| style.bg(rgb(HOVER_BG)))
-            .tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: item.label() }).into())
+            .tooltip(help_tip(item.label(), item.help()))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| this.perform(item, cx)),

@@ -1,3 +1,4 @@
+use super::help::{field_label_help, part_field_help};
 use super::segmented::{chooser, toggles, Choice};
 use super::*;
 
@@ -134,7 +135,7 @@ impl SheetView {
                         .flex()
                         .items_center()
                         .gap(px(6.0))
-                        .child(field_label(label))
+                        .child(field_label_help(label, part_field_help(field)))
                         .child(
                             div()
                                 .flex_1()

@@ -49,9 +49,13 @@ Customise Toolbar sheet is planned.
 
 ## The library
 
-The sidebar (the **Library** button at the toolbar's left end) shows the parts
-folder as a tree; click a folder to fold it away. Part rows show the part's
-name without the `.ecadpart` extension. The top-level categories start folded
+The sidebar (the **Library** button at the toolbar's left end) has a switch at
+the top between **Parts** and **Footprints**, each with its count. Parts show
+the parts folder as a tree; click a folder to fold it away. Every row starts
+with a small drawing (a part's symbol, or a footprint's pads and silkscreen on
+solder mask) and ends with a pencil that opens it for editing (see below).
+Part rows show the part's name without the `.ecadpart` extension; footprint
+rows show the footprint's name. The top-level categories start folded
 in a drawing that has not been viewed before, and the folded folders are
 remembered with the drawing. **Drag a part onto the sheet** to place it: the
 part's symbol follows the pointer at its real size, snapped to the grid, and
@@ -359,12 +363,13 @@ when you're done.
 **Edit…** opens a library part or footprint in a sheet of its own, in place
 of your drawing:
 
-- **A part:** Edit beside it in the library sidebar, or Edit… in the details
+- **A part:** the pencil on its row in the library sidebar, or Edit… in the details
   of a copy of a library part (beside Update Library Part). The part opens on a sheet with all the schematic
   tools and its details in the panel. Anything drawn beside it joins it when
   it's saved.
-- **A footprint:** Edit… beside a part's or placement's Footprint, or under
-  the preview in the footprint dialog. The
+- **A footprint:** the pencil on its row in the sidebar's Footprints list,
+  Edit… beside a part's or placement's Footprint, or under the preview in the
+  footprint dialog. The
   footprint opens as loose pads and drawing on a small board, with the PCB's
   footprint tools; its origin is the middle of the board.
 

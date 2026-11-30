@@ -255,8 +255,9 @@ impl SheetView {
             }
             cx.update(|app| {
                 this.update(app, |view, cx| {
-                    // Look it up afresh next time, as saved.
+                    // Look it up afresh next time, as saved, and list it.
                     view.footprint_cache.remove(&name);
+                    view.library = None;
                     cx.notify();
                 })
                 .ok();

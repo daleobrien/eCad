@@ -39,6 +39,7 @@ pub enum Icon {
     Hole,
     PadGrid,
     SaveFootprint,
+    Pencil,
 }
 
 impl Icon {
@@ -96,6 +97,7 @@ impl Icon {
             Icon::Hole => "Mounting Hole",
             Icon::PadGrid => "Row or Grid of Pads",
             Icon::SaveFootprint => "Save Footprint…",
+            Icon::Pencil => "Edit",
         }
     }
 }
@@ -403,7 +405,8 @@ pub fn paint_icon(
         | Icon::PadThrough
         | Icon::Hole
         | Icon::PadGrid
-        | Icon::SaveFootprint => {
+        | Icon::SaveFootprint
+        | Icon::Pencil => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
     }

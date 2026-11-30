@@ -550,3 +550,8 @@ longer built.
   footprint (`render::paint_footprint_preview`) with its pads, size and
   description, and an Edit… button; the library sidebar has Edit beside each
   part.
+- **2026-11-30 (library list):** the library sidebar switches between Parts
+  and Footprints (`sheet_view::library_rows`); each row has a thumbnail
+  (`render::paint_part_thumbnail`, or the footprint preview) read as it is
+  first shown, and a pencil icon (`Icon::Pencil`) that opens it for editing.
+  5 new tests.

@@ -1,0 +1,190 @@
+//! The pieces of the library sidebar's rows: which list it shows (parts or
+//! footprints), the small drawing at the start of each row, and the pencil at
+//! the end that opens the item in a sheet of its own for editing.
+
+use super::*;
+use crate::render::{paint_footprint_preview, paint_icon, paint_part_thumbnail};
+
+/// Which list the library sidebar shows.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LibraryTab {
+    #[default]
+    Parts,
+    Footprints,
+}
+
+/// The drawings behind the rows' thumbnails, read when a row is first shown
+/// and forgotten whenever the library is scanned again (after a save, say).
+#[derive(Default)]
+pub(crate) struct LibraryThumbs {
+    parts: HashMap<PathBuf, Option<Arc<Part>>>,
+    footprints: HashMap<String, Option<Arc<Footprint>>>,
+}
+
+impl LibraryThumbs {
+    pub(crate) fn clear(&mut self) {
+        self.parts.clear();
+        self.footprints.clear();
+    }
+
+    /// Read the part in `path`, unless it has been read already.
+    pub(crate) fn load_part(&mut self, path: &Path) {
+        if !self.parts.contains_key(path) {
+            let part = ecad_core::document::load_part(path).ok().map(Arc::new);
+            self.parts.insert(path.to_path_buf(), part);
+        }
+    }
+
+    /// Read the footprint called `name` from the library in `root`, unless it
+    /// has been read already.
+    pub(crate) fn load_footprint(&mut self, root: Option<&Path>, name: &str) {
+        if !self.footprints.contains_key(name) {
+            let footprint = root
+                .and_then(|root| ecad_core::footprints::find(root, name))
+                .map(Arc::new);
+            self.footprints.insert(name.to_string(), footprint);
+        }
+    }
+
+    pub(crate) fn part(&self, path: &Path) -> Option<Arc<Part>> {
+        self.parts.get(path).cloned().flatten()
+    }
+
+    pub(crate) fn footprint(&self, name: &str) -> Option<Arc<Footprint>> {
+        self.footprints.get(name).cloned().flatten()
+    }
+}
+
+/// The thumbnail's size, in window pixels.
+const THUMB_W: f32 = 30.0;
+const THUMB_H: f32 = 20.0;
+/// Text and hover colours of the rows.
+const QUIET: u32 = 0x6e6e73;
+const ROW_HOVER: u32 = 0xeeeeee;
+const PENCIL_HOVER: u32 = 0xdcdcdc;
+
+/// The frame every thumbnail sits in.
+fn thumb_frame() -> Div {
+    div()
+        .flex_none()
+        .w(px(THUMB_W))
+        .h(px(THUMB_H))
+        .rounded(px(2.0))
+        .border_1()
+        .border_color(rgb(0xd6d6d6))
+        .overflow_hidden()
+}
+
+/// A part's symbol, small, on white. An empty frame if it couldn't be read.
+pub(crate) fn part_thumb(part: Option<Arc<Part>>) -> Div {
+    let frame = thumb_frame().bg(rgb(0xffffff));
+    match part {
+        Some(part) => frame.child(
+            canvas(
+                move |_bounds, _window, _cx| (),
+                move |bounds, _state, window, cx| paint_part_thumbnail(&part, bounds, window, cx),
+            )
+            .size_full(),
+        ),
+        None => frame,
+    }
+}
+
+/// A footprint's pads and silkscreen, small, on solder mask as on the board.
+/// An empty frame if it couldn't be read.
+pub(crate) fn footprint_thumb(footprint: Option<Arc<Footprint>>) -> Div {
+    let frame = thumb_frame().bg(rgb(0xf0f0f0));
+    match footprint {
+        Some(footprint) => frame.child(
+            canvas(
+                move |_bounds, _window, _cx| (),
+                move |bounds, _state, window, _cx| {
+                    paint_footprint_preview(&footprint, bounds, window)
+                },
+            )
+            .size_full(),
+        ),
+        None => frame,
+    }
+}
+
+/// One row of the sidebar, indented for its folder `depth`: put a thumbnail,
+/// a name and a pencil in it.
+pub(crate) fn library_row(id: impl Into<ElementId>, depth: usize) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .text_sm()
+        .pl(px(16.0 + depth as f32 * 12.0))
+        .pr(px(2.0))
+        .py(px(2.0))
+        .rounded(px(3.0))
+        .cursor_pointer()
+        .hover(|style| style.bg(rgb(ROW_HOVER)))
+}
+
+/// An item's name, cut short with an ellipsis when the sidebar is too narrow.
+pub(crate) fn row_name(name: String) -> Div {
+    div().flex_1().min_w(px(0.0)).truncate().child(name)
+}
+
+/// The pencil at the end of a row: pressing it calls `on`, and nothing else
+/// (it doesn't start a drag of the row it sits in).
+pub(crate) fn edit_pencil(
+    id: impl Into<ElementId>,
+    cx: &Context<SheetView>,
+    on: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .w(px(20.0))
+        .h(px(20.0))
+        .p(px(3.0))
+        .rounded(px(4.0))
+        .hover(|style| style.bg(rgb(PENCIL_HOVER)))
+        .tooltip(|_window, cx| cx.new(|_cx| IconTooltip { text: "Edit" }).into())
+        .child(
+            canvas(
+                move |_bounds, _window, _cx| (),
+                move |bounds, _state, window, cx| {
+                    paint_icon(Icon::Pencil, bounds, rgb(QUIET), window, cx)
+                },
+            )
+            .size_full(),
+        )
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                cx.stop_propagation();
+                on(this, cx)
+            }),
+        )
+}
+
+impl SheetView {
+    /// One footprint of the library: its drawing, its name and a pencil.
+    pub(crate) fn library_footprint_row(
+        &self,
+        index: usize,
+        depth: usize,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let Some(name) = self.library_footprints.get(index) else {
+            return div().into_any_element();
+        };
+        let edit = self.library_edit.is_none().then(|| {
+            let name = name.clone();
+            edit_pencil(("library-footprint-edit", index), cx, move |this, cx| {
+                this.edit_footprint(&name, cx)
+            })
+        });
+        library_row(("library-footprint", index), depth)
+            .child(footprint_thumb(self.library_thumbs.footprint(name)))
+            .child(row_name(name.clone()))
+            .children(edit)
+            .into_any_element()
+    }
+}

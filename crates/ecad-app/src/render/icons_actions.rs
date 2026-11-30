@@ -159,6 +159,23 @@ pub(crate) fn action_shape(
                 false,
             );
         }
+        Icon::Pencil => {
+            // A pencil lying corner to corner, its point at the bottom left.
+            icon_poly(
+                stroke,
+                sp,
+                &[
+                    (4.0, 4.0),
+                    (5.0, 8.5),
+                    (15.5, 19.0),
+                    (19.0, 15.5),
+                    (8.5, 5.0),
+                ],
+                true,
+            );
+            icon_line(stroke, sp, (5.0, 8.5), (8.5, 5.0));
+            icon_line(stroke, sp, (13.0, 16.5), (16.5, 13.0));
+        }
         Icon::Trash => {
             icon_line(stroke, sp, (4.5, 18.0), (19.5, 18.0));
             icon_poly(

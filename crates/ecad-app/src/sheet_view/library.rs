@@ -1,6 +1,10 @@
-//! The library sidebar: a folder tree of parts that can be dragged onto the
-//! sheet. While dragging, the part's symbol follows the pointer.
+//! The library sidebar: a switch between the library's parts and its
+//! footprints, each shown as a folder tree of rows with a small drawing and a
+//! pencil to edit. Parts can be dragged onto the sheet; while dragging, the
+//! part's symbol follows the pointer.
 
+use super::library_rows::{edit_pencil, library_row, part_thumb, row_name, LibraryTab};
+use super::segmented::{chooser, Choice};
 use super::*;
 use crate::render::{draw_primitive, to_gpui};
 
@@ -40,10 +44,12 @@ struct Folder {
     parts: Vec<usize>,
 }
 
-fn build_tree(entries: &[LibraryEntry]) -> Folder {
+/// The folder tree of library items named by `rels`, their paths within the
+/// library: an item's index in `rels` is filed in its folder.
+fn build_tree(rels: &[&str]) -> Folder {
     let mut root = Folder::default();
-    for (index, entry) in entries.iter().enumerate() {
-        let segments: Vec<&str> = entry.rel.split('/').collect();
+    for (index, rel) in rels.iter().enumerate() {
+        let segments: Vec<&str> = rel.split('/').collect();
         let mut node = &mut root;
         for (depth, segment) in segments.iter().enumerate() {
             if depth + 1 == segments.len() {
@@ -68,16 +74,59 @@ fn build_tree(entries: &[LibraryEntry]) -> Folder {
     root
 }
 
+/// The items of `folder` whose rows are showing, those in folders that
+/// aren't `collapsed`, in the order they're listed.
+fn shown_items(folder: &Folder, collapsed: &HashSet<String>, out: &mut Vec<usize>) {
+    for child in &folder.folders {
+        if !collapsed.contains(&child.rel) {
+            shown_items(child, collapsed, out);
+        }
+    }
+    out.extend_from_slice(&folder.parts);
+}
+
+/// Draws one item's row, given its index and folder depth.
+type RowOf<'a> = &'a dyn Fn(&SheetView, usize, usize) -> AnyElement;
+
 impl SheetView {
     pub(crate) fn library_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_library {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         self.ensure_library();
-        let entries = self.library.clone().unwrap_or_default();
-        let count = entries.len();
-        let tree = build_tree(&entries);
-        let rows = self.folder_rows(&tree, 0, &entries, cx);
+        let tab = self.library_tab;
+        let tree = self.library_tree(tab);
+        let mut shown = Vec::new();
+        shown_items(&tree, &self.library_collapsed, &mut shown);
+        self.load_thumbs(tab, &shown);
+
+        let cx: &Context<Self> = cx;
+        let rows = match tab {
+            LibraryTab::Parts => self.folder_rows(
+                &tree,
+                0,
+                &|this, index, depth| this.part_row(index, depth, cx),
+                cx,
+            ),
+            LibraryTab::Footprints => self.folder_rows(
+                &tree,
+                0,
+                &|this, index, depth| this.library_footprint_row(index, depth, cx),
+                cx,
+            ),
+        };
+        let parts = self.library.as_ref().map_or(0, Vec::len);
+        let footprints = self.library_footprints.len();
+        let switch = chooser(
+            cx,
+            "library-tab",
+            vec![
+                Choice::text(format!("Parts ({parts})"), LibraryTab::Parts),
+                Choice::text(format!("Footprints ({footprints})"), LibraryTab::Footprints),
+            ],
+            tab,
+            |this, tab, _cx| this.library_tab = tab,
+        );
 
         div()
             .id("ecad-library")
@@ -95,23 +144,58 @@ impl SheetView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.0))
+                    .gap(px(4.0))
                     .p(px(6.0))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::BOLD)
-                            .child(format!("Library ({count})")),
-                    )
+                    .child(div().flex().justify_center().child(switch))
                     .child(rows),
             )
             .into_any_element()
+    }
+
+    /// The folder tree of the list `tab` shows.
+    fn library_tree(&self, tab: LibraryTab) -> Folder {
+        match tab {
+            LibraryTab::Parts => {
+                let entries = self.library.as_deref().unwrap_or_default();
+                let rels: Vec<&str> = entries.iter().map(|e| e.rel.as_str()).collect();
+                build_tree(&rels)
+            }
+            LibraryTab::Footprints => {
+                let rels: Vec<&str> = self.library_footprints.iter().map(String::as_str).collect();
+                build_tree(&rels)
+            }
+        }
+    }
+
+    /// Read the drawings for the thumbnails of the `shown` rows of `tab`.
+    fn load_thumbs(&mut self, tab: LibraryTab, shown: &[usize]) {
+        match tab {
+            LibraryTab::Parts => {
+                let paths: Vec<PathBuf> = shown
+                    .iter()
+                    .filter_map(|&i| self.library.as_ref()?.get(i))
+                    .map(|entry| entry.path.clone())
+                    .collect();
+                for path in paths {
+                    self.library_thumbs.load_part(&path);
+                }
+            }
+            LibraryTab::Footprints => {
+                let root = crate::library_location::library_root();
+                for &i in shown {
+                    if let Some(name) = self.library_footprints.get(i) {
+                        self.library_thumbs.load_footprint(root.as_deref(), name);
+                    }
+                }
+            }
+        }
     }
 
     fn folder_rows(
         &self,
         folder: &Folder,
         depth: usize,
-        entries: &[LibraryEntry],
+        row: RowOf<'_>,
         cx: &Context<Self>,
     ) -> AnyElement {
         let mut column = div().flex().flex_col().gap(px(1.0));
@@ -119,7 +203,7 @@ impl SheetView {
             let collapsed = self.library_collapsed.contains(&child.rel);
             let marker = if collapsed { "▸" } else { "▾" };
             let rel = child.rel.clone();
-            let row = div()
+            let folder_row = div()
                 .id(ElementId::Name(
                     format!("library-folder:{}", child.rel).into(),
                 ))
@@ -133,58 +217,36 @@ impl SheetView {
                 .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
                     this.toggle_folder(&rel, cx)
                 }));
-            column = column.child(row);
+            column = column.child(folder_row);
             if !collapsed {
-                column = column.child(self.folder_rows(child, depth + 1, entries, cx));
+                column = column.child(self.folder_rows(child, depth + 1, row, cx));
             }
         }
         for &index in &folder.parts {
-            column = column.child(self.part_row(index, depth, entries, cx));
+            column = column.child(row(self, index, depth));
         }
         column.into_any_element()
     }
 
-    fn part_row(
-        &self,
-        index: usize,
-        depth: usize,
-        entries: &[LibraryEntry],
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let Some(entry) = entries.get(index) else {
+    /// One part of the library: its symbol, its name and a pencil. The row
+    /// can be dragged onto the sheet.
+    fn part_row(&self, index: usize, depth: usize, cx: &Context<Self>) -> AnyElement {
+        let Some(entry) = self.library.as_ref().and_then(|l| l.get(index)) else {
             return div().into_any_element();
         };
         let drag = LibraryDrag::new(entry);
         let label = drag.name.clone();
         let sheet = self.view();
-        // Edit, beside each part, opens it in a sheet of its own.
-        let rel = entry.rel.clone();
-        let edit = div()
-            .id(("library-edit", index))
-            .px(px(4.0))
-            .text_xs()
-            .text_color(rgb(0x8a8a8a))
-            .hover(|style| style.text_color(rgb(0x0a64e6)))
-            .child("Edit")
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                    cx.stop_propagation();
-                    this.edit_library_part(&rel, cx)
-                }),
-            );
-        div()
-            .id(("library-part", index))
-            .flex()
-            .items_center()
-            .text_sm()
-            .pl(px(16.0 + depth as f32 * 12.0))
-            .py(px(2.0))
-            .rounded(px(3.0))
-            .cursor_pointer()
-            .hover(|style| style.bg(rgb(0xeeeeee)))
-            .child(div().flex_1().child(label))
-            .children(self.library_edit.is_none().then_some(edit))
+        let edit = self.library_edit.is_none().then(|| {
+            let rel = entry.rel.clone();
+            edit_pencil(("library-edit", index), cx, move |this, cx| {
+                this.edit_library_part(&rel, cx)
+            })
+        });
+        library_row(("library-part", index), depth)
+            .child(part_thumb(self.library_thumbs.part(&entry.path)))
+            .child(row_name(label))
+            .children(edit)
             .on_drag(drag, move |drag: &LibraryDrag, _offset, _window, cx| {
                 cx.new(|_| LibraryDragPreview::new(drag, sheet))
             })
@@ -265,19 +327,12 @@ pub(crate) fn paint_preview(symbol: &Part, sheet: &View, window: &mut Window, cx
 
 #[cfg(test)]
 mod tests {
-    use super::{build_tree, landing_point, part_name, LibraryEntry};
+    use super::{build_tree, landing_point, part_name, shown_items};
     use crate::render::View;
     use ecad_core::Pt;
     use gpui::point;
     use gpui::px;
-    use std::path::PathBuf;
-
-    fn entry(rel: &str) -> LibraryEntry {
-        LibraryEntry {
-            rel: rel.to_string(),
-            path: PathBuf::from("/tmp").join(rel),
-        }
-    }
+    use std::collections::HashSet;
 
     #[test]
     fn part_names_drop_the_extension_and_folders() {
@@ -292,12 +347,11 @@ mod tests {
 
     #[test]
     fn the_tree_groups_parts_into_their_folders() {
-        let entries = vec![
-            entry("Alpha/one.ecadpart"),
-            entry("Alpha/two.ecadpart"),
-            entry("Beta/sub/three.ecadpart"),
-        ];
-        let tree = build_tree(&entries);
+        let tree = build_tree(&[
+            "Alpha/one.ecadpart",
+            "Alpha/two.ecadpart",
+            "Beta/sub/three.ecadpart",
+        ]);
 
         assert_eq!(tree.folders.len(), 2);
         assert!(tree.parts.is_empty());
@@ -314,6 +368,26 @@ mod tests {
         assert_eq!(beta.folders.len(), 1);
         assert_eq!(beta.folders[0].rel, "Beta/sub");
         assert_eq!(beta.folders[0].parts, vec![2]);
+    }
+
+    #[test]
+    fn flat_names_are_all_at_the_top() {
+        let tree = build_tree(&["SOT-23", "R_0603", "MX_1u"]);
+        assert!(tree.folders.is_empty());
+        assert_eq!(tree.parts, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn only_rows_in_open_folders_are_shown() {
+        let tree = build_tree(&["A/one", "A/two", "B/sub/three", "top"]);
+        let mut all = Vec::new();
+        shown_items(&tree, &HashSet::new(), &mut all);
+        assert_eq!(all, vec![0, 1, 2, 3]);
+
+        let closed: HashSet<String> = ["B".to_string()].into_iter().collect();
+        let mut open = Vec::new();
+        shown_items(&tree, &closed, &mut open);
+        assert_eq!(open, vec![0, 1, 3]);
     }
 
     #[test]

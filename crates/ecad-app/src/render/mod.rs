@@ -17,6 +17,7 @@ mod icons_net;
 mod labels;
 mod primitives;
 mod text_svg;
+mod thumbnail;
 mod title;
 pub(crate) use self::board::*;
 pub(crate) use self::board_grid::*;
@@ -26,6 +27,7 @@ pub(crate) use self::icons::*;
 pub(crate) use self::icons_net::*;
 pub(crate) use self::labels::*;
 pub(crate) use self::primitives::*;
+pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
 
 use ecad_core::line_style::{bezier_points, dash};

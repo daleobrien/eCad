@@ -19,6 +19,7 @@ mod history;
 mod input;
 mod library;
 mod library_edit;
+mod library_rows;
 mod no_connect;
 mod pad_select;
 mod panels;
@@ -35,6 +36,7 @@ mod view;
 
 use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT};
 pub(crate) use self::library::LibraryDrag;
+use self::library_rows::{LibraryTab, LibraryThumbs};
 use self::toolbar::ToolbarPopup;
 use crate::text_edit::TextEdit;
 use ecad_core::copper_edit::CopperField;
@@ -360,6 +362,12 @@ pub struct SheetView {
     show_right: bool,
     right_tab: RightTab,
     library: Option<Vec<LibraryEntry>>,
+    /// The names of the library's footprints, read with `library`.
+    library_footprints: Vec<String>,
+    /// Which list the library sidebar shows.
+    library_tab: LibraryTab,
+    /// The drawings behind the library rows' thumbnails.
+    library_thumbs: LibraryThumbs,
     /// Library folders the user has collapsed, by relative path.
     library_collapsed: HashSet<String>,
     /// Footprint definitions by the name a placement uses, cached after lookup.
@@ -487,6 +495,9 @@ impl SheetView {
             show_right: true,
             right_tab: RightTab::Details,
             library: None,
+            library_footprints: Vec::new(),
+            library_tab: LibraryTab::default(),
+            library_thumbs: LibraryThumbs::default(),
             library_collapsed: HashSet::new(),
             footprint_cache: HashMap::new(),
             board_synced: std::sync::Weak::new(),
@@ -698,7 +709,13 @@ impl SheetView {
         if self.library.is_some() {
             return;
         }
-        self.library = Some(scan_library(crate::library_location::library_root()));
+        let root = crate::library_location::library_root();
+        self.library_footprints = root
+            .as_deref()
+            .map(ecad_core::footprints::names)
+            .unwrap_or_default();
+        self.library_thumbs.clear();
+        self.library = Some(scan_library(root));
         if self.library_default_collapsed {
             self.fold_library_categories();
         }

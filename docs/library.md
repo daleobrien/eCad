@@ -61,15 +61,17 @@ A part's **Footprint** field names a `.ecadfoot` file in the library's
 footprint.
 
 Pick it in the part's details, or in its placement's details on the PCB:
-clicking **Footprint** opens a dialog listing the library's footprints (and
-None), with the part's own highlighted and scrolled into view. Type in the
-search box to narrow the list (every word typed must appear, so `sot 23`
-finds SOT-23-5), and click one or use **↑ ↓** to pick it: it is drawn beside
-the list (pads, holes and silkscreen) with its pad count, size and
-description. **Save** (or **Enter**, or a double-click) gives the part the one
-picked; **Cancel** or **Esc** closes the dialog unchanged. Either one
-changes both, so the schematic part and its PCB placement always have the same
-footprint.
+clicking **Footprint** turns the library sidebar's Footprints list into a
+chooser: a strip at the top names the part, with **Cancel** and **Save**, a
+None row heads the list, and the part's own footprint starts picked and
+scrolled into view. Search narrows the list as ever (every word typed must
+appear, so `sot 23` finds SOT-23-5). Click one or use **↑ ↓** to pick it: it is
+drawn large at the foot of the sidebar (pads, holes and silkscreen) with its
+pad count, size and description. **Save** (or **Enter**, or a double-click)
+gives the part the one picked; **Cancel** or **Esc** leaves it as it was.
+Either way the sidebar goes back to how it was. Chosen from either side, the
+footprint changes both, so the schematic part and its PCB placement always
+have the same footprint.
 
 ## Importing from KiCad
 

@@ -411,8 +411,10 @@ pub struct SheetView {
     board_layers: HashSet<ecad_core::FootprintLayer>,
     /// The sheet whose tab's right-click menu is open.
     page_menu: Option<usize>,
-    /// The footprint dialog, while a footprint is being chosen.
-    footprint_dialog: Option<footprint_picker::FootprintDialog>,
+    /// A part's footprint being chosen in the library sidebar.
+    footprint_choice: Option<footprint_picker::FootprintChoice>,
+    /// The library sidebar list's scrolling.
+    library_scroll: ScrollHandle,
     /// A drag that began in the in-place text editor, selecting text.
     text_drag: bool,
     board_drag: BoardDrag,
@@ -526,7 +528,8 @@ impl SheetView {
             net_pick: None,
             board_layers: HashSet::new(),
             page_menu: None,
-            footprint_dialog: None,
+            footprint_choice: None,
+            library_scroll: ScrollHandle::new(),
             text_drag: false,
             board_drag: BoardDrag::Idle,
             routing: false,

@@ -149,11 +149,15 @@ impl SheetView {
 
         // The switch (and the search box) stay put above the rows, which
         // scroll, and the library's folder below them.
+        // While a footprint is being chosen, its strip stands in for the
+        // switch: the list stays on the footprints.
+        let banner = self.footprint_choice_banner(cx);
+        let switch = banner.is_none().then_some(switch);
         let switch_row = div()
             .flex()
             .items_center()
             .gap(px(4.0))
-            .child(div().flex_1().flex().justify_center().child(switch))
+            .child(div().flex_1().flex().justify_center().children(switch))
             .child(self.library_search_button(cx));
         let header = div()
             .flex_none()
@@ -163,8 +167,15 @@ impl SheetView {
             .p(px(6.0))
             .border_b_1()
             .border_color(rgb(0xe2e2e2))
+            .children(banner)
             .child(switch_row)
             .children(self.library_search_field(cx));
+        let rows = div()
+            .flex()
+            .flex_col()
+            .gap(px(1.0))
+            .children(self.footprint_choice_none_row(cx))
+            .child(rows);
         div()
             .id("ecad-library")
             .absolute()
@@ -185,9 +196,11 @@ impl SheetView {
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scroll()
+                    .track_scroll(&self.library_scroll)
                     .p(px(6.0))
                     .child(rows),
             )
+            .children(self.footprint_choice_preview())
             .child(self.library_folder_footer(cx))
             .into_any_element()
     }
@@ -231,6 +244,10 @@ impl SheetView {
                     if let Some(name) = self.library_footprints.get(i) {
                         self.library_thumbs.load_footprint(root.as_deref(), name);
                     }
+                }
+                // The footprint picked, for the large drawing.
+                if let Some(name) = self.picked_footprint().map(str::to_string) {
+                    self.library_thumbs.load_footprint(root.as_deref(), &name);
                 }
             }
         }

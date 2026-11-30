@@ -579,3 +579,8 @@ longer built.
   narrows the list showing to names holding every word typed, lights the
   matches and opens their folders. The library's folder moved to the
   sidebar's foot and the File menu. 4 new tests.
+- **2026-11-30 (footprint chooser):** the footprint dialog is gone: a part's
+  footprint is chosen in the library sidebar (`footprint_picker::
+  FootprintChoice`): a strip with Cancel / Save, a None row, the current one
+  picked and scrolled to (rows have a fixed height, `LIBRARY_ROW_H`), and the
+  picked one drawn large at the sidebar's foot.

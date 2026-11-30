@@ -109,18 +109,23 @@ pub(crate) fn footprint_thumb(footprint: Option<Arc<Footprint>>) -> Div {
     }
 }
 
+/// The height of a row of the sidebar (fixed, so a row can be scrolled to
+/// before the list is laid out).
+pub(crate) const LIBRARY_ROW_H: f32 = 24.0;
+
 /// One row of the sidebar, indented for its folder `depth`: put a thumbnail,
 /// a name and a pencil in it.
 pub(crate) fn library_row(id: impl Into<ElementId>, depth: usize) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
+        .flex_none()
         .items_center()
         .gap(px(6.0))
+        .h(px(LIBRARY_ROW_H))
         .text_sm()
         .pl(px(16.0 + depth as f32 * 12.0))
         .pr(px(2.0))
-        .py(px(2.0))
         .rounded(px(3.0))
         .cursor_pointer()
         .hover(|style| style.bg(rgb(ROW_HOVER)))
@@ -180,6 +185,10 @@ impl SheetView {
         depth: usize,
         cx: &Context<Self>,
     ) -> AnyElement {
+        // While a part's footprint is being chosen, rows pick instead.
+        if let Some(row) = self.footprint_choice_row(index, depth, cx) {
+            return row;
+        }
         let Some(name) = self.library_footprints.get(index) else {
             return div().into_any_element();
         };

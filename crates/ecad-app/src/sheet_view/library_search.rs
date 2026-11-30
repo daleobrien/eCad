@@ -121,6 +121,9 @@ impl SheetView {
         let modifiers = &ev.keystroke.modifiers;
         match key.as_str() {
             "escape" => self.library_search = None,
+            // Choosing a footprint, ↑ ↓ pick among the matches.
+            "up" if self.footprint_choice.is_some() => self.step_footprint_choice(-1),
+            "down" if self.footprint_choice.is_some() => self.step_footprint_choice(1),
             "enter" | "return" => {
                 if let Some(search) = self.library_search.as_mut() {
                     search.focused = false;

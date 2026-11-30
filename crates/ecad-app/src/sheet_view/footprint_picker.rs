@@ -1,64 +1,42 @@
 //! Choosing a part's footprint, from its details on the schematic or its
-//! placement's details on the PCB: a dialog lists the library's footprints,
-//! narrowed by what is typed in its search box. Either way the choice goes to
-//! both, so the schematic part and its placement always agree
-//! ([`ecad_core::Drawing::set_footprint`]).
+//! placement's details on the PCB, in the library sidebar: clicking the
+//! Footprint field turns the sidebar's Footprints list into a chooser, with a
+//! strip at the top naming the part, **Cancel** and **Save**, a None row, and
+//! a large drawing of the one picked at the foot. The part's own footprint
+//! starts picked and scrolled into view; search narrows the list as ever.
 //!
-//! In the dialog, typing searches, a click or ↑ and ↓ move the highlight (and
-//! its preview), and Save (or Enter, or a double-click) gives the part the
-//! highlighted footprint. Cancel or Esc closes it unchanged.
+//! A click or ↑ ↓ picks; Save, Enter or a double-click gives the part the
+//! footprint picked, on the schematic and the board alike
+//! ([`ecad_core::Drawing::set_footprint`]); Cancel or Esc leaves it as it
+//! was. Either way the sidebar goes back to how it was.
 
-use super::caret::click_text;
+use super::library_rows::{footprint_thumb, library_row, row_name, LibraryTab, LIBRARY_ROW_H};
 use super::panels::field_label;
 use super::segmented::action_button;
 use super::*;
 
 const EDGE: u32 = 0xcccccc;
-const PICKED_BG: u32 = 0xe3ecff;
+const PICKED_BG: u32 = 0xdbe7ff;
 const HOVER_BG: u32 = 0xebebeb;
 const QUIET: u32 = 0x707070;
+const BANNER_BG: u32 = 0xe8f0ff;
+/// The gap between the sidebar's rows, and its padding above the first.
+const ROW_GAP: f32 = 1.0;
+const ROWS_PAD: f32 = 6.0;
+/// How far below the top of the list a row scrolled to lands.
+const REVEAL_MARGIN: f32 = 60.0;
 
-/// The open footprint dialog.
-pub(crate) struct FootprintDialog {
-    /// Whose footprint is being chosen, and what to call it in the title.
+/// A footprint being chosen for a part in the library sidebar.
+pub(crate) struct FootprintChoice {
+    /// Whose footprint is being chosen, and what to call it.
     part: Uuid,
     title: String,
-    /// The footprint it has now, and the library's to choose from.
+    /// The footprint it has now, and the one picked (empty for none).
     current: String,
-    names: Vec<String>,
-    search: TextEdit,
-    /// The highlighted row of [`FootprintDialog::rows`].
-    highlight: usize,
-    /// The list's scrolling, kept so the highlighted row stays in view.
-    scroll: ScrollHandle,
-}
-
-/// The height of a row of the list, and of the list (in window pixels).
-const ROW_H: f32 = 22.0;
-const LIST_H: f32 = 300.0;
-/// The list's padding above its first row and below its last.
-const LIST_PAD: f32 = 2.0;
-
-/// Scroll the list so row `index` shows: in the middle of the list when
-/// `centre` (on opening), otherwise as little as it takes (moving with ↑ ↓).
-/// Worked out from the rows' fixed height, so it works before the list has
-/// been laid out; the list keeps it within what it can scroll.
-fn reveal_row(scroll: &ScrollHandle, index: usize, centre: bool) {
-    let top = LIST_PAD + index as f32 * ROW_H;
-    // Less the padding and the list's border.
-    let view = LIST_H - 2.0 * LIST_PAD - 2.0;
-    let shown: f32 = scroll.offset().y.into();
-    let shown = -shown;
-    let wanted = if centre {
-        top - (view - ROW_H) / 2.0
-    } else if top < shown {
-        top
-    } else if top + ROW_H > shown + view {
-        top + ROW_H - view
-    } else {
-        return;
-    };
-    scroll.set_offset(point(px(0.0), px(-wanted.max(0.0))));
+    picked: String,
+    /// The sidebar as it was, put back afterwards.
+    was_shown: bool,
+    was_tab: LibraryTab,
 }
 
 /// Whether footprint `name` (from the library) is `current` (a part's): a
@@ -71,29 +49,14 @@ fn same_footprint(name: &str, current: &str) -> bool {
     !name.trim().is_empty() && base(name) == base(current)
 }
 
-impl FootprintDialog {
-    /// The rows shown for the search, as (label, footprint): "None" first
-    /// while nothing is typed, then every footprint that matches.
-    fn rows(&self) -> Vec<(String, String)> {
-        let none = self
-            .search
-            .text()
-            .trim()
-            .is_empty()
-            .then(|| ("None".to_string(), String::new()));
-        none.into_iter()
-            .chain(
-                ecad_core::footprints::matching(&self.names, self.search.text())
-                    .into_iter()
-                    .map(|name| (name.clone(), name.clone())),
-            )
-            .collect()
-    }
+/// Where row `index` of the list starts, below the top of its scrolling.
+fn row_top(index: usize) -> f32 {
+    ROWS_PAD + index as f32 * (LIBRARY_ROW_H + ROW_GAP)
 }
 
 impl SheetView {
-    /// The "Footprint" row for part `part`: its footprint, which opens the
-    /// footprint dialog when clicked.
+    /// The "Footprint" row for part `part`: its footprint, which starts
+    /// choosing another in the library sidebar when clicked.
     pub(crate) fn footprint_row(&self, part: Uuid, current: &str, cx: &mut Context<Self>) -> Div {
         let shown = if current.is_empty() {
             "None".to_string()
@@ -120,7 +83,7 @@ impl SheetView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
-                    this.open_footprint_dialog(part, &current, window, cx)
+                    this.start_footprint_choice(part, &current, window, cx)
                 }),
             );
         div()
@@ -131,18 +94,17 @@ impl SheetView {
             .child(face)
     }
 
-    /// Open the footprint dialog for part `part`, whose footprint is
-    /// `current`, with that one highlighted.
-    pub(crate) fn open_footprint_dialog(
+    /// Start choosing a footprint for part `part`, whose footprint is
+    /// `current`: the sidebar shows the library's footprints, all of them,
+    /// with that one picked and in view.
+    pub(crate) fn start_footprint_choice(
         &mut self,
         part: Uuid,
         current: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let names = crate::library_location::library_root()
-            .map(|root| ecad_core::footprints::names(&root))
-            .unwrap_or_default();
+        self.commit_edit(cx);
         let reference = self
             .drawing
             .pages
@@ -152,74 +114,126 @@ impl SheetView {
             .and_then(|p| p.info.as_ref())
             .map(|info| info.reference())
             .unwrap_or_default();
-        let mut dialog = FootprintDialog {
+        let (was_shown, was_tab) = match self.footprint_choice.take() {
+            Some(choice) => (choice.was_shown, choice.was_tab),
+            None => (self.show_library, self.library_tab),
+        };
+        self.show_library = true;
+        self.library_tab = LibraryTab::Footprints;
+        self.library_search = None;
+        self.ensure_library();
+        let picked = self
+            .library_footprints
+            .iter()
+            .find(|name| same_footprint(name, current))
+            .cloned()
+            .unwrap_or_default();
+        self.footprint_choice = Some(FootprintChoice {
             part,
             title: format!("Footprint for {reference}").trim().to_string(),
             current: current.to_string(),
-            names,
-            search: TextEdit::default(),
-            highlight: 0,
-            scroll: ScrollHandle::new(),
-        };
-        // The part's footprint starts highlighted, scrolled into view.
-        dialog.highlight = dialog
-            .rows()
-            .iter()
-            .position(|(_, name)| same_footprint(name, current))
-            .unwrap_or(0);
-        reveal_row(&dialog.scroll, dialog.highlight, true);
-        self.commit_edit(cx);
-        self.footprint_dialog = Some(dialog);
+            picked,
+            was_shown,
+            was_tab,
+        });
+        self.reveal_picked(true);
+        self.update_caret_blink(cx);
         window.focus(&self.focus);
         cx.notify();
     }
 
-    /// A key press while the dialog is open.
-    pub(crate) fn footprint_dialog_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
-        let key = ev.keystroke.key.to_lowercase();
-        let modifiers = &ev.keystroke.modifiers;
-        let Some(dialog) = self.footprint_dialog.as_mut() else {
-            return;
-        };
-        let count = dialog.rows().len();
-        match key.as_str() {
-            "escape" => self.footprint_dialog = None,
-            "enter" | "return" => {
-                let chosen = dialog.rows().get(dialog.highlight).map(|(_, n)| n.clone());
-                let part = dialog.part;
-                match chosen {
-                    Some(name) => self.choose_footprint(part, &name, cx),
-                    None => self.footprint_dialog = None,
-                }
-            }
-            "up" => {
-                dialog.highlight = dialog.highlight.saturating_sub(1);
-                reveal_row(&dialog.scroll, dialog.highlight, false);
-            }
-            "down" => {
-                dialog.highlight = (dialog.highlight + 1).min(count.saturating_sub(1));
-                reveal_row(&dialog.scroll, dialog.highlight, false);
-            }
-            _ => {
-                let before = dialog.search.text().to_string();
-                if !clipboard_key(&key, modifiers.secondary(), &mut dialog.search, cx) {
-                    let typed = ev.keystroke.key_char.as_deref();
-                    dialog.search.key(&key, typed, key_mods(modifiers));
-                }
-                if dialog.search.text() != before {
-                    dialog.highlight = 0;
-                    reveal_row(&dialog.scroll, 0, false);
-                }
-            }
-        }
-        self.caret_on = true;
-        cx.notify();
+    /// The footprints the chooser lists, in order: none (while nothing is
+    /// searched for), then those matching the search.
+    fn choice_rows(&self) -> Vec<String> {
+        let query = self.library_query();
+        let none = query.is_none().then(String::new);
+        let found = self
+            .library_footprints
+            .iter()
+            .filter(|name| query.is_none_or(|q| super::library_search::matches_search(name, q)));
+        none.into_iter().chain(found.cloned()).collect()
     }
 
-    /// Give part `part` footprint `name`, on the schematic and the board, and
-    /// close the dialog.
+    /// Scroll the sidebar's list to the picked footprint: near the top when
+    /// `jump` (on starting), otherwise only as far as it takes to show it.
+    fn reveal_picked(&self, jump: bool) {
+        let Some(choice) = self.footprint_choice.as_ref() else {
+            return;
+        };
+        let Some(index) = self.choice_rows().iter().position(|n| *n == choice.picked) else {
+            return;
+        };
+        let top = row_top(index);
+        let scroll = &self.library_scroll;
+        let shown: f32 = scroll.offset().y.into();
+        let shown = -shown;
+        let height: f32 = scroll.bounds().size.height.into();
+        let wanted = if jump || height <= 0.0 {
+            top - REVEAL_MARGIN
+        } else if top < shown {
+            top - ROWS_PAD
+        } else if top + LIBRARY_ROW_H > shown + height {
+            top + LIBRARY_ROW_H + ROWS_PAD - height
+        } else {
+            return;
+        };
+        scroll.set_offset(point(px(0.0), px(-wanted.max(0.0))));
+    }
+
+    /// Pick the footprint `step` rows above (negative) or below the one
+    /// picked, in the chooser's list.
+    pub(crate) fn step_footprint_choice(&mut self, step: isize) {
+        let rows = self.choice_rows();
+        let Some(choice) = self.footprint_choice.as_mut() else {
+            return;
+        };
+        if rows.is_empty() {
+            return;
+        }
+        let at = rows.iter().position(|n| *n == choice.picked).unwrap_or(0);
+        let to = at.saturating_add_signed(step).min(rows.len() - 1);
+        choice.picked = rows[to].clone();
+        self.reveal_picked(false);
+    }
+
+    /// A key that the chooser takes while it is open: Esc cancels, Enter
+    /// saves, ↑ ↓ pick. False for any other key.
+    pub(crate) fn footprint_choice_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        if self.footprint_choice.is_none() {
+            return false;
+        }
+        match key {
+            "escape" => self.end_footprint_choice(),
+            "enter" | "return" => self.save_footprint_choice(cx),
+            "up" => self.step_footprint_choice(-1),
+            "down" => self.step_footprint_choice(1),
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+
+    /// Stop choosing, putting the sidebar back as it was.
+    pub(crate) fn end_footprint_choice(&mut self) {
+        if let Some(choice) = self.footprint_choice.take() {
+            self.show_library = choice.was_shown;
+            self.library_tab = choice.was_tab;
+            self.library_search = None;
+        }
+    }
+
+    /// Give the part the footprint picked, and stop choosing.
+    pub(crate) fn save_footprint_choice(&mut self, cx: &mut Context<Self>) {
+        let Some(choice) = self.footprint_choice.as_ref() else {
+            return;
+        };
+        let (part, picked) = (choice.part, choice.picked.clone());
+        self.end_footprint_choice();
+        self.choose_footprint(part, &picked, cx);
+    }
+
+    /// Give part `part` footprint `name`, on the schematic and the board.
     pub(crate) fn choose_footprint(&mut self, part: Uuid, name: &str, cx: &mut Context<Self>) {
-        self.footprint_dialog = None;
         self.push_undo();
         if !Arc::make_mut(&mut self.drawing).set_footprint(part, name) {
             self.undo.pop();
@@ -227,47 +241,146 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The dialog, over everything else, or nothing when it is closed.
-    /// Look up the footprint highlighted in the dialog, for its preview.
-    pub(crate) fn cache_dialog_footprint(&mut self) {
-        let Some(name) = self
-            .footprint_dialog
-            .as_ref()
-            .and_then(|d| d.rows().get(d.highlight).map(|(_, name)| name.clone()))
-            .filter(|name| !name.is_empty())
-        else {
-            return;
-        };
-        if self.footprint_cache.contains_key(&name) {
-            return;
-        }
-        let found = crate::library_location::library_root()
-            .and_then(|root| ecad_core::footprints::find(&root, &name));
-        self.footprint_cache.insert(name, found);
+    /// The strip at the top of the sidebar while choosing: whose footprint,
+    /// Cancel and Save.
+    pub(crate) fn footprint_choice_banner(&self, cx: &Context<Self>) -> Option<Div> {
+        let choice = self.footprint_choice.as_ref()?;
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(8.0))
+                .py(px(5.0))
+                .rounded(px(5.0))
+                .bg(rgb(BANNER_BG))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
+                        .truncate()
+                        .child(choice.title.clone()),
+                )
+                .child(action_button(
+                    cx,
+                    "footprint-cancel",
+                    "Cancel",
+                    false,
+                    |this, cx| {
+                        this.end_footprint_choice();
+                        cx.notify();
+                    },
+                ))
+                .child(action_button(
+                    cx,
+                    "footprint-save",
+                    "Save",
+                    true,
+                    |this, cx| this.save_footprint_choice(cx),
+                )),
+        )
     }
 
-    /// The highlighted footprint drawn, with its size and description.
-    fn footprint_preview(&self, name: &str) -> Div {
-        let column = div().w(px(220.0)).flex().flex_col().gap(px(6.0));
-        let Some(Some(footprint)) = self.footprint_cache.get(name) else {
-            return column.child(
-                div()
-                    .h(px(220.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .border_1()
-                    .border_color(rgb(EDGE))
-                    .text_sm()
-                    .text_color(rgb(QUIET))
-                    .child(if name.is_empty() {
-                        "No footprint"
-                    } else {
-                        "Not in the library"
-                    }),
+    /// The None row at the top of the chooser's list (while nothing is
+    /// searched for).
+    pub(crate) fn footprint_choice_none_row(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let choice = self.footprint_choice.as_ref()?;
+        if self.library_query().is_some() {
+            return None;
+        }
+        let picked = choice.picked.is_empty();
+        let current = choice.current.trim().is_empty();
+        let row = library_row("library-footprint-none", 0)
+            .child(div().w(px(30.0)).h(px(20.0)).flex_none())
+            .child(row_name("None".to_string(), None))
+            .children(current.then(|| div().text_xs().text_color(rgb(QUIET)).child("current")));
+        Some(self.choice_row_actions(row, String::new(), picked, cx))
+    }
+
+    /// Footprint `index` of the library as a row of the chooser: picked by a
+    /// click, saved by a double-click.
+    pub(crate) fn footprint_choice_row(
+        &self,
+        index: usize,
+        depth: usize,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
+        let choice = self.footprint_choice.as_ref()?;
+        let name = self.library_footprints.get(index)?;
+        let current = same_footprint(name, &choice.current);
+        let row = library_row(("library-footprint", index), depth)
+            .child(footprint_thumb(self.library_thumbs.footprint(name)))
+            .child(row_name(name.clone(), self.library_query()))
+            .children(current.then(|| div().text_xs().text_color(rgb(QUIET)).child("current")));
+        Some(self.choice_row_actions(row, name.clone(), *name == choice.picked, cx))
+    }
+
+    /// A chooser row lit if it is `picked`, which picks `name` when clicked
+    /// and saves it when double-clicked.
+    fn choice_row_actions(
+        &self,
+        row: Stateful<Div>,
+        name: String,
+        picked: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let row = if picked { row.bg(rgb(PICKED_BG)) } else { row };
+        row.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                if let Some(choice) = this.footprint_choice.as_mut() {
+                    choice.picked = name.clone();
+                }
+                if ev.click_count >= 2 {
+                    this.save_footprint_choice(cx);
+                }
+                cx.notify();
+            }),
+        )
+        .into_any_element()
+    }
+
+    /// The name of the footprint picked, while choosing.
+    pub(crate) fn picked_footprint(&self) -> Option<&str> {
+        self.footprint_choice
+            .as_ref()
+            .map(|choice| choice.picked.as_str())
+    }
+
+    /// The foot of the sidebar while choosing: the picked footprint drawn
+    /// large, with its pad count, size and description.
+    pub(crate) fn footprint_choice_preview(&self) -> Option<Div> {
+        let name = self.picked_footprint()?;
+        let column = div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .p(px(6.0))
+            .border_t_1()
+            .border_color(rgb(0xe2e2e2));
+        let Some(footprint) = self.library_thumbs.footprint(name) else {
+            return Some(
+                column.child(
+                    div()
+                        .h(px(PREVIEW_H))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .border_1()
+                        .border_color(rgb(EDGE))
+                        .text_sm()
+                        .text_color(rgb(QUIET))
+                        .child(if name.is_empty() {
+                            "No footprint"
+                        } else {
+                            "Not in the library"
+                        }),
+                ),
             );
         };
-        let shown = footprint.clone();
         let b = footprint.bounds();
         let pads = footprint.pads.iter().filter(|p| !p.unplated).count();
         let holes = footprint.pads.len() - pads;
@@ -275,6 +388,8 @@ impl SheetView {
         if holes > 0 {
             facts.push_str(&format!(" · {holes} holes"));
         }
+        let description = footprint.description.clone();
+        let shown = footprint.clone();
         let mut column = column
             .child(
                 canvas(
@@ -283,210 +398,19 @@ impl SheetView {
                         crate::render::paint_footprint_preview(&shown, bounds, window)
                     },
                 )
-                .w(px(220.0))
-                .h(px(220.0)),
+                .w_full()
+                .h(px(PREVIEW_H)),
             )
             .child(div().text_xs().text_color(rgb(QUIET)).child(facts));
-        if !footprint.description.is_empty() {
-            column = column.child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(QUIET))
-                    .child(footprint.description.clone()),
-            );
+        if !description.is_empty() {
+            column = column.child(div().text_xs().text_color(rgb(QUIET)).child(description));
         }
-        column
-    }
-
-    pub(crate) fn footprint_dialog_view(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(dialog) = self.footprint_dialog.as_ref() else {
-            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        };
-        let part = dialog.part;
-        let rows = dialog.rows();
-
-        let spot = FieldSpot::default();
-        // A magnifier says it's a search box.
-        let magnifier = canvas(
-            move |_bounds, _window, _cx| (),
-            move |bounds, _state, window, cx| {
-                crate::render::paint_icon(Icon::Search, bounds, rgb(QUIET), window, cx)
-            },
-        )
-        .flex_none()
-        .w(px(14.0))
-        .h(px(14.0));
-        let search_box = div()
-            .relative()
-            .flex()
-            .items_center()
-            .gap(px(4.0))
-            .px(px(4.0))
-            .py(px(2.0))
-            .border_1()
-            .border_color(rgb(0x0a64e6))
-            .bg(rgb(0xffffff))
-            .text_size(px(FIELD_FONT))
-            .child(magnifier)
-            .child(edit_text(
-                Some(&dialog.search),
-                String::new(),
-                self.caret_on,
-                &spot,
-            ))
-            .child(spot.tracker())
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    if let Some(dialog) = this.footprint_dialog.as_mut() {
-                        if let Some(at) = spot.caret_at(dialog.search.text(), ev.position, window) {
-                            click_text(&mut dialog.search, at, ev);
-                        }
-                    }
-                    this.caret_on = true;
-                    cx.notify();
-                }),
-            );
-
-        let mut list = div()
-            .id("footprint-list")
-            .h(px(LIST_H))
-            .overflow_y_scroll()
-            .track_scroll(&dialog.scroll)
-            .flex()
-            .flex_col()
-            .py(px(LIST_PAD))
-            .border_1()
-            .border_color(rgb(EDGE))
-            .bg(rgb(0xffffff));
-        if rows.is_empty() {
-            list = list.child(
-                div()
-                    .px(px(10.0))
-                    .py(px(4.0))
-                    .text_sm()
-                    .text_color(rgb(QUIET))
-                    .child(if dialog.names.is_empty() {
-                        "No footprints in the library."
-                    } else {
-                        "No footprint matches."
-                    }),
-            );
-        }
-        for (index, (label, name)) in rows.iter().cloned().enumerate() {
-            let current = same_footprint(&name, &dialog.current);
-            let mut row = div()
-                .id(("footprint", index))
-                .flex()
-                .flex_none()
-                .items_center()
-                .h(px(ROW_H))
-                .px(px(10.0))
-                .text_size(px(13.0))
-                .child(div().flex_1().child(label))
-                .children(current.then(|| div().text_color(rgb(QUIET)).child("current")))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
-                        // A click picks it; a double-click saves it too.
-                        if ev.click_count >= 2 {
-                            this.choose_footprint(part, &name, cx);
-                        } else if let Some(dialog) = this.footprint_dialog.as_mut() {
-                            dialog.highlight = index;
-                            cx.notify();
-                        }
-                    }),
-                );
-            row = if index == dialog.highlight {
-                row.bg(rgb(PICKED_BG))
-            } else {
-                row.hover(|style| style.bg(rgb(HOVER_BG)))
-            };
-            list = list.child(row);
-        }
-
-        let found = rows.iter().filter(|(_, name)| !name.is_empty()).count();
-        let highlighted = rows
-            .get(dialog.highlight)
-            .map(|(_, name)| name.clone())
-            .unwrap_or_default();
-        let preview = self.footprint_preview(&highlighted);
-        let panel = div()
-            .w(px(640.0))
-            .p(px(14.0))
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .bg(rgb(0xfafafa))
-            .border_1()
-            .border_color(rgb(EDGE))
-            .rounded(px(8.0))
-            .child(
-                div()
-                    .font_weight(FontWeight::BOLD)
-                    .child(dialog.title.clone()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap(px(12.0))
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .gap(px(8.0))
-                            .child(search_box)
-                            .child(list),
-                    )
-                    .child(preview),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_xs()
-                            .text_color(rgb(QUIET))
-                            .child(format!(
-                                "{found} of {} · ↑↓ to pick, Enter to save",
-                                dialog.names.len()
-                            )),
-                    )
-                    .child(action_button(
-                        cx,
-                        "footprint-cancel",
-                        "Cancel",
-                        false,
-                        |this, _cx| this.footprint_dialog = None,
-                    ))
-                    .child(action_button(
-                        cx,
-                        "footprint-save",
-                        "Save",
-                        true,
-                        move |this, cx| this.choose_footprint(part, &highlighted, cx),
-                    )),
-            );
-
-        div()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(rgba(0x00000040))
-            .occlude()
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(panel)
-            .into_any_element()
+        Some(column)
     }
 }
+
+/// The height of the large drawing at the foot of the sidebar.
+const PREVIEW_H: f32 = 180.0;
 
 #[cfg(test)]
 mod tests {

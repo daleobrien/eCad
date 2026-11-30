@@ -8,7 +8,6 @@
 //! click chooses, and Esc closes it.
 
 use super::caret::click_text;
-use super::library_rows::edit_pencil;
 use super::panels::field_label;
 use super::segmented::action_button;
 use super::*;
@@ -61,7 +60,6 @@ impl SheetView {
             current.to_string()
         };
         let current = current.to_string();
-        let shown_name = current.clone();
         let face = div()
             .id("footprint-choice")
             .flex_1()
@@ -84,19 +82,12 @@ impl SheetView {
                     this.open_footprint_dialog(part, &current, window, cx)
                 }),
             );
-        let mut row = div()
+        div()
             .flex()
             .items_center()
             .gap(px(6.0))
             .child(field_label("Footprint"))
-            .child(face);
-        // Edit the footprint itself, in a sheet of its own.
-        if !shown_name.is_empty() && self.library_edit.is_none() {
-            row = row.child(edit_pencil("edit-footprint", cx, move |this, cx| {
-                this.edit_footprint(&shown_name, cx)
-            }));
-        }
-        row
+            .child(face)
     }
 
     /// Open the footprint dialog for part `part`, whose footprint is

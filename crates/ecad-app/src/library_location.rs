@@ -3,31 +3,72 @@
 //! The first of these that exists is used:
 //!
 //! 1. the folder named by the `ECAD_LIBRARY` environment variable;
-//! 2. the `Library` folder of a source checkout that the running program was
+//! 2. the folder chosen in the library sidebar, remembered in `library.txt`
+//!    in the [state folder](crate::paths::state_dir);
+//! 3. the `Library` folder of a source checkout that the running program was
 //!    built in (so `cargo run` and `make app` use the repository's library);
-//! 3. the user's own library in the [data folder](crate::paths::data_dir).
+//! 4. the user's own library in the [data folder](crate::paths::data_dir).
 //!    On first launch it is filled with a copy of the starter library that
 //!    ships with the app (`eCad.app/Contents/Resources/Library` on macOS,
 //!    `<prefix>/share/ecad/Library` on Linux), because the copy inside the app
 //!    is read-only and imports need somewhere to go.
 //!
 //! The answer is worked out once and cached, since the canvas asks for it while
-//! drawing.
+//! drawing; choosing a folder in the sidebar replaces it.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::RwLock;
 
 use crate::paths::{self, Platform};
 
 /// The environment variable that overrides the library location.
 pub(crate) const LIBRARY_ENV: &str = "ECAD_LIBRARY";
 
+/// The file in the state folder that names the library chosen in the app.
+const CHOSEN_FILE: &str = "library.txt";
+
+/// The library found, once it has been looked for.
+static ROOT: RwLock<Option<Found>> = RwLock::new(None);
+
+/// What looking for the library found: a folder, or none.
+type Found = Option<PathBuf>;
+
 /// The parts library folder, if one can be found or set up.
 pub(crate) fn library_root() -> Option<PathBuf> {
-    static ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
-    ROOT.get_or_init(find_library).clone()
+    if let Some(found) = ROOT.read().ok().and_then(|root| root.clone()) {
+        return found;
+    }
+    let found = find_library();
+    if let Ok(mut root) = ROOT.write() {
+        *root = Some(found.clone());
+    }
+    found
+}
+
+/// Use `dir` as the library from now on, and remember it for next time.
+pub(crate) fn choose_library(dir: &Path) -> io::Result<()> {
+    if let Some(state) = paths::state_dir() {
+        fs::create_dir_all(&state)?;
+        fs::write(state.join(CHOSEN_FILE), format!("{}\n", dir.display()))?;
+    }
+    if let Ok(mut root) = ROOT.write() {
+        *root = Some(Some(dir.to_path_buf()));
+    }
+    Ok(())
+}
+
+/// The library chosen in the app, if it is still there.
+fn chosen_library() -> Option<PathBuf> {
+    let text = fs::read_to_string(paths::state_dir()?.join(CHOSEN_FILE)).ok()?;
+    chosen_in(&text).filter(|dir| dir.is_dir())
+}
+
+/// The folder named in the text of `library.txt`: its first line.
+fn chosen_in(text: &str) -> Option<PathBuf> {
+    let line = text.lines().next()?.trim();
+    (!line.is_empty()).then(|| PathBuf::from(line))
 }
 
 fn find_library() -> Option<PathBuf> {
@@ -39,6 +80,9 @@ fn find_library() -> Option<PathBuf> {
             "{LIBRARY_ENV}={} is not a folder; ignoring it",
             dir.display()
         );
+    }
+    if let Some(dir) = chosen_library() {
+        return Some(dir);
     }
     let exe = std::env::current_exe().ok();
     if let Some(dir) = exe
@@ -143,6 +187,20 @@ mod tests {
         let exe = Path::new("/Users/dale/Code/eCad/target/debug/ecad");
         let found = checkout_library(exe, &|dir| dir == Path::new("/Users/dale/Code/eCad"));
         assert_eq!(found, Some(PathBuf::from("/Users/dale/Code/eCad/Library")));
+    }
+
+    #[test]
+    fn the_chosen_library_is_the_first_line_of_its_file() {
+        assert_eq!(
+            chosen_in("/Users/dale/Parts\n"),
+            Some(PathBuf::from("/Users/dale/Parts"))
+        );
+        assert_eq!(
+            chosen_in("  /a b/c  \nignored"),
+            Some(PathBuf::from("/a b/c"))
+        );
+        assert_eq!(chosen_in(""), None);
+        assert_eq!(chosen_in("\n/later"), None);
     }
 
     #[test]

@@ -19,6 +19,7 @@ mod history;
 mod input;
 mod library;
 mod library_edit;
+mod library_folder;
 mod library_rows;
 mod no_connect;
 mod pad_select;
@@ -408,8 +409,6 @@ pub struct SheetView {
     page_menu: Option<usize>,
     /// The footprint dialog, while a footprint is being chosen.
     footprint_dialog: Option<footprint_picker::FootprintDialog>,
-    /// The part whose library file is about to be replaced, once confirmed.
-    confirm_update: Option<Uuid>,
     /// A drag that began in the in-place text editor, selecting text.
     text_drag: bool,
     board_drag: BoardDrag,
@@ -523,7 +522,6 @@ impl SheetView {
             board_layers: HashSet::new(),
             page_menu: None,
             footprint_dialog: None,
-            confirm_update: None,
             text_drag: false,
             board_drag: BoardDrag::Idle,
             routing: false,

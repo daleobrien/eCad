@@ -49,8 +49,10 @@ Customise Toolbar sheet is planned.
 
 ## The library
 
-The sidebar (the **Library** button at the toolbar's left end) has a switch at
-the top between **Parts** and **Footprints**, each with its count. Parts show
+The sidebar (the **Library** button at the toolbar's left end) shows the
+library's folder at the top, with **Change…** to use another folder
+(remembered between launches), and a switch between **Parts** and
+**Footprints**, each with its count; both stay in view as the list scrolls. Parts show
 the parts folder as a tree; click a folder to fold it away. Every row starts
 with a small drawing (a part's symbol, or a footprint's pads and silkscreen on
 solder mask) and ends with a pencil that opens it for editing (see below).
@@ -84,15 +86,14 @@ anything.
 - **Making a part:** select some drawing (lines, shapes, pins, text) and
   **Group** it; the Details panel then offers **Make Part**, which gives the
   group a reference (the next free U), value, footprint and the other details,
-  all editable there. **Save to Library…** at the foot of any part's details
-  saves it as an `.ecadpart` (starting in the library folder). Saved inside the
-  library, it appears in the sidebar, and the part on the sheet becomes a copy
-  of it. The saved part sits on its first pin (or first point), on the grid,
-  and has no number of its own.
+  all editable there.
 - **Save Part…** in the schematic toolbar (the same button as the PCB's Save
-  Footprint…) does it all in one go: it groups the selection if it's more than
-  one part, gives it a part's details if it has none, and asks where to save
-  it.
+  Footprint…) saves the selection to the library as a new `.ecadpart`: it
+  groups the selection if it's more than one part, gives it a part's details
+  if it has none, and asks where to save it (starting in the library folder).
+  Saved inside the library, it appears in the sidebar, and the part on the
+  sheet becomes a copy of it. The saved part sits on its first pin (or first
+  point), on the grid, and has no number of its own.
 - **Pin types:** a lone pin's details, and the **Pins** list in a part's
   details, choose each pin's type from a drop-down — Passive, Input, Output,
   Bidirectional, Power, Ground, Open Collector or Not Connected, each with its
@@ -106,12 +107,10 @@ anything.
   marked pin as unconnected, but warns if one is wired. The ✕ stays on a copy
   of a library part when the library part is updated. (A saved toolbar layout
   needs `no-connect` added to it.)
-- **Updating the library:** a part that is a copy of a library part also has
-  **Update Library Part**. After you change the part (its pins, details or
-  drawing), it replaces the library's file with this part, once you confirm,
-  and redraws every other copy of it on the schematic. Each copy stays where it
-  is, turned and mirrored as it was, with its own reference and value. ⌘Z puts
-  the schematic back (the library file stays replaced).
+- **One part at a time:** changing a part's details, pin types or footprint
+  in the Details panel changes only that part, never the library or other
+  copies of it. To change the library's part, edit it from the library
+  sidebar (see below): saving that redraws its copies.
 - **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
   **⌘Z** / **⇧⌘Z** undo and redo.
 
@@ -368,20 +367,19 @@ when you're done.
 **Edit…** opens a library part or footprint in a sheet of its own, in place
 of your drawing:
 
-- **A part:** the pencil on its row in the library sidebar, or Edit… in the details
-  of a copy of a library part (beside Update Library Part). The part opens on a sheet with all the schematic
-  tools and its details in the panel. Anything drawn beside it joins it when
+- **A part:** the pencil on its row in the library sidebar. The part opens on
+  a sheet with all the schematic tools and its details in the panel. Anything drawn beside it joins it when
   it's saved.
 - **A footprint:** the pencil on its row in the sidebar's Footprints list,
-  the pencil beside a part's or placement's Footprint, or Edit… under the
-  preview in the footprint dialog. The
+  or Edit… under the preview in the footprint dialog. The
   footprint opens as loose pads and drawing on an endless board — solder mask
   filling the whole view, with no sheet or board edge — with the PCB's
   footprint tools. Zoom to Fit with nothing picked shows the footprint's area,
   whose middle is the footprint's origin.
 
 It opens zoomed in to fill the view, without the sheet's border and title
-block. A bar along the bottom says what's being edited. Once something has
+block, and the panel never shows the sheet's details: with nothing picked it
+shows the part's own details, or the footprint's name and pad count. A bar along the bottom says what's being edited. Once something has
 changed, **Save** appears there and as the toolbar's save button (the one
 that otherwise saves a new part or footprint); it (or **⌘S**) writes
 it back to the library: a part's copies in your drawing are redrawn from it

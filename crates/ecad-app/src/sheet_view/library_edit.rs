@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use super::segmented::action_button;
 use super::*;
-use ecad_core::draft::drafts_of;
+use ecad_core::draft::{drafts_of, DraftItem};
 use ecad_core::part_library::{for_editing, library_definition, merge_parts, refresh_copies};
 use ecad_core::{Board, Size};
 
@@ -173,6 +173,54 @@ impl SheetView {
         self.library_edit
             .as_ref()
             .is_some_and(|edit| matches!(edit.kind, EditKind::Footprint { .. }))
+    }
+
+    /// The part being edited, while a library part is: the first part on
+    /// the sheet with details. Its details stand in for the sheet's.
+    pub(crate) fn edited_part(&self) -> Option<Uuid> {
+        let edit = self.library_edit.as_ref()?;
+        if !matches!(edit.kind, EditKind::Part { .. }) {
+            return None;
+        }
+        self.drawing
+            .pages
+            .get(self.page_index)?
+            .parts
+            .iter()
+            .find(|part| part.info.is_some())
+            .map(|part| part.id)
+    }
+
+    /// What the panels show for a footprint being edited when nothing on it
+    /// is picked, in place of the sheet's or the board's settings.
+    pub(crate) fn footprint_edit_details(&self) -> Option<Div> {
+        let Some(EditKind::Footprint { original, .. }) =
+            self.library_edit.as_ref().map(|e| &e.kind)
+        else {
+            return None;
+        };
+        let pads = self.board_ref().map_or(0, |board| {
+            board
+                .drafts
+                .iter()
+                .filter(|draft| matches!(draft.item, DraftItem::Pad(_)))
+                .count()
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(3.0))
+                .child(div().font_weight(FontWeight::BOLD).child("Footprint"))
+                .child(div().text_sm().child(original.name.clone()))
+                .child(div().text_sm().child(format!("{pads} pads")))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(0x707070))
+                        .child("Pick pads or drawing to change them."),
+                ),
+        )
     }
 
     /// Put your drawing back, leaving the edit.

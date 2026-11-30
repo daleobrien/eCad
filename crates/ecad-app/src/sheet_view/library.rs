@@ -1,6 +1,6 @@
-//! The library sidebar: a switch between the library's parts and its
-//! footprints, each shown as a folder tree of rows with a small drawing and a
-//! pencil to edit. Parts can be dragged onto the sheet; while dragging, the
+//! The library sidebar: the library's folder, a switch between its parts and
+//! its footprints, each shown as a folder tree of rows with a small drawing
+//! and a pencil to edit. Parts can be dragged onto the sheet; while dragging, the
 //! part's symbol follows the pointer.
 
 use super::library_rows::{edit_pencil, library_row, part_thumb, row_name, LibraryTab};
@@ -128,6 +128,17 @@ impl SheetView {
             |this, tab, _cx| this.library_tab = tab,
         );
 
+        // The folder and the switch stay put above the rows, which scroll.
+        let header = div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .p(px(6.0))
+            .border_b_1()
+            .border_color(rgb(0xe2e2e2))
+            .child(self.library_folder_row(cx))
+            .child(div().flex().justify_center().child(switch));
         div()
             .id("ecad-library")
             .absolute()
@@ -138,15 +149,17 @@ impl SheetView {
             .bg(rgb(0xfafafa))
             .border_1()
             .border_color(rgb(0xcccccc))
-            .overflow_y_scroll()
+            .flex()
+            .flex_col()
             .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+            .child(header)
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
+                    .id("ecad-library-rows")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
                     .p(px(6.0))
-                    .child(div().flex().justify_center().child(switch))
                     .child(rows),
             )
             .into_any_element()

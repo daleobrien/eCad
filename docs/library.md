@@ -9,15 +9,18 @@ rotation and flip, so it can be redrawn from the library.
 The library folder is found at launch, taking the first of:
 
 1. the folder named by the `ECAD_LIBRARY` environment variable;
-2. the repo's `Library/`, when eCad runs from a source checkout (`make run`, or
+2. the folder picked with **Change…** at the top of the library sidebar
+   (remembered in `library.txt` in eCad's state folder);
+3. the repo's `Library/`, when eCad runs from a source checkout (`make run`, or
    the `build/eCad.app` that `make app` makes);
-3. your own library in eCad's data folder:
+4. your own library in eCad's data folder:
    `~/Library/Application Support/eCad/Library` on macOS, or
    `~/.local/share/ecad/Library` on Linux (`$XDG_DATA_HOME/ecad/Library` if
    set). The first time it is needed it is filled with a copy of the starter
    library that ships inside the app, so imports have a writable home.
 
-It is scanned once at launch.
+It is scanned when the sidebar is first shown, again after a part or
+footprint is saved, and whenever another folder is picked.
 
 ## The starter library
 
@@ -44,7 +47,8 @@ schematic.
 
 Draw the symbol on the sheet (lines, shapes, pins, text), select it and
 **Group** it, then press **Make Part** in the Details panel and fill in its
-details. **Save to Library…** saves it as an `.ecadpart`; see the user guide.
+details. **Save Part…** in the toolbar saves it as an `.ecadpart`; see the
+user guide.
 
 **Tools ▸ Annotate Parts** numbers any parts still showing "R?".
 
@@ -83,6 +87,5 @@ footprint.
 `.ecadpart` and every `.ecadfoot` at the current format version, and re-saves the
 open drawing if its file is older. It's idempotent.
 
-> The Rust app doesn't yet have the in-place part editor or *Update from
-> Library* that the earlier Swift app had; new parts are made on the sheet
-> (Group, Make Part, Save to Library…) or imported from KiCad.
+> New parts are made on the sheet (Group, Make Part, Save Part…) or imported
+> from KiCad, and changed with the pencil on their row in the library sidebar.

@@ -39,15 +39,28 @@ impl SheetView {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
-        let selected: Vec<Uuid> = self.selection.iter().copied().collect();
-        let heading = if selected.is_empty() {
-            "Sheet Details"
-        } else {
-            "Part Details"
-        };
-        content = content.child(div().font_weight(FontWeight::BOLD).child(heading));
+        let mut selected: Vec<Uuid> = self.selection.iter().copied().collect();
+        // Editing a library part or footprint never shows the sheet: a part's
+        // own details stand in for it, and a footprint's summary.
         if selected.is_empty() {
-            content = content.child(self.sheet_details(cx));
+            selected.extend(self.edited_part());
+        }
+        let footprint = if selected.is_empty() {
+            self.footprint_edit_details()
+        } else {
+            None
+        };
+        if let Some(footprint) = footprint {
+            content = content.child(footprint);
+        } else if selected.is_empty() {
+            content = content
+                .child(div().font_weight(FontWeight::BOLD).child("Sheet Details"))
+                .child(self.sheet_details(cx));
+        } else {
+            content = content.child(div().font_weight(FontWeight::BOLD).child("Part Details"));
+        }
+        if selected.is_empty() {
+            // The sheet's or the footprint's details, shown above.
         } else if selected.len() != 1 {
             content = content.child(
                 div()
@@ -205,7 +218,6 @@ impl SheetView {
                 if let Some(table) = self.pin_table(id, part, cx) {
                     content = content.child(table);
                 }
-                content = content.child(self.library_buttons(id, part, cx));
             } else if part.items.len() == 1 {
                 let item = part.items[0].clone();
                 content = content.child(self.shape_details(id, &item, cx));
@@ -328,9 +340,13 @@ impl SheetView {
             content = content.child(tool);
         }
         if picked == 0 {
-            content = content
-                .child(div().font_weight(FontWeight::BOLD).child("Board"))
-                .child(self.board_settings(&board, cx));
+            // A footprint being edited has no board settings to change.
+            content = match self.footprint_edit_details() {
+                Some(footprint) => content.child(footprint),
+                None => content
+                    .child(div().font_weight(FontWeight::BOLD).child("Board"))
+                    .child(self.board_settings(&board, cx)),
+            };
         } else if picked > 1 {
             content = content.child(div().text_sm().child(format!("{picked} selected")));
         }

@@ -568,3 +568,9 @@ longer built.
   once something has changed, and saves the edit. A footprint is edited on an
   endless board (`BoardOverlay::endless`, `board_is_endless`): solder mask
   over the whole view, no sheet, no outline to pick.
+- **2026-11-30 (library folder):** the library sidebar's folder and
+  Parts/Footprints switch stay put while its rows scroll; **Change…** picks
+  another library folder (`library_location::choose_library`, remembered in
+  `library.txt`). A part's details no longer have Save to Library / Update
+  Library Part / Edit, nor a pencil on its footprint: they change only that
+  part. Editing a library item never shows the sheet's details.

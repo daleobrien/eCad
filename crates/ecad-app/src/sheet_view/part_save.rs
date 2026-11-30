@@ -1,5 +1,6 @@
-//! Making a group of drawing into a part, and saving a part to the library:
-//! the buttons at the foot of a group's or a part's details.
+//! Making a group of drawing into a part (the button at the foot of a group's
+//! details), and saving the selection to the library as a new part (the
+//! toolbar's Save Part…).
 
 use super::segmented::action_button;
 use super::*;
@@ -29,105 +30,6 @@ impl SheetView {
                 true,
                 move |this, cx| this.make_part_of(id, cx),
             )))
-    }
-
-    /// The buttons at the foot of a part's details: Save to Library…, and for
-    /// a copy of a library part, Update Library Part, which asks first.
-    pub(crate) fn library_buttons(&self, id: Uuid, part: &Part, cx: &mut Context<Self>) -> Div {
-        let mut row = div().flex().gap(px(6.0)).child(action_button(
-            cx,
-            "save-part",
-            "Save to Library…",
-            false,
-            move |this, cx| this.save_part_to_library(id, cx),
-        ));
-        let mut column = div().flex().flex_col().gap(px(6.0)).mt(px(8.0));
-        let Some(link) = part.link.as_ref() else {
-            return column.child(row);
-        };
-        row = row.child(action_button(
-            cx,
-            "update-library",
-            "Update Library Part",
-            false,
-            move |this, _cx| this.confirm_update = Some(id),
-        ));
-        let rel = link.path.clone();
-        row = row.child(action_button(
-            cx,
-            "edit-library-part",
-            "Edit…",
-            false,
-            move |this, cx| this.edit_library_part(&rel, cx),
-        ));
-        column = column.child(row);
-        if self.confirm_update == Some(id) {
-            column = column
-                .child(div().text_sm().child(format!(
-                    "Replace {} in the library with this part? \
-                     Its other copies on the schematic are redrawn too.",
-                    link.path
-                )))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(6.0))
-                        .child(action_button(
-                            cx,
-                            "update-confirm",
-                            "Replace",
-                            true,
-                            move |this, cx| this.update_library_part(id, cx),
-                        ))
-                        .child(action_button(
-                            cx,
-                            "update-cancel",
-                            "Cancel",
-                            false,
-                            |this, _cx| this.confirm_update = None,
-                        )),
-                );
-        }
-        column
-    }
-
-    /// Save part `id` over the library part it is a copy of, so the library
-    /// has its changes, and redraw the other copies of it; the part stays a
-    /// copy of it. One ⌘Z puts the schematic back (not the file).
-    pub(crate) fn update_library_part(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        self.confirm_update = None;
-        let Some(part) = self
-            .drawing
-            .pages
-            .get(self.page_index)
-            .and_then(|page| page.parts.iter().find(|p| p.id == id))
-            .cloned()
-        else {
-            return;
-        };
-        let Some(link) = part.link.clone() else {
-            return;
-        };
-        let Some(root) = crate::library_location::library_root() else {
-            eprintln!("no library folder found");
-            return;
-        };
-        let path = root.join(&link.path);
-        let (definition, origin) = library_definition(&part, GRID_PITCH);
-        if let Err(error) = ecad_core::document::save_part(&definition, &path) {
-            eprintln!("could not save {}: {error:#}", path.display());
-            return;
-        }
-        self.link_part(id, link.path.clone(), origin);
-        // Every other copy on the schematic is redrawn from the new part.
-        ecad_core::part_library::refresh_copies(
-            Arc::make_mut(&mut self.drawing),
-            &link.path,
-            &definition,
-            id,
-        );
-        self.library = None;
-        cx.notify();
     }
 
     /// Give group `id` a part's details, numbered with the next free "U".

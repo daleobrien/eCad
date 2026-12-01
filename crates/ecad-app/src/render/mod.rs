@@ -30,6 +30,7 @@ pub(crate) use self::icons::*;
 pub(crate) use self::icons_net::*;
 pub(crate) use self::labels::*;
 pub(crate) use self::primitives::*;
+pub(crate) use self::text_svg::Face;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
 

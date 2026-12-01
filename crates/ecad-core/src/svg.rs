@@ -2,14 +2,71 @@
 //!
 //! The model is millimetres with y increasing up, while SVG's y increases down,
 //! so every point is flipped with `sheet_h - y`. Text is emitted as real UTF-8
-//! `<text>` so symbols like `Ω` and `µ` render without a font backend.
+//! `<text>` so symbols like `Ω` and `µ` render without a font backend. As on
+//! screen, a part's reference is bold, its other labels lighter, and pin
+//! names and numbers monospaced.
 
 use std::collections::HashSet;
 
 use crate::geometry::Pt;
-use crate::model::{Page, Primitive, PrimitiveKind, Size, TitleBlock, RGBA};
+use crate::model::{LabelField, Page, Primitive, PrimitiveKind, Size, TitleBlock, RGBA};
 use crate::primitive::{approx_text_size, Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
 use crate::text_layout::{flag_label, inline_label_piece, Piece};
+
+/// How strongly a part's value, name and footprint are drawn beside its
+/// reference.
+const QUIET_LABEL: f64 = 0.55;
+
+/// How a run of text is set.
+#[derive(Copy, Clone, Debug, PartialEq)]
+struct Font {
+    size: f64,
+    family: &'static str,
+    weight: u16,
+}
+
+impl Font {
+    const SANS: &'static str = "Helvetica, Arial, sans-serif";
+    const MONO: &'static str = "Menlo, Monaco, monospace";
+
+    fn sans(size: f64) -> Font {
+        Font {
+            size,
+            family: Font::SANS,
+            weight: 400,
+        }
+    }
+
+    fn bold(size: f64) -> Font {
+        Font {
+            weight: 600,
+            ..Font::sans(size)
+        }
+    }
+
+    fn mono(size: f64) -> Font {
+        Font {
+            family: Font::MONO,
+            ..Font::sans(size)
+        }
+    }
+}
+
+/// The font and colour of a text primitive: a part's reference bold, its
+/// other labels lighter, other text as it is.
+fn label_look(field: Option<LabelField>, c: RGBA) -> (Font, RGBA) {
+    match field {
+        Some(LabelField::Reference) => (Font::bold(TEXT_FONT_SIZE), c),
+        Some(_) => (
+            Font::sans(TEXT_FONT_SIZE),
+            RGBA {
+                a: c.a * QUIET_LABEL,
+                ..c
+            },
+        ),
+        None => (Font::sans(TEXT_FONT_SIZE), c),
+    }
+}
 
 /// The title block, mirroring the app's on-screen layout (mm, y up).
 const TITLE_W: f64 = 130.0;
@@ -127,7 +184,7 @@ fn title_block(
         ));
         if !content.is_empty() {
             let at = Pt::new(rx + 1.5, ry + dh / 2.0);
-            text_el(out, sheet.1, at, size, "start", &content, LABEL);
+            text_el(out, sheet.1, at, Font::sans(size), "start", &content, LABEL);
         }
     }
 }
@@ -205,7 +262,7 @@ fn primitive_shape(out: &mut String, sheet_h: f64, p: &Primitive) {
                 out,
                 sheet_h,
                 mid,
-                PIN_FONT_SIZE,
+                Font::mono(PIN_FONT_SIZE),
                 "middle",
                 &p.number.to_string(),
                 c,
@@ -214,7 +271,8 @@ fn primitive_shape(out: &mut String, sheet_h: f64, p: &Primitive) {
                 let end = p.points[0] + dir * length;
                 let name_width = approx_text_size(&p.text, PIN_FONT_SIZE).0;
                 let center = end + dir * (1.5 + name_width / 2.0);
-                text_el(out, sheet_h, center, PIN_FONT_SIZE, "middle", &p.text, c);
+                let font = Font::mono(PIN_FONT_SIZE);
+                text_el(out, sheet_h, center, font, "middle", &p.text, c);
             }
         }
         PrimitiveKind::Text => {
@@ -223,7 +281,8 @@ fn primitive_shape(out: &mut String, sheet_h: f64, p: &Primitive) {
             } else {
                 p.text_anchor()
             };
-            text_el(out, sheet_h, center, TEXT_FONT_SIZE, "middle", &p.text, c);
+            let (font, c) = label_look(p.field, c);
+            text_el(out, sheet_h, center, font, "middle", &p.text, c);
         }
         PrimitiveKind::NetLabel => net_label(out, sheet_h, p, c, w),
     }
@@ -243,7 +302,7 @@ fn net_label(out: &mut String, sheet_h: f64, p: &Primitive, c: RGBA, w: f64) {
             out,
             sheet_h,
             center,
-            NET_LABEL_FONT_SIZE,
+            Font::sans(NET_LABEL_FONT_SIZE),
             "middle",
             &p.text,
             c,
@@ -279,7 +338,7 @@ fn turned_text(out: &mut String, sheet_h: f64, piece: &Piece, c: RGBA) {
         out,
         sheet_h,
         piece.center,
-        NET_LABEL_FONT_SIZE,
+        Font::sans(NET_LABEL_FONT_SIZE),
         "middle",
         &piece.text,
         c,
@@ -360,7 +419,7 @@ fn text_el(
     out: &mut String,
     sheet_h: f64,
     at: Pt,
-    size: f64,
+    font: Font,
     anchor: &str,
     content: &str,
     c: RGBA,
@@ -369,12 +428,14 @@ fn text_el(
         return;
     }
     out.push_str(&format!(
-        "<text x=\"{}\" y=\"{}\" font-family=\"Helvetica, Arial, sans-serif\" \
+        "<text x=\"{}\" y=\"{}\" font-family=\"{}\" font-weight=\"{}\" \
          font-size=\"{}\" text-anchor=\"{anchor}\" dominant-baseline=\"central\" \
          fill=\"{}\" fill-opacity=\"{}\">{}</text>\n",
         num(at.x),
         num(fy(sheet_h, at.y)),
-        num(size),
+        font.family,
+        font.weight,
+        num(font.size),
         hex(c),
         opacity(c),
         escape(content),
@@ -494,5 +555,21 @@ mod tests {
         let svg = Svg::page(Size(100.0, 100.0), &page, None, 0, 1, &HashSet::new());
         assert!(svg.contains("<text"));
         assert!(svg.contains("10µF &amp; 5&lt;6 Ω"));
+    }
+
+    #[test]
+    fn references_are_bold_and_values_lighter() {
+        let ink = RGBA {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        };
+        let (font, c) = label_look(Some(LabelField::Reference), ink);
+        assert_eq!((font.weight, c.a), (600, 1.0));
+        let (font, c) = label_look(Some(LabelField::Value), ink);
+        assert_eq!((font.weight, c.a), (400, QUIET_LABEL));
+        assert_eq!(label_look(None, ink).1.a, 1.0);
+        assert_eq!(Font::mono(1.0).family, Font::MONO);
     }
 }

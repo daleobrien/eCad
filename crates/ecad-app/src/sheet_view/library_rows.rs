@@ -4,7 +4,7 @@
 
 use super::library_search::lit_name;
 use super::*;
-use crate::render::{paint_footprint_preview, paint_icon, paint_part_thumbnail};
+use crate::render::{paint_footprint_preview, paint_icon, paint_part_thumbnail, SOLDER_MASK};
 
 /// Which list the library sidebar shows.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -72,6 +72,11 @@ impl LibraryThumbs {
     pub(crate) fn footprint(&self, name: &str) -> Option<Arc<Footprint>> {
         self.footprints.get(name).cloned().flatten()
     }
+
+    /// Whether the footprint called `name` has been looked for, found or not.
+    pub(crate) fn has_footprint(&self, name: &str) -> bool {
+        self.footprints.contains_key(name)
+    }
 }
 
 /// The thumbnail's size, in window pixels.
@@ -112,7 +117,24 @@ pub(crate) fn part_thumb(part: Option<Arc<Part>>) -> Div {
 /// A footprint's pads and silkscreen, small, on solder mask as on the board.
 /// An empty frame if it couldn't be read.
 pub(crate) fn footprint_thumb(footprint: Option<Arc<Footprint>>) -> Div {
-    let frame = thumb_frame().bg(rgb(0xf0f0f0));
+    footprint_drawn(thumb_frame().bg(rgb(0xf0f0f0)), footprint)
+}
+
+/// A footprint drawn `w` by `h` pixels on solder mask, rounded: the Footprint
+/// row's picture. Bare solder mask if it couldn't be read.
+pub(crate) fn footprint_card(footprint: Option<Arc<Footprint>>, w: f32, h: f32) -> Div {
+    let frame = div()
+        .flex_none()
+        .w(px(w))
+        .h(px(h))
+        .rounded(px(5.0))
+        .overflow_hidden()
+        .bg(SOLDER_MASK);
+    footprint_drawn(frame, footprint)
+}
+
+/// `frame` with `footprint` drawn to fill it.
+fn footprint_drawn(frame: Div, footprint: Option<Arc<Footprint>>) -> Div {
     match footprint {
         Some(footprint) => frame.child(
             canvas(

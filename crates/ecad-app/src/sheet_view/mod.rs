@@ -438,6 +438,8 @@ pub struct SheetView {
     parts_field_original: Option<String>,
     /// Arrange's settings, for several selected parts, and for several
     /// selected footprints on the PCB.
+    /// Whether part details show the pin table (folded away at first).
+    pins_open: bool,
     arrange: arrange_panel::ArrangeSettings,
     board_arrange: arrange_panel::ArrangeSettings,
     /// A part's footprint being chosen in the library sidebar.
@@ -560,6 +562,7 @@ impl SheetView {
             layer_solo: None,
             page_menu: None,
             parts_field_original: None,
+            pins_open: false,
             arrange: arrange_panel::ArrangeSettings::schematic(),
             board_arrange: arrange_panel::ArrangeSettings::board(),
             footprint_choice: None,

@@ -165,6 +165,10 @@ last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
 
 ## Editing text
 
+A part's reference is drawn bold and its value, name and footprint labels a
+lighter grey beside it, so the reference reads first; pin names and numbers
+are monospaced. SVG export draws them the same way.
+
 Double-click a text, net label, pin name or number, or a part's reference or
 value to edit it in place (**Return** or a click away saves, **Esc** cancels).
 **Drag a part's reference, value, name or footprint label** to move just
@@ -191,8 +195,10 @@ footprint on the board, opens the panel on its details if it was closed or
 showing the design check:
 
 - **Part or item** — the selected part's reference, prefix, index, name, value,
-  footprint, manufacturer, description and datasheet (all editable), which
-  fields show as labels, and the pin table. For a lone line, shape, curve, text,
+  footprint (a small drawing of it, its name and a pencil: click to choose
+  another), manufacturer, description and datasheet (all editable), which
+  fields show as labels, and the pin table (folded away under **Pins** until
+  you click it). For a lone line, shape, curve, text,
   pin, net label or wire it shows that item instead: its points (or a
   rectangle's position and size, a circle's centre and radius), width, text,
   pin number, length and angle, each editable by clicking it, plus its line

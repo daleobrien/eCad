@@ -3,6 +3,10 @@
 //! usual; turned text is drawn as an SVG with a rotation (see `text_svg`), or,
 //! if the app has no [`TextAssets`], one upright character at a time along
 //! the turned baseline.
+//!
+//! A part's reference is set bold and its other labels (value, name,
+//! footprint) a lighter grey, so the reference reads first; pin names and
+//! numbers are monospaced.
 
 use super::text_svg::SvgText;
 use super::*;
@@ -10,6 +14,7 @@ use ecad_core::text_layout::{
     flag_label, inline_label_piece, is_level, net_label_piece, pin_pieces, screen_rotation,
     text_pieces, upright_centers, Piece, SymbolAxis,
 };
+use ecad_core::LabelField;
 use std::borrow::Cow;
 
 /// Text is measured at this many pixels per millimetre, so the numbers (and
@@ -30,6 +35,20 @@ impl AssetSource for TextAssets {
     }
 }
 
+/// How strongly a part's value, name and footprint are drawn beside its
+/// reference.
+const QUIET_LABEL: f32 = 0.55;
+
+/// The face and colour of a text primitive: a part's reference bold, its
+/// other labels lighter, other text as it is.
+fn label_look(field: Option<LabelField>, color: Rgba) -> (Face, Rgba) {
+    match field {
+        Some(LabelField::Reference) => (Face::Bold, color),
+        Some(_) => (Face::Sans, faded(color, QUIET_LABEL)),
+        None => (Face::Sans, color),
+    }
+}
+
 /// A text primitive: straight, or laid out along its arc.
 pub(crate) fn draw_text_label(
     p: &Primitive,
@@ -39,14 +58,15 @@ pub(crate) fn draw_text_label(
     cx: &mut App,
 ) {
     let font = TEXT_FONT_SIZE;
+    let (face, color) = label_look(p.field, color);
     // Straight text only needs the total advance; arc text each character's.
     let widths = if p.radius < 0.5 {
-        vec![measure(&p.text, font, window).width]
+        vec![measure(&p.text, font, face, window).width]
     } else {
-        char_widths(&p.text, font, window)
+        char_widths(&p.text, font, face, window)
     };
     let pieces = text_pieces(&p.text, &widths, p.points[0], p.angle, p.radius);
-    draw_pieces(&pieces, font, color, view, window, cx);
+    draw_pieces(&pieces, font, face, color, view, window, cx);
 }
 
 /// A pin's number and (unless hidden) name.
@@ -58,10 +78,11 @@ pub(crate) fn draw_pin_labels(
     cx: &mut App,
 ) {
     let font = PIN_FONT_SIZE;
+    let face = Face::Mono;
     let number = p.number.to_string();
-    let number_width = measure(&number, font, window).width;
+    let number_width = measure(&number, font, face, window).width;
     let name = (!p.text.is_empty() && p.name_hidden != Some(true))
-        .then(|| (p.text.as_str(), measure(&p.text, font, window).width));
+        .then(|| (p.text.as_str(), measure(&p.text, font, face, window).width));
     let pieces = pin_pieces(
         (&number, number_width),
         name,
@@ -69,7 +90,7 @@ pub(crate) fn draw_pin_labels(
         p.angle,
         p.radius.max(1.0),
     );
-    draw_pieces(&pieces, font, color, view, window, cx);
+    draw_pieces(&pieces, font, face, color, view, window, cx);
 }
 
 /// A net label: a power or ground symbol with its name past it; an off-page
@@ -85,7 +106,7 @@ pub(crate) fn draw_net_label(
     cx: &mut App,
 ) {
     let font = NET_LABEL_FONT_SIZE;
-    let metrics = measure(&p.text, font, window);
+    let metrics = measure(&p.text, font, Face::Sans, window);
     let o = p.points[0];
     let piece = if let Some(symbol) = p.net_symbol() {
         for (a, b) in &symbol.segments {
@@ -114,7 +135,8 @@ pub(crate) fn draw_net_label(
         fill_circle(view.sp(o), view.len(0.75).max(2.0), color, window);
         inline_label_piece(&p.text, metrics.width, o, p.angle)
     };
-    draw_pieces(std::slice::from_ref(&piece), font, color, view, window, cx);
+    let pieces = std::slice::from_ref(&piece);
+    draw_pieces(pieces, font, Face::Sans, color, view, window, cx);
 }
 
 /// A run of text measured in millimetres.
@@ -126,12 +148,12 @@ struct Metrics {
     ascent: f64,
 }
 
-/// `text` measured at `font` millimetres.
-fn measure(text: &str, font: f64, window: &mut Window) -> Metrics {
+/// `text` measured at `font` millimetres, set in `face`.
+fn measure(text: &str, font: f64, face: Face, window: &mut Window) -> Metrics {
     if text.is_empty() {
         return Metrics::default();
     }
-    let run = text_run(text, INK.into());
+    let run = face_run(text, INK.into(), face);
     let layout = window.text_system().layout_line(
         text,
         px(font as f32 * MEASURE_SCALE),
@@ -150,10 +172,10 @@ fn measure(text: &str, font: f64, window: &mut Window) -> Metrics {
 }
 
 /// Each character's advance, in millimetres.
-fn char_widths(text: &str, font: f64, window: &mut Window) -> Vec<f64> {
+fn char_widths(text: &str, font: f64, face: Face, window: &mut Window) -> Vec<f64> {
     let mut buf = [0u8; 4];
     text.chars()
-        .map(|ch| measure(ch.encode_utf8(&mut buf), font, window).width)
+        .map(|ch| measure(ch.encode_utf8(&mut buf), font, face, window).width)
         .collect()
 }
 
@@ -163,12 +185,14 @@ struct Turn {
     /// The app's asset source writes text SVGs ([`TextAssets`]).
     svg: bool,
     font: Metrics,
+    face: Face,
 }
 
 impl Turn {
-    fn new(font: f64, window: &mut Window, cx: &App) -> Turn {
+    fn new(font: f64, face: Face, window: &mut Window, cx: &App) -> Turn {
         let probe = SvgText {
             text: "0".into(),
+            face,
             font: 1.0,
             width: 1.0,
             height: 1.0,
@@ -176,7 +200,8 @@ impl Turn {
         };
         Turn {
             svg: matches!(cx.asset_source().load(&probe.path()), Ok(Some(_))),
-            font: measure("0", font, window),
+            font: measure("0", font, face, window),
+            face,
         }
     }
 }
@@ -184,6 +209,7 @@ impl Turn {
 fn draw_pieces(
     pieces: &[Piece],
     font: f64,
+    face: Face,
     color: Rgba,
     view: &View,
     window: &mut Window,
@@ -196,8 +222,9 @@ fn draw_pieces(
     let mut turned = None;
     for piece in pieces.iter().filter(|p| !p.text.is_empty()) {
         if is_level(piece.rotation) {
-            draw_text_centered(
+            draw_face_centered(
                 &piece.text,
+                face,
                 view.sp(piece.center),
                 size_px,
                 color,
@@ -206,11 +233,11 @@ fn draw_pieces(
             );
             continue;
         }
-        let turn = *turned.get_or_insert_with(|| Turn::new(font, window, cx));
+        let turn = *turned.get_or_insert_with(|| Turn::new(font, face, window, cx));
         if turn.svg {
-            draw_turned(piece, font, turn.font, color, view, window, cx);
+            draw_turned(piece, font, turn, color, view, window, cx);
         } else {
-            draw_upright(piece, font, size_px, color, view, window, cx);
+            draw_upright(piece, font, face, color, view, window, cx);
         }
     }
 }
@@ -219,7 +246,7 @@ fn draw_pieces(
 fn draw_turned(
     piece: &Piece,
     font: f64,
-    metrics: Metrics,
+    turn: Turn,
     color: Rgba,
     view: &View,
     window: &mut Window,
@@ -227,10 +254,11 @@ fn draw_turned(
 ) {
     let text = SvgText {
         text: piece.text.clone(),
+        face: turn.face,
         font,
         width: piece.width,
-        height: metrics.height,
-        ascent: metrics.ascent,
+        height: turn.font.height,
+        ascent: turn.font.ascent,
     };
     let (w, h) = text.box_size();
     let (w, h) = (view.len(w), view.len(h));
@@ -252,22 +280,52 @@ fn draw_turned(
 fn draw_upright(
     piece: &Piece,
     font: f64,
-    size_px: f32,
+    face: Face,
     color: Rgba,
     view: &View,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let widths = char_widths(&piece.text, font, window);
+    let size_px = font as f32 * view.zoom;
+    let widths = char_widths(&piece.text, font, face, window);
     let mut buf = [0u8; 4];
     for (ch, c) in piece.text.chars().zip(upright_centers(piece, &widths)) {
-        draw_text_centered(
+        draw_face_centered(
             ch.encode_utf8(&mut buf),
+            face,
             view.sp(c),
             size_px,
             color,
             window,
             cx,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: that brings in GPUI's own `test` attribute.
+    use super::{label_look, Face, QUIET_LABEL};
+    use ecad_core::LabelField;
+    use gpui::Rgba;
+
+    #[test]
+    fn references_read_first() {
+        let ink = Rgba {
+            r: 0.1,
+            g: 0.1,
+            b: 0.1,
+            a: 1.0,
+        };
+        assert_eq!(
+            label_look(Some(LabelField::Reference), ink),
+            (Face::Bold, ink)
+        );
+        for field in [LabelField::Value, LabelField::Name, LabelField::Footprint] {
+            let (face, color) = label_look(Some(field), ink);
+            assert_eq!(face, Face::Sans);
+            assert_eq!(color.a, QUIET_LABEL);
+        }
+        assert_eq!(label_look(None, ink), (Face::Sans, ink));
     }
 }

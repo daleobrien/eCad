@@ -10,10 +10,13 @@
 //! ([`ecad_core::Drawing::set_footprint`]); Cancel or Esc leaves it as it
 //! was. Either way the sidebar goes back to how it was.
 
-use super::help::{field_label_help, part_field_help};
-use super::library_rows::{footprint_thumb, library_row, row_name, LibraryTab, LIBRARY_ROW_H};
+use super::help::{help_tip, part_field_help};
+use super::library_rows::{
+    footprint_card, footprint_thumb, library_row, row_name, LibraryTab, LIBRARY_ROW_H,
+};
 use super::segmented::action_button;
 use super::*;
+use crate::render::paint_icon;
 
 const EDGE: u32 = 0xcccccc;
 const PICKED_BG: u32 = 0xdbe7ff;
@@ -41,6 +44,24 @@ pub(crate) struct FootprintChoice {
     was_tab: LibraryTab,
 }
 
+/// The footprint drawing's size in the Footprint row, in window pixels.
+const CARD_W: f32 = 64.0;
+const CARD_H: f32 = 44.0;
+
+/// The Footprint row's pencil, saying the footprint can be changed. The row
+/// itself takes the click.
+fn pencil() -> Div {
+    div().flex_none().w(px(20.0)).h(px(20.0)).p(px(3.0)).child(
+        canvas(
+            move |_bounds, _window, _cx| (),
+            move |bounds, _state, window, cx| {
+                paint_icon(Icon::Pencil, bounds, rgb(QUIET), window, cx)
+            },
+        )
+        .size_full(),
+    )
+}
+
 /// Whether footprint `name` (from the library) is `current` (a part's): a
 /// KiCad-style `Library:Name` is `Name`, and case is ignored.
 fn same_footprint(name: &str, current: &str) -> bool {
@@ -63,52 +84,83 @@ impl SheetView {
         self.footprint_row_for(vec![part], Some(current), cx)
     }
 
-    /// The "Footprint" row for `parts`: the footprint they share (`None`
-    /// when they differ, shown as *Mixed*), which starts choosing one for all
-    /// of them in the library sidebar when clicked.
+    /// The "Footprint" row for `parts`: a small drawing of the footprint
+    /// they share, its name (*Mixed* when theirs differ) and a pencil; the
+    /// word Footprint and its help are in the tooltip. Clicking anywhere on it starts choosing one for
+    /// all of them in the library sidebar.
     pub(crate) fn footprint_row_for(
         &self,
         parts: Vec<Uuid>,
         current: Option<&str>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let shown = match current {
-            None => div().italic().text_color(rgb(QUIET)).child("Mixed"),
+        let name = match current {
+            None => div().italic().child("Mixed"),
             Some("") => div().child("None"),
-            Some(name) => div().child(name.to_string()),
+            Some(name) => div().font_family("Menlo").child(name.to_string()),
         };
+        let drawing = current
+            .filter(|name| !name.is_empty())
+            .and_then(|name| self.footprint_drawing(name, cx));
         let current = current.map(str::to_string);
-        let face = div()
-            .id("footprint-choice")
+        let words = div()
             .flex_1()
             .min_w(px(0.0))
-            .gap(px(4.0))
-            .flex()
-            .items_center()
-            .px(px(4.0))
-            .py(px(2.0))
-            .border_1()
-            .border_color(rgb(EDGE))
-            .bg(rgb(0xffffff))
-            .text_size(px(FIELD_FONT))
-            .hover(|style| style.bg(rgb(HOVER_BG)))
-            .child(shown.flex_1().min_w(px(0.0)).truncate())
-            .child(div().text_xs().text_color(rgb(QUIET)).child("▾"))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
-                    this.start_footprint_choice(parts.clone(), current.as_deref(), window, cx)
-                }),
-            );
-        div()
             .flex()
             .items_center()
             .gap(px(6.0))
-            .child(field_label_help(
-                "Footprint",
-                part_field_help(InspectorField::Footprint),
-            ))
-            .child(face)
+            .child(
+                name.flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_sm()
+                    .text_color(rgb(QUIET)),
+            );
+        div().child(
+            div()
+                .id("footprint-choice")
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .p(px(4.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(rgb(EDGE))
+                .bg(rgb(0xffffff))
+                .hover(|style| style.bg(rgb(HOVER_BG)))
+                .tooltip(help_tip(
+                    "Footprint",
+                    part_field_help(InspectorField::Footprint),
+                ))
+                .child(footprint_card(drawing, CARD_W, CARD_H))
+                .child(words)
+                .child(pencil())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
+                        this.start_footprint_choice(parts.clone(), current.as_deref(), window, cx)
+                    }),
+                ),
+        )
+    }
+
+    /// The drawing of library footprint `name`, if it has been read; if not,
+    /// it's read straight after this frame and the panel drawn again.
+    fn footprint_drawing(&self, name: &str, cx: &mut Context<Self>) -> Option<Arc<Footprint>> {
+        if let Some(found) = self.library_thumbs.footprint(name) {
+            return Some(found);
+        }
+        if !self.library_thumbs.has_footprint(name) {
+            let (name, view) = (name.to_string(), cx.entity());
+            cx.defer(move |cx| {
+                view.update(cx, |this, cx| {
+                    let root = crate::library_location::library_root();
+                    this.library_thumbs.load_footprint(root.as_deref(), &name);
+                    cx.notify();
+                })
+            });
+        }
+        None
     }
 
     /// Start choosing a footprint for `parts`, whose footprint is `current`

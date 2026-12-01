@@ -621,3 +621,10 @@ longer built.
   it is (`arrange_ghosts`, `paint_ghosts`). Footprints drawn alone share
   `draw_footprint_alone` with the library preview. Across (the grid's
   columns) has its own row, so it's no longer pushed out of sight.
+- **2026-12-02 (label type):** A part's reference is set semibold and its
+  other labels lighter (`label_look`), pin names and numbers in Menlo
+  (`text_svg::Face`, carried in turned-text asset paths), on screen and in SVG
+  export alike. The Footprint row in part details shows the footprint drawn
+  on solder mask beside its name and a pencil (`footprint_card`), the word
+  Footprint in its tooltip; the pin table starts folded (`pins_open`). 3 new
+  tests.

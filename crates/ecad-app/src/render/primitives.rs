@@ -496,9 +496,27 @@ pub(crate) fn sample_arc(a: &Arc, steps: usize) -> Vec<Pt> {
 // MARK: - Text
 
 pub(crate) fn text_run(text: &str, color: Hsla) -> TextRun {
+    face_run(text, color, Face::Sans)
+}
+
+/// The font GPUI sets `face` in: the system font, semibold for `Bold`, and
+/// Menlo (on every Mac) for `Mono`.
+fn face_font(face: Face) -> Font {
+    match face {
+        Face::Sans => gpui::font(".SystemUIFont"),
+        Face::Bold => Font {
+            weight: FontWeight::SEMIBOLD,
+            ..gpui::font(".SystemUIFont")
+        },
+        Face::Mono => gpui::font("Menlo"),
+    }
+}
+
+/// A run of `text` set in `face`.
+pub(crate) fn face_run(text: &str, color: Hsla, face: Face) -> TextRun {
     TextRun {
         len: text.len(),
-        font: gpui::font(".SystemUIFont"),
+        font: face_font(face),
         color,
         background_color: None,
         underline: None,
@@ -514,10 +532,23 @@ pub(crate) fn draw_text_centered(
     window: &mut Window,
     cx: &mut App,
 ) {
+    draw_face_centered(text, Face::Sans, center, size_px, color, window, cx);
+}
+
+/// `text` set in `face`, centred on `center`.
+pub(crate) fn draw_face_centered(
+    text: &str,
+    face: Face,
+    center: Point<Pixels>,
+    size_px: f32,
+    color: Rgba,
+    window: &mut Window,
+    cx: &mut App,
+) {
     if text.is_empty() || size_px < 2.0 {
         return;
     }
-    let run = text_run(text, color.into());
+    let run = face_run(text, color.into(), face);
     let layout =
         window
             .text_system()

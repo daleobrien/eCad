@@ -272,6 +272,9 @@ impl SheetView {
                     }
                 }
             }
+            EditTarget::PartsField(field) => {
+                changed = self.commit_parts_field(field, buffer.trim());
+            }
             EditTarget::TitleField(field) => {
                 let value = buffer.trim().to_string();
                 let current = self
@@ -343,6 +346,9 @@ impl SheetView {
                         }
                     }
                 }
+            }
+            EditTarget::PlacementsField(field) => {
+                changed = self.commit_placements_field(field, buffer.trim());
             }
             EditTarget::PinNumber { part, item } => {
                 if let Ok(number) = buffer.trim().parse::<i32>() {

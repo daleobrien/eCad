@@ -28,11 +28,13 @@ const REVEAL_MARGIN: f32 = 60.0;
 
 /// A footprint being chosen for a part in the library sidebar.
 pub(crate) struct FootprintChoice {
-    /// Whose footprint is being chosen, and what to call it.
-    part: Uuid,
+    /// Whose footprint is being chosen (one part, or several at once), and
+    /// what to call them.
+    parts: Vec<Uuid>,
     title: String,
-    /// The footprint it has now, and the one picked (empty for none).
-    current: String,
+    /// The footprint they have now (`None` when they differ), and the one
+    /// picked (empty for none).
+    current: Option<String>,
     picked: String,
     /// The sidebar as it was, put back afterwards.
     was_shown: bool,
@@ -58,12 +60,24 @@ impl SheetView {
     /// The "Footprint" row for part `part`: its footprint, which starts
     /// choosing another in the library sidebar when clicked.
     pub(crate) fn footprint_row(&self, part: Uuid, current: &str, cx: &mut Context<Self>) -> Div {
-        let shown = if current.is_empty() {
-            "None".to_string()
-        } else {
-            current.to_string()
+        self.footprint_row_for(vec![part], Some(current), cx)
+    }
+
+    /// The "Footprint" row for `parts`: the footprint they share (`None`
+    /// when they differ, shown as *Mixed*), which starts choosing one for all
+    /// of them in the library sidebar when clicked.
+    pub(crate) fn footprint_row_for(
+        &self,
+        parts: Vec<Uuid>,
+        current: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let shown = match current {
+            None => div().italic().text_color(rgb(QUIET)).child("Mixed"),
+            Some("") => div().child("None"),
+            Some(name) => div().child(name.to_string()),
         };
-        let current = current.to_string();
+        let current = current.map(str::to_string);
         let face = div()
             .id("footprint-choice")
             .flex_1()
@@ -78,12 +92,12 @@ impl SheetView {
             .bg(rgb(0xffffff))
             .text_size(px(FIELD_FONT))
             .hover(|style| style.bg(rgb(HOVER_BG)))
-            .child(div().flex_1().min_w(px(0.0)).truncate().child(shown))
+            .child(shown.flex_1().min_w(px(0.0)).truncate())
             .child(div().text_xs().text_color(rgb(QUIET)).child("▾"))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
-                    this.start_footprint_choice(part, &current, window, cx)
+                    this.start_footprint_choice(parts.clone(), current.as_deref(), window, cx)
                 }),
             );
         div()
@@ -97,26 +111,39 @@ impl SheetView {
             .child(face)
     }
 
-    /// Start choosing a footprint for part `part`, whose footprint is
-    /// `current`: the sidebar shows the library's footprints, all of them,
-    /// with that one picked and in view.
+    /// Start choosing a footprint for `parts`, whose footprint is `current`
+    /// (`None` when theirs differ): the sidebar shows the library's
+    /// footprints, all of them, with theirs (or the first part's) picked and
+    /// in view.
     pub(crate) fn start_footprint_choice(
         &mut self,
-        part: Uuid,
-        current: &str,
+        parts: Vec<Uuid>,
+        current: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.commit_edit(cx);
-        let reference = self
-            .drawing
-            .pages
+        let infos: Vec<&PartInfo> = parts
             .iter()
-            .flat_map(|page| page.parts.iter())
-            .find(|p| p.id == part)
-            .and_then(|p| p.info.as_ref())
-            .map(|info| info.reference())
+            .filter_map(|id| {
+                self.drawing
+                    .pages
+                    .iter()
+                    .flat_map(|page| page.parts.iter())
+                    .find(|p| p.id == *id)
+                    .and_then(|p| p.info.as_ref())
+            })
+            .collect();
+        let whose = match infos.as_slice() {
+            [one] => one.reference(),
+            _ => format!("{} parts", parts.len()),
+        };
+        let first = infos
+            .first()
+            .map(|info| info.footprint.clone())
             .unwrap_or_default();
+        let current = current.map(str::to_string);
+        let pick_from = current.clone().unwrap_or(first);
         let (was_shown, was_tab) = match self.footprint_choice.take() {
             Some(choice) => (choice.was_shown, choice.was_tab),
             None => (self.show_library, self.library_tab),
@@ -128,13 +155,13 @@ impl SheetView {
         let picked = self
             .library_footprints
             .iter()
-            .find(|name| same_footprint(name, current))
+            .find(|name| same_footprint(name, &pick_from))
             .cloned()
             .unwrap_or_default();
         self.footprint_choice = Some(FootprintChoice {
-            part,
-            title: format!("Footprint for {reference}").trim().to_string(),
-            current: current.to_string(),
+            parts,
+            title: format!("Footprint for {whose}").trim().to_string(),
+            current,
             picked,
             was_shown,
             was_tab,
@@ -239,15 +266,20 @@ impl SheetView {
         let Some(choice) = self.footprint_choice.as_ref() else {
             return;
         };
-        let (part, picked) = (choice.part, choice.picked.clone());
+        let (parts, picked) = (choice.parts.clone(), choice.picked.clone());
         self.end_footprint_choice();
-        self.choose_footprint(part, &picked, cx);
+        self.choose_footprint(&parts, &picked, cx);
     }
 
-    /// Give part `part` footprint `name`, on the schematic and the board.
-    pub(crate) fn choose_footprint(&mut self, part: Uuid, name: &str, cx: &mut Context<Self>) {
+    /// Give `parts` footprint `name`, on the schematic and the board, as one
+    /// undo step.
+    pub(crate) fn choose_footprint(&mut self, parts: &[Uuid], name: &str, cx: &mut Context<Self>) {
         self.push_undo();
-        if !Arc::make_mut(&mut self.drawing).set_footprint(part, name) {
+        let mut changed = false;
+        for &part in parts {
+            changed |= Arc::make_mut(&mut self.drawing).set_footprint(part, name);
+        }
+        if !changed {
             self.undo.pop();
         }
         cx.notify();
@@ -303,7 +335,10 @@ impl SheetView {
             return None;
         }
         let picked = choice.picked.is_empty();
-        let current = choice.current.trim().is_empty();
+        let current = choice
+            .current
+            .as_deref()
+            .is_some_and(|c| c.trim().is_empty());
         let row = library_row("library-footprint-none", 0)
             .child(div().w(px(30.0)).h(px(20.0)).flex_none())
             .child(row_name("None".to_string(), None))
@@ -321,7 +356,10 @@ impl SheetView {
     ) -> Option<AnyElement> {
         let choice = self.footprint_choice.as_ref()?;
         let name = self.library_footprints.get(index)?;
-        let current = same_footprint(name, &choice.current);
+        let current = choice
+            .current
+            .as_deref()
+            .is_some_and(|c| same_footprint(name, c));
         let row = library_row(("library-footprint", index), depth)
             .child(footprint_thumb(self.library_thumbs.footprint(name)))
             .child(row_name(name.clone(), self.library_query()))

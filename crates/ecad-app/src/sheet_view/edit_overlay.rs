@@ -38,11 +38,12 @@ impl SheetView {
                     size_px: (5.0 * view.zoom).max(10.0),
                 })
             }
-            EditTarget::Field { .. } | EditTarget::Shape { .. } => None,
+            EditTarget::Field { .. } | EditTarget::PartsField(_) | EditTarget::Shape { .. } => None,
             // Typed into its tab at the bottom.
             EditTarget::PageName(_) => None,
             EditTarget::BoardField(_)
             | EditTarget::PlacementField { .. }
+            | EditTarget::PlacementsField(_)
             | EditTarget::CopperField { .. }
             | EditTarget::DraftField { .. } => None,
             EditTarget::TitleField(field) => {

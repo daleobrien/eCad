@@ -1,9 +1,11 @@
 //! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
 //! control points, in-place text editing, clipboard, undo and saving.
 
+mod arrange_panel;
 mod auto_place;
 mod board;
 mod board_layers;
+mod board_multi;
 mod caret;
 mod commands;
 mod copper_panel;
@@ -24,6 +26,7 @@ mod library_edit;
 mod library_folder;
 mod library_rows;
 mod library_search;
+mod multi_details;
 mod no_connect;
 mod pad_select;
 mod panels;
@@ -304,6 +307,10 @@ pub(crate) enum EditTarget {
         part: Uuid,
         field: InspectorField,
     },
+    /// A field of all the selected parts at once.
+    PartsField(InspectorField),
+    /// A setting of all the selected footprints on the PCB at once.
+    PlacementsField(PlacementField),
     TitleField(TitleField),
     BoardField(BoardField),
     PlacementField {
@@ -421,6 +428,13 @@ pub struct SheetView {
     layer_solo: Option<(ecad_core::BoardLayer, HashSet<ecad_core::BoardLayer>)>,
     /// The sheet whose tab's right-click menu is open.
     page_menu: Option<usize>,
+    /// What a field of several parts showed when typing into it began
+    /// (empty when mixed), so leaving it unchanged changes nothing.
+    parts_field_original: Option<String>,
+    /// Arrange's settings, for several selected parts, and for several
+    /// selected footprints on the PCB.
+    arrange: arrange_panel::ArrangeSettings,
+    board_arrange: arrange_panel::ArrangeSettings,
     /// A part's footprint being chosen in the library sidebar.
     footprint_choice: Option<footprint_picker::FootprintChoice>,
     /// The library sidebar list's scrolling.
@@ -540,6 +554,9 @@ impl SheetView {
             layer_groups_folded: layers_panel::FOLDED_AT_FIRST.into_iter().collect(),
             layer_solo: None,
             page_menu: None,
+            parts_field_original: None,
+            arrange: arrange_panel::ArrangeSettings::schematic(),
+            board_arrange: arrange_panel::ArrangeSettings::board(),
             footprint_choice: None,
             library_scroll: ScrollHandle::new(),
             text_drag: false,

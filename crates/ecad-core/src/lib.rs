@@ -4,6 +4,7 @@
 //! so it can be unit-tested and reused by the GPUI app (and, one day, by the
 //! board editor).
 
+pub mod arrange;
 pub mod auto_place;
 pub mod board;
 pub mod board_copper;

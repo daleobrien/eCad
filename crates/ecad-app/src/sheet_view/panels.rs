@@ -63,11 +63,7 @@ impl SheetView {
         if selected.is_empty() {
             // The sheet's or the footprint's details, shown above.
         } else if selected.len() != 1 {
-            content = content.child(
-                div()
-                    .text_sm()
-                    .child(format!("{} selected", selected.len())),
-            );
+            content = content.child(self.parts_details(cx));
         } else if let Some(part) = self
             .drawing
             .pages
@@ -349,7 +345,12 @@ impl SheetView {
                     .child(self.board_settings(&board, cx)),
             };
         } else if picked > 1 {
-            content = content.child(div().text_sm().child(format!("{picked} selected")));
+            // Several footprints get details of their own; tracks and vias
+            // just a count.
+            content = match self.placements_details(cx) {
+                Some(details) => content.child(details),
+                None => content.child(div().text_sm().child(format!("{picked} selected"))),
+            };
         }
 
         let selected: Vec<Uuid> = self

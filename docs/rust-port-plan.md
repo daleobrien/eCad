@@ -598,3 +598,15 @@ longer built.
   (`ToolbarItem::help`), the Layers panel's layers and groups, the pin types,
   and a part's details fields. The Layers button no longer refits the view.
   1 new test.
+- **2026-12-01 (several parts):** selecting several parts shows their
+  details together (`sheet_view::multi_details`): shared values or *Mixed*,
+  typed to set all of them (`EditTarget::PartsField`, unchanged fields left
+  alone), labels for all, and the footprint chosen for all in the library
+  sidebar (`FootprintChoice::parts`). **Arrange** (`ecad_core::arrange`,
+  `sheet_view::arrange_panel`) lays them out in a row, column or grid, by
+  reference or place, wires following. 9 new tests.
+- **2026-12-01 (several footprints):** the PCB's details for several
+  footprints (`sheet_view::board_multi`): side, rotation
+  (`EditTarget::PlacementsField`), footprint and Arrange; Arrange spaces by
+  gap or pitch (`arrange::Spacing`), with separate settings for the
+  schematic and the PCB (a 19.05 mm pitch there). 2 new tests.

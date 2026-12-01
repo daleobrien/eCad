@@ -311,6 +311,11 @@ pub(crate) enum EditTarget {
     PartsField(InspectorField),
     /// A setting of all the selected footprints on the PCB at once.
     PlacementsField(PlacementField),
+    /// One of Arrange's numbers, for the schematic or the PCB (`board`).
+    Arrange {
+        board: bool,
+        value: arrange_panel::ArrangeValue,
+    },
     TitleField(TitleField),
     BoardField(BoardField),
     PlacementField {

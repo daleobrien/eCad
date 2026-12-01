@@ -7,6 +7,7 @@
 //! runs are drawn as shaped lines, turned runs as rotated SVG text
 //! (`text_svg`, served by [`TextAssets`]).
 
+mod arrange;
 mod board;
 mod board_grid;
 mod draft;
@@ -20,6 +21,7 @@ mod primitives;
 mod text_svg;
 mod thumbnail;
 mod title;
+pub(crate) use self::arrange::*;
 pub(crate) use self::board::*;
 pub(crate) use self::board_grid::*;
 pub(crate) use self::draft::*;

@@ -232,6 +232,7 @@ impl Render for SheetView {
             _ => None,
         };
         let picked_up = self.placing_preview();
+        let ghosts = self.arrange_ghosts();
         let overlay = Overlay {
             selection: self.selection.clone(),
             hover: self.hover,
@@ -341,6 +342,15 @@ impl Render for SheetView {
                                     window,
                                     cx,
                                 );
+                            }
+                        }
+                        // Arrange's plan, faint, while its settings are open.
+                        if let Some((on_board, ghosts)) = ghosts.as_ref() {
+                            let page = drawing.pages.get(page_index);
+                            let board = page.and_then(|page| page.board.as_ref());
+                            let bs = board.map(|b| crate::render::BoardToSheet::new(b, from_below));
+                            if !on_board || bs.is_some() {
+                                crate::render::paint_ghosts(ghosts, bs, &view, window, cx);
                             }
                         }
                         if let Some(part) = picked_up.as_ref() {

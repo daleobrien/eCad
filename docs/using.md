@@ -209,12 +209,18 @@ showing the design check:
   sidebar. A label shown by only some of them is shown off; clicking it shows
   it on all of them, and again hides it on all.
   - **Arrange**, folded away at the foot, lays them out: a **Row**, a
-    **Column** or a **Grid** so many **Across**, spaced by a **Gap** (edge to
+    **Column** or a **Grid** so many **Across** (typed below), filling each
+    row **Across** or each column **Down** first, spaced by a **Gap** (edge to
     edge) or a **Pitch** (start to start, whatever their sizes), in
     **Reference** order (R1, R2 … R10) or the order they stand in now
     (**Place**: top to bottom, then left to right), from the top-left of where
-    they are. Each part keeps its size and moves by whole grid steps, its
-    wires stretching to follow; one ⌘Z puts them back.
+    they are. A sketch below shows the result to scale, each symbol or
+    footprint drawn with its reference, and the spacing across (above) and
+    down (at the left) marked on it: click a measurement to type a new one.
+    While Arrange is open the drawing itself shows each part faintly where it
+    would go, with a dashed line from where it is now. Each part keeps its size;
+    on the schematic it moves by whole grid steps and its wires stretch to
+    follow. One ⌘Z puts them back.
 - **Several footprints** — select more than one on the PCB to see them
   together ("4 footprints · SW1–SW4"): their **Side** (neither raised when
   they differ; pick one for all), their **Rotation** (or *Mixed*; type a

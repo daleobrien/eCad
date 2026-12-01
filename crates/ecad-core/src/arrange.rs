@@ -1,10 +1,11 @@
 //! Laying several parts (or footprints) out in a row, a column or a grid:
 //! Arrange in the details of a multiple selection. Each keeps its own size
-//! (its bounds, labels and all) and they go a [`Spacing`] apart — a gap edge
-//! to edge, or a pitch from one start to the next, like key switches 19.05 mm
-//! apart — in the order asked for, starting from the top-left corner of
-//! where they are now. On the schematic each moves by a whole number of grid
-//! steps, so its pins stay on the grid.
+//! (its bounds, labels and all) and they go a [`Spacing`] apart, across and
+//! down — a gap edge to edge, or a pitch from one start to the next, like key
+//! switches 19.05 mm apart — filling rows or columns first, in the order
+//! asked for, starting from the top-left corner of where they are now. On
+//! the schematic each moves by a whole number of grid steps, so its pins
+//! stay on the grid.
 
 use std::cmp::Ordering;
 
@@ -32,51 +33,76 @@ impl Layout {
     }
 }
 
-/// How far apart neighbours go.
+/// The order cells fill in.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Fill {
+    /// Along each row, then down to the next.
+    Across,
+    /// Down each column, then across to the next.
+    Down,
+}
+
+/// How far apart neighbours go, across (`h`) and down (`v`).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Spacing {
     /// This much between them, edge to edge.
-    Gap(f64),
+    Gap { h: f64, v: f64 },
     /// This much from one's start to the next's, whatever their sizes.
-    Pitch(f64),
+    Pitch { h: f64, v: f64 },
+}
+
+/// The row and column of the `i`th of `count` boxes, `across` to a row.
+fn cell(i: usize, count: usize, across: usize, fill: Fill) -> (usize, usize) {
+    match fill {
+        Fill::Across => (i / across, i % across),
+        Fill::Down => {
+            let rows = count.div_ceil(across).max(1);
+            (i % rows, i / rows)
+        }
+    }
 }
 
 /// How far each box in `boxes` (millimetres, y up, already in the order
-/// wanted) moves to lay them out as `layout`, `spacing` apart, from the
-/// top-left of them all. Each move is a whole number of `grid` steps (any
-/// distance when `grid` is 0).
-pub fn arrange(boxes: &[Rect], layout: Layout, spacing: Spacing, grid: f64) -> Vec<Pt> {
+/// wanted) moves to lay them out as `layout`, filling cells as `fill` says,
+/// `spacing` apart, from the top-left of them all. Each move is a whole
+/// number of `grid` steps (any distance when `grid` is 0).
+pub fn arrange(boxes: &[Rect], layout: Layout, fill: Fill, spacing: Spacing, grid: f64) -> Vec<Pt> {
     let Some(all) = boxes.iter().copied().reduce(|a, b| a.union(b)) else {
         return Vec::new();
     };
-    let across = layout.across(boxes.len());
-    let rows = boxes.len().div_ceil(across);
-    let mut widths = vec![0.0_f64; across];
+    let count = boxes.len();
+    let across = layout.across(count);
+    let cells: Vec<(usize, usize)> = (0..count).map(|i| cell(i, count, across, fill)).collect();
+    let rows = cells.iter().map(|(row, _)| row + 1).max().unwrap_or(1);
+    let columns = cells
+        .iter()
+        .map(|(_, column)| column + 1)
+        .max()
+        .unwrap_or(1);
+    let mut widths = vec![0.0_f64; columns];
     let mut heights = vec![0.0_f64; rows];
-    for (i, b) in boxes.iter().enumerate() {
-        let (row, column) = (i / across, i % across);
+    for (b, &(row, column)) in boxes.iter().zip(&cells) {
         widths[column] = widths[column].max(b.w);
         heights[row] = heights[row].max(b.h);
     }
     // A pitch is a cell of that size each, with nothing between.
-    let gap = match spacing {
-        Spacing::Gap(gap) => gap,
-        Spacing::Pitch(pitch) => {
-            widths.fill(pitch);
-            heights.fill(pitch);
-            0.0
+    let (h, v) = match spacing {
+        Spacing::Gap { h, v } => (h, v),
+        Spacing::Pitch { h, v } => {
+            widths.fill(h);
+            heights.fill(v);
+            (0.0, 0.0)
         }
     };
-    let lefts: Vec<f64> = starts(all.x, &widths, gap);
-    let tops: Vec<f64> = starts(0.0, &heights, gap)
+    let lefts: Vec<f64> = starts(all.x, &widths, h);
+    let tops: Vec<f64> = starts(0.0, &heights, v)
         .into_iter()
         .map(|down| all.max_y() - down)
         .collect();
     boxes
         .iter()
-        .enumerate()
-        .map(|(i, b)| {
-            let (row, column) = (i / across, i % across);
+        .zip(&cells)
+        .map(|(b, &(row, column))| {
             Pt::new(lefts[column] - b.x, tops[row] - b.max_y()).snapped(grid)
         })
         .collect()
@@ -117,6 +143,13 @@ mod tests {
         Rect::new(x, y, w, h)
     }
 
+    /// The same gap across and down.
+    fn gap(g: f64) -> Spacing {
+        Spacing::Gap { h: g, v: g }
+    }
+
+    const PITCH: Spacing = Spacing::Pitch { h: 19.05, v: 19.05 };
+
     fn placed(boxes: &[Rect], moves: &[Pt]) -> Vec<(f64, f64)> {
         boxes
             .iter()
@@ -132,7 +165,7 @@ mod tests {
             rect(0.0, 20.0, 10.0, 10.0),
             rect(30.0, 40.0, 20.0, 5.0),
         ];
-        let moves = arrange(&boxes, Layout::Row, Spacing::Gap(5.0), 0.0);
+        let moves = arrange(&boxes, Layout::Row, Fill::Across, gap(5.0), 0.0);
         // From the top-left of them all: x 0, top 45.
         assert_eq!(
             placed(&boxes, &moves),
@@ -143,7 +176,7 @@ mod tests {
     #[test]
     fn a_column_stacks_downwards() {
         let boxes = [rect(0.0, 0.0, 10.0, 5.0), rect(5.0, 0.0, 10.0, 8.0)];
-        let moves = arrange(&boxes, Layout::Column, Spacing::Gap(2.0), 0.0);
+        let moves = arrange(&boxes, Layout::Column, Fill::Across, gap(2.0), 0.0);
         assert_eq!(placed(&boxes, &moves), vec![(0.0, 8.0), (0.0, 1.0)]);
     }
 
@@ -154,7 +187,7 @@ mod tests {
             rect(0.0, 0.0, 6.0, 4.0),
             rect(0.0, 0.0, 8.0, 6.0),
         ];
-        let moves = arrange(&boxes, Layout::Grid(2), Spacing::Gap(1.0), 0.0);
+        let moves = arrange(&boxes, Layout::Grid(2), Fill::Across, gap(1.0), 0.0);
         // Column widths 10 and 6, row heights 4 and 6.
         assert_eq!(
             placed(&boxes, &moves),
@@ -169,7 +202,7 @@ mod tests {
             rect(40.0, 3.0, 15.0, 15.0),
             rect(9.0, 30.0, 18.0, 17.0),
         ];
-        let moves = arrange(&boxes, Layout::Grid(2), Spacing::Pitch(19.05), 0.0);
+        let moves = arrange(&boxes, Layout::Grid(2), Fill::Across, PITCH, 0.0);
         let at = placed(&boxes, &moves);
         assert!((at[1].0 - at[0].0 - 19.05).abs() < 1e-9);
         assert!((at[0].1 - at[2].1 - 19.05).abs() < 1e-9);
@@ -177,13 +210,41 @@ mod tests {
     }
 
     #[test]
+    fn gaps_across_and_down_differ() {
+        let boxes = [rect(0.0, 0.0, 10.0, 4.0); 3];
+        let spacing = Spacing::Gap { h: 1.0, v: 3.0 };
+        let moves = arrange(&boxes, Layout::Grid(2), Fill::Across, spacing, 0.0);
+        assert_eq!(
+            placed(&boxes, &moves),
+            vec![(0.0, 4.0), (11.0, 4.0), (0.0, -3.0)]
+        );
+    }
+
+    #[test]
+    fn filling_down_goes_down_each_column_first() {
+        let boxes = [rect(0.0, 0.0, 10.0, 4.0); 5];
+        let moves = arrange(&boxes, Layout::Grid(2), Fill::Down, gap(0.0), 0.0);
+        // Two across, so three rows: 1 2 3 down the first column, 4 5 the next.
+        assert_eq!(
+            placed(&boxes, &moves),
+            vec![
+                (0.0, 4.0),
+                (0.0, 0.0),
+                (0.0, -4.0),
+                (10.0, 4.0),
+                (10.0, 0.0),
+            ]
+        );
+    }
+
+    #[test]
     fn moves_are_whole_grid_steps() {
         let boxes = [rect(0.3, 0.0, 10.0, 5.0), rect(0.0, 0.0, 10.0, 5.0)];
-        for d in arrange(&boxes, Layout::Row, Spacing::Gap(1.0), 2.54) {
+        for d in arrange(&boxes, Layout::Row, Fill::Across, gap(1.0), 2.54) {
             assert!(((d.x / 2.54) - (d.x / 2.54).round()).abs() < 1e-9);
             assert!(((d.y / 2.54) - (d.y / 2.54).round()).abs() < 1e-9);
         }
-        assert!(arrange(&[], Layout::Row, Spacing::Gap(1.0), 2.54).is_empty());
+        assert!(arrange(&[], Layout::Row, Fill::Across, gap(1.0), 2.54).is_empty());
     }
 
     #[test]

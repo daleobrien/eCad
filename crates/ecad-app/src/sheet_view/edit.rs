@@ -347,6 +347,9 @@ impl SheetView {
                     }
                 }
             }
+            EditTarget::Arrange { board, value } => {
+                self.commit_arrange_value(board, value, buffer.trim());
+            }
             EditTarget::PlacementsField(field) => {
                 changed = self.commit_placements_field(field, buffer.trim());
             }

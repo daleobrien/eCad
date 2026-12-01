@@ -610,3 +610,14 @@ longer built.
   (`EditTarget::PlacementsField`), footprint and Arrange; Arrange spaces by
   gap or pitch (`arrange::Spacing`), with separate settings for the
   schematic and the PCB (a 19.05 mm pitch there). 2 new tests.
+- **2026-12-01 (arrange sketch):** Arrange spaces across and down
+  separately (`Spacing::{Gap, Pitch} { h, v }`), fills across or down
+  (`Fill`), and shows a to-scale sketch of the result (`arrange_plan`,
+  `arrange_sketch`) with the spacing across and down marked on it and typed
+  there (`EditTarget::Arrange`). 4 new tests.
+- **2026-12-01 (arrange previews):** The sketch draws the real symbols and
+  footprints (`render::arrange::paint_drawn`), and while Arrange is open the
+  canvas shows each one as a ghost at its target with a dashed line from where
+  it is (`arrange_ghosts`, `paint_ghosts`). Footprints drawn alone share
+  `draw_footprint_alone` with the library preview. Across (the grid's
+  columns) has its own row, so it's no longer pushed out of sight.

@@ -263,25 +263,60 @@ pub(crate) fn paint_footprint_preview(
         ..Board::default()
     };
     let bs = BoardToSheet::new(&board, false);
-    let here = in_place();
+    draw_footprint_alone(footprint, &in_place(), bs, &view, 1.0, window);
+}
+
+/// `footprint` placed by `placement`, on its own: its drawing and pads as on
+/// a board with the usual layers showing, `alpha` as strongly. Holes show the
+/// paper behind, so they're left out of a faded one.
+pub(crate) fn draw_footprint_alone(
+    footprint: &Footprint,
+    placement: &BoardPlacement,
+    bs: BoardToSheet<'_>,
+    view: &View,
+    alpha: f32,
+    window: &mut Window,
+) {
     let shown = LayerView::default();
-    draw_footprint_graphics(footprint, &here, bs, &shown, &view, window);
+    for graphic in &footprint.graphics {
+        let landed = landing_layer(placement, graphic.layer, graphic.back);
+        let Some(seen) = shown.alpha(landed) else {
+            continue;
+        };
+        let near = on_near_face(placement, graphic.back, bs.seen_from_below());
+        let color = faded(graphic_color(graphic.layer, near), seen * alpha);
+        draw_graphic(&graphic.item, color, placement, bs, view, window);
+    }
+    let solid = alpha >= 1.0;
+    let scale = bs.scale();
+    let on_board = |p: Pt| bs.pt(placement.world(p));
     for pad in &footprint.pads {
         if pad.unplated {
-            if let Some(drill) = pad.drill {
-                draw_hole(view.sp(pad.hole_center()), view.len(drill / 2.0), window);
+            if let Some(drill) = pad.drill.filter(|_| solid) {
+                let center = view.sp(on_board(pad.hole_center()));
+                draw_hole(center, view.len(drill * scale / 2.0), window);
             }
             continue;
         }
-        let color = pad_color(pad.back, pad.drill.is_some(), false);
+        let bottom = pad.on_bottom(placement);
+        let color = pad_color(bottom, pad.drill.is_some(), bs.seen_from_below());
+        let color = faded(color, alpha);
         if pad.shape == PadShape::Circle {
             let r = pad.size.0.min(pad.size.1) / 2.0;
-            fill_circle(view.sp(pad.center), view.len(r), color, window);
+            fill_circle(
+                view.sp(on_board(pad.center)),
+                view.len(r * scale),
+                color,
+                window,
+            );
         } else {
-            let steps = circle_steps(view.len(pad.size.0.max(pad.size.1) / 2.0));
-            fill_poly(&pad.outline(steps), color, &view, window);
+            let steps = circle_steps(view.len(pad.size.0.max(pad.size.1) * scale / 2.0));
+            let pts: Vec<Pt> = pad.outline(steps).into_iter().map(&on_board).collect();
+            fill_poly(&pts, color, view, window);
         }
-        draw_pad_hole(pad, &here, bs, &view, window);
+        if solid {
+            draw_pad_hole(pad, placement, bs, view, window);
+        }
     }
 }
 

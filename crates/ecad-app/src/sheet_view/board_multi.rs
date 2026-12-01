@@ -146,7 +146,7 @@ impl SheetView {
                 .child(div().font_weight(FontWeight::BOLD).child(title))
                 .child(side_row)
                 .child(self.placements_rotation_row(rotation, cx))
-                .child(self.footprint_row_for(part_ids, footprint.as_deref(), cx))
+                .child(self.footprint_row_for(part_ids, footprint.as_deref(), None, cx))
                 .child(self.arrange_section(true, cx)),
         )
     }

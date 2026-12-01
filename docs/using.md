@@ -194,11 +194,22 @@ the details of whatever you last clicked. Clicking a part, on the sheet or a
 footprint on the board, opens the panel on its details if it was closed or
 showing the design check:
 
-- **Part or item** — the selected part's reference, prefix, index, name, value,
-  footprint (a small drawing of it, its name and a pencil: click to choose
-  another), manufacturer, description and datasheet (all editable), which
-  fields show as labels, and the pin table (folded away under **Pins** until
-  you click it). For a lone line, shape, curve, text,
+- **Part or item** — a part's details are a stack of cards. The first has
+  its reference (bold) and value, each in a rounded box: click to type in
+  place, and typing R12 or R? sets the prefix and number. Boxes are as wide
+  as their text, up to the room there is, and longer text ends in … until
+  you edit it. Under them is the library part it's a copy of (read-only),
+  with "2 of 5" when the drawing has several copies. The footprint card
+  shows a small drawing, its name and pad count: click to choose another. An
+  eye at the right of each shows or hides that label on the sheet.
+  **Placement**, **Parameters** and **Pins** start folded, with a summary
+  on each heading (where the part is and which way it faces; the
+  manufacturer; the pin count). Placement has X and Y to type (the part's
+  wires follow), an arrow and angle for which way it faces, and buttons to
+  turn it left or right 90° or flip it (lit when flipped). Parameters holds
+  the manufacturer, description and datasheet; the eye on Pins shows or
+  hides the pin names. For a lone
+  line, shape, curve, text,
   pin, net label or wire it shows that item instead: its points (or a
   rectangle's position and size, a circle's centre and radius), width, text,
   pin number, length and angle, each editable by clicking it, plus its line

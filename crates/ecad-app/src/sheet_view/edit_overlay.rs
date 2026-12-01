@@ -45,6 +45,7 @@ impl SheetView {
             | EditTarget::PlacementField { .. }
             | EditTarget::PlacementsField(_)
             | EditTarget::Arrange { .. }
+            | EditTarget::PartLocation { .. }
             | EditTarget::CopperField { .. }
             | EditTarget::DraftField { .. } => None,
             EditTarget::TitleField(field) => {

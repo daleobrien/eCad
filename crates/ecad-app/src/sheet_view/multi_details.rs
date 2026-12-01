@@ -29,8 +29,8 @@ const EDGE: u32 = 0xcccccc;
 /// `field` of a part's details.
 pub(crate) fn info_field(info: &PartInfo, field: InspectorField) -> String {
     match field {
+        InspectorField::Reference => info.reference(),
         InspectorField::Prefix => info.prefix.clone(),
-        InspectorField::Index => info.index.map(|n| n.to_string()).unwrap_or_default(),
         InspectorField::Name => info.name.clone(),
         InspectorField::Value => info.value.clone(),
         InspectorField::Footprint => info.footprint.clone(),
@@ -50,9 +50,12 @@ pub(crate) fn set_info_field(info: &mut PartInfo, field: InspectorField, value: 
         InspectorField::Manufacturer => &mut info.manufacturer,
         InspectorField::Description => &mut info.description,
         InspectorField::Datasheet => &mut info.datasheet,
-        InspectorField::Index => {
-            let index = value.parse::<i32>().ok();
-            let changed = info.index != index;
+        InspectorField::Reference => {
+            let Some((prefix, index)) = PartInfo::parse_reference(value) else {
+                return false;
+            };
+            let changed = info.prefix != prefix || info.index != index;
+            info.prefix = prefix;
             info.index = index;
             return changed;
         }
@@ -201,7 +204,8 @@ impl SheetView {
                     .filter_map(|part| part.info.as_ref().map(|info| info_field(info, field))),
             );
             if field == InspectorField::Footprint {
-                content = content.child(self.footprint_row_for(ids.clone(), value.as_deref(), cx));
+                content =
+                    content.child(self.footprint_row_for(ids.clone(), value.as_deref(), None, cx));
                 continue;
             }
             content = content.child(self.shared_field_row(label, field, value, cx));
@@ -327,7 +331,9 @@ mod tests {
         assert!(!set_info_field(&mut info, InspectorField::Value, "10k"));
         assert!(set_info_field(&mut info, InspectorField::Value, "4k7"));
         assert_eq!(info.value, "4k7");
-        assert!(set_info_field(&mut info, InspectorField::Index, "3"));
-        assert_eq!(info.index, Some(3));
+        assert!(set_info_field(&mut info, InspectorField::Reference, "R3"));
+        assert_eq!((info.prefix.as_str(), info.index), ("R", Some(3)));
+        assert!(!set_info_field(&mut info, InspectorField::Reference, "R3"));
+        assert!(!set_info_field(&mut info, InspectorField::Reference, "12"));
     }
 }

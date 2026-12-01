@@ -49,9 +49,8 @@ pub(crate) fn part_field_help(field: InspectorField) -> &'static str {
         InspectorField::Prefix => {
             "The letters before the number in the reference: R for resistors, U for chips."
         }
-        InspectorField::Index => {
-            "The number in the reference (the 12 of R12). Tools ▸ Annotate Parts numbers parts \
-             that have none."
+        InspectorField::Reference => {
+            "Its name on the drawing: letters and a number, like R12. Type R? to number it later."
         }
         InspectorField::Name => "What the part is, as the library names it.",
         InspectorField::Value => {

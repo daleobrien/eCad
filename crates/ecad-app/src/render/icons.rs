@@ -24,6 +24,9 @@ pub enum Icon {
     Sidebar,
     Inspector,
     Rotate,
+    /// A circling arrow, anticlockwise or clockwise: turn a quarter.
+    TurnLeft,
+    TurnRight,
     Flip,
     Fill,
     Group,
@@ -88,6 +91,8 @@ impl Icon {
             Icon::Sidebar => "Library",
             Icon::Inspector => "Inspector",
             Icon::Rotate => "Rotate",
+            Icon::TurnLeft => "Turn Left",
+            Icon::TurnRight => "Turn Right",
             Icon::Flip => "Flip",
             Icon::Fill => "Outline / Solid",
             Icon::Group => "Group",
@@ -402,6 +407,8 @@ pub fn paint_icon(
         Icon::Sidebar
         | Icon::Inspector
         | Icon::Rotate
+        | Icon::TurnLeft
+        | Icon::TurnRight
         | Icon::Flip
         | Icon::Fill
         | Icon::Group

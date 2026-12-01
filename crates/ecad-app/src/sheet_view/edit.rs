@@ -231,14 +231,17 @@ impl SheetView {
                         let value = buffer.trim().to_string();
                         if let Some(info) = p.info.as_mut() {
                             match field {
+                                InspectorField::Reference => {
+                                    if let Some((prefix, index)) = PartInfo::parse_reference(&value)
+                                    {
+                                        changed = info.prefix != prefix || info.index != index;
+                                        info.prefix = prefix;
+                                        info.index = index;
+                                    }
+                                }
                                 InspectorField::Prefix => {
                                     changed = info.prefix != value;
                                     info.prefix = value;
-                                }
-                                InspectorField::Index => {
-                                    let index = value.parse::<i32>().ok();
-                                    changed = info.index != index;
-                                    info.index = index;
                                 }
                                 InspectorField::Name => {
                                     changed = info.name != value;
@@ -347,6 +350,9 @@ impl SheetView {
                     }
                 }
             }
+            EditTarget::PartLocation { part, y } => {
+                changed = self.commit_part_location(part, y, &buffer);
+            }
             EditTarget::Arrange { board, value } => {
                 self.commit_arrange_value(board, value, buffer.trim());
             }
@@ -398,8 +404,8 @@ impl SheetView {
             .and_then(|page| page.parts.iter().find(|p| p.id == part))
             .and_then(|p| p.info.as_ref())
             .map(|info| match field {
+                InspectorField::Reference => info.reference(),
                 InspectorField::Prefix => info.prefix.clone(),
-                InspectorField::Index => info.index.map(|n| n.to_string()).unwrap_or_default(),
                 InspectorField::Name => info.name.clone(),
                 InspectorField::Value => info.value.clone(),
                 InspectorField::Footprint => info.footprint.clone(),

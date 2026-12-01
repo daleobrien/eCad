@@ -5,6 +5,7 @@
 //! supply, ground pins on a power net and so on.
 
 use super::help::help_tip;
+use super::part_details::{card, eye, fold_heading, summary};
 use super::*;
 use ecad_core::PinType;
 
@@ -151,9 +152,10 @@ impl SheetView {
         column.child(button).children(menu)
     }
 
-    /// Part `id`'s pins under a "Pins" heading that folds them away (as they
-    /// start), each with its number, name and type, the type chosen in
-    /// place. `None` for a part without pins.
+    /// Part `id`'s pins, as a card whose heading folds them away (as they
+    /// start; the count shows meanwhile), with an eye showing or hiding the
+    /// pin names on the sheet; each pin with its number, name and type, the
+    /// type chosen in place. `None` for a part without pins.
     pub(crate) fn pin_table(&self, id: Uuid, part: &Part, cx: &mut Context<Self>) -> Option<Div> {
         let pins: Vec<(usize, &Primitive)> = part
             .items
@@ -164,29 +166,22 @@ impl SheetView {
         if pins.is_empty() {
             return None;
         }
-        let marker = if self.pins_open { "▾" } else { "▸" };
-        let heading = div()
-            .id("pins-heading")
-            .flex()
-            .gap(px(4.0))
-            .text_sm()
-            .font_weight(FontWeight::BOLD)
-            .cursor_pointer()
-            .child(marker)
-            .child(format!("Pins ({})", pins.len()))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                    this.pins_open = !this.pins_open;
-                    cx.notify();
-                }),
-            );
-        let mut table = div()
-            .flex()
-            .flex_col()
-            .gap(px(3.0))
-            .mt(px(4.0))
-            .child(heading);
+        let names = eye(
+            "pin-names-eye",
+            part.shows_pin_names(),
+            "Pin names",
+            cx,
+            move |this, cx| this.toggle_pin_names(id, cx),
+        );
+        let mut table = card().child(fold_heading(
+            "pins-heading",
+            self.pins_open,
+            "Pins",
+            Some(summary(pins.len().to_string())),
+            Some(names),
+            cx,
+            |this| this.pins_open = !this.pins_open,
+        ));
         if !self.pins_open {
             return Some(table);
         }

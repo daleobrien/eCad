@@ -39,6 +39,21 @@ pub(crate) fn action_shape(
                 false,
             );
         }
+        Icon::TurnLeft => {
+            // Three quarters of a circle, ending at the left heading down.
+            icon_arc(stroke, sp, 12.0, 12.0, 7.0, -pi / 2.0, pi);
+            icon_poly(stroke, sp, &[(2.5, 14.5), (5.0, 12.0), (7.5, 14.5)], false);
+        }
+        Icon::TurnRight => {
+            // The same, mirrored: ending at the right heading down.
+            icon_arc(stroke, sp, 12.0, 12.0, 7.0, 0.0, 1.5 * pi);
+            icon_poly(
+                stroke,
+                sp,
+                &[(16.5, 14.5), (19.0, 12.0), (21.5, 14.5)],
+                false,
+            );
+        }
         Icon::Flip => {
             // A solid triangle and its outlined mirror image across the axis.
             dashed(stroke, sp, (12.0, 3.0), (12.0, 21.0), 2.0);

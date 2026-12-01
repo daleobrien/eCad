@@ -628,3 +628,15 @@ longer built.
   on solder mask beside its name and a pencil (`footprint_card`), the word
   Footprint in its tooltip; the pin table starts folded (`pins_open`). 3 new
   tests.
+- **2026-12-02 (part details):** One part's details (`part_details.rs`) are
+  headed by its reference and value, edited in place (dashed underline, a
+  field on hover; `InspectorField::Reference` takes R12 or R?), with eyes in
+  a column at the right for each label and the pin names (replacing the
+  Labels and Pin names rows). Placement gives the location, typed
+  (`EditTarget::PartLocation`, wires following), the facing as an arrow and
+  angle, and turn-left, turn-right (new icons) and flip buttons. Manufacturer,
+  description and datasheet fold under Details.
+  Then reworked as cards (`card`, `fold_heading`): editable values in
+  rounded boxes sized to their text (`edit_box`), the library name read-only
+  with the count of its copies (`among_copies`), and Placement, Parameters
+  and Pins folded with a summary on each heading. 1 new test.

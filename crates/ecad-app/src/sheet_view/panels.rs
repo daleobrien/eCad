@@ -1,5 +1,4 @@
-use super::help::{field_label_help, part_field_help};
-use super::segmented::{chooser, toggles, Choice};
+use super::segmented::{chooser, Choice};
 use super::*;
 
 /// The width of the labels before the fields in the details panels: room for
@@ -35,6 +34,19 @@ impl SheetView {
         }
     }
 
+    /// Whether `selected` is one part with details, whose reference and
+    /// value head the panel in place of "Part Details".
+    fn titled_by_part(&self, selected: &[Uuid]) -> bool {
+        let [one] = selected else {
+            return false;
+        };
+        self.drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.parts.iter().find(|p| p.id == *one))
+            .is_some_and(|part| part.info.is_some())
+    }
+
     pub(crate) fn inspector_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_right || self.right_tab != RightTab::Details {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
@@ -57,7 +69,7 @@ impl SheetView {
             content = content
                 .child(div().font_weight(FontWeight::BOLD).child("Sheet Details"))
                 .child(self.sheet_details(cx));
-        } else {
+        } else if !self.titled_by_part(&selected) {
             content = content.child(div().font_weight(FontWeight::BOLD).child("Part Details"));
         }
         if selected.is_empty() {
@@ -71,150 +83,8 @@ impl SheetView {
             .and_then(|page| page.parts.iter().find(|p| p.id == selected[0]))
         {
             let id = part.id;
-            if let Some(info) = part.info.clone() {
-                content = content.child(div().text_sm().child(info.reference()));
-
-                let rows: [(&str, InspectorField, String); 8] = [
-                    ("Prefix", InspectorField::Prefix, info.prefix.clone()),
-                    (
-                        "Index",
-                        InspectorField::Index,
-                        info.index.map(|n| n.to_string()).unwrap_or_default(),
-                    ),
-                    ("Name", InspectorField::Name, info.name.clone()),
-                    ("Value", InspectorField::Value, info.value.clone()),
-                    (
-                        "Footprint",
-                        InspectorField::Footprint,
-                        info.footprint.clone(),
-                    ),
-                    (
-                        "Manufacturer",
-                        InspectorField::Manufacturer,
-                        info.manufacturer.clone(),
-                    ),
-                    (
-                        "Description",
-                        InspectorField::Description,
-                        info.description.clone(),
-                    ),
-                    (
-                        "Datasheet",
-                        InspectorField::Datasheet,
-                        info.datasheet.clone(),
-                    ),
-                ];
-                for (label, field, value) in rows {
-                    // The footprint is picked from the library's.
-                    if field == InspectorField::Footprint {
-                        content = content.child(self.footprint_row(id, &value, cx));
-                        continue;
-                    }
-                    let editing_buffer = match &self.editing {
-                        Some(state) => match &state.target {
-                            EditTarget::Field { part, field: f } if *part == id && *f == field => {
-                                Some(state.buffer.clone())
-                            }
-                            _ => None,
-                        },
-                        None => None,
-                    };
-                    let editing = editing_buffer.is_some();
-                    let spot = FieldSpot::default();
-                    let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on, &spot);
-                    let bg = if editing {
-                        rgb(0xd6e4ff)
-                    } else {
-                        rgb(0xffffff)
-                    };
-                    let row = div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .child(field_label_help(label, part_field_help(field)))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .overflow_hidden()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .border_1()
-                                .border_color(rgb(0xcccccc))
-                                .bg(bg)
-                                .relative()
-                                .text_size(px(FIELD_FONT))
-                                .child(shown)
-                                .child(spot.tracker()),
-                        )
-                        .on_mouse_move({
-                            let spot = spot.clone();
-                            cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
-                                this.drag_field(
-                                    EditTarget::Field { part: id, field },
-                                    &spot,
-                                    ev,
-                                    window,
-                                    cx,
-                                )
-                            })
-                        })
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                                this.click_field(
-                                    EditTarget::Field { part: id, field },
-                                    &spot,
-                                    ev,
-                                    window,
-                                    cx,
-                                    |this, cx| this.start_field_edit(id, field, cx),
-                                )
-                            }),
-                        );
-                    content = content.child(row);
-                }
-
-                content = content.child(
-                    div()
-                        .mt(px(4.0))
-                        .text_sm()
-                        .font_weight(FontWeight::BOLD)
-                        .child("Labels"),
-                );
-                let labels = LabelField::ALL
-                    .into_iter()
-                    .map(|field| (Choice::text(field.title(), field), part.shows_label(field)))
-                    .collect();
-                content = content.child(toggles(cx, "labels", labels, move |this, field, cx| {
-                    this.toggle_label(id, field, cx)
-                }));
-                if part.has_pins() {
-                    let shown = part.shows_pin_names();
-                    let names = vec![Choice::text("Shown", true), Choice::text("Hidden", false)];
-                    content = content.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(field_label("Pin names"))
-                            .child(chooser(
-                                cx,
-                                "pin-names",
-                                names,
-                                shown,
-                                move |this, show, cx| {
-                                    if show != shown {
-                                        this.toggle_pin_names(id, cx);
-                                    }
-                                },
-                            )),
-                    );
-                }
-
-                if let Some(table) = self.pin_table(id, part, cx) {
-                    content = content.child(table);
-                }
+            if let Some(info) = part.info.as_ref() {
+                content = content.child(self.part_details(part, info, cx));
             } else if part.items.len() == 1 {
                 let item = part.items[0].clone();
                 content = content.child(self.shape_details(id, &item, cx));

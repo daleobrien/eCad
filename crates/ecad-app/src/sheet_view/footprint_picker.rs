@@ -21,6 +21,7 @@ use crate::render::paint_icon;
 const EDGE: u32 = 0xcccccc;
 const PICKED_BG: u32 = 0xdbe7ff;
 const HOVER_BG: u32 = 0xebebeb;
+const CARD_EDGE: u32 = 0xe0e0e0;
 const QUIET: u32 = 0x707070;
 const BANNER_BG: u32 = 0xe8f0ff;
 /// The gap between the sidebar's rows, and its padding above the first.
@@ -78,20 +79,22 @@ fn row_top(index: usize) -> f32 {
 }
 
 impl SheetView {
-    /// The "Footprint" row for part `part`: its footprint, which starts
+    /// The "Footprint" card for part `part`: its footprint, which starts
     /// choosing another in the library sidebar when clicked.
     pub(crate) fn footprint_row(&self, part: Uuid, current: &str, cx: &mut Context<Self>) -> Div {
-        self.footprint_row_for(vec![part], Some(current), cx)
+        self.footprint_row_for(vec![part], Some(current), None, cx)
     }
 
-    /// The "Footprint" row for `parts`: a small drawing of the footprint
-    /// they share, its name (*Mixed* when theirs differ) and a pencil; the
-    /// word Footprint and its help are in the tooltip. Clicking anywhere on it starts choosing one for
-    /// all of them in the library sidebar.
+    /// The "Footprint" card for `parts`: a small drawing of the footprint
+    /// they share, its name (*Mixed* when theirs differ) and pad count, a
+    /// pencil, and `eye` if given. Clicking it starts choosing one for all
+    /// of them in the library sidebar; the word Footprint and its help are
+    /// in the tooltip.
     pub(crate) fn footprint_row_for(
         &self,
         parts: Vec<Uuid>,
         current: Option<&str>,
+        eye: Option<Stateful<Div>>,
         cx: &mut Context<Self>,
     ) -> Div {
         let name = match current {
@@ -102,46 +105,59 @@ impl SheetView {
         let drawing = current
             .filter(|name| !name.is_empty())
             .and_then(|name| self.footprint_drawing(name, cx));
+        let pads = drawing
+            .as_ref()
+            .map(|footprint| match footprint.pads.len() {
+                1 => "1 pad".to_string(),
+                n => format!("{n} pads"),
+            });
         let current = current.map(str::to_string);
         let words = div()
             .flex_1()
             .min_w(px(0.0))
             .flex()
+            .flex_col()
+            .child(name.min_w(px(0.0)).truncate().text_sm())
+            .children(pads.map(|pads| div().text_xs().text_color(rgb(QUIET)).child(pads)));
+        div()
+            .flex()
             .items_center()
             .gap(px(6.0))
+            .p(px(6.0))
+            .rounded(px(10.0))
+            .border_1()
+            .border_color(rgb(CARD_EDGE))
+            .bg(rgb(0xffffff))
             .child(
-                name.flex_1()
+                div()
+                    .id("footprint-choice")
+                    .flex_1()
                     .min_w(px(0.0))
-                    .truncate()
-                    .text_sm()
-                    .text_color(rgb(QUIET)),
-            );
-        div().child(
-            div()
-                .id("footprint-choice")
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .p(px(4.0))
-                .rounded(px(6.0))
-                .border_1()
-                .border_color(rgb(EDGE))
-                .bg(rgb(0xffffff))
-                .hover(|style| style.bg(rgb(HOVER_BG)))
-                .tooltip(help_tip(
-                    "Footprint",
-                    part_field_help(InspectorField::Footprint),
-                ))
-                .child(footprint_card(drawing, CARD_W, CARD_H))
-                .child(words)
-                .child(pencil())
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
-                        this.start_footprint_choice(parts.clone(), current.as_deref(), window, cx)
-                    }),
-                ),
-        )
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .rounded(px(6.0))
+                    .hover(|style| style.bg(rgb(HOVER_BG)))
+                    .tooltip(help_tip(
+                        "Footprint",
+                        part_field_help(InspectorField::Footprint),
+                    ))
+                    .child(footprint_card(drawing, CARD_W, CARD_H))
+                    .child(words)
+                    .child(pencil())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
+                            this.start_footprint_choice(
+                                parts.clone(),
+                                current.as_deref(),
+                                window,
+                                cx,
+                            )
+                        }),
+                    ),
+            )
+            .children(eye)
     }
 
     /// The drawing of library footprint `name`, if it has been read; if not,

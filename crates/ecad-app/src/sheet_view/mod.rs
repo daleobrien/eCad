@@ -30,6 +30,7 @@ mod multi_details;
 mod no_connect;
 mod pad_select;
 mod panels;
+mod part_details;
 mod part_save;
 mod pins;
 mod placing;
@@ -155,8 +156,9 @@ pub(crate) enum BoardDrag {
 /// A part detail that can be edited in the inspector.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum InspectorField {
+    /// Prefix and index together, typed as R12 or R?.
+    Reference,
     Prefix,
-    Index,
     Name,
     Value,
     Footprint,
@@ -317,6 +319,11 @@ pub(crate) enum EditTarget {
         value: arrange_panel::ArrangeValue,
     },
     TitleField(TitleField),
+    /// Where a part is across, or up (`y`), in its details.
+    PartLocation {
+        part: Uuid,
+        y: bool,
+    },
     BoardField(BoardField),
     PlacementField {
         id: Uuid,
@@ -440,6 +447,10 @@ pub struct SheetView {
     /// selected footprints on the PCB.
     /// Whether part details show the pin table (folded away at first).
     pins_open: bool,
+    /// Whether part details show manufacturer, description and datasheet.
+    details_open: bool,
+    /// Whether part details show where the part is and which way it faces.
+    placement_open: bool,
     arrange: arrange_panel::ArrangeSettings,
     board_arrange: arrange_panel::ArrangeSettings,
     /// A part's footprint being chosen in the library sidebar.
@@ -563,6 +574,8 @@ impl SheetView {
             page_menu: None,
             parts_field_original: None,
             pins_open: false,
+            details_open: false,
+            placement_open: false,
             arrange: arrange_panel::ArrangeSettings::schematic(),
             board_arrange: arrange_panel::ArrangeSettings::board(),
             footprint_choice: None,

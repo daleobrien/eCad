@@ -25,7 +25,7 @@ make build   # cargo build --workspace
 make run     # run the app (make run FILE=drawing.ecad to open one)
 make test    # unit and integration tests
 make check   # fmt, clippy and tests
-make app     # build build/eCad.app (ad-hoc signed)
+make app     # build eCad.app in the project folder (ad-hoc signed)
 make cover   # redraw docs/cover.png from the library (needs Pillow)
 make         # list every task
 ```

@@ -234,7 +234,7 @@ longer built.
 ## Build and packaging
 
 - `make build` / `make run` / `make test` wrap cargo.
-- `make app` builds `build/eCad.app` (binary + `Info.plist` + icon,
+- `make app` builds `eCad.app` in the project folder (binary + `Info.plist` + icon,
   ad-hoc `codesign`).
 - Bundle id `com.daleobrien.eCad`; UTIs for `.ecad`, `.ecadpart`,
   `.ecadfoot` are declared without `NSDocumentClass`.

@@ -5,7 +5,7 @@
 .PHONY: help build release run test check app open cover clean
 
 LIBRARY ?= Library
-APP     := build/eCad.app
+APP     := eCad.app
 
 # Ask cargo where it is putting binaries (respects CARGO_TARGET_DIR).
 TARGET_DIR := $(shell cargo metadata --format-version 1 --no-deps 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])' 2>/dev/null)
@@ -22,7 +22,7 @@ help:
 	@echo "  make app        build $(APP) (a runnable macOS bundle)"
 	@echo "  make open       build the bundle and open it"
 	@echo "  make cover      redraw docs/cover.png from the library (needs Pillow)"
-	@echo "  make clean      remove build/ (not the cargo cache)"
+	@echo "  make clean      remove $(APP) and build/ (not the cargo cache)"
 
 build:
 	cargo build --workspace
@@ -58,4 +58,4 @@ cover:
 	python3 docs/cover.py $(LIBRARY) docs/cover.png
 
 clean:
-	rm -rf build
+	rm -rf "$(APP)" build

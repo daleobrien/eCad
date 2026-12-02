@@ -13,7 +13,7 @@ The library folder is found at launch, taking the first of:
    **File ▸ Library Folder…** (remembered in `library.txt` in eCad's state
    folder);
 3. the repo's `Library/`, when eCad runs from a source checkout (`make run`, or
-   the `build/eCad.app` that `make app` makes);
+   the `eCad.app` that `make app` makes);
 4. your own library in eCad's data folder:
    `~/Library/Application Support/eCad/Library` on macOS, or
    `~/.local/share/ecad/Library` on Linux (`$XDG_DATA_HOME/ecad/Library` if

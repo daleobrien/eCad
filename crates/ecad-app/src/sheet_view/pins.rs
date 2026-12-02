@@ -5,7 +5,7 @@
 //! supply, ground pins on a power net and so on.
 
 use super::help::help_tip;
-use super::part_details::{card, eye, fold_heading, summary};
+use super::part_details::{card, eye, eye_chip, fold_heading, summary};
 use super::*;
 use ecad_core::PinType;
 
@@ -153,8 +153,8 @@ impl SheetView {
     }
 
     /// Part `id`'s pins, as a card whose heading folds them away (as they
-    /// start; the count shows meanwhile), with an eye showing or hiding the
-    /// pin names on the sheet; each pin with its number, name and type, the
+    /// start; the count shows meanwhile), with eyes showing or hiding the
+    /// pin numbers and names on the sheet; each pin with its number, name and type, the
     /// type chosen in place. `None` for a part without pins.
     pub(crate) fn pin_table(&self, id: Uuid, part: &Part, cx: &mut Context<Self>) -> Option<Div> {
         let pins: Vec<(usize, &Primitive)> = part
@@ -166,6 +166,13 @@ impl SheetView {
         if pins.is_empty() {
             return None;
         }
+        let numbers = eye(
+            "pin-numbers-eye",
+            part.shows_pin_numbers(),
+            "Pin numbers",
+            cx,
+            move |this, cx| this.toggle_pin_numbers(id, cx),
+        );
         let names = eye(
             "pin-names-eye",
             part.shows_pin_names(),
@@ -173,12 +180,18 @@ impl SheetView {
             cx,
             move |this, cx| this.toggle_pin_names(id, cx),
         );
+        let eyes = div()
+            .flex()
+            .gap(px(8.0))
+            .child(eye_chip("Numbers", numbers))
+            .child(eye_chip("Names", names))
+            .into_any_element();
         let mut table = card().child(fold_heading(
             "pins-heading",
             self.pins_open,
             "Pins",
             Some(summary(pins.len().to_string())),
-            Some(names),
+            Some(eyes),
             cx,
             |this| this.pins_open = !this.pins_open,
         ));

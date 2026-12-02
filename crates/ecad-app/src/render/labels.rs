@@ -84,15 +84,19 @@ pub(crate) fn draw_pin_labels(
     let face = Face::Mono;
     let number = p.number.to_string();
     let number_width = measure(&number, font, face, window).width;
-    let name = (!p.text.is_empty() && p.name_hidden != Some(true))
+    let name = p
+        .shows_pin_name()
         .then(|| (p.text.as_str(), measure(&p.text, font, face, window).width));
-    let pieces = pin_pieces(
+    let mut pieces = pin_pieces(
         (&number, number_width),
         name,
         p.points[0],
         p.angle,
         p.radius.max(1.0),
     );
+    if !p.shows_pin_number() {
+        pieces.remove(0);
+    }
     draw_pieces(&pieces, font, face, color, view, window, cx);
 }
 

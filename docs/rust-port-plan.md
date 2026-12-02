@@ -640,3 +640,7 @@ longer built.
   rounded boxes sized to their text (`edit_box`), the library name read-only
   with the count of its copies (`among_copies`), and Placement, Parameters
   and Pins folded with a summary on each heading. 1 new test.
+- **2026-12-02 (pin numbers):** Pin numbers can be hidden like pin names
+  (`Primitive::number_hidden`, `Part::set_pin_numbers`), from Numbers and
+  Names eyes on the Pins card; hidden numbers aren't drawn, exported or
+  clickable. 1 new test.

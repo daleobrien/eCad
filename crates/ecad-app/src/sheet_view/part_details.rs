@@ -92,13 +92,14 @@ pub(crate) fn card() -> Div {
 }
 
 /// A card's heading, which folds it away or opens it: ▸ or ▾ and `title`,
-/// with a `summary` at the right while folded, and an `eye` after it.
+/// with a `summary` at the right while folded, and `trailing` (eyes, say)
+/// after it.
 pub(crate) fn fold_heading(
     id: &'static str,
     open: bool,
     title: &'static str,
     summary: Option<AnyElement>,
-    eye: Option<Stateful<Div>>,
+    trailing: Option<AnyElement>,
     cx: &Context<SheetView>,
     toggle: impl Fn(&mut SheetView) + 'static,
 ) -> Div {
@@ -133,7 +134,22 @@ pub(crate) fn fold_heading(
                     }),
                 ),
         )
-        .children(eye)
+        .children(trailing)
+}
+
+/// A small word and an eye after it, for a card's heading: which of the
+/// part's pin labels show on the sheet, say.
+pub(crate) fn eye_chip(word: &'static str, eye: Stateful<Div>) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(2.0))
+        .text_xs()
+        .text_color(rgb(QUIET))
+        .child(word)
+        .child(eye)
+        .into_any_element()
 }
 
 /// A line of a card with its eye (or the room for one) at the right.

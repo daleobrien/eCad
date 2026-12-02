@@ -48,6 +48,9 @@ pub struct Primitive {
     /// Pin name hidden on the sheet (it still appears in the pin table).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name_hidden: Option<bool>,
+    /// Pin number hidden on the sheet (it still appears in the pin table).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number_hidden: Option<bool>,
     /// How a net label is drawn; nil is a plain label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net_style: Option<NetStyle>,
@@ -85,6 +88,7 @@ impl Primitive {
             field: None,
             pin_type: None,
             name_hidden: None,
+            number_hidden: None,
             net_style: None,
             no_connect: None,
             line_style: LineStyle::Solid,

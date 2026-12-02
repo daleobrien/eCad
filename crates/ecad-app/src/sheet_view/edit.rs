@@ -466,6 +466,24 @@ impl SheetView {
         cx.notify();
     }
 
+    /// Show part `part`'s pin numbers on the sheet if any are hidden, or
+    /// hide them all.
+    pub(crate) fn toggle_pin_numbers(&mut self, part: Uuid, cx: &mut Context<Self>) {
+        self.push_undo();
+        let mut changed = false;
+        if let Some(page) = self.page_mut() {
+            if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
+                let visible = p.shows_pin_numbers();
+                p.set_pin_numbers(!visible);
+                changed = true;
+            }
+        }
+        if !changed {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn toggle_pin_names(&mut self, part: Uuid, cx: &mut Context<Self>) {
         self.push_undo();
         let mut changed = false;

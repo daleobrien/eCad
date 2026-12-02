@@ -258,13 +258,18 @@ fn primitive_shape(out: &mut String, sheet_h: f64, p: &Primitive) {
             let dir = Pt::polar(1.0, p.angle);
             let length = p.radius.max(1.0);
             let mid = p.points[0] + dir * (length / 2.0);
+            let number = if p.shows_pin_number() {
+                p.number.to_string()
+            } else {
+                String::new()
+            };
             text_el(
                 out,
                 sheet_h,
                 mid,
                 Font::mono(PIN_FONT_SIZE),
                 "middle",
-                &p.number.to_string(),
+                &number,
                 c,
             );
             if !p.text.is_empty() && p.name_hidden != Some(true) {

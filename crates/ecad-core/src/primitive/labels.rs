@@ -41,6 +41,16 @@ impl Primitive {
         ))
     }
 
+    /// Whether a pin's number is drawn on the sheet.
+    pub fn shows_pin_number(&self) -> bool {
+        self.number_hidden != Some(true)
+    }
+
+    /// Whether a pin's name is drawn on the sheet: it has one, not hidden.
+    pub fn shows_pin_name(&self) -> bool {
+        self.name_hidden != Some(true) && !self.text.is_empty()
+    }
+
     /// A turned-off part label (see [`Part::set_label`]).
     pub fn is_hidden(&self) -> bool {
         self.hidden == Some(true)
@@ -72,7 +82,8 @@ impl Primitive {
         )
     }
 
-    /// The pin's drawn line, split into two pieces with a gap for its number.
+    /// The pin's drawn line, split into two pieces with a gap for its number,
+    /// or whole when its number is hidden.
     pub fn pin_segments(&self) -> Vec<(Pt, Pt)> {
         if self.points.is_empty() {
             return Vec::new();
@@ -81,6 +92,9 @@ impl Primitive {
         let length = self.radius.max(1.0);
         let dir = Pt::polar(1.0, self.angle);
         let end = o + dir * length;
+        if !self.shows_pin_number() {
+            return vec![(o, end)];
+        }
         let mid = o + dir * (length / 2.0);
         let number_width = approx_text_size(&self.number.to_string(), PIN_FONT_SIZE).0;
         let gap = (number_width + 1.0).min(length * 0.8);

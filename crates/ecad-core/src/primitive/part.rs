@@ -62,6 +62,22 @@ impl Part {
         }
     }
 
+    /// Whether any of the part's pins shows its number on the sheet.
+    pub fn shows_pin_numbers(&self) -> bool {
+        self.items
+            .iter()
+            .any(|i| i.kind == PrimitiveKind::Pin && i.shows_pin_number())
+    }
+
+    /// Show or hide all the part's pin numbers on the sheet.
+    pub fn set_pin_numbers(&mut self, visible: bool) {
+        for item in &mut self.items {
+            if item.kind == PrimitiveKind::Pin {
+                item.number_hidden = if visible { None } else { Some(true) };
+            }
+        }
+    }
+
     pub fn shows_label(&self, field: LabelField) -> bool {
         self.items
             .iter()
@@ -140,6 +156,26 @@ impl Part {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pin_numbers_hide_and_show_together() {
+        let mut pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(0.0, 0.0)]);
+        pin.radius = 10.0;
+        pin.number = 12;
+        let mut part = Part::new(vec![pin.clone(), pin], None);
+        let shown = part.items[0].bounds();
+        assert!(part.shows_pin_numbers());
+        part.set_pin_numbers(false);
+        assert!(!part.shows_pin_numbers());
+        assert!(part.items.iter().all(|i| i.number_hidden == Some(true)));
+        // Without the number in the way, the pin's line is unbroken.
+        assert_eq!(part.items[0].pin_segments().len(), 1);
+        // The number no longer counts towards the pin's size.
+        assert!(part.items[0].bounds().h < shown.h);
+        part.set_pin_numbers(true);
+        assert!(part.items.iter().all(|i| i.number_hidden.is_none()));
+        assert_eq!(part.items[0].pin_segments().len(), 2);
+    }
 
     #[test]
     fn hiding_a_label_keeps_its_place_for_when_it_is_shown_again() {

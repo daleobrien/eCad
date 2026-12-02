@@ -141,6 +141,7 @@ Every primitive has a `kind` and `points`; the rest have defaults:
 | `hidden` | — | `true` for such a label that has been turned off. |
 | `pin_type` | passive | `"passive"`, `"input"`, `"output"`, `"bidirectional"`, `"power"`, `"ground"`, `"openCollector"` or `"noConnect"`. |
 | `name_hidden` | — | `true` when a pin's name isn't drawn. |
+| `number_hidden` | — | `true` when a pin's number isn't drawn. |
 | `no_connect` | — | `true` for a pin left open on purpose (drawn with ✕). |
 | `net_style` | plain | How a net label is drawn: `"label"`, `"powerBar"`, `"powerArrow"`, `"ground"`, `"signalGround"` or `"chassis"`. |
 

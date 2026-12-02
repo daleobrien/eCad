@@ -39,8 +39,10 @@ impl Extent for Primitive {
                 let mut r =
                     Rect::from_corners(self.points[0], self.pin_end()).inset(self.line_width / 2.0);
                 if let Some((number, name)) = self.pin_label_boxes() {
-                    r = r.union(number);
-                    if self.name_hidden != Some(true) && !self.text.is_empty() {
+                    if self.shows_pin_number() {
+                        r = r.union(number);
+                    }
+                    if self.shows_pin_name() {
                         r = r.union(name);
                     }
                 }
@@ -108,8 +110,8 @@ impl Extent for Primitive {
                 // On the line, or anywhere on its number or shown name.
                 let line = Geometry::distance_to_segment(p, self.points[0], self.pin_end());
                 let on_label = self.pin_label_boxes().is_some_and(|(number, name)| {
-                    let shown = self.name_hidden != Some(true) && !self.text.is_empty();
-                    number.contains(p) || (shown && name.contains(p))
+                    (self.shows_pin_number() && number.contains(p))
+                        || (self.shows_pin_name() && name.contains(p))
                 });
                 if on_label {
                     0.0

@@ -17,6 +17,9 @@ use ecad_core::text_layout::{
 use ecad_core::LabelField;
 use std::borrow::Cow;
 
+/// The radius of a plain net label's dot, in millimetres.
+const NET_DOT: f64 = 0.75;
+
 /// Text is measured at this many pixels per millimetre, so the numbers (and
 /// the SVG asset names built from them) do not change with zoom.
 const MEASURE_SCALE: f32 = 10.0;
@@ -132,7 +135,9 @@ pub(crate) fn draw_net_label(
         stroke_poly(&outline, true, width, color, view, window);
         piece
     } else {
-        fill_circle(view.sp(o), view.len(0.75).max(2.0), color, window);
+        // Sized on the sheet like a junction, so it shrinks and grows with
+        // the zoom; never quite vanishing.
+        fill_circle(view.sp(o), view.len(NET_DOT).max(0.75), color, window);
         inline_label_piece(&p.text, metrics.width, o, p.angle)
     };
     let pieces = std::slice::from_ref(&piece);

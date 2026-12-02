@@ -255,14 +255,34 @@ pub(crate) fn stroke_circle(
 
 // MARK: - Sheet furniture
 
+/// The grid's spacing, in millimetres.
+const GRID_STEP: f64 = 10.0;
+/// Below this many pixels apart the dots aren't drawn; from it they fade in,
+/// full strength by `GRID_CLEAR`.
+const GRID_HIDDEN: f32 = 6.0;
+const GRID_CLEAR: f32 = 40.0;
+
+/// How the grid's dots are drawn when they're `spacing` pixels apart: their
+/// size and how strongly, fainter and smaller the closer they crowd, and not
+/// at all when they would only be a haze.
+fn grid_dot_look(spacing: f32) -> Option<(f32, f32)> {
+    if spacing < GRID_HIDDEN {
+        return None;
+    }
+    let t = ((spacing - GRID_HIDDEN) / (GRID_CLEAR - GRID_HIDDEN)).min(1.0);
+    Some((1.0 + 0.5 * t, 0.25 + 0.45 * t))
+}
+
 pub(crate) fn draw_grid(view: &View, sheet: Size, window: &mut Window) {
-    let dot = 1.5f32;
-    let columns = (sheet.0 / 10.0).floor() as i32;
-    let rows = (sheet.1 / 10.0).floor() as i32;
+    let Some((dot, alpha)) = grid_dot_look(view.len(GRID_STEP)) else {
+        return;
+    };
+    let columns = (sheet.0 / GRID_STEP).floor() as i32;
+    let rows = (sheet.1 / GRID_STEP).floor() as i32;
     let mut path = PathBuilder::fill();
     for i in 0..=columns {
         for j in 0..=rows {
-            let center = view.sp(Pt::new(i as f64 * 10.0, j as f64 * 10.0));
+            let center = view.sp(Pt::new(i as f64 * GRID_STEP, j as f64 * GRID_STEP));
             let cx: f32 = center.x.into();
             let cy: f32 = center.y.into();
             let r = dot / 2.0;
@@ -274,7 +294,13 @@ pub(crate) fn draw_grid(view: &View, sheet: Size, window: &mut Window) {
         }
     }
     if let Ok(p) = path.build() {
-        window.paint_path(p, gray(0.6));
+        window.paint_path(
+            p,
+            Rgba {
+                a: alpha,
+                ..gray(0.6)
+            },
+        );
     }
 }
 
@@ -627,7 +653,16 @@ pub(crate) fn draw_text_left(
 
 #[cfg(test)]
 mod tests {
-    use super::{circle_steps, nearest_caret};
+    use super::{circle_steps, grid_dot_look, nearest_caret, GRID_CLEAR, GRID_HIDDEN};
+
+    #[test]
+    fn grid_dots_fade_as_they_crowd() {
+        assert_eq!(grid_dot_look(GRID_HIDDEN - 1.0), None);
+        let (small, faint) = grid_dot_look(GRID_HIDDEN).unwrap();
+        let (big, strong) = grid_dot_look(GRID_CLEAR).unwrap();
+        assert!(small < big && faint < strong);
+        assert_eq!(grid_dot_look(GRID_CLEAR * 3.0), Some((big, strong)));
+    }
 
     #[test]
     fn bigger_circles_get_more_pieces() {

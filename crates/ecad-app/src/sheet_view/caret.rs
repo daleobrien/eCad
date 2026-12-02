@@ -14,6 +14,8 @@ use crate::text_edit::{KeyMods, TextEdit};
 
 /// The size of the text in a details field.
 pub(crate) const FIELD_FONT: f32 = 14.0;
+/// How round the corners of the details' fields are.
+pub(crate) const FIELD_RADIUS: f32 = 6.0;
 /// From a details field's left edge to its text: the border and padding.
 pub(crate) const FIELD_INSET: f32 = 5.0;
 

@@ -408,7 +408,7 @@ impl SheetView {
             .overflow_hidden()
             .px(px(6.0))
             .py(px(2.0))
-            .rounded(px(6.0))
+            .rounded(px(FIELD_RADIUS))
             .border_1()
             .border_color(rgb(BOX_EDGE))
             .text_size(px(FIELD_FONT))

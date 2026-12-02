@@ -424,7 +424,7 @@ impl SheetView {
             .px(px(2.0))
             .border_1()
             .border_color(rgb(ACCENT))
-            .rounded(px(3.0))
+            .rounded(px(FIELD_RADIUS))
             .bg(if editing.is_some() {
                 rgb(0xd6e4ff)
             } else {

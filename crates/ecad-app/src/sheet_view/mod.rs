@@ -42,7 +42,7 @@ mod state;
 mod toolbar;
 mod view;
 
-use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT};
+use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT, FIELD_RADIUS};
 pub(crate) use self::library::LibraryDrag;
 use self::library_rows::{LibraryTab, LibraryThumbs};
 use self::library_search::LibrarySearch;

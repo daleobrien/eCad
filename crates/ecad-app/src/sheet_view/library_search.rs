@@ -202,7 +202,7 @@ impl SheetView {
             .py(px(2.0))
             .border_1()
             .border_color(rgb(edge))
-            .rounded(px(4.0))
+            .rounded(px(FIELD_RADIUS))
             .bg(rgb(0xffffff))
             .text_size(px(FIELD_FONT))
             .child(shown)

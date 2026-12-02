@@ -70,7 +70,7 @@ impl SheetView {
             .gap(px(4.0))
             .px(px(4.0))
             .py(px(1.0))
-            .rounded(px(4.0))
+            .rounded(px(FIELD_RADIUS))
             .border_1()
             .border_color(rgb(EDGE))
             .bg(rgb(0xffffff))

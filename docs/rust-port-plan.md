@@ -644,3 +644,9 @@ longer built.
   (`Primitive::number_hidden`, `Part::set_pin_numbers`), from Numbers and
   Names eyes on the Pins card; hidden numbers aren't drawn, exported or
   clickable. 1 new test.
+- **2026-12-03 (layers card):** The Layers tab is now a card pinned at the
+  top of the PCB panel (`layers_card`, `board_panel_frame`): folded, the
+  active layer's name and a dot per shown layer (click to work on it); open,
+  the mode switch and grouped layers as before. The toolbar's Layers button
+  opens the PCB panel with the card unfolded. `RightTab::Layers` is gone; a
+  saved Layers tab opens the PCB panel.

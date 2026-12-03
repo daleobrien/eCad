@@ -184,20 +184,7 @@ impl SheetView {
             content = content
                 .child(div().font_weight(FontWeight::BOLD).child("Board"))
                 .child(div().text_sm().child("No PCB on this page."));
-            return div()
-                .id("ecad-board")
-                .absolute()
-                .top(px(INSPECTOR_TOP))
-                .bottom(px(34.0))
-                .right(px(0.0))
-                .w(px(INSPECTOR_WIDTH))
-                .bg(rgb(0xfafafa))
-                .border_1()
-                .border_color(rgb(0xcccccc))
-                .overflow_y_scroll()
-                .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
-                .child(content)
-                .into_any_element();
+            return self.board_panel_frame(content, cx);
         };
 
         // Something on the board selected shows just its details; the board's
@@ -360,6 +347,15 @@ impl SheetView {
             content = content.child(line);
         }
 
+        self.board_panel_frame(content, cx)
+    }
+
+    /// The PCB panel around `content`: the Layers card pinned at its top,
+    /// and `content` scrolling below it.
+    fn board_panel_frame(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
+        let layers = self
+            .layers_card(cx)
+            .map(|card| div().flex_none().px(px(8.0)).pt(px(8.0)).child(card));
         div()
             .id("ecad-board")
             .absolute()
@@ -370,9 +366,18 @@ impl SheetView {
             .bg(rgb(0xfafafa))
             .border_1()
             .border_color(rgb(0xcccccc))
-            .overflow_y_scroll()
+            .flex()
+            .flex_col()
             .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
-            .child(content)
+            .children(layers)
+            .child(
+                div()
+                    .id("ecad-board-details")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .child(content),
+            )
             .into_any_element()
     }
 

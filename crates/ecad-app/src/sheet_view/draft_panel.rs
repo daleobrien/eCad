@@ -117,7 +117,7 @@ impl SheetView {
                     ));
             }
             DraftTool::Shape(_) => {
-                // The same layer as the Layers panel's active drawing layer.
+                // The same layer as the Layers card's active drawing layer.
                 let layer = chooser(
                     cx,
                     "draft-layer",

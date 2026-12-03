@@ -121,9 +121,9 @@ impl SheetView {
             ToolbarItem::BoardSettings => {
                 ItemState::active_if(self.show_right && self.right_tab == RightTab::Board)
             }
-            ToolbarItem::Layers => {
-                ItemState::active_if(self.show_right && self.right_tab == RightTab::Layers)
-            }
+            ToolbarItem::Layers => ItemState::active_if(
+                self.show_right && self.right_tab == RightTab::Board && self.layers_open,
+            ),
             ToolbarItem::Check => {
                 ItemState::active_if(self.show_right && self.right_tab == RightTab::Check)
             }
@@ -237,12 +237,14 @@ impl SheetView {
             }
             // Opening or closing the panel leaves the view's zoom and
             // position as they were.
+            // The PCB panel, with its Layers card opened, or folded again.
             ToolbarItem::Layers => {
-                if self.show_right && self.right_tab == RightTab::Layers {
-                    self.show_right = false;
+                if self.show_right && self.right_tab == RightTab::Board && self.layers_open {
+                    self.layers_open = false;
                 } else {
                     self.show_right = true;
-                    self.right_tab = RightTab::Layers;
+                    self.right_tab = RightTab::Board;
+                    self.layers_open = true;
                 }
             }
             ToolbarItem::ViewFromBelow => self.toggle_view_from_below(),

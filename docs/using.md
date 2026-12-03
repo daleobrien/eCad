@@ -337,8 +337,12 @@ the same control: a grey strip with the chosen option raised in white.
   its front drawing on one face and its back drawing on the other. The
   reference sits where the footprint puts it (in the middle if it doesn't
   say). Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
-  layers) are off until you show them in the Layers panel (below).
-- **Layers** (beside PCB Settings in the PCB toolbar) opens the Layers panel:
+  layers) are off until you show them in the Layers card (below).
+- **Layers** is a card pinned at the top of the PCB panel; the **Layers**
+  button beside PCB Settings in the PCB toolbar opens the panel with it
+  unfolded (or folds it again). Folded, it names the layer you're working on
+  and has a coloured dot for each layer that shows (a hidden layer has none);
+  click a dot to work on that layer. Unfolded it lists
   the board's layers in four groups — **Front** (top copper, then the front's
   silkscreen, courtyard, fab and notes), **Inner** (the inner copper, if any),
   **Back** (bottom copper and the back's drawing layers) and **Board** (its
@@ -416,7 +420,7 @@ toolbar has the tools:
   is in hand.
 - **Drawing:** line, rectangle and circle (two clicks: a circle's centre then a
   point on it) and arc (three clicks through it), drawn on the footprint
-  layer and face chosen in the PCB's details, or picked in the Layers panel:
+  layer and face chosen in the PCB's details, or picked in the Layers card:
   **Silk**, **Fab**, **Courtyard** or **Notes**, top or bottom.
 
 Everything snaps to 0.05 mm (**⌥** for 0.01 mm). **Esc** drops the clicks so

@@ -1,5 +1,7 @@
-//! The Layers panel, a tab of the right-hand panel opened from the PCB
-//! toolbar: the board's layers in groups — its front, inner copper, back, and
+//! The Layers card, pinned at the top of the PCB panel (the toolbar's Layers
+//! button opens it). Folded, it names the layer being worked on and shows a
+//! dot for each layer that shows; a click on a dot works on that layer. Open,
+//! the board's layers in groups — its front, inner copper, back, and
 //! the board itself — each group folding away and with one eye for all of
 //! it. Clicking a layer makes it the one worked on (new tracks go on a copper
 //! layer, new footprint drawing on a drawing layer); its eye hides or shows
@@ -9,7 +11,7 @@
 
 use super::draft::DraftTool;
 use super::help::help_tip;
-use super::panels::field_label;
+use super::part_details::card;
 use super::segmented::{chooser, Choice};
 use super::*;
 use crate::render::{graphic_color, layer_color, paint_icon};
@@ -195,76 +197,118 @@ impl SheetView {
         }
     }
 
-    /// The Layers tab of the right-hand panel.
-    pub(crate) fn layers_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_right || self.right_tab != RightTab::Layers {
-            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        }
-        let mut content = div()
+    /// The Layers card pinned at the top of the PCB panel; `None` with no
+    /// PCB. Folded, its heading names the layer being worked on and has a
+    /// dot for each layer that shows, a click on one working on it. Open, a
+    /// switch for how the other layers look, and the layers in groups.
+    pub(crate) fn layers_card(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let copper = self.board_ref()?.layers();
+        let active = self.active_layer();
+        let open = self.layers_open;
+        let marker = if open { "▾" } else { "▸" };
+        let title = div()
+            .id("layers-heading")
+            .flex_1()
+            .min_w(px(0.0))
             .flex()
-            .flex_col()
-            .gap(px(2.0))
-            .p(px(8.0))
-            .child(div().font_weight(FontWeight::BOLD).child("Layers"));
-        match self.board_ref().map(|board| board.layers()) {
-            None => content = content.child(div().text_sm().child("No PCB on this page.")),
-            Some(copper) => {
-                let modes = vec![
-                    Choice::text("Show", LayerMode::Show).tip("The other layers as they are"),
-                    Choice::text("Dim", LayerMode::Dim).tip("The other layers faded"),
-                    Choice::text("Hide", LayerMode::Hide).tip("Only the layer you're working on"),
-                ];
-                let mode = chooser(
-                    cx,
-                    "layer-mode",
-                    modes,
-                    self.layers.mode,
-                    |this, mode, _| {
-                        this.layers.mode = mode;
-                    },
-                );
-                content =
-                    content
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.0))
-                                .pb(px(4.0))
-                                .child(field_label("Others"))
-                                .child(mode),
-                        )
-                        .child(
-                            div().text_xs().text_color(rgb(QUIET)).pb(px(4.0)).child(
-                                "Click a layer to work on it. ⌥-click an eye to show only it.",
-                            ),
-                        );
-                let active = self.active_layer();
-                for (group, layers) in layer_groups(&copper) {
-                    content = content.child(self.layer_group_row(group, &layers, cx));
-                    if self.layer_groups_folded.contains(&group) {
-                        continue;
-                    }
-                    for layer in layers {
-                        content = content.child(self.layer_row(layer, layer == active, cx));
-                    }
-                }
+            .items_center()
+            .gap(px(6.0))
+            .cursor_pointer()
+            .child(
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(format!("{marker} Layers")),
+            )
+            .children((!open).then(|| {
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_xs()
+                    .text_color(rgb(QUIET))
+                    .child(layer_name(active))
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                    this.layers_open = !this.layers_open;
+                    cx.notify();
+                }),
+            );
+        let mut heading = div().flex().items_center().gap(px(6.0)).child(title);
+        if !open {
+            let shown = layer_groups(&copper)
+                .into_iter()
+                .flat_map(|(_, layers)| layers)
+                .filter(|layer| !self.layers.hidden.contains(layer));
+            let dots = shown.fold(div().flex().flex_none().gap(px(3.0)), |dots, layer| {
+                dots.child(self.layer_dot(layer, layer == active, cx))
+            });
+            return Some(card().child(heading.child(dots)));
+        }
+        let modes = vec![
+            Choice::text("Show", LayerMode::Show).tip("The other layers as they are"),
+            Choice::text("Dim", LayerMode::Dim).tip("The other layers faded"),
+            Choice::text("Hide", LayerMode::Hide).tip("Only the layer you're working on"),
+        ];
+        heading = heading.child(chooser(
+            cx,
+            "layer-mode",
+            modes,
+            self.layers.mode,
+            |this, mode, _| {
+                this.layers.mode = mode;
+            },
+        ));
+        let mut content = card().gap(px(2.0)).child(heading).child(
+            div()
+                .text_xs()
+                .text_color(rgb(QUIET))
+                .child("Click a layer to work on it. ⌥-click an eye to show only it."),
+        );
+        for (group, layers) in layer_groups(&copper) {
+            content = content.child(self.layer_group_row(group, &layers, cx));
+            if self.layer_groups_folded.contains(&group) {
+                continue;
+            }
+            for layer in layers {
+                content = content.child(self.layer_row(layer, layer == active, cx));
             }
         }
-        div()
-            .id("ecad-layers")
-            .absolute()
-            .top(px(INSPECTOR_TOP))
-            .bottom(px(34.0))
-            .right(px(0.0))
-            .w(px(INSPECTOR_WIDTH))
-            .bg(rgb(0xfafafa))
-            .border_1()
-            .border_color(rgb(0xcccccc))
-            .overflow_y_scroll()
-            .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
-            .child(content)
-            .into_any_element()
+        Some(content)
+    }
+
+    /// A shown layer's dot on the folded Layers card: its colour, ringed when
+    /// it's the `active` one; a click works on it.
+    fn layer_dot(&self, layer: BoardLayer, active: bool, cx: &Context<Self>) -> Stateful<Div> {
+        let key = layer.order();
+        let mut dot = div()
+            .id(ElementId::Name(
+                format!("layer-dot-{}-{}", key.0, key.1).into(),
+            ))
+            .flex_none()
+            .w(px(10.0))
+            .h(px(10.0))
+            .rounded(px(5.0))
+            .bg(swatch_color(layer))
+            .tooltip(help_tip(layer_name(layer), layer_help(layer)));
+        dot = if active {
+            dot.border_2().border_color(rgb(0x0a64e6))
+        } else {
+            dot.border_1().border_color(rgba(0x00000040))
+        };
+        if layer.can_be_active() && !active {
+            dot = dot.cursor_pointer().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    this.set_active_layer(layer);
+                    cx.notify();
+                }),
+            );
+        }
+        dot
     }
 
     /// A group's heading: its fold marker and name, which fold it away or

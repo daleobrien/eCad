@@ -271,7 +271,6 @@ pub(crate) enum RightTab {
     Details,
     Check,
     Board,
-    Layers,
 }
 
 impl From<RightTab> for InspectorTab {
@@ -280,7 +279,6 @@ impl From<RightTab> for InspectorTab {
             RightTab::Details => InspectorTab::Details,
             RightTab::Check => InspectorTab::Check,
             RightTab::Board => InspectorTab::Board,
-            RightTab::Layers => InspectorTab::Layers,
         }
     }
 }
@@ -293,7 +291,8 @@ impl From<InspectorTab> for RightTab {
             // The title block now lives in the sheet's details.
             InspectorTab::Title => RightTab::Details,
             InspectorTab::Board => RightTab::Board,
-            InspectorTab::Layers => RightTab::Layers,
+            // Layers are now a card in the PCB panel.
+            InspectorTab::Layers => RightTab::Board,
         }
     }
 }
@@ -433,8 +432,10 @@ pub struct SheetView {
     net_pick: Option<ecad_core::ItemRef>,
     /// Which PCB layers show, the one worked on, and how the others look.
     layers: ecad_core::LayerView,
-    /// The Layers panel's groups folded away.
+    /// The Layers card's groups folded away.
     layer_groups_folded: HashSet<ecad_core::LayerGroup>,
+    /// Whether the Layers card at the top of the PCB panel is open.
+    layers_open: bool,
     /// The layer shown on its own (⌥-click), and the layers hidden before,
     /// put back with another ⌥-click.
     layer_solo: Option<(ecad_core::BoardLayer, HashSet<ecad_core::BoardLayer>)>,
@@ -570,6 +571,7 @@ impl SheetView {
             net_pick: None,
             layers: ecad_core::LayerView::default(),
             layer_groups_folded: layers_panel::FOLDED_AT_FIRST.into_iter().collect(),
+            layers_open: false,
             layer_solo: None,
             page_menu: None,
             parts_field_original: None,

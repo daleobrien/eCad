@@ -365,7 +365,6 @@ impl Render for SheetView {
         let inspector_panel = self.inspector_panel(cx);
         let check_panel = self.check_panel(cx, &check_issues);
         let board_panel = self.board_panel(cx);
-        let layers_panel = self.layers_panel(cx);
 
         div()
             .size_full()
@@ -382,7 +381,6 @@ impl Render for SheetView {
             .child(inspector_panel)
             .child(check_panel)
             .child(board_panel)
-            .child(layers_panel)
             .child(tab_bar)
     }
 }

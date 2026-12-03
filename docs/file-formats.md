@@ -205,7 +205,7 @@ showed (`inspector_tab`: `"details"`, `"check"`, `"title"`, `"board"` or
 `"layers"`),
 which list the library showed (`library_list`: `"parts"` or `"footprints"`),
 the library folders folded away (`library_collapsed`), the parts selected
-(`selection`), the PCB layers switched off in the Layers panel
+(`selection`), the PCB layers switched off in the Layers card
 (`hidden_layers`: each `{"copper": "top"}` and the like, `{"front": "fab"}` or
 `{"back": "silk"}` for a face's drawing layer, or `"edge"`, `"holes"` or
 `"ratsnest"`), and how the layers not being worked on look (`layer_mode`:

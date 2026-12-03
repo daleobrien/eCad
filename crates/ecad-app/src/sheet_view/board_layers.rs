@@ -1,5 +1,5 @@
 //! The PCB's copper layer count in its details, chosen from
-//! [`LAYER_COUNTS`] (1, 2, 4 … 32). Which layers show is the Layers panel's
+//! [`LAYER_COUNTS`] (1, 2, 4 … 32). Which layers show is the Layers card's
 //! business (`layers_panel`).
 
 use super::segmented::{chooser, Choice};

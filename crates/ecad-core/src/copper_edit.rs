@@ -24,6 +24,9 @@ pub enum CopperField {
     /// One coordinate of a track's `n`th corner (0 is its start).
     CornerX(usize),
     CornerY(usize),
+    /// The width of a track's `n`th piece alone (it becomes a track of its
+    /// own).
+    PieceWidth(usize),
 }
 
 impl CopperField {
@@ -53,6 +56,7 @@ impl CopperField {
             CopperField::Width => "Width".to_string(),
             CopperField::CornerX(i) => format!("Corner {} X", i + 1),
             CopperField::CornerY(i) => format!("Corner {} Y", i + 1),
+            CopperField::PieceWidth(_) => "Piece width".to_string(),
         }
     }
 
@@ -69,7 +73,7 @@ impl CopperField {
         } else {
             let track = board.tracks.iter().find(|t| t.id == id)?;
             match self {
-                CopperField::Width => track.width,
+                CopperField::Width | CopperField::PieceWidth(_) => track.width,
                 CopperField::CornerX(i) => track.points.get(i)?.x,
                 CopperField::CornerY(i) => track.points.get(i)?.y,
                 _ => return None,
@@ -86,6 +90,9 @@ impl CopperField {
         };
         if let Some(via) = board.vias.iter_mut().find(|v| v.id == id) {
             return set_via(via, self, v);
+        }
+        if let CopperField::PieceWidth(index) = self {
+            return board.set_piece_width(id, index, v);
         }
         let Some(track) = board.tracks.iter_mut().find(|t| t.id == id) else {
             return false;

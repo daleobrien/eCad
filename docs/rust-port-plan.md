@@ -658,3 +658,13 @@ longer built.
   `Page::tidy_wires` now cuts strays too. Tracks and wires draw piece by piece
   with round corners (`stroke_track`), so loops and crossings draw cleanly.
   8 new tests.
+- **2026-12-03 (track editing):** Selection on the PCB is white
+  (`pick_color`): a solid outline round tracks and vias, a white edge on
+  footprints. Part of a track can be edited
+  (`ecad_core::track_edit`, `sheet_view::track_drag`): drag a selected
+  track's corner handles or slide a piece across, pick a piece to delete it,
+  split the track there or give it its own width (`CopperField::PieceWidth`);
+  routing snaps anywhere along a track and a route that rejoins its track
+  replaces the stretch between (`Board::replace_stretch`). Track tidying
+  now covers only the tracks just edited (`tidy_tracks(.., only)`), so
+  splits stay split. 7 new tests.

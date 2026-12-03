@@ -38,6 +38,7 @@ pub mod segment_drag;
 pub mod shape_edit;
 pub mod svg;
 pub mod text_layout;
+pub mod track_edit;
 pub mod tracktidy;
 pub mod wiretidy;
 

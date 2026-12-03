@@ -272,4 +272,7 @@ pub struct BoardOverlay<'a> {
     /// While a footprint is edited, the board has no edge: solder mask fills
     /// this area (sheet millimetres, the whole view), with no outline.
     pub endless: Option<Rect>,
+    /// The track selected on its own, whose corners show handles, and the
+    /// piece of it picked, if one is.
+    pub track_edit: Option<(Uuid, Option<usize>)>,
 }

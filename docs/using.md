@@ -404,7 +404,17 @@ the same control: a grey strip with the chosen option raised in white.
 - **Tools ▸ Route Tracks** starts the router: click to drop corners (they run
   straight then at 45°), **L** switches layer, **V** drops a via and switches
   layer, **Enter** finishes, **Backspace** removes the last corner and **Esc**
-  stops. Tracks snap to pads, track corners and vias.
+  stops. Tracks snap to pads, track corners and vias, and anywhere along a
+  track. A route started on a track that comes back onto the same track
+  finishes there, and replaces the stretch of the old track between its
+  ends (re-routing).
+- **Editing part of a track:** click a track to select it; its corners show
+  handles. Drag a handle to move that corner, or press a piece of the track
+  and drag to slide that piece across (its neighbours stretch; the track's
+  ends keep their place with a short leg). Pressing a piece also picks it:
+  its details offer its own **Piece width** (it becomes a track of its own),
+  **Delete** (or the Delete key) to take just that piece out, and **Split
+  here** to cut the track in two where you clicked.
 - Tracks tidy themselves the same way as wires, after routing and after
   editing a track's corners or width: on each layer, tracks of the same width
   that duplicate, overlap or meet end to end become one (not where a pad, via

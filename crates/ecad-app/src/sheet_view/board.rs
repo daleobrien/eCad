@@ -272,6 +272,11 @@ impl SheetView {
     }
 
     pub(crate) fn delete_board_selection(&mut self, cx: &mut Context<Self>) {
+        // A picked piece of a track goes on its own.
+        if self.delete_track_piece() {
+            cx.notify();
+            return;
+        }
         if self.board_selection.is_empty() {
             return;
         }
@@ -312,6 +317,13 @@ impl SheetView {
         self.drag = Drag::Idle;
         // The outline's corners can only be dragged once it is selected.
         let outline_was_selected = std::mem::take(&mut self.outline_selected);
+        // Pressing the track selected on its own picks a piece or a corner
+        // of it to drag.
+        self.track_piece = None;
+        if !toggling && self.press_selected_track(bp, pitch) {
+            cx.notify();
+            return;
+        }
 
         if let Some(index) = self.board_corner_at(bp).filter(|_| outline_was_selected) {
             self.outline_selected = true;
@@ -558,6 +570,11 @@ impl SheetView {
                 };
                 cx.notify();
             }
+            BoardDrag::TrackPiece { .. } | BoardDrag::TrackCorner { .. } => {
+                if self.drag_track_part(bp) {
+                    cx.notify();
+                }
+            }
             BoardDrag::AreaMove {
                 start,
                 origin,
@@ -582,6 +599,7 @@ impl SheetView {
     }
 
     pub(crate) fn board_mouse_up(&mut self, cx: &mut Context<Self>) {
+        self.end_track_drag();
         if !matches!(self.board_drag, BoardDrag::Idle) {
             self.board_drag = BoardDrag::Idle;
             cx.notify();
@@ -637,7 +655,25 @@ impl SheetView {
                 best = Some(via.at);
             }
         }
+        // Failing a corner or via, anywhere along a track: to route from it,
+        // or back onto it.
+        if best.is_none() {
+            best = self.on_route_track(bp, reach);
+        }
         best.unwrap_or_else(|| bp.snapped(if alt { 0.1 } else { 0.5 }))
+    }
+
+    /// The point on a track on the routing layer nearest `bp`, within
+    /// `reach`.
+    fn on_route_track(&self, bp: Pt, reach: f64) -> Option<Pt> {
+        self.board_ref()?
+            .tracks
+            .iter()
+            .filter(|track| track.layer == self.route_layer)
+            .filter_map(|track| ecad_core::track_edit::nearest_on(&track.points, bp))
+            .map(|(q, _)| q)
+            .filter(|q| q.distance(bp) < reach)
+            .min_by(|a, b| a.distance(bp).total_cmp(&b.distance(bp)))
     }
 
     /// A pad centre on `layer` whose copper contains `bp`, if any.
@@ -685,8 +721,11 @@ impl SheetView {
         }
         self.route_cursor = Some(q);
         let start = self.route_pending.first().copied().unwrap_or(q);
-        let on_pad = self.pad_under(bp, self.route_layer).is_some() && q.distance(start) > 1e-6;
-        if on_pad || ev.click_count >= 2 {
+        let away = q.distance(start) > 1e-6;
+        let on_pad = self.pad_under(bp, self.route_layer).is_some() && away;
+        // Back onto a track: done, the new route replacing what it bypasses.
+        let on_track = away && self.on_route_track(q, 1e-3).is_some();
+        if on_pad || on_track || ev.click_count >= 2 {
             self.finish_route(cx);
         } else {
             cx.notify();
@@ -706,19 +745,24 @@ impl SheetView {
             let width = self.board_ref().map(|b| b.track_width).unwrap_or(0.25);
             let layer = self.route_layer;
             self.push_undo();
+            let track = ecad_core::Track::new(layer, width, clean);
+            let id = track.id;
             if let Some(board) = self.board_mut() {
-                board
-                    .tracks
-                    .push(ecad_core::Track::new(layer, width, clean));
+                // Routed from one point on a track to another: the new route
+                // takes the place of the stretch between.
+                let (from, to) = (track.points[0], track.points[track.points.len() - 1]);
+                board.replace_stretch(layer, from, to);
+                board.tracks.push(track);
             }
-            self.tidy_board_tracks();
+            self.tidy_board_tracks(&[id]);
         }
         cx.notify();
     }
 
-    /// Tidy the board's tracks ([`ecad_core::Board::tidy_tracks`]): around
-    /// the footprints' pads, the selection following tracks that merge.
-    pub(crate) fn tidy_board_tracks(&mut self) {
+    /// Tidy tracks `only` (and what they merge with;
+    /// [`ecad_core::Board::tidy_tracks`]): around the footprints' pads, the
+    /// selection following tracks that merge.
+    pub(crate) fn tidy_board_tracks(&mut self, only: &[Uuid]) {
         let footprints: HashMap<String, Footprint> = self
             .footprint_cache
             .iter()
@@ -741,7 +785,8 @@ impl SheetView {
         let Some(board) = self.board_mut() else {
             return;
         };
-        for (from, into) in board.tidy_tracks(&pads) {
+        let only: HashSet<Uuid> = only.iter().copied().collect();
+        for (from, into) in board.tidy_tracks(&pads, Some(&only)) {
             if self.board_selection.remove(&from) {
                 self.board_selection.insert(into);
             }

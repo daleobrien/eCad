@@ -39,17 +39,7 @@ pub(crate) fn draw_drafts(
                 bs.pt(Pt::new(b.max_x(), b.max_y())),
             )
             .inset(0.3);
-            fill_rect_model(
-                view,
-                halo,
-                Rgba {
-                    r: 0.0,
-                    g: 0.48,
-                    b: 1.0,
-                    a: 0.22,
-                },
-                window,
-            );
+            fill_rect_model(view, halo, pick_color(0.12), window);
         }
         match &draft.item {
             DraftItem::Pad(pad) if pad.unplated => {

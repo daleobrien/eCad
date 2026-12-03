@@ -1,7 +1,7 @@
 //! The PCB details for one selected via or track: its numbers, each editable
 //! in place, and for a track the copper layer it is on.
 
-use super::segmented::{chooser, layer_choices};
+use super::segmented::{action_button, chooser, layer_choices};
 use super::*;
 use ecad_core::copper_edit::CopperField;
 use ecad_core::Board;
@@ -54,7 +54,56 @@ impl SheetView {
         for field in fields {
             content = content.child(self.copper_row(board, id, field, cx));
         }
+        if let Some(piece) = self.picked_piece().filter(|piece| piece.id == id) {
+            content = content.child(self.piece_details(board, piece, cx));
+        }
         Some(content)
+    }
+
+    /// The picked piece of a track: which it is, a width of its own, and
+    /// buttons to take it out or split the track where it was picked.
+    fn piece_details(&self, board: &Board, piece: TrackPiece, cx: &mut Context<Self>) -> Div {
+        let pieces = board
+            .tracks
+            .iter()
+            .find(|t| t.id == piece.id)
+            .map_or(0, |t| t.points.len().saturating_sub(1));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(3.0))
+            .mt(px(6.0))
+            .child(heading("Piece"))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(rgb(0x6e6e73))
+                    .child(format!("{} of {pieces}", piece.index + 1)),
+            )
+            .child(self.copper_row(board, piece.id, CopperField::PieceWidth(piece.index), cx))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.0))
+                    .mt(px(2.0))
+                    .child(action_button(
+                        cx,
+                        "piece-delete",
+                        "Delete",
+                        false,
+                        |this, cx| {
+                            this.delete_track_piece();
+                            cx.notify();
+                        },
+                    ))
+                    .child(action_button(
+                        cx,
+                        "piece-split",
+                        "Split here",
+                        false,
+                        |this, cx| this.split_at_piece(cx),
+                    )),
+            )
     }
 
     /// One editable number of via or track `id`.

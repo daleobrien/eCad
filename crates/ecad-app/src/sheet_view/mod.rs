@@ -40,6 +40,7 @@ mod sheet_panel;
 mod sheet_tabs;
 mod state;
 mod toolbar;
+mod track_drag;
 mod view;
 
 use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT, FIELD_RADIUS};
@@ -151,6 +152,31 @@ pub(crate) enum BoardDrag {
         origin: Pt,
         recorded: bool,
     },
+    /// Sliding piece `index` of track `id` across, from where it was
+    /// (`SheetView::track_drag_from`).
+    TrackPiece {
+        id: Uuid,
+        index: usize,
+        start: Pt,
+        recorded: bool,
+        pitch: f64,
+    },
+    /// Moving corner `index` of track `id`.
+    TrackCorner {
+        id: Uuid,
+        index: usize,
+        recorded: bool,
+        pitch: f64,
+    },
+}
+
+/// One straight piece of a track, picked by clicking a selected track: the
+/// track, which piece, and where on it the click was.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct TrackPiece {
+    pub id: Uuid,
+    pub index: usize,
+    pub at: Pt,
 }
 
 /// A part detail that can be edited in the inspector.
@@ -404,6 +430,10 @@ pub struct SheetView {
     board_synced: std::sync::Weak<Drawing>,
     /// Board items (placements) selected by clicking in the PCB.
     board_selection: HashSet<Uuid>,
+    /// The piece of the selected track picked, if one is.
+    track_piece: Option<TrackPiece>,
+    /// A track's corners as they were when dragging part of it began.
+    track_drag_from: Vec<Pt>,
     board_hover: Option<Uuid>,
     /// The board's outline is selected (its corners can be dragged), or the
     /// pointer is over its edge.
@@ -553,6 +583,8 @@ impl SheetView {
             footprint_cache: HashMap::new(),
             board_synced: std::sync::Weak::new(),
             board_selection: HashSet::new(),
+            track_piece: None,
+            track_drag_from: Vec::new(),
             board_hover: None,
             outline_selected: false,
             outline_hover: false,

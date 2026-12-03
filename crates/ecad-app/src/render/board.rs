@@ -132,6 +132,17 @@ const NET_LIT_BOARD: Rgba = Rgba {
     a: 0.9,
 };
 
+/// What's selected on the board, `alpha` strong: white, which stands out on
+/// the slate solder mask and every copper colour.
+pub(crate) fn pick_color(alpha: f32) -> Rgba {
+    Rgba {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+        a: alpha,
+    }
+}
+
 /// The board's solder mask ("powder dusk").
 pub(crate) const SOLDER_MASK: Rgba = Rgba {
     r: 0.34,
@@ -245,18 +256,7 @@ pub fn paint_board(
             },
             window,
         );
-        stroke_circle(
-            c,
-            3.0,
-            1.0,
-            Rgba {
-                r: 0.0,
-                g: 0.48,
-                b: 1.0,
-                a: 0.9,
-            },
-            window,
-        );
+        stroke_circle(c, 3.0, 1.0, rgb(0x0a64e6), window);
     }
 
     // Copper zones (fills), faint on their layer.
@@ -320,30 +320,10 @@ pub fn paint_board(
         let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
         let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
         if picked {
-            fill_rect_model(
-                view,
-                halo,
-                Rgba {
-                    r: 0.0,
-                    g: 0.48,
-                    b: 1.0,
-                    a: 0.22,
-                },
-                window,
-            );
+            fill_rect_model(view, halo, pick_color(0.12), window);
+            stroke_rect_model(view, halo, 1.5, pick_color(1.0), window);
         } else if overlay.hover == Some(placement.id) {
-            stroke_rect_model(
-                view,
-                halo,
-                1.0,
-                Rgba {
-                    r: 0.0,
-                    g: 0.48,
-                    b: 1.0,
-                    a: 0.5,
-                },
-                window,
-            );
+            stroke_rect_model(view, halo, 1.0, pick_color(0.65), window);
         }
         draw_footprint_graphics(footprint, placement, bs, overlay.shown, view, window);
         for pad in &footprint.pads {
@@ -448,17 +428,7 @@ pub fn paint_board(
             fill_circle(view.sp(center), r + 2.5, NET_LIT_BOARD, window);
         }
         if overlay.selection.contains(&via.id) {
-            fill_circle(
-                view.sp(center),
-                r + 4.0,
-                Rgba {
-                    r: 0.0,
-                    g: 0.48,
-                    b: 1.0,
-                    a: 0.4,
-                },
-                window,
-            );
+            fill_circle(view.sp(center), r + 2.5, pick_color(1.0), window);
         }
         fill_circle(
             view.sp(center),
@@ -553,23 +523,27 @@ pub(crate) fn draw_board_tracks(
         let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
         let width = view.len(track.width * board.scale).max(1.0);
         if selection.contains(&track.id) {
-            stroke_track(
-                &pts,
-                width + 6.0,
-                Rgba {
-                    r: 0.0,
-                    g: 0.48,
-                    b: 1.0,
-                    a: 0.4,
-                },
-                view,
-                window,
-            );
+            stroke_track(&pts, width + 5.0, pick_color(1.0), view, window);
         }
         if overlay.lit_copper.contains(&track.id) {
             stroke_track(&pts, width + 4.0, NET_LIT_BOARD, view, window);
         }
+        let editing = overlay.track_edit.filter(|(id, _)| *id == track.id);
+        // The picked piece: a stronger glow of its own.
+        if let Some(index) = editing.and_then(|(_, piece)| piece) {
+            if let Some(piece) = pts.get(index..index + 2) {
+                stroke_track(piece, width + 9.0, pick_color(0.95), view, window);
+            }
+        }
         stroke_track(&pts, width, color, view, window);
+        // Handles on its corners, to drag.
+        if editing.is_some() {
+            for p in &pts {
+                let center = view.sp(*p);
+                fill_circle(center, 3.5, rgb(0xffffff), window);
+                stroke_circle(center, 3.5, 1.5, rgb(0x0a64e6), window);
+            }
+        }
     }
 }
 

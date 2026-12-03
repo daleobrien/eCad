@@ -1,0 +1,173 @@
+//! Editing part of a track on the PCB. Click a track to select it; then its
+//! corners show handles. Pressing a selected track again picks the piece
+//! under the pointer (its details then offer Delete, Split and a width of
+//! its own), and dragging slides that piece across while its neighbours
+//! stretch; dragging a handle moves that corner. Letting go tidies the
+//! track.
+
+use super::*;
+use ecad_core::track_edit::{move_corner, nearest_on, piece_at, slide_piece};
+use ecad_core::Track;
+
+impl SheetView {
+    /// The track selected on its own, if one is.
+    pub(crate) fn lone_track(&self) -> Option<&Track> {
+        let mut ids = self.board_selection.iter();
+        let id = *ids.next()?;
+        if ids.next().is_some() {
+            return None;
+        }
+        self.board_ref()?.tracks.iter().find(|t| t.id == id)
+    }
+
+    /// The piece picked, while its track is still selected on its own and
+    /// still has that piece.
+    pub(crate) fn picked_piece(&self) -> Option<TrackPiece> {
+        let piece = self.track_piece?;
+        let track = self.lone_track()?;
+        (track.id == piece.id && piece.index + 1 < track.points.len()).then_some(piece)
+    }
+
+    /// `pixels` on screen, in board millimetres.
+    fn board_reach(&self, pixels: f64) -> f64 {
+        let scale = self.board_ref().map_or(1.0, |board| board.scale);
+        pixels / (self.zoom.max(0.0001) as f64 * scale)
+    }
+
+    /// A press at `bp` on the track selected on its own: on a corner, start
+    /// moving it; on a piece, pick it and start sliding it. Whether the
+    /// press was on that track.
+    pub(crate) fn press_selected_track(&mut self, bp: Pt, pitch: f64) -> bool {
+        let Some(track) = self.lone_track() else {
+            return false;
+        };
+        let (id, points, width) = (track.id, track.points.clone(), track.width);
+        let reach = self.board_reach(5.0);
+        let corner = points
+            .iter()
+            .position(|p| p.distance(bp) <= reach.max(width / 2.0));
+        if let Some(index) = corner {
+            self.track_piece = None;
+            self.track_drag_from = points;
+            self.board_drag = BoardDrag::TrackCorner {
+                id,
+                index,
+                recorded: false,
+                pitch,
+            };
+            return true;
+        }
+        let Some(index) = piece_at(&points, bp, width / 2.0 + reach) else {
+            return false;
+        };
+        let at = nearest_on(&points, bp).map_or(bp, |(q, _)| q);
+        self.track_piece = Some(TrackPiece { id, index, at });
+        self.track_drag_from = points;
+        self.board_drag = BoardDrag::TrackPiece {
+            id,
+            index,
+            start: bp,
+            recorded: false,
+            pitch,
+        };
+        true
+    }
+
+    /// Drag the piece or corner being dragged to `bp`. Whether the track
+    /// changed.
+    pub(crate) fn drag_track_part(&mut self, bp: Pt) -> bool {
+        let (id, points, recorded) = match self.board_drag {
+            BoardDrag::TrackPiece {
+                id,
+                index,
+                start,
+                recorded,
+                pitch,
+            } => {
+                let offset = (bp - start).snapped(pitch);
+                (
+                    id,
+                    slide_piece(&self.track_drag_from, index, offset),
+                    recorded,
+                )
+            }
+            BoardDrag::TrackCorner {
+                id,
+                index,
+                recorded,
+                pitch,
+            } => {
+                let to = bp.snapped(pitch);
+                (id, move_corner(&self.track_drag_from, index, to), recorded)
+            }
+            _ => return false,
+        };
+        let unchanged = self
+            .board_ref()
+            .and_then(|board| board.tracks.iter().find(|t| t.id == id))
+            .is_none_or(|track| track.points == points);
+        if unchanged {
+            return false;
+        }
+        if !recorded {
+            self.push_undo();
+        }
+        if let Some(track) = self
+            .board_mut()
+            .and_then(|board| board.tracks.iter_mut().find(|t| t.id == id))
+        {
+            track.points = points;
+        }
+        if let BoardDrag::TrackPiece { recorded, .. } | BoardDrag::TrackCorner { recorded, .. } =
+            &mut self.board_drag
+        {
+            *recorded = true;
+        }
+        true
+    }
+
+    /// Letting go of part of a track: tidy it if it moved.
+    pub(crate) fn end_track_drag(&mut self) {
+        if let BoardDrag::TrackPiece {
+            id, recorded: true, ..
+        }
+        | BoardDrag::TrackCorner {
+            id, recorded: true, ..
+        } = self.board_drag
+        {
+            self.track_piece = None;
+            self.tidy_board_tracks(&[id]);
+        }
+    }
+
+    /// Take the picked piece out of its track. Whether there was one.
+    pub(crate) fn delete_track_piece(&mut self) -> bool {
+        let Some(piece) = self.picked_piece() else {
+            return false;
+        };
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            board.delete_piece(piece.id, piece.index);
+        }
+        self.track_piece = None;
+        self.board_selection.clear();
+        true
+    }
+
+    /// Split the picked piece's track where the piece was picked.
+    pub(crate) fn split_at_piece(&mut self, cx: &mut Context<Self>) {
+        let Some(piece) = self.picked_piece() else {
+            return;
+        };
+        self.push_undo();
+        if self
+            .board_mut()
+            .and_then(|board| board.split_track(piece.id, piece.at))
+            .is_none()
+        {
+            self.undo.pop();
+        }
+        self.track_piece = None;
+        cx.notify();
+    }
+}

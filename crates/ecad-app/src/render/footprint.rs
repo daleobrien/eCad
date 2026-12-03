@@ -131,17 +131,7 @@ pub(crate) fn draw_missing_footprint(
     .map(|p| bs.pt(placement.world(p)))
     .collect();
     if picked {
-        fill_poly(
-            &corners,
-            Rgba {
-                r: 0.0,
-                g: 0.48,
-                b: 1.0,
-                a: 0.22,
-            },
-            view,
-            window,
-        );
+        fill_poly(&corners, pick_color(0.12), view, window);
     }
     let amber = Rgba {
         r: 0.98,

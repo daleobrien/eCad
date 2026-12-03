@@ -318,7 +318,13 @@ impl SheetView {
                     .board_mut()
                     .is_some_and(|board| field.apply(board, id, &buffer));
                 if changed {
-                    self.tidy_board_tracks();
+                    // A piece given its own width is a track of its own now.
+                    if matches!(field, ecad_core::copper_edit::CopperField::PieceWidth(_)) {
+                        self.track_piece = self
+                            .track_piece
+                            .map(|piece| TrackPiece { index: 0, ..piece });
+                    }
+                    self.tidy_board_tracks(&[id]);
                 }
             }
             EditTarget::DraftField { id, field } => {

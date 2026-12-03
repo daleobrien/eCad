@@ -131,6 +131,9 @@ impl Render for SheetView {
         let draft_preview = self.draft_preview();
         let draft_layer = self.draft_layer;
         let board_hover: Option<Uuid> = self.board_hover;
+        let track_edit = self
+            .lone_track()
+            .map(|track| (track.id, self.picked_piece().map(|piece| piece.index)));
         let outline_selected = self.outline_selected;
         let from_below = self.board_from_below;
         let board_layers = self.shown_layers();
@@ -332,6 +335,7 @@ impl Render for SheetView {
                                     draft_layer,
                                     linked: &linked_placements,
                                     endless,
+                                    track_edit,
                                 };
                                 paint_board(
                                     &view,

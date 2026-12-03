@@ -155,7 +155,10 @@ last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
   label, so switching never flips it — rotate the label to point it up.
 - Wires connect where a corner or end lands on a pin, wire or net label; plain
   crossings don't connect, and junction dots appear where three or more meet.
-- Wires that meet end to end merge, and overlapping pieces join.
+- Wires tidy themselves: those that meet end to end merge (unless something
+  else connects there), duplicates and overlapping pieces join, corners in a
+  straight run go, and a wire that doubles back or loops loses the stray
+  part, unless a pin, net label or other wire meets it.
 - Drag a wire to slide the segment under the pointer across (a horizontal
   segment moves up or down, a vertical one sideways); its neighbours stretch
   to follow. A connected end keeps its place with a short leg, wires that end
@@ -402,6 +405,11 @@ the same control: a grey strip with the chosen option raised in white.
   straight then at 45°), **L** switches layer, **V** drops a via and switches
   layer, **Enter** finishes, **Backspace** removes the last corner and **Esc**
   stops. Tracks snap to pads, track corners and vias.
+- Tracks tidy themselves the same way as wires, after routing and after
+  editing a track's corners or width: on each layer, tracks of the same width
+  that duplicate, overlap or meet end to end become one (not where a pad, via
+  or third track also connects), and a track that doubles back or loops loses
+  the stray part unless a pad, via or other track meets it.
 - Pale **ratsnest** lines join the pads still to be connected; copper
   zones (pours) draw as a faint fill on their layer.
 - The **Board** panel edits the selected footprint's side (Top/Bottom),

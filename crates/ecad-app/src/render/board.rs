@@ -519,7 +519,7 @@ pub fn paint_board(
             let width = view.len(board.track_width * board.scale).max(1.0);
             let mut color = layer_color(overlay.route_layer);
             color.a = 0.5;
-            stroke_poly(&pts, false, width, color, view, window);
+            stroke_track(&pts, width, color, view, window);
         }
     }
     if let Some(cursor) = overlay.route_cursor {
@@ -553,9 +553,8 @@ pub(crate) fn draw_board_tracks(
         let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
         let width = view.len(track.width * board.scale).max(1.0);
         if selection.contains(&track.id) {
-            stroke_poly(
+            stroke_track(
                 &pts,
-                false,
                 width + 6.0,
                 Rgba {
                     r: 0.0,
@@ -568,9 +567,23 @@ pub(crate) fn draw_board_tracks(
             );
         }
         if overlay.lit_copper.contains(&track.id) {
-            stroke_poly(&pts, false, width + 4.0, NET_LIT_BOARD, view, window);
+            stroke_track(&pts, width + 4.0, NET_LIT_BOARD, view, window);
         }
-        stroke_poly(&pts, false, width, color, view, window);
+        stroke_track(&pts, width, color, view, window);
+    }
+}
+
+/// A track through `pts` (sheet millimetres), `width` pixels wide with
+/// round ends and bends, as a board's copper is. Each piece is drawn on its
+/// own with a disc at every point, so a track that doubles back or crosses
+/// itself draws cleanly, rather than as one outline whose sharp corners spike
+/// out and whose overlaps cancel.
+pub(crate) fn stroke_track(pts: &[Pt], width: f32, color: Rgba, view: &View, window: &mut Window) {
+    for piece in pts.windows(2) {
+        stroke_poly(piece, false, width, color, view, window);
+    }
+    for p in pts {
+        fill_circle(view.sp(*p), width / 2.0, color, window);
     }
 }
 

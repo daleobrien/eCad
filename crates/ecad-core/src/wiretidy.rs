@@ -1,6 +1,9 @@
-//! Keeps wiring clean after edits: wires that meet end to end (with nothing
-//! else connected there) become one wire, overlapping straight pieces and
-//! duplicates join, and corners in the middle of straight runs go.
+//! Keeps wiring clean after edits, by the rules shared with the board's
+//! tracks (see `path_tidy`): wires that meet end to end (with nothing else
+//! connected there) become one wire, overlapping straight pieces and
+//! duplicates join, corners in the middle of straight runs go, and a wire
+//! that doubles back or loops loses the part that leads nowhere (unless a
+//! pin, net label or other wire meets it).
 
 use std::collections::HashMap;
 
@@ -9,6 +12,7 @@ use uuid::Uuid;
 use crate::geometry::Pt;
 use crate::model::{Page, PrimitiveKind};
 use crate::netlist::{Netlist, TOLERANCE};
+use crate::path_tidy::{collinear_union, covers, cut_strays, join_ends, Anchor};
 
 impl Page {
     fn is_wire_part(&self, i: usize) -> bool {
@@ -117,9 +121,15 @@ impl Page {
     /// merged into, so a selection can follow it.
     pub fn tidy_wires(&mut self) -> HashMap<Uuid, Uuid> {
         let mut merged_into: HashMap<Uuid, Uuid> = HashMap::new();
+        // Each wire on its own: straight runs, and loops or pieces doubling
+        // back that lead nowhere.
         for i in 0..self.parts.len() {
             if self.is_wire_part(i) {
-                self.parts[i].items[0].simplify_wire();
+                let anchors = self.wire_anchors(i);
+                let tidied = cut_strays(&self.parts[i].items[0].points, &anchors);
+                if tidied.len() >= 2 {
+                    self.parts[i].items[0].points = tidied;
+                }
             }
         }
 
@@ -139,12 +149,12 @@ impl Page {
                     let id_a = self.parts[a].id;
                     let id_b = self.parts[b].id;
 
-                    let joined: Option<Vec<Pt>> = if Self::covers(&pa, &pb) {
+                    let joined: Option<Vec<Pt>> = if covers(&pa, &pb) {
                         Some(pa.clone()) // b is a duplicate or part of a
-                    } else if let Some(union) = Self::collinear_union(&pa, &pb) {
+                    } else if let Some(union) = collinear_union(&pa, &pb) {
                         Some(union) // overlapping straight pieces
                     } else {
-                        self.join_ends(&pa, &pb, id_a, id_b) // end to end
+                        self.join_wire_ends(&pa, &pb, id_a, id_b) // end to end
                     };
                     let Some(points) = joined else { continue };
 
@@ -170,90 +180,29 @@ impl Page {
         result
     }
 
-    /// Every corner and every segment midpoint of `b` lies on `a`.
-    fn covers(a: &[Pt], b: &[Pt]) -> bool {
-        b.iter().all(|p| Netlist::is_on(*p, a))
-            && b.windows(2).all(|w| {
-                let mid = Pt::new((w[0].x + w[1].x) / 2.0, (w[0].y + w[1].y) / 2.0);
-                Netlist::is_on(mid, a)
-            })
-    }
-
-    /// Two straight wires on the same line that overlap become one.
-    fn collinear_union(a: &[Pt], b: &[Pt]) -> Option<Vec<Pt>> {
-        if a.len() != 2 || b.len() != 2 {
-            return None;
-        }
-        let dir = (a[1] - a[0]).unit()?;
-        let normal = Pt::new(-dir.y, dir.x);
-        // Both ends of `b` must lie on `a`'s line.
-        if (b[0] - a[0]).dot(normal).abs() >= TOLERANCE
-            || (b[1] - a[0]).dot(normal).abs() >= TOLERANCE
-        {
-            return None;
-        }
-        let t = |q: Pt| (q - a[0]).dot(dir);
-        let (a0, a1) = (t(a[0]).min(t(a[1])), t(a[0]).max(t(a[1])));
-        let (b0, b1) = (t(b[0]).min(t(b[1])), t(b[0]).max(t(b[1])));
-        // A real overlap, not just touching at an end.
-        if a1.min(b1) - a0.max(b0) <= TOLERANCE {
-            return None;
-        }
-        let lo = a0.min(b0);
-        let hi = a1.max(b1);
-        Some(vec![a[0] + dir * lo, a[0] + dir * hi])
-    }
-
     /// Join `a` and `b` where an end of one meets an end of the other, if
     /// nothing else connects at that point.
-    fn join_ends(&self, a: &[Pt], b: &[Pt], id_a: Uuid, id_b: Uuid) -> Option<Vec<Pt>> {
-        if a.len() < 2 || b.len() < 2 {
-            return None;
-        }
-        for a_at_end in [true, false] {
-            for b_at_start in [true, false] {
-                let pa = if a_at_end { *a.last()? } else { *a.first()? };
-                let pb = if b_at_start { *b.first()? } else { *b.last()? };
-                if pa.distance(pb) >= TOLERANCE {
-                    continue;
+    fn join_wire_ends(&self, a: &[Pt], b: &[Pt], id_a: Uuid, id_b: Uuid) -> Option<Vec<Pt>> {
+        let (meet, joined) = join_ends(a, b)?;
+        (!self.has_other_connection(meet, id_a, id_b)).then_some(joined)
+    }
+
+    /// What wire `i` connects to besides itself: pins, net labels and the
+    /// other wires' corners.
+    fn wire_anchors(&self, i: usize) -> Vec<Anchor> {
+        let mut anchors = Vec::new();
+        for (j, part) in self.parts.iter().enumerate() {
+            for item in &part.items {
+                match item.kind {
+                    PrimitiveKind::Wire if j != i => anchors.push(Anchor::path(&item.points, 0.0)),
+                    PrimitiveKind::Pin | PrimitiveKind::NetLabel => {
+                        anchors.extend(item.points.first().map(|&p| Anchor::point(p)));
+                    }
+                    _ => {}
                 }
-                // A closed loop, or a T where a third wire or pin also connects: leave it.
-                let a_other = if a_at_end { *a.first()? } else { *a.last()? };
-                let b_other = if b_at_start { *b.last()? } else { *b.first()? };
-                if a_other.distance(b_other) < TOLERANCE {
-                    continue;
-                }
-                if self.has_other_connection(pa, id_a, id_b) {
-                    continue;
-                }
-                let a_rest: Vec<Pt> = if a_at_end {
-                    a[..a.len() - 1].to_vec()
-                } else {
-                    a[1..].to_vec()
-                };
-                let b_rest: Vec<Pt> = if b_at_start {
-                    b[1..].to_vec()
-                } else {
-                    b[..b.len() - 1].to_vec()
-                };
-                if Netlist::is_on(pa, &a_rest) || Netlist::is_on(pb, &b_rest) {
-                    continue;
-                }
-                let mut first: Vec<Pt> = if a_at_end {
-                    a.to_vec()
-                } else {
-                    a.iter().rev().copied().collect()
-                };
-                let second: Vec<Pt> = if b_at_start {
-                    b.to_vec()
-                } else {
-                    b.iter().rev().copied().collect()
-                };
-                first.extend(second.into_iter().skip(1));
-                return Some(first);
             }
         }
-        None
+        anchors
     }
 }
 

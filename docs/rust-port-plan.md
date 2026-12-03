@@ -650,3 +650,11 @@ longer built.
   the mode switch and grouped layers as before. The toolbar's Layers button
   opens the PCB panel with the card unfolded. `RightTab::Layers` is gone; a
   saved Layers tab opens the PCB panel.
+- **2026-12-03 (tidy tracks):** Tracks and wires share their tidying
+  (`path_tidy`: `straighten`, `cut_strays`, `covers`, `collinear_union`,
+  `join_ends`, `Anchor`). `Board::tidy_tracks` (`tracktidy`) runs after
+  routing and track edits, merging same-layer, same-width tracks and cutting
+  stray loops and doubled-back pieces unless a pad, via or track meets them;
+  `Page::tidy_wires` now cuts strays too. Tracks and wires draw piece by piece
+  with round corners (`stroke_track`), so loops and crossings draw cleanly.
+  8 new tests.

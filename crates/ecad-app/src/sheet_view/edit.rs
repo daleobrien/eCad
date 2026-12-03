@@ -317,6 +317,9 @@ impl SheetView {
                 changed = self
                     .board_mut()
                     .is_some_and(|board| field.apply(board, id, &buffer));
+                if changed {
+                    self.tidy_board_tracks();
+                }
             }
             EditTarget::DraftField { id, field } => {
                 changed = self

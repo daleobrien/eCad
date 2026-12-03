@@ -31,7 +31,6 @@ pub use self::traits::{Extent, Transform};
 
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::model::{LabelField, NetStyle, Part, Primitive, PrimitiveKind, Size};
-use crate::netlist::TOLERANCE;
 use crate::text_layout::{flag_label, net_label_piece, piece_bounds, pin_pieces, SymbolAxis};
 use crate::GRID_PITCH;
 

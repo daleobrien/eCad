@@ -45,9 +45,8 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
 
     // The wire being drawn.
     if let Some(points) = &overlay.wire {
-        stroke_poly(
+        stroke_track(
             points,
-            false,
             1.5,
             Rgba {
                 r: 0.0,
@@ -346,9 +345,12 @@ pub(crate) fn draw_primitive_bolder(
         return;
     }
     match p.kind {
-        PrimitiveKind::Line | PrimitiveKind::Wire => {
+        PrimitiveKind::Line => {
             stroke_poly(&p.points, false, width, color, view, window);
         }
+        // Drawn piece by piece like a track, so a wire that doubles back or
+        // crosses itself draws cleanly.
+        PrimitiveKind::Wire => stroke_track(&p.points, width, color, view, window),
         PrimitiveKind::Rectangle => {
             if p.filled && p.can_fill() {
                 fill_poly(&p.points, color, view, window);

@@ -1,4 +1,5 @@
 use super::*;
+use ecad_core::path_tidy::Anchor;
 
 impl SheetView {
     pub(crate) fn start_board_field_edit(&mut self, field: BoardField, cx: &mut Context<Self>) {
@@ -710,8 +711,41 @@ impl SheetView {
                     .tracks
                     .push(ecad_core::Track::new(layer, width, clean));
             }
+            self.tidy_board_tracks();
         }
         cx.notify();
+    }
+
+    /// Tidy the board's tracks ([`ecad_core::Board::tidy_tracks`]): around
+    /// the footprints' pads, the selection following tracks that merge.
+    pub(crate) fn tidy_board_tracks(&mut self) {
+        let footprints: HashMap<String, Footprint> = self
+            .footprint_cache
+            .iter()
+            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
+            .collect();
+        let pads: Vec<Anchor> = ecad_core::BoardCopper::new(&self.drawing, &footprints)
+            .pads
+            .iter()
+            .map(|pad| {
+                // A rectangular pad reaches out to its corners.
+                let reach = pad.corners.map_or(pad.radius, |corners| {
+                    corners
+                        .iter()
+                        .map(|c| c.distance(pad.center))
+                        .fold(pad.radius, f64::max)
+                });
+                Anchor::disc(pad.center, reach)
+            })
+            .collect();
+        let Some(board) = self.board_mut() else {
+            return;
+        };
+        for (from, into) in board.tidy_tracks(&pads) {
+            if self.board_selection.remove(&from) {
+                self.board_selection.insert(into);
+            }
+        }
     }
 
     pub(crate) fn add_via(&mut self, cx: &mut Context<Self>) {

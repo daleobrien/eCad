@@ -32,11 +32,13 @@ pub mod net_highlight;
 pub mod netlist;
 pub mod no_connect;
 pub mod part_library;
+pub mod path_tidy;
 pub mod primitive;
 pub mod segment_drag;
 pub mod shape_edit;
 pub mod svg;
 pub mod text_layout;
+pub mod tracktidy;
 pub mod wiretidy;
 
 pub use board::{Board, BoardPlacement, CopperLayer, Track, Via, Zone};

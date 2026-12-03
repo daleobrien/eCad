@@ -108,27 +108,7 @@ impl Primitive {
         if self.kind != PrimitiveKind::Wire {
             return;
         }
-        let mut out: Vec<Pt> = Vec::new();
-        for p in &self.points {
-            if out
-                .last()
-                .map(|last| last.distance(*p) > TOLERANCE)
-                .unwrap_or(true)
-            {
-                out.push(*p);
-            }
-        }
-        let mut i = 1;
-        while i + 1 < out.len() {
-            let a = out[i] - out[i - 1];
-            let b = out[i + 1] - out[i];
-            let cross = a.x * b.y - a.y * b.x;
-            if cross.abs() < 1e-6 && a.dot(b) > 0.0 {
-                out.remove(i);
-            } else {
-                i += 1;
-            }
-        }
+        let out = crate::path_tidy::straighten(&self.points);
         if out.len() >= 2 {
             self.points = out;
         }

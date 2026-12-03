@@ -18,12 +18,12 @@ use super::segmented::action_button;
 use super::*;
 use crate::render::paint_icon;
 
-const EDGE: u32 = 0xcccccc;
-const PICKED_BG: u32 = 0xdbe7ff;
-const HOVER_BG: u32 = 0xebebeb;
-const CARD_EDGE: u32 = 0xe0e0e0;
-const QUIET: u32 = 0x707070;
-const BANNER_BG: u32 = 0xe8f0ff;
+const EDGE: u32 = palette::BORDER;
+const PICKED_BG: u32 = palette::ACTIVE_BG_ALT;
+const HOVER_BG: u32 = palette::HOVER_BG;
+const CARD_EDGE: u32 = palette::BORDER_CARD;
+const QUIET: u32 = palette::TEXT_MUTED;
+const BANNER_BG: u32 = palette::BANNER_BG;
 /// The gap between the sidebar's rows, and its padding above the first.
 const ROW_GAP: f32 = 1.0;
 const ROWS_PAD: f32 = 6.0;
@@ -127,7 +127,7 @@ impl SheetView {
             .rounded(px(10.0))
             .border_1()
             .border_color(rgb(CARD_EDGE))
-            .bg(rgb(0xffffff))
+            .bg(rgb(palette::WHITE))
             .child(
                 div()
                     .id("footprint-choice")
@@ -478,7 +478,7 @@ impl SheetView {
             .gap(px(4.0))
             .p(px(6.0))
             .border_t_1()
-            .border_color(rgb(0xe2e2e2));
+            .border_color(rgb(palette::BORDER_PANEL));
         let Some(footprint) = self.library_thumbs.footprint(name) else {
             return Some(
                 column.child(

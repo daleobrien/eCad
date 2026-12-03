@@ -38,7 +38,7 @@ impl SheetView {
             column = column.child(
                 div()
                     .text_xs()
-                    .text_color(rgb(0x707070))
+                    .text_color(rgb(palette::TEXT_MUTED))
                     .child("Fewer layers would leave copper with no layer."),
             );
         }

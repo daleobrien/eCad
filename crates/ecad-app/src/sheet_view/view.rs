@@ -294,7 +294,7 @@ impl Render for SheetView {
                 canvas(
                     move |_bounds, _window, _cx| (),
                     move |bounds, _state, window, cx| {
-                        window.paint_quad(fill(bounds, rgb(0xffffff)));
+                        window.paint_quad(fill(bounds, rgb(palette::WHITE)));
                         if let Some(page) = drawing.pages.get(page_index) {
                             let context = PageContext {
                                 sheet,
@@ -373,7 +373,7 @@ impl Render for SheetView {
         div()
             .size_full()
             .relative()
-            .bg(rgb(0xffffff))
+            .bg(rgb(palette::WHITE))
             .id("ecad-sheet")
             .track_focus(&self.focus)
             .on_key_down(

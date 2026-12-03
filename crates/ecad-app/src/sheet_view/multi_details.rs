@@ -23,8 +23,8 @@ const SHARED_FIELDS: [(&str, InspectorField); 7] = [
     ("Datasheet", InspectorField::Datasheet),
 ];
 
-const QUIET: u32 = 0x8a8a8e;
-const EDGE: u32 = 0xcccccc;
+const QUIET: u32 = palette::TEXT_SUBTLE;
+const EDGE: u32 = palette::BORDER;
 
 /// `field` of a part's details.
 pub(crate) fn info_field(info: &PartInfo, field: InspectorField) -> String {
@@ -259,9 +259,9 @@ impl SheetView {
             )
         };
         let bg = if editing.is_some() {
-            rgb(0xd6e4ff)
+            rgb(palette::EDITING_BG)
         } else {
-            rgb(0xffffff)
+            rgb(palette::WHITE)
         };
         div()
             .flex()

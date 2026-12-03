@@ -43,59 +43,27 @@ pub(crate) fn board_to_sheet(board: &Board, from_below: bool, p: Pt) -> Pt {
 }
 
 /// Colours for the inner layers, used in turn from the one under the top.
-const INNER_COLORS: [(f32, f32, f32); 6] = [
-    (0.20, 0.60, 0.30),
-    (0.65, 0.35, 0.75),
-    (0.85, 0.55, 0.10),
-    (0.10, 0.60, 0.65),
-    (0.75, 0.30, 0.50),
-    (0.50, 0.50, 0.15),
-];
+const INNER_COLORS: [(f32, f32, f32); 6] = board_colors::INNER_COLORS;
 
 pub(crate) fn layer_color(layer: CopperLayer) -> Rgba {
     match layer {
-        CopperLayer::Top => Rgba {
-            r: 0.85,
-            g: 0.20,
-            b: 0.20,
-            a: 0.85,
-        },
+        CopperLayer::Top => board_colors::TOP_COPPER,
         CopperLayer::Inner(n) => {
             let (r, g, b) = INNER_COLORS[(usize::from(n.max(1)) - 1) % INNER_COLORS.len()];
             Rgba { r, g, b, a: 0.75 }
         }
-        CopperLayer::Bottom => Rgba {
-            r: 0.30,
-            g: 0.52,
-            b: 1.0,
-            a: 0.8,
-        },
+        CopperLayer::Bottom => board_colors::BOTTOM_COPPER,
     }
 }
 
 /// The board area's background, which holes show through.
-const PAPER: Rgba = Rgba {
-    r: 0.937,
-    g: 0.925,
-    b: 0.902,
-    a: 1.0,
-};
+const PAPER: Rgba = board_colors::PAPER;
 
 /// A bare hole through the board (a mounting hole), `r` pixels across: the
 /// paper behind, with a thin rim.
 pub(crate) fn draw_hole(center: Point<Pixels>, r: f32, window: &mut Window) {
     let r = r.max(1.0);
-    fill_circle(
-        center,
-        r + 0.75,
-        Rgba {
-            r: 0.16,
-            g: 0.22,
-            b: 0.28,
-            a: 1.0,
-        },
-        window,
-    );
+    fill_circle(center, r + 0.75, board_colors::HOLE_RIM, window);
     fill_circle(center, r, PAPER, window);
 }
 
@@ -125,12 +93,7 @@ pub(crate) fn draw_pad_hole(
 
 /// A picked pad's net on the board: bright cyan against the blue mask and
 /// gold pads.
-const NET_LIT_BOARD: Rgba = Rgba {
-    r: 0.30,
-    g: 0.95,
-    b: 1.0,
-    a: 0.9,
-};
+const NET_LIT_BOARD: Rgba = board_colors::NET_LIT;
 
 /// What's selected on the board, `alpha` strong: white, which stands out on
 /// the slate solder mask and every copper colour.
@@ -144,20 +107,10 @@ pub(crate) fn pick_color(alpha: f32) -> Rgba {
 }
 
 /// The board's solder mask ("powder dusk").
-pub(crate) const SOLDER_MASK: Rgba = Rgba {
-    r: 0.34,
-    g: 0.44,
-    b: 0.54,
-    a: 1.0,
-};
+pub(crate) const SOLDER_MASK: Rgba = board_colors::SOLDER_MASK;
 
 /// Plated pads, as they look on the face being looked at.
-const GOLD: Rgba = Rgba {
-    r: 0.85,
-    g: 0.68,
-    b: 0.22,
-    a: 1.0,
-};
+const GOLD: Rgba = board_colors::GOLD;
 
 /// A pad's colour: gold on the face being looked at (the top from above, the
 /// bottom from below), else its layer's colour. Through-hole pads are on both
@@ -199,18 +152,7 @@ pub fn paint_board(
         let frame = board.frame();
         fill_rect_model(view, frame, PAPER, window);
         paint_board_dots(view, board, frame, PAPER_DOT, window);
-        stroke_rect_model(
-            view,
-            frame,
-            1.0,
-            Rgba {
-                r: 0.71,
-                g: 0.68,
-                b: 0.635,
-                a: 1.0,
-            },
-            window,
-        );
+        stroke_rect_model(view, frame, 1.0, board_colors::FRAME_EDGE, window);
 
         // The board shape: a dark, milky blue solder mask, edged when the
         // Edge layer shows.
@@ -223,15 +165,7 @@ pub fn paint_board(
             } else if overlay.outline_hover {
                 (HOVER, 1.75)
             } else {
-                (
-                    Rgba {
-                        r: 0.16,
-                        g: 0.22,
-                        b: 0.28,
-                        a: 1.0,
-                    },
-                    1.0,
-                )
+                (board_colors::HOLE_RIM, 1.0)
             };
             stroke_poly(&outline, true, width, edge, view, window);
         }
@@ -245,18 +179,8 @@ pub fn paint_board(
     };
     for corner in corners {
         let c = view.sp(bs.pt(*corner));
-        fill_circle(
-            c,
-            3.0,
-            Rgba {
-                r: 1.0,
-                g: 1.0,
-                b: 1.0,
-                a: 1.0,
-            },
-            window,
-        );
-        stroke_circle(c, 3.0, 1.0, rgb(0x0a64e6), window);
+        fill_circle(c, 3.0, canvas::WHITE, window);
+        stroke_circle(c, 3.0, 1.0, rgb(palette::ACCENT), window);
     }
 
     // Copper zones (fills), faint on their layer.
@@ -434,10 +358,8 @@ pub fn paint_board(
             view.sp(center),
             r,
             Rgba {
-                r: 0.55,
-                g: 0.55,
-                b: 0.55,
                 a: alpha,
+                ..board_colors::VIA
             },
             window,
         );
@@ -445,17 +367,7 @@ pub fn paint_board(
             continue;
         }
         let d = view.len(via.drill * board.scale / 2.0).max(0.5);
-        fill_circle(
-            view.sp(center),
-            d,
-            Rgba {
-                r: 1.0,
-                g: 1.0,
-                b: 1.0,
-                a: 1.0,
-            },
-            window,
-        );
+        fill_circle(view.sp(center), d, board_colors::VIA_HOLE, window);
     }
 
     // The ratsnest: connections still to route.
@@ -467,19 +379,7 @@ pub fn paint_board(
     for line in ratsnest {
         let a = bs.pt(line.from);
         let b = bs.pt(line.to);
-        stroke_poly(
-            &[a, b],
-            false,
-            1.0,
-            Rgba {
-                r: 0.80,
-                g: 0.92,
-                b: 1.0,
-                a: 0.85,
-            },
-            view,
-            window,
-        );
+        stroke_poly(&[a, b], false, 1.0, board_colors::RATSNEST, view, window);
     }
 
     // The track being routed, faint on its layer, with a cross at the cursor.
@@ -540,8 +440,8 @@ pub(crate) fn draw_board_tracks(
         if editing.is_some() {
             for p in &pts {
                 let center = view.sp(*p);
-                fill_circle(center, 3.5, rgb(0xffffff), window);
-                stroke_circle(center, 3.5, 1.5, rgb(0x0a64e6), window);
+                fill_circle(center, 3.5, rgb(palette::WHITE), window);
+                stroke_circle(center, 3.5, 1.5, rgb(palette::ACCENT), window);
             }
         }
     }

@@ -21,11 +21,11 @@ use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerGroup, LayerMode, 
 /// The groups folded away at first.
 pub(crate) const FOLDED_AT_FIRST: [LayerGroup; 1] = [LayerGroup::Board];
 
-const QUIET: u32 = 0x707070;
-const ACTIVE_BG: u32 = 0xdbe7ff;
-const HOVER_BG: u32 = 0xebebeb;
-const EYE: u32 = 0x5f5e5a;
-const EYE_OFF: u32 = 0xb4b2a9;
+const QUIET: u32 = palette::TEXT_MUTED;
+const ACTIVE_BG: u32 = palette::ACTIVE_BG_ALT;
+const HOVER_BG: u32 = palette::HOVER_BG;
+const EYE: u32 = palette::EYE;
+const EYE_OFF: u32 = palette::EYE_OFF;
 
 /// The colour of `layer`'s swatch: what it's drawn in on the board.
 fn swatch_color(layer: BoardLayer) -> Rgba {
@@ -35,9 +35,9 @@ fn swatch_color(layer: BoardLayer) -> Rgba {
             ..layer_color(copper)
         },
         BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => graphic_color(drawing, true),
-        BoardLayer::Edge => rgb(0x29384a),
-        BoardLayer::Holes => rgb(0xefece6),
-        BoardLayer::Ratsnest => rgb(0xcceaff),
+        BoardLayer::Edge => rgb(palette::BOARD_EDGE_SWATCH),
+        BoardLayer::Holes => rgb(palette::BOARD_HOLES_SWATCH),
+        BoardLayer::Ratsnest => rgb(palette::BOARD_RATSNEST_SWATCH),
     }
 }
 
@@ -294,9 +294,9 @@ impl SheetView {
             .bg(swatch_color(layer))
             .tooltip(help_tip(layer_name(layer), layer_help(layer)));
         dot = if active {
-            dot.border_2().border_color(rgb(0x0a64e6))
+            dot.border_2().border_color(rgb(palette::ACCENT))
         } else {
-            dot.border_1().border_color(rgba(0x00000040))
+            dot.border_1().border_color(rgba(palette::BLACK_ALPHA_25))
         };
         if layer.can_be_active() && !active {
             dot = dot.cursor_pointer().on_mouse_down(
@@ -395,7 +395,7 @@ impl SheetView {
                 }),
             );
         if solo {
-            layer_eye = layer_eye.border_1().border_color(rgb(0x0a64e6));
+            layer_eye = layer_eye.border_1().border_color(rgb(palette::ACCENT));
         }
         let mut row = div()
             .id(ElementId::Name(id.into()))
@@ -414,7 +414,7 @@ impl SheetView {
                     .h(px(12.0))
                     .rounded(px(3.0))
                     .border_1()
-                    .border_color(rgba(0x00000026))
+                    .border_color(rgba(palette::BLACK_ALPHA_15))
                     .bg(swatch_color(layer)),
             )
             .child(div().flex_1().child(layer.title()))

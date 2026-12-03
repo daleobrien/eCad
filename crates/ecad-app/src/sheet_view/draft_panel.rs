@@ -32,7 +32,10 @@ fn labelled(label: &'static str, control: impl IntoElement) -> Div {
 }
 
 fn hint(text: &'static str) -> Div {
-    div().text_xs().text_color(rgb(0x707070)).child(text)
+    div()
+        .text_xs()
+        .text_color(rgb(palette::TEXT_MUTED))
+        .child(text)
 }
 
 fn layer_choices() -> Vec<Choice<FootprintLayer>> {
@@ -277,9 +280,9 @@ impl SheetView {
             _ => None,
         };
         let bg = if editing.is_some() {
-            rgb(0xd6e4ff)
+            rgb(palette::EDITING_BG)
         } else {
-            rgb(0xffffff)
+            rgb(palette::WHITE)
         };
         let value = field.value(board, id).unwrap_or_default();
         let spot = FieldSpot::default();
@@ -295,7 +298,7 @@ impl SheetView {
                     .px(px(4.0))
                     .py(px(2.0))
                     .border_1()
-                    .border_color(rgb(0xcccccc))
+                    .border_color(rgb(palette::BORDER))
                     .rounded(px(FIELD_RADIUS))
                     .bg(bg)
                     .relative()

@@ -24,15 +24,15 @@ fn landing_layer(placement: &BoardPlacement, layer: FootprintLayer, back: bool) 
 pub(crate) type PartLabels = HashMap<Uuid, (String, String)>;
 
 /// How far-face drawing is faded.
-const FAR: f32 = 0.3;
+const FAR: f32 = board_colors::FAR_FACE_ALPHA;
 
 /// The colour of `layer`'s drawing, on the near face or the far one.
 pub(crate) fn graphic_color(layer: FootprintLayer, near: bool) -> Rgba {
     let (r, g, b) = match layer {
-        FootprintLayer::Silk => (0.95, 0.96, 0.97),
-        FootprintLayer::Fab => (0.70, 0.78, 0.88),
-        FootprintLayer::Courtyard => (0.96, 0.58, 0.86),
-        FootprintLayer::User => (0.96, 0.86, 0.45),
+        FootprintLayer::Silk => board_colors::SILK,
+        FootprintLayer::Fab => board_colors::FAB,
+        FootprintLayer::Courtyard => board_colors::COURTYARD,
+        FootprintLayer::User => board_colors::USER,
     };
     Rgba {
         r,
@@ -133,12 +133,7 @@ pub(crate) fn draw_missing_footprint(
     if picked {
         fill_poly(&corners, pick_color(0.12), view, window);
     }
-    let amber = Rgba {
-        r: 0.98,
-        g: 0.72,
-        b: 0.2,
-        a: 1.0,
-    };
+    let amber = board_colors::MISSING_AMBER;
     stroke_poly(&corners, true, 1.5, amber, view, window);
     let reference = labels.map(|l| l.0.as_str()).unwrap_or("");
     let size = view.len(1.0 * bs.scale()).max(6.0);

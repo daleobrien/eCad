@@ -10,20 +10,11 @@ use std::rc::Rc;
 
 use super::*;
 use crate::render::caret_index_at;
+use crate::settings::ui::CARET_BLINK;
 use crate::text_edit::{KeyMods, TextEdit};
 
-/// The size of the text in a details field.
-pub(crate) const FIELD_FONT: f32 = 14.0;
-/// How round the corners of the details' fields are.
-pub(crate) const FIELD_RADIUS: f32 = 6.0;
-/// From a details field's left edge to its text: the border and padding.
-pub(crate) const FIELD_INSET: f32 = 5.0;
-
-/// How long the caret stays on, then off.
-const BLINK: Duration = Duration::from_millis(530);
-
-/// The colour behind selected text.
-pub(crate) const SELECTION_BG: u32 = 0xb4d5fe;
+pub(crate) use crate::settings::palette::SELECTION_BG;
+pub(crate) use crate::settings::ui::{FIELD_FONT, FIELD_INSET, FIELD_RADIUS};
 
 /// A field's contents: `value` as plain text, or, while it is being edited,
 /// the text being typed with its caret and any selection. `spot` remembers
@@ -55,7 +46,7 @@ fn field_text(edit: &TextEdit, caret_on: bool, spot: &FieldSpot) -> AnyElement {
     };
     div()
         .relative()
-        .child(div().text_color(rgba(0x00000000)).child(sizer))
+        .child(div().text_color(rgba(palette::CLEAR)).child(sizer))
         .child(
             canvas(
                 |_bounds, _window, _cx| (),
@@ -87,7 +78,7 @@ fn field_text(edit: &TextEdit, caret_on: bool, spot: &FieldSpot) -> AnyElement {
                         let x = origin.x + line.x_for_index(caret) - px(0.75);
                         window.paint_quad(fill(
                             Bounds::new(point(x, origin.y), size_of(px(1.5), height)),
-                            rgb(0x1d1d1f),
+                            rgb(palette::INK),
                         ));
                     }
                     *line_cell.borrow_mut() = Some((origin, line));
@@ -349,7 +340,7 @@ impl SheetView {
             return;
         }
         self.caret_blink = Some(cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(BLINK).await;
+            cx.background_executor().timer(CARET_BLINK).await;
             let alive = cx
                 .update(|app| {
                     this.update(app, |view, cx| {

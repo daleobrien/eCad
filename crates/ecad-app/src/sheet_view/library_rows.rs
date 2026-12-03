@@ -83,9 +83,9 @@ impl LibraryThumbs {
 const THUMB_W: f32 = 30.0;
 const THUMB_H: f32 = 20.0;
 /// Text and hover colours of the rows.
-const QUIET: u32 = 0x6e6e73;
-const ROW_HOVER: u32 = 0xeeeeee;
-const PENCIL_HOVER: u32 = 0xdcdcdc;
+const QUIET: u32 = palette::TEXT_QUIET;
+const ROW_HOVER: u32 = palette::HOVER_BG_PALE;
+const PENCIL_HOVER: u32 = palette::THUMB_HOVER;
 
 /// The frame every thumbnail sits in.
 fn thumb_frame() -> Div {
@@ -95,13 +95,13 @@ fn thumb_frame() -> Div {
         .h(px(THUMB_H))
         .rounded(px(2.0))
         .border_1()
-        .border_color(rgb(0xd6d6d6))
+        .border_color(rgb(palette::BORDER_SOFT))
         .overflow_hidden()
 }
 
 /// A part's symbol, small, on white. An empty frame if it couldn't be read.
 pub(crate) fn part_thumb(part: Option<Arc<Part>>) -> Div {
-    let frame = thumb_frame().bg(rgb(0xffffff));
+    let frame = thumb_frame().bg(rgb(palette::WHITE));
     match part {
         Some(part) => frame.child(
             canvas(
@@ -117,7 +117,7 @@ pub(crate) fn part_thumb(part: Option<Arc<Part>>) -> Div {
 /// A footprint's pads and silkscreen, small, on solder mask as on the board.
 /// An empty frame if it couldn't be read.
 pub(crate) fn footprint_thumb(footprint: Option<Arc<Footprint>>) -> Div {
-    footprint_drawn(thumb_frame().bg(rgb(0xf0f0f0)), footprint)
+    footprint_drawn(thumb_frame().bg(rgb(palette::THUMB_BG)), footprint)
 }
 
 /// A footprint drawn `w` by `h` pixels on solder mask, rounded: the Footprint

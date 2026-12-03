@@ -77,7 +77,7 @@ impl SheetView {
             .child(
                 div()
                     .text_sm()
-                    .text_color(rgb(0x6e6e73))
+                    .text_color(rgb(palette::TEXT_QUIET))
                     .child(format!("{} of {pieces}", piece.index + 1)),
             )
             .child(self.copper_row(board, piece.id, CopperField::PieceWidth(piece.index), cx))
@@ -120,9 +120,9 @@ impl SheetView {
             _ => None,
         };
         let bg = if editing.is_some() {
-            rgb(0xd6e4ff)
+            rgb(palette::EDITING_BG)
         } else {
-            rgb(0xffffff)
+            rgb(palette::WHITE)
         };
         let value = field.value(board, id).unwrap_or_default();
         let spot = FieldSpot::default();
@@ -138,7 +138,7 @@ impl SheetView {
                     .px(px(4.0))
                     .py(px(2.0))
                     .border_1()
-                    .border_color(rgb(0xcccccc))
+                    .border_color(rgb(palette::BORDER))
                     .rounded(px(FIELD_RADIUS))
                     .bg(bg)
                     .relative()

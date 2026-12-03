@@ -4,15 +4,10 @@ use super::*;
 use ecad_core::{Extent, Part};
 
 /// Ink for shapes too pale to see on the white thumbnail (white fills, say).
-const INK: Rgba = Rgba {
-    r: 0.13,
-    g: 0.13,
-    b: 0.15,
-    a: 1.0,
-};
+const INK: Rgba = canvas::THUMBNAIL_INK;
 
 /// How much of the thumbnail the drawing fills, leaving a margin.
-const FILL: f32 = 0.85;
+const FILL: f32 = canvas::THUMBNAIL_FILL;
 
 /// `part`'s symbol drawn to fit `bounds`. Text is left out: at this size it
 /// would only be a smudge.

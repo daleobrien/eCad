@@ -4,12 +4,12 @@
 
 use super::*;
 
-const BAR_BG: u32 = 0xf2f2f2;
-const EDGE: u32 = 0xcccccc;
-const TAB_INK: u32 = 0x5f6368;
-const ACTIVE_INK: u32 = 0x0a64e6;
-const HOVER_BG: u32 = 0xe6e6e6;
-const MENU_HOVER: u32 = 0xebebeb;
+const BAR_BG: u32 = palette::TAB_BAR_BG;
+const EDGE: u32 = palette::BORDER;
+const TAB_INK: u32 = palette::TAB_INK;
+const ACTIVE_INK: u32 = palette::ACCENT;
+const HOVER_BG: u32 = palette::HOVER_BG_LIGHT;
+const MENU_HOVER: u32 = palette::HOVER_BG;
 
 /// What the sheet-tab menu can do.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -101,7 +101,11 @@ impl SheetView {
             .text_size(px(FIELD_FONT))
             .border_l_1()
             .border_r_1()
-            .border_color(if active { rgb(EDGE) } else { rgba(0x00000000) })
+            .border_color(if active {
+                rgb(EDGE)
+            } else {
+                rgba(palette::CLEAR)
+            })
             .child(label)
             .on_mouse_down(
                 MouseButton::Left,
@@ -144,7 +148,7 @@ impl SheetView {
         tab = if active {
             // The shown sheet's tab joins the sheet: white, with a coloured
             // name and a bar along its bottom, as in a spreadsheet.
-            tab.bg(rgb(0xffffff))
+            tab.bg(rgb(palette::WHITE))
                 .text_color(rgb(ACTIVE_INK))
                 .font_weight(FontWeight::SEMIBOLD)
                 .border_b_2()
@@ -177,11 +181,11 @@ impl SheetView {
             .py(px(4.0))
             .flex()
             .flex_col()
-            .bg(rgb(0xffffff))
+            .bg(rgb(palette::WHITE))
             .border_1()
             .border_color(rgb(EDGE))
             .rounded(px(6.0))
-            .text_color(rgb(0x1d1d1f))
+            .text_color(rgb(palette::INK))
             .font_weight(FontWeight::NORMAL)
             .occlude();
         for (label, action, enabled) in items {
@@ -199,7 +203,7 @@ impl SheetView {
                     }),
                 );
             } else {
-                row = row.text_color(rgb(0xb4b4b4));
+                row = row.text_color(rgb(palette::DISABLED));
             }
             menu = menu.child(row);
         }

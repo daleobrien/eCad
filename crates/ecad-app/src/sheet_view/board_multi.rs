@@ -8,7 +8,7 @@ use super::multi_details::shared;
 use super::segmented::{chooser, Choice};
 use super::*;
 
-const QUIET: u32 = 0x8a8a8e;
+const QUIET: u32 = palette::TEXT_SUBTLE;
 
 /// A rotation as the details show it, in degrees.
 fn degrees(radians: f64) -> String {
@@ -172,9 +172,9 @@ impl SheetView {
             )
         };
         let bg = if editing.is_some() {
-            rgb(0xd6e4ff)
+            rgb(palette::EDITING_BG)
         } else {
-            rgb(0xffffff)
+            rgb(palette::WHITE)
         };
         div()
             .flex()
@@ -189,7 +189,7 @@ impl SheetView {
                     .px(px(4.0))
                     .py(px(2.0))
                     .border_1()
-                    .border_color(rgb(0xcccccc))
+                    .border_color(rgb(palette::BORDER))
                     .rounded(px(FIELD_RADIUS))
                     .bg(bg)
                     .relative()

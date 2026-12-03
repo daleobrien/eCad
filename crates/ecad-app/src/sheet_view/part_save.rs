@@ -19,7 +19,7 @@ impl SheetView {
                     .text_sm()
                     .child(format!("Group of {} items", part.items.len())),
             )
-            .child(div().text_sm().text_color(rgb(0x707070)).child(
+            .child(div().text_sm().text_color(rgb(palette::TEXT_MUTED)).child(
                 "Make it a part to give it a reference, value and footprint, \
                  and to save it to the library.",
             ))

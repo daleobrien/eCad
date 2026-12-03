@@ -182,7 +182,7 @@ const SKETCH_W: f32 = 240.0;
 const SKETCH_MAX_H: f32 = 150.0;
 const ROOM_TOP: f32 = 24.0;
 const ROOM_LEFT: f32 = 40.0;
-const ACCENT: u32 = 0x0a64e6;
+const ACCENT: u32 = palette::ACCENT;
 
 /// A labelled row of the section.
 fn setting(label: &'static str, control: impl IntoElement) -> Div {
@@ -426,9 +426,9 @@ impl SheetView {
             .border_color(rgb(ACCENT))
             .rounded(px(FIELD_RADIUS))
             .bg(if editing.is_some() {
-                rgb(0xd6e4ff)
+                rgb(palette::EDITING_BG)
             } else {
-                rgb(0xffffff)
+                rgb(palette::WHITE)
             })
             .text_xs()
             .child(shown)
@@ -472,10 +472,14 @@ impl SheetView {
             .w(px(SKETCH_W))
             .h(px(height))
             .border_1()
-            .border_color(rgb(0xdddddd))
+            .border_color(rgb(palette::BORDER_PALE))
             .rounded(px(4.0))
             .overflow_hidden()
-            .bg(if board { SOLDER_MASK } else { rgb(0xffffff) });
+            .bg(if board {
+                SOLDER_MASK
+            } else {
+                rgb(palette::WHITE)
+            });
         let drawn: Vec<(Drawn, Pt)> = plan.iter().map(|i| (i.drawn.clone(), i.to)).collect();
         // Where the sheet's (0, 0) falls in the sketch, as `x_of` and `y_of`.
         let left = ROOM_LEFT - extent.x as f32 * scale;
@@ -515,9 +519,9 @@ impl SheetView {
                     .top(px(y_of(r.max_y())))
                     .px(px(2.0))
                     .rounded(px(2.0))
-                    .bg(rgba(0xffffffb0))
+                    .bg(rgba(palette::WHITE_ALPHA_69))
                     .text_size(px(8.0))
-                    .text_color(rgb(0x333333))
+                    .text_color(rgb(palette::INK_SOFT))
                     .child(item.label.clone()),
             );
         }

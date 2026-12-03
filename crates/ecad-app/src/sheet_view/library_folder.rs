@@ -6,7 +6,7 @@
 use super::library_rows::edit_pencil;
 use super::*;
 
-const QUIET: u32 = 0x8a8a8e;
+const QUIET: u32 = palette::TEXT_SUBTLE;
 
 impl SheetView {
     /// The foot of the library sidebar: the library folder's name, and a
@@ -38,7 +38,7 @@ impl SheetView {
             .px(px(8.0))
             .py(px(3.0))
             .border_t_1()
-            .border_color(rgb(0xe2e2e2))
+            .border_color(rgb(palette::BORDER_PANEL))
             .text_xs()
             .text_color(rgb(QUIET))
             .child(label)

@@ -10,12 +10,12 @@ use super::*;
 use crate::render::paint_icon;
 use crate::text_edit::TextEdit;
 
-const EDGE: u32 = 0xcccccc;
-const FOCUS_EDGE: u32 = 0x0a64e6;
-const QUIET: u32 = 0x6e6e73;
-const HOVER_BG: u32 = 0xe4e4e4;
+const EDGE: u32 = palette::BORDER;
+const FOCUS_EDGE: u32 = palette::ACCENT;
+const QUIET: u32 = palette::TEXT_QUIET;
+const HOVER_BG: u32 = palette::HOVER_BG_SEARCH;
 /// The highlight behind the matching letters of a name.
-const LIT: u32 = 0xfde68a;
+const LIT: u32 = palette::SEARCH_HIGHLIGHT;
 
 /// The open search box.
 pub(crate) struct LibrarySearch {
@@ -177,7 +177,7 @@ impl SheetView {
                 }),
             );
         if open {
-            button = button.bg(rgb(0xdde6f5));
+            button = button.bg(rgb(palette::SEARCH_ACTIVE_BG));
         }
         button
     }
@@ -203,7 +203,7 @@ impl SheetView {
             .border_1()
             .border_color(rgb(edge))
             .rounded(px(FIELD_RADIUS))
-            .bg(rgb(0xffffff))
+            .bg(rgb(palette::WHITE))
             .text_size(px(FIELD_FONT))
             .child(shown)
             .child(spot.tracker())

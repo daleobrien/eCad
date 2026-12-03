@@ -24,8 +24,8 @@ impl Render for HelpTip {
             .px(px(8.0))
             .py(px(5.0))
             .rounded(px(5.0))
-            .bg(rgb(0x303030))
-            .text_color(rgb(0xffffff))
+            .bg(rgb(palette::TOOLTIP_BG))
+            .text_color(rgb(palette::WHITE))
             .text_sm()
             .child(
                 div()
@@ -35,9 +35,12 @@ impl Render for HelpTip {
         if !self.help.is_empty() {
             // A set width, not just a greatest one: text only wraps to a
             // width it's given, and the tooltip is measured as it wraps.
-            tip = tip
-                .w(px(HELP_WIDTH))
-                .child(div().text_xs().text_color(rgb(0xd6d6d6)).child(self.help));
+            tip = tip.w(px(HELP_WIDTH)).child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(palette::HELP_TEXT))
+                    .child(self.help),
+            );
         }
         tip
     }

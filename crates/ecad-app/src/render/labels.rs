@@ -18,11 +18,11 @@ use ecad_core::LabelField;
 use std::borrow::Cow;
 
 /// The radius of a plain net label's dot, in millimetres.
-const NET_DOT: f64 = 0.75;
+const NET_DOT: f64 = canvas::NET_DOT;
 
 /// Text is measured at this many pixels per millimetre, so the numbers (and
 /// the SVG asset names built from them) do not change with zoom.
-const MEASURE_SCALE: f32 = 10.0;
+const MEASURE_SCALE: f32 = canvas::MEASURE_SCALE;
 
 /// The app's asset source: writes the SVG for each run of turned text from its
 /// asset path. Install it with `Application::new().with_assets(TextAssets)`.
@@ -40,7 +40,7 @@ impl AssetSource for TextAssets {
 
 /// How strongly a part's value, name and footprint are drawn beside its
 /// reference.
-const QUIET_LABEL: f32 = 0.55;
+const QUIET_LABEL: f32 = canvas::QUIET_LABEL;
 
 /// The face and colour of a text primitive: a part's reference bold, its
 /// other labels lighter, other text as it is.

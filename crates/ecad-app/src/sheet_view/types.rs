@@ -1,0 +1,307 @@
+//! Shared interaction, editing and library types for the sheet view.
+
+use super::arrange_panel::ArrangeValue;
+use crate::render::TitleCell;
+use crate::text_edit::TextEdit;
+use ecad_core::copper_edit::CopperField;
+use ecad_core::draft_edit::DraftField;
+use ecad_core::shape_edit::ShapeField;
+use ecad_core::{InspectorTab, Pt, TitleBlock};
+use std::collections::HashSet;
+use uuid::Uuid;
+
+pub(crate) enum Drag {
+    Idle,
+    /// One segment of a lone selected wire (see [`ecad_core::segment_drag`]).
+    Segment {
+        segment: Box<ecad_core::segment_drag::SegmentDrag>,
+        origin: Pt,
+        recorded: bool,
+    },
+    Move {
+        start: Pt,
+        reference: Pt,
+        applied: Pt,
+        recorded: bool,
+    },
+    Control {
+        part: Uuid,
+        index: usize,
+        recorded: bool,
+    },
+    /// One of a part's field labels (reference, value…), moved on its own.
+    Label {
+        part: Uuid,
+        item: usize,
+        /// Where the drag began, and where the label was then.
+        start: Pt,
+        origin: Pt,
+        recorded: bool,
+    },
+    Band {
+        origin: Pt,
+        current: Pt,
+        base: HashSet<Uuid>,
+    },
+    Pan {
+        start: (f32, f32),
+        ox: f32,
+        oy: f32,
+    },
+}
+
+/// What the pointer is doing on the PCB.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) enum BoardDrag {
+    Idle,
+    Move {
+        start: Pt,
+        reference: Pt,
+        applied: Pt,
+        recorded: bool,
+        pitch: f64,
+    },
+    Corner {
+        index: usize,
+        recorded: bool,
+        pitch: f64,
+    },
+    Band {
+        origin: Pt,
+        current: Pt,
+    },
+    AreaMove {
+        start: Pt,
+        origin: Pt,
+        recorded: bool,
+    },
+    /// Sliding piece `index` of track `id` across, from where it was
+    /// (`SheetView::track_drag_from`).
+    TrackPiece {
+        id: Uuid,
+        index: usize,
+        start: Pt,
+        recorded: bool,
+        pitch: f64,
+    },
+    /// Moving corner `index` of track `id`.
+    TrackCorner {
+        id: Uuid,
+        index: usize,
+        recorded: bool,
+        pitch: f64,
+    },
+}
+
+/// One straight piece of a track, picked by clicking a selected track: the
+/// track, which piece, and where on it the click was.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct TrackPiece {
+    pub id: Uuid,
+    pub index: usize,
+    pub at: Pt,
+}
+
+/// A part detail that can be edited in the inspector.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum InspectorField {
+    /// Prefix and index together, typed as R12 or R?.
+    Reference,
+    Prefix,
+    Name,
+    Value,
+    Footprint,
+    Manufacturer,
+    Description,
+    Datasheet,
+}
+
+/// A title-block field that can be edited in the panel.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TitleField {
+    Title,
+    Revision,
+    Date,
+    Author,
+    Company,
+}
+
+impl TitleField {
+    pub(super) const ALL: [TitleField; 5] = [
+        TitleField::Title,
+        TitleField::Revision,
+        TitleField::Date,
+        TitleField::Author,
+        TitleField::Company,
+    ];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            TitleField::Title => "Title",
+            TitleField::Revision => "Revision",
+            TitleField::Date => "Date",
+            TitleField::Author => "Author",
+            TitleField::Company => "Company",
+        }
+    }
+
+    pub(super) fn value(self, block: &TitleBlock) -> &str {
+        match self {
+            TitleField::Title => &block.title,
+            TitleField::Revision => &block.revision,
+            TitleField::Date => &block.date,
+            TitleField::Author => &block.author,
+            TitleField::Company => &block.company,
+        }
+    }
+
+    pub(super) fn set(self, block: &mut TitleBlock, value: String) {
+        let slot = match self {
+            TitleField::Title => &mut block.title,
+            TitleField::Revision => &mut block.revision,
+            TitleField::Date => &mut block.date,
+            TitleField::Author => &mut block.author,
+            TitleField::Company => &mut block.company,
+        };
+        *slot = value;
+    }
+
+    /// The title-block cell this field is drawn in.
+    pub(super) fn cell(self) -> TitleCell {
+        match self {
+            TitleField::Title => TitleCell::Title,
+            TitleField::Revision => TitleCell::Revision,
+            TitleField::Date => TitleCell::Date,
+            TitleField::Author => TitleCell::Author,
+            TitleField::Company => TitleCell::Company,
+        }
+    }
+}
+
+/// An editable board setting.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BoardField {
+    Scale,
+    Width,
+    Height,
+}
+
+impl BoardField {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            BoardField::Scale => "Scale",
+            BoardField::Width => "Width",
+            BoardField::Height => "Height",
+        }
+    }
+}
+
+/// An editable placement setting.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PlacementField {
+    Rotation,
+    X,
+    Y,
+}
+
+impl PlacementField {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            PlacementField::Rotation => "Rotation",
+            PlacementField::X => "X",
+            PlacementField::Y => "Y",
+        }
+    }
+}
+
+/// Which tab the right panel shows.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RightTab {
+    Details,
+    Check,
+    Board,
+}
+
+impl From<RightTab> for InspectorTab {
+    fn from(tab: RightTab) -> Self {
+        match tab {
+            RightTab::Details => InspectorTab::Details,
+            RightTab::Check => InspectorTab::Check,
+            RightTab::Board => InspectorTab::Board,
+        }
+    }
+}
+
+impl From<InspectorTab> for RightTab {
+    fn from(tab: InspectorTab) -> Self {
+        match tab {
+            InspectorTab::Details => RightTab::Details,
+            InspectorTab::Check => RightTab::Check,
+            // The title block now lives in the sheet's details.
+            InspectorTab::Title => RightTab::Details,
+            InspectorTab::Board => RightTab::Board,
+            // Layers are now a card in the PCB panel.
+            InspectorTab::Layers => RightTab::Board,
+        }
+    }
+}
+
+/// What the in-place editor is editing.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum EditTarget {
+    Item {
+        part: Uuid,
+        item: usize,
+    },
+    Field {
+        part: Uuid,
+        field: InspectorField,
+    },
+    /// A field of all the selected parts at once.
+    PartsField(InspectorField),
+    /// A setting of all the selected footprints on the PCB at once.
+    PlacementsField(PlacementField),
+    /// One of Arrange's numbers, for the schematic or the PCB (`board`).
+    Arrange {
+        board: bool,
+        value: ArrangeValue,
+    },
+    TitleField(TitleField),
+    /// Where a part is across, or up (`y`), in its details.
+    PartLocation {
+        part: Uuid,
+        y: bool,
+    },
+    BoardField(BoardField),
+    PlacementField {
+        id: Uuid,
+        field: PlacementField,
+    },
+    /// A number of a via or track, in the PCB details.
+    CopperField {
+        id: Uuid,
+        field: CopperField,
+    },
+    /// A number of a footprint draft (a loose pad or drawing).
+    DraftField {
+        id: Uuid,
+        field: DraftField,
+    },
+    Shape {
+        part: Uuid,
+        field: ShapeField,
+    },
+    PinNumber {
+        part: Uuid,
+        item: usize,
+    },
+    Find,
+    /// The name of a sheet, typed into its tab.
+    PageName(usize),
+}
+
+/// The label or field currently being edited.
+pub(crate) struct EditState {
+    pub(super) target: EditTarget,
+    pub(super) buffer: TextEdit,
+}

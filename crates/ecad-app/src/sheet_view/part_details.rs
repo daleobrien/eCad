@@ -18,14 +18,14 @@ use crate::toolbar::format_width;
 use ecad_core::follow::Follow;
 use std::f64::consts::FRAC_PI_2;
 
-const QUIET: u32 = 0x6e6e73;
+const QUIET: u32 = palette::TEXT_QUIET;
 /// The boxes' edge, and the cards'.
-const BOX_EDGE: u32 = 0xd4d4d4;
-const CARD_EDGE: u32 = 0xe0e0e0;
-const ACCENT: u32 = 0x0a64e6;
-const EYE_OFF: u32 = 0xb0b0b0;
-const EDITING_BG: u32 = 0xd6e4ff;
-const HOVER_BG: u32 = 0xe6e6e6;
+const BOX_EDGE: u32 = palette::BORDER_LIGHT;
+const CARD_EDGE: u32 = palette::BORDER_CARD;
+const ACCENT: u32 = palette::ACCENT;
+const EYE_OFF: u32 = palette::EYE_OFF_LIGHT;
+const EDITING_BG: u32 = palette::EDITING_BG;
+const HOVER_BG: u32 = palette::HOVER_BG_LIGHT;
 /// The eye's width, at the right of a card.
 const EYE_W: f32 = 18.0;
 /// The reference's size in its box.
@@ -85,7 +85,7 @@ pub(crate) fn card() -> Div {
         .flex_col()
         .gap(px(5.0))
         .p(px(8.0))
-        .bg(rgb(0xffffff))
+        .bg(rgb(palette::WHITE))
         .border_1()
         .border_color(rgb(CARD_EDGE))
         .rounded(px(10.0))
@@ -182,7 +182,11 @@ pub(crate) fn icon_button(
     cx: &Context<SheetView>,
     act: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
 ) -> Stateful<Div> {
-    let color = if on { rgb(ACCENT) } else { rgb(0x333333) };
+    let color = if on {
+        rgb(ACCENT)
+    } else {
+        rgb(palette::INK_SOFT)
+    };
     div()
         .id(id)
         .flex_none()
@@ -192,7 +196,11 @@ pub(crate) fn icon_button(
         .rounded(px(6.0))
         .border_1()
         .border_color(if on { rgb(ACCENT) } else { rgb(BOX_EDGE) })
-        .bg(if on { rgb(0xdbe7ff) } else { rgb(0xffffff) })
+        .bg(if on {
+            rgb(palette::ACTIVE_BG_ALT)
+        } else {
+            rgb(palette::WHITE)
+        })
         .hover(|style| style.bg(rgb(HOVER_BG)))
         .tooltip(help_tip(tip, ""))
         .child(small_icon(icon, 16.0, color))
@@ -435,9 +443,9 @@ impl SheetView {
             field.bg(rgb(EDITING_BG))
         } else {
             field
-                .bg(rgb(0xffffff))
+                .bg(rgb(palette::WHITE))
                 .truncate()
-                .hover(|style| style.border_color(rgb(0xb0b0b0)))
+                .hover(|style| style.border_color(rgb(palette::EYE_OFF_LIGHT)))
         };
         field
             .on_mouse_move({

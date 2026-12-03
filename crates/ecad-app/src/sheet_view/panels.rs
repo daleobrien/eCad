@@ -102,9 +102,9 @@ impl SheetView {
             .bottom(px(34.0))
             .right(px(0.0))
             .w(px(280.0))
-            .bg(rgb(0xfafafa))
+            .bg(rgb(palette::PANEL_BG))
             .border_1()
-            .border_color(rgb(0xcccccc))
+            .border_color(rgb(palette::BORDER))
             .overflow_y_scroll()
             .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
             .child(content)
@@ -134,9 +134,9 @@ impl SheetView {
         content = content.child(div().text_sm().child(summary));
         for issue in issues {
             let color = if issue.severity == Severity::Error {
-                rgb(0xcc3333)
+                rgb(palette::ERROR)
             } else {
-                rgb(0xe08a1a)
+                rgb(palette::WARNING)
             };
             let page = issue.page;
             let point = issue.point;
@@ -165,9 +165,9 @@ impl SheetView {
             .bottom(px(34.0))
             .right(px(0.0))
             .w(px(INSPECTOR_WIDTH))
-            .bg(rgb(0xfafafa))
+            .bg(rgb(palette::PANEL_BG))
             .border_1()
-            .border_color(rgb(0xcccccc))
+            .border_color(rgb(palette::BORDER))
             .overflow_y_scroll()
             .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
             .child(content)
@@ -281,9 +281,9 @@ impl SheetView {
                     let spot = FieldSpot::default();
                     let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on, &spot);
                     let bg = if editing {
-                        rgb(0xd6e4ff)
+                        rgb(palette::EDITING_BG)
                     } else {
-                        rgb(0xffffff)
+                        rgb(palette::WHITE)
                     };
                     content = content.child(
                         div()
@@ -299,7 +299,7 @@ impl SheetView {
                                     .px(px(4.0))
                                     .py(px(2.0))
                                     .border_1()
-                                    .border_color(rgb(0xcccccc))
+                                    .border_color(rgb(palette::BORDER))
                                     .rounded(px(FIELD_RADIUS))
                                     .bg(bg)
                                     .relative()
@@ -363,9 +363,9 @@ impl SheetView {
             .bottom(px(34.0))
             .right(px(0.0))
             .w(px(INSPECTOR_WIDTH))
-            .bg(rgb(0xfafafa))
+            .bg(rgb(palette::PANEL_BG))
             .border_1()
-            .border_color(rgb(0xcccccc))
+            .border_color(rgb(palette::BORDER))
             .flex()
             .flex_col()
             .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
@@ -402,9 +402,9 @@ impl SheetView {
             let spot = FieldSpot::default();
             let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on, &spot);
             let bg = if editing {
-                rgb(0xd6e4ff)
+                rgb(palette::EDITING_BG)
             } else {
-                rgb(0xffffff)
+                rgb(palette::WHITE)
             };
             content = content.child(
                 div()
@@ -420,7 +420,7 @@ impl SheetView {
                             .px(px(4.0))
                             .py(px(2.0))
                             .border_1()
-                            .border_color(rgb(0xcccccc))
+                            .border_color(rgb(palette::BORDER))
                             .rounded(px(FIELD_RADIUS))
                             .bg(bg)
                             .relative()

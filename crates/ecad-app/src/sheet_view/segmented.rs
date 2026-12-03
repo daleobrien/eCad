@@ -10,10 +10,10 @@ use std::rc::Rc;
 use super::*;
 
 /// The strip, its text, a segment under the pointer, and a main action.
-const TRACK_BG: u32 = 0xe6e6e6;
-const INK: u32 = 0x1d1d1f;
-const HOVER_BG: u32 = 0xd8d8d8;
-const MAIN_INK: u32 = 0x0a64e6;
+const TRACK_BG: u32 = palette::TRACK_BG;
+const INK: u32 = palette::INK;
+const HOVER_BG: u32 = palette::HOVER_BG_STRONG;
+const MAIN_INK: u32 = palette::ACCENT;
 
 /// The most choices shown side by side; past this a stepper is used.
 pub(crate) const MOST_SEGMENTS: usize = 6;
@@ -127,7 +127,7 @@ fn choice_segment<T: Copy + 'static>(
             }),
         );
     part = if raised {
-        part.bg(rgb(0xffffff))
+        part.bg(rgb(palette::WHITE))
     } else {
         part.hover(|style| style.bg(rgb(HOVER_BG)))
     };
@@ -175,7 +175,7 @@ fn stepper<T: Copy + PartialEq + 'static>(
                 .min_w(px(64.0))
                 .px(px(8.0))
                 .justify_center()
-                .bg(rgb(0xffffff))
+                .bg(rgb(palette::WHITE))
                 .children(shown),
         )
         .child(step(2, "›", (i + 1) % n))
@@ -193,7 +193,7 @@ pub(crate) fn action_button(
     strip(name).child(
         segment(name, 0)
             .px(px(12.0))
-            .bg(rgb(0xffffff))
+            .bg(rgb(palette::WHITE))
             .text_color(rgb(if main { MAIN_INK } else { INK }))
             .hover(|style| style.bg(rgb(HOVER_BG)))
             .child(label)

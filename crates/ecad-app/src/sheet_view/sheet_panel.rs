@@ -37,9 +37,9 @@ impl SheetView {
                 _ => None,
             };
             let bg = if editing.is_some() {
-                rgb(0xd6e4ff)
+                rgb(palette::EDITING_BG)
             } else {
-                rgb(0xffffff)
+                rgb(palette::WHITE)
             };
             let spot = FieldSpot::default();
             let shown = edit_text(
@@ -62,7 +62,7 @@ impl SheetView {
                             .px(px(4.0))
                             .py(px(2.0))
                             .border_1()
-                            .border_color(rgb(0xcccccc))
+                            .border_color(rgb(palette::BORDER))
                             .rounded(px(FIELD_RADIUS))
                             .bg(bg)
                             .relative()

@@ -217,7 +217,7 @@ impl SheetView {
                 .child(
                     div()
                         .text_sm()
-                        .text_color(rgb(0x707070))
+                        .text_color(rgb(palette::TEXT_MUTED))
                         .child("Pick pads or drawing to change them."),
                 ),
         )
@@ -327,9 +327,9 @@ impl SheetView {
             .items_center()
             .gap(px(8.0))
             .px(px(10.0))
-            .bg(rgb(0xfff6dc))
+            .bg(rgb(palette::WARNING_BG))
             .border_t_1()
-            .border_color(rgb(0xd9c27a))
+            .border_color(rgb(palette::WARNING_BORDER))
             .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
             .child(
                 div()

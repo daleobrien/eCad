@@ -23,17 +23,7 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
     // rather than boxed. Control points of selected primitives.
     for handle in &overlay.handles {
         let center = view.sp(*handle);
-        fill_circle(
-            center,
-            3.0,
-            Rgba {
-                r: 1.0,
-                g: 1.0,
-                b: 1.0,
-                a: 1.0,
-            },
-            window,
-        );
+        fill_circle(center, 3.0, canvas::WHITE, window);
         stroke_circle(center, 3.0, 1.0, Rgba { a: 0.9, ..SELECT }, window);
     }
 
@@ -45,45 +35,16 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
 
     // The wire being drawn.
     if let Some(points) = &overlay.wire {
-        stroke_track(
-            points,
-            1.5,
-            Rgba {
-                r: 0.0,
-                g: 0.0,
-                b: 0.0,
-                a: 0.6,
-            },
-            view,
-            window,
-        );
+        stroke_track(points, 1.5, canvas::WIRE_PREVIEW, view, window);
     }
     if let Some(cursor) = overlay.wire_cursor {
-        fill_circle(
-            view.sp(cursor),
-            2.0,
-            Rgba {
-                r: 0.0,
-                g: 0.0,
-                b: 0.0,
-                a: 0.6,
-            },
-            window,
-        );
+        fill_circle(view.sp(cursor), 2.0, canvas::WIRE_PREVIEW, window);
     }
 
     // The in-place text editor.
     if let Some(edit) = &overlay.edit {
         let bounds = Bounds::new(point(px(edit.x), px(edit.y)), size(px(edit.w), px(edit.h)));
-        window.paint_quad(fill(
-            bounds,
-            Rgba {
-                r: 1.0,
-                g: 1.0,
-                b: 1.0,
-                a: 1.0,
-            },
-        ));
+        window.paint_quad(fill(bounds, canvas::WHITE));
         stroke_screen_rect(
             edit.x,
             edit.y,
@@ -111,12 +72,7 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
                     point(px(from), px(edit.y + 3.0)),
                     size(px(to - from), px(edit.h - 6.0)),
                 ),
-                Rgba {
-                    r: 0.71,
-                    g: 0.84,
-                    b: 1.0,
-                    a: 1.0,
-                },
+                canvas::EDIT_SELECTION,
             ));
         }
         let top = edit.y + edit.h / 2.0 - edit.size_px / 2.0;
@@ -144,19 +100,9 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
     for (point, error) in &overlay.issues {
         let center = view.sp(*point);
         let color = if *error {
-            Rgba {
-                r: 0.85,
-                g: 0.20,
-                b: 0.20,
-                a: 1.0,
-            }
+            canvas::ISSUE_ERROR
         } else {
-            Rgba {
-                r: 0.95,
-                g: 0.55,
-                b: 0.10,
-                a: 1.0,
-            }
+            canvas::ISSUE_WARNING
         };
         fill_circle(center, 7.0, Rgba { a: 0.18, ..color }, window);
         stroke_circle(center, 7.0, 2.0, color, window);
@@ -255,11 +201,11 @@ pub(crate) fn stroke_circle(
 // MARK: - Sheet furniture
 
 /// The grid's spacing, in millimetres.
-const GRID_STEP: f64 = 10.0;
+const GRID_STEP: f64 = canvas::GRID_STEP;
 /// Below this many pixels apart the dots aren't drawn; from it they fade in,
 /// full strength by `GRID_CLEAR`.
-const GRID_HIDDEN: f32 = 6.0;
-const GRID_CLEAR: f32 = 40.0;
+const GRID_HIDDEN: f32 = canvas::GRID_HIDDEN;
+const GRID_CLEAR: f32 = canvas::GRID_CLEAR;
 
 /// How the grid's dots are drawn when they're `spacing` pixels apart: their
 /// size and how strongly, fainter and smaller the closer they crowd, and not
@@ -297,7 +243,7 @@ pub(crate) fn draw_grid(view: &View, sheet: Size, window: &mut Window) {
             p,
             Rgba {
                 a: alpha,
-                ..gray(0.6)
+                ..canvas::GRID_DOT
             },
         );
     }
@@ -310,7 +256,7 @@ pub(crate) fn draw_border(view: &View, sheet: Size, window: &mut Window) {
         Pt::new(sheet.0, sheet.1),
         Pt::new(0.0, sheet.1),
     ];
-    stroke_poly(&corners, true, 1.0, gray(0.55), view, window);
+    stroke_poly(&corners, true, 1.0, canvas::SHEET_BORDER, view, window);
 }
 
 pub(crate) fn draw_primitive(

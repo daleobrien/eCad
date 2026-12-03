@@ -32,30 +32,6 @@ impl Look {
     }
 }
 
-/// Ink for shapes too pale to see on white (white fills, say).
-const INK: Rgba = Rgba {
-    r: 0.13,
-    g: 0.13,
-    b: 0.15,
-    a: 1.0,
-};
-
-/// The ghost lines' colour: Arrange's blue.
-const GHOST_LINE: Rgba = Rgba {
-    r: 0.04,
-    g: 0.39,
-    b: 0.90,
-    a: 0.75,
-};
-
-/// A footprint missing from the library: amber.
-const MISSING: Rgba = Rgba {
-    r: 0.95,
-    g: 0.62,
-    b: 0.10,
-    a: 1.0,
-};
-
 /// `view` with everything moved by `d` (sheet millimetres).
 fn shifted(view: &View, d: Pt) -> View {
     View {
@@ -85,7 +61,7 @@ pub(crate) fn paint_drawn(
                     continue;
                 }
                 let color = if look == Look::Sketch && item.color.luminance() > 0.7 {
-                    INK
+                    canvas::PALE_INK
                 } else {
                     to_gpui(item.color)
                 };
@@ -104,7 +80,7 @@ pub(crate) fn paint_drawn(
                     let r = moved.world_rect(Footprint::MISSING);
                     let a = bs.pt(Pt::new(r.x, r.y));
                     let b = bs.pt(Pt::new(r.max_x(), r.max_y()));
-                    let color = faded(MISSING, alpha);
+                    let color = faded(canvas::MISSING, alpha);
                     stroke_rect_model(view, Rect::from_corners(a, b), 1.0, color, window);
                 }
             }
@@ -127,7 +103,14 @@ fn dashed_line(a: Pt, b: Pt, view: &View, window: &mut Window) {
     for k in (0..steps).step_by(2) {
         let t0 = k as f32 * DASH / length;
         let t1 = (k + 1) as f32 * DASH / length;
-        stroke_poly(&[at(t0), at(t1)], false, 1.0, GHOST_LINE, view, window);
+        stroke_poly(
+            &[at(t0), at(t1)],
+            false,
+            1.0,
+            canvas::GHOST_LINE,
+            view,
+            window,
+        );
     }
 }
 

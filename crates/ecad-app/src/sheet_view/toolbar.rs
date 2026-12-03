@@ -5,22 +5,17 @@
 use super::help::help_tip;
 use super::segmented::{chooser, layer_choices};
 use super::*;
+use crate::settings::ui::{
+    TOOLBAR_BUTTON_H, TOOLBAR_BUTTON_W, TOOLBAR_ICON_SIZE, TOOLBAR_PILL_HEIGHT, TOOLBAR_WIDTHS,
+};
 use crate::toolbar::{format_width, Segment, ToolbarContext, ToolbarItem};
 
-const PILL_HEIGHT: f32 = 38.0;
-const BUTTON_W: f32 = 36.0;
-const BUTTON_H: f32 = 30.0;
-const ICON_SIZE: f32 = 22.0;
-
-/// Line widths offered by the width control, in millimetres.
-const WIDTHS: [f64; 8] = [0.1, 0.25, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0];
-
-const INK: u32 = 0x1d1d1f;
-const DISABLED: u32 = 0xb4b4b4;
-const ACTIVE: u32 = 0x0a64e6;
-const ACTIVE_BG: u32 = 0xe3ecff;
-const HOVER_BG: u32 = 0xebebeb;
-const EDGE: u32 = 0xdedede;
+const INK: u32 = palette::INK;
+const DISABLED: u32 = palette::DISABLED;
+const ACTIVE: u32 = palette::ACCENT;
+const ACTIVE_BG: u32 = palette::ACTIVE_BG;
+const HOVER_BG: u32 = palette::HOVER_BG;
+const EDGE: u32 = palette::BORDER_TOOLBAR;
 
 /// Which toolbar pop-up is open.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -62,8 +57,8 @@ pub(crate) fn icon_canvas(icon: Icon, color: u32) -> impl IntoElement {
             crate::render::paint_icon(icon, bounds, color, window, cx);
         },
     )
-    .w(px(ICON_SIZE))
-    .h(px(ICON_SIZE))
+    .w(px(TOOLBAR_ICON_SIZE))
+    .h(px(TOOLBAR_ICON_SIZE))
 }
 
 fn pill(children: Vec<AnyElement>) -> Div {
@@ -72,9 +67,9 @@ fn pill(children: Vec<AnyElement>) -> Div {
         .items_center()
         .gap(px(2.0))
         .px(px(4.0))
-        .h(px(PILL_HEIGHT))
-        .rounded(px(PILL_HEIGHT / 2.0))
-        .bg(rgb(0xffffff))
+        .h(px(TOOLBAR_PILL_HEIGHT))
+        .rounded(px(TOOLBAR_PILL_HEIGHT / 2.0))
+        .bg(rgb(palette::WHITE))
         .border_1()
         .border_color(rgb(EDGE))
         .children(children)
@@ -96,7 +91,7 @@ impl SheetView {
             .items_center()
             .gap(px(8.0))
             .px(px(12.0))
-            .bg(rgb(0xf6f6f6))
+            .bg(rgb(palette::TOOLBAR_BG))
             .border_b_1()
             .border_color(rgb(EDGE))
             .occlude();
@@ -142,9 +137,9 @@ impl SheetView {
         };
         let mut button = div()
             .id(item.id())
-            .w(px(BUTTON_W))
-            .h(px(BUTTON_H))
-            .rounded(px(BUTTON_H / 2.0))
+            .w(px(TOOLBAR_BUTTON_W))
+            .h(px(TOOLBAR_BUTTON_H))
+            .rounded(px(TOOLBAR_BUTTON_H / 2.0))
             .flex()
             .items_center()
             .justify_center()
@@ -182,7 +177,7 @@ impl SheetView {
     ) -> AnyElement {
         let button = div()
             .id(item.id())
-            .h(px(BUTTON_H))
+            .h(px(TOOLBAR_BUTTON_H))
             .px(px(8.0))
             .rounded(px(8.0))
             .flex()
@@ -208,7 +203,7 @@ impl SheetView {
             .child(format_width(self.ink_width));
         let popup = (self.toolbar_popup == Some(ToolbarPopup::LineWidth)).then(|| {
             let mut list = popup_panel().flex_col().w(px(80.0)).py(px(4.0));
-            for width in WIDTHS {
+            for width in TOOLBAR_WIDTHS {
                 let current = (self.ink_width - width).abs() < 1e-9;
                 let mut row = div()
                     .px(px(12.0))
@@ -273,7 +268,7 @@ impl SheetView {
             .rounded(px(11.0))
             .bg(to_rgba(self.ink_color))
             .border_1()
-            .border_color(rgb(0xc8c8c8));
+            .border_color(rgb(palette::BORDER_SWATCH));
         let popup = (self.toolbar_popup == Some(ToolbarPopup::Colour)).then(|| {
             let mut grid = popup_panel()
                 .flex_wrap()
@@ -289,7 +284,11 @@ impl SheetView {
                         .rounded(px(12.0))
                         .bg(to_rgba(color))
                         .border_2()
-                        .border_color(if current { rgb(ACTIVE) } else { rgb(0xffffff) })
+                        .border_color(if current {
+                            rgb(ACTIVE)
+                        } else {
+                            rgb(palette::WHITE)
+                        })
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
@@ -357,10 +356,10 @@ pub(crate) fn style_sample(style: LineStyle, width: f32) -> impl IntoElement {
 fn popup_panel() -> Div {
     div()
         .absolute()
-        .top(px(BUTTON_H + 8.0))
+        .top(px(TOOLBAR_BUTTON_H + 8.0))
         .left(px(0.0))
         .flex()
-        .bg(rgb(0xffffff))
+        .bg(rgb(palette::WHITE))
         .border_1()
         .border_color(rgb(EDGE))
         .rounded(px(8.0))

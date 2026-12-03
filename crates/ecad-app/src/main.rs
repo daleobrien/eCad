@@ -10,6 +10,7 @@ mod library_location;
 mod paths;
 mod recent;
 mod render;
+mod settings;
 mod sheet_view;
 mod text_edit;
 mod toolbar;

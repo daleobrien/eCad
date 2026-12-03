@@ -9,11 +9,11 @@ use super::part_details::{card, eye, eye_chip, fold_heading, summary};
 use super::*;
 use ecad_core::PinType;
 
-const EDGE: u32 = 0xcccccc;
-const INK: u32 = 0x1d1d1f;
-const QUIET: u32 = 0x707070;
-const HOVER_BG: u32 = 0xebebeb;
-const PICKED_BG: u32 = 0xe3ecff;
+const EDGE: u32 = palette::BORDER;
+const INK: u32 = palette::INK;
+const QUIET: u32 = palette::TEXT_MUTED;
+const HOVER_BG: u32 = palette::HOVER_BG;
+const PICKED_BG: u32 = palette::ACTIVE_BG;
 
 /// What a pin of type `ty` is, and what the design check makes of it.
 pub(crate) fn pin_type_help(ty: PinType) -> &'static str {
@@ -73,7 +73,7 @@ impl SheetView {
             .rounded(px(FIELD_RADIUS))
             .border_1()
             .border_color(rgb(EDGE))
-            .bg(rgb(0xffffff))
+            .bg(rgb(palette::WHITE))
             .hover(|style| style.bg(rgb(HOVER_BG)))
             .child(pin_type_icon(current, 16.0));
         if named {
@@ -96,7 +96,7 @@ impl SheetView {
                 .py(px(4.0))
                 .flex()
                 .flex_col()
-                .bg(rgb(0xffffff))
+                .bg(rgb(palette::WHITE))
                 .border_1()
                 .border_color(rgb(EDGE))
                 .rounded(px(6.0))

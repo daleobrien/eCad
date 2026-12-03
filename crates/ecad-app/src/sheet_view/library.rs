@@ -8,6 +8,14 @@ use super::library_search::matches_search;
 use super::segmented::{chooser, Choice};
 use super::*;
 use crate::render::{draw_primitive, to_gpui};
+use crate::settings::canvas;
+
+/// One part found in the parts library.
+#[derive(Clone)]
+pub(crate) struct LibraryEntry {
+    pub(crate) rel: String,
+    pub(crate) path: PathBuf,
+}
 
 /// A part being dragged from the library to the sheet.
 #[derive(Clone)]
@@ -94,6 +102,22 @@ fn shown_items(folder: &Folder, collapsed: &HashSet<String>, out: &mut Vec<usize
 type RowOf<'a> = &'a dyn Fn(&SheetView, usize, usize) -> AnyElement;
 
 impl SheetView {
+    pub(super) fn ensure_library(&mut self) {
+        if self.library.is_some() {
+            return;
+        }
+        let root = crate::library_location::library_root();
+        self.library_footprints = root
+            .as_deref()
+            .map(ecad_core::footprints::names)
+            .unwrap_or_default();
+        self.library_thumbs.clear();
+        self.library = Some(scan_library(root));
+        if self.library_default_collapsed {
+            self.fold_library_categories();
+        }
+    }
+
     pub(crate) fn library_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_library {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
@@ -118,7 +142,7 @@ impl SheetView {
             _ if searching && shown.is_empty() => div()
                 .p(px(6.0))
                 .text_sm()
-                .text_color(rgb(0x8a8a8e))
+                .text_color(rgb(palette::TEXT_SUBTLE))
                 .child("No matches")
                 .into_any_element(),
             LibraryTab::Parts => self.folder_rows(
@@ -166,7 +190,7 @@ impl SheetView {
             .gap(px(6.0))
             .p(px(6.0))
             .border_b_1()
-            .border_color(rgb(0xe2e2e2))
+            .border_color(rgb(palette::BORDER_PANEL))
             .children(banner)
             .child(switch_row)
             .children(self.library_search_field(cx));
@@ -183,9 +207,9 @@ impl SheetView {
             .bottom(px(34.0))
             .left(px(0.0))
             .w(px(LIBRARY_WIDTH))
-            .bg(rgb(0xfafafa))
+            .bg(rgb(palette::PANEL_BG))
             .border_1()
-            .border_color(rgb(0xcccccc))
+            .border_color(rgb(palette::BORDER))
             .flex()
             .flex_col()
             .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
@@ -275,7 +299,7 @@ impl SheetView {
                 .pl(px(4.0 + depth as f32 * 12.0))
                 .py(px(3.0))
                 .cursor_pointer()
-                .hover(|style| style.bg(rgb(0xeeeeee)))
+                .hover(|style| style.bg(rgb(palette::HOVER_BG_PALE)))
                 .child(format!("{marker} {}", child.name))
                 .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
                     this.toggle_folder(&rel, cx)
@@ -324,12 +348,7 @@ impl SheetView {
     }
 }
 
-const PREVIEW_INK: Rgba = Rgba {
-    r: 0.13,
-    g: 0.13,
-    b: 0.15,
-    a: 1.0,
-};
+const PREVIEW_INK: Rgba = canvas::PREVIEW_INK;
 
 /// The part's symbol that follows the pointer while a part is dragged to the
 /// sheet, drawn at its size on the sheet, just where a drop would put it.
@@ -385,6 +404,38 @@ pub(crate) fn paint_preview(symbol: &Part, sheet: &View, window: &mut Window, cx
         let mut item = item.clone();
         item.move_by(at);
         draw_primitive(&item, color, sheet, window, cx);
+    }
+}
+
+fn scan_library(root: Option<PathBuf>) -> Vec<LibraryEntry> {
+    let Some(root) = root else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    collect_parts(&root, &root, &mut entries);
+    entries.sort_by(|a, b| a.rel.cmp(&b.rel));
+    entries
+}
+
+fn collect_parts(root: &Path, dir: &Path, out: &mut Vec<LibraryEntry>) {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in read.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if path.file_name().and_then(|n| n.to_str()) == Some("Footprints") {
+                continue;
+            }
+            collect_parts(root, &path, out);
+        } else if path.extension().and_then(|x| x.to_str()) == Some("ecadpart") {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .to_string();
+            out.push(LibraryEntry { rel, path });
+        }
     }
 }
 

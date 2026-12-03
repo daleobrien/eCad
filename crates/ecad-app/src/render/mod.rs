@@ -34,6 +34,7 @@ pub(crate) use self::text_svg::Face;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
 
+use crate::settings::{board as board_colors, canvas, palette};
 use ecad_core::line_style::{bezier_points, dash};
 use ecad_core::primitive::{Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
 use ecad_core::LineStyle;
@@ -116,34 +117,7 @@ pub struct Overlay {
     pub linked: HashSet<Uuid>,
 }
 
-const SELECT: Rgba = Rgba {
-    r: 0.0,
-    g: 0.45,
-    b: 1.0,
-    a: 1.0,
-};
-
-/// A picked pad's net on the schematic.
-const NET_LIT: Rgba = Rgba {
-    r: 0.95,
-    g: 0.45,
-    b: 0.0,
-    a: 1.0,
-};
-
-const HOVER: Rgba = Rgba {
-    r: 0.35,
-    g: 0.65,
-    b: 1.0,
-    a: 1.0,
-};
-
-const INK: Rgba = Rgba {
-    r: 0.0,
-    g: 0.0,
-    b: 0.0,
-    a: 1.0,
-};
+pub(crate) use crate::settings::canvas::{HOVER, INK, NET_LIT, SELECT};
 
 /// Draw a whole page: paper, grid, border, title block, parts, junctions.
 /// The page being painted and what the title block needs to know about it.
@@ -235,8 +209,8 @@ pub enum TitleCell {
     SheetNumber,
 }
 
-const TITLE_BLOCK_W: f64 = 130.0;
-const TITLE_BLOCK_H: f64 = 30.0;
+const TITLE_BLOCK_W: f64 = canvas::TITLE_BLOCK_W;
+const TITLE_BLOCK_H: f64 = canvas::TITLE_BLOCK_H;
 
 /// The PCB box on the sheet: area panel, board shape, footprints, tracks, vias.
 /// Extra board state drawn on top: selection, hover and the routing preview.

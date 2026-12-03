@@ -4,27 +4,17 @@
 use super::*;
 
 /// The grid pitch, in board millimetres (0.1 inch).
-const PITCH: f64 = 2.54;
+const PITCH: f64 = board_colors::GRID_PITCH;
 /// Dots closer than this on screen are left out, rather than drawn as a haze.
-const CLOSEST_PX: f32 = 6.0;
+const CLOSEST_PX: f32 = board_colors::GRID_CLOSEST_PX;
 /// The most dots drawn at once.
-const MOST_DOTS: usize = 40_000;
+const MOST_DOTS: usize = board_colors::GRID_MOST_DOTS;
 
 /// Dots on the warm paper around a board.
-pub(crate) const PAPER_DOT: Rgba = Rgba {
-    r: 0.62,
-    g: 0.59,
-    b: 0.54,
-    a: 1.0,
-};
+pub(crate) const PAPER_DOT: Rgba = board_colors::PAPER_DOT;
 
 /// Dots on solder mask, where a footprint is edited on an endless board.
-pub(crate) const MASK_DOT: Rgba = Rgba {
-    r: 1.0,
-    g: 1.0,
-    b: 1.0,
-    a: 0.22,
-};
+pub(crate) const MASK_DOT: Rgba = board_colors::MASK_DOT;
 
 /// Dot the area `frame` (sheet millimetres) every [`PITCH`] board
 /// millimetres from the board's origin in `color`, as one path.

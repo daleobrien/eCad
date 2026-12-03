@@ -22,9 +22,9 @@ impl SheetView {
                 _ => None,
             };
             let bg = if editing.is_some() {
-                rgb(0xd6e4ff)
+                rgb(palette::EDITING_BG)
             } else {
-                rgb(0xffffff)
+                rgb(palette::WHITE)
             };
             let spot = FieldSpot::default();
             let shown = edit_text(editing.as_ref(), field.value(item), self.caret_on, &spot);
@@ -42,7 +42,7 @@ impl SheetView {
                             .px(px(4.0))
                             .py(px(2.0))
                             .border_1()
-                            .border_color(rgb(0xcccccc))
+                            .border_color(rgb(palette::BORDER))
                             .rounded(px(FIELD_RADIUS))
                             .bg(bg)
                             .relative()
@@ -127,9 +127,9 @@ impl SheetView {
                     .bg(to_rgba(color))
                     .border_2()
                     .border_color(if current {
-                        rgb(0x0a64e6)
+                        rgb(palette::ACCENT)
                     } else {
-                        rgb(0xdddddd)
+                        rgb(palette::BORDER_PALE)
                     })
                     .on_mouse_down(
                         MouseButton::Left,
@@ -221,7 +221,7 @@ fn section(title: &'static str) -> Div {
 
 /// A net-label symbol, drawn as it would look on a label turned to `angle`.
 fn symbol_icon(style: NetStyle, angle: f64) -> impl IntoElement {
-    let ink: Rgba = rgb(0x1d1d1f);
+    let ink: Rgba = rgb(palette::INK);
     canvas(
         move |_bounds, _window, _cx| (),
         move |bounds, _state, window, cx| {

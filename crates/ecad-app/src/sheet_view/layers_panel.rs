@@ -9,9 +9,9 @@
 //! A switch above says how the other layers look: as they are, dimmed, or
 //! hidden.
 
+use super::cards::card;
 use super::draft::DraftTool;
 use super::help::help_tip;
-use super::part_details::card;
 use super::segmented::{chooser, Choice};
 use super::*;
 use crate::render::{graphic_color, layer_color, paint_icon};

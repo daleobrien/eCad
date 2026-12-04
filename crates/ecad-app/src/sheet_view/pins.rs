@@ -4,8 +4,8 @@
 //! design check uses it to find outputs driving each other, power pins with no
 //! supply, ground pins on a power net and so on.
 
+use super::cards::{card, eye, eye_chip, fold_heading, summary};
 use super::help::help_tip;
-use super::part_details::{card, eye, eye_chip, fold_heading, summary};
 use super::*;
 use ecad_core::PinType;
 

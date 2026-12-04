@@ -1,15 +1,15 @@
 # eCad — Rust + GPUI port plan
 
 **Status:** the Rust + GPUI port has landed the schematic editor, the PCB
-editor, exports and KiCad import (Phases 0–7). The Swift sources are kept for
-reference until the last polish (PDF/PNG export) is done. This document keeps the
-phase plan and a dated progress log.
+editor, exports and KiCad import (Phases 0–7). The Swift sources are no longer
+in the repository. This document keeps the phase plan and a dated progress log.
 
 ## Decisions
 
 - **Schematic-first.** Get a working schematic editor on GPUI before the PCB.
-- **In-place conversion.** The Rust workspace lives at the repo root next to the
-  existing Swift sources. The Swift app stays until parity, then is deleted.
+- **In-place conversion.** The Rust workspace lived at the repo root next to
+  the Swift sources until those were removed after the port. The Swift app
+  stayed until parity, then was deleted.
 - **New file format + one-off converter.** We are free of byte-for-byte
   `Codable` compatibility. The old drawing and library were converted once with
   a temporary `Tools/ecad_convert.py`, which has since been removed.
@@ -51,10 +51,9 @@ the Swift model and algorithms. `ecad-app` owns windows, drawing and input.
 Cargo.toml                 workspace
 rust-toolchain.toml        nightly
 crates/ecad-core/src/      model, geometry, netlist, checks, file formats
-crates/ecad-app/src/       main, sheet_view, (later) inspector, sidebar, board
+crates/ecad-app/src/       main, settings, sheet_view/, render/, toolbar/
 Resources/                 Info.plist, eCad.icns
-Library/                   converted to the new format
-Tools/                     (removed after the one-off conversion)
+Library/                   parts and footprints in the new format
 ```
 
 ### Dependencies
@@ -228,8 +227,7 @@ the bottom.
 
 ### Later
 PDF/PNG export, print, app icon, accessibility labels, App-bundle polish. The
-original Swift sources stay in the repository for reference; they are no
-longer built.
+original Swift sources have been removed from the repository.
 
 ## Build and packaging
 
@@ -249,8 +247,8 @@ longer built.
 - Port every existing XCTest (nets, wire tidy, library links, numbering, pin
   tables, gzip round-trip, JSON round-trip, older files, S-expressions, KiCad
   footprint names, 45° routing, ratsnest).
-- Golden fixtures: before deleting Swift, export reference PNG/PDF for sample
-  drawings and compare the Rust renderer against them.
+- Golden fixtures: compare the Rust renderer against reference PNG/PDF exports
+  for sample drawings.
 
 ## Risks
 
@@ -668,3 +666,13 @@ longer built.
   replaces the stretch between (`Board::replace_stretch`). Track tidying
   now covers only the tracks just edited (`tidy_tracks(.., only)`), so
   splits stay split. 7 new tests.
+- **2026-12-04 (structure):** `sheet_view` split further: `mod.rs` holds the
+  `SheetView` state and the module list; `SheetView::new` is in `state.rs`,
+  library scanning in `library.rs`, geometry and tooltips in their own modules.
+  Shared inspector widgets (cards, folding headings, eyes, icon buttons) moved
+  to `cards.rs`; the PCB's mouse handling to `board_input.rs` and routing to
+  `board_route.rs`; in-place text editing to `edit_text.rs`, with `commit_edit`
+  split into one helper per field. Project-wide colours and drawing settings
+  moved to `ecad-app/src/settings.rs` (`palette`, `canvas`, `board`, `ui`),
+  replacing hard-coded values; document and library colours stay data in
+  `ecad-core`. No behaviour change. 291 tests.

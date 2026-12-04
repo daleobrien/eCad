@@ -2,9 +2,8 @@
 
 eCad descends from Octopus eCad, a schematic editor I wrote in Objective-C
 between 2002 and 2006. It was then rewritten in Swift and AppKit, and is now
-being ported to **Rust with GPUI**. The Swift/AppKit sources remain in `eCad/`
-and `eCad.xcodeproj/` for reference while the port finishes; the Rust workspace
-lives in `Cargo.toml` and `crates/`.
+a Rust program on **GPUI**. The Swift/AppKit sources have been removed; the
+Rust workspace lives in `Cargo.toml` and `crates/`.
 
 ## What carried over
 

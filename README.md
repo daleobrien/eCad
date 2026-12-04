@@ -13,9 +13,9 @@
 </p>
 
 eCad is a rewrite of Octopus eCad, a schematic editor I wrote in Objective-C
-between 2002 and 2006. It is now a Rust program on [GPUI](https://www.gpui.rs),
-packaged as a macOS app. The earlier Swift/AppKit version's sources are still in
-`eCad/` and `eCad.xcodeproj/` for reference while the port finishes; see the
+between 2002 and 2006, and later in Swift and AppKit. It is now a Rust program
+on [GPUI](https://www.gpui.rs), packaged as a macOS app. The earlier sources
+have left the repository; the port's phases and progress log are in the
 [port plan](docs/rust-port-plan.md).
 
 ## Quick start

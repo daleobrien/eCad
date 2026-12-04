@@ -86,6 +86,7 @@ file.
 | `view` | How the drawing was last seen, so it reopens the same way (below). |
 | `hop_overs` | `true` to draw wires that cross without joining with one hopping over the other; missing means plain crossings. |
 | `nets` | What the schematic says about nets, by net name: `{"+3V3": {"class": "Power", "current": 0.5, "voltage": 3.3}}`. Each may have `class` (a built-in class, `Signal`, `Power`, `Ground`, `Clock` or `High-speed`, or one of `net_classes`; missing to take one from the net's symbols and name), `current` (amps), `voltage` (volts), `priority` (`"low"` or `"first"`; missing for normal), `pair_with` (a net name), `length` (the longest its routing may be, mm), and `track_width` and `clearance` set by hand (mm). Written only when some net has any. |
+| `net_colours` | `"byClass"` or `"byRail"` to draw nets in colours on screen; missing means ink. |
 | `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`. Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
 | `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width` and `clearance` replacing the base's (missing keeps them). Written only when there are some. |
 

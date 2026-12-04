@@ -225,6 +225,10 @@ pub struct Drawing {
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub class_rules:
         std::collections::BTreeMap<crate::net_props::BaseClass, crate::net_props::ClassRules>,
+    /// Whether nets are drawn in colours by class or rail (see
+    /// [`crate::net_tints`]).
+    #[serde(default, skip_serializing_if = "crate::net_tints::NetColours::is_off")]
+    pub net_colours: crate::net_tints::NetColours,
 }
 
 fn default_sheet_size() -> Size {
@@ -242,6 +246,7 @@ impl Default for Drawing {
             nets: Default::default(),
             net_classes: Vec::new(),
             class_rules: Default::default(),
+            net_colours: Default::default(),
         }
     }
 }

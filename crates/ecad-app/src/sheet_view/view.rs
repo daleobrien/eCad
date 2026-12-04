@@ -231,7 +231,9 @@ impl Render for SheetView {
         let endless = self.board_is_endless();
         let page_count = drawing.pages.len();
         let off_page = drawing.off_page_nets();
-        let junctions = Netlist::new(drawing.as_ref())
+        let netlist = Netlist::new(drawing.as_ref());
+        let tints = net_tint_colours(&drawing, &netlist);
+        let junctions = netlist
             .junctions
             .get(&page_index)
             .cloned()
@@ -312,6 +314,7 @@ impl Render for SheetView {
                                 title: title.as_ref(),
                                 off_page: &off_page,
                                 hops: &hops,
+                                tints: &tints,
                                 chrome,
                             };
                             // An endless board covers the whole view: no sheet.
@@ -396,4 +399,27 @@ impl Render for SheetView {
             .child(board_panel)
             .child(tab_bar)
     }
+}
+
+/// The colour each wire and net label is drawn in, when the drawing colours
+/// its nets.
+fn net_tint_colours(drawing: &Drawing, netlist: &Netlist) -> HashMap<ItemRef, Rgba> {
+    use crate::settings::canvas::{INK, NET_CLOCK, NET_FAST, NET_GROUND, NET_POWER, RAILS};
+    use ecad_core::net_props::BaseClass;
+    use ecad_core::net_tints::{net_tints, NetTint};
+
+    net_tints(drawing, netlist, drawing.net_colours)
+        .into_iter()
+        .map(|(item, tint)| {
+            let colour = match tint {
+                NetTint::Class(BaseClass::Power) => NET_POWER,
+                NetTint::Class(BaseClass::Ground) => NET_GROUND,
+                NetTint::Class(BaseClass::Clock) => NET_CLOCK,
+                NetTint::Class(BaseClass::HighSpeed) => NET_FAST,
+                NetTint::Class(BaseClass::Signal) => INK,
+                NetTint::Rail(n) => RAILS[n % RAILS.len()],
+            };
+            (item, colour)
+        })
+        .collect()
 }

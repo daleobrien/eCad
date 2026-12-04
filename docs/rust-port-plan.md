@@ -740,3 +740,7 @@ original Swift sources have been removed from the repository.
   part-wide figure between the part's rails (as an estimate), count pins one
   by one when they say, and add a regulator's output rail to what it draws.
   `rails` is now a folder (`parts`, tests apart).
+- **2026-12-05 (Net colours, roadmap S2):** `ecad-core::net_tints` says
+  which nets take a colour, by class or by rail (`Drawing::net_colours`); the
+  sheet's details choose Off, Class or Rail, with a key, and the sheet draws
+  wires and labels in their net's colour. S2 + P1 done.

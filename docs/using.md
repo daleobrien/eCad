@@ -344,6 +344,13 @@ from the net, or from its name (+3V3 is 3.3 V, VCC_1V8 1.8 V).
   own fields (and those from KiCad); **+** adds one, typed as a name and a
   value, and the bin removes one. All of a part's units share them.
 
+**Net colours**, in the sheet's details (click an empty part of the
+sheet), colour wires and net labels so power and signal read at a glance:
+**Class** draws power nets red, ground green, clocks purple and high-speed
+nets teal (signals stay in ink); **Rail** gives each power rail a colour of
+its own. A key under the choice says which colour is which. Selected and
+highlighted nets still show their usual colours, and exports stay in ink.
+
 On the PCB, the board's details have a **Rules** card:
 
 - **Fab:** JLCPCB, PCBWay or Custom. JLCPCB's minimums follow the board's

@@ -32,6 +32,7 @@ pub mod line_style;
 pub mod model;
 pub mod net_highlight;
 pub mod net_props;
+pub mod net_tints;
 pub mod netlist;
 pub mod no_connect;
 pub mod part_library;

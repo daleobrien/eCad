@@ -73,6 +73,33 @@ pub(crate) mod palette {
 pub(crate) mod canvas {
     use gpui::Rgba;
 
+    /// An opaque colour from `0xRRGGBB`.
+    const fn hex(rgb: u32) -> Rgba {
+        Rgba {
+            r: ((rgb >> 16) & 0xff) as f32 / 255.0,
+            g: ((rgb >> 8) & 0xff) as f32 / 255.0,
+            b: (rgb & 0xff) as f32 / 255.0,
+            a: 1.0,
+        }
+    }
+
+    /// Net colours by class (signals stay in ink).
+    pub(crate) const NET_POWER: Rgba = hex(0xc62828);
+    pub(crate) const NET_GROUND: Rgba = hex(0x2e7d32);
+    pub(crate) const NET_CLOCK: Rgba = hex(0x7b1fa2);
+    pub(crate) const NET_FAST: Rgba = hex(0x00838f);
+    /// Net colours by rail, in turn (round again after the last).
+    pub(crate) const RAILS: [Rgba; 8] = [
+        hex(0xc62828),
+        hex(0xef6c00),
+        hex(0x6a1b9a),
+        hex(0x00838f),
+        hex(0x1565c0),
+        hex(0xad1457),
+        hex(0x6d4c41),
+        hex(0x558b2f),
+    ];
+
     pub(crate) const SELECT: Rgba = Rgba {
         r: 0.0,
         g: 0.45,

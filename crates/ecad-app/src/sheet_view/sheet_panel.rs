@@ -1,10 +1,12 @@
 //! The details panel when nothing is selected: the sheet itself — its page,
-//! size, how crossing wires are drawn, and its title block, each title field
-//! editable in place.
+//! size, how crossing wires are drawn, whether nets are coloured (by class
+//! or by rail, with a key), and its title block, each title field editable
+//! in place.
 
 use super::panels::field_label;
 use super::segmented::{chooser, Choice};
 use super::*;
+use ecad_core::net_tints::{net_tints, NetColours, NetTint};
 use ecad_core::SheetSize;
 
 impl SheetView {
@@ -22,6 +24,8 @@ impl SheetView {
                 SheetSize::name_of(self.drawing.sheet_size)
             )))
             .child(self.crossings_row(cx))
+            .child(self.net_colours_row(cx))
+            .children(self.net_colours_key())
             .child(
                 div()
                     .mt(px(4.0))
@@ -117,6 +121,87 @@ impl SheetView {
                 self.drawing.hop_overs,
                 |this, on, _cx| this.set_hop_overs(on),
             ))
+    }
+
+    /// Whether nets are drawn in colours, by class or by rail.
+    fn net_colours_row(&self, cx: &mut Context<Self>) -> Div {
+        let choices = NetColours::ALL
+            .into_iter()
+            .map(|mode| {
+                Choice::text(mode.name(), mode).tip(match mode {
+                    NetColours::Off => "Every net in ink",
+                    NetColours::ByClass => "Power, ground, clock and high-speed nets in colours",
+                    NetColours::ByRail => "Each power rail a colour of its own",
+                })
+            })
+            .collect();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(field_label("Net colours"))
+            .child(chooser(
+                cx,
+                "net-colours",
+                choices,
+                self.drawing.net_colours,
+                |this, mode, _cx| this.set_net_colours(mode),
+            ))
+    }
+
+    /// What the colours mean, while nets are coloured: each class's colour,
+    /// or each rail's.
+    fn net_colours_key(&self) -> Option<Div> {
+        use crate::settings::canvas::{NET_CLOCK, NET_FAST, NET_GROUND, NET_POWER, RAILS};
+        let entries: Vec<(String, Rgba)> = match self.drawing.net_colours {
+            NetColours::Off => return None,
+            NetColours::ByClass => vec![
+                ("Power".into(), NET_POWER),
+                ("Ground".into(), NET_GROUND),
+                ("Clock".into(), NET_CLOCK),
+                ("High-speed".into(), NET_FAST),
+            ],
+            NetColours::ByRail => {
+                let netlist = Netlist::new(&self.drawing);
+                let tints = net_tints(&self.drawing, &netlist, NetColours::ByRail);
+                let mut rails: Vec<(usize, String)> = netlist
+                    .nets
+                    .iter()
+                    .filter_map(|net| {
+                        let first = net.wires.iter().chain(&net.labels).next()?;
+                        tints.iter().find_map(|(item, tint)| match tint {
+                            NetTint::Rail(n) if item == first => Some((*n, net.name.clone())),
+                            _ => None,
+                        })
+                    })
+                    .collect();
+                rails.sort();
+                rails.dedup();
+                rails
+                    .into_iter()
+                    .map(|(n, name)| (name, RAILS[n % RAILS.len()]))
+                    .collect()
+            }
+        };
+        let mut key = div().flex().flex_wrap().gap(px(8.0)).text_xs();
+        for (name, colour) in entries {
+            key = key.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(3.0))
+                    .child(div().w(px(10.0)).h(px(3.0)).bg(colour))
+                    .child(name),
+            );
+        }
+        Some(key)
+    }
+
+    fn set_net_colours(&mut self, mode: NetColours) {
+        if self.drawing.net_colours != mode {
+            self.push_undo();
+            Arc::make_mut(&mut self.drawing).net_colours = mode;
+        }
     }
 
     /// Draw crossings that don't join hopping over, or not (one undo).

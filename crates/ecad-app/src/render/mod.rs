@@ -144,6 +144,9 @@ pub struct PageContext<'a> {
     /// Wires drawn hopping over the ones they cross, along these paths
     /// (see [`ecad_core::hops`]); empty when the drawing has no hop-overs.
     pub hops: &'a HashMap<ItemRef, Vec<Pt>>,
+    /// Wires and labels drawn in their net's colour (see
+    /// [`ecad_core::net_tints`]); empty when nets aren't coloured.
+    pub tints: &'a HashMap<ItemRef, Rgba>,
     /// Draw the sheet's border and title block (not while editing a
     /// library part or footprint, which has neither).
     pub chrome: bool,
@@ -190,8 +193,11 @@ pub fn paint_page(
             } else {
                 emphasis
             };
-            // Light ink from the old navy sheet would vanish on white.
-            let ink = if item.color.luminance() > 0.7 {
+            // Light ink from the old navy sheet would vanish on white; a
+            // coloured net takes its colour.
+            let ink = if let Some(tint) = context.tints.get(&here) {
+                *tint
+            } else if item.color.luminance() > 0.7 {
                 INK
             } else {
                 to_gpui(item.color)

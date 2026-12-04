@@ -116,7 +116,7 @@ variants.
 - [x] **Rails:** power nets gather their source (a regulator's output, a
   connector) and their loads. The rail's panel shows the voltage, each
   load's draw from its part data, the total, and the source's limit.
-- [ ] **Net colours:** colour a net's wires by kind or by rail, as an
+- [x] **Net colours:** colour a net's wires by kind or by rail, as an
   option, so power and signal read at a glance.
 - [x] **Net details panel:** select any wire to see the net's name,
   properties, every pin on it, and (when there's a board) whether it's

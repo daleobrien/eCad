@@ -92,7 +92,7 @@ annotate (renumber) on demand.
 
 ## Phase 1: the basics still missing
 
-- [ ] **PDF export and printing,** each sheet to a page, with the title
+- [x] **PDF export and printing,** each sheet to a page, with the title
   block filled in, and a choice of the whole drawing or the current sheet.
 - [ ] **Multi-unit parts (gates):** a part drawn as several units (four op
   amps, the power unit of a logic chip) placed separately, sharing one

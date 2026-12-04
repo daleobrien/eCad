@@ -317,6 +317,32 @@ impl SheetView {
         self.export_text("svg", svg, cx);
     }
 
+    /// Every sheet of the drawing as a PDF, one sheet to a page.
+    pub(crate) fn export_pdf(&mut self, cx: &mut Context<Self>) {
+        let pdf = ecad_core::Pdf::drawing(self.drawing.as_ref());
+        self.export_bytes("pdf", pdf, cx);
+    }
+
+    /// Print the drawing: write it as a PDF beside the system's temporary
+    /// files and open it in the PDF viewer (Preview on macOS), whose Print
+    /// command takes it from there.
+    pub(crate) fn print(&mut self, _cx: &mut Context<Self>) {
+        let pdf = ecad_core::Pdf::drawing(self.drawing.as_ref());
+        let path = std::env::temp_dir().join(format!("{} (print).pdf", self.display_name));
+        if let Err(error) = std::fs::write(&path, pdf) {
+            eprintln!("could not write {}: {error:#}", path.display());
+            return;
+        }
+        let opener = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        if let Err(error) = std::process::Command::new(opener).arg(&path).spawn() {
+            eprintln!("could not open {}: {error:#}", path.display());
+        }
+    }
+
     pub(crate) fn export_manufacturing(&mut self, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
         let footprints: HashMap<String, Footprint> = self
@@ -410,6 +436,12 @@ impl SheetView {
 
     /// Prompt for a path and write `content` there (used by the exporters).
     pub(crate) fn export_text(&mut self, ext: &str, content: String, cx: &mut Context<Self>) {
+        self.export_bytes(ext, content.into_bytes(), cx);
+    }
+
+    /// Ask where to save `content`, a file with extension `ext`, and write
+    /// it there.
+    pub(crate) fn export_bytes(&mut self, ext: &str, content: Vec<u8>, cx: &mut Context<Self>) {
         let directory = self
             .path
             .as_ref()
@@ -423,7 +455,7 @@ impl SheetView {
             let Ok(Ok(Some(path))) = receiver.await else {
                 return;
             };
-            if let Err(error) = std::fs::write(&path, content.as_bytes()) {
+            if let Err(error) = std::fs::write(&path, &content) {
                 eprintln!("could not write {}: {error:#}", path.display());
             }
             cx.update(|app| {

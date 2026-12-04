@@ -33,6 +33,8 @@ gpui::actions!(
         ExportBom,
         ExportNetlist,
         ExportSvg,
+        ExportPdf,
+        Print,
         ExportManufacturing,
         Annotate,
         Route,
@@ -86,6 +88,12 @@ fn main() {
             });
             cx.on_action(|_: &ExportSvg, cx| {
                 with_sheet(cx, |view, _window, cx| view.export_svg(cx));
+            });
+            cx.on_action(|_: &ExportPdf, cx| {
+                with_sheet(cx, |view, _window, cx| view.export_pdf(cx));
+            });
+            cx.on_action(|_: &Print, cx| {
+                with_sheet(cx, |view, _window, cx| view.print(cx));
             });
             cx.on_action(|_: &ExportManufacturing, cx| {
                 with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
@@ -146,6 +154,7 @@ fn main() {
                 KeyBinding::new("secondary-o", Open, None),
                 KeyBinding::new("secondary-s", Save, None),
                 KeyBinding::new("secondary-shift-s", SaveAs, None),
+                KeyBinding::new("secondary-p", Print, None),
                 KeyBinding::new("secondary-z", Undo, None),
                 KeyBinding::new("secondary-shift-z", Redo, None),
                 KeyBinding::new("secondary-f", Find, None),
@@ -313,9 +322,11 @@ fn menus() -> Vec<Menu> {
                         MenuItem::action("BOM (CSV)", ExportBom),
                         MenuItem::action("KiCad Netlist", ExportNetlist),
                         MenuItem::action("SVG", ExportSvg),
+                        MenuItem::action("PDF", ExportPdf),
                         MenuItem::action("Manufacturing Files…", ExportManufacturing),
                     ],
                 }),
+                MenuItem::action("Print…", Print),
                 MenuItem::separator(),
                 MenuItem::action("Library Folder…", ChooseLibraryFolder),
                 MenuItem::action("Show Library Folder", ShowLibraryFolder),

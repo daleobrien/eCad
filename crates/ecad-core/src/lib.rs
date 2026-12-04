@@ -33,6 +33,8 @@ pub mod netlist;
 pub mod no_connect;
 pub mod part_library;
 pub mod path_tidy;
+pub mod pdf;
+pub mod plot;
 pub mod primitive;
 pub mod segment_drag;
 pub mod shape_edit;
@@ -60,6 +62,7 @@ pub use model::{
     SheetSize, Size, TitleBlock, ViewState, RGBA,
 };
 pub use netlist::{ItemRef, Net, Netlist};
+pub use pdf::Pdf;
 pub use primitive::{Extent, Transform};
 pub use svg::Svg;
 

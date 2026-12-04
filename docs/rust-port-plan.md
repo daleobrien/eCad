@@ -676,3 +676,8 @@ original Swift sources have been removed from the repository.
   moved to `ecad-app/src/settings.rs` (`palette`, `canvas`, `board`, `ui`),
   replacing hard-coded values; document and library colours stay data in
   `ecad-core`. No behaviour change. 291 tests.
+- **2026-12-04 (PDF, roadmap S1):** Export drawing is shared by format
+  (`ecad-core::plot`: `Plotter`, `plot_page`); SVG is one backend, and a
+  hand-written PDF writer (`ecad-core::pdf`: standard fonts, WinAnsi text,
+  Flate-compressed pages) the other. File ▸ Export ▸ PDF writes every sheet;
+  File ▸ Print… (⌘P) opens the PDF in the system viewer. 5 new tests.

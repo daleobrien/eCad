@@ -1,90 +1,15 @@
-//! SVG export: a schematic page as a standalone vector file.
+//! SVG export: a schematic page as a standalone vector file, drawn by
+//! [`crate::plot`].
 //!
 //! The model is millimetres with y increasing up, while SVG's y increases down,
 //! so every point is flipped with `sheet_h - y`. Text is emitted as real UTF-8
-//! `<text>` so symbols like `Ω` and `µ` render without a font backend. As on
-//! screen, a part's reference is bold, its other labels lighter, and pin
-//! names and numbers monospaced.
+//! `<text>` so symbols like `Ω` and `µ` render without a font backend.
 
 use std::collections::HashSet;
 
-use crate::geometry::Pt;
-use crate::model::{LabelField, Page, Primitive, PrimitiveKind, Size, TitleBlock, RGBA};
-use crate::primitive::{approx_text_size, Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
-use crate::text_layout::{flag_label, inline_label_piece, Piece};
-
-/// How strongly a part's value, name and footprint are drawn beside its
-/// reference.
-const QUIET_LABEL: f64 = 0.55;
-
-/// How a run of text is set.
-#[derive(Copy, Clone, Debug, PartialEq)]
-struct Font {
-    size: f64,
-    family: &'static str,
-    weight: u16,
-}
-
-impl Font {
-    const SANS: &'static str = "Helvetica, Arial, sans-serif";
-    const MONO: &'static str = "Menlo, Monaco, monospace";
-
-    fn sans(size: f64) -> Font {
-        Font {
-            size,
-            family: Font::SANS,
-            weight: 400,
-        }
-    }
-
-    fn bold(size: f64) -> Font {
-        Font {
-            weight: 600,
-            ..Font::sans(size)
-        }
-    }
-
-    fn mono(size: f64) -> Font {
-        Font {
-            family: Font::MONO,
-            ..Font::sans(size)
-        }
-    }
-}
-
-/// The font and colour of a text primitive: a part's reference bold, its
-/// other labels lighter, other text as it is.
-fn label_look(field: Option<LabelField>, c: RGBA) -> (Font, RGBA) {
-    match field {
-        Some(LabelField::Reference) => (Font::bold(TEXT_FONT_SIZE), c),
-        Some(_) => (
-            Font::sans(TEXT_FONT_SIZE),
-            RGBA {
-                a: c.a * QUIET_LABEL,
-                ..c
-            },
-        ),
-        None => (Font::sans(TEXT_FONT_SIZE), c),
-    }
-}
-
-/// The title block, mirroring the app's on-screen layout (mm, y up).
-const TITLE_W: f64 = 130.0;
-const TITLE_H: f64 = 30.0;
-const TITLE_MARGIN: f64 = 5.0;
-
-const BLACK: RGBA = RGBA {
-    r: 0.0,
-    g: 0.0,
-    b: 0.0,
-    a: 1.0,
-};
-const LABEL: RGBA = RGBA {
-    r: 0.1,
-    g: 0.1,
-    b: 0.1,
-    a: 1.0,
-};
+use crate::geometry::{Pt, Rect};
+use crate::model::{Page, Size, TitleBlock, RGBA};
+use crate::plot::{plot_page, Anchor, Face, Plotter, Text};
 
 pub struct Svg;
 
@@ -115,360 +40,175 @@ impl Svg {
             num(w),
             num(h)
         ));
-        out.push_str(&format!(
-            "<rect x=\"0\" y=\"0\" width=\"{}\" height=\"{}\" fill=\"none\" \
-             stroke=\"#8c8c8c\" stroke-width=\"0.35\"/>\n",
-            num(w),
-            num(h)
-        ));
-
-        title_block(sheet, page, title, page_index, page_count, &mut out);
-
-        for part in &page.parts {
-            for item in part.visible_items() {
-                let flagged = item.kind == PrimitiveKind::NetLabel
-                    && item.net_symbol().is_none()
-                    && off_page.contains(item.text.trim());
-                if flagged {
-                    flag(
-                        &mut out,
-                        h,
-                        item,
-                        visible(item.color),
-                        item.line_width.max(0.05),
-                    );
-                } else {
-                    primitive(&mut out, h, item);
-                }
-            }
-        }
-
+        let mut writer = SvgWriter { out, sheet_h: h };
+        plot_page(
+            &mut writer,
+            sheet,
+            page,
+            title,
+            page_index,
+            page_count,
+            off_page,
+        );
+        let mut out = writer.out;
         out.push_str("</svg>\n");
         out
     }
 }
 
-fn title_block(
-    sheet: Size,
-    page: &Page,
-    title: Option<&TitleBlock>,
-    page_index: usize,
-    page_count: usize,
-    out: &mut String,
-) {
-    let block = title.cloned().unwrap_or_default();
-    let x0 = sheet.0 - TITLE_MARGIN - TITLE_W;
-    let y0 = TITLE_MARGIN;
-    let sheet_label = format!("{} of {}", page_index + 1, page_count);
-
-    // dx, dy, w, h, text, font size — together these tile the block.
-    let cells: [(f64, f64, f64, f64, String, f64); 7] = [
-        (0.0, 16.0, TITLE_W, TITLE_H - 16.0, block.title.clone(), 6.0),
-        (0.0, 8.0, 60.0, 8.0, page.name.clone(), 3.5),
-        (60.0, 8.0, 25.0, 8.0, block.revision.clone(), 3.5),
-        (85.0, 8.0, 45.0, 8.0, block.date.clone(), 3.5),
-        (0.0, 0.0, 45.0, 8.0, block.author.clone(), 3.5),
-        (45.0, 0.0, 45.0, 8.0, block.company.clone(), 3.5),
-        (90.0, 0.0, 40.0, 8.0, sheet_label, 3.5),
-    ];
-    for (dx, dy, dw, dh, content, size) in cells {
-        let rx = x0 + dx;
-        let ry = y0 + dy;
-        out.push_str(&format!(
-            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" \
-             stroke=\"#1a1a1a\" stroke-width=\"0.35\"/>\n",
-            num(rx),
-            num(fy(sheet.1, ry + dh)),
-            num(dw),
-            num(dh),
-        ));
-        if !content.is_empty() {
-            let at = Pt::new(rx + 1.5, ry + dh / 2.0);
-            text_el(out, sheet.1, at, Font::sans(size), "start", &content, LABEL);
-        }
-    }
-}
-
-fn primitive(out: &mut String, sheet_h: f64, p: &Primitive) {
-    let start = out.len();
-    primitive_shape(out, sheet_h, p);
-    if p.can_style() {
-        if let Some(dashes) = p.line_style.dasharray(p.line_width.max(0.05)) {
-            dash_outlines(out, start, &dashes);
-        }
-    }
-}
-
-/// Give the outlines written since `start` a `stroke-dasharray`.
-fn dash_outlines(out: &mut String, start: usize, dashes: &str) {
-    let styled = out[start..].replace(
-        "fill=\"none\"",
-        &format!("fill=\"none\" stroke-dasharray=\"{dashes}\""),
-    );
-    out.truncate(start);
-    out.push_str(&styled);
-}
-
-fn primitive_shape(out: &mut String, sheet_h: f64, p: &Primitive) {
-    let c = visible(p.color);
-    let w = p.line_width.max(0.05);
-    match p.kind {
-        PrimitiveKind::Line | PrimitiveKind::Wire => {
-            if p.points.len() >= 2 {
-                polyline(out, sheet_h, &p.points, false, c, w);
-            }
-        }
-        PrimitiveKind::Rectangle => {
-            if p.filled && p.can_fill() {
-                polygon_fill(out, sheet_h, &p.points, c);
-            }
-            if p.points.len() >= 2 {
-                polyline(out, sheet_h, &p.points, true, c, w);
-            }
-        }
-        PrimitiveKind::Circle2pt
-        | PrimitiveKind::Circle3pt
-        | PrimitiveKind::Arc2pt
-        | PrimitiveKind::Arc3pt => match p.arc() {
-            Some(a) => {
-                let pts = sample_arc(&a, 96);
-                if p.filled && a.is_full_circle() {
-                    polygon_fill(out, sheet_h, &pts, c);
-                }
-                polyline(out, sheet_h, &pts, a.is_full_circle(), c, w);
-            }
-            None => {
-                if p.points.len() >= 2 {
-                    polyline(out, sheet_h, &p.points, false, c, w);
-                }
-            }
-        },
-        PrimitiveKind::Bezier => {
-            if p.points.len() >= 4 {
-                bezier(out, sheet_h, &p.points, p.filled, c, w);
-            }
-        }
-        PrimitiveKind::Pin => {
-            for (a, b) in p.pin_segments() {
-                polyline(out, sheet_h, &[a, b], false, c, w);
-            }
-            for (a, b) in crate::no_connect::marker(p).into_iter().flatten() {
-                polyline(out, sheet_h, &[a, b], false, c, w);
-            }
-            let dir = Pt::polar(1.0, p.angle);
-            let length = p.radius.max(1.0);
-            let mid = p.points[0] + dir * (length / 2.0);
-            let number = if p.shows_pin_number() {
-                p.number.to_string()
-            } else {
-                String::new()
-            };
-            text_el(
-                out,
-                sheet_h,
-                mid,
-                Font::mono(PIN_FONT_SIZE),
-                "middle",
-                &number,
-                c,
-            );
-            if !p.text.is_empty() && p.name_hidden != Some(true) {
-                let end = p.points[0] + dir * length;
-                let name_width = approx_text_size(&p.text, PIN_FONT_SIZE).0;
-                let center = end + dir * (1.5 + name_width / 2.0);
-                let font = Font::mono(PIN_FONT_SIZE);
-                text_el(out, sheet_h, center, font, "middle", &p.text, c);
-            }
-        }
-        PrimitiveKind::Text => {
-            let center = if p.radius < 0.5 {
-                p.points[0]
-            } else {
-                p.text_anchor()
-            };
-            let (font, c) = label_look(p.field, c);
-            text_el(out, sheet_h, center, font, "middle", &p.text, c);
-        }
-        PrimitiveKind::NetLabel => net_label(out, sheet_h, p, c, w),
-    }
-}
-
-fn net_label(out: &mut String, sheet_h: f64, p: &Primitive, c: RGBA, w: f64) {
-    if let Some(sym) = p.net_symbol() {
-        for (a, b) in &sym.segments {
-            polyline(out, sheet_h, &[*a, *b], false, c, w);
-        }
-        for shape in &sym.solid {
-            polygon_fill(out, sheet_h, shape, c);
-        }
-        let height = approx_text_size(&p.text, NET_LABEL_FONT_SIZE).1;
-        let center = p.points[0] + sym.axis * (sym.text_distance + 1.0 + height / 2.0);
-        text_el(
-            out,
-            sheet_h,
-            center,
-            Font::sans(NET_LABEL_FONT_SIZE),
-            "middle",
-            &p.text,
-            c,
-        );
-        return;
-    }
-    // Plain label: a dot where the wire ends, and the name inline after it.
-    let a = p.points[0];
-    out.push_str(&format!(
-        "<circle cx=\"{}\" cy=\"{}\" r=\"0.75\" fill=\"{}\" fill-opacity=\"{}\"/>\n",
-        num(a.x),
-        num(fy(sheet_h, a.y)),
-        hex(c),
-        opacity(c),
-    ));
-    let width = approx_text_size(&p.text, NET_LABEL_FONT_SIZE).0;
-    let piece = inline_label_piece(&p.text, width, a, p.angle);
-    turned_text(out, sheet_h, &piece, c);
-}
-
-/// An off-page net label: a flag pointing at the wire, the name inside.
-fn flag(out: &mut String, sheet_h: f64, p: &Primitive, c: RGBA, w: f64) {
-    let size = approx_text_size(&p.text, NET_LABEL_FONT_SIZE);
-    let (outline, piece) = flag_label(&p.text, size.0, size.1, p.points[0], p.angle);
-    polyline(out, sheet_h, &outline, true, c, w);
-    turned_text(out, sheet_h, &piece, c);
-}
-
-/// A piece of label text, centred and turned as it is on screen.
-fn turned_text(out: &mut String, sheet_h: f64, piece: &Piece, c: RGBA) {
-    let start = out.len();
-    text_el(
-        out,
-        sheet_h,
-        piece.center,
-        Font::sans(NET_LABEL_FONT_SIZE),
-        "middle",
-        &piece.text,
-        c,
-    );
-    if piece.rotation.abs() > 1e-9 && out.len() > start {
-        // SVG turns clockwise with y down; the model turns anticlockwise.
-        let turn = format!(
-            "<text transform=\"rotate({} {} {})\" ",
-            num(-piece.rotation.to_degrees()),
-            num(piece.center.x),
-            num(fy(sheet_h, piece.center.y)),
-        );
-        let element = out[start..].replacen("<text ", &turn, 1);
-        out.truncate(start);
-        out.push_str(&element);
-    }
-}
-
-// MARK: - Elements
-
-fn polyline(out: &mut String, sheet_h: f64, pts: &[Pt], closed: bool, c: RGBA, w: f64) {
-    if pts.len() < 2 {
-        return;
-    }
-    let tag = if closed { "polygon" } else { "polyline" };
-    out.push_str(&format!(
-        "<{tag} points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"{}\" \
-         stroke-width=\"{}\"/>\n",
-        points_attr(sheet_h, pts),
-        hex(c),
-        opacity(c),
-        num(w),
-    ));
-}
-
-fn polygon_fill(out: &mut String, sheet_h: f64, pts: &[Pt], c: RGBA) {
-    if pts.len() < 3 {
-        return;
-    }
-    out.push_str(&format!(
-        "<polygon points=\"{}\" fill=\"{}\" fill-opacity=\"{}\" stroke=\"none\"/>\n",
-        points_attr(sheet_h, pts),
-        hex(c),
-        opacity(c),
-    ));
-}
-
-fn bezier(out: &mut String, sheet_h: f64, pts: &[Pt], filled: bool, c: RGBA, w: f64) {
-    let (p0, c1, c2, p3) = (pts[0], pts[1], pts[2], pts[3]);
-    let d = format!(
-        "M {} {} C {} {} {} {} {} {}",
-        num(p0.x),
-        num(fy(sheet_h, p0.y)),
-        num(c1.x),
-        num(fy(sheet_h, c1.y)),
-        num(c2.x),
-        num(fy(sheet_h, c2.y)),
-        num(p3.x),
-        num(fy(sheet_h, p3.y)),
-    );
-    if filled {
-        out.push_str(&format!(
-            "<path d=\"{d} Z\" fill=\"{}\" fill-opacity=\"{}\" stroke=\"none\"/>\n",
-            hex(c),
-            opacity(c),
-        ));
-    }
-    out.push_str(&format!(
-        "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"{}\" \
-         stroke-width=\"{}\"/>\n",
-        hex(c),
-        opacity(c),
-        num(w),
-    ));
-}
-
-fn text_el(
-    out: &mut String,
+/// SVG elements written into `out` for a sheet `sheet_h` high.
+struct SvgWriter {
+    out: String,
     sheet_h: f64,
-    at: Pt,
-    font: Font,
-    anchor: &str,
-    content: &str,
-    c: RGBA,
-) {
-    if content.is_empty() {
-        return;
+}
+
+impl SvgWriter {
+    fn fy(&self, y: f64) -> f64 {
+        self.sheet_h - y
     }
-    out.push_str(&format!(
-        "<text x=\"{}\" y=\"{}\" font-family=\"{}\" font-weight=\"{}\" \
-         font-size=\"{}\" text-anchor=\"{anchor}\" dominant-baseline=\"central\" \
-         fill=\"{}\" fill-opacity=\"{}\">{}</text>\n",
-        num(at.x),
-        num(fy(sheet_h, at.y)),
-        font.family,
-        font.weight,
-        num(font.size),
-        hex(c),
-        opacity(c),
-        escape(content),
-    ));
-}
 
-// MARK: - Helpers
-
-fn sample_arc(a: &Arc, steps: usize) -> Vec<Pt> {
-    (0..=steps)
-        .map(|k| {
-            let ang = a.start + a.sweep * (k as f64 / steps as f64);
-            a.center + Pt::polar(a.radius, ang)
-        })
-        .collect()
-}
-
-/// Light ink (from the old navy sheet) would vanish on white, so darken it.
-fn visible(c: RGBA) -> RGBA {
-    if c.luminance() > 0.7 {
-        BLACK
-    } else {
-        c
+    fn points_attr(&self, pts: &[Pt]) -> String {
+        pts.iter()
+            .map(|p| format!("{},{}", num(p.x), num(self.fy(p.y))))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
-fn fy(sheet_h: f64, y: f64) -> f64 {
-    sheet_h - y
+/// ` stroke-dasharray="…"` for `dashes`, or nothing for a solid line.
+fn dash_attr(dashes: &[f64]) -> String {
+    if dashes.is_empty() {
+        return String::new();
+    }
+    let list = dashes
+        .iter()
+        .map(|v| format!("{}", (v * 1000.0).round() / 1000.0))
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(" stroke-dasharray=\"{list}\"")
+}
+
+impl Plotter for SvgWriter {
+    fn line(&mut self, pts: &[Pt], closed: bool, color: RGBA, width: f64, dashes: &[f64]) {
+        if pts.len() < 2 {
+            return;
+        }
+        let tag = if closed { "polygon" } else { "polyline" };
+        let element = format!(
+            "<{tag} points=\"{}\" fill=\"none\"{} stroke=\"{}\" stroke-opacity=\"{}\" \
+             stroke-width=\"{}\"/>\n",
+            self.points_attr(pts),
+            dash_attr(dashes),
+            hex(color),
+            opacity(color),
+            num(width),
+        );
+        self.out.push_str(&element);
+    }
+
+    fn fill(&mut self, pts: &[Pt], color: RGBA) {
+        if pts.len() < 3 {
+            return;
+        }
+        let element = format!(
+            "<polygon points=\"{}\" fill=\"{}\" fill-opacity=\"{}\" stroke=\"none\"/>\n",
+            self.points_attr(pts),
+            hex(color),
+            opacity(color),
+        );
+        self.out.push_str(&element);
+    }
+
+    fn curve(&mut self, p: [Pt; 4], filled: bool, color: RGBA, width: f64, dashes: &[f64]) {
+        let [p0, c1, c2, p3] = p;
+        let d = format!(
+            "M {} {} C {} {} {} {} {} {}",
+            num(p0.x),
+            num(self.fy(p0.y)),
+            num(c1.x),
+            num(self.fy(c1.y)),
+            num(c2.x),
+            num(self.fy(c2.y)),
+            num(p3.x),
+            num(self.fy(p3.y)),
+        );
+        if filled {
+            self.out.push_str(&format!(
+                "<path d=\"{d} Z\" fill=\"{}\" fill-opacity=\"{}\" stroke=\"none\"/>\n",
+                hex(color),
+                opacity(color),
+            ));
+        }
+        self.out.push_str(&format!(
+            "<path d=\"{d}\" fill=\"none\"{} stroke=\"{}\" stroke-opacity=\"{}\" \
+             stroke-width=\"{}\"/>\n",
+            dash_attr(dashes),
+            hex(color),
+            opacity(color),
+            num(width),
+        ));
+    }
+
+    fn disc(&mut self, center: Pt, radius: f64, color: RGBA) {
+        let element = format!(
+            "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\" fill-opacity=\"{}\"/>\n",
+            num(center.x),
+            num(self.fy(center.y)),
+            num(radius),
+            hex(color),
+            opacity(color),
+        );
+        self.out.push_str(&element);
+    }
+
+    fn rect(&mut self, r: Rect, color: RGBA, width: f64) {
+        let element = format!(
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" \
+             stroke=\"{}\" stroke-width=\"{}\"/>\n",
+            num(r.x),
+            num(self.fy(r.max_y())),
+            num(r.w),
+            num(r.h),
+            hex(color),
+            num(width),
+        );
+        self.out.push_str(&element);
+    }
+
+    fn text(&mut self, text: &Text) {
+        if text.content.is_empty() {
+            return;
+        }
+        let (family, weight) = match text.font.face {
+            Face::Sans => ("Helvetica, Arial, sans-serif", 400),
+            Face::Bold => ("Helvetica, Arial, sans-serif", 600),
+            Face::Mono => ("Menlo, Monaco, monospace", 400),
+        };
+        let anchor = match text.anchor {
+            Anchor::Start => "start",
+            Anchor::Middle => "middle",
+        };
+        let (x, y) = (num(text.at.x), num(self.fy(text.at.y)));
+        // SVG turns clockwise with y down; the model turns anticlockwise.
+        let turn = if text.rotation.abs() > 1e-9 {
+            format!(
+                " transform=\"rotate({} {x} {y})\"",
+                num(-text.rotation.to_degrees())
+            )
+        } else {
+            String::new()
+        };
+        let element = format!(
+            "<text{turn} x=\"{x}\" y=\"{y}\" font-family=\"{family}\" font-weight=\"{weight}\" \
+             font-size=\"{}\" text-anchor=\"{anchor}\" dominant-baseline=\"central\" \
+             fill=\"{}\" fill-opacity=\"{}\">{}</text>\n",
+            num(text.font.size),
+            hex(text.color),
+            opacity(text.color),
+            escape(text.content),
+        );
+        self.out.push_str(&element);
+    }
 }
 
 fn num(n: f64) -> String {
@@ -482,13 +222,6 @@ fn hex(c: RGBA) -> String {
 
 fn opacity(c: RGBA) -> String {
     num(c.a.clamp(0.0, 1.0))
-}
-
-fn points_attr(sheet_h: f64, pts: &[Pt]) -> String {
-    pts.iter()
-        .map(|p| format!("{},{}", num(p.x), num(fy(sheet_h, p.y))))
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn escape(s: &str) -> String {
@@ -509,7 +242,7 @@ fn escape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Part;
+    use crate::model::{Part, Primitive, PrimitiveKind};
 
     #[test]
     fn plain_labels_are_inline_and_off_page_ones_are_flags() {
@@ -563,18 +296,8 @@ mod tests {
     }
 
     #[test]
-    fn references_are_bold_and_values_lighter() {
-        let ink = RGBA {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: 1.0,
-        };
-        let (font, c) = label_look(Some(LabelField::Reference), ink);
-        assert_eq!((font.weight, c.a), (600, 1.0));
-        let (font, c) = label_look(Some(LabelField::Value), ink);
-        assert_eq!((font.weight, c.a), (400, QUIET_LABEL));
-        assert_eq!(label_look(None, ink).1.a, 1.0);
-        assert_eq!(Font::mono(1.0).family, Font::MONO);
+    fn dashed_lines_carry_their_pattern() {
+        assert_eq!(dash_attr(&[]), "");
+        assert_eq!(dash_attr(&[1.0, 0.5]), " stroke-dasharray=\"1 0.5\"");
     }
 }

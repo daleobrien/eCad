@@ -308,11 +308,18 @@ Under **File ▸ Export**:
   references and quantities.
 - **KiCad Netlist** — a KiCad `(version D)` netlist of components and pin nodes.
 - **SVG** — the current page as a standalone vector file.
+- **PDF** — every sheet, one to a page at its real size, as vectors, with
+  the title block filled in. It uses the standard PDF fonts (Helvetica and
+  Courier), so nothing is embedded; Ω is written "Ohm", as those fonts lack
+  it.
 - **Manufacturing Files…** — for a PCB: Gerber copper (per layer), solder mask,
   paste, silkscreen (outlines and references) and board edge; an Excellon drill
   file; positions and BOM CSVs; and a fabrication note.
 
-(PDF and PNG export aren't available yet.)
+**File ▸ Print…** (**⌘P**) opens the drawing as a PDF in Preview (or the
+system's PDF viewer), ready to print with its Print command.
+
+(PNG export isn't available yet.)
 
 ## The PCB
 

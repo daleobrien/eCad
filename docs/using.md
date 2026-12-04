@@ -72,6 +72,14 @@ part's symbol follows the pointer at its real size, snapped to the grid, and
 dropping places it just where it is shown, with the next free reference. Clicking a row does not place
 anything.
 
+A **multi-unit part** (a dual op amp, a quad gate) has one row, marked with
+its number of units. Dragging it places one unit at a time — A, B, C… — and
+the units share one reference (`U1A`, `U1B`…) and one footprint. Once every
+unit is placed, the next drag starts the next reference. Units move, wire and
+edit on their own; the reference, value and footprint are shared, so changing
+one unit changes them all. On the PCB the units are one component: one
+footprint and one line in the BOM.
+
 ## Selecting and moving
 
 - Click to select a part; **shift/⌘-click** toggles; drag empty space to
@@ -88,9 +96,12 @@ anything.
 - **R** rotates 90°, **F** flips, **L** toggles a filled outline, and the arrow
   keys nudge. The toolbar's line width and colour restyle the selection (and
   set the ink for new items).
-- **Group** joins the selected parts into one; **Explode** splits a part into
-  its pieces, which remember the part, so grouping all of them again restores
-  it (reference, details and library link).
+- **Group** joins the selected parts into one; **Explode** splits a group back
+  into the parts it was made from, so grouping and ungrouping is reversible
+  (moving, turning or restyling the group carries through, and the parts'
+  board placements are kept and put back when ungrouped). A part in its own right still explodes
+  into its primitives, which remember the part, so grouping all of them again
+  restores it (reference, details and library link).
 - **Making a part:** select some drawing (lines, shapes, pins, text) and
   **Group** it; the Details panel then offers **Make Part**, which gives the
   group a reference (the next free U), value, footprint and the other details,
@@ -218,7 +229,8 @@ showing the design check:
   place, and typing R12 or R? sets the prefix and number. Boxes are as wide
   as their text, up to the room there is, and longer text ends in … until
   you edit it. Under them is the library part it's a copy of (read-only),
-  with "2 of 5" when the drawing has several copies. The footprint card
+  with "2 of 5" when the drawing has several copies. A multi-unit part also
+    shows its unit ("Unit B of 4"). The footprint card
   shows a small drawing, its name and pad count: click to choose another. An
   eye at the right of each shows or hides that label on the sheet.
   **Placement**, **Parameters** and **Pins** start folded, with a summary
@@ -296,11 +308,13 @@ afresh, sheet by sheet, in rows from the top and left to right along each
 row. The list shows each change (R? → R3, with the sheet when there are
 several); click a line to show that part. **Apply** makes the changes (one
 undo puts them back); **Cancel** leaves everything as it was. References never
-change on their own.
+change on their own. The units of a multi-unit part are one part here: they
+are numbered once, together.
 
 ## Finding
 
-**Edit ▸ Find…** (**⌘F**) jumps to a part by reference (U1) or to a net by name
+**Edit ▸ Find…** (**⌘F**) jumps to a part by reference (U1, or U1B for one
+unit of a multi-unit part) or to a net by name
 (switches page, selects it and centres it).
 
 **Edit ▸ Find and Replace…** (**⇧⌘F**) opens a card in the Details panel:
@@ -505,7 +519,8 @@ of your drawing:
 
 - **A part:** the pencil on its row in the library sidebar. The part opens on
   a sheet with all the schematic tools and its details in the panel. Anything drawn beside it joins it when
-  it's saved.
+  it's saved. A multi-unit part opens with its units side by side, and saves
+  back as one part.
 - **A footprint:** the pencil on its row in the sidebar's Footprints list. The
   footprint opens as loose pads and drawing on an endless board — solder mask
   filling the whole view, with no sheet or board edge — with the PCB's
@@ -530,12 +545,14 @@ Under **Tools**:
 
 - **Import KiCad Footprint…** — adds `.kicad_mod` files to `Library/Footprints`.
 - **Import KiCad Symbols…** — converts `.kicad_sym` symbols to parts in
-  `Library/Imported` (one file per symbol, or per unit).
+  `Library/Imported`, one file per symbol; a multi-unit symbol stays one part
+  with its units.
 - **Import KiCad Schematic…** — opens a `.kicad_sch` (KiCad 6+) as a drawing:
   symbols, wires, net labels, text, no-connect flags, sheet size and title
-  block. Power and ground symbols become net-label styles; buses, hierarchical
-  sheets and images are skipped (and reported). It replaces the current window's
-  drawing, unsaved until you Save As.
+  block. Power and ground symbols become net-label styles; units of one
+  multi-unit symbol arrive as one part with separate units; buses,
+  hierarchical sheets and images are skipped (and reported). It replaces the
+  current window's drawing, unsaved until you Save As.
 
 ## Keyboard
 

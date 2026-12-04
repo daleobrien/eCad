@@ -105,7 +105,9 @@ impl SheetView {
         let mut pasted = Vec::new();
         if let Some(page) = self.page_mut() {
             for mut part in clip {
-                part.id = Uuid::new_v4();
+                // Fresh ids for the copy, its grouped members, its units and
+                // its explosion pieces, so nothing collides with the original.
+                part.reassign_ids();
                 part.move_by(offset);
                 ids.insert(part.id);
                 pasted.push(part.clone());
@@ -199,18 +201,54 @@ impl SheetView {
         centre: Pt,
         cx: &mut Context<Self>,
     ) {
+        let count = definition.unit_count();
+        let (group, number) = self.next_unit_slot(rel, definition);
         let link = LibraryLink::new(rel.to_string(), centre);
-        let items = definition
-            .items
-            .iter()
-            .map(|item| link.apply(item))
-            .collect();
+        let source = if definition.units.is_empty() {
+            &definition.items
+        } else {
+            definition.unit_items(number)
+        };
+        let items = source.iter().map(|item| link.apply(item)).collect();
         let mut placed = Part::new(items, definition.info.clone());
         placed.link = Some(link);
-        let mut used = self.drawing.used_indices();
-        let mut one = vec![placed];
-        number_parts(&mut one, &mut used);
-        let mut placed = one.pop().unwrap();
+        match group {
+            // Another unit of a part already on the sheet: it joins that
+            // part, with the same reference, value and footprint.
+            Some(group) => {
+                if let Some(existing) = self
+                    .drawing
+                    .pages
+                    .iter()
+                    .flat_map(|page| page.parts.iter())
+                    .find(|part| part.unit.as_ref().is_some_and(|unit| unit.group == group))
+                {
+                    placed.info = existing.info.clone();
+                }
+                placed.unit = Some(Unit {
+                    group,
+                    number: number as u8,
+                    count: count as u8,
+                    name: definition.unit_name(number),
+                });
+            }
+            // A new physical part. For a multi-unit library part it starts
+            // with unit A; the next drops add B, C… to it.
+            None => {
+                if count > 1 {
+                    placed.unit = Some(Unit {
+                        group: Uuid::new_v4(),
+                        number: 1,
+                        count: count as u8,
+                        name: definition.unit_name(1),
+                    });
+                }
+                let mut used = self.drawing.used_indices();
+                let mut one = vec![placed];
+                number_parts(&mut one, &mut used);
+                placed = one.pop().unwrap();
+            }
+        }
         placed.sync_labels();
         let id = placed.id;
         self.push_undo();
@@ -223,6 +261,73 @@ impl SheetView {
         self.pending.clear();
         self.wire_cursor = None;
         cx.notify();
+    }
+
+    /// The unit a drop of library part `rel` would place next (1 for an
+    /// ordinary part), for the drag preview and the library row.
+    pub(crate) fn next_unit_number(&self, rel: &str, definition: &Part) -> usize {
+        self.next_unit_slot(rel, definition).1
+    }
+
+    /// Where a drop of library part `rel` goes: the physical part it joins
+    /// and the unit number. `None` starts a new physical part. Multi-unit
+    /// parts fill up in reference order — A, B, C… — before a new reference
+    /// is started.
+    fn next_unit_slot(&self, rel: &str, definition: &Part) -> (Option<Uuid>, usize) {
+        struct Slot {
+            index: i32,
+            order: usize,
+            group: Uuid,
+            present: std::collections::BTreeSet<usize>,
+        }
+        let count = definition.unit_count();
+        if count <= 1 {
+            return (None, 1);
+        }
+        let mut slots: Vec<Slot> = Vec::new();
+        for page in &self.drawing.pages {
+            for part in &page.parts {
+                let Some(unit) = part.unit.as_ref() else {
+                    continue;
+                };
+                if part.link.as_ref().is_none_or(|link| link.path != rel) {
+                    continue;
+                }
+                let index = part
+                    .info
+                    .as_ref()
+                    .and_then(|info| info.index)
+                    .unwrap_or(i32::MAX);
+                match slots.iter().position(|slot| slot.group == unit.group) {
+                    Some(at) => {
+                        slots[at].present.insert(unit.number as usize);
+                    }
+                    None => {
+                        let order = slots.len();
+                        slots.push(Slot {
+                            index,
+                            order,
+                            group: unit.group,
+                            present: std::collections::BTreeSet::from([unit.number as usize]),
+                        });
+                    }
+                }
+            }
+        }
+        slots.sort_by_key(|slot| (slot.index, slot.order));
+        for slot in slots {
+            if slot
+                .present
+                .iter()
+                .any(|number| *number == 0 || *number > count)
+            {
+                continue;
+            }
+            if let Some(missing) = (1..=count).find(|number| !slot.present.contains(number)) {
+                return (Some(slot.group), missing);
+            }
+        }
+        (None, 1)
     }
 
     /// Set the line style for new lines and shapes, and restyle the selected

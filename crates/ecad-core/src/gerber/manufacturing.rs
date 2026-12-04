@@ -130,16 +130,12 @@ pub fn manufacturing(
         }
     }
     // Reference designators, as stroked silk text.
-    let mut refs: HashMap<Uuid, &Part> = HashMap::new();
-    for part in drawing.board_parts() {
-        refs.insert(part.id, part);
-    }
     for placement in &board.placements {
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
         };
-        let Some(reference) = refs
-            .get(&placement.part)
+        let Some(reference) = drawing
+            .placement_part(placement)
             .and_then(|part| part.info.as_ref())
             .map(|info| info.reference())
         else {
@@ -201,13 +197,9 @@ pub fn manufacturing(
     }
 
     // Assembly: positions and a bill of materials, as JLCPCB lays them out.
-    let mut parts: HashMap<Uuid, &Part> = HashMap::new();
-    for part in drawing.board_parts() {
-        parts.insert(part.id, part);
-    }
     let reference = |placement: &BoardPlacement| -> String {
-        parts
-            .get(&placement.part)
+        drawing
+            .placement_part(placement)
             .and_then(|part| part.info.as_ref())
             .map(|info| info.reference())
             .unwrap_or_default()
@@ -218,8 +210,8 @@ pub fn manufacturing(
     let mut positions = vec!["Designator,Mid X,Mid Y,Layer,Rotation".to_string()];
     let mut bom: BTreeMap<String, BomLine> = BTreeMap::new();
     for placement in &placements {
-        let Some(info) = parts
-            .get(&placement.part)
+        let Some(info) = drawing
+            .placement_part(placement)
             .and_then(|part| part.info.as_ref())
         else {
             continue;
@@ -307,7 +299,7 @@ pub fn manufacturing(
     files.push((format!("{name}-bom.csv"), bom_lines.join("\n") + "\n"));
 
     let placed = board.placements.len();
-    let total = drawing.board_parts().len();
+    let total = drawing.board_components().len();
     if total > placed {
         let missing = total - placed;
         notes.push(if missing == 1 {

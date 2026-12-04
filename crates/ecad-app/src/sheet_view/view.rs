@@ -99,11 +99,6 @@ impl Render for SheetView {
                 }
             }
         }
-        for part in drawing.board_parts() {
-            if let Some(info) = part.info.as_ref() {
-                board_refs.insert(part.id, (info.reference(), info.value.clone()));
-            }
-        }
         let board_selection: HashSet<Uuid> = self.board_selection.clone();
         // A part selected on one side shows selected on the other.
         let placements = self
@@ -112,6 +107,14 @@ impl Render for SheetView {
             .and_then(|i| self.drawing.pages[i].board.as_ref())
             .map(|board| board.placements.clone())
             .unwrap_or_default();
+        for placement in &placements {
+            if let Some(info) = drawing
+                .placement_part(placement)
+                .and_then(|part| part.info.as_ref())
+            {
+                board_refs.insert(placement.part, (info.reference(), info.value.clone()));
+            }
+        }
         let linked_parts: HashSet<Uuid> = placements
             .iter()
             .filter(|p| self.board_selection.contains(&p.id))
@@ -363,7 +366,7 @@ impl Render for SheetView {
                             }
                         }
                         if let Some(part) = picked_up.as_ref() {
-                            library::paint_preview(part, &view, window, cx);
+                            library::paint_preview(part, 1, &view, window, cx);
                         }
                     },
                 )

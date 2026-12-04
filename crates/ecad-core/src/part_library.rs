@@ -11,8 +11,8 @@
 use crate::geometry::Pt;
 use uuid::Uuid;
 
-use crate::model::{Drawing, Part, PartInfo};
-use crate::primitive::Transform;
+use crate::model::{unit_letter, Drawing, Part, PartInfo, Unit, UnitDrawing};
+use crate::primitive::{Extent, Transform};
 
 /// Give a group of drawing (a part with no details) the details of a part,
 /// so it can be numbered, labelled and saved. Returns false, changing
@@ -23,6 +23,8 @@ pub fn make_part(part: &mut Part) -> bool {
     }
     part.info = Some(PartInfo::default());
     part.exploded_from = None;
+    part.grouped_from.clear();
+    part.grouped_placements.clear();
     part.sync_labels();
     true
 }
@@ -55,13 +57,31 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
             let Some(link) = part.link.as_ref().filter(|link| link.path == path) else {
                 continue;
             };
-            let mut items: Vec<_> = definition
-                .items
-                .iter()
-                .map(|item| link.apply(item))
-                .collect();
+            let number = crate::units::number(part);
+            let source = if definition.units.is_empty() {
+                &definition.items
+            } else {
+                if number > definition.unit_count() {
+                    continue;
+                }
+                definition.unit_items(number)
+            };
+            let mut items: Vec<_> = source.iter().map(|item| link.apply(item)).collect();
             crate::no_connect::keep_marks(&part.items, &mut items);
             part.items = items;
+            if definition.is_multi_unit() {
+                let id = part.id;
+                let unit = part.unit.get_or_insert_with(|| Unit {
+                    group: id,
+                    number: number as u8,
+                    count: definition.unit_count() as u8,
+                    name: definition.unit_name(number),
+                });
+                unit.count = definition.unit_count() as u8;
+                unit.name = definition.unit_name(number);
+            } else {
+                part.unit = None;
+            }
             if part.info.is_none() {
                 part.info = definition.info.clone();
             }
@@ -74,10 +94,136 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
 
 /// Library part `definition` laid out on an editing sheet with its origin
 /// at `at`: a fresh copy with the same details, not linked to the library.
+/// For a multi-unit part this is its first unit; use [`for_editing_units`] to
+/// edit every unit.
 pub fn for_editing(definition: &Part, at: Pt) -> Part {
-    let mut part = Part::new(definition.items.clone(), definition.info.clone());
+    let mut part = Part::new(definition.unit_items(1).to_vec(), definition.info.clone());
     part.move_by(at);
     part
+}
+
+/// Every unit of library part `definition` laid out on an editing sheet,
+/// side by side and centred on `at`, each with the same details and its own
+/// unit marker. One part for an ordinary part.
+pub fn for_editing_units(definition: &Part, at: Pt) -> Vec<Part> {
+    if !definition.is_multi_unit() {
+        return vec![for_editing(definition, at)];
+    }
+    let group = Uuid::new_v4();
+    let count = definition.unit_count();
+    let mut parts: Vec<Part> = (1..=count)
+        .map(|number| {
+            let mut part = Part::new(
+                definition.unit_items(number).to_vec(),
+                definition.info.clone(),
+            );
+            part.unit = Some(Unit {
+                group,
+                number: number as u8,
+                count: count as u8,
+                name: definition.unit_name(number),
+            });
+            part.sync_labels();
+            part
+        })
+        .collect();
+    // Lay them left to right, centred on `at`, with a gap between.
+    let gap = 20.0;
+    let widths: Vec<f64> = parts.iter().map(|part| part.bounds().w).collect();
+    let total: f64 = widths.iter().sum::<f64>() + gap * count.saturating_sub(1) as f64;
+    let mut x = at.x - total / 2.0;
+    for (part, width) in parts.iter_mut().zip(widths) {
+        let bounds = part.bounds();
+        part.move_by(Pt::new(x - bounds.x, at.y - bounds.center().y));
+        x += width + gap;
+    }
+    parts
+}
+
+/// The multi-unit library definition made from an editing sheet's `parts`:
+/// each unit's drawing (and anything drawn loose, which joins the first unit)
+/// put back on its own origin. `None` if no part carries a unit marker.
+pub fn library_definition_units(parts: &[Part], pitch: f64) -> Option<Part> {
+    use std::collections::BTreeMap;
+
+    let unit_of = |part: &Part| {
+        part.unit.clone().or_else(|| {
+            part.exploded_from
+                .as_ref()
+                .and_then(|from| from.unit.clone())
+        })
+    };
+    let mut by_unit: BTreeMap<u8, Vec<&Part>> = BTreeMap::new();
+    let mut loose: Vec<&Part> = Vec::new();
+    for part in parts {
+        match unit_of(part) {
+            Some(unit) => by_unit.entry(unit.number).or_default().push(part),
+            None => loose.push(part),
+        }
+    }
+    let first = *by_unit.keys().next()?;
+    let info_of = |part: &Part| {
+        part.info
+            .clone()
+            .or_else(|| part.exploded_from.as_ref()?.info.clone())
+    };
+    let mut info = parts
+        .iter()
+        .filter(|part| unit_of(part).is_some())
+        .find_map(info_of)
+        .or_else(|| parts.iter().find_map(info_of))
+        .unwrap_or_default();
+    info.index = None;
+
+    let mut units: Vec<UnitDrawing> = Vec::new();
+    for (number, mut members) in by_unit {
+        if number == first {
+            members.extend(loose.iter().copied());
+        }
+        let name = members
+            .iter()
+            .find_map(|part| unit_of(part))
+            .map(|unit| unit.label())
+            .unwrap_or_else(|| unit_letter(number));
+        let mut items: Vec<_> = members
+            .iter()
+            .flat_map(|part| part.items.iter().cloned())
+            .collect();
+        let probe = Part::new(items.clone(), Some(info.clone()));
+        let origin = probe.reference_point().snapped(pitch);
+        for item in &mut items {
+            item.move_by(-origin);
+        }
+        units.push(UnitDrawing { name, items });
+    }
+
+    // Library definitions are unnumbered: each unit's labels read U?A, U?B…
+    let count = units.len();
+    for (index, unit) in units.iter_mut().enumerate() {
+        let mut probe = Part::new(std::mem::take(&mut unit.items), Some(info.clone()));
+        probe.unit = Some(Unit {
+            group: Uuid::nil(),
+            number: index as u8 + 1,
+            count: count as u8,
+            name: unit.name.clone(),
+        });
+        probe.sync_labels();
+        unit.items = probe.items;
+    }
+
+    let mut definition = if units.len() == 1 {
+        let mut definition = Part::new(units.remove(0).items, Some(info));
+        definition.sync_labels();
+        definition
+    } else {
+        let mut definition = Part::new(units[0].items.clone(), Some(info));
+        definition.units = units;
+        definition
+    };
+    definition.link = None;
+    definition.exploded_from = None;
+    definition.unit = None;
+    Some(definition)
 }
 
 /// The one part to save from an editing sheet's `parts`: the first with
@@ -222,6 +368,117 @@ mod tests {
         assert_eq!(other.info.as_ref().and_then(|i| i.index), Some(2));
         assert_eq!(drawing.pages[0].parts[0].items.len(), 2);
         assert_eq!(drawing.pages[1].parts[0].items.len(), 2);
+    }
+
+    #[test]
+    fn multi_unit_parts_edit_and_save_unit_by_unit() {
+        let pin = |number, x| {
+            let mut pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(x, 0.0)]);
+            pin.number = number;
+            pin
+        };
+        let info = PartInfo {
+            prefix: "U".into(),
+            name: "LM358".into(),
+            ..PartInfo::default()
+        };
+        let mut definition = Part::new(vec![pin(1, 0.0)], Some(info));
+        definition.units = vec![
+            UnitDrawing {
+                name: "A".into(),
+                items: vec![pin(1, 0.0)],
+            },
+            UnitDrawing {
+                name: "B".into(),
+                items: vec![pin(2, 10.0)],
+            },
+        ];
+        definition.items = definition.units[0].items.clone();
+
+        let parts = for_editing_units(&definition, Pt::new(200.0, 150.0));
+        assert_eq!(parts.len(), 2);
+        let group = parts[0].unit.as_ref().unwrap().group;
+        assert_eq!(parts[0].unit.as_ref().unwrap().number, 1);
+        assert_eq!(parts[1].unit.as_ref().unwrap().number, 2);
+        assert_eq!(parts[1].unit.as_ref().unwrap().group, group);
+        assert_eq!(parts[1].unit.as_ref().unwrap().label(), "B");
+
+        let saved = library_definition_units(&parts, 10.0).unwrap();
+        assert_eq!(saved.unit_count(), 2);
+        assert_eq!(saved.unit_name(1), "A");
+        assert_eq!(saved.unit_name(2), "B");
+        assert_eq!(saved.info.as_ref().and_then(|info| info.index), None);
+        assert!(saved.unit.is_none());
+        assert_eq!(saved.items, saved.unit_items(1));
+    }
+
+    #[test]
+    fn copies_of_a_multi_unit_part_redraw_their_own_unit() {
+        use crate::model::LibraryLink;
+
+        let pin = |number, x| {
+            let mut pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(x, 0.0)]);
+            pin.number = number;
+            pin
+        };
+        let mut definition = Part::new(
+            vec![pin(1, 0.0)],
+            Some(PartInfo {
+                prefix: "U".into(),
+                ..PartInfo::default()
+            }),
+        );
+        definition.units = vec![
+            UnitDrawing {
+                name: "A".into(),
+                items: vec![pin(1, 0.0)],
+            },
+            UnitDrawing {
+                name: "B".into(),
+                items: vec![pin(2, 10.0)],
+            },
+        ];
+        definition.items = definition.units[0].items.clone();
+
+        let group = Uuid::new_v4();
+        let place = |number: usize, at: Pt| {
+            let link = LibraryLink::new("ICs/Dual.ecadpart", at);
+            let mut part = Part::new(
+                definition
+                    .unit_items(number)
+                    .iter()
+                    .map(|item| link.apply(item))
+                    .collect(),
+                definition.info.clone(),
+            );
+            part.link = Some(link);
+            part.unit = Some(Unit {
+                group,
+                number: number as u8,
+                count: 2,
+                name: definition.unit_name(number),
+            });
+            part
+        };
+        let mut drawing = Drawing::new_drawing();
+        drawing.pages[0].parts = vec![
+            place(1, Pt::new(100.0, 100.0)),
+            place(2, Pt::new(200.0, 100.0)),
+        ];
+
+        let mut changed = definition.clone();
+        changed.units[1].items.push(Primitive::new(
+            PrimitiveKind::Line,
+            vec![Pt::new(20.0, 0.0), Pt::new(30.0, 0.0)],
+        ));
+        let redrawn = refresh_copies(&mut drawing, "ICs/Dual.ecadpart", &changed, Uuid::nil());
+        assert_eq!(redrawn, 2);
+        assert_eq!(drawing.pages[0].parts[0].items.len(), 1);
+        assert_eq!(drawing.pages[0].parts[1].items.len(), 2);
+        assert_eq!(
+            drawing.pages[0].parts[1].items[1].points[0],
+            Pt::new(220.0, 100.0)
+        );
     }
 
     #[test]

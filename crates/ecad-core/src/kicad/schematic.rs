@@ -72,6 +72,10 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
 
     let mut page = Page::new(name.to_string());
     let mut skipped: HashMap<String, usize> = HashMap::new();
+    // Units of one multi-unit symbol share a reference in KiCad; give them
+    // one physical-part group.
+    let mut unit_groups: HashMap<String, Uuid> = HashMap::new();
+    let mut noted_units: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
 
     for item in root.items() {
         match item.head() {
@@ -140,19 +144,31 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
 
                 let mut items = primitives_of(def, unit, &placement);
                 items.extend(labels(item, &sheet_placement));
-                let mut details = info(Some(item), def, &symbol_name);
-                if unit_count(def) > 1 {
-                    details.fields.push(PartField {
-                        name: "Unit".to_string(),
-                        value: unit_letter(unit),
+                let details = info(Some(item), def, &symbol_name);
+                let count = unit_count(def);
+                let mut part = Part::new(items, Some(details.clone()));
+                if count > 1 {
+                    let group = *unit_groups
+                        .entry(format!(
+                            "{}|{}",
+                            details.reference().to_uppercase(),
+                            symbol_name
+                        ))
+                        .or_insert_with(Uuid::new_v4);
+                    part.unit = Some(Unit {
+                        group,
+                        number: unit.clamp(1, 255) as u8,
+                        count: count.clamp(1, 255) as u8,
+                        name: unit_letter(unit as u8),
                     });
-                    notes.push(format!(
-                        "{} has several units; each came in as its own part, so Check Design \
-                         will report the reference as used more than once.",
-                        details.reference()
-                    ));
+                    if noted_units.insert(group) {
+                        notes.push(format!(
+                            "{} has {count} units; they came in as one part, sharing a \
+                             reference and footprint.",
+                            details.reference()
+                        ));
+                    }
                 }
-                let mut part = Part::new(items, Some(details));
                 part.sync_labels();
                 page.parts.push(part);
             }

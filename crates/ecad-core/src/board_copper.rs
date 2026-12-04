@@ -131,9 +131,12 @@ impl BoardCopper {
         let netlist = Netlist::new(drawing);
         let mut net_of_pin: HashMap<Uuid, HashMap<i32, usize>> = HashMap::new();
         let mut references: HashMap<Uuid, String> = HashMap::new();
+        let mut part_group: HashMap<Uuid, Uuid> = HashMap::new();
         for part in drawing.board_parts() {
+            let group = crate::units::group_id(part);
+            part_group.insert(part.id, group);
             references.insert(
-                part.id,
+                group,
                 part.info
                     .as_ref()
                     .map(|i| i.reference())
@@ -148,7 +151,7 @@ impl BoardCopper {
                     item: i,
                 }) {
                     net_of_pin
-                        .entry(part.id)
+                        .entry(group)
                         .or_default()
                         .insert(item.number, *net);
                 }
@@ -159,10 +162,19 @@ impl BoardCopper {
             let Some(footprint) = footprints.get(&placement.footprint) else {
                 continue;
             };
+            let group = placement
+                .group
+                .or_else(|| part_group.get(&placement.part).copied())
+                .unwrap_or(placement.part);
             for pad in &footprint.pads {
-                copper
-                    .pads
-                    .push(pad_site(placement, pad, board, &references, &net_of_pin));
+                copper.pads.push(pad_site(
+                    placement,
+                    group,
+                    pad,
+                    board,
+                    &references,
+                    &net_of_pin,
+                ));
             }
         }
         copper.tracks = board.tracks.clone();
@@ -472,6 +484,7 @@ impl BoardCopper {
 
 fn pad_site(
     placement: &BoardPlacement,
+    group: Uuid,
     pad: &Pad,
     board: &Board,
     references: &HashMap<Uuid, String>,
@@ -515,14 +528,14 @@ fn pad_site(
         None
     } else {
         net_of_pin
-            .get(&placement.part)
+            .get(&group)
             .and_then(|pins| pins.get(&pad.number))
             .copied()
     };
     PadSite {
         placement: placement.id,
         part: placement.part,
-        reference: references.get(&placement.part).cloned().unwrap_or_default(),
+        reference: references.get(&group).cloned().unwrap_or_default(),
         number: pad.number,
         center,
         corners,

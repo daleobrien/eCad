@@ -384,6 +384,7 @@ mod tests {
             offset: Pt::ORIGIN,
             rotation: 0.0,
             side: None,
+            ..BoardPlacement::default()
         };
         assert!(!pad.on_bottom(&placement));
         let back = Pad {

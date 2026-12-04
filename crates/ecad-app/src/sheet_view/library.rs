@@ -25,14 +25,18 @@ pub(crate) struct LibraryDrag {
     pub(crate) path: PathBuf,
     /// Display name, without the file extension.
     pub(crate) name: String,
+    /// Which unit of a multi-unit part is being dragged (1 for an ordinary
+    /// part).
+    pub(crate) unit: usize,
 }
 
 impl LibraryDrag {
-    fn new(entry: &LibraryEntry) -> Self {
+    fn new(entry: &LibraryEntry, unit: usize) -> Self {
         Self {
             rel: entry.rel.clone(),
             path: entry.path.clone(),
             name: part_name(&entry.rel),
+            unit,
         }
     }
 }
@@ -321,7 +325,16 @@ impl SheetView {
         let Some(entry) = self.library.as_ref().and_then(|l| l.get(index)) else {
             return div().into_any_element();
         };
-        let drag = LibraryDrag::new(entry);
+        let definition = self.library_thumbs.part(&entry.path);
+        let multi = definition
+            .as_ref()
+            .filter(|part| part.is_multi_unit())
+            .map(|part| part.unit_count());
+        let unit = definition
+            .as_ref()
+            .map(|part| self.next_unit_number(&entry.rel, part))
+            .unwrap_or(1);
+        let drag = LibraryDrag::new(entry, unit);
         let label = drag.name.clone();
         let sheet = self.view();
         let edit = self.library_edit.is_none().then(|| {
@@ -333,6 +346,13 @@ impl SheetView {
         library_row(("library-part", index), depth)
             .child(part_thumb(self.library_thumbs.part(&entry.path)))
             .child(row_name(label, self.library_query()))
+            .children(multi.map(|count| {
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .text_color(rgb(palette::TEXT_QUIET))
+                    .child(format!("{count} units"))
+            }))
             .children(edit)
             .on_drag(drag, move |drag: &LibraryDrag, _offset, _window, cx| {
                 cx.new(|_| LibraryDragPreview::new(drag, sheet))
@@ -354,6 +374,8 @@ const PREVIEW_INK: Rgba = canvas::PREVIEW_INK;
 /// sheet, drawn at its size on the sheet, just where a drop would put it.
 pub(crate) struct LibraryDragPreview {
     symbol: Option<Part>,
+    /// The unit of a multi-unit part being dragged.
+    unit: usize,
     /// The sheet's mapping to the screen when the drag began.
     sheet: View,
 }
@@ -362,6 +384,7 @@ impl LibraryDragPreview {
     fn new(drag: &LibraryDrag, sheet: View) -> Self {
         Self {
             symbol: ecad_core::document::load_part(&drag.path).ok(),
+            unit: drag.unit,
             sheet,
         }
     }
@@ -370,13 +393,14 @@ impl LibraryDragPreview {
 impl Render for LibraryDragPreview {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let symbol = self.symbol.clone();
+        let unit = self.unit;
         let sheet = self.sheet;
         // The symbol is painted at the pointer, wherever this element sits.
         canvas(
             move |_bounds, _window, _cx| (),
             move |_bounds, _state, window, cx| {
                 if let Some(symbol) = symbol.as_ref() {
-                    paint_preview(symbol, &sheet, window, cx);
+                    paint_preview(symbol, unit, &sheet, window, cx);
                 }
             },
         )
@@ -393,9 +417,19 @@ pub(crate) fn landing_point(sheet: &View, pointer: Point<Pixels>) -> Pt {
 /// Draw `symbol` as it looks while being dragged onto the sheet: at its size
 /// on the sheet, just where dropping it would put it. Shapes picked up from
 /// the toolbar are drawn the same way.
-pub(crate) fn paint_preview(symbol: &Part, sheet: &View, window: &mut Window, cx: &mut App) {
+pub(crate) fn paint_preview(
+    symbol: &Part,
+    unit: usize,
+    sheet: &View,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let at = landing_point(sheet, window.mouse_position());
-    for item in symbol.visible_items() {
+    for item in symbol
+        .unit_items(unit)
+        .iter()
+        .filter(|item| !item.is_hidden())
+    {
         let color = if item.color.luminance() > 0.7 {
             PREVIEW_INK
         } else {

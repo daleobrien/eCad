@@ -219,9 +219,7 @@ impl SheetView {
             if let Some(placement) = board.placements.iter().find(|p| p.id == id) {
                 let reference = self
                     .drawing
-                    .board_parts()
-                    .into_iter()
-                    .find(|part| part.id == placement.part)
+                    .placement_part(placement)
                     .and_then(|part| part.info.as_ref().map(|info| info.reference()))
                     .unwrap_or_default();
                 content = content.child(

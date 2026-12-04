@@ -15,6 +15,7 @@ pub(crate) fn in_place() -> BoardPlacement {
         offset: Pt::new(0.0, 0.0),
         rotation: 0.0,
         side: None,
+        ..BoardPlacement::default()
     }
 }
 

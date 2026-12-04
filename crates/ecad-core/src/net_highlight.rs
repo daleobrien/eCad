@@ -54,22 +54,28 @@ impl NetHighlight {
             });
         }
         let parts = parts_of(drawing);
-        let pin = parts.get(&placement.part).and_then(|part| {
-            part.items
-                .iter()
-                .position(|i| i.kind == PrimitiveKind::Pin && i.number == number)
-                .map(|item| ItemRef {
-                    part: part.id,
-                    item,
-                })
-        });
-        let mut found = light(
-            drawing,
-            footprints,
-            &parts,
-            pin,
-            Some((placement.part, number)),
-        );
+        let group = placement
+            .group
+            .or_else(|| {
+                parts
+                    .get(&placement.part)
+                    .map(|part| crate::units::group_id(part))
+            })
+            .unwrap_or(placement.part);
+        // The pin may be on any unit of the physical part.
+        let pin = parts
+            .values()
+            .filter(|part| crate::units::group_id(part) == group)
+            .find_map(|part| {
+                part.items
+                    .iter()
+                    .position(|i| i.kind == PrimitiveKind::Pin && i.number == number)
+                    .map(|item| ItemRef {
+                        part: part.id,
+                        item,
+                    })
+            });
+        let mut found = light(drawing, footprints, &parts, pin, Some((group, number)));
         found.pads.insert(pad);
         Some(found)
     }
@@ -137,39 +143,48 @@ fn light(
         }
     }
 
-    // The pins lit up, as (part, pin number), and the pads that match.
+    // The pins lit up, as (physical part, pin number), and the pads that match.
     let mut pins: HashSet<(Uuid, i32)> = found
         .items
         .iter()
         .filter_map(|r| {
-            let item = parts.get(&r.part)?.items.get(r.item)?;
-            (item.kind == PrimitiveKind::Pin).then_some((r.part, item.number))
+            let part = parts.get(&r.part)?;
+            let item = part.items.get(r.item)?;
+            (item.kind == PrimitiveKind::Pin).then_some((crate::units::group_id(part), item.number))
         })
         .collect();
     pins.extend(also);
     if let Some(board) = board_of(drawing) {
-        found.pads.extend(pads_on(board, footprints, &pins));
+        found
+            .pads
+            .extend(pads_on(drawing, board, footprints, &pins));
         found.copper = joined_copper(drawing, footprints, board, &found.pads, &pins);
     }
     found
 }
 
-/// Every pad whose (part, number) is in `pins`.
+/// Every pad whose (physical part, number) is in `pins`.
 fn pads_on(
+    drawing: &Drawing,
     board: &Board,
     footprints: &HashMap<String, Footprint>,
     pins: &HashSet<(Uuid, i32)>,
 ) -> Vec<PadRef> {
+    let parts = parts_of(drawing);
     board
         .placements
         .iter()
         .filter_map(|p| Some((p, footprints.get(&p.footprint)?)))
         .flat_map(|(p, footprint)| {
+            let group = p
+                .group
+                .or_else(|| parts.get(&p.part).map(|part| crate::units::group_id(part)))
+                .unwrap_or(p.part);
             footprint
                 .pads
                 .iter()
                 .enumerate()
-                .filter(move |(_, pad)| pad.number != 0 && pins.contains(&(p.part, pad.number)))
+                .filter(move |(_, pad)| pad.number != 0 && pins.contains(&(group, pad.number)))
                 .map(move |(i, _)| (p.id, i))
         })
         .collect()
@@ -185,7 +200,24 @@ fn joined_copper(
 ) -> HashSet<Uuid> {
     let copper = BoardCopper::new(drawing, footprints);
     let lit: HashSet<Uuid> = pads.iter().map(|(placement, _)| *placement).collect();
-    let part_of: HashMap<Uuid, Uuid> = board.placements.iter().map(|p| (p.id, p.part)).collect();
+    let part_of: HashMap<Uuid, Uuid> = board
+        .placements
+        .iter()
+        .map(|p| {
+            let group = p
+                .group
+                .or_else(|| {
+                    drawing
+                        .pages
+                        .iter()
+                        .flat_map(|page| page.parts.iter())
+                        .find(|part| part.id == p.part)
+                        .map(crate::units::group_id)
+                })
+                .unwrap_or(p.part);
+            (p.id, group)
+        })
+        .collect();
     let groups: HashSet<usize> = copper
         .pads
         .iter()
@@ -244,6 +276,7 @@ mod tests {
             offset: Pt::new(x, 10.0),
             rotation: 0.0,
             side: None,
+            ..BoardPlacement::default()
         }
     }
 
@@ -320,6 +353,52 @@ mod tests {
         assert_eq!(lit.items.len(), 1);
         assert!(lit.copper.is_empty());
         assert_eq!(NetHighlight::of_pad(&drawing, &footprints, (r1, 9)), None);
+    }
+
+    #[test]
+    fn a_pad_finds_its_pin_on_another_unit() {
+        let group = Uuid::new_v4();
+        let mut a = part("U", vec![pin(1, Pt::new(0.0, 0.0))]);
+        a.unit = Some(crate::model::Unit {
+            group,
+            number: 1,
+            count: 2,
+            name: String::new(),
+        });
+        let mut b = part("U", vec![pin(2, Pt::new(50.0, 0.0))]);
+        b.unit = Some(crate::model::Unit {
+            group,
+            number: 2,
+            count: 2,
+            name: String::new(),
+        });
+        let mut placed = placement(&a, 10.0);
+        placed.group = Some(group);
+        let placement_id = placed.id;
+        let mut drawing = Drawing::new_drawing();
+        drawing.pages[0].parts = vec![a, b.clone()];
+        drawing.pages.push(Page {
+            board: Some(Board {
+                placements: vec![placed],
+                ..Board::default()
+            }),
+            ..Page::new("Board")
+        });
+        let pad = |number, at| Pad {
+            number,
+            center: at,
+            size: Size::new(1.0, 1.0),
+            ..Pad::default()
+        };
+        let footprint = Footprint {
+            name: "R".into(),
+            pads: vec![pad(1, Pt::new(-1.0, 0.0)), pad(2, Pt::new(0.0, 3.0))],
+            ..Footprint::default()
+        };
+        let footprints = HashMap::from([("R".to_string(), footprint)]);
+        let lit = NetHighlight::of_pad(&drawing, &footprints, (placement_id, 1)).unwrap();
+        assert!(lit.items.iter().any(|item| item.part == b.id));
+        assert!(lit.pads.contains(&(placement_id, 1)));
     }
 
     #[test]

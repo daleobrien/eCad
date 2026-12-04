@@ -30,17 +30,17 @@ the details.
   and ground symbols; junction dots; Not Connected marks.
 - **Parts:** details as cards (reference and value edited in place, eyes to
   show labels, placement, parameters, pins with types); several parts edited
-  together; Arrange with a to-scale sketch and ghosts; Group, Explode, Make
-  Part and Save Part.
+  together; multi-unit parts (gates) placed a unit at a time, sharing one
+  reference and footprint; Arrange with a to-scale sketch and ghosts; Group,
+  Explode, Make Part and Save Part.
 - **Design Check** (electrical rules: unconnected and single-pin nets,
   fighting outputs, unsupplied power, ground on the wrong net, duplicate or
   missing references, loose ends) with rings on the sheet.
 - **Find** by reference or net; **exports**: BOM CSV, KiCad netlist, SVG,
   manufacturing files; **KiCad import**.
 
-Missing compared with most tools: buses, hierarchy or reusable blocks,
-variants, multi-unit parts (gates), PDF export and printing, and a way to
-annotate (renumber) on demand.
+Missing compared with most tools: buses, hierarchy or reusable blocks, and
+variants.
 
 ## Principles: what to do differently
 
@@ -94,7 +94,7 @@ annotate (renumber) on demand.
 
 - [x] **PDF export and printing,** each sheet to a page, with the title
   block filled in, and a choice of the whole drawing or the current sheet.
-- [ ] **Multi-unit parts (gates):** a part drawn as several units (four op
+- [x] **Multi-unit parts (gates):** a part drawn as several units (four op
   amps, the power unit of a logic chip) placed separately, sharing one
   reference and footprint. Units can swap with each other (see Phase 6).
 - [x] **Annotate on demand:** renumber by sheet and position, or fill only

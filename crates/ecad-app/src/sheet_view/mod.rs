@@ -75,8 +75,8 @@ use std::time::Duration;
 use ecad_core::{
     number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Extent, Footprint, Geometry,
     ItemRef, LabelField, LibraryLink, LineStyle, NetStyle, Netlist, Page, PageView, Part, PartInfo,
-    Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, Transform, ViewState, GRID_PITCH,
-    RGBA,
+    Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, Transform, Unit, ViewState,
+    GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;

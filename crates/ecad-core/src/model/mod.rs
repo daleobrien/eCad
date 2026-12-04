@@ -9,7 +9,8 @@
 //!
 //! - `color` — [`RGBA`]
 //! - `item` — [`Primitive`] and its kinds and styles
-//! - `part` — [`Part`], [`PartInfo`] and [`LibraryLink`]
+//! - `part` — [`Part`], [`PartInfo`], [`Unit`], [`UnitDrawing`] and
+//!   [`LibraryLink`]; `units` — the physical parts made of placed units
 //! - `drawing` — [`Page`], [`Drawing`] and the saved view
 
 mod color;
@@ -24,7 +25,9 @@ pub use self::drawing::{
     ViewState,
 };
 pub use self::item::{LabelField, NetStyle, PinType, Primitive, PrimitiveKind};
-pub use self::part::{ExplodedPart, LibraryLink, Part, PartField, PartInfo};
+pub use self::part::{
+    unit_letter, ExplodedPart, LibraryLink, Part, PartField, PartInfo, Unit, UnitDrawing,
+};
 
 use std::collections::{HashMap, HashSet};
 

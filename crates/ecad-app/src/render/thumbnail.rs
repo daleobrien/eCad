@@ -18,8 +18,9 @@ pub(crate) fn paint_part_thumbnail(
     cx: &mut App,
 ) {
     let shapes: Vec<&Primitive> = part
-        .visible_items()
-        .filter(|item| item.kind != PrimitiveKind::Text)
+        .unit_items(1)
+        .iter()
+        .filter(|item| !item.is_hidden() && item.kind != PrimitiveKind::Text)
         .collect();
     let Some(area) = shapes
         .iter()

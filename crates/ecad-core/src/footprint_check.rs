@@ -49,6 +49,7 @@ mod tests {
             offset: Pt::new(3.0, 4.0),
             rotation: 0.0,
             side: None,
+            ..BoardPlacement::default()
         };
         let board = Board {
             placements: vec![placement("0603"), placement("Lib:Gone")],

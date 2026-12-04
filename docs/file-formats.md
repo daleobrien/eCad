@@ -103,7 +103,8 @@ or a symbol is a part of several.
            "datasheet": "", "fields": [{"name": "LCSC", "value": "C25803"}]},
   "link": {"path": "Resistors/100k 0603.ecadpart", "offset": [120, 80],
            "rotation": 0, "mirrored": false, "revision": "…"},
-  "exploded_from": {"group": "…", "link": { … }, "info": { … }}
+  "exploded_from": {"group": "…", "link": { … }, "info": { … }, "unit": { … }},
+  "unit": {"group": "7b2e…", "number": 2, "count": 4, "name": "B"}
 }
 ```
 
@@ -113,6 +114,10 @@ or a symbol is a part of several.
 | `info` | A component's details; missing for plain drawing. `index` is missing until the part is numbered (shown as `R?`). `fields` are any extra name and value pairs; an `LCSC` field goes into the manufacturing BOM. |
 | `link` | For a copy of a library part: the library file (relative to the library folder), where the copy sits (its library origin's place, turn and mirroring), and a fingerprint of the library file it was drawn from. |
 | `exploded_from` | For a piece of an exploded part: what it came from, so it can be put back. |
+| `unit` | For a placed unit of a multi-unit part: the `group` shared by the physical part's units, this unit's 1-based `number`, the `count` of units, and its `name` (`A`, `B`…). Units share one reference and footprint; each is drawn and placed on its own. Missing for an ordinary part. |
+| `units` | In a library part: one `{"name": "A", "items": [ … ]}` per unit of a multi-unit part. Empty for an ordinary part, whose drawing is `items`. |
+| `grouped_from` | For a group made from several parts: the parts it was made from, in drawing order, so Explode can put them back. The group's current `items` are split between them by their item counts, so moving, turning or restyling the group carries through. |
+| `grouped_placements` | For a group: the board placements of the parts it was made from, taken off the board while grouped and put back when it is exploded. |
 
 A part belongs on the board when it has `info` and at least one pin; its
 `footprint` names a file in the library's `Footprints/` folder.
@@ -167,7 +172,7 @@ What the `points` are depends on the kind:
 {
   "outline": [[0, 0], [80, 0], [80, 50], [0, 50]],
   "origin": [300, 40], "scale": 2,
-  "placements": [{"id": "…", "part": "…", "footprint": "0603",
+  "placements": [{"id": "…", "part": "…", "group": "…", "footprint": "0603",
                   "offset": [12.5, 30], "rotation": 0, "side": "bottom"}],
   "tracks": [{"id": "…", "layer": "top", "width": 0.25, "points": [[0, 0], [5, 5]]}],
   "vias": [{"id": "…", "at": [5, 5], "diameter": 0.6, "drill": 0.3}],
@@ -184,7 +189,7 @@ board point *p* is drawn at `origin + p × scale`.
 | Key | Meaning |
 | --- | ------- |
 | `outline` | The board's shape, a polygon's corners in order. |
-| `placements` | One per schematic part on the board: its `part` id, `footprint` name, where the footprint's origin sits (`offset`), its turn, and its `side` (`"bottom"`, or missing for the top). A footprint on the bottom is mirrored left to right before it is turned. |
+| `placements` | One per physical part on the board: its `part` id (one unit of a multi-unit part), the `group` shared by that part's units, `footprint` name, where the footprint's origin sits (`offset`), its turn, and its `side` (`"bottom"`, or missing for the top). A multi-unit part has one placement, not one per unit. A footprint on the bottom is mirrored left to right before it is turned. |
 | `tracks` | Copper tracks: a layer, a width and the corners. |
 | `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. |
 | `zones` | Copper fills over the whole board on one layer, joined to one net. |
@@ -228,6 +233,16 @@ The part is in library coordinates: its first pin end (or, without pins, its
 first point) on the origin, on the grid. Placing it makes a copy whose `link`
 records the file and where the copy sits. Library parts are listed in the
 sidebar by their path under the library folder.
+
+A **multi-unit part** (a dual op amp, a quad logic gate) is one library part
+with a `units` array, one drawing per unit. `items` repeats the first unit's
+drawing so that older readers and previews still show something. Placing it
+puts one unit on the sheet at a time; the placed units share the part's
+`info` (reference, value and footprint) through their `unit.group`, and each
+carries the drawing of its unit. On the PCB they are one component: one
+footprint, one BOM line. These keys are optional, so files with them stay at
+the same format version; a build that doesn't know `units` reads the `items`
+copy.
 
 ## Footprint (`.ecadfoot`, `ecad.footprint`)
 

@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::geometry::Pt;
 use crate::model::{Drawing, NetStyle, Part, PinType, Primitive, PrimitiveKind};
 use crate::netlist::{ItemRef, Netlist, TOLERANCE};
+use crate::units::groups_paged;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -215,28 +216,38 @@ impl DesignCheck {
             }
         }
 
-        // References: missing or used twice.
+        // References: missing or used twice. The units of one multi-unit part are
+        // one part here: they share a reference on purpose.
         let mut by_reference: HashMap<String, Vec<(usize, &Part)>> = HashMap::new();
-        for (p, page) in drawing.pages.iter().enumerate() {
-            for part in &page.parts {
-                let Some(info) = &part.info else { continue };
-                if info.index.is_none() {
-                    issues.push(DesignIssue {
-                        severity: Severity::Warning,
-                        message: format!(
-                            "{} has no number: use Design ▸ Annotate Parts",
-                            info.reference()
-                        ),
-                        page: p,
-                        point: part.reference_point(),
-                        part: Some(part.id),
-                    });
-                } else {
-                    by_reference
-                        .entry(info.reference().to_uppercase())
-                        .or_default()
-                        .push((p, part));
-                }
+        for group in groups_paged(drawing) {
+            let Some((page, part)) = group.first().copied() else {
+                continue;
+            };
+            let Some(info) = &part.info else { continue };
+            let numbered = group
+                .iter()
+                .find(|(_, member)| member.info.as_ref().is_some_and(|i| i.index.is_some()));
+            if let Some((_, numbered)) = numbered {
+                let reference = numbered
+                    .info
+                    .as_ref()
+                    .map(|info| info.reference())
+                    .unwrap_or_default();
+                by_reference
+                    .entry(reference.to_uppercase())
+                    .or_default()
+                    .push((page, part));
+            } else {
+                issues.push(DesignIssue {
+                    severity: Severity::Warning,
+                    message: format!(
+                        "{} has no number: use Design ▸ Annotate Parts",
+                        info.reference()
+                    ),
+                    page,
+                    point: part.reference_point(),
+                    part: Some(part.id),
+                });
             }
         }
         for (reference, uses) in &by_reference {
@@ -472,5 +483,53 @@ mod tests {
         let issues = DesignCheck::run(&d);
         assert!(issues.iter().any(|i| i.message.contains("is used 2 times")));
         assert!(issues.iter().any(|i| i.message.contains("has no number")));
+    }
+
+    fn unit(group: Uuid, number: u8, index: Option<i32>, x: f64) -> Part {
+        let mut part = part("U", index);
+        part.items[0].points[0] = pt(x, 0.0);
+        part.unit = Some(crate::model::Unit {
+            group,
+            number,
+            count: 4,
+            name: String::new(),
+        });
+        part
+    }
+
+    #[test]
+    fn units_of_one_part_share_a_reference_without_a_duplicate() {
+        let group = Uuid::new_v4();
+        let d = drawing(vec![
+            unit(group, 1, Some(1), 0.0),
+            unit(group, 2, Some(1), 20.0),
+        ]);
+        let issues = DesignCheck::run(&d);
+        assert!(
+            !issues.iter().any(|i| i.message.contains("is used")),
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn two_physical_parts_with_one_reference_are_still_duplicates() {
+        let d = drawing(vec![
+            unit(Uuid::new_v4(), 1, Some(1), 0.0),
+            unit(Uuid::new_v4(), 1, Some(1), 20.0),
+        ]);
+        let issues = DesignCheck::run(&d);
+        assert!(issues.iter().any(|i| i.message.contains("is used 2 times")));
+    }
+
+    #[test]
+    fn an_unnumbered_multi_unit_part_warns_once() {
+        let group = Uuid::new_v4();
+        let d = drawing(vec![unit(group, 1, None, 0.0), unit(group, 2, None, 20.0)]);
+        let issues = DesignCheck::run(&d);
+        let missing = issues
+            .iter()
+            .filter(|i| i.message.contains("has no number"))
+            .count();
+        assert_eq!(missing, 1, "{issues:?}");
     }
 }

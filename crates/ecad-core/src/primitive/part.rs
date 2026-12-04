@@ -29,18 +29,79 @@ impl Part {
         idx
     }
 
-    /// Refresh label text from the part's fields.
+    /// Refresh label text from the part's fields. A plain group has no details
+    /// of its own; its members' labels are left as they are.
     pub fn sync_labels(&mut self) {
         // Pieces of an exploded part keep showing the part's details.
-        let info = self
+        let Some(info) = self
             .info
             .clone()
             .or_else(|| self.exploded_from.as_ref().and_then(|e| e.info.clone()))
-            .unwrap_or_default();
+        else {
+            return;
+        };
+        let reference = self.reference_text();
         for item in &mut self.items {
             if let Some(field) = item.field {
-                item.text = info.text_for(field);
+                item.text = match field {
+                    LabelField::Reference => reference.clone(),
+                    _ => info.text_for(field),
+                };
             }
+        }
+    }
+
+    /// How many units this library part has (one for an ordinary part).
+    pub fn unit_count(&self) -> usize {
+        if self.units.is_empty() {
+            1
+        } else {
+            self.units.len()
+        }
+    }
+
+    /// Whether this is a multi-unit library part (more than one unit).
+    pub fn is_multi_unit(&self) -> bool {
+        self.units.len() > 1
+    }
+
+    /// Unit `number`'s drawing (1-based) from a library part: its entry in
+    /// `units`, or the part's own `items` for an ordinary part.
+    pub fn unit_items(&self, number: usize) -> &[Primitive] {
+        if self.units.is_empty() {
+            return &self.items;
+        }
+        self.units
+            .get(number.saturating_sub(1))
+            .map_or(&[], |unit| &unit.items)
+    }
+
+    /// Unit `number`'s name: the library's name for it, or its letter.
+    pub fn unit_name(&self, number: usize) -> String {
+        match self.units.get(number.saturating_sub(1)) {
+            Some(unit) if !unit.name.trim().is_empty() => unit.name.clone(),
+            _ => crate::model::unit_letter(number as u8),
+        }
+    }
+
+    /// The reference as shown on the sheet: "U1" for an ordinary part, "U1A"
+    /// for unit A of a multi-unit part. Pieces of an exploded part use the
+    /// details (and unit) they remember.
+    pub fn reference_text(&self) -> String {
+        let info = self
+            .info
+            .as_ref()
+            .or_else(|| self.exploded_from.as_ref()?.info.as_ref());
+        let Some(info) = info else {
+            return String::new();
+        };
+        let unit = self
+            .unit
+            .as_ref()
+            .or_else(|| self.exploded_from.as_ref()?.unit.as_ref());
+        match unit {
+            Some(unit) => format!("{}{}", info.reference(), unit.label()),
+            None => info.reference(),
         }
     }
 
@@ -199,6 +260,34 @@ mod tests {
         assert_eq!(part.items.len(), 2);
         assert_eq!(part.items[i].points[0], Pt::new(33.0, -7.0));
         assert!((part.items[i].angle - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn exploded_pieces_keep_the_reference_and_unit_they_came_from() {
+        let mut label = Primitive::new(PrimitiveKind::Text, vec![Pt::new(0.0, 20.0)]);
+        label.field = Some(LabelField::Reference);
+        let group = uuid::Uuid::new_v4();
+        let mut piece = Part {
+            items: vec![label],
+            exploded_from: Some(crate::model::ExplodedPart {
+                group,
+                link: None,
+                info: Some(crate::model::PartInfo {
+                    prefix: "U".into(),
+                    index: Some(2),
+                    ..crate::model::PartInfo::default()
+                }),
+                unit: Some(crate::model::Unit {
+                    group,
+                    number: 1,
+                    count: 2,
+                    name: "A".into(),
+                }),
+            }),
+            ..Part::default()
+        };
+        piece.sync_labels();
+        assert_eq!(piece.items[0].text, "U2A");
     }
 
     #[test]

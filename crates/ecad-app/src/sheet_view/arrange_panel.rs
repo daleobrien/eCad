@@ -247,14 +247,13 @@ impl SheetView {
     pub(crate) fn arrange_plan(&self, board: bool) -> Vec<ArrangeItem> {
         let settings = self.arrange_settings(board);
         let mut items: Vec<ArrangeItem> = if board {
-            let parts = self.drawing.board_parts();
             self.selected_footprints()
                 .into_iter()
                 .map(|(placement, bounds)| ArrangeItem {
                     id: placement.id,
-                    label: parts
-                        .iter()
-                        .find(|part| part.id == placement.part)
+                    label: self
+                        .drawing
+                        .placement_part(&placement)
                         .and_then(|part| part.info.as_ref())
                         .map(|info| info.reference())
                         .unwrap_or_default(),
@@ -278,7 +277,7 @@ impl SheetView {
                     label: part
                         .info
                         .as_ref()
-                        .map(|i| i.reference())
+                        .map(|_| part.reference_text())
                         .unwrap_or_default(),
                     bounds: part.bounds(),
                     to: Pt::ORIGIN,
@@ -643,11 +642,9 @@ impl SheetView {
         let Some(board) = self.board_ref() else {
             return Vec::new();
         };
-        let parts = self.drawing.board_parts();
         let reference = |placement: &BoardPlacement| {
-            parts
-                .iter()
-                .find(|part| part.id == placement.part)
+            self.drawing
+                .placement_part(placement)
                 .and_then(|part| part.info.as_ref())
                 .map(|info| (info.prefix.clone(), info.index))
                 .unwrap_or_default()

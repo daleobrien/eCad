@@ -282,9 +282,9 @@ impl SheetView {
         let selection = self.selection.clone();
         let before = self.drawing.clone();
         self.push_undo();
-        let grouped = self
-            .page_mut()
-            .and_then(|page| ecad_core::grouping::group(page, &selection));
+        let page = self.page_index;
+        let grouped =
+            ecad_core::grouping::group(Arc::make_mut(&mut self.drawing), page, &selection);
         match grouped {
             Some(id) => self.selection = HashSet::from([id]),
             None => {
@@ -300,15 +300,14 @@ impl SheetView {
         let selection = self.selection.clone();
         let before = self.drawing.clone();
         self.push_undo();
-        let exploded = self
-            .page_mut()
-            .map(|page| ecad_core::grouping::explode(page, &selection));
-        match exploded {
-            Some(pieces) if pieces != selection => self.selection = pieces,
-            _ => {
-                self.undo.pop();
-                self.drawing = before;
-            }
+        let page = self.page_index;
+        let exploded =
+            ecad_core::grouping::explode(Arc::make_mut(&mut self.drawing), page, &selection);
+        if exploded != selection {
+            self.selection = exploded;
+        } else {
+            self.undo.pop();
+            self.drawing = before;
         }
     }
 }

@@ -28,7 +28,8 @@ placeholders from 2002, so the starter library is generated instead.
 - Wires, nets and net labels; a netlist and an electrical-rules Design Check;
   on-sheet text editing; a title block; Find; autosave; undo and redo
   (whole-drawing snapshots).
-- Linked library parts; **New IC from a pin table**; BOM, KiCad-netlist, SVG and
+- Linked library parts; multi-unit parts (gates) sharing one reference and
+  footprint; **New IC from a pin table**; BOM, KiCad-netlist, SVG and
   manufacturing (Gerber/drill) exports.
 - A PCB on the same sheet: footprints, placement, routing with vias, a
   ratsnest, board DRC, copper-zone fills, and Gerber/drill/BOM manufacturing

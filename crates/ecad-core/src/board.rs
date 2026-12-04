@@ -5,7 +5,7 @@
 //! phases; this module is just the data, with defaults so older or partial
 //! files still open.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -176,8 +176,13 @@ fn default_zero() -> f64 {
 pub struct BoardPlacement {
     #[serde(default = "new_id")]
     pub id: Uuid,
-    /// The schematic part it belongs to.
+    /// The schematic part it belongs to (one unit of a multi-unit part).
     pub part: Uuid,
+    /// The physical part it belongs to, shared by the units of a multi-unit
+    /// part; `None` in files saved before multi-unit parts, where it is the
+    /// part's own id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Uuid>,
     /// Footprint name, from the part's Footprint field.
     #[serde(default)]
     pub footprint: String,
@@ -189,6 +194,20 @@ pub struct BoardPlacement {
     /// Which side of the board it sits on; nil is the top.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<CopperLayer>,
+}
+
+impl Default for BoardPlacement {
+    fn default() -> Self {
+        Self {
+            id: new_id(),
+            part: Uuid::nil(),
+            group: None,
+            footprint: String::new(),
+            offset: Pt::ORIGIN,
+            rotation: 0.0,
+            side: None,
+        }
+    }
 }
 
 impl BoardPlacement {
@@ -446,14 +465,64 @@ impl Drawing {
             .collect()
     }
 
+    /// The physical parts that need a footprint: a multi-unit part counts
+    /// once, however many of its units are placed. In drawing order.
+    pub fn board_components(&self) -> Vec<&Part> {
+        let groups: std::collections::HashSet<Uuid> = self
+            .board_parts()
+            .into_iter()
+            .map(crate::units::group_id)
+            .collect();
+        crate::units::representatives(self)
+            .into_iter()
+            .filter(|part| groups.contains(&crate::units::group_id(part)))
+            .collect()
+    }
+
+    /// The schematic part a board placement belongs to: the unit it names,
+    /// or, if that unit is gone, another unit of the same physical part.
+    pub fn placement_part(&self, placement: &BoardPlacement) -> Option<&Part> {
+        let parts: Vec<&Part> = self
+            .pages
+            .iter()
+            .flat_map(|page| page.parts.iter())
+            .collect();
+        if let Some(part) = parts.iter().find(|part| part.id == placement.part) {
+            return Some(part);
+        }
+        if let Some(group) = placement.group {
+            if let Some(part) = parts
+                .iter()
+                .find(|part| crate::units::group_id(part) == group)
+            {
+                return Some(part);
+            }
+        }
+        None
+    }
+
     /// Give part `part` the footprint `name` (trimmed) both on the schematic,
     /// in its details, and on the board, in its placement, so the two always
-    /// agree whichever one is changed. Returns whether anything changed.
+    /// agree whichever one is changed. Every unit of a multi-unit part takes
+    /// it. Returns whether anything changed.
     pub fn set_footprint(&mut self, part: Uuid, name: &str) -> bool {
         let name = name.trim();
+        let Some(group) = crate::units::group_of(self, part) else {
+            return false;
+        };
+        let groups: HashMap<Uuid, Uuid> = self
+            .pages
+            .iter()
+            .flat_map(|page| page.parts.iter())
+            .map(|part| (part.id, crate::units::group_id(part)))
+            .collect();
         let mut changed = false;
         for page in &mut self.pages {
-            for found in page.parts.iter_mut().filter(|p| p.id == part) {
+            for found in page
+                .parts
+                .iter_mut()
+                .filter(|found| crate::units::group_id(found) == group)
+            {
                 if let Some(info) = found.info.as_mut() {
                     if info.footprint != name {
                         info.footprint = name.to_string();
@@ -463,7 +532,13 @@ impl Drawing {
                 found.sync_labels();
             }
             if let Some(board) = page.board.as_mut() {
-                for placement in board.placements.iter_mut().filter(|p| p.part == part) {
+                for placement in board.placements.iter_mut() {
+                    let placement_group = placement
+                        .group
+                        .or_else(|| groups.get(&placement.part).copied());
+                    if placement_group != Some(group) {
+                        continue;
+                    }
                     if placement.footprint != name {
                         placement.footprint = name.to_string();
                         changed = true;
@@ -496,6 +571,7 @@ mod tests {
             offset: Pt::ORIGIN,
             rotation: 0.0,
             side: None,
+            ..BoardPlacement::default()
         };
         let id = part.id;
         let mut drawing = Drawing::new_drawing();
@@ -544,6 +620,7 @@ mod tests {
             offset: Pt::new(10.0, 20.0),
             rotation: 0.0,
             side: None,
+            ..BoardPlacement::default()
         };
         let track = Track::new(
             CopperLayer::Top,
@@ -651,6 +728,7 @@ mod tests {
             offset: Pt::new(10.0, 0.0),
             rotation: 0.0,
             side: None,
+            ..BoardPlacement::default()
         };
         assert_eq!(placement.world(Pt::new(1.0, 0.0)), Pt::new(11.0, 0.0));
         placement.side = Some(CopperLayer::Bottom);

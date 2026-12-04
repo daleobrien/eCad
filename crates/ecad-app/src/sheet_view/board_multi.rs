@@ -98,12 +98,12 @@ impl SheetView {
         if placements.len() < 2 {
             return None;
         }
-        let parts = self.drawing.board_parts();
         let references: Vec<String> = placements
             .iter()
             .filter_map(|(p, _)| {
-                let part = parts.iter().find(|part| part.id == p.part)?;
-                part.info.as_ref().map(|info| info.reference())
+                self.drawing
+                    .placement_part(p)
+                    .and_then(|part| part.info.as_ref().map(|info| info.reference()))
             })
             .collect();
         let mut title = format!("{} footprints", placements.len());

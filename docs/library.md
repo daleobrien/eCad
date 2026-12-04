@@ -53,6 +53,22 @@ user guide.
 
 **Tools ▸ Annotate Parts** numbers any parts still showing "R?".
 
+## Multi-unit parts
+
+A part such as a dual op amp or a quad logic gate is one `.ecadpart` with a
+drawing for each unit. Its row in the sidebar says how many units it has.
+Drag it onto the sheet to place one unit at a time: the units fill up in
+order — A, B, C… — and share one reference (`U1A`, `U1B`…) and one footprint.
+The next drag starts a new reference once every unit is placed. Each unit is
+an ordinary part on the sheet: move it, wire it and edit its details on its
+own; the reference, value and footprint are shared, so changing one changes
+them all. On the PCB the units are one component, with one footprint and one
+line in the BOM.
+
+Editing a multi-unit part opens its units side by side; saving puts them back
+in one file. Importing a KiCad symbol library keeps a multi-unit symbol
+together as one part.
+
 ## Footprints
 
 A part's **Footprint** field names a `.ecadfoot` file in the library's
@@ -82,7 +98,9 @@ have the same footprint.
   across with the reference and value text. Footprints imported before
   29 Nov 2026 are missing some of this and need importing again.
 - **Tools ▸ Import KiCad Symbols…** converts `.kicad_sym` symbols to parts in
-  `Library/Imported` (one file per symbol, or per unit).
+  `Library/Imported`, one file per symbol; a multi-unit symbol stays one part
+  with its units. Libraries imported before multi-unit parts have one file
+  per unit: import them again, then delete the old `unit A`, `unit B`… files.
 - **Tools ▸ Import KiCad Schematic…** opens a `.kicad_sch` as a drawing.
 
 ## Upgrading files

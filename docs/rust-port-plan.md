@@ -700,3 +700,18 @@ original Swift sources have been removed from the repository.
   part's pins back out, and renames and retypes pins by number. Tools ▸ New
   Part from Pin Table previews and places; the Pins list gains Copy Table and
   Paste Table. 3 new tests.
+- **2026-12-04 (Multi-unit parts, roadmap S1):** one library `.ecadpart` can
+  hold a drawing per unit (`Part::units`, `UnitDrawing`); placed units are
+  ordinary parts with a `Unit` (shared `group`, number, count, name) and one
+  shared reference and footprint (`ecad-core::units`). Annotation, design
+  check, BOM, netlist, board placement and manufacturing treat the units as
+  one component; `Part::reference_text` shows `U1A`, `U1B`… KiCad symbol
+  import keeps a multi-unit symbol together, and schematic import gives its
+  units one group instead of duplicate-reference warnings. Library rows show
+  the unit count and drag out one unit at a time (A, B, C…, then the next
+  reference); editing opens the units side by side. 22 new tests.
+- **2026-12-04 (Grouping):** Group now remembers the parts it was made from
+  (`Part::grouped_from`), so Explode puts them back instead of reducing them
+  to primitives; nested groups work, moving, turning or restyling the group
+  carries through, pasted groups get fresh member ids, and the parts' board
+  placements are kept and put back when ungrouped. 7 new tests.

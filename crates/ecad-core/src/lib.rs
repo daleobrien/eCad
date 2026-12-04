@@ -46,6 +46,7 @@ pub mod svg;
 pub mod text_layout;
 pub mod track_edit;
 pub mod tracktidy;
+pub mod units;
 pub mod wiretidy;
 
 pub use board::{Board, BoardPlacement, CopperLayer, Track, Via, Zone};
@@ -61,9 +62,9 @@ pub use grouping::{explode, group};
 pub use layer_view::{BoardLayer, LayerGroup, LayerMode, LayerView};
 pub use line_style::LineStyle;
 pub use model::{
-    number_parts, Drawing, ExplodedPart, InspectorTab, LabelField, LibraryLink, LibraryList,
-    NetStyle, Page, PageView, Part, PartField, PartInfo, PinType, Primitive, PrimitiveKind,
-    SheetSize, Size, TitleBlock, ViewState, RGBA,
+    number_parts, unit_letter, Drawing, ExplodedPart, InspectorTab, LabelField, LibraryLink,
+    LibraryList, NetStyle, Page, PageView, Part, PartField, PartInfo, PinType, Primitive,
+    PrimitiveKind, SheetSize, Size, TitleBlock, Unit, UnitDrawing, ViewState, RGBA,
 };
 pub use netlist::{ItemRef, Net, Netlist};
 pub use pdf::Pdf;

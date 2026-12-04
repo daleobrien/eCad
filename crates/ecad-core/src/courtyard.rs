@@ -112,6 +112,7 @@ mod tests {
             offset: Pt::new(x, 10.0),
             rotation: 0.0,
             side: bottom.then_some(CopperLayer::Bottom),
+            ..BoardPlacement::default()
         }
     }
 

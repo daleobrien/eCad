@@ -16,7 +16,9 @@ use std::path::PathBuf;
 use super::segmented::action_button;
 use super::*;
 use ecad_core::draft::{drafts_of, DraftItem};
-use ecad_core::part_library::{for_editing, library_definition, merge_parts, refresh_copies};
+use ecad_core::part_library::{
+    for_editing_units, library_definition, library_definition_units, merge_parts, refresh_copies,
+};
 use ecad_core::{Board, Size};
 
 /// What is being edited, and where it saves to.
@@ -65,9 +67,13 @@ impl SheetView {
         let mut drawing = Drawing::new_drawing();
         let Size(w, h) = drawing.sheet_size;
         let at = Pt::new(w / 2.0, h / 2.0).snapped(GRID_PITCH);
-        let placed = for_editing(&part, at);
-        let area = placed.bounds();
-        drawing.pages[0].parts.push(placed);
+        let placed = for_editing_units(&part, at);
+        let area = placed
+            .iter()
+            .map(|part| part.bounds())
+            .reduce(|a, b| a.union(b))
+            .unwrap_or_else(|| Rect::from_corners(at, at));
+        drawing.pages[0].parts.extend(placed);
         let name = rel.rsplit('/').next().unwrap_or(rel);
         let name = name.strip_suffix(".ecadpart").unwrap_or(name);
         drawing.pages[0].name = name.to_string();
@@ -265,11 +271,21 @@ impl SheetView {
                     .first()
                     .map(|page| page.parts.clone())
                     .unwrap_or_default();
-                let Some(merged) = merge_parts(&parts) else {
+                let Some(mut definition) = (if parts.iter().any(|part| {
+                    part.unit.is_some()
+                        || part
+                            .exploded_from
+                            .as_ref()
+                            .is_some_and(|from| from.unit.is_some())
+                }) {
+                    library_definition_units(&parts, GRID_PITCH)
+                } else {
+                    merge_parts(&parts).map(|merged| library_definition(&merged, GRID_PITCH).0)
+                }) else {
                     eprintln!("nothing to save: no part on the sheet has details");
                     return;
                 };
-                let (definition, _) = library_definition(&merged, GRID_PITCH);
+                definition.link = None;
                 if let Err(error) = ecad_core::document::save_part(&definition, &*file) {
                     eprintln!("could not save {}: {error:#}", file.display());
                     return;

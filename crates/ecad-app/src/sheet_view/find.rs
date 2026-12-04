@@ -167,14 +167,19 @@ impl SheetView {
             let mut hit = None;
             'parts: for (p, page) in self.drawing.pages.iter().enumerate() {
                 for part in &page.parts {
-                    let matches = part
+                    let unit_match =
+                        part.info.is_some() && part.reference_text().to_uppercase() == upper;
+                    let reference_match = part
                         .info
                         .as_ref()
                         .map(|info| info.reference().to_uppercase() == upper)
                         .unwrap_or(false);
-                    if matches {
+                    if unit_match {
                         hit = Some((p, vec![part.id], part.reference_point()));
                         break 'parts;
+                    }
+                    if reference_match && hit.is_none() {
+                        hit = Some((p, vec![part.id], part.reference_point()));
                     }
                 }
             }

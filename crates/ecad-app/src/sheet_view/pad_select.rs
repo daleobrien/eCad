@@ -79,12 +79,17 @@ impl SheetView {
             return None;
         };
         let pad = footprint.pads.get(index)?;
+        let group = placement
+            .group
+            .or_else(|| ecad_core::units::group_of(&self.drawing, placement.part))
+            .unwrap_or(placement.part);
         let pin_name = self
             .drawing
-            .board_parts()
-            .into_iter()
-            .find(|part| part.id == placement.part)
-            .and_then(|part| {
+            .pages
+            .iter()
+            .flat_map(|page| page.parts.iter())
+            .filter(|part| ecad_core::units::group_id(part) == group)
+            .find_map(|part| {
                 part.items
                     .iter()
                     .find(|i| i.kind == PrimitiveKind::Pin && i.number == pad.number)

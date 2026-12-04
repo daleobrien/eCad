@@ -46,6 +46,16 @@ impl Transform for Part {
         if let Some(link) = &mut self.link {
             link.move_by(d);
         }
+        if let Some(link) = self
+            .exploded_from
+            .as_mut()
+            .and_then(|origin| origin.link.as_mut())
+        {
+            link.move_by(d);
+        }
+        for member in &mut self.grouped_from {
+            member.move_by(d);
+        }
     }
 
     fn rotate(&mut self, a: f64, about: Pt) {
@@ -55,6 +65,16 @@ impl Transform for Part {
         if let Some(link) = &mut self.link {
             link.rotate(a, about);
         }
+        if let Some(link) = self
+            .exploded_from
+            .as_mut()
+            .and_then(|origin| origin.link.as_mut())
+        {
+            link.rotate(a, about);
+        }
+        for member in &mut self.grouped_from {
+            member.rotate(a, about);
+        }
     }
 
     fn mirror(&mut self, about_x: f64) {
@@ -63,6 +83,16 @@ impl Transform for Part {
         }
         if let Some(link) = &mut self.link {
             link.mirror(about_x);
+        }
+        if let Some(link) = self
+            .exploded_from
+            .as_mut()
+            .and_then(|origin| origin.link.as_mut())
+        {
+            link.mirror(about_x);
+        }
+        for member in &mut self.grouped_from {
+            member.mirror(about_x);
         }
     }
 }

@@ -53,11 +53,13 @@ fn facing(part: &Part) -> Option<(f64, bool)> {
 /// unless there are several.
 fn among_copies(drawing: &Drawing, part: &Part) -> Option<(usize, usize)> {
     let path = &part.link.as_ref()?.path;
+    let mut seen: HashSet<Uuid> = HashSet::new();
     let mut copies: Vec<&Part> = drawing
         .pages
         .iter()
         .flat_map(|page| page.parts.iter())
         .filter(|p| p.link.as_ref().is_some_and(|link| &link.path == path))
+        .filter(|p| seen.insert(ecad_core::units::group_id(p)))
         .collect();
     if copies.len() < 2 {
         return None;
@@ -69,7 +71,10 @@ fn among_copies(drawing: &Drawing, part: &Part) -> Option<(usize, usize)> {
             info.and_then(|i| i.index).unwrap_or(i32::MAX),
         )
     });
-    let at = copies.iter().position(|p| p.id == part.id)?;
+    let group = ecad_core::units::group_id(part);
+    let at = copies
+        .iter()
+        .position(|p| ecad_core::units::group_id(p) == group)?;
     Some((at + 1, copies.len()))
 }
 
@@ -165,6 +170,23 @@ impl SheetView {
                 ))
                 .child(format!("{at} of {of}"))
         });
+        let unit = part.unit.as_ref().map(|unit| {
+            let count = if unit.count > 1 {
+                format!(" of {}", unit.count)
+            } else {
+                String::new()
+            };
+            div()
+                .id("unit")
+                .flex_none()
+                .text_xs()
+                .text_color(rgb(QUIET))
+                .tooltip(help_tip(
+                    "Unit",
+                    "The units of this part are placed separately and share one reference and footprint.",
+                ))
+                .child(format!("Unit {}{count}", unit.label()))
+        });
         let top = div()
             .flex()
             .flex_1()
@@ -172,7 +194,8 @@ impl SheetView {
             .items_center()
             .gap(px(6.0))
             .child(div().flex_1().min_w(px(0.0)).flex().child(reference))
-            .children(count);
+            .children(count)
+            .children(unit);
         let value = self
             .edit_box(
                 "title-value",
@@ -502,7 +525,8 @@ impl SheetView {
 mod tests {
     // Not `super::*`: that brings in GPUI's own `test` attribute.
     use super::among_copies;
-    use ecad_core::{Drawing, LibraryLink, Page, Part, PartInfo, Pt};
+    use ecad_core::{Drawing, LibraryLink, Page, Part, PartInfo, Pt, Unit};
+    use uuid::Uuid;
 
     fn copy(path: &str, index: i32) -> Part {
         Part {
@@ -530,5 +554,36 @@ mod tests {
         assert_eq!(among_copies(&drawing, &u1), Some((1, 2)));
         assert_eq!(among_copies(&drawing, &u3), Some((2, 2)));
         assert_eq!(among_copies(&drawing, &other), None);
+    }
+
+    #[test]
+    fn units_of_one_copy_count_as_one_copy() {
+        let group = Uuid::new_v4();
+        let mut a = copy("a", 1);
+        a.unit = Some(Unit {
+            group,
+            number: 1,
+            count: 2,
+            name: String::new(),
+        });
+        let mut b = copy("a", 1);
+        b.unit = Some(Unit {
+            group,
+            number: 2,
+            count: 2,
+            name: String::new(),
+        });
+        let other = copy("a", 2);
+        let drawing = Drawing {
+            pages: vec![Page {
+                name: "1".into(),
+                parts: vec![a.clone(), b.clone(), other.clone()],
+                board: None,
+            }],
+            ..Drawing::default()
+        };
+        assert_eq!(among_copies(&drawing, &a), Some((1, 2)));
+        assert_eq!(among_copies(&drawing, &b), Some((1, 2)));
+        assert_eq!(among_copies(&drawing, &other), Some((2, 2)));
     }
 }

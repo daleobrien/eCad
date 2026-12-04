@@ -567,4 +567,41 @@ mod tests {
         assert!(value["body"].is_array());
         assert_eq!(read_part(&bytes).unwrap(), part);
     }
+
+    #[test]
+    fn a_multi_unit_part_round_trips() {
+        use crate::model::{PartInfo, UnitDrawing};
+
+        let pin = |number| {
+            let mut pin = crate::model::Primitive::new(
+                crate::model::PrimitiveKind::Pin,
+                vec![crate::geometry::Pt::new(0.0, 0.0)],
+            );
+            pin.number = number;
+            pin
+        };
+        let mut part = Part::new(
+            vec![pin(1)],
+            Some(PartInfo {
+                prefix: "U".into(),
+                name: "Dual".into(),
+                ..PartInfo::default()
+            }),
+        );
+        part.units = vec![
+            UnitDrawing {
+                name: "A".into(),
+                items: vec![pin(1)],
+            },
+            UnitDrawing {
+                name: "B".into(),
+                items: vec![pin(2)],
+            },
+        ];
+        let bytes = write_part(&part).unwrap();
+        let back = read_part(&bytes).unwrap();
+        assert_eq!(back, part);
+        assert_eq!(back.unit_count(), 2);
+        assert_eq!(back.unit_name(2), "B");
+    }
 }

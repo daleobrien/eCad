@@ -14,19 +14,18 @@ pub(crate) use self::writer::*;
 use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
 
-use uuid::Uuid;
-
 use crate::board::{BoardPlacement, CopperLayer, Footprint, FootprintLayer, PadShape};
 use crate::board_copper::{BoardCopper, PadSite};
 use crate::geometry::Pt;
-use crate::model::{Drawing, Part, Primitive, PrimitiveKind};
+use crate::model::{Drawing, Primitive, PrimitiveKind};
 use crate::primitive::Arc;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::board::{Board, Pad, Track};
-    use crate::model::{Page, Size};
+    use crate::model::{Page, Part, Size};
+    use uuid::Uuid;
 
     #[test]
     fn dashed_silk_is_split_into_dashes() {
@@ -50,6 +49,7 @@ mod tests {
             offset: Pt::new(10.0, 10.0),
             rotation: 0.0,
             side: None,
+            ..BoardPlacement::default()
         });
         board.tracks.push(Track::new(
             CopperLayer::Top,

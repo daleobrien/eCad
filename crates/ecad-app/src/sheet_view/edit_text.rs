@@ -2,6 +2,7 @@
 //! inspector, and the commit that writes each kind of field back into the
 //! drawing.
 
+use super::multi_details::set_info_field;
 use super::*;
 
 impl SheetView {
@@ -158,52 +159,26 @@ impl SheetView {
         changed
     }
 
-    /// Write a field of one part's details back into its [`PartInfo`].
+    /// Write a field of one part's details back into its [`PartInfo`]. The units
+    /// of a multi-unit part share their details, so they all take the change.
     fn commit_inspector_field(&mut self, part: Uuid, field: InspectorField, value: &str) -> bool {
+        let Some(group) = ecad_core::units::group_of(&self.drawing, part) else {
+            return false;
+        };
         let mut changed = false;
-        if let Some(page) = self.page_mut() {
-            if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
-                if let Some(info) = p.info.as_mut() {
-                    match field {
-                        InspectorField::Reference => {
-                            if let Some((prefix, index)) = PartInfo::parse_reference(value) {
-                                changed = info.prefix != prefix || info.index != index;
-                                info.prefix = prefix;
-                                info.index = index;
-                            }
-                        }
-                        InspectorField::Prefix => {
-                            changed = info.prefix.as_str() != value;
-                            info.prefix = value.to_string();
-                        }
-                        InspectorField::Name => {
-                            changed = info.name.as_str() != value;
-                            info.name = value.to_string();
-                        }
-                        InspectorField::Value => {
-                            changed = info.value.as_str() != value;
-                            info.value = value.to_string();
-                        }
-                        InspectorField::Footprint => {
-                            changed = info.footprint.as_str() != value;
-                            info.footprint = value.to_string();
-                        }
-                        InspectorField::Manufacturer => {
-                            changed = info.manufacturer.as_str() != value;
-                            info.manufacturer = value.to_string();
-                        }
-                        InspectorField::Description => {
-                            changed = info.description.as_str() != value;
-                            info.description = value.to_string();
-                        }
-                        InspectorField::Datasheet => {
-                            changed = info.datasheet.as_str() != value;
-                            info.datasheet = value.to_string();
-                        }
-                    }
+        let drawing = Arc::make_mut(&mut self.drawing);
+        for page in &mut drawing.pages {
+            for found in &mut page.parts {
+                if ecad_core::units::group_id(found) != group {
+                    continue;
                 }
-                if changed {
-                    p.sync_labels();
+                let applied = match found.info.as_mut() {
+                    Some(info) => set_info_field(info, field, value),
+                    None => false,
+                };
+                if applied {
+                    found.sync_labels();
+                    changed = true;
                 }
             }
         }

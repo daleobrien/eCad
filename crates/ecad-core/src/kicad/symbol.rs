@@ -40,9 +40,7 @@ pub(crate) fn point_expr(e: Option<&SExpr>, placement: &Placement) -> Option<Pt>
     Some(placement.point(e.number(1)?, e.number(2)?))
 }
 
-pub(crate) fn unit_letter(unit: i32) -> String {
-    ((64 + unit.clamp(1, 26)) as u8 as char).to_string()
-}
+pub(crate) use crate::model::unit_letter;
 
 /// The type of a pin whose KiCad electrical type is `word` and whose name is
 /// `name`: a power input named like a ground (GND, AGND, VSS…) is a ground.
@@ -418,29 +416,32 @@ pub fn import_symbols(text: &str) -> Result<Vec<ImportedPart>> {
             None => symbol,
         };
         let count = unit_count(body);
+        let mut unit_drawings: Vec<crate::model::UnitDrawing> = Vec::new();
         for unit in 1..=count {
             let mut items = primitives_of(body, unit, &placement);
             items.extend(labels(symbol, &placement));
-            if items.is_empty() {
-                continue;
-            }
-            let mut details = info(None, symbol, name);
-            if count > 1 {
-                details.fields.push(PartField {
-                    name: "Unit".to_string(),
-                    value: unit_letter(unit),
-                });
-            }
-            let mut part = Part::new(items, Some(details));
-            part.sync_labels();
-            let safe = name.replace(['/', ':'], "-");
-            let filename = if count > 1 {
-                format!("{safe} unit {}", unit_letter(unit))
-            } else {
-                safe
-            };
-            out.push(ImportedPart { filename, part });
+            unit_drawings.push(crate::model::UnitDrawing {
+                name: unit_letter(unit as u8),
+                items,
+            });
         }
+        if unit_drawings.iter().all(|unit| unit.items.is_empty()) {
+            continue;
+        }
+        let details = info(None, symbol, name);
+        let mut part = if count > 1 {
+            Part {
+                items: unit_drawings[0].items.clone(),
+                info: Some(details),
+                units: unit_drawings,
+                ..Part::default()
+            }
+        } else {
+            Part::new(unit_drawings.remove(0).items, Some(details))
+        };
+        part.sync_labels();
+        let filename = name.replace(['/', ':'], "-");
+        out.push(ImportedPart { filename, part });
     }
     Ok(out)
 }

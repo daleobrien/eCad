@@ -19,11 +19,12 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## ecad-core/src
 
-- `model/` — the saved data: `color` (RGBA), `item` (Primitive + kinds/styles), `part` (Part, PartInfo, LibraryLink), `drawing` (Page, Drawing, ViewState)
+- `model/` — the saved data: `color` (RGBA), `item` (Primitive + kinds/styles), `part` (Part, PartInfo, LibraryLink, Unit, UnitDrawing), `drawing` (Page, Drawing, ViewState)
 - `primitive/` — item/part behaviour: traits `Extent` (bounds, hit distance) and `Transform` (move, rotate, mirror) in `traits.rs`; `template`, `edit` (control points), `arc`, `labels` (pins, net symbols), `part`
 - `geometry.rs` — Pt, Rect, Geometry helpers
 - `document.rs` — load/save, file envelope, versions, migrations
 - `netlist.rs`, `wiretidy.rs` — nets, junctions; wire merging/segment maths
+- `units.rs` — multi-unit parts: the physical part a placed unit belongs to, grouping, representatives
 - `follow.rs`, `segment_drag.rs` — wiring that follows part/segment drags
 - `grouping.rs`, `shape_edit.rs`, `line_style.rs`, `text_layout.rs`
 - `board.rs`, `board_copper.rs`, `footprints.rs` — PCB model, connectivity/DRC

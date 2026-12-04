@@ -3,6 +3,68 @@
 
 use super::*;
 
+use crate::board::BoardPlacement;
+
+/// A placed unit of a multi-unit part: which physical part it belongs to,
+/// and its place among that part's units. The units share one reference and
+/// footprint.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Unit {
+    /// Shared by every placed unit of the same physical part.
+    pub group: Uuid,
+    /// 1-based unit number: 1 is A, 2 is B…
+    pub number: u8,
+    /// How many units the part has; 0 when unknown.
+    pub count: u8,
+    /// The unit's name as the library gives it ("A", "B"…); empty to use the
+    /// letter for `number`.
+    pub name: String,
+}
+
+impl Default for Unit {
+    fn default() -> Self {
+        Self {
+            group: Uuid::nil(),
+            number: 1,
+            count: 0,
+            name: String::new(),
+        }
+    }
+}
+
+impl Unit {
+    /// The unit's name: its library name, or its number as a letter (A, B…).
+    pub fn label(&self) -> String {
+        if self.name.trim().is_empty() {
+            unit_letter(self.number)
+        } else {
+            self.name.clone()
+        }
+    }
+}
+
+/// One unit's drawing in a multi-unit library part.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UnitDrawing {
+    /// The unit's name: "A", "B"…
+    pub name: String,
+    pub items: Vec<Primitive>,
+}
+
+/// 1 → "A", 2 → "B" … 26 → "Z", 27 → "AA".
+pub fn unit_letter(number: u8) -> String {
+    let mut n = number.max(1) as usize;
+    let mut out = Vec::new();
+    while n > 0 {
+        let rem = (n - 1) % 26;
+        out.push((b'A' + rem as u8) as char);
+        n = (n - 1) / 26;
+    }
+    out.iter().rev().collect()
+}
+
 /// A user-defined extra field, such as tolerance or voltage rating.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartField {
@@ -106,6 +168,24 @@ pub struct Part {
     /// For a piece of an exploded part: what it came from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exploded_from: Option<ExplodedPart>,
+    /// For a placed unit of a multi-unit part: which unit, and which physical
+    /// part it belongs to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<Unit>,
+    /// For a multi-unit library part: every unit's drawing, in unit order.
+    /// Empty for an ordinary part, whose drawing is `items`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<UnitDrawing>,
+    /// For a group made from several parts: the parts it was made from, in
+    /// drawing order, so Explode can put them back. The group's current
+    /// `items` are split by these parts' item counts, so edits to the group
+    /// carry through to the restored parts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grouped_from: Vec<Part>,
+    /// For a group: the board placements of the parts it was made from, put
+    /// back when the group is exploded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grouped_placements: Vec<BoardPlacement>,
 }
 
 impl Default for Part {
@@ -116,6 +196,10 @@ impl Default for Part {
             info: None,
             link: None,
             exploded_from: None,
+            unit: None,
+            units: Vec::new(),
+            grouped_from: Vec::new(),
+            grouped_placements: Vec::new(),
         }
     }
 }
@@ -126,6 +210,39 @@ impl Part {
             items,
             info,
             ..Self::default()
+        }
+    }
+
+    /// Give this part and everything grouped inside it fresh ids, keeping
+    /// units of one physical part together and pieces of one explosion
+    /// together. Used when pasting, so the copies don't collide with the
+    /// originals.
+    pub fn reassign_ids(&mut self) {
+        let mut units = HashMap::new();
+        let mut explosions = HashMap::new();
+        self.reassign_ids_with(&mut units, &mut explosions);
+    }
+
+    fn reassign_ids_with(
+        &mut self,
+        units: &mut HashMap<Uuid, Uuid>,
+        explosions: &mut HashMap<Uuid, Uuid>,
+    ) {
+        self.id = Uuid::new_v4();
+        // A pasted group's parts get fresh board placements when it is
+        // ungrouped; the originals' placements stay with the originals.
+        self.grouped_placements.clear();
+        if let Some(unit) = self.unit.as_mut() {
+            unit.group = *units.entry(unit.group).or_insert_with(Uuid::new_v4);
+        }
+        if let Some(origin) = self.exploded_from.as_mut() {
+            origin.group = *explosions.entry(origin.group).or_insert_with(Uuid::new_v4);
+            if let Some(unit) = origin.unit.as_mut() {
+                unit.group = *units.entry(unit.group).or_insert_with(Uuid::new_v4);
+            }
+        }
+        for member in &mut self.grouped_from {
+            member.reassign_ids_with(units, explosions);
         }
     }
 }
@@ -230,6 +347,9 @@ pub struct ExplodedPart {
     pub link: Option<LibraryLink>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub info: Option<PartInfo>,
+    /// For a unit of a multi-unit part: the unit it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<Unit>,
 }
 
 #[cfg(test)]
@@ -262,5 +382,101 @@ mod tests {
         assert_eq!(info.reference(), "Q?");
         info.index = Some(3);
         assert_eq!(info.reference(), "Q3");
+    }
+
+    #[test]
+    fn unit_letters_run_a_to_z_then_aa() {
+        assert_eq!(unit_letter(1), "A");
+        assert_eq!(unit_letter(2), "B");
+        assert_eq!(unit_letter(26), "Z");
+        assert_eq!(unit_letter(27), "AA");
+        assert_eq!(unit_letter(0), "A");
+    }
+
+    #[test]
+    fn a_unit_shows_its_letter_after_the_shared_reference() {
+        let info = PartInfo {
+            prefix: "U".into(),
+            index: Some(3),
+            ..PartInfo::default()
+        };
+        let mut part = Part::new(Vec::new(), Some(info));
+        assert_eq!(part.reference_text(), "U3");
+        part.unit = Some(Unit {
+            group: Uuid::new_v4(),
+            number: 2,
+            count: 4,
+            name: String::new(),
+        });
+        assert_eq!(part.reference_text(), "U3B");
+        part.unit.as_mut().unwrap().name = "P".into();
+        assert_eq!(part.reference_text(), "U3P");
+    }
+
+    #[test]
+    fn reassigning_ids_recurses_into_grouped_parts() {
+        let unit_group = Uuid::new_v4();
+        let mut member = Part::new(Vec::new(), None);
+        member.unit = Some(Unit {
+            group: unit_group,
+            number: 1,
+            count: 2,
+            name: "A".into(),
+        });
+        let mut part = Part::new(Vec::new(), None);
+        part.grouped_from = vec![member];
+        let old_member = part.grouped_from[0].id;
+        part.reassign_ids();
+        assert_ne!(part.grouped_from[0].id, old_member);
+        assert_ne!(
+            part.grouped_from[0].unit.as_ref().unwrap().group,
+            unit_group
+        );
+    }
+
+    #[test]
+    fn a_placed_unit_round_trips() {
+        let mut part = Part::new(Vec::new(), Some(PartInfo::default()));
+        part.unit = Some(Unit {
+            group: Uuid::new_v4(),
+            number: 2,
+            count: 4,
+            name: "B".into(),
+        });
+        let json = serde_json::to_vec(&part).unwrap();
+        let back: Part = serde_json::from_slice(&json).unwrap();
+        assert_eq!(back, part);
+    }
+
+    #[test]
+    fn a_multi_unit_library_part_round_trips() {
+        let pin = |x| {
+            let mut pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(x, 0.0)]);
+            pin.number = 1;
+            pin
+        };
+        let mut part = Part::new(
+            vec![pin(0.0)],
+            Some(PartInfo {
+                prefix: "U".into(),
+                ..PartInfo::default()
+            }),
+        );
+        part.units = vec![
+            UnitDrawing {
+                name: "A".into(),
+                items: vec![pin(0.0)],
+            },
+            UnitDrawing {
+                name: "B".into(),
+                items: vec![pin(10.0)],
+            },
+        ];
+        let json = serde_json::to_vec(&part).unwrap();
+        let back: Part = serde_json::from_slice(&json).unwrap();
+        assert_eq!(back, part);
+        assert_eq!(back.unit_count(), 2);
+        assert_eq!(back.unit_name(2), "B");
+        assert_eq!(back.unit_items(2)[0].points[0], Pt::new(10.0, 0.0));
     }
 }

@@ -143,10 +143,20 @@ impl SheetView {
         if self.parts_field_original.take().as_deref() == Some(value) {
             return false;
         }
-        let selection = self.selection.clone();
+        // Selecting one unit selects its physical part: the units share their
+        // details, so they all take the change.
+        let groups: HashSet<Uuid> = self
+            .selected_parts()
+            .iter()
+            .map(|part| ecad_core::units::group_id(part))
+            .collect();
         let mut changed = false;
-        if let Some(page) = self.page_mut() {
-            for part in page.parts.iter_mut().filter(|p| selection.contains(&p.id)) {
+        let drawing = Arc::make_mut(&mut self.drawing);
+        for page in &mut drawing.pages {
+            for part in &mut page.parts {
+                if !groups.contains(&ecad_core::units::group_id(part)) {
+                    continue;
+                }
                 let set = part
                     .info
                     .as_mut()
@@ -185,7 +195,7 @@ impl SheetView {
         let parts = self.selected_parts();
         let references: Vec<String> = parts
             .iter()
-            .filter_map(|part| part.info.as_ref().map(|info| info.reference()))
+            .filter_map(|part| part.info.as_ref().map(|_| part.reference_text()))
             .collect();
         let others = self.selection.len() - parts.len();
         let mut content = div()

@@ -203,11 +203,7 @@ impl Netlist {
         for page in &drawing.pages {
             if let Some(part) = page.parts.iter().find(|p| p.id == r.part) {
                 if let Some(pin) = part.items.get(r.item) {
-                    let reference = part
-                        .info
-                        .as_ref()
-                        .map(|i| i.reference())
-                        .unwrap_or_else(|| "?".to_string());
+                    let reference = part.reference_text();
                     return if pin.text.is_empty() {
                         format!("{}-{}", reference, pin.number)
                     } else {
@@ -261,15 +257,17 @@ impl Netlist {
         use std::collections::HashMap;
 
         let mut by_id: HashMap<Uuid, &crate::model::Part> = HashMap::new();
-        let mut components: Vec<&crate::model::Part> = Vec::new();
         for page in &drawing.pages {
             for part in &page.parts {
                 by_id.insert(part.id, part);
-                if part.info.is_some() {
-                    components.push(part);
-                }
             }
         }
+        // One component per physical part: the units of a multi-unit part
+        // share a reference, footprint and component.
+        let mut components: Vec<&crate::model::Part> = crate::units::groups(drawing)
+            .into_iter()
+            .filter_map(|group| group.into_iter().find(|part| part.info.is_some()))
+            .collect();
         components.sort_by(|a, b| {
             let ra = a.info.as_ref().map(|i| i.reference()).unwrap_or_default();
             let rb = b.info.as_ref().map(|i| i.reference()).unwrap_or_default();
@@ -511,6 +509,87 @@ mod tests {
             .expect("SDA net");
         assert!(sda.is_named);
         assert_eq!(sda.labels.len(), 2);
+    }
+
+    #[test]
+    fn pin_names_carry_the_unit_letter() {
+        use crate::model::PartInfo;
+
+        let group = Uuid::new_v4();
+        let mut pin = crate::model::Primitive::new(PrimitiveKind::Pin, vec![pt(0.0, 0.0)]);
+        pin.number = 2;
+        let mut part = Part::new(
+            vec![pin],
+            Some(PartInfo {
+                prefix: "U".into(),
+                index: Some(1),
+                ..PartInfo::default()
+            }),
+        );
+        part.unit = Some(crate::model::Unit {
+            group,
+            number: 2,
+            count: 4,
+            name: String::new(),
+        });
+        let drawing = Drawing {
+            pages: vec![Page {
+                name: "1".into(),
+                parts: vec![part.clone()],
+                board: None,
+            }],
+            ..Drawing::default()
+        };
+        assert_eq!(
+            Netlist::pin_name(
+                ItemRef {
+                    part: part.id,
+                    item: 0
+                },
+                &drawing
+            ),
+            "U1B-2"
+        );
+    }
+
+    #[test]
+    fn kicad_netlist_lists_a_multi_unit_part_once() {
+        use crate::model::PartInfo;
+
+        let group = Uuid::new_v4();
+        let unit = |number: i32, pin_number: i32| {
+            let mut pin = crate::model::Primitive::new(PrimitiveKind::Pin, vec![pt(0.0, 0.0)]);
+            pin.number = pin_number;
+            let mut part = Part::new(
+                vec![pin],
+                Some(PartInfo {
+                    prefix: "U".into(),
+                    index: Some(1),
+                    value: "LM358".into(),
+                    footprint: "SOIC-8".into(),
+                    ..PartInfo::default()
+                }),
+            );
+            part.unit = Some(crate::model::Unit {
+                group,
+                number: number as u8,
+                count: 2,
+                name: String::new(),
+            });
+            part
+        };
+        let drawing = Drawing {
+            pages: vec![Page {
+                name: "1".into(),
+                parts: vec![unit(1, 1), unit(2, 2)],
+                board: None,
+            }],
+            ..Drawing::default()
+        };
+        let text = Netlist::new(&drawing).kicad_netlist(&drawing, "test");
+        assert_eq!(text.matches("(comp (ref \"U1\")").count(), 1, "{text}");
+        assert!(text.contains("(node (ref \"U1\") (pin \"1\"))"));
+        assert!(text.contains("(node (ref \"U1\") (pin \"2\"))"));
     }
 
     #[test]

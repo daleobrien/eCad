@@ -17,13 +17,14 @@ pub use self::symbol::*;
 use std::collections::HashMap;
 
 use anyhow::{bail, Result};
+use uuid::Uuid;
 
 use crate::board::{Footprint, Pad, PadShape};
 use crate::geometry::{Pt, Rect};
 use crate::line_style::LineStyle;
 use crate::model::{
-    Drawing, LabelField, NetStyle, Page, Part, PartField, PartInfo, PinType, Primitive,
-    PrimitiveKind, Size, TitleBlock,
+    unit_letter, Drawing, LabelField, NetStyle, Page, Part, PartField, PartInfo, PinType,
+    Primitive, PrimitiveKind, Size, TitleBlock, Unit,
 };
 
 /// eCad units per KiCad millimetre (2.54 mm = ten 100-mil grid steps).
@@ -260,6 +261,41 @@ mod tests {
     }
 
     #[test]
+    fn imports_a_multi_unit_symbol_as_one_part() {
+        let text = r#"(kicad_symbol_lib (version 20211014)
+          (symbol "Amp:Dual"
+            (property "Reference" "U" (at 0 0 0))
+            (property "Value" "Dual" (at 0 0 0))
+            (symbol "Dual_1_1"
+              (pin input line (at -5 0 0) (length 2) (name "IN" (effects)) (number "1" (effects))))
+            (symbol "Dual_2_1"
+              (pin output line (at 5 0 180) (length 2) (name "OUT" (effects)) (number "2" (effects)))))
+        )"#;
+        let parts = import_symbols(text).unwrap();
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].filename, "Amp-Dual");
+        let part = &parts[0].part;
+        assert_eq!(part.unit_count(), 2);
+        assert_eq!(part.unit_name(1), "A");
+        assert_eq!(part.unit_name(2), "B");
+        let number = |unit: usize| {
+            part.unit_items(unit)
+                .iter()
+                .find(|item| item.kind == PrimitiveKind::Pin)
+                .map(|pin| pin.number)
+        };
+        assert_eq!(number(1), Some(1));
+        assert_eq!(number(2), Some(2));
+        assert!(part
+            .info
+            .as_ref()
+            .unwrap()
+            .fields
+            .iter()
+            .all(|field| field.name != "Unit"));
+    }
+
+    #[test]
     fn imports_a_schematic() {
         let text = r#"(kicad_sch (version 20211123) (paper "A4")
           (lib_symbols (symbol "Device:R"
@@ -292,6 +328,45 @@ mod tests {
             .iter()
             .any(|i| i.kind == PrimitiveKind::NetLabel && i.text == "NET")));
         assert!(result.drawing.title_block.is_none());
+    }
+
+    #[test]
+    fn units_of_one_symbol_share_a_reference_and_group() {
+        let text = r#"(kicad_sch (version 20211123) (paper "A4")
+          (lib_symbols (symbol "Amp:Dual"
+            (property "Reference" "U" (at 0 0 0))
+            (property "Value" "Dual" (at 0 0 0))
+            (symbol "Dual_1_1"
+              (pin input line (at -5 0 0) (length 2) (name "IN" (effects)) (number "1" (effects))))
+            (symbol "Dual_2_1"
+              (pin output line (at 5 0 180) (length 2) (name "OUT" (effects)) (number "2" (effects))))))
+          (symbol (lib_id "Amp:Dual") (at 100 100 0) (unit 1)
+            (property "Reference" "U1" (at 100 95 0))
+            (property "Value" "Dual" (at 100 105 0)))
+          (symbol (lib_id "Amp:Dual") (at 150 100 0) (unit 2)
+            (property "Reference" "U1" (at 150 95 0))
+            (property "Value" "Dual" (at 150 105 0)))
+        )"#;
+        let result = import_schematic(text, "test").unwrap();
+        let units: Vec<&Part> = result.drawing.pages[0]
+            .parts
+            .iter()
+            .filter(|part| part.unit.is_some())
+            .collect();
+        assert_eq!(units.len(), 2);
+        let first = units[0].unit.as_ref().unwrap();
+        let second = units[1].unit.as_ref().unwrap();
+        assert_eq!(first.group, second.group);
+        assert_eq!((first.number, second.number), (1, 2));
+        assert_eq!(units[0].reference_text(), "U1A");
+        assert_eq!(units[1].reference_text(), "U1B");
+        let issues = crate::design_check::DesignCheck::run(&result.drawing);
+        assert!(
+            !issues
+                .iter()
+                .any(|issue| issue.message.contains("used 2 times")),
+            "{issues:?}"
+        );
     }
 
     #[test]

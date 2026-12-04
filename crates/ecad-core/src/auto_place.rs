@@ -5,13 +5,14 @@
 //! the new footprint; a part that is deleted, or loses its footprint, leaves
 //! the board.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement};
 use crate::geometry::{Pt, Rect};
 use crate::model::Drawing;
+use crate::units::group_id;
 
 /// Space kept around each footprint, in board millimetres.
 pub const GAP: f64 = 1.0;
@@ -31,41 +32,71 @@ pub fn synced(drawing: &Drawing, bounds: impl Fn(&str) -> Option<Rect>) -> Optio
         return None;
     }
 
-    // Each part that wants a footprint, in reference order.
-    let mut wanted: Vec<(Uuid, String, (String, i32))> = Vec::new();
+    // Each physical part that wants a footprint, in reference order. A
+    // multi-unit part is one entry however many units are placed.
+    struct Wanted {
+        group: Uuid,
+        part: Uuid,
+        footprint: String,
+        order: (String, i32),
+    }
+    let mut wanted: Vec<Wanted> = Vec::new();
+    let mut seen: HashSet<Uuid> = HashSet::new();
+    let mut part_group: HashMap<Uuid, Uuid> = HashMap::new();
     for part in drawing.board_parts() {
+        let group = group_id(part);
+        part_group.insert(part.id, group);
         let Some(info) = part.info.as_ref() else {
             continue;
         };
         let footprint = info.footprint.trim();
-        if footprint.is_empty() || wanted.iter().any(|(id, ..)| *id == part.id) {
+        if footprint.is_empty() || !seen.insert(group) {
             continue;
         }
         let order = (info.prefix.clone(), info.index.unwrap_or(i32::MAX));
-        wanted.push((part.id, footprint.to_string(), order));
+        wanted.push(Wanted {
+            group,
+            part: part.id,
+            footprint: footprint.to_string(),
+            order,
+        });
     }
-    wanted.sort_by(|a, b| a.2.cmp(&b.2));
-    let footprint_of: HashMap<Uuid, &str> = wanted
-        .iter()
-        .map(|(id, name, _)| (*id, name.as_str()))
-        .collect();
+    wanted.sort_by(|a, b| a.order.cmp(&b.order));
+    let by_group: HashMap<Uuid, &Wanted> = wanted.iter().map(|w| (w.group, w)).collect();
 
     let mut next = board.clone();
-    next.placements
-        .retain(|p| footprint_of.contains_key(&p.part));
+    let mut kept: HashSet<Uuid> = HashSet::new();
+    next.placements.retain(|placement| {
+        let group = placement
+            .group
+            .or_else(|| part_group.get(&placement.part).copied());
+        let Some(group) = group else {
+            return false;
+        };
+        if !by_group.contains_key(&group) {
+            return false;
+        }
+        kept.insert(group)
+    });
     for placement in &mut next.placements {
-        if let Some(name) = footprint_of.get(&placement.part) {
-            if placement.footprint != *name {
-                placement.footprint = name.to_string();
-            }
+        let group = placement
+            .group
+            .or_else(|| part_group.get(&placement.part).copied());
+        let Some(wanted) = group.and_then(|group| by_group.get(&group)) else {
+            continue;
+        };
+        placement.part = wanted.part;
+        placement.group = Some(wanted.group);
+        if placement.footprint != wanted.footprint {
+            placement.footprint = wanted.footprint.clone();
         }
     }
     let size = |name: &str| bounds(name).unwrap_or(crate::footprint::Footprint::MISSING);
-    for (part, name, _) in &wanted {
-        if next.placements.iter().any(|p| p.part == *part) {
+    for wanted in &wanted {
+        if kept.contains(&wanted.group) {
             continue;
         }
-        let local = size(name);
+        let local = size(&wanted.footprint);
         let taken: Vec<Rect> = next
             .placements
             .iter()
@@ -74,8 +105,9 @@ pub fn synced(drawing: &Drawing, bounds: impl Fn(&str) -> Option<Rect>) -> Optio
         let offset = free_spot(&next, local, &taken);
         next.placements.push(BoardPlacement {
             id: Uuid::new_v4(),
-            part: *part,
-            footprint: name.clone(),
+            part: wanted.part,
+            group: Some(wanted.group),
+            footprint: wanted.footprint.clone(),
             offset,
             rotation: 0.0,
             side: None,
@@ -135,7 +167,7 @@ fn overlaps(a: Rect, b: Rect) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Page, Part, PartInfo, Primitive, PrimitiveKind};
+    use crate::model::{Page, Part, PartInfo, Primitive, PrimitiveKind, Unit};
 
     fn part(prefix: &str, index: i32, footprint: &str) -> Part {
         let pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::ORIGIN]);
@@ -219,6 +251,69 @@ mod tests {
         let huge = |_: &str| Some(Rect::new(0.0, 0.0, 90.0, 10.0));
         sync(&mut drawing, huge);
         assert!(board(&drawing).placements[0].offset.x > 80.0);
+    }
+
+    #[test]
+    fn units_of_one_part_share_a_footprint_and_keep_it_when_one_goes() {
+        let group = Uuid::new_v4();
+        let mut a = part("U", 1, "SOIC-8");
+        a.unit = Some(Unit {
+            group,
+            number: 1,
+            count: 2,
+            name: String::new(),
+        });
+        let mut b = part("U", 1, "SOIC-8");
+        b.unit = Some(Unit {
+            group,
+            number: 2,
+            count: 2,
+            name: String::new(),
+        });
+        let mut drawing = drawing(vec![a.clone(), b.clone()]);
+        assert!(sync(&mut drawing, bounds));
+        let placements = &board(&drawing).placements;
+        assert_eq!(placements.len(), 1);
+        assert_eq!(placements[0].part, a.id);
+        assert_eq!(placements[0].group, Some(group));
+
+        // Move it, then remove the unit the placement pointed at: the
+        // footprint stays where it was, now belonging to the other unit.
+        let moved = Pt::new(30.0, 20.0);
+        drawing.pages[1].board.as_mut().unwrap().placements[0].offset = moved;
+        drawing.pages[0].parts.retain(|part| part.id != a.id);
+        assert!(sync(&mut drawing, bounds));
+        let placements = &board(&drawing).placements;
+        assert_eq!(placements.len(), 1);
+        assert_eq!(placements[0].part, b.id);
+        assert_eq!(placements[0].offset, moved);
+        assert!(!sync(&mut drawing, bounds));
+    }
+
+    #[test]
+    fn grouped_parts_get_their_footprints_back() {
+        let mut drawing = drawing(vec![part("R", 1, "0805"), part("R", 2, "0805")]);
+        assert!(sync(&mut drawing, bounds));
+        let before: Vec<(Uuid, Pt)> = board(&drawing)
+            .placements
+            .iter()
+            .map(|placement| (placement.part, placement.offset))
+            .collect();
+        assert_eq!(before.len(), 2);
+
+        let ids: HashSet<Uuid> = drawing.pages[0].parts.iter().map(|part| part.id).collect();
+        let grouped = crate::grouping::group(&mut drawing, 0, &ids).unwrap();
+        // Grouped parts leave the board, taking their placements with them.
+        assert!(board(&drawing).placements.is_empty());
+
+        crate::grouping::explode(&mut drawing, 0, &HashSet::from([grouped]));
+        sync(&mut drawing, bounds);
+        let after: Vec<(Uuid, Pt)> = board(&drawing)
+            .placements
+            .iter()
+            .map(|placement| (placement.part, placement.offset))
+            .collect();
+        assert_eq!(after, before);
     }
 
     #[test]

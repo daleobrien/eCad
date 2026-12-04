@@ -22,7 +22,7 @@ Phase 4. Tick items off in the plans themselves; this page only says when.
 
 ## Stage 1: foundations
 
-- [ ] **S1:** PDF and printing, multi-unit parts (gates), annotate on demand,
+- [x] **S1:** PDF and printing, multi-unit parts (gates), annotate on demand,
   hop-overs, find and replace, pin tables.
 - [ ] **S2 + P1:** net properties on the schematic and the rules derived from
   them on the board, with net classes and the fab profile.

@@ -1,8 +1,9 @@
 //! Bill of materials: one row per distinct part, value and footprint.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::model::Drawing;
+use crate::units::group_id;
 
 /// One line of a bill of materials.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,11 +28,16 @@ impl Bom {
     /// Group the drawing's components by (part, value, footprint), across pages.
     pub fn rows(drawing: &Drawing) -> Vec<BomRow> {
         let mut groups: BTreeMap<(String, String, String), Vec<String>> = BTreeMap::new();
+        // The units of a multi-unit part are one component: one reference.
+        let mut seen: HashSet<uuid::Uuid> = HashSet::new();
         for page in &drawing.pages {
             for part in &page.parts {
                 let Some(info) = part.info.as_ref() else {
                     continue;
                 };
+                if !seen.insert(group_id(part)) {
+                    continue;
+                }
                 let key = (
                     info.name.clone(),
                     info.value.clone(),
@@ -147,6 +153,33 @@ mod tests {
         let csv = Bom::csv(&drawing);
         assert!(csv.starts_with("Quantity,Reference(s),Value,Footprint,Part\n"));
         assert!(csv.contains("\"1k, 1%\""));
+    }
+
+    #[test]
+    fn units_of_one_part_are_one_component() {
+        let group = uuid::Uuid::new_v4();
+        let unit = |number| {
+            let mut part = part("U", 1, "LM358", "SOIC-8");
+            part.unit = Some(crate::model::Unit {
+                group,
+                number,
+                count: 2,
+                name: String::new(),
+            });
+            part
+        };
+        let drawing = Drawing {
+            pages: vec![Page {
+                name: "1".into(),
+                parts: vec![unit(1), unit(2)],
+                board: None,
+            }],
+            ..Drawing::default()
+        };
+        let rows = Bom::rows(&drawing);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].quantity(), 1);
+        assert_eq!(rows[0].references, vec!["U1"]);
     }
 
     #[test]

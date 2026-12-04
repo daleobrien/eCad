@@ -242,6 +242,10 @@ pub struct Board {
     pub copper_weight: String,
     pub mask_colour: String,
     pub finish: String,
+    /// Who makes the board, for its minimums (see [`crate::rules`]).
+    pub fab: crate::rules::Fab,
+    /// The board's own minimums, used when `fab` is Custom.
+    pub fab_limits: crate::rules::FabLimits,
     /// Give each schematic part with a footprint a placement as it appears
     /// (see [`crate::auto_place`]). Saved only when off.
     #[serde(skip_serializing_if = "is_true")]
@@ -270,6 +274,8 @@ impl Default for Board {
             copper_weight: "1 oz".to_string(),
             mask_colour: "Green".to_string(),
             finish: "HASL (lead free)".to_string(),
+            fab: crate::rules::Fab::default(),
+            fab_limits: crate::rules::FabLimits::default(),
             auto_place: true,
         }
     }

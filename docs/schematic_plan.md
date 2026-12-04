@@ -109,7 +109,7 @@ variants.
 
 ## Phase 2: nets that mean something
 
-- [ ] **Net properties** on wires, labels and pins: current, voltage, kind
+- [x] **Net properties** on wires, labels and pins: current, voltage, kind
   (signal, power, ground, clock, high-speed, analog), "pair with", priority
   and length target. They show in the net's details on the schematic and the
   board.
@@ -118,7 +118,7 @@ variants.
   load's draw from its part data, the total, and the source's limit.
 - [ ] **Net colours:** colour a net's wires by kind or by rail, as an
   option, so power and signal read at a glance.
-- [ ] **Net details panel:** select any wire to see the net's name,
+- [x] **Net details panel:** select any wire to see the net's name,
   properties, every pin on it, and (when there's a board) whether it's
   routed.
 - **Code:** `ecad-core::net_props`, shared with the PCB rules.

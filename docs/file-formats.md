@@ -85,6 +85,9 @@ file.
 | `title_block` | The sheet's title block; missing until first edited. |
 | `view` | How the drawing was last seen, so it reopens the same way (below). |
 | `hop_overs` | `true` to draw wires that cross without joining with one hopping over the other; missing means plain crossings. |
+| `nets` | What the schematic says about nets, by net name: `{"+3V3": {"class": "Power", "current": 0.5, "voltage": 3.3}}`. Each may have `class` (a built-in class, `Signal`, `Power`, `Ground`, `Clock` or `High-speed`, or one of `net_classes`; missing to take one from the net's symbols and name), `current` (amps), `voltage` (volts), `priority` (`"low"` or `"first"`; missing for normal), `pair_with` (a net name), `length` (the longest its routing may be, mm), and `track_width` and `clearance` set by hand (mm). Written only when some net has any. |
+| `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`. Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
+| `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width` and `clearance` replacing the base's (missing keeps them). Written only when there are some. |
 
 A **page** has a `name` (unique, ignoring case), its `parts`, and, on at most
 one page of the drawing, the PCB as `board`.
@@ -179,7 +182,11 @@ What the `points` are depends on the kind:
   "zones": [{"id": "…", "net": "GND", "layer": "bottom"}],
   "track_width": 0.25, "clearance": 0.2, "layer_count": 2,
   "thickness": 1.6, "copper_weight": "1 oz", "mask_colour": "Green",
-  "finish": "HASL (lead free)", "auto_place": false
+  "finish": "HASL (lead free)", "fab": "jlcpcb",
+  "fab_limits": {"track": 0.1, "gap": 0.1, "drill": 0.15, "via_diameter": 0.25,
+                 "ring": 0.18, "hole_gap": 0.45, "pad_gap": 0.15, "via_gap": 0.2,
+                 "hole_track": 0.28, "edge": 0.2},
+  "auto_place": false
 }
 ```
 
@@ -193,7 +200,9 @@ board point *p* is drawn at `origin + p × scale`.
 | `tracks` | Copper tracks: a layer, a width and the corners. |
 | `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. |
 | `zones` | Copper fills over the whole board on one layer, joined to one net. |
-| `track_width`, `clearance` | New tracks' width, and the least copper-to-copper spacing. |
+| `track_width`, `clearance` | The Signal class's track width and gap; other classes and nets work theirs out from these (see `nets`). |
+| `fab` | Who makes the board, for its minimums: `"jlcpcb"` (default), `"pcbway"` or `"custom"`. JLCPCB's depend on `layer_count` and `copper_weight`. |
+| `fab_limits` | The minimums for a `"custom"` fab, in mm: narrowest `track`, least `gap`, smallest plated `drill` and `via_diameter`, least `ring` round a plated hole, `hole_gap`, `pad_gap`, `via_gap` (via to track), `hole_track` (plated hole to track) and `edge` (copper to a routed edge). |
 | `layer_count` | 1, 2, 4, 6 … 32. |
 | `drafts` | A footprint being drawn: loose pads (`{"id": …, "item": {"pad": {…}}}`) and drawing (`{"item": {"graphic": {…}}}`), as in a footprint but in board millimetres, `back` meaning the board's bottom. Written only when there are some. |
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |

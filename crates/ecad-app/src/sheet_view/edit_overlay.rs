@@ -44,6 +44,12 @@ impl SheetView {
             EditTarget::PageName(_) => None,
             // Typed into Find and Replace's card.
             EditTarget::Replace(_) => None,
+            // Typed into the net card.
+            EditTarget::NetName { .. } | EditTarget::NetValue { .. } => None,
+            // Typed into the Rules card.
+            EditTarget::RuleNet { .. } | EditTarget::RuleClass { .. } | EditTarget::FabLimit(_) => {
+                None
+            }
             EditTarget::BoardField(_)
             | EditTarget::PlacementField { .. }
             | EditTarget::PlacementsField(_)

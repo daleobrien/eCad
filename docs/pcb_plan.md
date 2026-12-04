@@ -98,17 +98,17 @@ shapes).
 
 ## Phase 1: intent and rules on the schematic
 
-- [ ] **Net properties** set in the schematic, on a wire, net label or pin,
+- [x] **Net properties** set in the schematic, on a wire, net label or pin,
   and shown in the net's details on both sides:
   - current, voltage and kind (signal, power, ground, clock, high-speed);
   - "pair with" another net for differential pairs;
   - priority (route first), and "keep short" or a target length.
-- [ ] **Derived rules:** track width from current and copper weight,
+- [x] **Derived rules:** track width from current and copper weight,
   clearance from voltage, via size from width. Every derived value shows
   where it came from and can be overridden.
-- [ ] **Net classes** still exist, but as named bundles of properties
+- [x] **Net classes** still exist, but as named bundles of properties
   rather than the only way in. Power nets get a sensible class by default.
-- [ ] **Fab profile:** pick a manufacturer preset (or "custom") that sets
+- [x] **Fab profile:** pick a manufacturer preset (or "custom") that sets
   the board's minimums: width, clearance, annular ring, drill, hole gap and
   edge distance. Changing it re-checks everything live.
 - **Code:** `ecad-core::net_props` (stored on the schematic and saved with

@@ -99,6 +99,12 @@ impl SheetView {
                 content = content.child(self.part_details(part, info, cx));
             } else if part.items.len() == 1 {
                 let item = part.items[0].clone();
+                // A wire or label shows its net first.
+                if matches!(item.kind, PrimitiveKind::Wire | PrimitiveKind::NetLabel) {
+                    if let Some(net) = self.net_card(id, cx) {
+                        content = content.child(net);
+                    }
+                }
                 content = content.child(self.shape_details(id, &item, cx));
             } else {
                 content = content.child(self.group_details(id, part, cx));
@@ -197,7 +203,8 @@ impl SheetView {
                 Some(footprint) => content.child(footprint),
                 None => content
                     .child(div().font_weight(FontWeight::BOLD).child("Board"))
-                    .child(self.board_settings(&board, cx)),
+                    .child(self.board_settings(&board, cx))
+                    .child(self.rules_card(&board, cx)),
             };
         } else if picked > 1 {
             // Several footprints get details of their own; tracks and vias

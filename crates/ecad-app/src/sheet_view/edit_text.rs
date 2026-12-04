@@ -106,6 +106,13 @@ impl SheetView {
             }
             EditTarget::Shape { part, field } => self.commit_shape_field(part, field, &buffer),
             EditTarget::Find | EditTarget::Replace(_) => false,
+            EditTarget::NetName { part } => self.commit_net_name(part, buffer.trim()),
+            EditTarget::NetValue { part, field } => {
+                self.commit_net_value(part, field, buffer.trim())
+            }
+            target @ (EditTarget::RuleNet { .. }
+            | EditTarget::RuleClass { .. }
+            | EditTarget::FabLimit(_)) => self.commit_rule_value(target, buffer.trim()),
             EditTarget::PageName(index) => {
                 Arc::make_mut(&mut self.drawing).rename_page(index, &buffer)
             }
@@ -129,16 +136,23 @@ impl SheetView {
             return false;
         };
         let Some(field) = p.items.get(item).and_then(|it| it.field) else {
-            let mut changed = false;
-            if let Some(it) = self
+            let Some(it) = self
                 .page_mut()
                 .and_then(|page| page.parts.iter_mut().find(|p| p.id == part))
                 .and_then(|p| p.items.get_mut(item))
-            {
-                changed = it.text.as_str() != buffer;
-                it.text = buffer.to_string();
+            else {
+                return false;
+            };
+            if it.text.as_str() == buffer {
+                return false;
             }
-            return changed;
+            let old = std::mem::replace(&mut it.text, buffer.to_string());
+            let renamed = (it.kind == PrimitiveKind::NetLabel).then_some(old);
+            // The last label of a net renamed: its properties go with it.
+            if let Some(old) = renamed.filter(|old| !self.drawing.has_net_label(old.trim())) {
+                Arc::make_mut(&mut self.drawing).rename_net_props(old.trim(), buffer.trim());
+            }
+            return true;
         };
         let field = match field {
             LabelField::Reference => InspectorField::Reference,

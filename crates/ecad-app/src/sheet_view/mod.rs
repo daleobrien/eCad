@@ -33,6 +33,9 @@ mod library_folder;
 mod library_rows;
 mod library_search;
 mod multi_details;
+mod net_card;
+mod net_class_menu;
+mod net_edit;
 mod no_connect;
 mod pad_select;
 mod panels;
@@ -42,6 +45,9 @@ mod pin_table_panel;
 mod pins;
 mod placing;
 mod replace_panel;
+mod rules_classes;
+mod rules_edit;
+mod rules_panel;
 mod segmented;
 mod shape_panel;
 mod sheet_panel;
@@ -61,8 +67,8 @@ use self::library_search::LibrarySearch;
 use self::toolbar::ToolbarPopup;
 pub(crate) use self::tooltips::{IconTooltip, TextTooltip};
 pub(crate) use self::types::{
-    BoardDrag, BoardField, Drag, EditState, EditTarget, InspectorField, PlacementField,
-    ReplaceText, RightTab, TitleField, TrackPiece,
+    BoardDrag, BoardField, ClassField, Drag, EditState, EditTarget, FabField, InspectorField,
+    NetField, PlacementField, ReplaceText, RightTab, TitleField, TrackPiece,
 };
 use crate::settings::{palette, ui};
 use crate::text_edit::TextEdit;
@@ -180,6 +186,15 @@ pub struct SheetView {
     /// selected footprints on the PCB.
     /// Whether part details show the pin table (folded away at first).
     pins_open: bool,
+    /// Whether a net card lists the net's pins (folded away at first).
+    net_pins_open: bool,
+    /// Whether the net card's Class drop-down is open.
+    net_class_open: bool,
+    /// Whether the board's details show the Rules card open.
+    rules_open: bool,
+    /// Whether the Rules card lists every named net, not just those with
+    /// rules of their own.
+    rules_all_nets: bool,
     /// Whether part details show manufacturer, description and datasheet.
     details_open: bool,
     /// Whether part details show where the part is and which way it faces.

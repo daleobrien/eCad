@@ -213,6 +213,18 @@ pub struct Drawing {
     /// other (see [`crate::hops`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hop_overs: bool,
+    /// What the schematic says about each net, by net name (see
+    /// [`crate::net_props`]).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub nets: crate::net_props::NetPropsTable,
+    /// The drawing's own net classes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub net_classes: Vec<crate::net_props::NetClass>,
+    /// The built-in classes' own track widths and gaps, where the drawing
+    /// sets them.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub class_rules:
+        std::collections::BTreeMap<crate::net_props::BaseClass, crate::net_props::ClassRules>,
 }
 
 fn default_sheet_size() -> Size {
@@ -227,6 +239,9 @@ impl Default for Drawing {
             title_block: None,
             view: None,
             hop_overs: false,
+            nets: Default::default(),
+            net_classes: Vec::new(),
+            class_rules: Default::default(),
         }
     }
 }

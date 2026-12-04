@@ -1,0 +1,146 @@
+//! The Rules card's classes (the built-in ones, then the drawing's own,
+//! each based on one), each with its track width and gap, and, for a board made to its own minimums, those
+//! minimums typed in.
+
+use super::cards::icon_button;
+use super::net_edit::number;
+use super::rules_panel::{quiet, table_row};
+use super::segmented::{chooser, Choice};
+use super::*;
+use ecad_core::net_props::BaseClass;
+use ecad_core::rules::class_values;
+use ecad_core::Board;
+
+impl SheetView {
+    /// The fab's minimums, typed in, for a board made to its own.
+    pub(super) fn fab_limits_grid(&self, cx: &mut Context<Self>) -> Div {
+        let limits = self.board_ref().map(Board::limits).unwrap_or_default();
+        let mut grid = div().flex().flex_col().gap(px(2.0));
+        for (i, field) in FabField::ALL.into_iter().enumerate() {
+            let target = EditTarget::FabLimit(field);
+            grid = grid.child(
+                div()
+                    .id(("rules-fab-limit", i))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().flex_1().text_sm().child(field.label()))
+                    .child(self.edit_box(
+                        "value",
+                        target,
+                        format!("{} mm", number(field.get(&limits))),
+                        cx,
+                        move |this, cx| this.start_rule_edit(target, cx),
+                    )),
+            );
+        }
+        grid
+    }
+
+    /// A row per class: the built-in ones (their track and gap follow the
+    /// board's, or are set here, in bold), then the drawing's own (named,
+    /// based on a built-in one, and removable).
+    pub(super) fn class_rows(&self, board: &Board, cx: &mut Context<Self>) -> Div {
+        let mut rows = div().flex().flex_col().gap(px(2.0));
+        for (row, base) in BaseClass::ALL.into_iter().enumerate() {
+            let (width, gap) = class_values(&self.drawing, board, base.name());
+            let own = self
+                .drawing
+                .class_rules
+                .get(&base)
+                .copied()
+                .unwrap_or_default();
+            let cell = |gap_field: bool, value: f64, set: bool, cx: &mut Context<Self>| {
+                let field = if gap_field {
+                    ClassField::Gap
+                } else {
+                    ClassField::Track
+                };
+                let target = EditTarget::RuleClass { row, field };
+                let value = self.edit_box(
+                    if gap_field { "gap" } else { "track" },
+                    target,
+                    number(value),
+                    cx,
+                    move |this, cx| this.start_rule_edit(target, cx),
+                );
+                if set {
+                    value.font_weight(FontWeight::BOLD)
+                } else {
+                    value
+                }
+            };
+            let track = cell(false, width, own.track_width.is_some(), cx);
+            let gap = cell(true, gap, own.clearance.is_some(), cx);
+            rows = rows.child(table_row(
+                ("rules-class", row),
+                div().child(base.name()),
+                track,
+                gap,
+            ));
+        }
+        for (own, class) in self.drawing.net_classes.iter().enumerate() {
+            let row = BaseClass::ALL.len() + own;
+            let (width, gap) = class_values(&self.drawing, board, &class.name);
+            let edit =
+                |field: ClassField, id: &'static str, shown: String, cx: &mut Context<Self>| {
+                    let target = EditTarget::RuleClass { row, field };
+                    let value = self.edit_box(id, target, shown, cx, move |this, cx| {
+                        this.start_rule_edit(target, cx)
+                    });
+                    let set = match field {
+                        ClassField::Track => class.track_width.is_some(),
+                        ClassField::Gap => class.clearance.is_some(),
+                        ClassField::Name => false,
+                    };
+                    if set {
+                        value.font_weight(FontWeight::BOLD)
+                    } else {
+                        value
+                    }
+                };
+            let name = div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(edit(ClassField::Name, "name", class.name.clone(), cx))
+                .child(icon_button(
+                    "remove",
+                    Icon::Trash,
+                    false,
+                    "Remove this class",
+                    cx,
+                    move |this, _cx| this.remove_net_class(own),
+                ));
+            let track = edit(ClassField::Track, "track", number(width), cx);
+            let gap = edit(ClassField::Gap, "gap", number(gap), cx);
+            let based = chooser(
+                cx,
+                "base",
+                BaseClass::ALL
+                    .into_iter()
+                    .map(|base| Choice::text(base.abbreviation(), base).tip(base.name()))
+                    .collect(),
+                class.base,
+                move |this, base, _cx| this.set_class_base(own, base),
+            );
+            rows = rows.child(
+                div()
+                    .id(("rules-own-class", own))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(table_row(("rules-own-row", own), name, track, gap))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(quiet("based on".into()))
+                            .child(based),
+                    ),
+            );
+        }
+        rows
+    }
+}

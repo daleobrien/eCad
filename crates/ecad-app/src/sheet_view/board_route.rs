@@ -141,7 +141,7 @@ impl SheetView {
             }
         }
         if clean.len() >= 2 {
-            let width = self.board_ref().map(|b| b.track_width).unwrap_or(0.25);
+            let width = self.route_width(clean[0]);
             let layer = self.route_layer;
             self.push_undo();
             let track = ecad_core::Track::new(layer, width, clean);
@@ -156,6 +156,38 @@ impl SheetView {
             self.tidy_board_tracks(&[id]);
         }
         cx.notify();
+    }
+
+    /// The width for a track routed from `start` (board millimetres): the
+    /// net's, worked out from its class, current and the fab (see
+    /// [`ecad_core::rules`]), when it starts on a net's pad or track; the
+    /// board's own otherwise.
+    fn route_width(&self, start: Pt) -> f64 {
+        let Some(board) = self.board_ref() else {
+            return 0.25;
+        };
+        let footprints: HashMap<String, Footprint> = self
+            .footprint_cache
+            .iter()
+            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
+            .collect();
+        let copper = ecad_core::BoardCopper::new(&self.drawing, &footprints);
+        let nets = copper.net_of_group();
+        let pad = copper.pads.iter().position(|pad| pad.contains(start));
+        let track = || {
+            copper.tracks.iter().position(|track| {
+                track
+                    .segments()
+                    .into_iter()
+                    .any(|(a, b)| Geometry::distance_to_segment(start, a, b) < 1e-3)
+            })
+        };
+        let item = pad.or_else(|| track().map(|t| copper.track_base() + t));
+        let net = item.and_then(|i| nets.get(&copper.group[i]).copied());
+        let netlist = Netlist::new(&self.drawing);
+        ecad_core::rules::NetLimits::new(&self.drawing, &netlist, board)
+            .width(net)
+            .unwrap_or(board.track_width.max(board.limits().track))
     }
 
     /// Tidy tracks `only` (and what they merge with;

@@ -1,0 +1,300 @@
+//! Board rules worked out from the schematic: each net's track width and
+//! clearance, from its class, the current it carries, the voltage on it and
+//! the fab's minimums, each with where it came from so the reason can be
+//! shown, and either can be set by hand.
+//!
+//! - **Width from current:** IPC-2221's chart for outer layers, for a 10 °C
+//!   rise, in the board's copper weight.
+//! - **Clearance from voltage:** IPC-2221's table for uncoated outer layers.
+//! - **The fab:** a manufacturer's minimums for the board's layers and
+//!   copper (or the board's own), which nothing worked out goes below.
+
+mod fab;
+mod ipc;
+mod limits;
+
+pub use self::fab::{Fab, FabLimits};
+pub use self::ipc::{clearance_for_voltage, width_for_current, TEMPERATURE_RISE};
+pub use self::limits::NetLimits;
+
+use crate::board::Board;
+use crate::model::{Drawing, NetStyle, PinType, PrimitiveKind};
+use crate::net_props::{BaseClass, NetProps};
+use crate::netlist::Net;
+
+/// Supply nets' tracks are at least this wide, in millimetres.
+const SUPPLY_WIDTH: f64 = 0.5;
+
+/// Where a worked-out value came from.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The net's class (or the board's own setting, for Signal).
+    Class,
+    /// The current the net carries.
+    Current,
+    /// The voltage on the net.
+    Voltage,
+    /// The fab's minimum.
+    Fab,
+    /// Set by hand on the net.
+    Override,
+}
+
+/// A worked-out value and where it came from.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Ruled {
+    pub value: f64,
+    pub from: Source,
+}
+
+impl Ruled {
+    /// A short reason: "from 500 mA", "fab minimum"…
+    pub fn reason(&self, props: &NetProps, class: &str) -> String {
+        match self.from {
+            Source::Class => format!("{class} class"),
+            Source::Current => props
+                .current
+                .map(|a| format!("from {}", amps_text(a)))
+                .unwrap_or_default(),
+            Source::Voltage => props
+                .voltage
+                .map(|v| format!("from {} V", trim_number(v)))
+                .unwrap_or_default(),
+            Source::Fab => "fab minimum".to_string(),
+            Source::Override => "set by hand".to_string(),
+        }
+    }
+}
+
+/// "500 mA" or "2 A".
+pub fn amps_text(amps: f64) -> String {
+    if amps < 1.0 {
+        format!("{} mA", trim_number(amps * 1000.0))
+    } else {
+        format!("{} A", trim_number(amps))
+    }
+}
+
+fn trim_number(x: f64) -> String {
+    let text = format!("{x:.3}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// A net's rules on the board.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetRules {
+    /// The class it's under, by name, and what that class is based on.
+    pub class: String,
+    pub base: BaseClass,
+    pub track_width: Ruled,
+    pub clearance: Ruled,
+}
+
+/// The class a net with nothing set takes from what's on it: Ground for a
+/// ground symbol or a ground's name, Power for a power symbol or a supply's
+/// name, otherwise Signal.
+pub fn guessed_base(drawing: &Drawing, net: &Net) -> BaseClass {
+    let styles = net.labels.iter().filter_map(|r| {
+        drawing
+            .pages
+            .iter()
+            .flat_map(|page| page.parts.iter())
+            .find(|part| part.id == r.part)
+            .and_then(|part| part.items.get(r.item))
+            .filter(|item| item.kind == PrimitiveKind::NetLabel)
+            .and_then(|item| item.net_style)
+    });
+    for style in styles {
+        match style {
+            NetStyle::Ground | NetStyle::SignalGround | NetStyle::Chassis => {
+                return BaseClass::Ground
+            }
+            NetStyle::PowerBar | NetStyle::PowerArrow => return BaseClass::Power,
+            NetStyle::Label => {}
+        }
+    }
+    if !net.is_named {
+        return BaseClass::Signal;
+    }
+    match crate::pin_table::guess_type(&net.name) {
+        PinType::Ground => BaseClass::Ground,
+        PinType::Power => BaseClass::Power,
+        _ => BaseClass::Signal,
+    }
+}
+
+/// The class net `name` is under (its own, or `guess`), by name, and its
+/// base.
+pub fn class_of(drawing: &Drawing, name: &str, guess: BaseClass) -> (String, BaseClass) {
+    let props = drawing.net_props(name);
+    if let Some(class) = props.class.as_deref() {
+        if let Some(own) = drawing.net_class(class) {
+            return (own.name.clone(), own.base);
+        }
+        if let Some(base) = BaseClass::named(class) {
+            return (base.name().to_string(), base);
+        }
+    }
+    (guess.name().to_string(), guess)
+}
+
+/// Class `name`'s track width and clearance on `board`, before a net's own
+/// current, voltage or overrides.
+pub fn class_values(drawing: &Drawing, board: &Board, name: &str) -> (f64, f64) {
+    // A built-in class follows the board's own width and gap (supply nets
+    // wider), unless the drawing sets its own.
+    let base_values = |base: BaseClass| {
+        let width = if base.is_supply() {
+            board.track_width.max(SUPPLY_WIDTH)
+        } else {
+            board.track_width
+        };
+        let own = drawing.class_rules.get(&base).copied().unwrap_or_default();
+        (
+            own.track_width.unwrap_or(width),
+            own.clearance.unwrap_or(board.clearance),
+        )
+    };
+    if let Some(own) = drawing.net_class(name) {
+        let (width, gap) = base_values(own.base);
+        return (
+            own.track_width.unwrap_or(width),
+            own.clearance.unwrap_or(gap),
+        );
+    }
+    base_values(BaseClass::named(name).unwrap_or_default())
+}
+
+/// Net `name`'s rules on `board`. `guess` is the class it takes if none is
+/// set (see [`guessed_base`]).
+pub fn net_rules(drawing: &Drawing, board: &Board, name: &str, guess: BaseClass) -> NetRules {
+    let props = drawing.net_props(name);
+    let (class, base) = class_of(drawing, name, guess);
+    let (class_width, class_gap) = class_values(drawing, board, &class);
+    let limits = board.limits();
+    let pick = |class_value: f64, worked: Option<(f64, Source)>, least: f64, set: Option<f64>| {
+        if let Some(value) = set {
+            return Ruled {
+                value,
+                from: Source::Override,
+            };
+        }
+        let mut ruled = Ruled {
+            value: class_value,
+            from: Source::Class,
+        };
+        if let Some((value, from)) = worked.filter(|(value, _)| *value > ruled.value + 1e-9) {
+            ruled = Ruled { value, from };
+        }
+        if ruled.value < least - 1e-9 {
+            ruled = Ruled {
+                value: least,
+                from: Source::Fab,
+            };
+        }
+        ruled
+    };
+    let from_current = props.current.map(|amps| {
+        (
+            width_for_current(amps, board.copper_ounces()),
+            Source::Current,
+        )
+    });
+    let from_voltage = props
+        .voltage
+        .map(|volts| (clearance_for_voltage(volts), Source::Voltage));
+    NetRules {
+        class,
+        base,
+        track_width: pick(class_width, from_current, limits.track, props.track_width),
+        clearance: pick(class_gap, from_voltage, limits.gap, props.clearance),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::net_props::NetClass;
+
+    #[test]
+    fn a_net_takes_the_widest_reason_and_says_which() {
+        let mut drawing = Drawing::new_drawing();
+        let board = Board::default();
+        // Nothing set: the Signal class, from the board's own settings.
+        let plain = net_rules(&drawing, &board, "SDA", BaseClass::Signal);
+        assert_eq!(plain.class, "Signal");
+        assert_eq!(plain.track_width.value, board.track_width);
+        assert_eq!(plain.track_width.from, Source::Class);
+        // A supply guessed from a symbol is at least half a millimetre.
+        let supply = net_rules(&drawing, &board, "+3V3", BaseClass::Power);
+        assert_eq!(supply.track_width.value, SUPPLY_WIDTH);
+        // 2 A outgrows the Power class; 60 V widens the gap.
+        drawing.set_net_props(
+            "VBUS",
+            NetProps {
+                current: Some(2.0),
+                voltage: Some(60.0),
+                ..NetProps::default()
+            },
+        );
+        let vbus = net_rules(&drawing, &board, "VBUS", BaseClass::Power);
+        assert_eq!(vbus.track_width.from, Source::Current);
+        assert!(vbus.track_width.value > 0.6);
+        assert_eq!(vbus.clearance.value, 0.6);
+        assert_eq!(vbus.clearance.from, Source::Voltage);
+        // Set by hand wins.
+        let mut props = drawing.net_props("VBUS");
+        props.track_width = Some(1.5);
+        drawing.set_net_props("VBUS", props.clone());
+        let set = net_rules(&drawing, &board, "VBUS", BaseClass::Power);
+        assert_eq!(set.track_width.from, Source::Override);
+        assert_eq!(set.track_width.reason(&props, &set.class), "set by hand");
+    }
+
+    #[test]
+    fn a_built_in_class_can_have_its_own_width() {
+        let mut drawing = Drawing::new_drawing();
+        let board = Board::default();
+        drawing.set_class_rules(
+            BaseClass::Power,
+            crate::net_props::ClassRules {
+                track_width: Some(0.8),
+                clearance: None,
+            },
+        );
+        let rules = net_rules(&drawing, &board, "+5V", BaseClass::Power);
+        assert_eq!(rules.track_width.value, 0.8);
+        assert_eq!(rules.clearance.value, board.clearance);
+        // A class of the drawing's own based on Power follows it.
+        let name = drawing.add_net_class(BaseClass::Power);
+        assert_eq!(class_values(&drawing, &board, &name).0, 0.8);
+    }
+
+    #[test]
+    fn own_classes_and_the_fab_bound_the_values() {
+        let mut drawing = Drawing::new_drawing();
+        drawing.net_classes.push(NetClass {
+            name: "Fine".into(),
+            base: BaseClass::Signal,
+            track_width: Some(0.05),
+            clearance: None,
+        });
+        drawing.set_net_props(
+            "CLK",
+            NetProps {
+                class: Some("fine".into()),
+                ..NetProps::default()
+            },
+        );
+        let board = Board::default();
+        let rules = net_rules(&drawing, &board, "CLK", BaseClass::Signal);
+        assert_eq!(rules.class, "Fine");
+        // 0.05 mm is below JLCPCB's 0.1 (two layers, 1 oz): the fab's
+        // minimum it is.
+        assert_eq!(rules.track_width.value, 0.1);
+        assert_eq!(rules.track_width.from, Source::Fab);
+        assert_eq!(board.copper_ounces(), 1.0);
+        assert_eq!(amps_text(0.5), "500 mA");
+        assert_eq!(amps_text(2.0), "2 A");
+    }
+}

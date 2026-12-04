@@ -9,6 +9,7 @@ use crate::board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape,
 use crate::geometry::{Geometry, Pt};
 use crate::model::{Drawing, PrimitiveKind, Size};
 use crate::netlist::{ItemRef, Netlist};
+use crate::rules::NetLimits;
 
 fn layer_bit(layer: CopperLayer) -> u32 {
     1 << layer.depth()
@@ -335,9 +336,16 @@ impl BoardCopper {
         result
     }
 
-    /// Board rules: spacing between copper of different nets, connections still
-    /// to route, and parts or tracks off the board.
-    pub fn problems(&self, board: &Board, net_name: impl Fn(usize) -> String) -> Vec<Problem> {
+    /// Board rules: spacing between copper of different nets (each net's own
+    /// clearance, from `limits`), tracks narrower than their net's width or the
+    /// fab's minimum, connections still to route, and parts or tracks off the
+    /// board.
+    pub fn problems(
+        &self,
+        board: &Board,
+        limits: &NetLimits,
+        net_name: impl Fn(usize) -> String,
+    ) -> Vec<Problem> {
         let mut found: Vec<Problem> = Vec::new();
         let nets = self.net_of_group();
         let key = |i: usize| -> i64 {
@@ -348,16 +356,53 @@ impl BoardCopper {
         };
         let mm = |v: f64| format!("{v:.2}");
         let pad_name = |i: usize| format!("{} pad {}", self.pads[i].reference, self.pads[i].number);
-        let clearance = board.clearance;
+        let net_at = |i: usize| nets.get(&self.group[i]).copied();
+        let clearance = |a: usize, b: usize| limits.gap_between(net_at(a), net_at(b));
 
         for (t, track) in self.tracks.iter().enumerate() {
-            let tk = key(self.track_base() + t);
+            let ti = self.track_base() + t;
+            let tk = key(ti);
+            let net = net_at(ti);
+            let wanted = limits.width(net).unwrap_or(0.0);
+            let on_net = net
+                .map(|n| format!(" on {}", net_name(n)))
+                .unwrap_or_default();
+            if track.width < limits.fab.track - 0.001 {
+                found.push(Problem {
+                    error: true,
+                    message: format!(
+                        "A {} track{on_net} is {} mm wide, under the fab's {} mm",
+                        track.layer.title().to_lowercase(),
+                        mm(track.width),
+                        mm(limits.fab.track),
+                    ),
+                    at: track.points.first().copied().unwrap_or(Pt::ORIGIN),
+                });
+            } else if track.width < wanted - 0.001 {
+                found.push(Problem {
+                    error: false,
+                    message: format!(
+                        "A {} track{on_net} is {} mm wide; the net's rules want {} mm",
+                        track.layer.title().to_lowercase(),
+                        mm(track.width),
+                        mm(wanted),
+                    ),
+                    at: track.points.first().copied().unwrap_or(Pt::ORIGIN),
+                });
+            }
             for (a, b) in track.segments() {
                 for (p, pad) in self.pads.iter().enumerate() {
                     if !pad.has_layer(track.layer) || key(p) == tk {
                         continue;
                     }
                     let gap = pad.distance_to_segment(a, b) - track.width / 2.0;
+                    // A plated hole's pad wants more room than the net's gap.
+                    let hole = if pad.drill.is_some() {
+                        limits.fab.hole_track
+                    } else {
+                        0.0
+                    };
+                    let clearance = clearance(ti, p).max(hole);
                     if gap < clearance - 0.001 {
                         found.push(Problem {
                             error: true,
@@ -376,6 +421,7 @@ impl BoardCopper {
                     if other.layer != track.layer || key(self.track_base() + u) == tk {
                         continue;
                     }
+                    let clearance = clearance(ti, self.track_base() + u);
                     for (c, d) in other.segments() {
                         let gap = segment_distance(a, b, c, d) - (track.width + other.width) / 2.0;
                         if gap < clearance - 0.001 {
@@ -399,6 +445,8 @@ impl BoardCopper {
                     let gap = Geometry::distance_to_segment(via.at, a, b)
                         - via.diameter / 2.0
                         - track.width / 2.0;
+                    let clearance = clearance(ti, self.track_base() + self.tracks.len() + v)
+                        .max(limits.fab.via_gap);
                     if gap < clearance - 0.001 {
                         found.push(Problem {
                             error: true,
@@ -422,6 +470,7 @@ impl BoardCopper {
                     continue;
                 }
                 let gap = pa.distance_to_segment(pb.center, pb.center) - pb.radius;
+                let clearance = clearance(a, b).max(limits.fab.pad_gap);
                 if gap < clearance - 0.001 {
                     found.push(Problem {
                         error: true,

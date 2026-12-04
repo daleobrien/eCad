@@ -300,6 +300,65 @@ pub(crate) enum EditTarget {
     PageName(usize),
     /// A text of Find and Replace, in its card.
     Replace(ReplaceText),
+    /// The name of the net through wire or label `part`, in its net card.
+    NetName {
+        part: Uuid,
+    },
+    /// A value of the net through wire or label `part`, in its net card.
+    NetValue {
+        part: Uuid,
+        field: NetField,
+    },
+    /// A net's track width (or, with `gap`, clearance) set by hand, in row
+    /// `row` of the Rules card's net table.
+    RuleNet {
+        row: usize,
+        gap: bool,
+    },
+    /// A class's value in row `row` of the Rules card (the built-in classes,
+    /// then the drawing's own).
+    RuleClass {
+        row: usize,
+        field: ClassField,
+    },
+    /// One of a Custom fab's minimums.
+    FabLimit(FabField),
+}
+
+/// A class's values in the Rules card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClassField {
+    Name,
+    Track,
+    Gap,
+}
+
+/// A fab's minimums, typed into the Rules card for a Custom fab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FabField {
+    Track,
+    Gap,
+    Drill,
+    ViaDiameter,
+    Ring,
+    HoleGap,
+    PadGap,
+    ViaGap,
+    HoleTrack,
+    Edge,
+}
+
+/// The values typed into a net card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NetField {
+    Current,
+    Voltage,
+    PairWith,
+    Length,
+    /// The track width, set by hand over the worked-out one.
+    TrackWidth,
+    /// The clearance, set by hand over the worked-out one.
+    Clearance,
 }
 
 /// The two texts of Find and Replace.

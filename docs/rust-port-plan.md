@@ -715,3 +715,14 @@ original Swift sources have been removed from the repository.
   to primitives; nested groups work, moving, turning or restyling the group
   carries through, pasted groups get fresh member ids, and the parts' board
   placements are kept and put back when ungrouped. 7 new tests.
+- **2026-12-05 (Net properties and rules, roadmap S2 + P1):** nets carry
+  properties by name (`ecad-core::net_props`: class, current, voltage,
+  priority, pair, length, values set by hand) and classes (built-in Signal,
+  Power, Ground, Clock and High-speed, plus the drawing's own, each based on
+  one). `ecad-core::rules` works out each net's track width (IPC-2221, from
+  current and copper weight) and gap (from voltage), bounded by its class and
+  the fab's minimums (JLCPCB by layers and copper, PCBWay standard, or
+  Custom), each with its reason. The net card shows on a selected wire or
+  label; the PCB has a Rules card (fab, classes, net table). Board checks use
+  each net pair's gap and the fab's pad, via and hole gaps, and flag thin
+  tracks; new tracks start at their net's width.

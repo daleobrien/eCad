@@ -172,7 +172,8 @@ impl Render for SheetView {
             if let Some(board) = drawing.pages.get(page_index).and_then(|p| p.board.as_ref()) {
                 let copper = ecad_core::BoardCopper::new(drawing.as_ref(), &board_footprints);
                 let netlist = Netlist::new(drawing.as_ref());
-                let mut problems = copper.problems(board, |n| {
+                let limits = ecad_core::rules::NetLimits::new(drawing.as_ref(), &netlist, board);
+                let mut problems = copper.problems(board, &limits, |n| {
                     netlist
                         .nets
                         .get(n)

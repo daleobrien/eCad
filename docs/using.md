@@ -302,6 +302,51 @@ error), duplicate or missing references, loose wire ends — and, when the page 
 PCB, the board rules: copper of different nets too close, nets still to route,
 parts or tracks off the board, and parts whose courtyards overlap.
 
+## Net properties and rules
+
+Select a wire or net label to see its **net card** in the Details panel: the
+net's name (click to rename it; its labels change with it), its **Class**
+(Signal, Power, Ground, Clock, High-speed, or one of your own), the most
+**Current** it carries and **Voltage** on it, its routing **Priority**, the
+net it **Pairs with** and its longest **Length**. A net with nothing set takes
+its class from its symbols and name: a ground symbol or GND makes it Ground,
+a power symbol or VCC Power. Properties are kept by net name, so a net needs
+one: giving an unnamed net a property puts a net label (NET1, NET2…) on the
+wire's end.
+
+Beside current and voltage, in blue, are the **track width** and **gap** the
+board will use, worked out from them: the width from IPC-2221's chart (outer
+layers, a 10 °C rise, in the board's copper weight), the gap from its table
+for uncoated outer layers, and neither below the class's own or the fab's
+minimum. The line under them says where each came from. Click one to set it
+by hand; clear it to go back to the worked-out value.
+
+On the PCB, the board's details have a **Rules** card:
+
+- **Fab:** JLCPCB, PCBWay or Custom. JLCPCB's minimums follow the board's
+  layers and copper weight (0.1 mm tracks on two layers in 1 oz, 0.09 mm on
+  four, 0.16 mm in 2 oz…); PCBWay's are their standard ones. Custom starts
+  from the last ones and lets you type each. These are the least the fab will
+  make, not what they recommend: check their capabilities pages before
+  ordering.
+- **Classes:** each with its track width and gap. The built-in ones follow
+  the board's own (supply classes at least 0.5 mm wide); click a value to set
+  that class's own (shown bold; empty follows the board again). **+** beside
+  Classes adds one of your own, based on Signal: give it a name, a base class
+  and, if you like, its own width or gap (empty keeps the base's). The bin
+  removes it, and its nets go back to the class they'd take anyway. The net
+  card's Class drop-down also has **New Class…**, which makes one based on
+  the net's class and puts the net in it.
+- **Nets:** every named net with its track width and gap: blue when worked
+  out from current or voltage, amber when held up by the fab's minimum,
+  bold when set by hand. Hover a value for why; click it to set it.
+
+New tracks start at the width of the net they start on. **Check Connections**
+checks each pair of nets at the larger of their gaps, and at least the fab's
+gaps between pads, between vias and tracks, and between plated holes and
+tracks; it warns about tracks narrower than their net wants and calls
+tracks under the fab's minimum an error.
+
 ## Numbering parts
 
 **Tools ▸ Annotate Parts…** opens a preview in the Details panel before

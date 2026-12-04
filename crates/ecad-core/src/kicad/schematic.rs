@@ -295,6 +295,7 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
         title_block: None,
         view: None,
         hop_overs: false,
+        ..Drawing::default()
     };
     if let Some(title) = root.child("title_block") {
         let field = |key: &str| {

@@ -48,6 +48,8 @@ pub enum Icon {
     Layers,
     Eye,
     EyeOff,
+    /// A plus: add one.
+    Plus,
     /// A pin's electrical type, as shown in the pin list.
     PinType(PinType),
 }
@@ -114,6 +116,7 @@ impl Icon {
             Icon::Layers => "Layers",
             Icon::Eye => "Shown",
             Icon::EyeOff => "Hidden",
+            Icon::Plus => "Add",
             Icon::PinType(ty) => ty.title(),
         }
     }
@@ -429,7 +432,8 @@ pub fn paint_icon(
         | Icon::Search
         | Icon::Layers
         | Icon::Eye
-        | Icon::EyeOff => {
+        | Icon::EyeOff
+        | Icon::Plus => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::PinType(ty) => {

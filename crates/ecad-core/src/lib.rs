@@ -38,6 +38,7 @@ pub mod path_tidy;
 pub mod pdf;
 pub mod plot;
 pub mod primitive;
+pub mod replace;
 pub mod segment_drag;
 pub mod shape_edit;
 pub mod svg;

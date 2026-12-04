@@ -222,7 +222,7 @@ impl SheetView {
     /// A rounded box showing `text`, as wide as the text up to the room
     /// there is (then cut short with …), edited in place as `target` with
     /// `start`.
-    fn edit_box(
+    pub(crate) fn edit_box(
         &self,
         id: &'static str,
         target: EditTarget,

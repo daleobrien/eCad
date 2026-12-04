@@ -298,6 +298,17 @@ pub(crate) enum EditTarget {
     Find,
     /// The name of a sheet, typed into its tab.
     PageName(usize),
+    /// A text of Find and Replace, in its card.
+    Replace(ReplaceText),
+}
+
+/// The two texts of Find and Replace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReplaceText {
+    /// What to find.
+    Find,
+    /// What to put in its place.
+    With,
 }
 
 /// The label or field currently being edited.

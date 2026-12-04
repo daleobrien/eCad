@@ -291,6 +291,15 @@ change on their own.
 **Edit ▸ Find…** (**⌘F**) jumps to a part by reference (U1) or to a net by name
 (switches page, selects it and centres it).
 
+**Edit ▸ Find and Replace…** (**⇧⌘F**) opens a card in the Details panel:
+type what to find and what to put in its place, and choose where to look —
+part **Values**, **References** and **Nets** (net labels, on every sheet) —
+and whether to **Match case** or only match the **Whole field**. The list
+below shows every change as you type (10k → 4k7, with the sheet when there
+are several); click a line to show that part. **Replace All** makes the
+changes (one undo puts them back); **Cancel** leaves everything as it was. A
+reference that wouldn't read as one afterwards is left alone.
+
 ## Files and autosave
 
 Open a drawing with **File ▸ Open…** (**⌘O**) or by passing a path on the
@@ -524,6 +533,7 @@ Under **Tools**:
 | ⌘O / ⌘S / ⇧⌘S | Open / Save / Save As |
 | ⌘Z / ⇧⌘Z | Undo / Redo |
 | ⌘F | Find |
+| ⇧⌘F | Find and Replace |
 | ⌘A / ⌘C / ⌘X / ⌘V | Select all / Copy / Cut / Paste |
 | W | Wire mode (schematic), or stop routing in the PCB |
 | R / F / L | Rotate / Flip / Fill |

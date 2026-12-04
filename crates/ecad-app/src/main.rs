@@ -42,6 +42,7 @@ gpui::actions!(
         Undo,
         Redo,
         Find,
+        FindReplace,
         ImportKicadFootprint,
         ImportKicadSymbols,
         ImportKicadSchematic,
@@ -120,7 +121,10 @@ fn main() {
                 });
             });
             cx.on_action(|_: &Find, cx| {
-                with_sheet(cx, |view, _window, cx| view.start_find(cx));
+                with_sheet(cx, |view, window, cx| view.start_find(window, cx));
+            });
+            cx.on_action(|_: &FindReplace, cx| {
+                with_sheet(cx, |view, window, cx| view.start_replace(window, cx));
             });
             cx.on_action(|_: &ImportKicadFootprint, cx| {
                 with_sheet(cx, |view, _window, cx| view.import_kicad_footprint(cx));
@@ -158,6 +162,7 @@ fn main() {
                 KeyBinding::new("secondary-z", Undo, None),
                 KeyBinding::new("secondary-shift-z", Redo, None),
                 KeyBinding::new("secondary-f", Find, None),
+                KeyBinding::new("secondary-shift-f", FindReplace, None),
             ]);
 
             let (drawing, name, path) = load_initial();
@@ -341,6 +346,7 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("Redo", Redo),
                 MenuItem::separator(),
                 MenuItem::action("Find…", Find),
+                MenuItem::action("Find and Replace…", FindReplace),
             ],
         },
         Menu {

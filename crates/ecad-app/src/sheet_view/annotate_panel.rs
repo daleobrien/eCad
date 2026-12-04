@@ -14,6 +14,7 @@ impl SheetView {
     /// Open the Annotate preview in the inspector.
     pub(crate) fn start_annotate(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
+        self.replacing = None;
         self.annotating = Some(AnnotateMode::FillGaps);
         self.show_right = true;
         self.right_tab = RightTab::Details;

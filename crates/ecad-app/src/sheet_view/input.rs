@@ -488,6 +488,7 @@ impl SheetView {
                             edit.buffer.key(&key, typed, key_mods(modifiers));
                         }
                     }
+                    self.find_as_typed();
                 }
             }
             self.caret_on = true;

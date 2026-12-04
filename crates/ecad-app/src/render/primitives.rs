@@ -44,16 +44,26 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
     // The in-place text editor.
     if let Some(edit) = &overlay.edit {
         let bounds = Bounds::new(point(px(edit.x), px(edit.y)), size(px(edit.w), px(edit.h)));
-        window.paint_quad(fill(bounds, canvas::WHITE));
-        stroke_screen_rect(
-            edit.x,
-            edit.y,
-            edit.w,
-            edit.h,
-            1.0,
-            Rgba { a: 0.9, ..SELECT },
-            window,
-        );
+        let left = edit.text_left();
+        if edit.boxed {
+            window.paint_quad(
+                fill(bounds, rgb(palette::EDITING_BG))
+                    .corner_radii(px(ui::FIELD_RADIUS))
+                    .border_widths(px(1.0))
+                    .border_color(rgb(palette::BORDER_LIGHT)),
+            );
+        } else {
+            window.paint_quad(fill(bounds, canvas::WHITE));
+            stroke_screen_rect(
+                edit.x,
+                edit.y,
+                edit.w,
+                edit.h,
+                1.0,
+                Rgba { a: 0.9, ..SELECT },
+                window,
+            );
+        }
         // The text is laid out once; the caret and selection go at the
         // letters' real positions in that layout.
         let run = text_run(&edit.text, INK.into());
@@ -65,8 +75,8 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
         );
         let at = |index: usize| -> f32 { line.x_for_index(index).into() };
         if let Some((start, end)) = edit.selection {
-            let from = edit.x + 3.0 + at(start);
-            let to = edit.x + 3.0 + at(end);
+            let from = left + at(start);
+            let to = left + at(end);
             window.paint_quad(fill(
                 Bounds::new(
                     point(px(from), px(edit.y + 3.0)),
@@ -76,14 +86,9 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
             ));
         }
         let top = edit.y + edit.h / 2.0 - edit.size_px / 2.0;
-        let _ = line.paint(
-            point(px(edit.x + 3.0), px(top)),
-            px(edit.size_px),
-            window,
-            cx,
-        );
+        let _ = line.paint(point(px(left), px(top)), px(edit.size_px), window, cx);
         if edit.caret_on {
-            let caret = edit.x + 3.0 + at(edit.caret);
+            let caret = left + at(edit.caret);
             stroke_screen_line(
                 caret,
                 edit.y + 3.0,

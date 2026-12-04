@@ -102,7 +102,7 @@ annotate (renumber) on demand.
   your back.
 - [x] **Hop-overs:** crossings that don't connect drawn as a small arc, as
   an option, so they can't be mistaken for joins.
-- [ ] **Find and replace** across values, references and net names, with a
+- [x] **Find and replace** across values, references and net names, with a
   preview.
 - [ ] **Pin tables:** make a part from a pin table pasted from a datasheet
   or a CSV, with types, and export one back.

@@ -36,11 +36,14 @@ impl SheetView {
                     selection: state.buffer.selection(),
                     caret_on: self.caret_on,
                     size_px: (5.0 * view.zoom).max(10.0),
+                    boxed: false,
                 })
             }
             EditTarget::Field { .. } | EditTarget::PartsField(_) | EditTarget::Shape { .. } => None,
             // Typed into its tab at the bottom.
             EditTarget::PageName(_) => None,
+            // Typed into Find and Replace's card.
+            EditTarget::Replace(_) => None,
             EditTarget::BoardField(_)
             | EditTarget::PlacementField { .. }
             | EditTarget::PlacementsField(_)
@@ -65,6 +68,7 @@ impl SheetView {
                     selection: state.buffer.selection(),
                     caret_on: self.caret_on,
                     size_px: (6.0 * view.zoom).max(11.0),
+                    boxed: false,
                 })
             }
             EditTarget::Find => {
@@ -79,6 +83,7 @@ impl SheetView {
                     selection: state.buffer.selection(),
                     caret_on: self.caret_on,
                     size_px: 14.0,
+                    boxed: true,
                 })
             }
         })

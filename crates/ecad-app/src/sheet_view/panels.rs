@@ -56,6 +56,10 @@ impl SheetView {
         if let Some(annotate) = self.annotate_card(cx) {
             return inspector_frame(content.child(annotate));
         }
+        // And Find and Replace's.
+        if let Some(replace) = self.replace_card(cx) {
+            return inspector_frame(content.child(replace));
+        }
         let mut selected: Vec<Uuid> = self.selection.iter().copied().collect();
         // Editing a library part or footprint never shows the sheet: a part's
         // own details stand in for it, and a footprint's summary.

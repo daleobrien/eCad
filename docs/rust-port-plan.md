@@ -690,3 +690,7 @@ original Swift sources have been removed from the repository.
   (`ecad-core::hops`: `hop_paths`, `with_hops`), a per-drawing choice
   (`hop_overs`) under Crossings in the sheet's details; shown on screen and in
   SVG and PDF exports. Joins never hop; close hops merge. 3 new tests.
+- **2026-12-04 (Find and replace, roadmap S1):** Edit ▸ Find and Replace…
+  (⇧⌘F) previews changes to part values, references and net names in the
+  Details panel as you type (`ecad-core::replace`: `plan`, `apply`; match
+  case, whole field), then Replace All as one undo. 2 new tests.

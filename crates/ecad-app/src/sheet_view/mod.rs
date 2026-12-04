@@ -40,6 +40,7 @@ mod part_details;
 mod part_save;
 mod pins;
 mod placing;
+mod replace_panel;
 mod segmented;
 mod shape_panel;
 mod sheet_panel;
@@ -59,8 +60,8 @@ use self::library_search::LibrarySearch;
 use self::toolbar::ToolbarPopup;
 pub(crate) use self::tooltips::{IconTooltip, TextTooltip};
 pub(crate) use self::types::{
-    BoardDrag, BoardField, Drag, EditState, EditTarget, InspectorField, PlacementField, RightTab,
-    TitleField, TrackPiece,
+    BoardDrag, BoardField, Drag, EditState, EditTarget, InspectorField, PlacementField,
+    ReplaceText, RightTab, TitleField, TrackPiece,
 };
 use crate::settings::{palette, ui};
 use crate::text_edit::TextEdit;
@@ -184,6 +185,8 @@ pub struct SheetView {
     placement_open: bool,
     /// Tools ▸ Annotate Parts…: its preview, open in the Details panel.
     annotating: Option<ecad_core::annotate::AnnotateMode>,
+    /// Edit ▸ Find and Replace…: what it's set to, while its card is open.
+    replacing: Option<replace_panel::ReplaceSettings>,
     arrange: arrange_panel::ArrangeSettings,
     board_arrange: arrange_panel::ArrangeSettings,
     /// A part's footprint being chosen in the library sidebar.

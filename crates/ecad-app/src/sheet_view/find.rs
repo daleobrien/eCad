@@ -69,7 +69,9 @@ impl SheetView {
         cx.notify();
     }
 
-    pub(crate) fn start_find(&mut self, cx: &mut Context<Self>) {
+    /// Open the find box, with the typing in it.
+    pub(crate) fn start_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.take_typing(window);
         self.drag = Drag::Idle;
         self.wire_mode = false;
         self.pending.clear();
@@ -78,7 +80,35 @@ impl SheetView {
             target: EditTarget::Find,
             buffer: TextEdit::default(),
         });
+        self.caret_on = true;
+        self.update_caret_blink(cx);
         cx.notify();
+    }
+
+    /// Give the sheet the keyboard, from the library's search box or
+    /// anything else, so a box opened from a menu or shortcut can be typed
+    /// into straight away.
+    pub(crate) fn take_typing(&mut self, window: &mut Window) {
+        if let Some(search) = self.library_search.as_mut() {
+            search.focused = false;
+        }
+        window.focus(&self.focus);
+    }
+
+    /// While the find box is being typed into: show what it matches as soon
+    /// as it matches, keeping the box open.
+    pub(crate) fn find_as_typed(&mut self) {
+        let Some(query) = self
+            .editing
+            .as_ref()
+            .filter(|edit| edit.target == EditTarget::Find)
+            .map(|edit| edit.buffer.text().to_string())
+        else {
+            return;
+        };
+        if let Some((page, ids, point)) = self.find_hit(&query) {
+            self.show_found(page, ids, point);
+        }
     }
 
     pub(crate) fn select_and_reveal(
@@ -88,13 +118,20 @@ impl SheetView {
         point: Pt,
         cx: &mut Context<Self>,
     ) {
+        self.editing = None;
+        self.show_found(page, ids, point);
+        cx.notify();
+    }
+
+    /// Select `ids` on sheet `page` and centre `point`, leaving any typing
+    /// going on.
+    fn show_found(&mut self, page: usize, ids: Vec<Uuid>, point: Pt) {
         if page < self.drawing.pages.len() && page != self.page_index {
             self.remember_page_view();
             self.page_index = page;
         }
         self.selection = ids.into_iter().collect();
         self.hover = None;
-        self.editing = None;
         self.drag = Drag::Idle;
         self.wire_mode = false;
         self.pending.clear();
@@ -103,13 +140,25 @@ impl SheetView {
         self.ox = screen_x - point.x as f32 * self.zoom;
         self.oy = screen_y - (self.sheet_h - point.y as f32) * self.zoom;
         self.fits = false;
-        cx.notify();
     }
 
     pub(crate) fn run_find(&mut self, query: &str, cx: &mut Context<Self>) {
+        match self.find_hit(query) {
+            Some((page, ids, point)) => self.select_and_reveal(page, ids, point, cx),
+            None => {
+                self.editing = None;
+                cx.notify();
+            }
+        }
+    }
+
+    /// What `query` finds, first of: a part by reference, a net by name,
+    /// then parts by value or name. The sheet, the parts to select and where
+    /// to look.
+    fn find_hit(&self, query: &str) -> Option<(usize, Vec<Uuid>, Pt)> {
         let query = query.trim();
         if query.is_empty() {
-            return;
+            return None;
         }
         let upper = query.to_uppercase();
 
@@ -131,9 +180,8 @@ impl SheetView {
             }
             hit
         };
-        if let Some((page, ids, point)) = reference_hit {
-            self.select_and_reveal(page, ids, point, cx);
-            return;
+        if reference_hit.is_some() {
+            return reference_hit;
         }
 
         // 2. A net by name.
@@ -171,9 +219,8 @@ impl SheetView {
                     break 'pages;
                 }
             }
-            if let Some((page, ids, point)) = found {
-                self.select_and_reveal(page, ids, point, cx);
-                return;
+            if found.is_some() {
+                return found;
             }
         }
 
@@ -202,9 +249,6 @@ impl SheetView {
             }
             hit
         };
-        match value_hit {
-            Some((page, ids, point)) => self.select_and_reveal(page, ids, point, cx),
-            None => eprintln!("find: no match for {query:?}"),
-        }
+        value_hit
     }
 }

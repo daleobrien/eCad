@@ -286,7 +286,12 @@ impl SheetView {
         }
         if let Some(overlay) = self.edit_overlay() {
             let x: f32 = ev.position.x.into();
-            let at = caret_index_at(&overlay.text, overlay.size_px, x - overlay.x - 3.0, window);
+            let at = caret_index_at(
+                &overlay.text,
+                overlay.size_px,
+                x - overlay.text_left(),
+                window,
+            );
             if let Some(edit) = self.editing.as_mut() {
                 if at != edit.buffer.caret() {
                     edit.buffer.extend_to(at);
@@ -318,7 +323,12 @@ impl SheetView {
         if !inside {
             return false;
         }
-        let at = caret_index_at(&overlay.text, overlay.size_px, x - overlay.x - 3.0, window);
+        let at = caret_index_at(
+            &overlay.text,
+            overlay.size_px,
+            x - overlay.text_left(),
+            window,
+        );
         if let Some(edit) = self.editing.as_mut() {
             click_text(&mut edit.buffer, at, ev);
         }

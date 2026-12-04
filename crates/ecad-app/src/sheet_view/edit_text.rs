@@ -63,6 +63,12 @@ impl SheetView {
             self.run_find(edit.buffer.text(), cx);
             return;
         }
+        if let EditTarget::Replace(which) = edit.target {
+            // A setting, not a change to the drawing: no undo entry.
+            self.commit_replace_text(which, edit.buffer.into_text());
+            cx.notify();
+            return;
+        }
         let buffer = edit.buffer.into_text();
         self.push_undo();
         let changed = match edit.target {
@@ -91,7 +97,7 @@ impl SheetView {
                 self.commit_pin_number(part, item, buffer.trim())
             }
             EditTarget::Shape { part, field } => self.commit_shape_field(part, field, &buffer),
-            EditTarget::Find => false,
+            EditTarget::Find | EditTarget::Replace(_) => false,
             EditTarget::PageName(index) => {
                 Arc::make_mut(&mut self.drawing).rename_page(index, &buffer)
             }

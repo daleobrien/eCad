@@ -34,7 +34,7 @@ pub(crate) use self::text_svg::Face;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
 
-use crate::settings::{board as board_colors, canvas, palette};
+use crate::settings::{board as board_colors, canvas, palette, ui};
 use ecad_core::line_style::{bezier_points, dash};
 use ecad_core::primitive::{Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
 use ecad_core::LineStyle;
@@ -100,6 +100,16 @@ pub struct EditOverlay {
     pub caret_on: bool,
     /// The selected byte range, if any, drawn highlighted.
     pub selection: Option<(usize, usize)>,
+    /// Drawn as a rounded edit box like the panels' (for Find), rather than
+    /// a plain outline hugging a label on the sheet.
+    pub boxed: bool,
+}
+
+impl EditOverlay {
+    /// Where the text starts across the screen.
+    pub fn text_left(&self) -> f32 {
+        self.x + if self.boxed { ui::FIELD_INSET } else { 3.0 }
+    }
 }
 
 pub struct Overlay {

@@ -37,6 +37,7 @@ gpui::actions!(
         Print,
         ExportManufacturing,
         Annotate,
+        PartFromPinTable,
         Route,
         Upgrade,
         Undo,
@@ -98,6 +99,9 @@ fn main() {
             });
             cx.on_action(|_: &ExportManufacturing, cx| {
                 with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
+            });
+            cx.on_action(|_: &PartFromPinTable, cx| {
+                with_sheet(cx, |view, _window, cx| view.start_pin_table(cx));
             });
             cx.on_action(|_: &Annotate, cx| {
                 with_sheet(cx, |view, _window, cx| view.start_annotate(cx));
@@ -353,6 +357,7 @@ fn menus() -> Vec<Menu> {
             name: "Tools".into(),
             items: vec![
                 MenuItem::action("Annotate Parts…", Annotate),
+                MenuItem::action("New Part from Pin Table", PartFromPinTable),
                 MenuItem::separator(),
                 MenuItem::action("Route Tracks", Route),
                 MenuItem::separator(),

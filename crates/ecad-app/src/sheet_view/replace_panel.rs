@@ -33,6 +33,7 @@ impl SheetView {
         self.take_typing(window);
         self.commit_edit(cx);
         self.annotating = None;
+        self.pin_table = None;
         self.replacing = Some(ReplaceSettings::default());
         self.show_right = true;
         self.right_tab = RightTab::Details;

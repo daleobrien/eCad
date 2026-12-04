@@ -104,7 +104,7 @@ annotate (renumber) on demand.
   an option, so they can't be mistaken for joins.
 - [x] **Find and replace** across values, references and net names, with a
   preview.
-- [ ] **Pin tables:** make a part from a pin table pasted from a datasheet
+- [x] **Pin tables:** make a part from a pin table pasted from a datasheet
   or a CSV, with types, and export one back.
 
 ## Phase 2: nets that mean something

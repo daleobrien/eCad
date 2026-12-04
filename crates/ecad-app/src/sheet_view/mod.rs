@@ -38,6 +38,7 @@ mod pad_select;
 mod panels;
 mod part_details;
 mod part_save;
+mod pin_table_panel;
 mod pins;
 mod placing;
 mod replace_panel;
@@ -187,6 +188,9 @@ pub struct SheetView {
     annotating: Option<ecad_core::annotate::AnnotateMode>,
     /// Edit ▸ Find and Replace…: what it's set to, while its card is open.
     replacing: Option<replace_panel::ReplaceSettings>,
+    /// Tools ▸ New Part from Pin Table: the table read, while its card is
+    /// open.
+    pin_table: Option<ecad_core::pin_table::PinTable>,
     arrange: arrange_panel::ArrangeSettings,
     board_arrange: arrange_panel::ArrangeSettings,
     /// A part's footprint being chosen in the library sidebar.

@@ -1,0 +1,201 @@
+//! Pin tables in the app. **Tools ▸ New Part from Pin Table** reads a table
+//! copied from a datasheet or a spreadsheet (number, name and type) and shows
+//! the pins it found in the Details panel, with any lines it couldn't read;
+//! **Place** puts the new part, a box with its pins down both sides, in the
+//! middle of the view. A part's Pins list can copy its pins out as a table,
+//! and paste one back over them, renaming and retyping pins by number.
+
+use super::cards::card;
+use super::segmented::action_button;
+use super::*;
+use ecad_core::pin_table::{parse, symbol, table, update_pins, PinTable};
+
+/// How many unread lines the card lists before just counting the rest.
+const SKIPPED_SHOWN: usize = 3;
+
+impl SheetView {
+    /// Open the card for a new part from the pin table on the clipboard.
+    pub(crate) fn start_pin_table(&mut self, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
+        self.annotating = None;
+        self.replacing = None;
+        self.pin_table = Some(clipboard_table(cx));
+        self.show_right = true;
+        self.right_tab = RightTab::Details;
+        cx.notify();
+    }
+
+    /// Put the new part in the middle of the view, numbered and selected.
+    fn place_pin_table(&mut self, cx: &mut Context<Self>) {
+        let Some(found) = self.pin_table.take() else {
+            return;
+        };
+        if found.rows.is_empty() {
+            return;
+        }
+        let mut part = symbol(&found.rows, "");
+        let (x, y) = self.sheet_area_centre();
+        let centre = self
+            .view()
+            .model_at(point(px(x), px(y)))
+            .snapped(GRID_PITCH);
+        part.move_by(centre);
+        let mut used = self.drawing.used_indices();
+        let mut one = vec![part];
+        number_parts(&mut one, &mut used);
+        let Some(mut part) = one.pop() else {
+            return;
+        };
+        part.sync_labels();
+        let id = part.id;
+        self.push_undo();
+        if let Some(page) = self.page_mut() {
+            page.parts.push(part);
+        }
+        self.selection = HashSet::from([id]);
+        cx.notify();
+    }
+
+    /// Copy part `id`'s pins to the clipboard as a table.
+    pub(crate) fn copy_pin_table(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        let text = self
+            .drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.parts.iter().find(|p| p.id == id))
+            .map(table);
+        if let Some(text) = text {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    /// Rename and retype part `id`'s pins from the table on the clipboard.
+    pub(crate) fn paste_pin_table(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        let found = clipboard_table(cx);
+        if found.rows.is_empty() {
+            return;
+        }
+        self.push_undo();
+        let changed = self
+            .page_mut()
+            .and_then(|page| page.parts.iter_mut().find(|p| p.id == id))
+            .map_or(0, |part| update_pins(part, &found.rows));
+        if changed == 0 {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    /// The card for a new part from a pin table, while it's open.
+    pub(crate) fn pin_table_card(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let found = self.pin_table.as_ref()?;
+        let summary = match found.rows.len() {
+            0 => "No pins found. Copy a table of pin numbers, names and types \
+                  from a datasheet or spreadsheet, then Paste."
+                .to_string(),
+            1 => "1 pin:".to_string(),
+            n => format!("{n} pins:"),
+        };
+        let mut list = div().flex().flex_col().gap(px(1.0));
+        for row in &found.rows {
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .px(px(4.0))
+                    .text_sm()
+                    .child(div().w(px(28.0)).flex_none().child(row.number.to_string()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(row.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .text_color(rgb(if row.pin_type.is_some() {
+                                palette::TEXT_QUIET
+                            } else {
+                                palette::TEXT_SUBTLE
+                            }))
+                            .child(row.pin_type_or_guess().short()),
+                    ),
+            );
+        }
+        let skipped = (!found.skipped.is_empty()).then(|| {
+            let mut lines = div()
+                .flex()
+                .flex_col()
+                .text_xs()
+                .text_color(rgb(palette::WARNING))
+                .child(format!("{} line(s) not read as pins:", found.skipped.len()));
+            for (line, text) in found.skipped.iter().take(SKIPPED_SHOWN) {
+                lines = lines.child(div().truncate().child(format!("{line}: {text}")));
+            }
+            if found.skipped.len() > SKIPPED_SHOWN {
+                lines = lines.child(format!("and {} more", found.skipped.len() - SKIPPED_SHOWN));
+            }
+            lines
+        });
+        let buttons = div()
+            .flex()
+            .gap(px(6.0))
+            .mt(px(4.0))
+            .child(action_button(
+                cx,
+                "pin-table-place",
+                "Place",
+                true,
+                |this, cx| this.place_pin_table(cx),
+            ))
+            .child(action_button(
+                cx,
+                "pin-table-paste",
+                "Paste",
+                false,
+                |this, cx| {
+                    this.pin_table = Some(clipboard_table(cx));
+                    cx.notify();
+                },
+            ))
+            .child(action_button(
+                cx,
+                "pin-table-cancel",
+                "Cancel",
+                false,
+                |this, cx| {
+                    this.pin_table = None;
+                    cx.notify();
+                },
+            ));
+        Some(
+            card()
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child("New Part from Pin Table"),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(palette::TEXT_QUIET))
+                        .child(summary),
+                )
+                .child(list)
+                .children(skipped)
+                .child(buttons),
+        )
+    }
+}
+
+/// The pin table on the clipboard (empty if there's no text there).
+fn clipboard_table(cx: &mut Context<SheetView>) -> PinTable {
+    cx.read_from_clipboard()
+        .and_then(|item| item.text())
+        .map(|text| parse(&text))
+        .unwrap_or_default()
+}

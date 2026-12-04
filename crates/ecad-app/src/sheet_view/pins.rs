@@ -6,6 +6,7 @@
 
 use super::cards::{card, eye, eye_chip, fold_heading, summary};
 use super::help::help_tip;
+use super::segmented::action_button;
 use super::*;
 use ecad_core::PinType;
 
@@ -218,7 +219,26 @@ impl SheetView {
                     .child(self.pin_type_menu(id, index, pin, false, cx)),
             );
         }
-        Some(table)
+        // The pins as a table, out to a spreadsheet and back.
+        let buttons = div()
+            .flex()
+            .gap(px(6.0))
+            .mt(px(4.0))
+            .child(action_button(
+                cx,
+                "pins-copy-table",
+                "Copy Table",
+                false,
+                move |this, cx| this.copy_pin_table(id, cx),
+            ))
+            .child(action_button(
+                cx,
+                "pins-paste-table",
+                "Paste Table",
+                false,
+                move |this, cx| this.paste_pin_table(id, cx),
+            ));
+        Some(table.child(buttons))
     }
 
     /// Make item `item` of part `part` (a pin) a pin of type `ty`.

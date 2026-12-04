@@ -694,3 +694,9 @@ original Swift sources have been removed from the repository.
   (⇧⌘F) previews changes to part values, references and net names in the
   Details panel as you type (`ecad-core::replace`: `plan`, `apply`; match
   case, whole field), then Replace All as one undo. 2 new tests.
+- **2026-12-04 (Pin tables, roadmap S1):** `ecad-core::pin_table` reads pin
+  tables pasted from datasheets, spreadsheets or CSV (tabs, commas or spaces,
+  headings optional, types by name), lays out a new part from one, writes a
+  part's pins back out, and renames and retypes pins by number. Tools ▸ New
+  Part from Pin Table previews and places; the Pins list gains Copy Table and
+  Paste Table. 3 new tests.

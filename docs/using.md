@@ -108,6 +108,18 @@ anything.
   icon. The list shows just the icon (hover for the name); the drop-down shows
   both. The design check uses them. A pin with no type counts as passive, and
   KiCad power inputs named like a ground (GND, AGND, VSS…) come in as Ground.
+- **Pin tables:** copy a table of pins from a datasheet or a spreadsheet —
+  a row each with the pin's number, name and (if given) type, split by tabs,
+  commas or spaces, with or without a row of headings — then choose **Tools ▸
+  New Part from Pin Table**. The Details panel lists the pins it found (types
+  it guessed from the names, such as GND or VCC, are lighter) and any lines it
+  couldn't read; **Paste** reads the clipboard again, and **Place** puts the
+  new part, a box with power and inputs down the left and outputs down the
+  right, in the middle of the view. In a part's open **Pins** list, **Copy
+  Table** copies its pins as a table (number, name, type) to paste into a
+  spreadsheet, and **Paste Table** renames and retypes its pins by number
+  from a table on the clipboard (one undo). Tables to try are in
+  [pin-table-examples.md](pin-table-examples.md).
 - **Pins left open:** with the **Not Connected** tool (a pin crossed out, next
   to the drawing tools) on, click a pin's free end to put a ✕ on it, and click
   again to take it off. Esc or Select puts the tool away. A lone pin's details

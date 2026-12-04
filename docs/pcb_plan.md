@@ -1,0 +1,281 @@
+# PCB routing plan
+
+How to grow eCad's PCB from "draw a track corner by corner" into routing a
+person *guides* rather than draws. The aim isn't to copy KiCad or Altium but
+to question the habits they share, and build on what eCad already has: a
+schematic and board that stay in step live.
+
+Tick items off as they land; the progress log in `rust-port-plan.md` records
+the details.
+
+## What's there now
+
+- **Model:** `Track` (layer, width, points) and `Via` (position, diameter,
+  drill). The board has one `track_width` and one `clearance`. A `Zone` is a
+  net and a layer, with no shape of its own.
+- **Routing:** click to drop corners, straight then 45° (`route45`); **L**
+  changes layer, **V** drops a via. Routes snap to pads, track corners, vias
+  and anywhere along a track; a route back onto its own track replaces the
+  stretch it bypasses (`Board::replace_stretch`).
+- **Editing:** tidy-up after edits (`tracktidy`, sharing `path_tidy` with
+  wires); drag a corner or piece, delete, split, a width per piece
+  (`track_edit`).
+- **Schematic ↔ board, live:** parts with footprints appear on the board as
+  they're added (`auto_place`), footprint changes and deletions follow,
+  selection is linked both ways, and nets come straight from the schematic
+  (`BoardCopper`), with the ratsnest and clearance problems in Design Check.
+- **Output:** Gerber export.
+
+## Principles: what to do differently
+
+Most PCB tools inherit a 1980s model: the board is a drawing, tracks are
+lines you place one corner at a time, rules live in a separate dialog,
+checking is a batch step at the end, and the autorouter is an all-or-nothing
+button you mostly don't trust. Each of those can be challenged.
+
+1. **Intent first, geometry second.** You say *what* should connect, *how
+   much it matters* and *roughly which way it should go*; the tool works out
+   the exact copper. Every result stays editable and can be solved again.
+2. **Rules live with the schematic.** Whether a net carries 2 A, 48 V, a
+   clock or a USB pair is a fact about the circuit, so it's set on the
+   schematic's wires, net labels and pins, and the board's rules follow
+   from it live. Track width comes from current (IPC-2152) and clearance
+   from voltage (IPC-2221); numbers are only typed where you want to
+   override them.
+3. **Correct by construction.** Copper that breaks a rule can't be placed.
+   Design Check becomes a status light and a list of what's *unfinished*,
+   not a hunt for mistakes.
+4. **Topology before geometry.** A route is stored as *which way it passes
+   each obstacle, on which layer*, not only as fixed corners. The exact
+   shape is worked out from that, so when a part moves, its tracks flow
+   with it, as schematic wires already follow their parts (`follow`).
+   Corners you want kept exactly are pinned.
+5. **One engine for every way of routing.** Clicking a route, sketching a
+   path, re-flowing after a move and autorouting are the same solver with
+   different amounts of guidance. The autorouter isn't a separate program
+   whose output you then clean up.
+6. **Suggestions, not surprises.** The tool proposes routes as ghosts
+   (like Arrange's previews) that you accept, tweak or reject. It never
+   silently rewrites what you've done, and it can always say *why* it
+   couldn't route something.
+7. **Placement and routing together.** Routability shows while you place
+   (congestion, crossing counts), and routing can propose small changes
+   back up the chain, such as swapping two equivalent pins, which update the
+   schematic live.
+
+## Prior art, and where it falls short
+
+- **Guided routing already exists in high-end tools.** Altium's ActiveRoute
+  routes selected connections along a Route Guide you draw. Cadence Allegro
+  has bundles, flow planning and scribble routing, and Siemens has sketch
+  routing. All are bolted onto a geometric router, cost a lot, and are
+  modes you switch into rather than the main way of working.
+- **Topological (any-angle, rubber-band) routing** (TopoR, and the open
+  Rust "GridLess" for KiCad) works out which side of each obstacle a route
+  passes before drawing exact shapes. It typically gives fewer vias and
+  shorter tracks, and maps naturally onto guided routing and re-flow.
+  Its weak spots are power nets routed as point-to-point links rather than
+  trunks, and loose control of 45° style.
+- **Grid A\* with rip-up and reroute** (Freerouting, the Rust core of
+  KiCadRoutingTools) is well understood and reliable at completing boards,
+  but produces mechanical-looking results that need cleanup.
+- **AI layout** (Quilter, DeepPCB, Flux) is cloud-based and batch. Quilter
+  places and routes together and returns several candidates to compare;
+  DeepPCB uses reinforcement learning; Flux finishes routing after you've
+  done the critical nets by hand. Good ideas to borrow: parallel candidates
+  and physics-based scoring. Not a fit for a local, interactive app's core.
+
+**Decision:** build a topological core (a constrained Delaunay triangulation
+of the free space on each layer, with routes as paths through it), and turn
+the result into copper with a rubber-band step that honours clearances and a
+chosen style. Keep grid A\* as a fallback for dense fan-out if the
+topological search struggles there. Crates to evaluate: `spade` for
+triangulation and `i_overlay` for polygon operations (pours, clearance
+shapes).
+
+## Phase 1: intent and rules on the schematic
+
+- [ ] **Net properties** set in the schematic, on a wire, net label or pin,
+  and shown in the net's details on both sides:
+  - current, voltage and kind (signal, power, ground, clock, high-speed);
+  - "pair with" another net for differential pairs;
+  - priority (route first), and "keep short" or a target length.
+- [ ] **Derived rules:** track width from current and copper weight,
+  clearance from voltage, via size from width. Every derived value shows
+  where it came from and can be overridden.
+- [ ] **Net classes** still exist, but as named bundles of properties
+  rather than the only way in. Power nets get a sensible class by default.
+- [ ] **Fab profile:** pick a manufacturer preset (or "custom") that sets
+  the board's minimums: width, clearance, annular ring, drill, hole gap and
+  edge distance. Changing it re-checks everything live.
+- **Code:** `ecad-core::net_props` (stored on the schematic and saved with
+  it), `ecad-core::rules` (derives the numbers), and a Rules card in the PCB
+  panel. Document in `file-formats.md`.
+
+## Phase 2: connections, not airwires
+
+- [ ] **Connections list** in the PCB panel: every connection still to
+  make, grouped by net, with its status (unrouted, suggested, routed,
+  pinned), length, and the rule it's under. Click one to see it, double-
+  click to route it.
+- [ ] **Bundled ratsnest:** related connections (a bus, a connector's pins)
+  are drawn as one thick flow line with a count, rather than a spider's web
+  of straight lines. A count of crossings and a congestion heat map show how
+  routable the placement is.
+- [ ] **Live routability while placing:** dragging a part shows the
+  crossing count and congestion change as you go.
+- **Code:** `ecad-core::connections` (built from `BoardCopper`), and the
+  panel and drawing in the app.
+
+## Phase 3: the copper index and correct-by-construction routing
+
+- [ ] **Spatial index:** the copper on each layer (pads, tracks, vias,
+  pours, board edge) in a grid of buckets, each shape grown by the clearance
+  that applies to its net pair. Design Check uses it too.
+- [ ] **Net-aware click routing,** improved: starting on copper picks up its
+  net and its width; a guide line points to the nearest unconnected pad;
+  landing on the same net's copper finishes; other nets' copper is refused
+  with the reason shown.
+- [ ] **Walkaround from day one:** segments bend round obstacles as the
+  cursor moves rather than turning red or stopping short.
+- [ ] Design Check becomes **status, not a hunt:** a light in the toolbar
+  with "2 unrouted, 0 problems", and the list in the Check tab.
+- **Code:** `ecad-core::copper_index`, `ecad-core::route`, and
+  `sheet_view/route.rs` to move routing out of `board.rs`.
+
+## Phase 4: the topological engine
+
+- [ ] **Free-space map:** a constrained Delaunay triangulation of each
+  layer, with pads, keep-outs and the board edge as obstacles, and via sites
+  linking layers. It's updated incrementally as things move.
+- [ ] **Routes as topology:** a route is a sequence of "passes this side of
+  that" steps and layer changes. Copper is made from it by the rubber-band
+  step: the shortest path in that class that keeps every clearance.
+- [ ] **Styles:** the rubber-band output can be any-angle with arcs, or
+  snapped to 45°, chosen per board or per net class. Style becomes a finish,
+  not something you draw by hand.
+- [ ] **Re-flow:** moving a part, or changing a rule, re-solves the
+  geometry of the routes that touch it, keeping their topology. Pinned
+  corners stay put.
+- [ ] Existing tracks are kept as pinned routes, so nothing already drawn
+  changes until you let it.
+- **Code:** `ecad-core::topo` (triangulation and search), `ecad-core::band`
+  (rubber band and styles). Heavy on unit tests with small hand-built
+  boards, plus a few larger benchmark boards.
+
+## Phase 5: guided routing
+
+The main way of working once Phase 4 is in.
+
+- [ ] **Sketch a path:** drag a rough stroke across several connections
+  (or with some selected). The stroke picks which side of each obstacle
+  they pass, and the engine lays them as a neat bundle along it, in pin
+  order. Nothing is drawn corner by corner.
+- [ ] **Waypoints and nudges:** drag any route to make it pass a point, or
+  over a part to the other side of it; the topology changes and the copper
+  follows.
+- [ ] **Layer painting:** brush an area to say "this bundle goes on the
+  bottom here", and the engine adds the vias.
+- [ ] **Suggestions:** for selected connections (or all), the engine shows
+  ghost routes to accept with **Return**, accept one by one, or dismiss.
+  When it can't route something it says why, with a fix to try ("3 tracks
+  need 1.2 mm between U3 and J1; there's 0.8 mm. Move J1 1 mm right?").
+- **Code:** `sheet_view/guide.rs` for strokes and ghosts; the engine does
+  the rest.
+
+## Phase 6: routing that reaches back into the schematic
+
+- [ ] **Pin and part swaps:** pins marked swappable in the schematic (a
+  resistor's two ends, an MCU's GPIOs, a connector's spare pins, gates in a
+  package) can be swapped by the engine to untangle crossings. Each swap is
+  offered as a suggestion, and accepting it updates the schematic live, as
+  one undo.
+- [ ] **Placement nudges:** suggested small moves or rotations of parts
+  that cut crossings or vias, shown as ghosts.
+- [ ] **Candidates:** for a region or the whole board, the engine produces
+  two or three distinct results (different layer use, different order) to
+  compare side by side, scored on length, vias, and rule margins.
+
+## Phase 7: copper pours that are always right
+
+- [ ] **Model:** a zone gets an outline (drawn like the board outline), and
+  a net. Its priority follows from the net's kind (ground under power under
+  signal), with an override.
+- [ ] **Always live:** pours refill as you work; there's no Refill button.
+  The fill is the outline, minus other nets grown by their clearance, minus
+  the edge margin, with thermal spokes to same-net pads and islands removed.
+- [ ] **Stitching and fencing vias** placed automatically for ground pours,
+  as suggestions.
+- [ ] Gerber exports the fills; connectivity and Design Check count pours as
+  copper.
+- **Code:** `ecad-core::pour` with `i_overlay`.
+
+## Phase 8: high-speed and finishing
+
+- [ ] **Differential pairs** from "pair with" in the schematic, routed and
+  sketched as one, with their own gap rule.
+- [ ] **Length targets and matching** from the schematic properties, with
+  tuning meanders added by the engine and shown as a progress bar per net.
+- [ ] **Teardrops** at pads and vias, as a finish.
+- [ ] **Blind and buried vias** on boards with four or more layers.
+- [ ] **Return paths:** warn when a high-speed track crosses a split in the
+  plane beneath it.
+
+## Phase 9: manufacturing feedback
+
+- [ ] **DFM checks** from the fab profile: acid traps, slivers, silkscreen on
+  pads, copper too near the edge.
+- [ ] **Cost and lead-time hints** for the board as it stands (layer count,
+  smallest via, board size), so the trade-off of adding a layer is visible
+  while routing.
+
+## Conventions challenged, in short
+
+| Usual habit | eCad's approach |
+| --- | --- |
+| Tracks are drawn corner by corner | You guide, the engine draws (Phases 3–5) |
+| Rules typed in a separate dialog | Set on the schematic, derived from physics (Phase 1) |
+| Check the design at the end | Bad copper can't be placed; Check shows what's unfinished (Phase 3) |
+| Moving a part breaks its tracks | Tracks re-flow, keeping their route (Phase 4) |
+| 45° is how you draw | Style is a finish chosen per net class (Phase 4) |
+| Autorouter is a separate batch tool | Same engine as hand routing, gives suggestions (Phase 5) |
+| Ratsnest is a spider's web | Bundled flows, crossing count, congestion (Phase 2) |
+| Pin swaps are a back-annotation chore | Suggested by the router, schematic updates live (Phase 6) |
+| Press Refill to update pours | Pours are always right (Phase 7) |
+| One result or nothing | Candidates to compare, and reasons when it fails (Phases 5–6) |
+
+## Suggested order and testing
+
+1. **Phases 1 → 2 → 3:** intent, connections and correct-by-construction
+   click routing. Useful straight away, and everything later builds on the
+   rules and the copper index.
+2. **Phase 4:** the topological engine. The biggest piece of work, and the
+   one that makes eCad different. Spike it first on a small board to prove
+   the triangulation, search and rubber band before committing.
+3. **Phases 5 and 7:** guided routing and live pours.
+4. **Phases 6, 8 and 9** as boards need them.
+
+Each phase lives in small core modules with unit tests on hand-built boards,
+and the engine also gets a few benchmark boards (with route completion, via
+count and length tracked over time). Each phase gets a progress-log entry
+and an update to `using.md`.
+
+**Open decisions:**
+
+- Whether tracks store their net. The plan keeps working nets out from the
+  copper, as now; the copper index keeps that fast.
+- How routes are saved once they're topology: save both the topology and
+  the last solved copper, so files open instantly and other tools (Gerber,
+  KiCad export) see plain tracks.
+
+## Sources
+
+- Altium ActiveRoute: <https://www.altium.com/documentation/altium-designer/activeroute-pcb>
+- Cadence Allegro flow planning and bundles: <https://www.ema-eda.com/how-to-page/how-to-plan-routing-on-a-pcb-with-allegro-x/>
+- Siemens sketch routing: <https://blogs.sw.siemens.com/electronic-systems-design/?p=6112>
+- TopoR: <https://en.wikipedia.org/wiki/TopoR>
+- GridLess (Rust, topological, for KiCad): <https://forum.kicad.info/t/gridless-a-gridless-topor-style-autorouter-for-kicad-10/72497>
+- KiCadRoutingTools (Rust A\* core): <https://github.com/atomic14/KiCadRoutingTools>
+- Freerouting: <https://github.com/freerouting/freerouting>
+- Quilter, DeepPCB and Flux compared: <https://www.quilter.ai/blog/the-2026-guide-to-autonomous-pcb-design-quilter-vs-deeppcb-vs-flux-ai>
+- DeepPCB's own comparison: <https://deeppcb.ai/deeppcb-vs-quilter-open-source-routing-compared-2026/>

@@ -744,3 +744,11 @@ original Swift sources have been removed from the repository.
   which nets take a colour, by class or by rail (`Drawing::net_colours`); the
   sheet's details choose Off, Class or Rail, with a key, and the sheet draws
   wires and labels in their net's colour. S2 + P1 done.
+- **2026-12-05 (File format growth, roadmap Stage 1 done):** files carry a
+  revision beside the version (drawings and parts 1, footprints 0) for
+  additive changes; a newer revision opens with a note. The main structures
+  keep fields they don't know (`model::Extra`, serde flatten) and write them
+  back, so an older app re-saving a newer file loses nothing. Fixtures for
+  each version and revision under `ecad-core/tests/fixtures`, opened and
+  re-saved by `tests/format.rs`. `docs/format-plan.md` sets the rules for
+  what's to come (tables keyed by name or id, `ecad.block` files).

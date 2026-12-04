@@ -139,6 +139,7 @@ fn pad(item: &SExpr) -> Option<Pad> {
             .and_then(|m| m.number(1)),
         no_paste: drill.is_none() && !any("Paste"),
         no_mask: !any("Mask"),
+        ..Pad::default()
     };
     if item.atom(3) == Some("custom") {
         widen_to_primitives(&mut pad, item);

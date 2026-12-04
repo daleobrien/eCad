@@ -406,6 +406,7 @@ mod tests {
             name: n.to_string(),
             parts: vec![Part::new(vec![label.clone()], None)],
             board: None,
+            ..Page::default()
         };
         Drawing {
             pages: (1..=pages).map(page).collect(),

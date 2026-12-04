@@ -57,6 +57,7 @@ fn page(parts: Vec<Part>) -> Page {
         name: "1".into(),
         parts,
         board: None,
+        ..Page::default()
     }
 }
 
@@ -107,11 +108,13 @@ fn same_labels_join_across_pages() {
                 name: "1".into(),
                 parts: vec![a, label("SDA", pt(20.0, 0.0))],
                 board: None,
+                ..Page::default()
             },
             Page {
                 name: "2".into(),
                 parts: vec![b, label("SDA", pt(20.0, 0.0))],
                 board: None,
+                ..Page::default()
             },
         ],
         ..Drawing::default()
@@ -245,6 +248,7 @@ fn drawing_round_trips_through_json() {
                 )],
                 ..Board::default()
             }),
+            ..Page::default()
         }],
         title_block: Some(TitleBlock {
             title: "T".into(),

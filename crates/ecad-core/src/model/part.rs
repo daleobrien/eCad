@@ -93,6 +93,10 @@ pub struct PartInfo {
     pub description: String,
     pub datasheet: String,
     pub fields: Vec<PartField>,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 impl Default for PartInfo {
@@ -107,6 +111,7 @@ impl Default for PartInfo {
             description: String::new(),
             datasheet: String::new(),
             fields: Vec::new(),
+            extra: Default::default(),
         }
     }
 }
@@ -222,6 +227,10 @@ pub struct Part {
     /// back when the group is exploded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grouped_placements: Vec<BoardPlacement>,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 impl Default for Part {
@@ -236,6 +245,7 @@ impl Default for Part {
             units: Vec::new(),
             grouped_from: Vec::new(),
             grouped_placements: Vec::new(),
+            extra: Default::default(),
         }
     }
 }

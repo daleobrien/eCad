@@ -199,6 +199,7 @@ mod tests {
                     name: (i + 1).to_string(),
                     parts,
                     board: None,
+                    ..Page::default()
                 })
                 .collect(),
             ..Drawing::default()

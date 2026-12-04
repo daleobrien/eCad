@@ -224,6 +224,7 @@ mod tests {
                 wire(vec![Pt::new(50.0, 0.0), Pt::new(100.0, 0.0)]),
             ],
             board: None,
+            ..Page::default()
         };
         let _ = page.tidy_wires();
         assert_eq!(page.parts.len(), 1);

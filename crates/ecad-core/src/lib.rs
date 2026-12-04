@@ -66,7 +66,7 @@ pub use grouping::{explode, group};
 pub use layer_view::{BoardLayer, LayerGroup, LayerMode, LayerView};
 pub use line_style::LineStyle;
 pub use model::{
-    number_parts, unit_letter, Drawing, ExplodedPart, InspectorTab, LabelField, LibraryLink,
+    number_parts, unit_letter, Drawing, ExplodedPart, Extra, InspectorTab, LabelField, LibraryLink,
     LibraryList, NetStyle, Page, PageView, Part, PartField, PartInfo, PinType, Primitive,
     PrimitiveKind, SheetSize, Size, TitleBlock, Unit, UnitDrawing, ViewState, RGBA,
 };

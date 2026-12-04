@@ -38,3 +38,8 @@ use crate::board::Board;
 use crate::geometry::Pt;
 use crate::line_style::LineStyle;
 use crate::primitive::Transform;
+
+/// Fields a newer eCad wrote that this one doesn't know, by name, kept with
+/// the data they came in so saving writes them back (see
+/// [`crate::document`]). Empty for anything this app made.
+pub type Extra = std::collections::BTreeMap<String, serde_json::Value>;

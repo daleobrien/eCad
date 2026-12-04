@@ -549,6 +549,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![u3.clone(), u1.clone(), other.clone()],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };
@@ -580,6 +581,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![a.clone(), b.clone(), other.clone()],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };

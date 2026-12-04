@@ -465,6 +465,7 @@ mod tests {
                     wire(vec![pt(50.0, -50.0), pt(50.0, 50.0)]),
                 ],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };
@@ -492,11 +493,13 @@ mod tests {
                     name: "1".into(),
                     parts: vec![pin_a.clone(), Part::new(vec![label_a], None)],
                     board: None,
+                    ..Page::default()
                 },
                 Page {
                     name: "2".into(),
                     parts: vec![Part::new(vec![label_b], None)],
                     board: None,
+                    ..Page::default()
                 },
             ],
             ..Drawing::default()
@@ -537,6 +540,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![part.clone()],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };
@@ -583,6 +587,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![unit(1, 1), unit(2, 2)],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };
@@ -621,6 +626,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![a, b, link],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };

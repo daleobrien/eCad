@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sheetSize": [420, 297],
+  "pages": [
+    {
+      "name": "Sheet 1",
+      "parts": [
+        {
+          "id": "6f1d7a3e-2c49-4b8e-9b55-3c1d2a9e4f01",
+          "items": [
+            {"kind": "wire", "points": [[0, 0], [10, 0]], "lineWidth": 0.5}
+          ]
+        }
+      ]
+    }
+  ]
+}

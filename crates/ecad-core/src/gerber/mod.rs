@@ -61,6 +61,7 @@ mod tests {
                 name: "1".into(),
                 parts: Vec::new(),
                 board: Some(board),
+                ..Page::default()
             }],
             ..Drawing::default()
         }

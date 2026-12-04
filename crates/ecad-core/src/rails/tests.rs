@@ -110,6 +110,7 @@ fn board(mcu_pin_current: Option<f64>) -> Drawing {
             name: "1".into(),
             parts,
             board: None,
+            ..Page::default()
         }],
         ..Drawing::default()
     }

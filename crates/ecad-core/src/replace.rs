@@ -277,6 +277,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![unit(1), unit(2)],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };
@@ -297,11 +298,13 @@ mod tests {
                     name: "1".into(),
                     parts: vec![resistor(1, "10k"), label("SDA1")],
                     board: None,
+                    ..Page::default()
                 },
                 Page {
                     name: "2".into(),
                     parts: vec![label("SDA1")],
                     board: None,
+                    ..Page::default()
                 },
             ],
             ..Drawing::default()

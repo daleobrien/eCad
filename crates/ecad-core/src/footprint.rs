@@ -72,6 +72,10 @@ pub struct Pad {
     /// No opening in the solder mask over this pad.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_mask: bool,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 /// One of a footprint's drawing layers, on its front or back.
@@ -173,6 +177,10 @@ pub struct Footprint {
     pub texts: Vec<FootprintText>,
     #[serde(skip_serializing_if = "FootprintAttributes::is_default")]
     pub attributes: FootprintAttributes,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 fn default_zero() -> f64 {

@@ -130,6 +130,7 @@ mod tests {
                     part("C", 1, "100n", "0603"),
                 ],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };
@@ -147,6 +148,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![part("R", 1, "1k, 1%", "0805")],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };
@@ -173,6 +175,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![unit(1), unit(2)],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };
@@ -190,11 +193,13 @@ mod tests {
                     name: "1".into(),
                     parts: vec![part("R", 1, "10k", "0805")],
                     board: None,
+                    ..Page::default()
                 },
                 Page {
                     name: "2".into(),
                     parts: vec![part("R", 2, "10k", "0805")],
                     board: None,
+                    ..Page::default()
                 },
             ],
             ..Drawing::default()

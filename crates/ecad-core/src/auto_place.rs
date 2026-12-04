@@ -111,6 +111,7 @@ pub fn synced(drawing: &Drawing, bounds: impl Fn(&str) -> Option<Rect>) -> Optio
             offset,
             rotation: 0.0,
             side: None,
+            ..BoardPlacement::default()
         });
     }
     (next != *board).then_some(next)

@@ -4,7 +4,7 @@
 use super::*;
 
 /// A sheet page.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Page {
     pub name: String,
     #[serde(default)]
@@ -12,6 +12,10 @@ pub struct Page {
     /// The PCB, if it has been inserted on this page (one per drawing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<Board>,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 impl Page {
@@ -20,6 +24,7 @@ impl Page {
             name: name.into(),
             parts: Vec::new(),
             board: None,
+            extra: Default::default(),
         }
     }
 }
@@ -34,6 +39,10 @@ pub struct TitleBlock {
     pub date: String,
     pub author: String,
     pub company: String,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 /// A width and height in millimetres, serialised as `[w, h]`.
@@ -229,6 +238,10 @@ pub struct Drawing {
     /// [`crate::net_tints`]).
     #[serde(default, skip_serializing_if = "crate::net_tints::NetColours::is_off")]
     pub net_colours: crate::net_tints::NetColours,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 fn default_sheet_size() -> Size {
@@ -247,6 +260,7 @@ impl Default for Drawing {
             net_classes: Vec::new(),
             class_rules: Default::default(),
             net_colours: Default::default(),
+            extra: Default::default(),
         }
     }
 }

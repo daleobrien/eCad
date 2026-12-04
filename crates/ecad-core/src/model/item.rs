@@ -68,6 +68,10 @@ pub struct Primitive {
     /// a part on more than one rail (see [`crate::rails`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current: Option<f64>,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 fn half_width() -> f64 {
@@ -98,6 +102,7 @@ impl Primitive {
             line_style: LineStyle::Solid,
             hidden: None,
             current: None,
+            extra: Default::default(),
         }
     }
 }

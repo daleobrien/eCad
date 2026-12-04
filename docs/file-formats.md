@@ -18,7 +18,7 @@ The three eCad files share one shape: gzip-compressed JSON, an envelope
 around the data.
 
 ```json
-{"format": "ecad.drawing", "version": 2, "body": { … }}
+{"format": "ecad.drawing", "version": 2, "revision": 1, "body": { … }}
 ```
 
 - **`format`** is `ecad.drawing`, `ecad.part` or `ecad.footprint`. Opening a
@@ -26,6 +26,9 @@ around the data.
 - **`version`** is the body's version. Each kind has its own: currently 2 for
   drawings and parts, 3 for footprints. A file **newer** than the app understands is refused (rather than
   half-read and saved back damaged); an **older** one is upgraded as it loads.
+- **`revision`** counts the additive changes since the version: new fields
+  with defaults, which need no migration (below). A file from a **newer**
+  revision still opens, with a note; one with none written is revision 0.
 - **`body`** is the data, described below.
 
 Reading is forgiving. A file that isn't gzipped is read as plain JSON, and a
@@ -42,11 +45,31 @@ current version.
 | 2 | snake_case keys (`line_width`, `sheet_size`). Upgrading renames every key. |
 | 3 | Footprints only: `silk` became `graphics`, drawing tagged with its layer and face, and footprints gained `texts` and `attributes`. A version 2 footprint's silkscreen becomes front silkscreen. |
 
-Adding a field that has a default, and is left out of the file while it has
-that default, doesn't need a new version: older files simply don't have it,
-and older apps ignore it. Renaming, removing or changing the meaning of a
-field does: bump the kind's version in `document.rs` and add the step to
-`migrate`.
+### Revisions
+
+| Kind | Revision | Added |
+| ---- | -------- | ----- |
+| Drawing | 0 | Everything before revisions were written. |
+| Drawing | 1 | `hop_overs`, `nets`, `net_classes`, `class_rules`, `net_colours`; parts' `unit`, `units`, `grouped_from`, `grouped_placements`; pins' `current`; placements' `group`; the board's `fab` and `fab_limits`. |
+| Part | 1 | `units` (multi-unit parts), pins' `current`. |
+
+**Adding** a field that has a default, and is left out of the file while it
+has that default, is a new **revision**: bump the kind's revision in
+`document.rs` and add a row here. Older files simply don't have it.
+
+**Older apps keep what they don't know.** The drawing, its pages, title
+block, parts, part details, items, board, placements and tracks, and
+footprints and their pads, each keep any field they don't recognise and
+write it back unchanged, so a file saved by a newer eCad and re-saved by an
+older one loses nothing (it just doesn't show).
+
+**Renaming, removing or changing the meaning** of a field is a new
+**version**: bump the kind's version in `document.rs` and add the step to
+`migrate`. An older app refuses a newer version rather than guess.
+
+Each version and revision has a saved file under
+`crates/ecad-core/tests/fixtures`, which `tests/format.rs` opens and saves
+again; add one with each change.
 
 Saving writes to a temporary file beside the target and renames it into
 place, so a crash never leaves half a file. Autosave writes the drawing's own

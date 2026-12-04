@@ -1,0 +1,25 @@
+{
+  "format": "ecad.drawing",
+  "version": 2,
+  "body": {
+    "sheet_size": [420, 297],
+    "pages": [
+      {
+        "name": "Sheet 1",
+        "parts": [
+          {
+            "id": "0b8f2d6c-71a4-4c3e-8f0a-5d2e9c1b7a02",
+            "items": [
+              {"kind": "pin", "points": [[0, 0]], "number": 1, "text": "VDD", "pin_type": "power"}
+            ],
+            "info": {"prefix": "U", "index": 1, "name": "MCU", "value": "", "footprint": "QFN-32"}
+          },
+          {
+            "id": "9a7c3b1e-5d2f-4e6a-8b0c-1f3d5e7a9c03",
+            "items": [{"kind": "wire", "points": [[0, 0], [20, 0]]}]
+          }
+        ]
+      }
+    ]
+  }
+}

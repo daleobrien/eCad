@@ -475,8 +475,11 @@ impl SheetView {
                 self.autosave();
             }
         }
-        match ecad_core::document::load_drawing(path) {
-            Ok(drawing) => {
+        match ecad_core::document::load_drawing_noted(path) {
+            Ok((drawing, note)) => {
+                if let Some(note) = note {
+                    eprintln!("{}: {note}", path.display());
+                }
                 self.drawing = Arc::new(drawing);
                 self.path = Some(path.to_path_buf());
                 self.display_name = path

@@ -195,6 +195,7 @@ mod tests {
             name: "1".into(),
             parts,
             board: None,
+            ..Page::default()
         }
     }
 

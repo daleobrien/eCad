@@ -1,0 +1,115 @@
+//! The file format over time: a saved file from each version and revision
+//! (`tests/fixtures`) opens and saves again unchanged, and fields this app
+//! doesn't know — from a newer eCad — are kept when saving.
+
+use ecad_core::document::{
+    inspect, load_drawing_noted, read_drawing, write_drawing, DRAWING_REVISION, DRAWING_VERSION,
+};
+use ecad_core::net_tints::NetColours;
+use ecad_core::{gzip, PrimitiveKind};
+use serde_json::{json, Value};
+
+fn fixture(name: &str) -> Vec<u8> {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read(path).unwrap()
+}
+
+/// The JSON of a saved file.
+fn saved_json(bytes: &[u8]) -> Value {
+    serde_json::from_slice(&gzip::unwrap(bytes).unwrap()).unwrap()
+}
+
+/// Open a file, save it, and open that: the same drawing both times, and
+/// the save is at the current version and revision.
+fn round_trips(name: &str) -> ecad_core::Drawing {
+    let drawing = read_drawing(&fixture(name)).unwrap();
+    let saved = write_drawing(&drawing).unwrap();
+    let info = inspect(&saved).unwrap();
+    assert_eq!(
+        (info.version, info.revision),
+        (DRAWING_VERSION, DRAWING_REVISION)
+    );
+    assert_eq!(read_drawing(&saved).unwrap(), drawing, "{name}");
+    drawing
+}
+
+#[test]
+fn a_version_one_swift_drawing_opens() {
+    let drawing = round_trips("drawing-v1.json");
+    let wire = &drawing.pages[0].parts[0].items[0];
+    assert_eq!(wire.kind, PrimitiveKind::Wire);
+    assert_eq!(wire.line_width, 0.5);
+    // The old in-body version number isn't kept as a field.
+    assert!(drawing.extra.is_empty());
+}
+
+#[test]
+fn a_version_two_drawing_from_before_revisions_opens() {
+    let drawing = round_trips("drawing-v2.json");
+    assert_eq!(inspect(&fixture("drawing-v2.json")).unwrap().revision, 0);
+    let info = drawing.pages[0].parts[0].info.as_ref().unwrap();
+    assert_eq!(info.reference(), "U1");
+    assert!(drawing.nets.is_empty() && !drawing.hop_overs);
+}
+
+#[test]
+fn revision_one_keeps_net_properties_units_and_currents() {
+    let drawing = round_trips("drawing-v2-r1.json");
+    assert!(drawing.hop_overs);
+    assert_eq!(drawing.net_props("+3V3").current, Some(0.5));
+    assert_eq!(drawing.net_classes[0].name, "Motor");
+    assert_eq!(drawing.net_colours, NetColours::ByClass);
+    let part = &drawing.pages[0].parts[0];
+    assert_eq!(part.unit.as_ref().unwrap().number, 1);
+    assert_eq!(part.items[0].current, Some(0.015));
+    assert_eq!(part.info.as_ref().unwrap().field("current"), Some("15 mA"));
+}
+
+#[test]
+fn fields_from_a_newer_ecad_are_kept_when_saving() {
+    let mut file = saved_json(&fixture("drawing-v2-r1.json"));
+    file["revision"] = json!(99);
+    let body = &mut file["body"];
+    body["future_drawing"] = json!({"buses": ["D[0..7]"]});
+    body["pages"][0]["future_page"] = json!(true);
+    body["pages"][0]["parts"][0]["future_part"] = json!(1);
+    body["pages"][0]["parts"][0]["info"]["future_info"] = json!("x");
+    body["pages"][0]["parts"][0]["items"][0]["future_item"] = json!([1, 2]);
+    let bytes = serde_json::to_vec(&file).unwrap();
+
+    let drawing = read_drawing(&bytes).unwrap();
+    let saved = saved_json(&write_drawing(&drawing).unwrap());
+    let body = &saved["body"];
+    assert_eq!(body["future_drawing"], json!({"buses": ["D[0..7]"]}));
+    assert_eq!(body["pages"][0]["future_page"], json!(true));
+    assert_eq!(body["pages"][0]["parts"][0]["future_part"], json!(1));
+    assert_eq!(
+        body["pages"][0]["parts"][0]["info"]["future_info"],
+        json!("x")
+    );
+    assert_eq!(
+        body["pages"][0]["parts"][0]["items"][0]["future_item"],
+        json!([1, 2])
+    );
+    // What this app knows is still read as usual.
+    assert_eq!(drawing.net_props("+3V3").current, Some(0.5));
+}
+
+#[test]
+fn a_newer_revision_opens_with_a_note() {
+    let dir = std::env::temp_dir().join(format!("ecad-format-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let current = dir.join("current.ecad");
+    std::fs::write(&current, fixture("drawing-v2-r1.json")).unwrap();
+    let (_, note) = load_drawing_noted(&current).unwrap();
+    assert_eq!(note, None);
+
+    let mut file = saved_json(&fixture("drawing-v2-r1.json"));
+    file["revision"] = json!(DRAWING_REVISION + 1);
+    let newer = dir.join("newer.ecad");
+    std::fs::write(&newer, serde_json::to_vec(&file).unwrap()).unwrap();
+    let (drawing, note) = load_drawing_noted(&newer).unwrap();
+    assert!(note.unwrap().contains("newer eCad"));
+    assert!(drawing.hop_overs);
+    std::fs::remove_dir_all(&dir).ok();
+}

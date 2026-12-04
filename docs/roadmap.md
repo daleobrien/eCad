@@ -26,7 +26,7 @@ Phase 4. Tick items off in the plans themselves; this page only says when.
   hop-overs, find and replace, pin tables.
 - [x] **S2 + P1:** net properties on the schematic and the rules derived from
   them on the board, with net classes and the fab profile.
-- [ ] **File format growth:** decide how the format takes on net properties,
+- [x] **File format growth:** decide how the format takes on net properties,
   gates, buses and blocks (versioning, migration, what's optional), so later
   stages don't each need their own migration. Not the whole of S8.
 

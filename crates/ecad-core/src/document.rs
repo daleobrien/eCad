@@ -11,6 +11,13 @@
 //! version is migrated up (see [`migrate`]); a file that is **newer** is
 //! refused with a message, so an old app never silently mangles a new file.
 //!
+//! Alongside the version, the envelope carries a **revision**: additive
+//! changes (new fields with defaults) count up the revision, not the version,
+//! and need no migration. A file from a newer revision still opens (see
+//! [`load_drawing_noted`]): fields this app doesn't know are kept on the
+//! data they came with ([`crate::model::Extra`]) and written back as they
+//! were, so an older app never drops what a newer one saved.
+//!
 //! A bare body (no envelope) still opens: its version comes from an in-body
 //! `"version"` key (the old Swift files carried `version: 1`), or is assumed
 //! current. The old Swift format used camelCase keys, so version 1 is upgraded
@@ -37,11 +44,20 @@ pub const DRAWING_VERSION: u32 = 2;
 pub const PART_VERSION: u32 = 2;
 pub const FOOTPRINT_VERSION: u32 = 3;
 
+/// Current revision of each file kind: the additive changes since its
+/// version, listed in `docs/file-formats.md`. Bump one when a kind gains
+/// fields an older app wouldn't show.
+pub const DRAWING_REVISION: u32 = 1;
+pub const PART_REVISION: u32 = 1;
+pub const FOOTPRINT_REVISION: u32 = 0;
+
 /// The version and format found in a file, without decoding the body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileInfo {
     pub format: Option<String>,
     pub version: u32,
+    /// 0 for files from before revisions were written.
+    pub revision: u32,
 }
 
 /// Read a file's format and version without decoding the body.
@@ -49,7 +65,28 @@ pub fn inspect(bytes: &[u8]) -> Result<FileInfo> {
     let raw = gzip::unwrap(bytes)?;
     let value: Value = serde_json::from_slice(&raw)?;
     let (format, version) = envelope(&value, 0);
-    Ok(FileInfo { format, version })
+    let revision = value
+        .get("revision")
+        .and_then(Value::as_u64)
+        .map_or(0, |r| r as u32);
+    Ok(FileInfo {
+        format,
+        version,
+        revision,
+    })
+}
+
+/// A note for a file from a newer revision than `current`: it opens, and
+/// what this app doesn't know is kept, but doesn't show.
+fn newer_note(bytes: &[u8], current: u32) -> Option<String> {
+    let info = inspect(bytes).ok()?;
+    (info.revision > current).then(|| {
+        format!(
+            "made by a newer eCad (revision {}; this one knows up to {current}): \
+             what this app doesn't know is kept when saving, but doesn't show",
+            info.revision
+        )
+    })
 }
 
 /// Split a decoded JSON value into (format, version, body).
@@ -98,7 +135,12 @@ fn decode_value(bytes: &[u8], format: &str, current: u32) -> Result<Value> {
     let mut body = if found_format.is_some() {
         value.get("body").cloned().unwrap_or(Value::Null)
     } else {
-        value
+        // A bare body's version number isn't part of the data.
+        let mut body = value;
+        if let Value::Object(map) = &mut body {
+            map.remove("version");
+        }
+        body
     };
     if version < current {
         migrate(format, version, current, &mut body)?;
@@ -106,10 +148,11 @@ fn decode_value(bytes: &[u8], format: &str, current: u32) -> Result<Value> {
     Ok(body)
 }
 
-fn encode<T: Serialize>(value: &T, format: &str, version: u32) -> Result<Vec<u8>> {
+fn encode<T: Serialize>(value: &T, format: &str, version: u32, revision: u32) -> Result<Vec<u8>> {
     let envelope = serde_json::json!({
         "format": format,
         "version": version,
+        "revision": revision,
         "body": value,
     });
     let raw = serde_json::to_vec(&envelope)?;
@@ -192,11 +235,18 @@ pub fn read_drawing(bytes: &[u8]) -> Result<Drawing> {
 }
 
 pub fn write_drawing(drawing: &Drawing) -> Result<Vec<u8>> {
-    encode(drawing, FORMAT_DRAWING, DRAWING_VERSION)
+    encode(drawing, FORMAT_DRAWING, DRAWING_VERSION, DRAWING_REVISION)
 }
 
 pub fn load_drawing(path: impl AsRef<Path>) -> Result<Drawing> {
     read_drawing(&std::fs::read(path)?)
+}
+
+/// [`load_drawing`], with a note when the file is from a newer eCad.
+pub fn load_drawing_noted(path: impl AsRef<Path>) -> Result<(Drawing, Option<String>)> {
+    let bytes = std::fs::read(path)?;
+    let drawing = read_drawing(&bytes)?;
+    Ok((drawing, newer_note(&bytes, DRAWING_REVISION)))
 }
 
 pub fn save_drawing(drawing: &Drawing, path: impl AsRef<Path>) -> Result<()> {
@@ -223,7 +273,7 @@ pub fn read_part(bytes: &[u8]) -> Result<Part> {
 }
 
 pub fn write_part(part: &Part) -> Result<Vec<u8>> {
-    encode(&[part], FORMAT_PART, PART_VERSION)
+    encode(&[part], FORMAT_PART, PART_VERSION, PART_REVISION)
 }
 
 pub fn load_part(path: impl AsRef<Path>) -> Result<Part> {
@@ -242,7 +292,12 @@ pub fn read_footprint(bytes: &[u8]) -> Result<Footprint> {
 }
 
 pub fn write_footprint(footprint: &Footprint) -> Result<Vec<u8>> {
-    encode(footprint, FORMAT_FOOTPRINT, FOOTPRINT_VERSION)
+    encode(
+        footprint,
+        FORMAT_FOOTPRINT,
+        FOOTPRINT_VERSION,
+        FOOTPRINT_REVISION,
+    )
 }
 
 pub fn load_footprint(path: impl AsRef<Path>) -> Result<Footprint> {
@@ -373,6 +428,7 @@ mod tests {
                 name: "1".into(),
                 parts: vec![part],
                 board: None,
+                ..Page::default()
             }],
             ..Drawing::default()
         };

@@ -118,6 +118,10 @@ pub struct Track {
     pub layer: CopperLayer,
     pub width: f64,
     pub points: Vec<Pt>,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 impl Track {
@@ -127,6 +131,7 @@ impl Track {
             layer,
             width,
             points,
+            extra: Default::default(),
         }
     }
 
@@ -194,6 +199,10 @@ pub struct BoardPlacement {
     /// Which side of the board it sits on; nil is the top.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<CopperLayer>,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 impl Default for BoardPlacement {
@@ -206,6 +215,7 @@ impl Default for BoardPlacement {
             offset: Pt::ORIGIN,
             rotation: 0.0,
             side: None,
+            extra: Default::default(),
         }
     }
 }
@@ -250,6 +260,10 @@ pub struct Board {
     /// (see [`crate::auto_place`]). Saved only when off.
     #[serde(skip_serializing_if = "is_true")]
     pub auto_place: bool,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
 }
 
 fn is_true(value: &bool) -> bool {
@@ -277,6 +291,7 @@ impl Default for Board {
             fab: crate::rules::Fab::default(),
             fab_limits: crate::rules::FabLimits::default(),
             auto_place: true,
+            extra: Default::default(),
         }
     }
 }

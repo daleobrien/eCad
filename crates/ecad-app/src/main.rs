@@ -217,8 +217,11 @@ fn load_initial() -> (Drawing, String, Option<PathBuf>) {
         .into_iter()
         .chain(recent::files().into_iter().filter(|path| path.is_file()));
     for path in candidates {
-        match ecad_core::document::load_drawing(&path) {
-            Ok(drawing) => {
+        match ecad_core::document::load_drawing_noted(&path) {
+            Ok((drawing, note)) => {
+                if let Some(note) = note {
+                    eprintln!("{}: {note}", path.display());
+                }
                 let name = path
                     .file_stem()
                     .and_then(|s| s.to_str())

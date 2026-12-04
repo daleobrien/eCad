@@ -252,6 +252,7 @@ mod tests {
             name: "1".into(),
             parts: vec![Part::new(vec![label], None)],
             board: None,
+            ..Page::default()
         };
         let size = Size(100.0, 100.0);
         let inline = Svg::page(size, &page, None, 0, 2, &HashSet::new());
@@ -272,6 +273,7 @@ mod tests {
             name: "1".into(),
             parts: vec![Part::new(vec![line], None)],
             board: None,
+            ..Page::default()
         };
         let svg = Svg::page(Size(420.0, 297.0), &page, None, 0, 1, &HashSet::new());
         assert!(svg.starts_with("<?xml"));
@@ -289,6 +291,7 @@ mod tests {
             name: "1".into(),
             parts: vec![Part::new(vec![label], None)],
             board: None,
+            ..Page::default()
         };
         let svg = Svg::page(Size(100.0, 100.0), &page, None, 0, 1, &HashSet::new());
         assert!(svg.contains("<text"));

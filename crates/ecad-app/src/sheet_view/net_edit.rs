@@ -5,6 +5,7 @@
 //! renames its labels and keeps its properties.
 
 use super::*;
+pub(crate) use ecad_core::net_props::parse_amount;
 use ecad_core::net_props::{BaseClass, NetProps, Priority};
 use ecad_core::rules::{amps_text, guessed_base};
 use ecad_core::Board;
@@ -19,6 +20,8 @@ pub(super) enum ClassPick {
 
 /// What the card shows about one net.
 pub(super) struct NetView {
+    /// Its index in the netlist.
+    pub(super) index: usize,
     pub(super) name: String,
     pub(super) named: bool,
     pub(super) pins: Vec<String>,
@@ -32,6 +35,7 @@ impl SheetView {
         let index = *netlist.net_of.get(&ItemRef { part, item: 0 })?;
         let net = netlist.nets.get(index)?;
         Some(NetView {
+            index,
             name: net.name.clone(),
             named: net.is_named,
             pins: net
@@ -262,51 +266,4 @@ fn value_text(props: &NetProps, field: NetField) -> String {
         NetField::Clearance => props.clearance.map(number),
     }
     .unwrap_or_default()
-}
-
-/// A typed amount in `unit` ("a", "v" or "mm"): "500 mA", "0.5", "3.3 V",
-/// "12 mm". `Some(None)` for nothing typed; `None` if it can't be read.
-pub(crate) fn parse_amount(text: &str, unit: &str) -> Option<Option<f64>> {
-    let t: String = text
-        .trim()
-        .to_lowercase()
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    if t.is_empty() || matches!(t.as_str(), "—" | "-" | "none" | "any") {
-        return Some(None);
-    }
-    let t = t.strip_suffix(unit).unwrap_or(&t);
-    let (t, scale) = if unit == "mm" {
-        (t, 1.0)
-    } else if let Some(rest) = t.strip_suffix('m') {
-        (rest, 1e-3)
-    } else if let Some(rest) = t.strip_suffix('k') {
-        (rest, 1e3)
-    } else if let Some(rest) = t.strip_suffix(['u', 'µ']) {
-        (rest, 1e-6)
-    } else {
-        (t, 1.0)
-    };
-    let value = t
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite() && *v >= 0.0)?;
-    Some(Some(value * scale))
-}
-
-#[cfg(test)]
-mod tests {
-    // Not `super::*`: that brings in GPUI's own `test` attribute.
-    use super::parse_amount;
-
-    #[test]
-    fn amounts_read_with_or_without_units() {
-        assert_eq!(parse_amount("500 mA", "a"), Some(Some(0.5)));
-        assert_eq!(parse_amount("2", "a"), Some(Some(2.0)));
-        assert_eq!(parse_amount("3.3 V", "v"), Some(Some(3.3)));
-        assert_eq!(parse_amount("12 mm", "mm"), Some(Some(12.0)));
-        assert_eq!(parse_amount("", "a"), Some(None));
-        assert_eq!(parse_amount("lots", "a"), None);
-    }
 }

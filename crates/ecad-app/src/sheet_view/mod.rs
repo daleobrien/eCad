@@ -36,10 +36,13 @@ mod multi_details;
 mod net_card;
 mod net_class_menu;
 mod net_edit;
+mod net_rail;
 mod no_connect;
 mod pad_select;
 mod panels;
 mod part_details;
+mod part_fields;
+mod part_fields_edit;
 mod part_save;
 mod pin_table_panel;
 mod pins;
@@ -190,6 +193,8 @@ pub struct SheetView {
     net_pins_open: bool,
     /// Whether the net card's Class drop-down is open.
     net_class_open: bool,
+    /// Whether a power net's card shows its rail open.
+    net_rail_open: bool,
     /// Whether the board's details show the Rules card open.
     rules_open: bool,
     /// Whether the Rules card lists every named net, not just those with

@@ -142,6 +142,42 @@ impl PartInfo {
             .map(|n| (prefix.to_string(), Some(n)))
     }
 
+    /// The value of the field called `name` (case ignored).
+    pub fn field(&self, name: &str) -> Option<&str> {
+        self.fields
+            .iter()
+            .find(|field| field.name.trim().eq_ignore_ascii_case(name))
+            .map(|field| field.value.as_str())
+    }
+
+    /// Set the field called `name` (case ignored) to `value`, adding it if
+    /// it's new; an empty value removes it. Returns whether anything changed.
+    pub fn set_field(&mut self, name: &str, value: &str) -> bool {
+        let at = self
+            .fields
+            .iter()
+            .position(|field| field.name.trim().eq_ignore_ascii_case(name));
+        match (at, value.is_empty()) {
+            (None, true) => false,
+            (Some(at), true) => {
+                self.fields.remove(at);
+                true
+            }
+            (Some(at), false) if self.fields[at].value == value => false,
+            (Some(at), false) => {
+                self.fields[at].value = value.to_string();
+                true
+            }
+            (None, false) => {
+                self.fields.push(PartField {
+                    name: name.to_string(),
+                    value: value.to_string(),
+                });
+                true
+            }
+        }
+    }
+
     pub fn text_for(&self, field: LabelField) -> String {
         match field {
             LabelField::Reference => self.reference(),
@@ -382,6 +418,19 @@ mod tests {
         assert_eq!(info.reference(), "Q?");
         info.index = Some(3);
         assert_eq!(info.reference(), "Q3");
+    }
+
+    #[test]
+    fn fields_are_set_found_and_removed_by_name() {
+        let mut info = PartInfo::default();
+        assert!(info.set_field("Current", "15 mA"));
+        assert!(!info.set_field("current", "15 mA"));
+        assert_eq!(info.field("CURRENT"), Some("15 mA"));
+        assert!(info.set_field("Current", "20 mA"));
+        assert_eq!(info.fields.len(), 1);
+        assert!(info.set_field("current", ""));
+        assert!(info.fields.is_empty());
+        assert!(!info.set_field("Gone", ""));
     }
 
     #[test]

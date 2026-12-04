@@ -321,6 +321,29 @@ for uncoated outer layers, and neither below the class's own or the fab's
 minimum. The line under them says where each came from. Click one to set it
 by hand; clear it to go back to the worked-out value.
 
+A **Power** net's card also shows its **Rail**: where it comes from and
+what it powers, each part with its current, and the total against what the
+source can give (red when it's over, with how many parts don't say). Click a
+part to show it; **Use … as the net's current** makes the total the net's
+current, so its tracks are worked out wide enough. A rail's voltage comes
+from the net, or from its name (+3V3 is 3.3 V, VCC_1V8 1.8 V).
+
+- **Source:** a part whose pin on the rail is an output or named OUT, VOUT
+  or VO, or one taking no power from the rail that says what it can supply
+  or is a connector or battery (J, P, CN, BT).
+- **Loads:** the parts with a power pin on the rail. A regulator on a rail
+  draws what its own output rail draws, besides its own, so 12 V → 5 V →
+  3.3 V chains add up.
+- **Saying what a part draws or gives:** in a part's **Parameters**, the
+  **Supply** section has **Draws** and **Can supply** (typed like 15 mA or
+  1.5 A). A part on several rails has its figure shared evenly between them
+  (marked as an estimate) unless its pins say: a power pin in the **Pins**
+  list has its own current box, and once any pin has one, the part's pins
+  are counted one by one.
+- **Fields:** the Parameters card's **Fields** section lists the part's
+  own fields (and those from KiCad); **+** adds one, typed as a name and a
+  value, and the bin removes one. All of a part's units share them.
+
 On the PCB, the board's details have a **Rules** card:
 
 - **Fab:** JLCPCB, PCBWay or Custom. JLCPCB's minimums follow the board's

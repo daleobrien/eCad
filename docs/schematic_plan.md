@@ -113,7 +113,7 @@ variants.
   (signal, power, ground, clock, high-speed, analog), "pair with", priority
   and length target. They show in the net's details on the schematic and the
   board.
-- [ ] **Rails:** power nets gather their source (a regulator's output, a
+- [x] **Rails:** power nets gather their source (a regulator's output, a
   connector) and their loads. The rail's panel shows the voltage, each
   load's draw from its part data, the total, and the source's limit.
 - [ ] **Net colours:** colour a net's wires by kind or by rail, as an

@@ -70,6 +70,7 @@ impl SheetView {
             pins_open: false,
             net_pins_open: false,
             net_class_open: false,
+            net_rail_open: true,
             rules_open: true,
             rules_all_nets: false,
             details_open: false,

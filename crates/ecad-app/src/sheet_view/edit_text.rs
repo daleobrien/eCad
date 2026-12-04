@@ -113,6 +113,9 @@ impl SheetView {
             target @ (EditTarget::RuleNet { .. }
             | EditTarget::RuleClass { .. }
             | EditTarget::FabLimit(_)) => self.commit_rule_value(target, buffer.trim()),
+            target @ (EditTarget::Supply { .. }
+            | EditTarget::PartField { .. }
+            | EditTarget::PinCurrent { .. }) => self.commit_part_extra(target, buffer.trim()),
             EditTarget::PageName(index) => {
                 Arc::make_mut(&mut self.drawing).rename_page(index, &buffer)
             }

@@ -50,6 +50,10 @@ impl SheetView {
             EditTarget::RuleNet { .. } | EditTarget::RuleClass { .. } | EditTarget::FabLimit(_) => {
                 None
             }
+            // Typed into a part's Parameters or Pins.
+            EditTarget::Supply { .. }
+            | EditTarget::PartField { .. }
+            | EditTarget::PinCurrent { .. } => None,
             EditTarget::BoardField(_)
             | EditTarget::PlacementField { .. }
             | EditTarget::PlacementsField(_)

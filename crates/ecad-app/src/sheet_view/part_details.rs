@@ -463,7 +463,8 @@ impl SheetView {
                     .child(div().flex_1().min_w(px(0.0)).flex().child(field_box)),
             );
         }
-        card
+        card.child(self.supply_section(id, info, cx))
+            .child(self.fields_section(id, info, cx))
     }
 
     /// Start typing where part `part` is, across or up (`y`).

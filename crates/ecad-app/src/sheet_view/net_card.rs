@@ -2,13 +2,14 @@
 //! name, its class, the current and voltage on it, how soon to route it,
 //! the net it pairs with and its length, with the board's track width and
 //! gap worked out from them (in blue; click one to set it by hand), and its
-//! pins, folded away. The changes it makes are in `net_edit`.
+//! pins, folded away; a power net's rail too (`net_rail`). The changes it
+//! makes are in `net_edit`.
 
 use super::cards::{card, fold_heading, summary};
 use super::net_edit::{number, ClassPick};
 use super::segmented::{chooser, Choice};
 use super::*;
-use ecad_core::net_props::Priority;
+use ecad_core::net_props::{BaseClass, Priority};
 use ecad_core::rules::{amps_text, net_rules};
 
 /// Where values worked out for the board are shown.
@@ -55,6 +56,10 @@ impl SheetView {
             .position(|class| class.name == rules.class);
         let picked = own.map_or(ClassPick::Base(rules.base), ClassPick::Own);
         let classes = self.net_class_menu(part, &rules.class, picked, guess, cx);
+        // A power net's supply: where it comes from and what it powers.
+        let rail = (rules.base == BaseClass::Power)
+            .then(|| self.rail_section(part, &net, props.current, cx))
+            .flatten();
 
         let value_box = |this: &Self,
                          id: &'static str,
@@ -167,6 +172,7 @@ impl SheetView {
                 .child(priority)
                 .child(pair)
                 .child(length)
+                .children(rail)
                 .child(
                     div()
                         .text_xs()

@@ -726,3 +726,17 @@ original Swift sources have been removed from the repository.
   label; the PCB has a Rules card (fab, classes, net table). Board checks use
   each net pair's gap and the fab's pad, via and hole gaps, and flag thin
   tracks; new tracks start at their net's width.
+- **2026-12-05 (Rails, roadmap S2):** `ecad-core::rails` sees a power net as
+  a supply: its source (an Output current field, an output or OUT pin, a
+  connector or battery) and loads (power pins, a Current field), each one's
+  current from the parts' fields, the total against the limit, and the
+  voltage from the net or its name. A power net's card shows the rail and can
+  make the total the net's current. Amount parsing moved to
+  `net_props::parse_amount`.
+- **2026-12-05 (Supply and fields):** a part's Parameters card gains a
+  Supply section (Draws, Can supply, kept as its Current and Output current
+  fields) and a Fields section to add, edit and remove its own fields; power
+  pins can say their own current (`Primitive::current`). Rails share a
+  part-wide figure between the part's rails (as an estimate), count pins one
+  by one when they say, and add a regulator's output rail to what it draws.
+  `rails` is now a folder (`parts`, tests apart).

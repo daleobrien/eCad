@@ -64,6 +64,10 @@ pub struct Primitive {
     /// with its place, angle and colour, for when it is turned back on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
+    /// A power pin's current: what the part draws through it, in amps, for
+    /// a part on more than one rail (see [`crate::rails`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<f64>,
 }
 
 fn half_width() -> f64 {
@@ -93,6 +97,7 @@ impl Primitive {
             no_connect: None,
             line_style: LineStyle::Solid,
             hidden: None,
+            current: None,
         }
     }
 }

@@ -152,6 +152,7 @@ Every primitive has a `kind` and `points`; the rest have defaults:
 | `name_hidden` | — | `true` when a pin's name isn't drawn. |
 | `number_hidden` | — | `true` when a pin's number isn't drawn. |
 | `no_connect` | — | `true` for a pin left open on purpose (drawn with ✕). |
+| `current` | — | A power pin's current, in amps: what the part draws through it, for a part on more than one rail. Missing uses the part's Current field. |
 | `net_style` | plain | How a net label is drawn: `"label"`, `"powerBar"`, `"powerArrow"`, `"ground"`, `"signalGround"` or `"chassis"`. |
 
 What the `points` are depends on the kind:

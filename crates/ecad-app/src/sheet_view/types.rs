@@ -323,6 +323,24 @@ pub(crate) enum EditTarget {
     },
     /// One of a Custom fab's minimums.
     FabLimit(FabField),
+    /// What part `part` draws (or, with `gives`, can supply), in its
+    /// Parameters.
+    Supply {
+        part: Uuid,
+        gives: bool,
+    },
+    /// The name (or, with `value`, the value) of field `index` of part
+    /// `part`, in its Parameters.
+    PartField {
+        part: Uuid,
+        index: usize,
+        value: bool,
+    },
+    /// What power pin `item` of part `part` draws, in its Pins list.
+    PinCurrent {
+        part: Uuid,
+        item: usize,
+    },
 }
 
 /// A class's values in the Rules card.

@@ -275,6 +275,38 @@ impl Drawing {
     }
 }
 
+/// A typed amount in `unit` (`"a"`, `"v"` or `"mm"`, lower case): "500 mA",
+/// "0.5", "3.3 V", "12 mm", "1.5k". `Some(None)` for nothing typed (or
+/// "none", "any"); `None` if it can't be read.
+pub fn parse_amount(text: &str, unit: &str) -> Option<Option<f64>> {
+    let t: String = text
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if t.is_empty() || matches!(t.as_str(), "—" | "-" | "none" | "any") {
+        return Some(None);
+    }
+    let t = t.strip_suffix(unit).unwrap_or(&t);
+    let (t, scale) = if unit == "mm" {
+        (t, 1.0)
+    } else if let Some(rest) = t.strip_suffix('m') {
+        (rest, 1e-3)
+    } else if let Some(rest) = t.strip_suffix('k') {
+        (rest, 1e3)
+    } else if let Some(rest) = t.strip_suffix(['u', 'µ']) {
+        (rest, 1e-6)
+    } else {
+        (t, 1.0)
+    };
+    let value = t
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite() && *v >= 0.0)?;
+    Some(Some(value * scale))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,6 +345,16 @@ mod tests {
         assert!(drawing.net_props("D+").is_empty());
         assert_eq!(BaseClass::named("high-speed"), Some(BaseClass::HighSpeed));
         assert_eq!(drawing.free_net_name(), "NET1");
+    }
+
+    #[test]
+    fn amounts_read_with_or_without_units() {
+        assert_eq!(parse_amount("500 mA", "a"), Some(Some(0.5)));
+        assert_eq!(parse_amount("2", "a"), Some(Some(2.0)));
+        assert_eq!(parse_amount("3.3 V", "v"), Some(Some(3.3)));
+        assert_eq!(parse_amount("12 mm", "mm"), Some(Some(12.0)));
+        assert_eq!(parse_amount("", "a"), Some(None));
+        assert_eq!(parse_amount("lots", "a"), None);
     }
 
     #[test]

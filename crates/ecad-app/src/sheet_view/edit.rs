@@ -298,33 +298,6 @@ impl SheetView {
         cx.notify();
     }
 
-    pub(crate) fn annotate(&mut self, cx: &mut Context<Self>) {
-        let mut used = self.drawing.used_indices();
-        self.push_undo();
-        let drawing = Arc::make_mut(&mut self.drawing);
-        let mut changed = false;
-        for page in &mut drawing.pages {
-            let before: Vec<Option<i32>> = page
-                .parts
-                .iter()
-                .map(|part| part.info.as_ref().and_then(|info| info.index))
-                .collect();
-            number_parts(&mut page.parts, &mut used);
-            let after: Vec<Option<i32>> = page
-                .parts
-                .iter()
-                .map(|part| part.info.as_ref().and_then(|info| info.index))
-                .collect();
-            if before != after {
-                changed = true;
-            }
-        }
-        if !changed {
-            self.undo.pop();
-        }
-        cx.notify();
-    }
-
     /// A click in wire mode adds a corner. Clicking a pin, net label or wire
     /// (or the last corner again, or double-clicking) finishes the wire.
     pub(crate) fn wire_click(&mut self, p: Pt, click_count: usize, cx: &mut Context<Self>) {

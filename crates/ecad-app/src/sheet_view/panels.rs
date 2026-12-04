@@ -52,6 +52,10 @@ impl SheetView {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
+        // Annotate's preview stands in for the details while it's open.
+        if let Some(annotate) = self.annotate_card(cx) {
+            return inspector_frame(content.child(annotate));
+        }
         let mut selected: Vec<Uuid> = self.selection.iter().copied().collect();
         // Editing a library part or footprint never shows the sheet: a part's
         // own details stand in for it, and a footprint's summary.
@@ -94,21 +98,7 @@ impl SheetView {
         } else {
             content = content.child(div().text_sm().child("(missing)"));
         }
-
-        div()
-            .id("ecad-inspector")
-            .absolute()
-            .top(px(INSPECTOR_TOP))
-            .bottom(px(34.0))
-            .right(px(0.0))
-            .w(px(280.0))
-            .bg(rgb(palette::PANEL_BG))
-            .border_1()
-            .border_color(rgb(palette::BORDER))
-            .overflow_y_scroll()
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(content)
-            .into_any_element()
+        inspector_frame(content)
     }
 
     pub(crate) fn check_panel(
@@ -472,4 +462,22 @@ impl SheetView {
         }
         content
     }
+}
+
+/// The Details panel down the right, holding `content`.
+fn inspector_frame(content: Div) -> AnyElement {
+    div()
+        .id("ecad-inspector")
+        .absolute()
+        .top(px(INSPECTOR_TOP))
+        .bottom(px(34.0))
+        .right(px(0.0))
+        .w(px(INSPECTOR_WIDTH))
+        .bg(rgb(palette::PANEL_BG))
+        .border_1()
+        .border_color(rgb(palette::BORDER))
+        .overflow_y_scroll()
+        .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
+        .child(content)
+        .into_any_element()
 }

@@ -681,3 +681,7 @@ original Swift sources have been removed from the repository.
   hand-written PDF writer (`ecad-core::pdf`: standard fonts, WinAnsi text,
   Flate-compressed pages) the other. File ▸ Export ▸ PDF writes every sheet;
   File ▸ Print… (⌘P) opens the PDF in the system viewer. 5 new tests.
+- **2026-12-04 (Annotate, roadmap S1):** Tools ▸ Annotate Parts… previews
+  numbering in the Details panel before applying it (`ecad-core::annotate`:
+  `plan`, `apply`): fill only the gaps, or renumber everything by sheet and
+  position. Apply is one undo. 2 new tests.

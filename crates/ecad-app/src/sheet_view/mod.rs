@@ -1,6 +1,7 @@
 //! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
 //! control points, in-place text editing, clipboard, undo and saving.
 
+mod annotate_panel;
 mod arrange_panel;
 mod auto_place;
 mod board;
@@ -181,6 +182,8 @@ pub struct SheetView {
     details_open: bool,
     /// Whether part details show where the part is and which way it faces.
     placement_open: bool,
+    /// Tools ▸ Annotate Parts…: its preview, open in the Details panel.
+    annotating: Option<ecad_core::annotate::AnnotateMode>,
     arrange: arrange_panel::ArrangeSettings,
     board_arrange: arrange_panel::ArrangeSettings,
     /// A part's footprint being chosen in the library sidebar.

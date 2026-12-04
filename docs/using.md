@@ -271,6 +271,17 @@ error), duplicate or missing references, loose wire ends — and, when the page 
 PCB, the board rules: copper of different nets too close, nets still to route,
 parts or tracks off the board, and parts whose courtyards overlap.
 
+## Numbering parts
+
+**Tools ▸ Annotate Parts…** opens a preview in the Details panel before
+anything changes. **Fill gaps** numbers only the parts with none (R?), each
+the lowest number free for its prefix; **Renumber all** numbers every part
+afresh, sheet by sheet, in rows from the top and left to right along each
+row. The list shows each change (R? → R3, with the sheet when there are
+several); click a line to show that part. **Apply** makes the changes (one
+undo puts them back); **Cancel** leaves everything as it was. References never
+change on their own.
+
 ## Finding
 
 **Edit ▸ Find…** (**⌘F**) jumps to a part by reference (U1) or to a net by name

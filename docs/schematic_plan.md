@@ -97,7 +97,7 @@ annotate (renumber) on demand.
 - [ ] **Multi-unit parts (gates):** a part drawn as several units (four op
   amps, the power unit of a logic chip) placed separately, sharing one
   reference and footprint. Units can swap with each other (see Phase 6).
-- [ ] **Annotate on demand:** renumber by sheet and position, or fill only
+- [x] **Annotate on demand:** renumber by sheet and position, or fill only
   the gaps, with a preview of what changes. References never change behind
   your back.
 - [ ] **Hop-overs:** crossings that don't connect drawn as a small arc, as

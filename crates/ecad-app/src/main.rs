@@ -99,7 +99,7 @@ fn main() {
                 with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
             });
             cx.on_action(|_: &Annotate, cx| {
-                with_sheet(cx, |view, _window, cx| view.annotate(cx));
+                with_sheet(cx, |view, _window, cx| view.start_annotate(cx));
             });
             cx.on_action(|_: &Route, cx| {
                 with_sheet(cx, |view, _window, cx| view.toggle_routing(cx));
@@ -346,7 +346,7 @@ fn menus() -> Vec<Menu> {
         Menu {
             name: "Tools".into(),
             items: vec![
-                MenuItem::action("Annotate Parts", Annotate),
+                MenuItem::action("Annotate Parts…", Annotate),
                 MenuItem::separator(),
                 MenuItem::action("Route Tracks", Route),
                 MenuItem::separator(),

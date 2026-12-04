@@ -1,7 +1,9 @@
 //! The details panel when nothing is selected: the sheet itself — its page,
-//! size and title block, each title field editable in place.
+//! size, how crossing wires are drawn, and its title block, each title field
+//! editable in place.
 
 use super::panels::field_label;
+use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::SheetSize;
 
@@ -19,6 +21,7 @@ impl SheetView {
                 page_count,
                 SheetSize::name_of(self.drawing.sheet_size)
             )))
+            .child(self.crossings_row(cx))
             .child(
                 div()
                     .mt(px(4.0))
@@ -92,5 +95,35 @@ impl SheetView {
             );
         }
         content
+    }
+
+    /// How wires that cross without joining are drawn: plainly, or with one
+    /// hopping over the other.
+    fn crossings_row(&self, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::text("Plain", false).tip("Crossing wires drawn straight across"),
+            Choice::text("Hop over", true)
+                .tip("Where wires cross without joining, the level one hops over"),
+        ];
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(field_label("Crossings"))
+            .child(chooser(
+                cx,
+                "crossings",
+                choices,
+                self.drawing.hop_overs,
+                |this, on, _cx| this.set_hop_overs(on),
+            ))
+    }
+
+    /// Draw crossings that don't join hopping over, or not (one undo).
+    fn set_hop_overs(&mut self, on: bool) {
+        if self.drawing.hop_overs != on {
+            self.push_undo();
+            Arc::make_mut(&mut self.drawing).hop_overs = on;
+        }
     }
 }

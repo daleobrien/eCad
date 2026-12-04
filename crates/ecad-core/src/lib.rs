@@ -25,6 +25,7 @@ pub mod geometry;
 pub mod gerber;
 pub mod grouping;
 pub mod gzip;
+pub mod hops;
 pub mod kicad;
 pub mod layer_view;
 pub mod line_style;

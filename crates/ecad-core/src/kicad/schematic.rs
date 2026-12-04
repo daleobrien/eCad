@@ -272,6 +272,7 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
         pages: vec![page],
         title_block: None,
         view: None,
+        hop_overs: false,
     };
     if let Some(title) = root.child("title_block") {
         let field = |key: &str| {

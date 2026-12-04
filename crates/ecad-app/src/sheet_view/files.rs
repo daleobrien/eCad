@@ -306,9 +306,10 @@ impl SheetView {
         let Some(page) = drawing.pages.get(page_index) else {
             return;
         };
+        let hopped = drawing.hop_overs.then(|| ecad_core::hops::with_hops(page));
         let svg = ecad_core::Svg::page(
             drawing.sheet_size,
-            page,
+            hopped.as_ref().unwrap_or(page),
             drawing.title_block.as_ref(),
             page_index,
             drawing.pages.len(),

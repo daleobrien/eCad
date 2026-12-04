@@ -685,3 +685,8 @@ original Swift sources have been removed from the repository.
   numbering in the Details panel before applying it (`ecad-core::annotate`:
   `plan`, `apply`): fill only the gaps, or renumber everything by sheet and
   position. Apply is one undo. 2 new tests.
+- **2026-12-04 (Hop-overs, roadmap S1):** wires crossing without joining can
+  be drawn with the level one hopping over in a small arc
+  (`ecad-core::hops`: `hop_paths`, `with_hops`), a per-drawing choice
+  (`hop_overs`) under Crossings in the sheet's details; shown on screen and in
+  SVG and PDF exports. Joins never hop; close hops merge. 3 new tests.

@@ -131,6 +131,9 @@ pub struct PageContext<'a> {
     /// Shown as the title when the title block has none.
     /// Nets labelled on other pages too; their labels are drawn as flags.
     pub off_page: &'a HashSet<String>,
+    /// Wires drawn hopping over the ones they cross, along these paths
+    /// (see [`ecad_core::hops`]); empty when the drawing has no hop-overs.
+    pub hops: &'a HashMap<ItemRef, Vec<Pt>>,
     /// Draw the sheet's border and title block (not while editing a
     /// library part or footprint, which has neither).
     pub chrome: bool,
@@ -166,10 +169,11 @@ pub fn paint_page(
             if item.is_hidden() {
                 continue;
             }
-            let lit = overlay.net.contains(&ItemRef {
+            let here = ItemRef {
                 part: part.id,
                 item: index,
-            });
+            };
+            let lit = overlay.net.contains(&here);
             // Selection wins; a lit net shows over hovering.
             let emphasis = if lit && !overlay.selection.contains(&part.id) {
                 Some((NET_LIT, 1.5))
@@ -185,7 +189,15 @@ pub fn paint_page(
             let (color, extra) = emphasis.unwrap_or((ink, 0.0));
             let off_page =
                 item.kind == PrimitiveKind::NetLabel && context.off_page.contains(item.text.trim());
-            draw_primitive_bolder(item, color, extra, off_page, view, window, cx);
+            if let Some(path) = context.hops.get(&here) {
+                let hopping = Primitive {
+                    points: path.clone(),
+                    ..item.clone()
+                };
+                draw_primitive_bolder(&hopping, color, extra, off_page, view, window, cx);
+            } else {
+                draw_primitive_bolder(item, color, extra, off_page, view, window, cx);
+            }
         }
     }
 

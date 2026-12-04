@@ -100,7 +100,7 @@ annotate (renumber) on demand.
 - [x] **Annotate on demand:** renumber by sheet and position, or fill only
   the gaps, with a preview of what changes. References never change behind
   your back.
-- [ ] **Hop-overs:** crossings that don't connect drawn as a small arc, as
+- [x] **Hop-overs:** crossings that don't connect drawn as a small arc, as
   an option, so they can't be mistaken for joins.
 - [ ] **Find and replace** across values, references and net names, with a
   preview.

@@ -155,6 +155,10 @@ last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
   label, so switching never flips it — rotate the label to point it up.
 - Wires connect where a corner or end lands on a pin, wire or net label; plain
   crossings don't connect, and junction dots appear where three or more meet.
+  With **Crossings: Hop over** in the sheet's details (click an empty part of
+  the sheet), a plain crossing is drawn with the level wire hopping over the
+  other in a small arc, on screen and in exports, so it can't be taken for a
+  join.
 - Wires tidy themselves: those that meet end to end merge (unless something
   else connects there), duplicates and overlapping pieces join, corners in a
   straight run go, and a wire that doubles back or loops loses the stray

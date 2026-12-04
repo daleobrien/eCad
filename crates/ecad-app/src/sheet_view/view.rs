@@ -219,6 +219,10 @@ impl Render for SheetView {
             .map(|issue| (issue.point, issue.severity == Severity::Error))
             .collect();
         let title = drawing.title_block.clone();
+        let hops = match drawing.pages.get(page_index) {
+            Some(page) if drawing.hop_overs => ecad_core::hops::hop_paths(page),
+            _ => HashMap::new(),
+        };
         let chrome = self.library_edit.is_none();
         let endless = self.board_is_endless();
         let page_count = drawing.pages.len();
@@ -303,6 +307,7 @@ impl Render for SheetView {
                                 page_count,
                                 title: title.as_ref(),
                                 off_page: &off_page,
+                                hops: &hops,
                                 chrome,
                             };
                             // An endless board covers the whole view: no sheet.

@@ -45,9 +45,10 @@ impl Pdf {
             .iter()
             .enumerate()
             .map(|(index, page)| {
+                let hopped = drawing.hop_overs.then(|| crate::hops::with_hops(page));
                 page_content(
                     drawing.sheet_size,
-                    page,
+                    hopped.as_ref().unwrap_or(page),
                     drawing.title_block.as_ref(),
                     (index, count),
                     &off_page,

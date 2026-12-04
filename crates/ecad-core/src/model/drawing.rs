@@ -209,6 +209,10 @@ pub struct Drawing {
     /// How the drawing was last viewed, so reopening restores the view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<ViewState>,
+    /// Wires that cross without joining are drawn with one hopping over the
+    /// other (see [`crate::hops`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hop_overs: bool,
 }
 
 fn default_sheet_size() -> Size {
@@ -222,6 +226,7 @@ impl Default for Drawing {
             pages: Vec::new(),
             title_block: None,
             view: None,
+            hop_overs: false,
         }
     }
 }

@@ -84,6 +84,7 @@ file.
 | `pages` | The sheets, in tab order. |
 | `title_block` | The sheet's title block; missing until first edited. |
 | `view` | How the drawing was last seen, so it reopens the same way (below). |
+| `hop_overs` | `true` to draw wires that cross without joining with one hopping over the other; missing means plain crossings. |
 
 A **page** has a `name` (unique, ignoring case), its `parts`, and, on at most
 one page of the drawing, the PCB as `board`.

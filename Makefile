@@ -11,37 +11,34 @@ APP     := eCad.app
 TARGET_DIR := $(shell cargo metadata --format-version 1 --no-deps 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])' 2>/dev/null)
 BIN        := $(TARGET_DIR)/release/ecad
 
-help:
-	@echo "eCad — common tasks"
-	@echo
-	@echo "  make build      cargo build --workspace (debug)"
-	@echo "  make release    cargo build --release"
-	@echo "  make run        build and run the app (make run FILE=drawing.ecad to open one)"
-	@echo "  make test       run the cargo tests"
-	@echo "  make check      cargo fmt --check, clippy and tests"
-	@echo "  make app        build $(APP) (a runnable macOS bundle)"
-	@echo "  make open       build the bundle and open it"
-	@echo "  make cover      redraw docs/cover.png from the library (needs Pillow)"
-	@echo "  make clean      remove $(APP) and build/ (not the cargo cache)"
+.PHONY: help
+help: ## Show this help message
+	@echo "Usage: make [target]"
+	@echo ""
+	@echo "Targets:"
+	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-build:
+build: ## Build debug: cargo build --workspace (debug)
 	cargo build --workspace
 
-release:
+release: ## Build release: cargo build --release
 	cargo build --release -p ecad-app
 
-run:
+run: ## Build and run the app (make run FILE=drawing.ecad to open one)
 	cargo run -p ecad-app -- $(FILE)
 
-test:
+test: ## Run tests
 	cargo test --workspace
 
-check:
+fmt: ## Apply formatting
+	cargo fmt --all
+
+check: ## Check formatting, clipply and run tests
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
 
-app: release
+app: release ## Build a OSX app (release build)
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp "$(BIN)" "$(APP)/Contents/MacOS/eCad"
 	cp Resources/Info.plist "$(APP)/Contents/Info.plist"
@@ -51,11 +48,11 @@ app: release
 	codesign --force --sign - "$(APP)"
 	@echo "Built $(APP)"
 
-open: app
+open: app ## Build the OSX app and open
 	open "$(APP)"
 
-cover:
+cover: ## Redraw docs/cover.png from the library
 	python3 docs/cover.py $(LIBRARY) docs/cover.png
 
-clean:
+clean: ## Remove the OSX APP and build files but keeps the cargo cache
 	rm -rf "$(APP)" build

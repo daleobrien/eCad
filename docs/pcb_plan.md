@@ -5,6 +5,9 @@ person *guides* rather than draws. The aim isn't to copy KiCad or Altium but
 to question the habits they share, and build on what eCad already has: a
 schematic and board that stay in step live.
 
+The order to work in, across this plan and its partner, is in
+[`roadmap.md`](roadmap.md).
+
 Tick items off as they land; the progress log in `rust-port-plan.md` records
 the details.
 

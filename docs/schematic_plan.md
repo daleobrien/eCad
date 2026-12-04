@@ -11,6 +11,9 @@ The two plans share one idea: **the schematic is where design intent
 lives**, and the board follows from it. Net properties (Phase 2 here) are
 the same ones the PCB plan's rules come from.
 
+The order to work in, across this plan and its partner, is in
+[`roadmap.md`](roadmap.md).
+
 Tick items off as they land; the progress log in `rust-port-plan.md` records
 the details.
 

@@ -1,0 +1,86 @@
+# Roadmap
+
+One order for the work in [`schematic_plan.md`](schematic_plan.md) (S) and
+[`pcb_plan.md`](pcb_plan.md) (P). The two plans depend on each other, so
+working through either from top to bottom would stall; this order follows the
+dependencies and reaches a usable board early.
+
+Phase numbers refer to the plans: **S2** is schematic Phase 2, **P4** is PCB
+Phase 4. Tick items off in the plans themselves; this page only says when.
+
+## Why this order
+
+- **Net properties are one job.** S2 and P1 are the same work: properties set
+  on the schematic, rules worked out on the board. Almost everything on the
+  board side needs them.
+- **Some steps reach across both plans.** Pin and gate swaps (P6, S6) need
+  multi-unit parts (S1) and the routing engine (P4). Differential pairs and
+  buses on the board (P8) come from "pair with" and interfaces (S4). Blocks
+  that carry their board layout (S6) need the board side settled first.
+- **Live checking is one idea on both sides.** S7 and P3 both turn Check
+  into a live status, so building them together gives one shared design.
+
+## Stage 1: foundations
+
+- [ ] **S1:** PDF and printing, multi-unit parts (gates), annotate on demand,
+  hop-overs, find and replace, pin tables.
+- [ ] **S2 + P1:** net properties on the schematic and the rules derived from
+  them on the board, with net classes and the fab profile.
+- [ ] **File format growth:** decide how the format takes on net properties,
+  gates, buses and blocks (versioning, migration, what's optional), so later
+  stages don't each need their own migration. Not the whole of S8.
+
+## Stage 2: live checks and everyday routing
+
+- [ ] **P2:** the connections list, bundled ratsnest and routability while
+  placing.
+- [ ] **P3 + S7 together:** the copper index, net-aware routing that can't
+  break rules, and live checks with plain reasons and fixes, on the board and
+  the schematic alike.
+
+## Stage 3: a real board
+
+- [ ] **P7:** copper pours that are always right.
+- [ ] **S3:** connect by intent (pin to pin, by name, tidy the sheet).
+
+**Milestone:** a real two-layer board can be designed and ordered with
+rules, ground pours and manufacturing files. Fabricate one here and let what
+it teaches shape the stages after.
+
+## Stage 4: the routing engine
+
+- [ ] **P4 spike:** prove the triangulation, search and rubber band on a
+  small board before committing.
+- [ ] **P4:** the topological engine, re-flow and styles.
+- [ ] **P5:** guided routing (sketching, waypoints, layer painting,
+  suggestions and reasons).
+
+This is the riskiest stage. It comes after the milestone so a usable app
+never waits on it, and existing tracks stay as pinned routes throughout.
+
+## Stage 5: meaning
+
+- [ ] **S4:** buses and interfaces matched by role.
+- [ ] **S5:** parts that know their datasheets, with checks and fixes from
+  that knowledge.
+- [ ] **P8:** differential pairs, length targets, teardrops, blind and
+  buried vias, return-path warnings.
+
+## Stage 6: reuse and feedback
+
+- [ ] **S6:** blocks (with their layout), parametric blocks, hierarchy you
+  fold or open, variants.
+- [ ] **P6:** pin and gate swaps updating the schematic, placement nudges,
+  candidates to compare.
+
+## Stage 7: as wanted
+
+- [ ] **S8:** a text form of the drawing, visual diff, history timeline.
+- [ ] **S9:** live values and calculators on the sheet.
+- [ ] **P9:** DFM checks, cost and lead-time hints.
+
+## Keeping this page current
+
+When a stage is done, note it in the progress log in `rust-port-plan.md`.
+If doing a stage changes the plan (the milestone board is meant to), update
+the order here and say why.

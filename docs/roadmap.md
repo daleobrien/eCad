@@ -32,7 +32,7 @@ Phase 4. Tick items off in the plans themselves; this page only says when.
 
 ## Stage 2: live checks and everyday routing
 
-- [ ] **P2:** the connections list, bundled ratsnest and routability while
+- [x] **P2:** the connections list, bundled ratsnest and routability while
   placing.
 - [ ] **P3 + S7 together:** the copper index, net-aware routing that can't
   break rules, and live checks with plain reasons and fixes, on the board and

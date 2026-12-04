@@ -12,6 +12,7 @@ mod board_route;
 mod cards;
 mod caret;
 mod commands;
+mod connections_panel;
 mod copper_panel;
 mod draft;
 mod draft_panel;
@@ -200,6 +201,18 @@ pub struct SheetView {
     /// Whether the Rules card lists every named net, not just those with
     /// rules of their own.
     rules_all_nets: bool,
+    /// Whether the board's details show the Connections card open.
+    connections_open: bool,
+    /// Whether the Connections card lists every row, not just the first.
+    connections_all: bool,
+    /// Whether the ratsnest draws connections between two footprints as one
+    /// line.
+    bundle_ratsnest: bool,
+    /// Whether the board shades where many connections pass.
+    show_congestion: bool,
+    /// How routable the board was before the last move of a footprint, to
+    /// show what the move changed; cleared by any other change.
+    routability_before: Option<ecad_core::connections::Routability>,
     /// Whether part details show manufacturer, description and datasheet.
     details_open: bool,
     /// Whether part details show where the part is and which way it faces.

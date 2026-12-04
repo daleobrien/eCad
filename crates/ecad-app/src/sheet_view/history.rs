@@ -8,6 +8,7 @@ impl SheetView {
         }
         self.redo.clear();
         self.dirty = true;
+        self.routability_before = None;
     }
 
     pub(crate) fn undo(&mut self) {

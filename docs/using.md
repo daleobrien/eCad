@@ -557,7 +557,20 @@ the same control: a grey strip with the chosen option raised in white.
   or third track also connects), and a track that doubles back or loops loses
   the stray part unless a pad, via or other track meets it.
 - Pale **ratsnest** lines join the pads still to be connected; copper
-  zones (pours) draw as a faint fill on their layer.
+  zones (pours) draw as a faint fill on their layer. Connections between the
+  same two footprints are **bundled** into one thick line with a count,
+  fanning out to their pads, and a small red ring marks each place where
+  connections on different nets cross.
+- The board's **Connections** card (click the board itself) shows how
+  routable the placement is: connections still **to route**, how many
+  **crossings**, and their total straight-line **length** in millimetres.
+  After moving a footprint each shows what the move changed (green ▼ better,
+  red ▲ worse); while footprints are selected the numbers show above their
+  details, so they change as you drag. Below are the bundles, then the
+  connections in none, each with its net and pads. Click one to light its
+  net and look at it; double-click to start routing from its first pad.
+  **Bundle** switches bundling off; **Congestion** shades the squares many
+  connections pass through, darker the more.
 - The **Board** panel edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.
 

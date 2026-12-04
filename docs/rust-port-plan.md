@@ -752,3 +752,12 @@ original Swift sources have been removed from the repository.
   each version and revision under `ecad-core/tests/fixtures`, opened and
   re-saved by `tests/format.rs`. `docs/format-plan.md` sets the rules for
   what's to come (tables keyed by name or id, `ecad.block` files).
+- **2026-12-05 (Connections, roadmap P2):** `ecad-core::connections` turns
+  `BoardCopper::unrouted` into connections with their pads and length,
+  bundles of them between the same two footprints, crossings between nets
+  and a congestion grid. The PCB panel's Connections card shows to route,
+  crossings and length (with the last move's change, live while dragging),
+  then bundles and loose connections: click to light and look, double-click
+  to route. The ratsnest draws bundled, with crossing rings and optional
+  congestion shading (`render/ratsnest.rs`). Routing status (suggested,
+  pinned) and each connection's rule wait for P3.

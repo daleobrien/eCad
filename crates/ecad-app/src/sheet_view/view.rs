@@ -139,6 +139,8 @@ impl Render for SheetView {
             .map(|track| (track.id, self.picked_piece().map(|piece| piece.index)));
         let outline_selected = self.outline_selected;
         let from_below = self.board_from_below;
+        let bundle_ratsnest = self.bundle_ratsnest;
+        let show_congestion = self.show_congestion;
         let board_layers = self.shown_layers();
         let outline_hover = self.outline_hover;
         let route_layer = self.route_layer;
@@ -328,7 +330,10 @@ impl Render for SheetView {
                             if let Some(board) = page.board.as_ref() {
                                 let copper =
                                     ecad_core::BoardCopper::new(&drawing, &board_footprints);
-                                let ratsnest = copper.unrouted();
+                                let connections = ecad_core::connections::Connections::new(&copper);
+                                let congestion = show_congestion.then(|| {
+                                    ecad_core::connections::Congestion::new(&connections.list)
+                                });
                                 let board_overlay = BoardOverlay {
                                     selection: &board_selection,
                                     hover: board_hover,
@@ -338,7 +343,11 @@ impl Render for SheetView {
                                     route: route_points.as_deref(),
                                     route_layer,
                                     route_cursor,
-                                    ratsnest: &ratsnest,
+                                    ratsnest: crate::render::Ratsnest {
+                                        connections: &connections,
+                                        bundled: bundle_ratsnest,
+                                        congestion: congestion.as_ref(),
+                                    },
                                     shown: &board_layers,
                                     pad: picked_pad,
                                     lit_pads: &lit_pads,

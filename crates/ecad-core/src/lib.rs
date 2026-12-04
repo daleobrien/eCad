@@ -10,6 +10,7 @@ pub mod auto_place;
 pub mod board;
 pub mod board_copper;
 pub mod bom;
+pub mod connections;
 pub mod copper_edit;
 pub mod courtyard;
 pub mod design_check;

@@ -371,15 +371,8 @@ pub fn paint_board(
     }
 
     // The ratsnest: connections still to route.
-    let ratsnest: &[RatsnestLine] = if overlay.shown.shows(BoardLayer::Ratsnest) {
-        overlay.ratsnest
-    } else {
-        &[]
-    };
-    for line in ratsnest {
-        let a = bs.pt(line.from);
-        let b = bs.pt(line.to);
-        stroke_poly(&[a, b], false, 1.0, board_colors::RATSNEST, view, window);
+    if overlay.shown.shows(BoardLayer::Ratsnest) {
+        paint_ratsnest(view, bs, &overlay.ratsnest, window, cx);
     }
 
     // The track being routed, faint on its layer, with a cross at the cursor.

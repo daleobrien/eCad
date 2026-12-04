@@ -117,15 +117,16 @@ shapes).
 
 ## Phase 2: connections, not airwires
 
-- [ ] **Connections list** in the PCB panel: every connection still to
+- [x] **Connections list** in the PCB panel: every connection still to
   make, grouped by net, with its status (unrouted, suggested, routed,
   pinned), length, and the rule it's under. Click one to see it, double-
-  click to route it.
-- [ ] **Bundled ratsnest:** related connections (a bus, a connector's pins)
+  click to route it. (Done as bundles and loose connections with length;
+  status and rule come with P3's routing.)
+- [x] **Bundled ratsnest:** related connections (a bus, a connector's pins)
   are drawn as one thick flow line with a count, rather than a spider's web
   of straight lines. A count of crossings and a congestion heat map show how
   routable the placement is.
-- [ ] **Live routability while placing:** dragging a part shows the
+- [x] **Live routability while placing:** dragging a part shows the
   crossing count and congestion change as you go.
 - **Code:** `ecad-core::connections` (built from `BoardCopper`), and the
   panel and drawing in the app.

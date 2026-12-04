@@ -18,6 +18,7 @@ mod icons_net;
 mod icons_pin;
 mod labels;
 mod primitives;
+mod ratsnest;
 mod text_svg;
 mod thumbnail;
 mod title;
@@ -30,6 +31,7 @@ pub(crate) use self::icons::*;
 pub(crate) use self::icons_net::*;
 pub(crate) use self::labels::*;
 pub(crate) use self::primitives::*;
+pub(crate) use self::ratsnest::*;
 pub(crate) use self::text_svg::Face;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
@@ -40,7 +42,7 @@ use ecad_core::primitive::{Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SI
 use ecad_core::LineStyle;
 use ecad_core::{
     Board, BoardPlacement, CopperLayer, Footprint, FootprintLayer, ItemRef, Pad, PadShape, Page,
-    Primitive, PrimitiveKind, Pt, RatsnestLine, Rect, Size, TitleBlock, RGBA,
+    Primitive, PrimitiveKind, Pt, Rect, Size, TitleBlock, RGBA,
 };
 use ecad_core::{BoardLayer, LayerView};
 use gpui::*;
@@ -258,7 +260,7 @@ pub struct BoardOverlay<'a> {
     /// The snapped cursor, drawn as a cross while routing.
     pub route_cursor: Option<Pt>,
     /// Connections still to route, drawn as the ratsnest.
-    pub ratsnest: &'a [RatsnestLine],
+    pub ratsnest: Ratsnest<'a>,
     /// Which layers show, which is active, and how the others look.
     pub shown: &'a LayerView,
     /// The picked pad, and every pad and track or via on its net.

@@ -20,6 +20,8 @@ fn layer_bit(layer: CopperLayer) -> u32 {
 pub struct PadSite {
     pub placement: Uuid,
     pub part: Uuid,
+    /// The pad's index in its footprint.
+    pub index: usize,
     pub reference: String,
     pub number: i32,
     pub center: Pt,
@@ -101,6 +103,8 @@ pub struct RatsnestLine {
     pub from: Pt,
     pub to: Pt,
     pub net: usize,
+    /// The pads it joins, as indices into [`BoardCopper::pads`].
+    pub pads: (usize, usize),
 }
 
 pub struct BoardCopper {
@@ -167,11 +171,11 @@ impl BoardCopper {
                 .group
                 .or_else(|| part_group.get(&placement.part).copied())
                 .unwrap_or(placement.part);
-            for pad in &footprint.pads {
+            for (index, pad) in footprint.pads.iter().enumerate() {
                 copper.pads.push(pad_site(
                     placement,
                     group,
-                    pad,
+                    (index, pad),
                     board,
                     &references,
                     &net_of_pin,
@@ -330,6 +334,7 @@ impl BoardCopper {
                     from: self.pads[a].center,
                     to: self.pads[b].center,
                     net,
+                    pads: (a, b),
                 });
             }
         }
@@ -534,7 +539,7 @@ impl BoardCopper {
 fn pad_site(
     placement: &BoardPlacement,
     group: Uuid,
-    pad: &Pad,
+    (index, pad): (usize, &Pad),
     board: &Board,
     references: &HashMap<Uuid, String>,
     net_of_pin: &HashMap<Uuid, HashMap<i32, usize>>,
@@ -584,6 +589,7 @@ fn pad_site(
     PadSite {
         placement: placement.id,
         part: placement.part,
+        index,
         reference: references.get(&group).cloned().unwrap_or_default(),
         number: pad.number,
         center,
@@ -699,6 +705,7 @@ mod tests {
         let pad = PadSite {
             placement: Uuid::nil(),
             part: Uuid::nil(),
+            index: 0,
             reference: "R1".into(),
             number: 1,
             center: Pt::new(0.0, 0.0),

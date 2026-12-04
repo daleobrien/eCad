@@ -63,6 +63,7 @@ pub(crate) mod palette {
     pub(crate) const WARNING_BORDER: u32 = 0xd9c27a;
     pub(crate) const ERROR: u32 = 0xcc3333;
     pub(crate) const WARNING: u32 = 0xe08a1a;
+    pub(crate) const SUCCESS: u32 = 0x2e8b57;
 
     pub(crate) const BOARD_EDGE_SWATCH: u32 = 0x29384a;
     pub(crate) const BOARD_HOLES_SWATCH: u32 = 0xefece6;
@@ -279,6 +280,27 @@ pub(crate) mod board {
         g: 0.92,
         b: 1.0,
         a: 0.85,
+    };
+    /// Behind a bundle's count.
+    pub(crate) const RATSNEST_BADGE: Rgba = Rgba {
+        r: 0.10,
+        g: 0.16,
+        b: 0.24,
+        a: 0.9,
+    };
+    /// Rings where connections on different nets cross.
+    pub(crate) const CROSSING: Rgba = Rgba {
+        r: 1.0,
+        g: 0.45,
+        b: 0.35,
+        a: 0.9,
+    };
+    /// Crowded squares, shaded more the more connections pass.
+    pub(crate) const CONGESTION: Rgba = Rgba {
+        r: 1.0,
+        g: 0.35,
+        b: 0.2,
+        a: 1.0,
     };
     pub(crate) const PAPER_DOT: Rgba = Rgba {
         r: 0.62,

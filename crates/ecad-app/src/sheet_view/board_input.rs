@@ -196,7 +196,10 @@ impl SheetView {
                 let delta = target - (reference + applied);
                 if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
                     if !recorded {
+                        // What the move changes shows against how it was.
+                        let before = self.routability();
                         self.push_undo();
+                        self.routability_before = Some(before);
                     }
                     let ids = self.board_selection.clone();
                     if let Some(board) = self.board_mut() {

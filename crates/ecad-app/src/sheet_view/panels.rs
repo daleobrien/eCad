@@ -197,6 +197,14 @@ impl SheetView {
         if let Some(tool) = self.draft_tool_details(cx) {
             content = content.child(tool);
         }
+        // Moving footprints shows how routable the board is as it changes.
+        if board
+            .placements
+            .iter()
+            .any(|p| self.board_selection.contains(&p.id))
+        {
+            content = content.child(self.routability_strip(self.routability()));
+        }
         if picked == 0 {
             // A footprint being edited has no board settings to change.
             content = match self.footprint_edit_details() {
@@ -204,6 +212,7 @@ impl SheetView {
                 None => content
                     .child(div().font_weight(FontWeight::BOLD).child("Board"))
                     .child(self.board_settings(&board, cx))
+                    .child(self.connections_card(cx))
                     .child(self.rules_card(&board, cx)),
             };
         } else if picked > 1 {

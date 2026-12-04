@@ -3,12 +3,14 @@
 //! the pins it found in the Details panel, with any lines it couldn't read;
 //! **Place** puts the new part, a box with its pins down both sides, in the
 //! middle of the view. A part's Pins list can copy its pins out as a table,
-//! and paste one back over them, renaming and retyping pins by number.
+//! and paste one back over them, renaming and retyping pins by number (all
+//! its units' pins, for a multi-unit part).
 
 use super::cards::card;
 use super::segmented::action_button;
 use super::*;
 use ecad_core::pin_table::{parse, symbol, table, update_pins, PinTable};
+use ecad_core::units::{group_id, group_of, members};
 
 /// How many unread lines the card lists before just counting the rest.
 const SKIPPED_SHOWN: usize = 3;
@@ -56,30 +58,38 @@ impl SheetView {
         cx.notify();
     }
 
-    /// Copy part `id`'s pins to the clipboard as a table.
+    /// Copy part `id`'s pins to the clipboard as a table: every unit's, for
+    /// a multi-unit part.
     pub(crate) fn copy_pin_table(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        let text = self
-            .drawing
-            .pages
-            .get(self.page_index)
-            .and_then(|page| page.parts.iter().find(|p| p.id == id))
-            .map(table);
-        if let Some(text) = text {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
-        }
+        let Some(group) = group_of(&self.drawing, id) else {
+            return;
+        };
+        let text = table(&members(&self.drawing, group));
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
 
-    /// Rename and retype part `id`'s pins from the table on the clipboard.
+    /// Rename and retype part `id`'s pins from the table on the clipboard:
+    /// on every unit, for a multi-unit part.
     pub(crate) fn paste_pin_table(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let found = clipboard_table(cx);
+        let Some(group) = group_of(&self.drawing, id) else {
+            return;
+        };
         if found.rows.is_empty() {
             return;
         }
         self.push_undo();
-        let changed = self
-            .page_mut()
-            .and_then(|page| page.parts.iter_mut().find(|p| p.id == id))
-            .map_or(0, |part| update_pins(part, &found.rows));
+        let mut changed = 0;
+        let drawing = Arc::make_mut(&mut self.drawing);
+        for part in drawing
+            .pages
+            .iter_mut()
+            .flat_map(|page| page.parts.iter_mut())
+        {
+            if group_id(part) == group {
+                changed += update_pins(part, &found.rows);
+            }
+        }
         if changed == 0 {
             self.undo.pop();
         }

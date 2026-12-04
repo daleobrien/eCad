@@ -148,13 +148,19 @@ pub fn import_schematic(text: &str, name: &str) -> Result<ImportResult> {
                 let count = unit_count(def);
                 let mut part = Part::new(items, Some(details.clone()));
                 if count > 1 {
-                    let group = *unit_groups
-                        .entry(format!(
-                            "{}|{}",
-                            details.reference().to_uppercase(),
-                            symbol_name
-                        ))
-                        .or_insert_with(Uuid::new_v4);
+                    // Only numbered units can be matched up: unannotated ones
+                    // ("U?") may belong to different parts, so each stands
+                    // alone until it is annotated.
+                    let group = match details.index {
+                        Some(_) => *unit_groups
+                            .entry(format!(
+                                "{}|{}",
+                                details.reference().to_uppercase(),
+                                symbol_name
+                            ))
+                            .or_insert_with(Uuid::new_v4),
+                        None => Uuid::new_v4(),
+                    };
                     part.unit = Some(Unit {
                         group,
                         number: unit.clamp(1, 255) as u8,

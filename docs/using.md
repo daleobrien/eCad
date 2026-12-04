@@ -77,7 +77,9 @@ its number of units. Dragging it places one unit at a time — A, B, C… — an
 the units share one reference (`U1A`, `U1B`…) and one footprint. Once every
 unit is placed, the next drag starts the next reference. Units move, wire and
 edit on their own; the reference, value and footprint are shared, so changing
-one unit changes them all. On the PCB the units are one component: one
+one unit changes them all, in the Details panel or by double-clicking a
+label on the sheet (a unit's reference label edits the shared reference,
+without its letter). On the PCB the units are one component: one
 footprint and one line in the BOM.
 
 ## Selecting and moving
@@ -129,7 +131,8 @@ footprint and one line in the BOM.
   right, in the middle of the view. In a part's open **Pins** list, **Copy
   Table** copies its pins as a table (number, name, type) to paste into a
   spreadsheet, and **Paste Table** renames and retypes its pins by number
-  from a table on the clipboard (one undo). Tables to try are in
+  from a table on the clipboard (one undo). For a multi-unit part both work
+  on every unit's pins. Tables to try are in
   [pin-table-examples.md](pin-table-examples.md).
 - **Pins left open:** with the **Not Connected** tool (a pin crossed out, next
   to the drawing tools) on, click a pin's free end to put a ✕ on it, and click
@@ -324,7 +327,8 @@ and whether to **Match case** or only match the **Whole field**. The list
 below shows every change as you type (10k → 4k7, with the sheet when there
 are several); click a line to show that part. **Replace All** makes the
 changes (one undo puts them back); **Cancel** leaves everything as it was. A
-reference that wouldn't read as one afterwards is left alone.
+reference that wouldn't read as one afterwards is left alone. A multi-unit
+part's reference and value are listed once and change on all its units.
 
 ## Files and autosave
 
@@ -550,7 +554,8 @@ Under **Tools**:
 - **Import KiCad Schematic…** — opens a `.kicad_sch` (KiCad 6+) as a drawing:
   symbols, wires, net labels, text, no-connect flags, sheet size and title
   block. Power and ground symbols become net-label styles; units of one
-  multi-unit symbol arrive as one part with separate units; buses,
+  multi-unit symbol arrive as one part with separate units (once annotated:
+  unnumbered units, U?, each stay their own part); buses,
   hierarchical sheets and images are skipped (and reported). It replaces the
   current window's drawing, unsaved until you Save As.
 

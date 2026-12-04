@@ -370,6 +370,42 @@ mod tests {
     }
 
     #[test]
+    fn unannotated_units_are_not_joined_up() {
+        // Two dual parts, neither annotated: their units can't be told apart
+        // by reference, so each stays its own part until annotated.
+        let unit = |at: i32, unit: i32| {
+            format!(
+                r#"(symbol (lib_id "Amp:Dual") (at {at} 100 0) (unit {unit})
+            (property "Reference" "U?" (at {at} 95 0))
+            (property "Value" "Dual" (at {at} 105 0)))"#
+            )
+        };
+        let text = format!(
+            r#"(kicad_sch (version 20211123) (paper "A4")
+          (lib_symbols (symbol "Amp:Dual"
+            (property "Reference" "U" (at 0 0 0))
+            (property "Value" "Dual" (at 0 0 0))
+            (symbol "Dual_1_1"
+              (pin input line (at -5 0 0) (length 2) (name "IN" (effects)) (number "1" (effects))))
+            (symbol "Dual_2_1"
+              (pin output line (at 5 0 180) (length 2) (name "OUT" (effects)) (number "2" (effects))))))
+          {} {} {} {}
+        )"#,
+            unit(50, 1),
+            unit(100, 2),
+            unit(150, 1),
+            unit(200, 2)
+        );
+        let result = import_schematic(&text, "test").unwrap();
+        let groups: std::collections::HashSet<Uuid> = result.drawing.pages[0]
+            .parts
+            .iter()
+            .filter_map(|part| part.unit.as_ref().map(|unit| unit.group))
+            .collect();
+        assert_eq!(groups.len(), 4);
+    }
+
+    #[test]
     fn imports_a_through_hole_pad() {
         let text =
             r#"(footprint "TH" (pad "1" thru_hole oval (at 0 0 90) (size 1.6 1.0) (drill 0.8)))"#;

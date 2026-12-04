@@ -287,12 +287,13 @@ fn sides(rows: &[PinRow]) -> (Vec<&PinRow>, Vec<&PinRow>) {
     (left, right)
 }
 
-/// A part's pins as a table, a row each in number order, tab-separated so
-/// it pastes into a spreadsheet as columns.
-pub fn table(part: &Part) -> String {
-    let mut pins: Vec<&Primitive> = part
-        .items
+/// The pins of `parts` (a part, or every unit of a multi-unit part) as a
+/// table, a row each in number order, tab-separated so it pastes into a
+/// spreadsheet as columns.
+pub fn table(parts: &[&Part]) -> String {
+    let mut pins: Vec<&Primitive> = parts
         .iter()
+        .flat_map(|part| part.items.iter())
         .filter(|i| i.kind == PrimitiveKind::Pin)
         .collect();
     pins.sort_by_key(|p| p.number);
@@ -371,7 +372,7 @@ mod tests {
             row(4, "GND", None),
         ];
         let part = symbol(&rows, "Buffer");
-        let back = parse(&table(&part));
+        let back = parse(&table(&[&part]));
         let guessed: Vec<PinRow> = rows
             .iter()
             .map(|r| row(r.number, &r.name, Some(r.pin_type_or_guess())))

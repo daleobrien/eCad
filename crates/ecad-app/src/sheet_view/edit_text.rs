@@ -34,13 +34,20 @@ impl SheetView {
     }
 
     pub(crate) fn start_edit(&mut self, part: Uuid, item: usize, cx: &mut Context<Self>) {
+        // A unit's reference label reads "U3B", but what's edited is the
+        // reference its units share: "U3".
         let buffer = self
             .drawing
             .pages
             .get(self.page_index)
             .and_then(|page| page.parts.iter().find(|p| p.id == part))
-            .and_then(|p| p.items.get(item))
-            .map(|it| it.text.clone());
+            .and_then(|p| {
+                let it = p.items.get(item)?;
+                match (it.field, p.info.as_ref()) {
+                    (Some(LabelField::Reference), Some(info)) => Some(info.reference()),
+                    _ => Some(it.text.clone()),
+                }
+            });
         if let Some(buffer) = buffer {
             self.selection.clear();
             self.selection.insert(part);
@@ -110,53 +117,51 @@ impl SheetView {
     }
 
     /// Write an item's edited text back: into its label's field, or the
-    /// item's own text.
+    /// item's own text. A label's field is the part's details, which the
+    /// units of a multi-unit part share, so they all take the change.
     fn commit_item_text(&mut self, part: Uuid, item: usize, buffer: &str) -> bool {
-        let mut changed = false;
-        if let Some(page) = self.page_mut() {
-            if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
-                let field = p.items.get(item).and_then(|it| it.field);
-                match field {
-                    Some(LabelField::Reference) => {
-                        if let Some((prefix, index)) = PartInfo::parse_reference(buffer) {
-                            if let Some(info) = p.info.as_mut() {
-                                changed = info.prefix != prefix || info.index != index;
-                                info.prefix = prefix;
-                                info.index = index;
-                            }
-                        }
-                    }
-                    Some(LabelField::Value) => {
-                        if let Some(info) = p.info.as_mut() {
-                            changed = info.value.as_str() != buffer;
-                            info.value = buffer.to_string();
-                        }
-                    }
-                    Some(LabelField::Name) => {
-                        if let Some(info) = p.info.as_mut() {
-                            changed = info.name.as_str() != buffer;
-                            info.name = buffer.to_string();
-                        }
-                    }
-                    Some(LabelField::Footprint) => {
-                        if let Some(info) = p.info.as_mut() {
-                            changed = info.footprint.as_str() != buffer;
-                            info.footprint = buffer.to_string();
-                        }
-                    }
-                    None => {
-                        if let Some(it) = p.items.get_mut(item) {
-                            changed = it.text.as_str() != buffer;
-                            it.text = buffer.to_string();
-                        }
-                    }
-                }
-                if changed {
-                    p.sync_labels();
-                }
+        let Some(p) = self
+            .drawing
+            .pages
+            .get(self.page_index)
+            .and_then(|page| page.parts.iter().find(|p| p.id == part))
+        else {
+            return false;
+        };
+        let Some(field) = p.items.get(item).and_then(|it| it.field) else {
+            let mut changed = false;
+            if let Some(it) = self
+                .page_mut()
+                .and_then(|page| page.parts.iter_mut().find(|p| p.id == part))
+                .and_then(|p| p.items.get_mut(item))
+            {
+                changed = it.text.as_str() != buffer;
+                it.text = buffer.to_string();
             }
-        }
-        changed
+            return changed;
+        };
+        let field = match field {
+            LabelField::Reference => InspectorField::Reference,
+            LabelField::Value => InspectorField::Value,
+            LabelField::Name => InspectorField::Name,
+            LabelField::Footprint => InspectorField::Footprint,
+        };
+        // Typed with the unit's letter ("U4B")? The letter isn't part of the
+        // shared reference.
+        let value = match (field, p.unit.as_ref()) {
+            (InspectorField::Reference, Some(unit)) => {
+                let label = unit.label();
+                buffer
+                    .trim()
+                    .strip_suffix(label.as_str())
+                    .filter(|rest| PartInfo::parse_reference(buffer).is_none() && !rest.is_empty())
+                    .unwrap_or(buffer.trim())
+                    .to_string()
+            }
+            (InspectorField::Reference, None) => buffer.trim().to_string(),
+            _ => buffer.to_string(),
+        };
+        self.commit_inspector_field(part, field, &value)
     }
 
     /// Write a field of one part's details back into its [`PartInfo`]. The units

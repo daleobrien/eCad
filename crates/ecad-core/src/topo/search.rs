@@ -1,7 +1,8 @@
 //! Finding a corridor: an A* search over the free triangles of every
 //! layer. Going from one triangle to the next costs the distance between
 //! the middles of the sides crossed; a via, from the middle of a triangle
-//! to the triangle under it on another layer, costs [`VIA_COST`] more.
+//! to the triangle under it on another layer, costs [`VIA_COST`] more. On a
+//! board with inner layers, the outer ones cost a little more ([`OUTER`]).
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
@@ -35,6 +36,13 @@ impl std::fmt::Display for NoWay {
 /// How far apart a step's cost is sampled when a search is steered,
 /// millimetres.
 const STEER_SAMPLE: f64 = 0.5;
+
+/// What a millimetre of track costs on the top or bottom of a board with
+/// inner layers: a little more than inside, so a route that takes vias
+/// anyway runs inside, and a long one goes in rather than the long way
+/// round on the outside, leaving the outer layers for the parts' pads. A
+/// short hop between pads on one face stays there.
+const OUTER: f64 = 1.2;
 
 /// A triangle on a layer (by its place in [`Map::layers`]).
 type Node = (usize, Face);
@@ -149,8 +157,18 @@ impl Map {
         // What going from `a` to `b` on `layer` costs: its length, more away
         // from the guide or off the painted layer. Never less than its
         // length, so the search stays A*.
+        let inner = self
+            .layers
+            .iter()
+            .any(|space| matches!(space.layer, CopperLayer::Inner(_)));
         let step = |a: Pt, b: Pt, layer: CopperLayer| {
-            let length = a.distance(b);
+            // With inner layers to use, a little more on the outer ones.
+            let face = if inner && !matches!(layer, CopperLayer::Inner(_)) {
+                OUTER
+            } else {
+                1.0
+            };
+            let length = a.distance(b) * face;
             if !steer.any() {
                 return length;
             }

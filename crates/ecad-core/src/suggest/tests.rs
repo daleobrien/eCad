@@ -279,3 +279,111 @@ fn a_route_goes_round_a_bare_hole() {
         }
     }
 }
+
+/// A 4-layer board's stack.
+fn four_layers(half_height: f64) -> Setup {
+    Setup {
+        stack: CopperLayer::stack(4),
+        ..setup(half_height)
+    }
+}
+
+/// +3V3 walls across the whole board at x = 10 on `layers`.
+fn walled_on(layers: &[CopperLayer]) -> Router {
+    let pads = vec![
+        pad("R1", 0.0, 0.0, 0),
+        pad("R3", 20.0, 0.0, 0),
+        pad("U0", 30.0, 30.0, 1),
+    ];
+    let tracks = layers
+        .iter()
+        .map(|layer| {
+            let mut wall = crate::test_copper::track(&[(10.0, -6.0), (10.0, 6.0)]);
+            wall.layer = *layer;
+            (wall, Some(2))
+        })
+        .collect();
+    Router::from_parts(
+        copper(pads, tracks, Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    )
+}
+
+#[test]
+fn a_route_walled_off_on_top_and_bottom_takes_an_inner_layer() {
+    let r = walled_on(&[TOP, CopperLayer::Bottom]);
+    let laying = route_with(&r, &four_layers(5.0), |_| Style::Diagonal, request()).unwrap();
+    assert!(
+        laying
+            .tracks
+            .iter()
+            .any(|t| matches!(t.layer, CopperLayer::Inner(_))),
+        "{:?}",
+        laying.tracks.iter().map(|t| t.layer).collect::<Vec<_>>()
+    );
+    assert_eq!(laying.vias.len(), 2);
+}
+
+#[test]
+fn a_route_walled_off_on_all_but_one_inner_layer_takes_that_one() {
+    let r = walled_on(&[TOP, CopperLayer::Inner(1), CopperLayer::Bottom]);
+    let laying = route_with(&r, &four_layers(5.0), |_| Style::Diagonal, request()).unwrap();
+    assert!(
+        laying
+            .tracks
+            .iter()
+            .any(|t| t.layer == CopperLayer::Inner(2)),
+        "{:?}",
+        laying.tracks.iter().map(|t| t.layer).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_short_hop_on_four_layers_stays_on_its_face() {
+    let r = router(&[]);
+    let laying = route_with(&r, &four_layers(5.0), |_| Style::Diagonal, request()).unwrap();
+    assert!(laying.vias.is_empty());
+    assert!(laying.tracks.iter().all(|t| t.layer == TOP));
+}
+
+#[test]
+fn a_route_that_must_via_on_four_layers_goes_inside_not_underneath() {
+    // GND pads 80 mm apart, walled off on top. A stub on each inner layer
+    // makes going inside a little longer than underneath, but the outer
+    // layers cost more a millimetre.
+    let pads = vec![
+        pad("R1", 0.0, 0.0, 0),
+        pad("R3", 80.0, 0.0, 0),
+        pad("U0", 90.0, 30.0, 1),
+    ];
+    let piece = |layer: CopperLayer, points: &[(f64, f64)]| {
+        let mut t = crate::test_copper::track(points);
+        t.layer = layer;
+        (t, Some(2))
+    };
+    let tracks = vec![
+        piece(TOP, &[(40.0, -6.0), (40.0, 6.0)]),
+        piece(CopperLayer::Inner(1), &[(56.0, -4.0), (56.0, 4.0)]),
+        piece(CopperLayer::Inner(2), &[(56.0, -4.0), (56.0, 4.0)]),
+    ];
+    let r = Router::from_parts(
+        copper(pads, tracks, Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let mut setup = four_layers(5.0);
+    setup.outline[1].x = 85.0;
+    setup.outline[2].x = 85.0;
+    let request = Request {
+        to: Pt::new(80.0, 0.0),
+        ..request()
+    };
+    let laying = route_with(&r, &setup, |_| Style::Diagonal, request).unwrap();
+    let layers: Vec<_> = laying.tracks.iter().map(|t| t.layer).collect();
+    assert!(
+        layers.iter().any(|l| matches!(l, CopperLayer::Inner(_))),
+        "{layers:?}"
+    );
+    assert!(!layers.contains(&CopperLayer::Bottom), "{layers:?}");
+}

@@ -717,7 +717,10 @@ the same control: a grey strip with the chosen option raised in white.
 - **Suggestions.** **Suggest** in the Connections card works out the new
   router's way for the selected footprints' connections (or every
   connection, with none selected), each round the ones before, and shows
-  them as ghosts. **Return** (or **Accept all**) lays them all as one
+  them as ghosts. On a board with inner layers, the new router uses them:
+  copper on the top and bottom costs it a little more, so a route that
+  takes vias anyway, or a long one, runs inside, and a short hop between
+  pads on one face stays there. **Return** (or **Accept all**) lays them all as one
   undo, clicking a ghost lays just that one, and **Esc** (or **Dismiss**)
   drops them; changing the board drops them too. One it can't route gets a
   red ring on the board where it got stuck, and the card says why: for a

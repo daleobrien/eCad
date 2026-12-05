@@ -832,3 +832,9 @@ original Swift sources have been removed from the repository.
   lays them again when their parts move; dragging a laid wire's corner or
   piece clears it. In the app, dragging from a pin's end lays a wire to the
   pin, label or wire let go on (`sheet_view/pin_wire.rs`).
+- **2026-12-05 (Connect by name, roadmap S3 part 2):** `ecad-core::pin_net`
+  joins a pin to a net by name with a two-step stub out of the pin and a
+  label, styled like the net's other labels (or ground for GND-like names).
+  In the app (`sheet_view/pin_net.rs`), double-clicking a free pin end types
+  the name there with matching nets listed to pick; the Pins card gains a
+  Net box per pin, which connects a free pin or renames a pin's net.

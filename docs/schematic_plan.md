@@ -129,7 +129,7 @@ variants.
   avoiding symbols and other wires, with as few corners as it can. Moving
   either part re-lays it. A wire you've shaped by hand is pinned and left
   alone.
-- [ ] **Connect by name:** type a net name on a pin's free end (or pick one
+- [x] **Connect by name:** type a net name on a pin's free end (or pick one
   from a list of nets) and it joins that net with a short stub and label.
   No wire needed across the sheet.
 - [ ] **Tidy the sheet:** a command (and suggestions) to straighten wires,

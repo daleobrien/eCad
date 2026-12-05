@@ -49,6 +49,7 @@ mod part_details;
 mod part_fields;
 mod part_fields_edit;
 mod part_save;
+mod pin_net;
 mod pin_table_panel;
 mod pin_wire;
 mod pins;

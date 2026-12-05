@@ -41,6 +41,7 @@ pub mod no_connect;
 pub mod part_library;
 pub mod path_tidy;
 pub mod pdf;
+pub mod pin_net;
 pub mod pin_table;
 pub mod plot;
 pub mod pour;

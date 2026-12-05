@@ -121,6 +121,7 @@ impl SheetView {
             }
             EditTarget::Waiver => self.commit_waiver(&buffer),
             EditTarget::Pour { zone, field } => self.commit_pour_field(zone, field, buffer.trim()),
+            EditTarget::PinNet { part, item, .. } => self.commit_pin_net(part, item, buffer.trim()),
         };
         if !changed {
             self.undo.pop();

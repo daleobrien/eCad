@@ -362,6 +362,13 @@ pub(crate) enum EditTarget {
         zone: Uuid,
         field: PourField,
     },
+    /// The net name for pin `item` of `part`: typed at its end on the sheet
+    /// (`on_sheet`), or in its Pins card.
+    PinNet {
+        part: Uuid,
+        item: usize,
+        on_sheet: bool,
+    },
 }
 
 /// A class's values in the Rules card.

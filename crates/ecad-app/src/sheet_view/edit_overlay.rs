@@ -56,6 +56,13 @@ impl SheetView {
             | EditTarget::PinCurrent { .. } => None,
             // Typed into the Check tab, and the Pours card.
             EditTarget::Waiver | EditTarget::Pour { .. } => None,
+            // Typed at a pin's end, or in its Pins card.
+            EditTarget::PinNet {
+                part,
+                item,
+                on_sheet: true,
+            } => self.pin_net_overlay(*part, *item),
+            EditTarget::PinNet { .. } => None,
             EditTarget::BoardField(_)
             | EditTarget::PlacementField { .. }
             | EditTarget::PlacementsField(_)

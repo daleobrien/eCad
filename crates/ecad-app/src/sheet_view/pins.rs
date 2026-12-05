@@ -216,6 +216,7 @@ impl SheetView {
                             .truncate()
                             .child(pin.text.clone()),
                     )
+                    .child(self.pin_net_box(id, index, cx))
                     .children(self.pin_current_box(id, index, pin, cx))
                     .child(self.pin_type_menu(id, index, pin, false, cx)),
             );

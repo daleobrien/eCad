@@ -110,6 +110,11 @@ impl SheetView {
                         None => self.selection.clear(),
                     }
                     self.show_inspector_tab(RightTab::Details);
+                    // A free pin end: type the net to join it to.
+                    if let Some((part, item)) = self.free_pin_at(p) {
+                        self.start_pin_net(part, item, true, cx);
+                        return;
+                    }
                     if let Some((part, item)) = self.hit_editable(p) {
                         self.start_edit_at(part, item, p, cx);
                         return;

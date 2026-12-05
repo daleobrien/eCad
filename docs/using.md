@@ -179,6 +179,15 @@ anywhere else and nothing changes. A wire laid this way is laid again,
 round whatever is in the way then, when you move its parts; drag one of
 its corners or pieces yourself and it stays where you put it from then on.
 
+**Connect by name:** double-click a pin's free end and type a net name
+there; nets with names like it are listed underneath to pick. **Return**
+adds a short wire out of the pin and a label with that name, so the pin
+joins every other place on that net with no wire across the sheet. The
+label looks like the net's others (a ground or power symbol), or a ground
+symbol for a name like GND. The part's **Pins** card has a **Net** box for
+each pin too: a free pin is joined the same way, and typing a new name for
+a pin already on a net renames that net.
+
 - A plain **net label** is a dot where the wire ends with the name after it,
   on the same line, reading away from the wire (labels pointing left or down
   still read left to right or bottom to top). When the same net is labelled

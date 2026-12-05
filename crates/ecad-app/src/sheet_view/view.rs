@@ -360,6 +360,7 @@ impl Render for SheetView {
         let inspector_panel = self.inspector_panel(cx);
         let check_panel = self.check_panel(cx, &report);
         let board_panel = self.board_panel(cx);
+        let pin_net_names = self.pin_net_suggestions(cx);
 
         div()
             .size_full()
@@ -371,6 +372,7 @@ impl Render for SheetView {
                 cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)),
             )
             .child(canvas_area)
+            .child(pin_net_names)
             .child(toolbar)
             .child(library_panel)
             .child(inspector_panel)

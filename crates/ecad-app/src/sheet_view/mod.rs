@@ -50,6 +50,7 @@ mod part_fields;
 mod part_fields_edit;
 mod part_save;
 mod pin_table_panel;
+mod pin_wire;
 mod pins;
 mod placing;
 mod pour_stitch;

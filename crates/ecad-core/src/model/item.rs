@@ -68,6 +68,11 @@ pub struct Primitive {
     /// a part on more than one rail (see [`crate::rails`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current: Option<f64>,
+    /// A wire eCad laid from pin to pin (see [`crate::wire_route`]): laid
+    /// again when its parts move. Shaping it by hand clears this, pinning
+    /// it where it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub laid: bool,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -102,6 +107,7 @@ impl Primitive {
             line_style: LineStyle::Solid,
             hidden: None,
             current: None,
+            laid: false,
             extra: Default::default(),
         }
     }

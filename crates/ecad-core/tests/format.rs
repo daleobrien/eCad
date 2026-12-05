@@ -85,6 +85,14 @@ fn revision_three_keeps_pour_outlines_and_settings() {
 }
 
 #[test]
+fn revision_four_keeps_laid_wires() {
+    let drawing = round_trips("drawing-v2-r4.json");
+    let wire = drawing.pages[0].parts.last().unwrap();
+    assert_eq!(wire.items[0].kind, PrimitiveKind::Wire);
+    assert!(wire.items[0].laid);
+}
+
+#[test]
 fn fields_from_a_newer_ecad_are_kept_when_saving() {
     let mut file = saved_json(&fixture("drawing-v2-r1.json"));
     file["revision"] = json!(99);

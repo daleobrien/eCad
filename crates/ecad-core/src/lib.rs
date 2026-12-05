@@ -58,6 +58,7 @@ pub mod text_layout;
 pub mod track_edit;
 pub mod tracktidy;
 pub mod units;
+pub mod wire_route;
 pub mod wiretidy;
 
 pub use board::{Board, BoardPlacement, CopperLayer, Track, Via, Zone};

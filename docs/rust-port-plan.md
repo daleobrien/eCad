@@ -824,3 +824,11 @@ original Swift sources have been removed from the repository.
   that, each via wholly inside every pour it joins and clear of pads and
   vias. A picked pour's details pick the spacing, show the suggestions as
   rings (`sheet_view/pour_stitch.rs`) and add them as one undo.
+- **2026-12-05 (Pin to pin, roadmap S3 part 1):** `ecad-core::wire_route`
+  lays a schematic wire on the grid with A* (states carry their heading so
+  corners cost more), round part bodies and pins' lines, never through
+  another pin, label or wire corner, never along another wire, crossing
+  others at a cost. Wires gain `laid` (drawing revision 4): `Follow::finish`
+  lays them again when their parts move; dragging a laid wire's corner or
+  piece clears it. In the app, dragging from a pin's end lays a wire to the
+  pin, label or wire let go on (`sheet_view/pin_wire.rs`).

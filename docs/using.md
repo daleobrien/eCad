@@ -170,6 +170,15 @@ grid. Clicking a pin, label or wire finishes the wire, as do a double-click and
 **Return**. **Backspace** removes the
 last corner; **Esc** cancels the wire, then **Esc** again leaves wire mode.
 
+**Pin to pin:** without wire mode, press on a pin's end and drag. eCad lays
+a wire as you go, on the grid, round part bodies, never through another
+pin, label or wire corner (which would join them), never along another
+wire, crossing wires only where it must, and with as few corners as it
+can. Let go on another pin, a label or a wire and the wire goes in; let go
+anywhere else and nothing changes. A wire laid this way is laid again,
+round whatever is in the way then, when you move its parts; drag one of
+its corners or pieces yourself and it stays where you put it from then on.
+
 - A plain **net label** is a dot where the wire ends with the name after it,
   on the same line, reading away from the wire (labels pointing left or down
   still read left to right or bottom to top). When the same net is labelled

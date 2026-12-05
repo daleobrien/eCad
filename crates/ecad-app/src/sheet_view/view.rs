@@ -50,7 +50,9 @@ impl Render for SheetView {
         }
 
         // The wire being drawn.
-        let (wire, wire_cursor) = if self.wire_mode {
+        let (wire, wire_cursor) = if let Drag::PinWire { way, .. } = &self.drag {
+            (Some(way.clone()), way.last().copied())
+        } else if self.wire_mode {
             let cursor = self.wire_cursor;
             let mut points = self.pending.clone();
             if let Some(c) = cursor {

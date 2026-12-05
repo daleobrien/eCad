@@ -213,6 +213,33 @@ impl Follow {
         moving
     }
 
+    /// Lay again, round whatever is in the way now, the wires eCad laid
+    /// (`laid`) whose ends moved with the selection.
+    fn relay(&self, page: &mut Page, selection: &HashSet<Uuid>) {
+        let wires: HashSet<Uuid> = self
+            .ends
+            .iter()
+            .map(|(wire, _)| *wire)
+            .filter(|wire| !selection.contains(wire))
+            .collect();
+        for id in wires {
+            let Some(part) = page.parts.iter().find(|p| p.id == id) else {
+                continue;
+            };
+            let Some(item) = part.items.first().filter(|i| i.laid) else {
+                continue;
+            };
+            let (Some(&from), Some(&to)) = (item.points.first(), item.points.last()) else {
+                continue;
+            };
+            if let Some(way) = crate::wire_route::lay(page, from, to, &[id]) {
+                if let Some(part) = page.parts.iter_mut().find(|p| p.id == id) {
+                    part.items[0].points = way;
+                }
+            }
+        }
+    }
+
     /// End the drag: a moved pin that landed within `snap` of a fixed pin,
     /// label or wire corner is pulled onto it (taking the selection along),
     /// then the dragged wires are simplified and the page's wiring tidied.
@@ -243,6 +270,8 @@ impl Follow {
                 }
             }
         }
+
+        self.relay(page, selection);
 
         let dragged: HashSet<Uuid> = self.moving(&HashSet::new());
         for part in &mut page.parts {

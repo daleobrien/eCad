@@ -125,6 +125,16 @@ impl SheetView {
                         cx.notify();
                         return;
                     }
+                    // Dragging out of a pin's end lays a wire to another pin.
+                    if let Some(from) = self.pin_end_at(p) {
+                        self.selection.clear();
+                        self.drag = Drag::PinWire {
+                            from,
+                            way: vec![from],
+                        };
+                        cx.notify();
+                        return;
+                    }
                     // A part's name, value or other label drags on its own.
                     if let Some((part, item, origin)) = self.hit_label(p) {
                         self.selection = HashSet::from([part]);
@@ -259,6 +269,11 @@ impl SheetView {
         }
 
         match std::mem::replace(&mut self.drag, Drag::Idle) {
+            Drag::PinWire { from, .. } => {
+                let way = self.pin_wire_to(from, self.model_at(ev.position));
+                self.drag = Drag::PinWire { from, way };
+                cx.notify();
+            }
             Drag::Move {
                 start,
                 reference,
@@ -295,6 +310,8 @@ impl SheetView {
                 let step = if ev.modifiers.alt { 1.0 } else { GRID_PITCH };
                 if !recorded {
                     self.push_undo();
+                    // A laid wire shaped by hand stays where it's put.
+                    self.unlay(part);
                 }
                 if let Some(page) = self.page_mut() {
                     if let Some(found) = page.parts.iter_mut().find(|x| x.id == part) {
@@ -378,6 +395,7 @@ impl SheetView {
                 let mut recorded = recorded;
                 if !recorded && (offset.x.abs() > 1e-9 || offset.y.abs() > 1e-9) {
                     self.push_undo();
+                    self.unlay(segment.wire);
                     recorded = true;
                 }
                 if recorded {
@@ -417,6 +435,7 @@ impl SheetView {
         self.text_drag = false;
         self.finish_follow();
         self.finish_segment_drag();
+        self.finish_pin_wire();
         self.board_mouse_up(cx);
         self.drag = Drag::Idle;
         cx.notify();

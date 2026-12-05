@@ -125,7 +125,7 @@ variants.
 
 ## Phase 3: connect by intent
 
-- [ ] **Pin to pin:** drag from one pin to another and eCad lays the wire,
+- [x] **Pin to pin:** drag from one pin to another and eCad lays the wire,
   avoiding symbols and other wires, with as few corners as it can. Moving
   either part re-lays it. A wire you've shaped by hand is pinned and left
   alone.

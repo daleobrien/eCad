@@ -53,6 +53,7 @@ current version.
 | Drawing | 1 | `hop_overs`, `nets`, `net_classes`, `class_rules`, `net_colours`; parts' `unit`, `units`, `grouped_from`, `grouped_placements`; pins' `current`; placements' `group`; the board's `fab` and `fab_limits`. |
 | Drawing | 2 | `waivers`. |
 | Drawing | 3 | Pours' `outline`, `priority`, `gap`, `spoke` and `keep_islands`. |
+| Drawing | 4 | Wires' `laid`. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 
 **Adding** a field that has a default, and is left out of the file while it
@@ -180,6 +181,7 @@ Every primitive has a `kind` and `points`; the rest have defaults:
 | `number_hidden` | — | `true` when a pin's number isn't drawn. |
 | `no_connect` | — | `true` for a pin left open on purpose (drawn with ✕). |
 | `current` | — | A power pin's current, in amps: what the part draws through it, for a part on more than one rail. Missing uses the part's Current field. |
+| `laid` | — | `true` for a wire eCad laid from pin to pin: laid again round what's in the way when its parts move. Missing (or shaped by hand) leaves it where it is. |
 | `net_style` | plain | How a net label is drawn: `"label"`, `"powerBar"`, `"powerArrow"`, `"ground"`, `"signalGround"` or `"chassis"`. |
 
 What the `points` are depends on the kind:

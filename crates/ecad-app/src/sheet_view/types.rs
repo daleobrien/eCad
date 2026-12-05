@@ -12,6 +12,12 @@ use uuid::Uuid;
 
 pub(crate) enum Drag {
     Idle,
+    /// A wire being dragged out of the pin end at `from`, laid round the
+    /// parts in the way (`SheetView::pin_wire_to`) as far as `way` goes.
+    PinWire {
+        from: Pt,
+        way: Vec<Pt>,
+    },
     /// One segment of a lone selected wire (see [`ecad_core::segment_drag`]).
     Segment {
         segment: Box<ecad_core::segment_drag::SegmentDrag>,

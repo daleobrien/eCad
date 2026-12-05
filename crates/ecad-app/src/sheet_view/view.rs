@@ -76,8 +76,7 @@ impl Render for SheetView {
         let drawing = self.drawing.clone();
         let page_index = self.page_index;
 
-        // Resolve the board's footprints once (cached), for painting.
-        let mut board_footprints: HashMap<String, Footprint> = HashMap::new();
+        // Load the board's footprints (once; cached), for painting.
         let mut board_refs: crate::render::PartLabels = HashMap::new();
         if let Some(board) = drawing
             .pages
@@ -94,11 +93,10 @@ impl Render for SheetView {
                         .and_then(|root| ecad_core::footprints::find(root, &placement.footprint));
                     entry.insert(found);
                 }
-                if let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) {
-                    board_footprints.insert(placement.footprint.clone(), footprint.clone());
-                }
             }
         }
+        // The netlist, copper and connections, worked out once per change.
+        let derived = self.derived();
         let board_selection: HashSet<Uuid> = self.board_selection.clone();
         // A part selected on one side shows selected on the other.
         let placements = self
@@ -159,6 +157,9 @@ impl Render for SheetView {
         };
         let route_guide = route_cursor.and_then(|cursor| self.route_guide(cursor));
         let route_width = self.route_session_width();
+        // The pours as last filled, and whether a refill is under way.
+        let (pour_fills, pours_updating) = self.pour_fills(cx);
+        let pour_strength = self.pour_shade.strength(pours_updating);
         // Design Check runs as you work; its marks show while its tab is open.
         let report = self.check_report();
         let checking = self.show_right && self.right_tab == RightTab::Check;
@@ -177,8 +178,8 @@ impl Render for SheetView {
         let endless = self.board_is_endless();
         let page_count = drawing.pages.len();
         let off_page = drawing.off_page_nets();
-        let netlist = Netlist::new(drawing.as_ref());
-        let tints = net_tint_colours(&drawing, &netlist);
+        let netlist = &derived.netlist;
+        let tints = net_tint_colours(&drawing, netlist);
         let junctions = netlist
             .junctions
             .get(&page_index)
@@ -272,9 +273,7 @@ impl Render for SheetView {
                                 paint_page(&view, &context, &junctions, &overlay, window, cx);
                             }
                             if let Some(board) = page.board.as_ref() {
-                                let copper =
-                                    ecad_core::BoardCopper::new(&drawing, &board_footprints);
-                                let connections = ecad_core::connections::Connections::new(&copper);
+                                let connections = &derived.connections;
                                 let congestion = show_congestion.then(|| {
                                     ecad_core::connections::Congestion::new(&connections.list)
                                 });
@@ -296,8 +295,10 @@ impl Render for SheetView {
                                             guide: route_guide,
                                         }
                                     }),
+                                    pours: &pour_fills,
+                                    pour_strength,
                                     ratsnest: crate::render::Ratsnest {
-                                        connections: &connections,
+                                        connections,
                                         bundled: bundle_ratsnest,
                                         congestion: congestion.as_ref(),
                                     },
@@ -314,7 +315,7 @@ impl Render for SheetView {
                                 paint_board(
                                     &view,
                                     board,
-                                    &board_footprints,
+                                    &derived.footprints,
                                     &board_refs,
                                     &board_overlay,
                                     window,

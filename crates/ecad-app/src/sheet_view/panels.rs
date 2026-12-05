@@ -150,6 +150,7 @@ impl SheetView {
                     .child(div().font_weight(FontWeight::BOLD).child("Board"))
                     .child(self.board_settings(&board, cx))
                     .child(self.connections_card(cx))
+                    .child(self.pours_card(&board, cx))
                     .child(self.rules_card(&board, cx)),
             };
         } else if picked > 1 {

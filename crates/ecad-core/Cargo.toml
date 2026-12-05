@@ -11,3 +11,4 @@ serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 flate2.workspace = true
+i_overlay.workspace = true

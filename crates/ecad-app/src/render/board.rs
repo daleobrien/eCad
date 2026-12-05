@@ -183,19 +183,20 @@ pub fn paint_board(
         stroke_circle(c, 3.0, 1.0, rgb(palette::ACCENT), window);
     }
 
-    // Copper zones (fills), faint on their layer.
+    // Copper pours as filled, faint on their layer (fainter while they
+    // refill).
     for layer in board.layers() {
         let Some(alpha) = overlay.shown.alpha(BoardLayer::Copper(layer)) else {
             continue;
         };
-        for zone in &board.zones {
-            if zone.layer != layer {
-                continue;
-            }
-            let mut color = layer_color(layer);
-            color.a = 0.22 * alpha;
-            fill_poly(&outline, color, view, window);
-        }
+        paint_fills(
+            view,
+            bs,
+            overlay.pours,
+            (layer, alpha),
+            overlay.pour_strength,
+            window,
+        );
     }
 
     // The far copper layers first, the face being looked at last (the top

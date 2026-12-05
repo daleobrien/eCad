@@ -17,6 +17,7 @@ mod icons_actions;
 mod icons_net;
 mod icons_pin;
 mod labels;
+mod pour;
 mod primitives;
 mod ratsnest;
 mod route;
@@ -31,6 +32,7 @@ pub(crate) use self::footprint::*;
 pub(crate) use self::icons::*;
 pub(crate) use self::icons_net::*;
 pub(crate) use self::labels::*;
+pub(crate) use self::pour::*;
 pub(crate) use self::primitives::*;
 pub(crate) use self::ratsnest::*;
 pub(crate) use self::route::*;
@@ -257,6 +259,9 @@ pub struct BoardOverlay<'a> {
     pub from_below: bool,
     /// The track being routed, with its guide and why a step is refused.
     pub route: Option<RoutePreview<'a>>,
+    /// The pours as last filled, and how strongly they're filled.
+    pub pours: &'a [ecad_core::pour::Fill],
+    pub pour_strength: f32,
     /// Connections still to route, drawn as the ratsnest.
     pub ratsnest: Ratsnest<'a>,
     /// Which layers show, which is active, and how the others look.

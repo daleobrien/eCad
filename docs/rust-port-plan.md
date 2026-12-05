@@ -787,3 +787,21 @@ original Swift sources have been removed from the repository.
   app keeps a `RouteSession` (`sheet_view/route_plan.rs`) and draws the
   preview, guide and refusal in `render/route.rs`. Shared test boards live
   in `ecad-core::test_copper`. Push and shove stays for P4.
+- **2026-12-05 (Derived state once per change, Stage 3 groundwork):**
+  `sheet_view/derived.rs` works out the loaded footprints, the netlist, the
+  board's copper and its connections once per change to the drawing (seen
+  by a weak pointer, as Live Check does) or to the footprints loaded, and
+  the board view, Connections card, net cards, Rules, routing, pad picking
+  and Live Check read it, rather than each rebuilding them every frame.
+  Next: a background-job pattern, first used by copper pours (P7).
+- **2026-12-05 (Live pours, roadmap P7 part 1):** `ecad-core::pour` fills
+  each pour with `i_overlay`: its outline (or the board's) less the edge
+  strip, other nets' pads, tracks and vias grown by the gap, room round
+  higher-priority pours, with four thermal spokes to its own pads and
+  islands removed; priority follows the net's kind unless set. Zones gain
+  `outline`, `priority`, `gap`, `spoke`, `keep_islands` (drawing revision
+  3). The app refills in the background (`sheet_view/pours.rs`, GPUI's
+  background executor) whenever the drawing changes, showing the last fill
+  faded meanwhile, and the board's Pours card edits each pour; Tools ▸ Add
+  Copper Pour. Next: the Pour tool for drawing outlines and selecting pours
+  on the board, Gerber and connectivity from the fills, stitching vias.

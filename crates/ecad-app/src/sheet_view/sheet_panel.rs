@@ -162,8 +162,9 @@ impl SheetView {
                 ("High-speed".into(), NET_FAST),
             ],
             NetColours::ByRail => {
-                let netlist = Netlist::new(&self.drawing);
-                let tints = net_tints(&self.drawing, &netlist, NetColours::ByRail);
+                let derived = self.derived();
+                let netlist = &derived.netlist;
+                let tints = net_tints(&self.drawing, netlist, NetColours::ByRail);
                 let mut rails: Vec<(usize, String)> = netlist
                     .nets
                     .iter()

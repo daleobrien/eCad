@@ -344,6 +344,11 @@ pub(crate) enum EditTarget {
     /// Why a Design Check problem is fine, waiving it (which problem is
     /// `SheetView::waiving`).
     Waiver,
+    /// A value of pour `zone`, in the Pours card.
+    Pour {
+        zone: Uuid,
+        field: PourField,
+    },
 }
 
 /// A class's values in the Rules card.
@@ -352,6 +357,27 @@ pub(crate) enum ClassField {
     Name,
     Track,
     Gap,
+}
+
+/// A pour's values, typed into the Pours card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PourField {
+    Net,
+    Priority,
+    Gap,
+    Spoke,
+}
+
+impl PourField {
+    /// Its box's element id.
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Net => "pour-net",
+            Self::Priority => "pour-priority",
+            Self::Gap => "pour-gap",
+            Self::Spoke => "pour-spoke",
+        }
+    }
 }
 
 /// A fab's minimums, typed into the Rules card for a Custom fab.

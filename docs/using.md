@@ -588,11 +588,28 @@ the same control: a grey strip with the chosen option raised in white.
   that duplicate, overlap or meet end to end become one (not where a pad, via
   or third track also connects), and a track that doubles back or loops loses
   the stray part unless a pad, via or other track meets it.
-- Pale **ratsnest** lines join the pads still to be connected; copper
-  zones (pours) draw as a faint fill on their layer. Connections between the
+- Pale **ratsnest** lines join the pads still to be connected. Connections between the
   same two footprints are **bundled** into one thick line with a count,
   fanning out to their pads, and a small red ring marks each place where
   connections on different nets cross.
+- **Copper pours** are always right: there's no Refill. **Tools ▸ Add
+  Copper Pour**, or **+** on the board's **Pours** card, adds a pour over
+  the whole board on the active copper layer, on the ground net if there is
+  one. Each pour fills its area on the board, less a strip along the edge
+  (the fab's edge margin), less every other net's copper grown by the gap
+  between the nets, and less room round pours of higher priority. Its own
+  net's pads join it by four **thermal spokes**, and pieces of fill that
+  reach none of its net (**islands**) are taken out. Pours refill by
+  themselves in the background whenever the board changes; until the new
+  fill is ready the last one shows, fainter, and the card says *updating…*.
+  The Pours card sets each pour's **Net**, **Layer**, **Priority** (empty
+  follows the net's kind: signal fills first, then power, then ground, which
+  fills round the others), **Gap** (empty follows the nets' rules; a value
+  only ever widens it), **Spokes** width, and whether **Islands** are
+  removed or kept; it shows the area filled and islands removed. The bin
+  takes a pour away. **Show** at the top of the card sets how strongly
+  pours are filled on screen: **Solid**, **See-through** (the default) or
+  **Faint**; each fill also has a thin edge, so even a faint pour reads.
 - The board's **Connections** card (click the board itself) shows how
   routable the placement is: connections still **to route**, how many
   **crossings**, and their total straight-line **length** in millimetres.

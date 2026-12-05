@@ -43,6 +43,7 @@ pub mod path_tidy;
 pub mod pdf;
 pub mod pin_table;
 pub mod plot;
+pub mod pour;
 pub mod primitive;
 pub mod rails;
 pub mod replace;

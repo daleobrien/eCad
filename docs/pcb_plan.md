@@ -208,7 +208,7 @@ The main way of working once Phase 4 is in.
 - [ ] **Model:** a zone gets an outline (drawn like the board outline), and
   a net. Its priority follows from the net's kind (ground under power under
   signal), with an override.
-- [ ] **Always live:** pours refill as you work; there's no Refill button.
+- [x] **Always live:** pours refill as you work; there's no Refill button.
   The fill is the outline, minus other nets grown by their clearance, minus
   the edge margin, with thermal spokes to same-net pads and islands removed.
 - [ ] **Stitching and fencing vias** placed automatically for ground pours,

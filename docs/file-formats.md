@@ -52,6 +52,7 @@ current version.
 | Drawing | 0 | Everything before revisions were written. |
 | Drawing | 1 | `hop_overs`, `nets`, `net_classes`, `class_rules`, `net_colours`; parts' `unit`, `units`, `grouped_from`, `grouped_placements`; pins' `current`; placements' `group`; the board's `fab` and `fab_limits`. |
 | Drawing | 2 | `waivers`. |
+| Drawing | 3 | Pours' `outline`, `priority`, `gap`, `spoke` and `keep_islands`. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 
 **Adding** a field that has a default, and is left out of the file while it
@@ -226,7 +227,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `placements` | One per physical part on the board: its `part` id (one unit of a multi-unit part), the `group` shared by that part's units, `footprint` name, where the footprint's origin sits (`offset`), its turn, and its `side` (`"bottom"`, or missing for the top). A multi-unit part has one placement, not one per unit. A footprint on the bottom is mirrored left to right before it is turned. |
 | `tracks` | Copper tracks: a layer, a width and the corners. |
 | `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. |
-| `zones` | Copper fills over the whole board on one layer, joined to one net. |
+| `zones` | Copper pours, each on one `layer` and joined to one `net`. Optional: `outline` (board millimetres; missing fills the whole board), `priority` (higher fills first; missing follows the net's kind), `gap` (a wider gap to other nets, mm), `spoke` (thermal spoke width, mm; 0.3 if missing) and `keep_islands` (`true` keeps fill that reaches none of its net). The fill itself isn't saved: it's worked out from these. |
 | `track_width`, `clearance` | The Signal class's track width and gap; other classes and nets work theirs out from these (see `nets`). |
 | `fab` | Who makes the board, for its minimums: `"jlcpcb"` (default), `"pcbway"` or `"custom"`. JLCPCB's depend on `layer_count` and `copper_weight`. |
 | `fab_limits` | The minimums for a `"custom"` fab, in mm: narrowest `track`, least `gap`, smallest plated `drill` and `via_diameter`, least `ring` round a plated hole, `hole_gap`, `pad_gap`, `via_gap` (via to track), `hole_track` (plated hole to track) and `edge` (copper to a routed edge). |

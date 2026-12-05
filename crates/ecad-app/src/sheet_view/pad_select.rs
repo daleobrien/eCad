@@ -58,14 +58,11 @@ impl SheetView {
         if self.board_pad.is_none() && self.net_pick.is_none() {
             return None;
         }
-        let footprints: HashMap<String, Footprint> = self
-            .footprint_cache
-            .iter()
-            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
-            .collect();
+        let derived = self.derived();
+        let footprints = &derived.footprints;
         match (self.board_pad, self.net_pick) {
-            (Some(pad), _) => NetHighlight::of_pad(self.drawing.as_ref(), &footprints, pad),
-            (None, Some(item)) => NetHighlight::of_item(self.drawing.as_ref(), &footprints, item),
+            (Some(pad), _) => NetHighlight::of_pad(self.drawing.as_ref(), footprints, pad),
+            (None, Some(item)) => NetHighlight::of_item(self.drawing.as_ref(), footprints, item),
             (None, None) => None,
         }
     }

@@ -31,7 +31,8 @@ pub(super) struct NetView {
 impl SheetView {
     /// The net through wire or label `part` (a single-item part).
     pub(super) fn net_view(&self, part: Uuid) -> Option<NetView> {
-        let netlist = Netlist::new(&self.drawing);
+        let derived = self.derived();
+        let netlist = &derived.netlist;
         let index = *netlist.net_of.get(&ItemRef { part, item: 0 })?;
         let net = netlist.nets.get(index)?;
         Some(NetView {

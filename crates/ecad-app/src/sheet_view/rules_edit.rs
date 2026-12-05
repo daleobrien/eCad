@@ -10,8 +10,9 @@ impl SheetView {
     /// The named nets (and any with properties), in name order: the rows of
     /// the Rules table.
     pub(super) fn rule_nets(&self) -> Vec<(String, BaseClass)> {
-        let netlist = Netlist::new(&self.drawing);
-        let mut nets: Vec<(String, BaseClass)> = netlist
+        let derived = self.derived();
+        let mut nets: Vec<(String, BaseClass)> = derived
+            .netlist
             .nets
             .iter()
             .filter(|net| net.is_named || self.drawing.nets.contains_key(&net.name))

@@ -18,14 +18,14 @@ use ecad_core::checks::{run, Fix, Place, Report};
 /// A report, and what it was made from.
 pub(crate) struct Checked {
     drawing: Weak<Drawing>,
-    footprints: usize,
+    footprints: (usize, usize),
     report: Rc<Report>,
 }
 
 impl SheetView {
     /// Design Check's report on the drawing as it is now.
     pub(crate) fn check_report(&mut self) -> Rc<Report> {
-        let footprints = self.footprint_cache.len();
+        let footprints = self.footprints_loaded();
         if let Some(checked) = &self.checked {
             let same = checked
                 .drawing
@@ -38,12 +38,7 @@ impl SheetView {
                 return checked.report.clone();
             }
         }
-        let loaded: HashMap<String, Footprint> = self
-            .footprint_cache
-            .iter()
-            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
-            .collect();
-        let report = Rc::new(run(&self.drawing, &loaded));
+        let report = Rc::new(run(&self.drawing, &self.derived().footprints));
         self.checked = Some(Checked {
             drawing: Arc::downgrade(&self.drawing),
             footprints,

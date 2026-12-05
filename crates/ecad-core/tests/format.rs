@@ -73,6 +73,18 @@ fn revision_two_keeps_waivers() {
 }
 
 #[test]
+fn revision_three_keeps_pour_outlines_and_settings() {
+    let drawing = round_trips("drawing-v2-r3.json");
+    let board = drawing.pages[0].board.as_ref().unwrap();
+    let (ground, power) = (&board.zones[0], &board.zones[1]);
+    assert!(ground.outline.is_empty() && ground.priority.is_none());
+    assert_eq!(power.outline.len(), 4);
+    assert_eq!(power.priority, Some(3));
+    assert_eq!((power.gap, power.spoke), (Some(0.4), Some(0.35)));
+    assert!(power.keep_islands);
+}
+
+#[test]
 fn fields_from_a_newer_ecad_are_kept_when_saving() {
     let mut file = saved_json(&fixture("drawing-v2-r1.json"));
     file["revision"] = json!(99);

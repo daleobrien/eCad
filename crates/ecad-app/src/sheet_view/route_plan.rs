@@ -19,13 +19,9 @@ impl SheetView {
     /// copper there, and that net's width.
     pub(crate) fn begin_route(&mut self, at: Pt) {
         self.ensure_board_footprints();
-        let footprints: HashMap<String, Footprint> = self
-            .footprint_cache
-            .iter()
-            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
-            .collect();
+        let derived = self.derived();
         let width = self.route_width(at);
-        self.route_session = Router::new(&self.drawing, &footprints).map(|router| {
+        self.route_session = Router::new(&self.drawing, &derived.footprints).map(|router| {
             let start = router.start_at(at, self.route_layer);
             RouteSession {
                 router,

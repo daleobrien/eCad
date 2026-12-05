@@ -180,12 +180,10 @@ impl SheetView {
         let Some(board) = self.board_ref() else {
             return 0.25;
         };
-        let footprints: HashMap<String, Footprint> = self
-            .footprint_cache
-            .iter()
-            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
-            .collect();
-        let copper = ecad_core::BoardCopper::new(&self.drawing, &footprints);
+        let derived = self.derived();
+        let Some(copper) = derived.copper.as_ref() else {
+            return board.track_width.max(board.limits().track);
+        };
         let nets = copper.net_of_group();
         let pad = copper.pads.iter().position(|pad| pad.contains(start));
         let track = || {
@@ -198,8 +196,7 @@ impl SheetView {
         };
         let item = pad.or_else(|| track().map(|t| copper.track_base() + t));
         let net = item.and_then(|i| nets.get(&copper.group[i]).copied());
-        let netlist = Netlist::new(&self.drawing);
-        ecad_core::rules::NetLimits::new(&self.drawing, &netlist, board)
+        ecad_core::rules::NetLimits::new(&self.drawing, &derived.netlist, board)
             .width(net)
             .unwrap_or(board.track_width.max(board.limits().track))
     }
@@ -208,14 +205,11 @@ impl SheetView {
     /// [`ecad_core::Board::tidy_tracks`]): around the footprints' pads, the
     /// selection following tracks that merge.
     pub(crate) fn tidy_board_tracks(&mut self, only: &[Uuid]) {
-        let footprints: HashMap<String, Footprint> = self
-            .footprint_cache
+        let derived = self.derived();
+        let pads: Vec<Anchor> = derived
+            .copper
             .iter()
-            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
-            .collect();
-        let pads: Vec<Anchor> = ecad_core::BoardCopper::new(&self.drawing, &footprints)
-            .pads
-            .iter()
+            .flat_map(|copper| copper.pads.iter())
             .map(|pad| {
                 // A rectangular pad reaches out to its corners.
                 let reach = pad.corners.map_or(pad.radius, |corners| {

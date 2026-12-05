@@ -31,25 +31,15 @@ enum Row {
 }
 
 impl SheetView {
-    /// The board's connections still to route, as they are now.
-    pub(crate) fn board_connections(&self) -> Connections {
-        let footprints: HashMap<String, Footprint> = self
-            .footprint_cache
-            .iter()
-            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
-            .collect();
-        let copper = ecad_core::BoardCopper::new(&self.drawing, &footprints);
-        Connections::new(&copper)
-    }
-
     /// How routable the board is now.
     pub(crate) fn routability(&self) -> Routability {
-        self.board_connections().routability()
+        self.derived().connections.routability()
     }
 
     /// The Connections card.
     pub(crate) fn connections_card(&self, cx: &mut Context<Self>) -> Div {
-        let connections = self.board_connections();
+        let derived = self.derived();
+        let connections = &derived.connections;
         let routability = connections.routability();
         let headline = match routability.unrouted {
             0 => "All routed".to_string(),
@@ -91,7 +81,7 @@ impl SheetView {
             },
         );
         card.child(self.routability_strip(routability))
-            .child(self.connection_rows(&connections, cx))
+            .child(self.connection_rows(connections, cx))
             .child(shown)
     }
 
@@ -115,12 +105,9 @@ impl SheetView {
         if connections.list.is_empty() {
             return rows.child(quiet("Nothing left to route.".into()));
         }
-        let names: Vec<String> = ecad_core::Netlist::new(&self.drawing)
-            .nets
-            .into_iter()
-            .map(|net| net.name)
-            .collect();
-        let name = |net: usize| names.get(net).cloned().unwrap_or_else(|| "?".into());
+        let derived = self.derived();
+        let nets = &derived.netlist.nets;
+        let name = |net: usize| nets.get(net).map_or_else(|| "?".into(), |n| n.name.clone());
         let all: Vec<Row> = (0..connections.bundles.len())
             .map(Row::Bundle)
             .chain(connections.loose().into_iter().map(Row::Loose))

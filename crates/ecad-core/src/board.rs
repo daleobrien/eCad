@@ -141,13 +141,51 @@ impl Track {
     }
 }
 
-/// A copper fill over the whole board on one layer, joined to one net.
+/// A copper pour on one layer, joined to one net, filling its outline (the
+/// whole board's when it has none). See [`crate::pour`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Zone {
     #[serde(default = "new_id")]
     pub id: Uuid,
     pub net: String,
     pub layer: CopperLayer,
+    /// Its outline, board millimetres; empty for the whole board.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outline: Vec<Pt>,
+    /// Pours of higher priority fill first, and others fill round them;
+    /// `None` takes it from the net's kind (signal, then power, then ground).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<i32>,
+    /// A wider gap to other nets than their rules give, millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap: Option<f64>,
+    /// The width of its thermal spokes, millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoke: Option<f64>,
+    /// Keep pieces of fill that reach none of its net.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_islands: bool,
+    /// Fields from a newer eCad that this one doesn't know, kept so that
+    /// saving doesn't lose them.
+    #[serde(flatten)]
+    pub extra: crate::model::Extra,
+}
+
+impl Zone {
+    /// A pour of net `net` over the whole board on `layer`.
+    pub fn new(net: &str, layer: CopperLayer) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            net: net.to_string(),
+            layer,
+            outline: Vec::new(),
+            priority: None,
+            gap: None,
+            spoke: None,
+            keep_islands: false,
+            extra: Default::default(),
+        }
+    }
 }
 
 /// A via between layers.
@@ -623,11 +661,7 @@ mod tests {
             .tracks
             .push(Track::new(CopperLayer::Bottom, 0.25, vec![Pt::ORIGIN]));
         assert!(!board.fits_layers(1) && board.fits_layers(2));
-        board.zones.push(Zone {
-            id: Uuid::new_v4(),
-            net: "GND".into(),
-            layer: CopperLayer::Inner(3),
-        });
+        board.zones.push(Zone::new("GND", CopperLayer::Inner(3)));
         assert!(!board.fits_layers(4) && board.fits_layers(6) && board.fits_layers(32));
     }
 

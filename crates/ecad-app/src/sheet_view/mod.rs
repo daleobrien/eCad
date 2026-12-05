@@ -16,6 +16,7 @@ mod check_status;
 mod commands;
 mod connections_panel;
 mod copper_panel;
+mod derived;
 mod draft;
 mod draft_panel;
 mod edit;
@@ -51,6 +52,9 @@ mod part_save;
 mod pin_table_panel;
 mod pins;
 mod placing;
+mod pours;
+mod pours_edit;
+mod pours_panel;
 mod replace_panel;
 mod route_plan;
 mod rules_classes;
@@ -76,7 +80,7 @@ use self::toolbar::ToolbarPopup;
 pub(crate) use self::tooltips::{IconTooltip, TextTooltip};
 pub(crate) use self::types::{
     BoardDrag, BoardField, ClassField, Drag, EditState, EditTarget, FabField, InspectorField,
-    NetField, PlacementField, ReplaceText, RightTab, TitleField, TrackPiece,
+    NetField, PlacementField, PourField, ReplaceText, RightTab, TitleField, TrackPiece,
 };
 use crate::settings::{palette, ui};
 use crate::text_edit::TextEdit;
@@ -204,12 +208,20 @@ pub struct SheetView {
     /// Whether the Rules card lists every named net, not just those with
     /// rules of their own.
     rules_all_nets: bool,
+    /// The netlist, copper and connections, worked out once per change.
+    derived_cache: derived::DerivedCache,
     /// Design Check's last report, and the drawing it was made from.
     checked: Option<live_check::Checked>,
     /// The problem whose waiver reason is being typed, by key.
     waiving: Option<String>,
     /// Whether the Check tab shows the waived problems.
     check_waived_open: bool,
+    /// The pours' fills, refilled in the background as the drawing changes.
+    pours: pours::PourState,
+    /// Whether the board's details show the Pours card open.
+    pours_open: bool,
+    /// How strongly pours are filled on screen.
+    pour_shade: pours::PourShade,
     /// Whether the board's details show the Connections card open.
     connections_open: bool,
     /// Whether the Connections card lists every row, not just the first.

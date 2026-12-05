@@ -1,0 +1,150 @@
+{
+  "format": "ecad.drawing",
+  "version": 2,
+  "revision": 3,
+  "body": {
+    "sheet_size": [
+      420,
+      297
+    ],
+    "pages": [
+      {
+        "name": "Sheet 1",
+        "parts": [
+          {
+            "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e04",
+            "items": [
+              {
+                "kind": "pin",
+                "points": [
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                "number": 1,
+                "text": "VDD",
+                "pin_type": "power",
+                "current": 0.015
+              }
+            ],
+            "info": {
+              "prefix": "U",
+              "index": 1,
+              "name": "Dual",
+              "footprint": "SOIC-8",
+              "fields": [
+                {
+                  "name": "Current",
+                  "value": "15 mA"
+                }
+              ]
+            },
+            "unit": {
+              "group": "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f05",
+              "number": 1,
+              "count": 2,
+              "name": "A"
+            }
+          },
+          {
+            "id": "3e4f5a6b-7c8d-4e9f-0a1b-2c3d4e5f6a06",
+            "items": [
+              {
+                "kind": "netLabel",
+                "points": [
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                "text": "+3V3",
+                "net_style": "powerBar"
+              }
+            ]
+          }
+        ],
+        "board": {
+          "outline": [
+            [
+              0,
+              0
+            ],
+            [
+              40,
+              0
+            ],
+            [
+              40,
+              30
+            ],
+            [
+              0,
+              30
+            ]
+          ],
+          "zones": [
+            {
+              "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+              "net": "GND",
+              "layer": "bottom"
+            },
+            {
+              "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e",
+              "net": "+3V3",
+              "layer": "top",
+              "outline": [
+                [
+                  25,
+                  5
+                ],
+                [
+                  35,
+                  5
+                ],
+                [
+                  35,
+                  15
+                ],
+                [
+                  25,
+                  15
+                ]
+              ],
+              "priority": 3,
+              "gap": 0.4,
+              "spoke": 0.35,
+              "keep_islands": true
+            }
+          ]
+        }
+      }
+    ],
+    "hop_overs": true,
+    "nets": {
+      "+3V3": {
+        "class": "Power",
+        "current": 0.5
+      }
+    },
+    "net_classes": [
+      {
+        "name": "Motor",
+        "base": "power",
+        "track_width": 1.0
+      }
+    ],
+    "class_rules": {
+      "ground": {
+        "clearance": 0.3
+      }
+    },
+    "net_colours": "byClass",
+    "waivers": [
+      {
+        "key": "unconnected:U1-2",
+        "reason": "Spare input, tied low in firmware"
+      }
+    ]
+  }
+}

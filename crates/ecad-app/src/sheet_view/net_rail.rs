@@ -20,8 +20,8 @@ impl SheetView {
         current: Option<f64>,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        let netlist = Netlist::new(&self.drawing);
-        let rail = rail(&self.drawing, &netlist, net.index)?;
+        let derived = self.derived();
+        let rail = rail(&self.drawing, &derived.netlist, net.index)?;
         if rail.sources.is_empty() && rail.loads.is_empty() {
             return None;
         }

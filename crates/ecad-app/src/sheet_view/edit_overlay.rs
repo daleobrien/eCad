@@ -54,8 +54,8 @@ impl SheetView {
             EditTarget::Supply { .. }
             | EditTarget::PartField { .. }
             | EditTarget::PinCurrent { .. } => None,
-            // Typed into the Check tab.
-            EditTarget::Waiver => None,
+            // Typed into the Check tab, and the Pours card.
+            EditTarget::Waiver | EditTarget::Pour { .. } => None,
             EditTarget::BoardField(_)
             | EditTarget::PlacementField { .. }
             | EditTarget::PlacementsField(_)

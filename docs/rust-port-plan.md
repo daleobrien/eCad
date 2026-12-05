@@ -778,3 +778,12 @@ original Swift sources have been removed from the repository.
   too close to a proposed track piece, for routing next. Design Check's
   spacing rules moved to `copper_index::spacing` and measure only what the
   index finds, rather than every pair on the board.
+- **2026-12-05 (Net-aware routing, roadmap P3 + S7 done):** `ecad-core::route`
+  holds a `Router` over the board's copper index and rules from when a
+  route starts. `start_at` takes up the net of the copper clicked; `guide`
+  finds the nearest pad of the net not yet joined; `step` tries the usual
+  45° bend, then the other, then a way round the copper in the way (by the
+  corners of the room it needs), and otherwise refuses with the reason. The
+  app keeps a `RouteSession` (`sheet_view/route_plan.rs`) and draws the
+  preview, guide and refusal in `render/route.rs`. Shared test boards live
+  in `ecad-core::test_copper`. Push and shove stays for P4.

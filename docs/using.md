@@ -558,13 +558,24 @@ the same control: a grey strip with the chosen option raised in white.
   toolbar's), width
   and each corner's X and Y, all editable in place (double-click a track or via
   to open the details). A drill must be smaller than its pad.
-- **Tools ▸ Route Tracks** starts the router: click to drop corners (they run
-  straight then at 45°), **L** switches layer, **V** drops a via and switches
-  layer, **Enter** finishes, **Backspace** removes the last corner and **Esc**
-  stops. Tracks snap to pads, track corners and vias, and anywhere along a
-  track. A route started on a track that comes back onto the same track
-  finishes there, and replaces the stretch of the old track between its
-  ends (re-routing).
+- **Route** in the PCB toolbar (or **Tools ▸ Route Tracks**) starts the
+  router: click to drop corners (they run straight then at 45°), **L**
+  switches layer, **V** drops a via and switches layer, **Enter** finishes,
+  **Backspace** removes the last corner and **Esc** stops. Tracks snap to
+  pads, track corners and vias, and anywhere along a track. A route started
+  on a track that comes back onto the same track finishes there, and
+  replaces the stretch of the old track between its ends (re-routing).
+- **Routing knows its net.** A route started on a pad, track or via takes up
+  that copper's net and the net's width. A dashed line points from the
+  cursor to the nearest pad of the net not yet joined. Each step keeps the
+  net's gap from other nets' copper (the larger of the two nets' gaps, more
+  by a plated hole or via): if the usual bend comes too close it bends the
+  other way, or goes round the copper in the way, and only if neither works
+  is the step refused. Then the preview turns red, a ring marks the copper
+  in the way, and the reason shows by the cursor ("Too close to R2 pad 1 on
+  +3V3: 0.10 mm, needs 0.20 mm"); clicking there adds nothing. Landing on
+  the net's own copper finishes the route. A route started in the open may
+  end on any net's copper.
 - **Editing part of a track:** click a track to select it; its corners show
   handles. Drag a handle to move that corner, or press a piece of the track
   and drag to slide that piece across (its neighbours stretch; the track's

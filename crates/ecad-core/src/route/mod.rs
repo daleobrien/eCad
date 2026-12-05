@@ -1,0 +1,286 @@
+//! Net-aware routing: a track started on copper takes up that copper's net,
+//! points the way to the nearest pad of the net not yet joined, and won't
+//! come closer to another net's copper than the rules allow. A step that
+//! would is bent the other way round, or round the copper in the way, and
+//! only refused, with the reason, when neither works.
+//!
+//! The copper is the board's as it was when routing started, filed in a
+//! [`CopperIndex`]; the track being routed isn't in it until it's finished.
+
+mod bends;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use bends::bends;
+
+use std::collections::HashMap;
+
+use crate::board::CopperLayer;
+use crate::board_copper::BoardCopper;
+use crate::copper_index::{Clash, CopperIndex, Item, Shape};
+use crate::footprint::Footprint;
+use crate::geometry::{Geometry, Pt};
+use crate::model::Drawing;
+use crate::netlist::Netlist;
+use crate::rules::NetLimits;
+
+/// What a route started on: a piece of copper's connected group and net,
+/// or neither for a route started in the open.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Start {
+    pub group: Option<usize>,
+    pub net: Option<usize>,
+}
+
+impl Start {
+    /// Whether `shape` is the route's own copper: joined to where it
+    /// started, or on its net.
+    fn owns(&self, shape: &Shape) -> bool {
+        self.group == Some(shape.group) || (self.net.is_some() && shape.net == self.net)
+    }
+}
+
+/// Where the next piece of a route goes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    /// These corners (after the start) are clear.
+    Clear(Vec<Pt>),
+    Blocked(Blocked),
+}
+
+/// A step refused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Blocked {
+    /// The way it would have gone, after the start.
+    pub points: Vec<Pt>,
+    /// Where the copper in the way is, board millimetres.
+    pub at: Pt,
+    /// Why, in plain words.
+    pub reason: String,
+}
+
+/// The board's copper and rules, for routing on.
+pub struct Router {
+    copper: BoardCopper,
+    index: CopperIndex,
+    limits: NetLimits,
+    nets: HashMap<usize, usize>,
+    names: Vec<String>,
+}
+
+impl Router {
+    /// A router over the board in `drawing`, if it has one.
+    pub fn new(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Option<Self> {
+        let page = drawing.board_page_index()?;
+        let board = drawing.pages[page].board.as_ref()?;
+        let netlist = Netlist::new(drawing);
+        let limits = NetLimits::new(drawing, &netlist, board);
+        let names = netlist.nets.into_iter().map(|net| net.name).collect();
+        Some(Self::from_parts(
+            BoardCopper::new(drawing, footprints),
+            limits,
+            names,
+        ))
+    }
+
+    /// A router over `copper` with `limits`, its nets named by `names`.
+    pub fn from_parts(copper: BoardCopper, limits: NetLimits, names: Vec<String>) -> Self {
+        let index = CopperIndex::new(&copper, limits.widest_gap());
+        let nets = copper.net_of_group();
+        Self {
+            copper,
+            index,
+            limits,
+            nets,
+            names,
+        }
+    }
+
+    /// What's at `at` on `layer` (board millimetres): a pad, a track or a
+    /// via, whose group and net a route from there takes up.
+    pub fn start_at(&self, at: Pt, layer: CopperLayer) -> Start {
+        let copper = &self.copper;
+        let pad = copper
+            .pads
+            .iter()
+            .position(|pad| pad.has_layer(layer) && pad.contains(at));
+        let track = || {
+            copper
+                .tracks
+                .iter()
+                .position(|track| {
+                    track.layer == layer
+                        && track.segments().into_iter().any(|(a, b)| {
+                            Geometry::distance_to_segment(at, a, b) <= track.width / 2.0 + 1e-3
+                        })
+                })
+                .map(|t| copper.track_base() + t)
+        };
+        let via = || {
+            copper
+                .vias
+                .iter()
+                .position(|via| via.at.distance(at) <= via.diameter / 2.0)
+                .map(|v| copper.track_base() + copper.tracks.len() + v)
+        };
+        match pad.or_else(track).or_else(via) {
+            Some(i) => {
+                let group = copper.group[i];
+                Start {
+                    group: Some(group),
+                    net: self.nets.get(&group).copied(),
+                }
+            }
+            None => Start::default(),
+        }
+    }
+
+    /// The name of net `net`.
+    pub fn net_name(&self, net: usize) -> &str {
+        self.names.get(net).map_or("", String::as_str)
+    }
+
+    /// The nearest pad to `from` on the route's net that isn't joined to
+    /// where it started: where it's heading.
+    pub fn guide(&self, start: Start, from: Pt) -> Option<Pt> {
+        let net = start.net?;
+        self.copper
+            .pads
+            .iter()
+            .enumerate()
+            .filter(|(i, pad)| {
+                pad.net == Some(net)
+                    && pad.layers != 0
+                    && Some(self.copper.group[*i]) != start.group
+            })
+            .map(|(_, pad)| pad.center)
+            .min_by(|a, b| a.distance(from).total_cmp(&b.distance(from)))
+    }
+
+    /// The next piece of a route that started on `start`, on `layer`,
+    /// `half` its width either side, from `from` towards `to`: the way
+    /// round that's clear, or the reason there's none.
+    pub fn step(&self, start: Start, layer: CopperLayer, half: f64, from: Pt, to: Pt) -> Step {
+        let mut refused: Option<(Vec<Pt>, Clash)> = None;
+        for way in bends(from, to) {
+            match self.in_the_way(start, layer, half, from, &way, to) {
+                None => return Step::Clear(way),
+                Some(clash) => {
+                    refused.get_or_insert((way, clash));
+                }
+            }
+        }
+        let Some((points, clash)) = refused else {
+            return Step::Clear(Vec::new());
+        };
+        if let Some(way) = self.round(start, layer, half, (from, to), &clash) {
+            return Step::Clear(way);
+        }
+        Step::Blocked(Blocked {
+            points,
+            at: self.index.shapes[clash.shape].bounds.center(),
+            reason: self.reason(&clash),
+        })
+    }
+
+    /// The first copper of another net too close to the route `from`
+    /// along `way`. Copper that `to` lands on is fair game for a route
+    /// started in the open: that's where it joins.
+    fn in_the_way(
+        &self,
+        start: Start,
+        layer: CopperLayer,
+        half: f64,
+        from: Pt,
+        way: &[Pt],
+        to: Pt,
+    ) -> Option<Clash> {
+        let open = start.group.is_none();
+        let mut a = from;
+        for &b in way {
+            let other = |shape: &Shape| {
+                !start.owns(shape) && !(open && shape.distance_to_segment(to, to) <= 0.0)
+            };
+            let needs = |shape: &Shape| self.needs(start, shape);
+            if let Some(clash) = self.index.clash(layer, (a, b, half), other, needs) {
+                return Some(clash);
+            }
+            a = b;
+        }
+        None
+    }
+
+    /// A way round the copper of `clash`: by one of the corners of the room
+    /// it needs, the shortest that's clear.
+    fn round(
+        &self,
+        start: Start,
+        layer: CopperLayer,
+        half: f64,
+        (from, to): (Pt, Pt),
+        clash: &Clash,
+    ) -> Option<Vec<Pt>> {
+        let room = self.index.shapes[clash.shape]
+            .bounds
+            .inset(clash.needs + half + 0.05);
+        let corners = [
+            Pt::new(room.min_x(), room.min_y()),
+            Pt::new(room.max_x(), room.min_y()),
+            Pt::new(room.max_x(), room.max_y()),
+            Pt::new(room.min_x(), room.max_y()),
+        ];
+        let mut ways: Vec<Vec<Pt>> = Vec::new();
+        for corner in corners {
+            for first in bends(from, corner) {
+                for second in bends(corner, to) {
+                    ways.push(first.iter().chain(&second).copied().collect());
+                }
+            }
+        }
+        let length = |way: &Vec<Pt>| {
+            let mut a = from;
+            way.iter().fold(0.0, |sum, &b| {
+                let piece = a.distance(b);
+                a = b;
+                sum + piece
+            })
+        };
+        ways.sort_by(|x, y| length(x).total_cmp(&length(y)));
+        ways.into_iter()
+            .find(|way| self.in_the_way(start, layer, half, from, way, to).is_none())
+    }
+
+    /// The gap the route needs from `shape`: the larger of the two nets'
+    /// gaps, or more by a plated hole or a via.
+    fn needs(&self, start: Start, shape: &Shape) -> f64 {
+        let gap = self.limits.gap_between(start.net, shape.net);
+        match shape.item {
+            Item::Pad(p) if self.copper.pads[p].drill.is_some() => {
+                gap.max(self.limits.fab.hole_track)
+            }
+            Item::Via(_) => gap.max(self.limits.fab.via_gap),
+            _ => gap,
+        }
+    }
+
+    /// Why `clash` refuses a step.
+    fn reason(&self, clash: &Clash) -> String {
+        let shape = &self.index.shapes[clash.shape];
+        let what = match shape.item {
+            Item::Pad(p) => {
+                let pad = &self.copper.pads[p];
+                format!("{} pad {}", pad.reference, pad.number)
+            }
+            Item::Track { .. } => "a track".to_string(),
+            Item::Via(_) => "a via".to_string(),
+        };
+        let on = shape
+            .net
+            .map(|net| format!(" on {}", self.net_name(net)))
+            .unwrap_or_default();
+        format!(
+            "Too close to {what}{on}: {:.2} mm, needs {:.2} mm",
+            clash.has, clash.needs
+        )
+    }
+}

@@ -3,6 +3,7 @@
 
 use super::*;
 use ecad_core::path_tidy::Anchor;
+use ecad_core::route::Step;
 
 impl SheetView {
     pub(crate) fn toggle_routing(&mut self, cx: &mut Context<Self>) {
@@ -109,6 +110,8 @@ impl SheetView {
         };
         let q = self.route_snap(bp, ev.modifiers.alt);
         if self.route_pending.is_empty() {
+            // The copper here gives the route its net and width.
+            self.begin_route(q);
             self.route_pending = vec![q];
             self.route_cursor = Some(q);
             cx.notify();
@@ -116,7 +119,16 @@ impl SheetView {
         }
         let last = *self.route_pending.last().unwrap();
         if last.distance(q) > 1e-6 {
-            self.route_pending.extend(route45(last, q));
+            match self.route_step_to(q) {
+                // Refused: the reason shows by the cursor.
+                Some(Step::Blocked(_)) => {
+                    self.route_cursor = Some(q);
+                    cx.notify();
+                    return;
+                }
+                Some(Step::Clear(way)) => self.route_pending.extend(way),
+                None => self.route_pending.extend(route45(last, q)),
+            }
         }
         self.route_cursor = Some(q);
         let start = self.route_pending.first().copied().unwrap_or(q);
@@ -141,7 +153,9 @@ impl SheetView {
             }
         }
         if clean.len() >= 2 {
-            let width = self.route_width(clean[0]);
+            let width = self
+                .route_session_width()
+                .unwrap_or_else(|| self.route_width(clean[0]));
             let layer = self.route_layer;
             self.push_undo();
             let track = ecad_core::Track::new(layer, width, clean);
@@ -162,7 +176,7 @@ impl SheetView {
     /// net's, worked out from its class, current and the fab (see
     /// [`ecad_core::rules`]), when it starts on a net's pad or track; the
     /// board's own otherwise.
-    fn route_width(&self, start: Pt) -> f64 {
+    pub(crate) fn route_width(&self, start: Pt) -> f64 {
         let Some(board) = self.board_ref() else {
             return 0.25;
         };

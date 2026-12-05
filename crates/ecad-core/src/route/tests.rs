@@ -1,0 +1,145 @@
+use super::*;
+use crate::rules::FabLimits;
+use crate::test_copper::{copper, pad, track};
+
+const TOP: CopperLayer = CopperLayer::Top;
+/// Half a 0.2 mm track.
+const HALF: f64 = 0.1;
+
+/// GND pads R1 (start) and R3 (far end), a +3V3 pad R2 between; a 0.2 mm
+/// gap everywhere.
+fn router(r2: (f64, f64)) -> Router {
+    let c = copper(
+        vec![
+            pad("R1", 0.0, 0.0, 0),
+            pad("R2", r2.0, r2.1, 1),
+            pad("R3", 20.0, 0.0, 0),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+    let limits = NetLimits::uniform(0.2, FabLimits::default());
+    Router::from_parts(c, limits, vec!["GND".into(), "+3V3".into()])
+}
+
+#[test]
+fn a_route_from_a_pad_takes_up_its_net() {
+    let r = router((10.0, 10.0));
+    let start = r.start_at(Pt::new(0.1, 0.0), TOP);
+    assert_eq!(start.net, Some(0));
+    assert_eq!(r.net_name(0), "GND");
+    // Nowhere in particular: no net.
+    assert_eq!(r.start_at(Pt::new(5.0, 5.0), TOP), Start::default());
+    // A pad isn't on the bottom.
+    assert_eq!(
+        r.start_at(Pt::ORIGIN, CopperLayer::Bottom),
+        Start::default()
+    );
+}
+
+#[test]
+fn the_guide_points_to_the_nearest_pad_not_yet_joined() {
+    let r = router((10.0, 10.0));
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    assert_eq!(r.guide(start, Pt::new(3.0, 0.0)), Some(Pt::new(20.0, 0.0)));
+    assert_eq!(r.guide(Start::default(), Pt::ORIGIN), None);
+}
+
+#[test]
+fn a_clear_step_goes_straight_then_diagonal() {
+    let r = router((10.0, 10.0));
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    let step = r.step(start, TOP, HALF, Pt::ORIGIN, Pt::new(8.0, 3.0));
+    assert_eq!(
+        step,
+        Step::Clear(vec![Pt::new(5.0, 0.0), Pt::new(8.0, 3.0)])
+    );
+}
+
+#[test]
+fn landing_on_the_routes_own_net_is_fine() {
+    let r = router((10.0, 10.0));
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    let step = r.step(start, TOP, HALF, Pt::ORIGIN, Pt::new(20.0, 0.0));
+    assert_eq!(step, Step::Clear(vec![Pt::new(20.0, 0.0)]));
+}
+
+#[test]
+fn another_nets_pad_is_refused_with_the_reason() {
+    let r = router((10.0, 0.0));
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    // Straight onto +3V3's pad: no way round ends there.
+    let step = r.step(start, TOP, HALF, Pt::ORIGIN, Pt::new(10.0, 0.0));
+    let Step::Blocked(blocked) = step else {
+        panic!("{step:?}");
+    };
+    assert_eq!(blocked.at, Pt::new(10.0, 0.0));
+    assert!(
+        blocked.reason.starts_with("Too close to R2 pad 1 on +3V3"),
+        "{}",
+        blocked.reason
+    );
+}
+
+#[test]
+fn the_other_bend_is_tried_first() {
+    // R2 sits on the straight-first way to (8, 3), not the diagonal-first.
+    let r = router((5.0, 0.0));
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    let step = r.step(start, TOP, HALF, Pt::ORIGIN, Pt::new(8.0, 3.0));
+    assert_eq!(
+        step,
+        Step::Clear(vec![Pt::new(3.0, 3.0), Pt::new(8.0, 3.0)])
+    );
+}
+
+#[test]
+fn a_step_bends_round_copper_in_the_way() {
+    // R2 is right on the line from R1 to R3.
+    let r = router((10.0, 0.0));
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    let Step::Clear(way) = r.step(start, TOP, HALF, Pt::ORIGIN, Pt::new(20.0, 0.0)) else {
+        panic!("should go round");
+    };
+    assert_eq!(way.last(), Some(&Pt::new(20.0, 0.0)));
+    // Every piece keeps its distance from R2.
+    let mut a = Pt::ORIGIN;
+    for &b in &way {
+        let d = Geometry::distance_to_segment(Pt::new(10.0, 0.0), a, b) - 0.5 - HALF;
+        assert!(d >= 0.2 - 0.001, "{way:?}");
+        a = b;
+    }
+}
+
+#[test]
+fn a_route_from_the_open_may_land_on_any_net() {
+    let r = router((10.0, 0.0));
+    let open = r.start_at(Pt::new(10.0, 5.0), TOP);
+    assert_eq!(open, Start::default());
+    let step = r.step(open, TOP, HALF, Pt::new(10.0, 5.0), Pt::new(10.0, 0.0));
+    assert_eq!(step, Step::Clear(vec![Pt::new(10.0, 0.0)]));
+}
+
+#[test]
+fn a_track_on_the_net_counts_as_its_own_copper() {
+    let c = copper(
+        vec![pad("R1", 0.0, 0.0, 0), pad("R2", 10.0, 0.6, 1)],
+        vec![(track(&[(0.0, 0.0), (5.0, 0.0)]), Some(0))],
+        Vec::new(),
+    );
+    let r = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    // Starting on the track picks up GND.
+    let start = r.start_at(Pt::new(3.0, 0.05), TOP);
+    assert_eq!(start.net, Some(0));
+    // Along y = 0 passes R2 0.1 mm off its edge: too close, and with no
+    // corner the other bend can't help, so it goes round.
+    let step = r.step(start, TOP, HALF, Pt::new(5.0, 0.0), Pt::new(15.0, 0.0));
+    assert!(
+        matches!(step, Step::Clear(ref way) if way.len() > 1),
+        "{step:?}"
+    );
+}

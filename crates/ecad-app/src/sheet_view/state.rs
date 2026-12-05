@@ -95,6 +95,7 @@ impl SheetView {
             routing: false,
             route_layer: CopperLayer::Top,
             route_pending: Vec::new(),
+            route_session: None,
             route_cursor: None,
             wire_mode: false,
             no_connect_mode: false,

@@ -52,6 +52,7 @@ mod pin_table_panel;
 mod pins;
 mod placing;
 mod replace_panel;
+mod route_plan;
 mod rules_classes;
 mod rules_edit;
 mod rules_panel;
@@ -245,6 +246,8 @@ pub struct SheetView {
     routing: bool,
     route_layer: CopperLayer,
     route_pending: Vec<Pt>,
+    /// The route going: what it started on and the copper then.
+    route_session: Option<route_plan::RouteSession>,
     route_cursor: Option<Pt>,
 
     wire_mode: bool,

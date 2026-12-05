@@ -375,24 +375,9 @@ pub fn paint_board(
         paint_ratsnest(view, bs, &overlay.ratsnest, window, cx);
     }
 
-    // The track being routed, faint on its layer, with a cross at the cursor.
-    if let Some(route) = overlay.route {
-        if route.len() >= 2 {
-            let pts: Vec<Pt> = route.iter().map(|p| bs.pt(*p)).collect();
-            let width = view.len(board.track_width * board.scale).max(1.0);
-            let mut color = layer_color(overlay.route_layer);
-            color.a = 0.5;
-            stroke_track(&pts, width, color, view, window);
-        }
-    }
-    if let Some(cursor) = overlay.route_cursor {
-        let center = view.sp(bs.pt(cursor));
-        let x: f32 = center.x.into();
-        let y: f32 = center.y.into();
-        let r = 8.0;
-        let color = layer_color(overlay.route_layer);
-        stroke_screen_line(x - r, y, x + r, y, 1.0, color, window);
-        stroke_screen_line(x, y - r, x, y + r, 1.0, color, window);
+    // The track being routed, its guide, and why a step is refused.
+    if let Some(route) = &overlay.route {
+        paint_route(view, bs, route, window, cx);
     }
 }
 

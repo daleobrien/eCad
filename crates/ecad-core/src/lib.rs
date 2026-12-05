@@ -46,10 +46,13 @@ pub mod plot;
 pub mod primitive;
 pub mod rails;
 pub mod replace;
+pub mod route;
 pub mod rules;
 pub mod segment_drag;
 pub mod shape_edit;
 pub mod svg;
+#[cfg(test)]
+mod test_copper;
 pub mod text_layout;
 pub mod track_edit;
 pub mod tracktidy;

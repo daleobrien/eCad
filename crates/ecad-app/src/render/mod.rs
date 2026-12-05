@@ -19,6 +19,7 @@ mod icons_pin;
 mod labels;
 mod primitives;
 mod ratsnest;
+mod route;
 mod text_svg;
 mod thumbnail;
 mod title;
@@ -32,6 +33,7 @@ pub(crate) use self::icons_net::*;
 pub(crate) use self::labels::*;
 pub(crate) use self::primitives::*;
 pub(crate) use self::ratsnest::*;
+pub(crate) use self::route::*;
 pub(crate) use self::text_svg::Face;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
@@ -253,12 +255,8 @@ pub struct BoardOverlay<'a> {
     pub outline_hover: bool,
     /// Draw the board as seen from below: mirrored, bottom copper nearest.
     pub from_below: bool,
-    /// The track being routed, in board millimetres (already including the
-    /// cursor), drawn faintly on `route_layer`.
-    pub route: Option<&'a [Pt]>,
-    pub route_layer: CopperLayer,
-    /// The snapped cursor, drawn as a cross while routing.
-    pub route_cursor: Option<Pt>,
+    /// The track being routed, with its guide and why a step is refused.
+    pub route: Option<RoutePreview<'a>>,
     /// Connections still to route, drawn as the ratsnest.
     pub ratsnest: Ratsnest<'a>,
     /// Which layers show, which is active, and how the others look.

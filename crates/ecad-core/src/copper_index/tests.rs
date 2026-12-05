@@ -2,69 +2,13 @@ use uuid::Uuid;
 
 use super::spacing::too_close;
 use super::*;
-use crate::board::{PadShape, Track, Via};
+use crate::board::Via;
 use crate::board_copper::PadSite;
-use crate::model::Size;
 use crate::rules::{FabLimits, NetLimits};
-
-/// A round top-layer pad of radius 0.5 at (`x`, `y`) on net `net`.
-fn pad(reference: &str, x: f64, y: f64, net: usize) -> PadSite {
-    PadSite {
-        placement: Uuid::from_u128(reference.bytes().fold(0, |n, b| n * 256 + u128::from(b))),
-        part: Uuid::nil(),
-        index: 0,
-        reference: reference.into(),
-        number: 1,
-        center: Pt::new(x, y),
-        corners: None,
-        radius: 0.5,
-        layers: layer_bit(CopperLayer::Top),
-        net: Some(net),
-        shape: PadShape::Circle,
-        size: Size::new(1.0, 1.0),
-        rotation: 0.0,
-        drill: None,
-        bottom: false,
-        unplated: false,
-        hole: Pt::new(x, y),
-        slot: None,
-        corner_radius: 0.0,
-        mask_grow: None,
-        paste_grow: None,
-    }
-}
-
-/// Copper with `pads` (each its own group), `tracks` joined to pad
-/// `joined[i]` (or a group of their own) and no vias.
-fn copper(pads: Vec<PadSite>, tracks: Vec<(Track, Option<usize>)>, vias: Vec<Via>) -> BoardCopper {
-    let mut group: Vec<usize> = (0..pads.len()).collect();
-    let base = pads.len();
-    for (t, (_, joined)) in tracks.iter().enumerate() {
-        group.push(joined.unwrap_or(base + t));
-    }
-    let base = group.len();
-    for v in 0..vias.len() {
-        group.push(base + v);
-    }
-    BoardCopper {
-        pads,
-        tracks: tracks.into_iter().map(|(t, _)| t).collect(),
-        vias,
-        zone_nets: Vec::new(),
-        group,
-    }
-}
+use crate::test_copper::{copper, pad, track};
 
 fn limits(gap: f64) -> NetLimits {
     NetLimits::uniform(gap, FabLimits::default())
-}
-
-fn track(points: &[(f64, f64)]) -> Track {
-    Track::new(
-        CopperLayer::Top,
-        0.2,
-        points.iter().map(|(x, y)| Pt::new(*x, *y)).collect(),
-    )
 }
 
 #[test]

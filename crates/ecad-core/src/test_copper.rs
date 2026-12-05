@@ -1,0 +1,71 @@
+//! Small boards' copper for tests: round pads and tracks, without footprints
+//! or a schematic.
+
+use uuid::Uuid;
+
+use crate::board::{CopperLayer, PadShape, Track, Via};
+use crate::board_copper::{layer_bit, BoardCopper, PadSite};
+use crate::geometry::Pt;
+use crate::model::Size;
+
+/// A round top-layer pad 1 mm across at (`x`, `y`) on net `net`, its
+/// placement named by `reference`.
+pub(crate) fn pad(reference: &str, x: f64, y: f64, net: usize) -> PadSite {
+    PadSite {
+        placement: Uuid::from_u128(reference.bytes().fold(0, |n, b| n * 256 + u128::from(b))),
+        part: Uuid::nil(),
+        index: 0,
+        reference: reference.into(),
+        number: 1,
+        center: Pt::new(x, y),
+        corners: None,
+        radius: 0.5,
+        layers: layer_bit(CopperLayer::Top),
+        net: Some(net),
+        shape: PadShape::Circle,
+        size: Size::new(1.0, 1.0),
+        rotation: 0.0,
+        drill: None,
+        bottom: false,
+        unplated: false,
+        hole: Pt::new(x, y),
+        slot: None,
+        corner_radius: 0.0,
+        mask_grow: None,
+        paste_grow: None,
+    }
+}
+
+/// A 0.2 mm top-layer track through `points`.
+pub(crate) fn track(points: &[(f64, f64)]) -> Track {
+    Track::new(
+        CopperLayer::Top,
+        0.2,
+        points.iter().map(|(x, y)| Pt::new(*x, *y)).collect(),
+    )
+}
+
+/// Copper with `pads` (each its own group), `tracks` each joined to the
+/// pad given (or a group of its own), and `vias`.
+pub(crate) fn copper(
+    pads: Vec<PadSite>,
+    tracks: Vec<(Track, Option<usize>)>,
+    vias: Vec<Via>,
+) -> BoardCopper {
+    let mut group: Vec<usize> = (0..pads.len()).collect();
+    let base = pads.len();
+    for (t, (_, joined)) in tracks.iter().enumerate() {
+        group.push(joined.unwrap_or(base + t));
+    }
+    let base = group.len();
+    for v in 0..vias.len() {
+        group.push(base + v);
+    }
+    BoardCopper {
+        pads,
+        tracks: tracks.into_iter().map(|(t, _)| t).collect(),
+        vias,
+        zone_nets: Vec::new(),
+        group,
+    }
+}

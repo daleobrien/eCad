@@ -137,12 +137,14 @@ shapes).
   pours, board edge) in a grid of buckets, each shape grown by the clearance
   that applies to its net pair. Design Check uses it too. (Pads, tracks and
   vias so far; pours and the board edge join with P7.)
-- [ ] **Net-aware click routing,** improved: starting on copper picks up its
+- [x] **Net-aware click routing,** improved: starting on copper picks up its
   net and its width; a guide line points to the nearest unconnected pad;
   landing on the same net's copper finishes; other nets' copper is refused
   with the reason shown.
-- [ ] **Walkaround from day one:** segments bend round obstacles as the
-  cursor moves rather than turning red or stopping short.
+- [x] **Walkaround from day one:** segments bend round obstacles as the
+  cursor moves rather than turning red or stopping short. (Round one
+  obstacle at a time for now; a step that can't get round turns red with
+  the reason.)
 - [x] Design Check becomes **status, not a hunt:** a light in the toolbar
   with "2 unrouted, 0 problems", and the list in the Check tab.
 - **Code:** `ecad-core::copper_index`, `ecad-core::route`, and

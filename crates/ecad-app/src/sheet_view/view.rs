@@ -149,21 +149,16 @@ impl Render for SheetView {
         } else {
             None
         };
-        let route_points: Option<Vec<Pt>> = if self.routing {
-            let mut pts = self.route_pending.clone();
-            if let Some(cursor) = self.route_cursor {
-                match pts.last().copied() {
-                    Some(last) if last.distance(cursor) > 1e-6 => {
-                        pts.extend(route45(last, cursor));
-                    }
-                    None => pts.push(cursor),
-                    _ => {}
-                }
-            }
-            Some(pts)
+        // The route going, bent round other nets' copper or refused with the
+        // reason, and a guide to the nearest pad of its net not yet joined.
+        let (route_points, route_blocked) = if self.routing {
+            let (points, blocked) = self.route_preview_points();
+            (Some(points), blocked)
         } else {
-            None
+            (None, None)
         };
+        let route_guide = route_cursor.and_then(|cursor| self.route_guide(cursor));
+        let route_width = self.route_session_width();
         // Design Check runs as you work; its marks show while its tab is open.
         let report = self.check_report();
         let checking = self.show_right && self.right_tab == RightTab::Check;
@@ -289,9 +284,18 @@ impl Render for SheetView {
                                     outline_selected,
                                     outline_hover,
                                     from_below,
-                                    route: route_points.as_deref(),
-                                    route_layer,
-                                    route_cursor,
+                                    route: route_points.as_deref().map(|points| {
+                                        crate::render::RoutePreview {
+                                            points,
+                                            layer: route_layer,
+                                            width: route_width.unwrap_or(board.track_width),
+                                            cursor: route_cursor,
+                                            blocked: route_blocked
+                                                .as_ref()
+                                                .map(|(at, why)| (*at, why.as_str())),
+                                            guide: route_guide,
+                                        }
+                                    }),
                                     ratsnest: crate::render::Ratsnest {
                                         connections: &connections,
                                         bundled: bundle_ratsnest,

@@ -11,11 +11,14 @@ use ecad_core::net_props::BaseClass;
 use ecad_core::rules::class_values;
 use ecad_core::Board;
 
+const GRID_GAP: Pixels = px(2.0);
+const FAB_GAP: Pixels = px(6.0);
+
 impl SheetView {
     /// The fab's minimums, typed in, for a board made to its own.
     pub(super) fn fab_limits_grid(&self, cx: &mut Context<Self>) -> Div {
         let limits = self.board_ref().map(Board::limits).unwrap_or_default();
-        let mut grid = div().flex().flex_col().gap(px(2.0));
+        let mut grid = div().flex().flex_col().gap(GRID_GAP);
         for (i, field) in FabField::ALL.into_iter().enumerate() {
             let target = EditTarget::FabLimit(field);
             grid = grid.child(
@@ -23,7 +26,7 @@ impl SheetView {
                     .id(("rules-fab-limit", i))
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(FAB_GAP)
                     .child(div().flex_1().text_sm().child(field.label()))
                     .child(self.edit_box(
                         "value",
@@ -41,7 +44,7 @@ impl SheetView {
     /// board's, or are set here, in bold), then the drawing's own (named,
     /// based on a built-in one, and removable).
     pub(super) fn class_rows(&self, board: &Board, cx: &mut Context<Self>) -> Div {
-        let mut rows = div().flex().flex_col().gap(px(2.0));
+        let mut rows = div().flex().flex_col().gap(GRID_GAP);
         for (row, base) in BaseClass::ALL.into_iter().enumerate() {
             let (width, gap) = class_values(&self.drawing, board, base.name());
             let own = self
@@ -129,13 +132,13 @@ impl SheetView {
                     .id(("rules-own-class", own))
                     .flex()
                     .flex_col()
-                    .gap(px(2.0))
+                    .gap(GRID_GAP)
                     .child(table_row(("rules-own-row", own), name, track, gap))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(6.0))
+                            .gap(FAB_GAP)
                             .child(quiet("based on".into()))
                             .child(based),
                     ),

@@ -132,7 +132,7 @@ variants.
 - [x] **Connect by name:** type a net name on a pin's free end (or pick one
   from a list of nets) and it joins that net with a short stub and label.
   No wire needed across the sheet.
-- [ ] **Tidy the sheet:** a command (and suggestions) to straighten wires,
+- [x] **Tidy the sheet:** a command (and suggestions) to straighten wires,
   line up parts and labels, and keep power up and ground down, previewed
   as ghosts like Arrange.
 - [ ] **Auto label placement:** references and values placed clear of wires

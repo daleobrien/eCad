@@ -69,6 +69,7 @@ mod shape_panel;
 mod sheet_panel;
 mod sheet_tabs;
 mod state;
+mod tidy_panel;
 mod toolbar;
 mod tooltips;
 mod track_drag;
@@ -254,6 +255,8 @@ pub struct SheetView {
     placement_open: bool,
     /// Tools ▸ Annotate Parts…: its preview, open in the Details panel.
     annotating: Option<ecad_core::annotate::AnnotateMode>,
+    /// Tools ▸ Tidy Sheet…: which tidyings are on, while its card is open.
+    tidying: Option<ecad_core::tidy_sheet::Which>,
     /// Edit ▸ Find and Replace…: what it's set to, while its card is open.
     replacing: Option<replace_panel::ReplaceSettings>,
     /// Tools ▸ New Part from Pin Table: the table read, while its card is

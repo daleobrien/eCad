@@ -93,6 +93,7 @@ impl SheetView {
             details_open: false,
             placement_open: false,
             annotating: None,
+            tidying: None,
             replacing: None,
             pin_table: None,
             arrange: arrange_panel::ArrangeSettings::schematic(),

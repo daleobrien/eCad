@@ -416,6 +416,22 @@ gaps between pads, between vias and tracks, and between plated holes and
 tracks; it warns about tracks narrower than their net wants and calls
 tracks under the fab's minimum an error.
 
+## Tidying a sheet
+
+**Tools ▸ Tidy Sheet…** opens a card in the details saying what tidying
+this sheet would change, and shows it on the sheet as faint ghosts before
+anything moves:
+
+- **Wires:** a wire joined only at its two ends is laid again, the way a
+  pin-to-pin wire is, where that takes fewer corners (wires something else
+  joins part-way along are left alone).
+- **Symbols:** ground symbols point down and power symbols up.
+- **Grid:** a part whose pins are off the grid moves onto it, its wiring
+  following as when dragged.
+
+Switch any of them off at the top of the card. **Apply** makes the changes
+as one undo; **Cancel** leaves the sheet as it was.
+
 ## Numbering parts
 
 **Tools ▸ Annotate Parts…** opens a preview in the Details panel before

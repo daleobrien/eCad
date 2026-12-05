@@ -120,6 +120,9 @@ pub(crate) struct Ghost {
     pub drawn: Drawn,
     pub bounds: Rect,
     pub to: Pt,
+    /// Shown where it is, reshaped (Tidy Sheet's wires and symbols), rather
+    /// than left out when it doesn't move.
+    pub in_place: bool,
 }
 
 /// Each of `ghosts` drawn faintly where Arrange puts it, with a dashed line
@@ -134,6 +137,9 @@ pub(crate) fn paint_ghosts(
 ) {
     for ghost in ghosts {
         if ghost.to.x.abs() < 1e-9 && ghost.to.y.abs() < 1e-9 {
+            if ghost.in_place {
+                paint_drawn(&ghost.drawn, ghost.to, bs, view, Look::Ghost, window, cx);
+            }
             continue;
         }
         let from = ghost.bounds.center();

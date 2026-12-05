@@ -56,6 +56,7 @@ pub mod svg;
 #[cfg(test)]
 mod test_copper;
 pub mod text_layout;
+pub mod tidy_sheet;
 pub mod track_edit;
 pub mod tracktidy;
 pub mod units;

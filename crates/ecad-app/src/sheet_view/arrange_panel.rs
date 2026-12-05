@@ -594,6 +594,7 @@ impl SheetView {
                 drawn: item.drawn,
                 bounds: item.bounds,
                 to: item.to,
+                in_place: false,
             })
             .collect();
         Some((board, ghosts))

@@ -838,3 +838,12 @@ original Swift sources have been removed from the repository.
   In the app (`sheet_view/pin_net.rs`), double-clicking a free pin end types
   the name there with matching nets listed to pick; the Pins card gains a
   Net box per pin, which connects a free pin or renames a pin's net.
+- **2026-12-05 (Tidy Sheet, roadmap S3 part 3):** `ecad-core::tidy_sheet`
+  plans straightening wires joined only at their ends (laid again with
+  fewer corners), turning supply symbols (ground down, power up) and moving
+  off-grid parts onto the grid (with `Follow`), and applies the chosen ones.
+  Tools ▸ Tidy Sheet… opens a card (`sheet_view/tidy_panel.rs`) with the
+  three switches and counts; the changes show as ghosts (Arrange's, with
+  `Ghost::in_place` for reshaped wires and symbols) until Apply. Lining up
+  parts in rows and moving labels clear of wires come with auto label
+  placement, next.

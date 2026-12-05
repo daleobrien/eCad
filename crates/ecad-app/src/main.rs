@@ -37,6 +37,7 @@ gpui::actions!(
         Print,
         ExportManufacturing,
         Annotate,
+        TidySheet,
         PartFromPinTable,
         Route,
         AddPour,
@@ -106,6 +107,9 @@ fn main() {
             });
             cx.on_action(|_: &Annotate, cx| {
                 with_sheet(cx, |view, _window, cx| view.start_annotate(cx));
+            });
+            cx.on_action(|_: &TidySheet, cx| {
+                with_sheet(cx, |view, _window, cx| view.start_tidy(cx));
             });
             cx.on_action(|_: &Route, cx| {
                 with_sheet(cx, |view, _window, cx| view.toggle_routing(cx));
@@ -364,6 +368,7 @@ fn menus() -> Vec<Menu> {
             name: "Tools".into(),
             items: vec![
                 MenuItem::action("Annotate Parts…", Annotate),
+                MenuItem::action("Tidy Sheet…", TidySheet),
                 MenuItem::action("New Part from Pin Table", PartFromPinTable),
                 MenuItem::separator(),
                 MenuItem::action("Route Tracks", Route),

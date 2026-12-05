@@ -197,7 +197,10 @@ impl Render for SheetView {
             _ => None,
         };
         let picked_up = self.placing_preview();
-        let ghosts = self.arrange_ghosts();
+        // Arrange's plan, or Tidy Sheet's, as ghosts on the sheet.
+        let ghosts = self
+            .arrange_ghosts()
+            .or_else(|| self.tidy_ghosts().map(|ghosts| (false, ghosts)));
         let overlay = Overlay {
             selection: self.selection.clone(),
             hover: self.hover,

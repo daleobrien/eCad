@@ -56,6 +56,10 @@ impl SheetView {
         if let Some(annotate) = self.annotate_card(cx) {
             return inspector_frame(content.child(annotate));
         }
+        // And Tidy Sheet's.
+        if let Some(tidy) = self.tidy_card(cx) {
+            return inspector_frame(content.child(tidy));
+        }
         // And Find and Replace's.
         if let Some(replace) = self.replace_card(cx) {
             return inspector_frame(content.child(replace));

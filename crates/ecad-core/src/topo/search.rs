@@ -7,9 +7,30 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
 use super::{Face, Leg, Map, Plan, SEARCH_LIMIT, VIA_COST};
+use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, polygon_contains};
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::route::Router;
+
+/// Why a search found no way, and where it got stuck: the nearest it got
+/// to the end, and on which layer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NoWay {
+    pub reason: String,
+    pub near: Option<(Pt, CopperLayer)>,
+}
+
+impl From<NoWay> for String {
+    fn from(no: NoWay) -> String {
+        no.reason
+    }
+}
+
+impl std::fmt::Display for NoWay {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.reason)
+    }
+}
 
 /// A triangle on a layer (by its place in [`Map::layers`]).
 type Node = (usize, Face);
@@ -71,7 +92,7 @@ impl Map {
         from_layers: u32,
         to: Pt,
         to_layers: u32,
-    ) -> Result<Plan, String> {
+    ) -> Result<Plan, NoWay> {
         self.find(router, (from, from_layers), (to, to_layers), true)
     }
 
@@ -81,11 +102,14 @@ impl Map {
         router: &Router,
         from: Pt,
         to: Pt,
-        layer: crate::board::CopperLayer,
-    ) -> Result<Leg, String> {
+        layer: CopperLayer,
+    ) -> Result<Leg, NoWay> {
         let on = layer_bit(layer);
         let mut plan = self.find(router, (from, on), (to, on), false)?;
-        plan.legs.pop().ok_or_else(|| "No way through".to_string())
+        plan.legs.pop().ok_or_else(|| NoWay {
+            reason: "No way through".to_string(),
+            near: None,
+        })
     }
 
     /// The search, from `from` on any of its layers (a bitmask) to `to` on
@@ -96,7 +120,7 @@ impl Map {
         (from, from_layers): (Pt, u32),
         (to, to_layers): (Pt, u32),
         vias: bool,
-    ) -> Result<Plan, String> {
+    ) -> Result<Plan, NoWay> {
         let at = |p: Pt, layers: u32| -> Vec<Node> {
             self.layers
                 .iter()
@@ -105,14 +129,29 @@ impl Map {
                 .flat_map(|(i, space)| space.faces_at(p).into_iter().map(move |f| (i, f)))
                 .collect()
         };
+        // The first of `layers` the board has, for saying where.
+        let first_of = |layers: u32| {
+            self.layers
+                .iter()
+                .map(|space| space.layer)
+                .find(|layer| layers & layer_bit(*layer) != 0)
+        };
         let starts = at(from, from_layers);
         if starts.is_empty() {
-            return Err("The start is too close to another net's copper".into());
+            return Err(NoWay {
+                reason: "The start is too close to another net's copper".into(),
+                near: first_of(from_layers).map(|layer| (from, layer)),
+            });
         }
         let ends = at(to, to_layers);
         if ends.is_empty() {
-            return Err("The end is too close to another net's copper".into());
+            return Err(NoWay {
+                reason: "The end is too close to another net's copper".into(),
+                near: first_of(to_layers).map(|layer| (to, layer)),
+            });
         }
+        // How near the search got to the end, and where: where it's stuck.
+        let mut nearest: Option<(f64, Pt, CopperLayer)> = None;
 
         let mut reached: HashMap<Node, Reached> = HashMap::new();
         let mut open = BinaryHeap::new();
@@ -147,6 +186,18 @@ impl Map {
             }
             let (layer, face) = node;
             let space = &self.layers[layer];
+            // Its corner nearest the end: on the copper in the way, when
+            // that's what stops it (where it came in may be far back, in a
+            // long triangle).
+            let corner = space
+                .corners(face)
+                .into_iter()
+                .min_by(|a, b| a.distance(to).total_cmp(&b.distance(to)))
+                .unwrap_or(here.at);
+            let left = corner.distance(to);
+            if nearest.is_none_or(|(best, _, _)| left < best) {
+                nearest = Some((left, corner, space.layer));
+            }
             let mut next: Vec<(Node, f64, Pt, Link)> = space
                 .crossings(face)
                 .into_iter()
@@ -193,7 +244,10 @@ impl Map {
                 }
             }
         }
-        Err("No way through: every way is blocked by other nets' copper".into())
+        Err(NoWay {
+            reason: "No way through: every way is blocked by other nets' copper".into(),
+            near: nearest.map(|(_, at, layer)| (at, layer)),
+        })
     }
 
     /// The legs of the corridor that ends at `end`, walking back from it.

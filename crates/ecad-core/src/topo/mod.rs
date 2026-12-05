@@ -11,6 +11,7 @@ mod space;
 #[cfg(test)]
 mod tests;
 
+pub use search::NoWay;
 pub use space::{Face, FreeSpace};
 
 use crate::board::CopperLayer;

@@ -14,6 +14,12 @@ impl SheetView {
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
+        // Clicking a suggested route's ghost lays it.
+        if let Some(index) = self.suggestion_at(bp) {
+            self.accept_suggestion(index);
+            cx.notify();
+            return;
+        }
         let toggling = ev.modifiers.shift || ev.modifiers.secondary();
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         self.board_pad = None;

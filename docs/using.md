@@ -700,6 +700,18 @@ the same control: a grey strip with the chosen option raised in white.
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
+- **Suggestions.** **Suggest** in the Connections card works out the new
+  router's way for the selected footprints' connections (or every
+  connection, with none selected), each round the ones before, and shows
+  them as ghosts. **Return** (or **Accept all**) lays them all as one
+  undo, clicking a ghost lays just that one, and **Esc** (or **Dismiss**)
+  drops them; changing the board drops them too. One it can't route gets a
+  red ring on the board where it got stuck, and the card says why: for a
+  gap too narrow, how much a track needs and how much there is ("A track
+  needs 0.65 mm between U3 pad 2 and J1 pad 1; there's 0.40 mm"), and,
+  when the two are on different footprints, a fix to click ("Move J1
+  0.3 mm right"), which moves it (its routes following) and suggests
+  again.
 - **Routes follow their parts.** Drag a footprint and the new router's
   routes on its pads, or bending round them, are laid again as you go:
   the old tracks fade and the new way shows as a ghost, catching up with

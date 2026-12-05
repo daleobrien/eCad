@@ -537,6 +537,21 @@ impl SheetView {
                 _ => {}
             }
         }
+        // Suggested routes: Return lays them all, Esc dismisses them.
+        if self.suggesting.is_some() && !self.routing {
+            match key.as_str() {
+                "enter" | "return" => {
+                    self.accept_all_suggestions(cx);
+                    return;
+                }
+                "escape" => {
+                    self.suggesting = None;
+                    cx.notify();
+                    return;
+                }
+                _ => {}
+            }
+        }
         if self.routing {
             match key.as_str() {
                 "escape" => {

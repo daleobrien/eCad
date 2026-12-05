@@ -164,6 +164,8 @@ impl Render for SheetView {
         let (pour_fills, pours_updating) = self.pour_fills(cx);
         // Routes a footprint drag carries, laid again where they'd go.
         let reflowing = self.reflow_ghosts(cx);
+        // Suggested routes, as ghosts.
+        let suggested = self.suggestions_shown();
         let pour_strength = self.pour_shade.strength(pours_updating);
         let pour_outline = self.pour_outline_shown();
         let pour_cursor = self.pour_cursor;
@@ -318,6 +320,7 @@ impl Render for SheetView {
                                         note: ghost.note(),
                                     }),
                                     reflowing: reflowing.as_slice(),
+                                    suggested: suggested.as_slice(),
                                     pours: &pour_fills,
                                     pour_strength,
                                     stitching: stitching

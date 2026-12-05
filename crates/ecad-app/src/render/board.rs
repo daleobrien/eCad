@@ -376,8 +376,9 @@ pub fn paint_board(
         paint_ratsnest(view, bs, &overlay.ratsnest, window, cx);
     }
 
-    // Routes following a dragged footprint, as ghosts.
+    // Routes following a dragged footprint, and suggested routes, as ghosts.
     paint_reflow(view, bs, overlay.reflowing, window);
+    paint_suggestions(view, bs, overlay.suggested, window, cx);
     // The new router's ghost, under the track being routed.
     if let Some(topo) = &overlay.topo {
         paint_topo(view, bs, topo, window, cx);

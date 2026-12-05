@@ -204,7 +204,7 @@ The main way of working once Phase 4 is in.
   follows.
 - [ ] **Layer painting:** brush an area to say "this bundle goes on the
   bottom here", and the engine adds the vias.
-- [ ] **Suggestions:** for selected connections (or all), the engine shows
+- [x] **Suggestions:** for selected connections (or all), the engine shows
   ghost routes to accept with **Return**, accept one by one, or dismiss.
   When it can't route something it says why, with a fix to try ("3 tracks
   need 1.2 mm between U3 and J1; there's 0.8 mm. Move J1 1 mm right?").

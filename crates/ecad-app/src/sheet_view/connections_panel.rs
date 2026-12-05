@@ -107,6 +107,7 @@ impl SheetView {
         card.child(self.routability_strip(routability))
             .child(self.connection_rows(connections, cx))
             .children(route_all)
+            .child(self.suggest_section(cx))
             .children(self.lay_note.clone().map(quiet))
             .child(shown)
     }

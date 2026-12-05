@@ -71,6 +71,7 @@ mod shape_panel;
 mod sheet_panel;
 mod sheet_tabs;
 mod state;
+mod suggesting;
 mod tidy_panel;
 mod toolbar;
 mod tooltips;
@@ -255,6 +256,8 @@ pub struct SheetView {
     lay_note: Option<String>,
     /// The new router's routes a footprint drag carries, as ghosts.
     reflow: reflow_live::ReflowState,
+    /// Suggested routes, shown as ghosts until accepted or dismissed.
+    suggesting: Option<suggesting::Suggesting>,
     /// How routable the board was before the last move of a footprint, to
     /// show what the move changed; cleared by any other change.
     routability_before: Option<ecad_core::connections::Routability>,

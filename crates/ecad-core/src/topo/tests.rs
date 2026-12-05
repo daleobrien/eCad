@@ -107,8 +107,12 @@ fn walls_on_both_layers_leave_no_way() {
     let bottom_wall = Track::new(BOTTOM, 0.2, vec![Pt::new(10.0, -10.0), Pt::new(10.0, 10.0)]);
     let r = router(&[], vec![top_wall, bottom_wall]);
     let m = map(&r, &[TOP, BOTTOM]);
-    let found = m.search(&r, Pt::ORIGIN, top(), Pt::new(20.0, 0.0), top());
-    assert!(found.is_err());
+    let no = m
+        .search(&r, Pt::ORIGIN, top(), Pt::new(20.0, 0.0), top())
+        .unwrap_err();
+    // Stuck at the wall, short of it.
+    let (at, _) = no.near.unwrap();
+    assert!(at.x < 10.0, "{at:?}");
 }
 
 #[test]
@@ -116,10 +120,9 @@ fn a_start_inside_another_nets_room_is_refused() {
     let r = router(&[(0.7, 0.0)], Vec::new());
     let m = map(&r, &[TOP]);
     let found = m.search(&r, Pt::ORIGIN, top(), Pt::new(20.0, 0.0), top());
-    assert_eq!(
-        found,
-        Err("The start is too close to another net's copper".to_string())
-    );
+    let no = found.unwrap_err();
+    assert_eq!(no.reason, "The start is too close to another net's copper");
+    assert_eq!(no.near, Some((Pt::ORIGIN, TOP)));
 }
 
 #[test]

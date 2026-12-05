@@ -888,3 +888,13 @@ original Swift sources have been removed from the repository.
   background thread and shows them as ghosts with the old tracks faded;
   letting go, nudging, turning or flipping lays them for real in the
   move's undo.
+- **2026-12-06 (P5 part 1, suggestions):** `ecad-core::suggest` routes
+  each connection asked for in turn, round the ones before, on a copy of
+  the drawing (`plan_route`/`route_with`, now also behind Tab and Route);
+  a search that fails reports where it got nearest (`topo::NoWay`), and
+  `suggest::diagnose` names the two pieces of copper there, the gap a
+  track needs against the gap there is, and a `MoveFix` moving one
+  footprint apart. In the app (`sheet_view/suggesting.rs`) Suggest runs it
+  in the background and shows ghosts: Return or Accept all lays them,
+  clicking one lays it, Esc dismisses; failures show a red ring and the
+  reason, with the fix to click.

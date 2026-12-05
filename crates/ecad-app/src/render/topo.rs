@@ -81,20 +81,66 @@ pub(crate) fn paint_reflow(
     window: &mut Window,
 ) {
     for r in reflowing {
-        for track in &r.laying.tracks {
-            let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
-            let width = view.len(track.width * bs.scale()).max(1.0);
-            stroke_track(
-                &pts,
-                width,
-                faded(layer_color(track.layer), 0.6),
-                view,
-                window,
-            );
+        paint_laying(view, bs, &r.laying, window);
+    }
+}
+
+/// Suggested routes: ghosts for those found; for one stuck, a red ring
+/// where, and the reason beside it.
+pub(crate) fn paint_suggestions(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    suggested: &[ecad_core::suggest::Suggestion],
+    window: &mut Window,
+    cx: &mut App,
+) {
+    for suggestion in suggested {
+        match &suggestion.result {
+            Ok(laying) => paint_laying(view, bs, laying, window),
+            Err(why) => {
+                let Some(at) = why.at else {
+                    continue;
+                };
+                let centre = view.sp(bs.pt(at));
+                stroke_circle(centre, 10.0, 2.0, board_colors::CROSSING, window);
+                let text: String = why.reason.chars().take(MAX_NOTE).collect();
+                let (x, y): (f32, f32) = (centre.x.into(), centre.y.into());
+                let width = text.chars().count() as f32 * 6.2 + 12.0;
+                let back = Bounds::new(point(px(x + 14.0), px(y + 9.0)), size(px(width), px(18.0)));
+                window.paint_quad(
+                    fill(back, board_colors::RATSNEST_BADGE).corner_radii(Corners::all(px(4.0))),
+                );
+                let label = point(px(x + 14.0 + width / 2.0), px(y + 18.0));
+                draw_text_centered(&text, label, 11.0, board_colors::CROSSING, window, cx);
+            }
         }
-        let ring = view.len(0.3 * bs.scale()).max(3.0);
-        for via in &r.laying.vias {
-            stroke_circle(view.sp(bs.pt(via.at)), ring, 1.5, board_colors::VIA, window);
-        }
+    }
+}
+
+/// The most of a reason shown on the board; the Connections card has it
+/// all.
+const MAX_NOTE: usize = 90;
+
+/// A route's tracks as faint ghosts on their layers, and its vias as rings.
+fn paint_laying(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    laying: &ecad_core::laid::Laying,
+    window: &mut Window,
+) {
+    for track in &laying.tracks {
+        let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
+        let width = view.len(track.width * bs.scale()).max(1.0);
+        stroke_track(
+            &pts,
+            width,
+            faded(layer_color(track.layer), 0.6),
+            view,
+            window,
+        );
+    }
+    let ring = view.len(0.3 * bs.scale()).max(3.0);
+    for via in &laying.vias {
+        stroke_circle(view.sp(bs.pt(via.at)), ring, 1.5, board_colors::VIA, window);
     }
 }

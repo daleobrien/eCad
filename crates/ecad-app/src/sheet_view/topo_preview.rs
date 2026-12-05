@@ -110,14 +110,17 @@ fn ghost(map: &Map, router: &Router, layer: CopperLayer, from: Pt, to: Pt) -> To
         .iter()
         .find(|pad| pad.center.distance(to) < 1e-6)
         .map_or(on, |pad| pad.layers);
-    let found = map.search(router, from, on, to, to_layers).map(|plan| {
-        let start = map.start();
-        let half = map.half();
-        (
-            band(router, start, half, &plan, Style::AnyAngle),
-            band(router, start, half, &plan, Style::Diagonal),
-        )
-    });
+    let found = map
+        .search(router, from, on, to, to_layers)
+        .map_err(String::from)
+        .map(|plan| {
+            let start = map.start();
+            let half = map.half();
+            (
+                band(router, start, half, &plan, Style::AnyAngle),
+                band(router, start, half, &plan, Style::Diagonal),
+            )
+        });
     TopoGhost {
         triangles,
         found,

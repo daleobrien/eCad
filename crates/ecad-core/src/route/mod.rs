@@ -281,6 +281,16 @@ impl Router {
     /// Why `clash` refuses a step.
     pub(crate) fn reason(&self, clash: &Clash) -> String {
         let shape = &self.index.shapes[clash.shape];
+        let what = self.describe(shape);
+        format!(
+            "Too close to {what}: {:.2} mm, needs {:.2} mm",
+            clash.has, clash.needs
+        )
+    }
+
+    /// What `shape` is, in plain words: "R2 pad 1 on +3V3", "a track on
+    /// GND", "a via".
+    pub(crate) fn describe(&self, shape: &Shape) -> String {
         let what = match shape.item {
             Item::Pad(p) => {
                 let pad = &self.copper.pads[p];
@@ -293,9 +303,6 @@ impl Router {
             .net
             .map(|net| format!(" on {}", self.net_name(net)))
             .unwrap_or_default();
-        format!(
-            "Too close to {what}{on}: {:.2} mm, needs {:.2} mm",
-            clash.has, clash.needs
-        )
+        format!("{what}{on}")
     }
 }

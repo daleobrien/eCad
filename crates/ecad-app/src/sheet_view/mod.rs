@@ -44,6 +44,7 @@ mod net_class_menu;
 mod net_edit;
 mod net_rail;
 mod no_connect;
+mod nudge_drag;
 mod pad_select;
 mod panels;
 mod part_details;
@@ -261,6 +262,8 @@ pub struct SheetView {
     suggesting: Option<suggesting::Suggesting>,
     /// A stroke to route along, armed by Sketch or being drawn.
     sketch: Option<guide::Sketch>,
+    /// The ghost of a laid route being dragged to pass somewhere new.
+    nudge: nudge_drag::NudgeState,
     /// How routable the board was before the last move of a footprint, to
     /// show what the move changed; cleared by any other change.
     routability_before: Option<ecad_core::connections::Routability>,

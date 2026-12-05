@@ -119,6 +119,69 @@ fn a_guide_picks_which_side_of_a_wall_the_route_passes() {
     }
 }
 
+#[test]
+fn dragging_a_route_over_a_wall_takes_it_round_the_other_side() {
+    let r = walled();
+    let below = Guide::new(
+        vec![Pt::ORIGIN, Pt::new(10.0, -4.0), Pt::new(20.0, 0.0)],
+        1.0,
+    );
+    let laid = route_along(
+        &r,
+        &setup(6.0),
+        |_| Style::Diagonal,
+        request(),
+        Some(&below),
+    )
+    .unwrap();
+    let (_, lo) = swing(&laid);
+    assert!(lo < -1.0, "{lo}");
+    // Grab it under the wall and drag it over the top.
+    let grab = Pt::new(10.0, lo);
+    let nudged = nudge_with(
+        &r,
+        &setup(6.0),
+        &laid.route,
+        &laid.tracks,
+        grab,
+        Pt::new(10.0, 3.0),
+    )
+    .unwrap();
+    let (hi, lo) = swing(&nudged);
+    assert!(hi > 1.0 && lo > -0.5, "{hi} {lo}");
+    assert_eq!(nudged.route.id, laid.route.id);
+}
+
+#[test]
+fn dragging_a_route_into_open_board_leaves_it_the_same_way_round() {
+    let r = walled();
+    let below = Guide::new(
+        vec![Pt::ORIGIN, Pt::new(10.0, -4.0), Pt::new(20.0, 0.0)],
+        1.0,
+    );
+    let laid = route_along(
+        &r,
+        &setup(6.0),
+        |_| Style::Diagonal,
+        request(),
+        Some(&below),
+    )
+    .unwrap();
+    let (_, lo) = swing(&laid);
+    // A little further below: still under the wall.
+    let nudged = nudge_with(
+        &r,
+        &setup(6.0),
+        &laid.route,
+        &laid.tracks,
+        Pt::new(10.0, lo),
+        Pt::new(10.0, -3.0),
+    )
+    .unwrap();
+    let (hi, lo) = swing(&nudged);
+    assert!(lo < -1.0 && hi < 0.5, "{hi} {lo}");
+}
+
 fn end(reference: &str, x: f64, y: f64) -> End {
     End {
         placement: Uuid::nil(),

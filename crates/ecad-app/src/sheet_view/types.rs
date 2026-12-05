@@ -60,6 +60,13 @@ pub(crate) enum Drag {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) enum BoardDrag {
     Idle,
+    /// A route the new router laid, dragged from `grab` to `at` to pass
+    /// there.
+    Nudge {
+        route: Uuid,
+        grab: Pt,
+        at: Pt,
+    },
     Move {
         start: Pt,
         reference: Pt,

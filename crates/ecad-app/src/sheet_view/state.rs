@@ -94,6 +94,7 @@ impl SheetView {
             reflow: Default::default(),
             suggesting: None,
             sketch: None,
+            nudge: Default::default(),
             routability_before: None,
             details_open: false,
             placement_open: false,

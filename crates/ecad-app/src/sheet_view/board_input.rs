@@ -37,6 +37,12 @@ impl SheetView {
         // Pressing the track selected on its own picks a piece or a corner
         // of it to drag.
         self.track_piece = None;
+        // Pressing a track the new router laid gets ready to drag the
+        // route somewhere new.
+        if !toggling && self.press_route(bp) {
+            cx.notify();
+            return;
+        }
         if !toggling && self.press_selected_track(bp, pitch) {
             cx.notify();
             return;
@@ -188,12 +194,14 @@ impl SheetView {
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
-        if self.sketch_drag(bp) {
+        if self.sketch_drag(bp) || self.drag_route(bp) {
             cx.notify();
             return;
         }
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         match self.board_drag {
+            // Handled above.
+            BoardDrag::Nudge { .. } => {}
             BoardDrag::Idle => {
                 let hot = self.board_placement_at(bp);
                 let edge = hot.is_none() && !self.board_is_endless() && self.board_edge_at(bp);
@@ -356,6 +364,10 @@ impl SheetView {
 
     pub(crate) fn board_mouse_up(&mut self, cx: &mut Context<Self>) {
         if self.sketch_release(cx) {
+            return;
+        }
+        if self.release_route() {
+            cx.notify();
             return;
         }
         self.end_track_drag();

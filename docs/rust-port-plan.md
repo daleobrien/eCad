@@ -907,3 +907,12 @@ original Swift sources have been removed from the repository.
   ones before. In the app, Sketch in the Connections card arms a stroke
   (`sheet_view/guide.rs`); letting go shows the bundle as suggestions,
   and a fix tried sketches again along the same stroke.
+- **2026-12-06 (P5 part 3, nudges):** `suggest::nudge` lays a route
+  again to pass a point: its centre line, with the point put in after the
+  piece grabbed, guides the search, so it keeps its way except where
+  dragged and goes round the other side of what it's dragged over; it
+  keeps its id, and `Board::apply_reflows` swaps the copper. In the app
+  (`sheet_view/nudge_drag.rs`), pressing a laid route's track (not a pad,
+  not a selected track's corner handle) starts a `BoardDrag::Nudge`: a
+  ghost worked out in the background follows the pointer, shown like a
+  re-flow, and letting go lays it as one undo, or says why not.

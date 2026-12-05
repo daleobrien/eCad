@@ -199,7 +199,7 @@ The main way of working once Phase 4 is in.
   (or with some selected). The stroke picks which side of each obstacle
   they pass, and the engine lays them as a neat bundle along it, in pin
   order. Nothing is drawn corner by corner.
-- [ ] **Waypoints and nudges:** drag any route to make it pass a point, or
+- [x] **Waypoints and nudges:** drag any route to make it pass a point, or
   over a part to the other side of it; the topology changes and the copper
   follows.
 - [ ] **Layer painting:** brush an area to say "this bundle goes on the
@@ -217,6 +217,13 @@ The main way of working once Phase 4 is in.
   `suggest::sketch` routes the connections the stroke crosses in order
   across it, each from its end nearer the stroke's start, round the ones
   before and with a little more slack each, so they lie side by side.
+- **Nudges (P5 part 3, done):** dragging a laid route's track lays it
+  again (`suggest::nudge`) guided by its own centre line bent out through
+  the pointer, with 0.5 mm slack: it passes the obstacles on the side the
+  bent line does, so a drag over a part takes it round the other side,
+  and the new bends are recorded, so re-flow keeps the new way. A point
+  in open board is pulled out again: waypoints are topological, not
+  fixed corners.
 
 ## Phase 6: routing that reaches back into the schematic
 

@@ -4,11 +4,13 @@
 //! where there's one ("A track needs 0.65 mm between U3 pad 2 and U3 pad 3;
 //! there's 0.40 mm", "Move J1 0.3 mm right").
 
+mod nudge;
 mod sketch;
 #[cfg(test)]
 mod tests;
 mod why;
 
+pub use nudge::{nudge, nudge_with};
 pub use sketch::{picked, sketch};
 pub use why::diagnose;
 

@@ -29,7 +29,7 @@ impl SheetView {
     }
 
     /// `pixels` on screen, in board millimetres.
-    fn board_reach(&self, pixels: f64) -> f64 {
+    pub(crate) fn board_reach(&self, pixels: f64) -> f64 {
         let scale = self.board_ref().map_or(1.0, |board| board.scale);
         pixels / (self.zoom.max(0.0001) as f64 * scale)
     }

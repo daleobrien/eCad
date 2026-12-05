@@ -720,6 +720,13 @@ the same control: a grey strip with the chosen option raised in white.
   when some are selected). They show as suggestions, as above: **Return**
   lays them, a click lays one, **Esc** drops them. **Esc** while armed puts
   the stroke away.
+- **Drag a route.** Drag a track the new router laid and the route is laid
+  again to pass where you drag it, keeping the rest of its way: drag it
+  over a part to take it round the other side. The new way shows as a
+  ghost while you drag, and letting go lays it (one undo). Dragging it
+  into open board changes nothing once it's pulled tight. A click just
+  selects the track; dragging a selected track's corner handle still
+  moves that corner by hand, which pins the route.
 - **Routes follow their parts.** Drag a footprint and the new router's
   routes on its pads, or bending round them, are laid again as you go:
   the old tracks fade and the new way shows as a ghost, catching up with

@@ -38,6 +38,10 @@ impl SheetView {
     /// last worked out; a new working-out starts when the drag has moved on
     /// and none is running.
     pub(crate) fn reflow_ghosts(&mut self, cx: &mut Context<Self>) -> Arc<Vec<Reflowed>> {
+        // A route being dragged shows the same way.
+        if let Some(ghost) = self.nudge_ghost(cx) {
+            return ghost;
+        }
         let Some(moved) = self.dragged_placements() else {
             return Arc::default();
         };

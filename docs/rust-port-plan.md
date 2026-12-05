@@ -847,3 +847,10 @@ original Swift sources have been removed from the repository.
   `Ghost::in_place` for reshaped wires and symbols) until Apply. Lining up
   parts in rows and moving labels clear of wires come with auto label
   placement, next.
+- **2026-12-05 (Label placement, roadmap S3 done, Stage 3 done):**
+  `ecad-core::label_place` stacks a part's labels level beside it on the
+  side with least in the way (right, above, left, below), counting wires
+  and every other part's drawing and text; `place` always, `tidy` only
+  when they're crowded. Placing, rotating and flipping a part places its
+  labels; moving tidies them; Tidy Sheet gains a Labels switch with ghosts
+  of where they'd go. Lining parts up in rows is left for later.

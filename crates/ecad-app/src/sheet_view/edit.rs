@@ -26,6 +26,10 @@ impl SheetView {
                     part.rotate(angle, about);
                 }
             }
+            // Labels level again, beside the turned parts.
+            for id in &selection {
+                ecad_core::label_place::place(page, *id);
+            }
         }
     }
 
@@ -42,6 +46,9 @@ impl SheetView {
                     let about = part.net_label_point().filter(|_| own).unwrap_or(center);
                     part.mirror(about.x);
                 }
+            }
+            for id in &selection {
+                ecad_core::label_place::place(page, *id);
             }
         }
     }
@@ -254,6 +261,8 @@ impl SheetView {
         self.push_undo();
         if let Some(page) = self.page_mut() {
             page.parts.push(placed);
+            // Its labels where they're clear of what's round it.
+            ecad_core::label_place::place(page, id);
         }
         self.selection.clear();
         self.selection.insert(id);

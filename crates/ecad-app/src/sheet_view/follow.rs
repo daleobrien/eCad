@@ -39,7 +39,14 @@ impl SheetView {
         let reach = f64::from(PICK_PIXELS / self.zoom.max(0.0001));
         let merged = self
             .page_mut()
-            .map(|page| follow.finish(page, &selection, reach, width, color))
+            .map(|page| {
+                let merged = follow.finish(page, &selection, reach, width, color);
+                // Moved parts' labels go clear of anything they now run into.
+                for id in &selection {
+                    ecad_core::label_place::tidy(page, *id);
+                }
+                merged
+            })
             .unwrap_or_default();
         self.selection = self
             .selection

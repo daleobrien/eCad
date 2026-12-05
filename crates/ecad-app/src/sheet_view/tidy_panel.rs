@@ -1,6 +1,6 @@
 //! Tools ▸ Tidy Sheet…: a card in the inspector saying what tidying this
 //! sheet would change (straighter wires, supply symbols the right way up,
-//! parts on the grid), each to switch on or off, with the changes shown on
+//! parts on the grid, labels clear of wires), each to switch on or off, with the changes shown on
 //! the sheet as ghosts before anything moves. **Apply** makes them as one
 //! undo; **Cancel** leaves the sheet as it was. See
 //! [`ecad_core::tidy_sheet`].
@@ -17,6 +17,7 @@ enum Tidying {
     Wires,
     Supplies,
     Grid,
+    Labels,
 }
 
 impl SheetView {
@@ -85,6 +86,11 @@ impl SheetView {
                         .tip("Move parts whose pins are off the grid onto it"),
                     which.grid,
                 ),
+                (
+                    Choice::text("Labels", Tidying::Labels)
+                        .tip("Move labels that run into wires or other drawing clear"),
+                    which.labels,
+                ),
             ],
             |this, tidying, cx| {
                 if let Some(which) = this.tidying.as_mut() {
@@ -92,6 +98,7 @@ impl SheetView {
                         Tidying::Wires => which.wires = !which.wires,
                         Tidying::Supplies => which.supplies = !which.supplies,
                         Tidying::Grid => which.grid = !which.grid,
+                        Tidying::Labels => which.labels = !which.labels,
                     }
                 }
                 cx.notify();
@@ -133,6 +140,13 @@ impl SheetView {
                     format!(
                         "Move {} onto the grid",
                         count(tidy.grid.len(), "part", "parts")
+                    ),
+                ))
+                .child(line(
+                    which.labels,
+                    format!(
+                        "Move the labels of {} clear",
+                        count(tidy.labels.len(), "part", "parts")
                     ),
                 ));
         }
@@ -196,6 +210,22 @@ impl SheetView {
                     if let Some(label) = shown.items.get_mut(*item) {
                         label.angle = *angle;
                     }
+                    in_place(shown);
+                }
+            }
+        }
+        if which.labels && !tidy.labels.is_empty() {
+            // The labels where they'd go, worked out on a copy.
+            let mut moved = page.clone();
+            for id in &tidy.labels {
+                ecad_core::label_place::tidy(&mut moved, *id);
+            }
+            for id in &tidy.labels {
+                if let Some(part) = moved.parts.iter().find(|p| p.id == *id) {
+                    let mut shown = part.clone();
+                    shown
+                        .items
+                        .retain(|item| item.field.is_some() && !item.is_hidden());
                     in_place(shown);
                 }
             }

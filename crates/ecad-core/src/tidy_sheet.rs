@@ -6,6 +6,8 @@
 //! - **Supply symbols:** ground symbols point down and power symbols up.
 //! - **On the grid:** a part whose pins are off the grid moves onto it,
 //!   its wiring following as when dragged.
+//! - **Labels:** a part's labels that run into wires or other drawing move
+//!   clear ([`crate::label_place`]).
 
 use std::collections::HashSet;
 
@@ -23,6 +25,7 @@ pub struct Which {
     pub wires: bool,
     pub supplies: bool,
     pub grid: bool,
+    pub labels: bool,
 }
 
 impl Default for Which {
@@ -31,6 +34,7 @@ impl Default for Which {
             wires: true,
             supplies: true,
             grid: true,
+            labels: true,
         }
     }
 }
@@ -46,6 +50,8 @@ pub struct Plan {
     pub supplies: Vec<(Uuid, usize, f64)>,
     /// Parts moved onto the grid, by how far.
     pub grid: Vec<(Uuid, Pt)>,
+    /// Parts whose labels move clear of what's in their way.
+    pub labels: Vec<Uuid>,
 }
 
 /// What tidying `page` would change.
@@ -79,6 +85,9 @@ pub fn plan(page: &Page) -> Plan {
         }
         if let Some(off) = off_grid(part) {
             plan.grid.push((part.id, off));
+        }
+        if crate::label_place::crowded(page, part.id) {
+            plan.labels.push(part.id);
         }
     }
     plan
@@ -118,6 +127,12 @@ pub fn apply(page: &mut Page, plan: &Plan, which: Which, width: f64, color: RGBA
             follow.move_by(page, &one, *off, width, color);
             follow.finish(page, &one, 0.0, width, color);
             changed = true;
+        }
+    }
+    if which.labels {
+        // After the moves, so the labels go clear of where things are now.
+        for id in &plan.labels {
+            changed |= crate::label_place::tidy(page, *id);
         }
     }
     if changed {
@@ -277,6 +292,7 @@ mod tests {
             wires: false,
             supplies: false,
             grid: true,
+            labels: false,
         };
         assert!(apply(&mut p, &tidy, only, 0.5, RGBA::INK));
         let pin = p.parts.iter().find(|x| x.id == id).unwrap().items[0].points[0];

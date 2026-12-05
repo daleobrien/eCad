@@ -135,7 +135,7 @@ variants.
 - [x] **Tidy the sheet:** a command (and suggestions) to straighten wires,
   line up parts and labels, and keep power up and ground down, previewed
   as ghosts like Arrange.
-- [ ] **Auto label placement:** references and values placed clear of wires
+- [x] **Auto label placement:** references and values placed clear of wires
   and other text when a part is placed, rotated or moved.
 - **Code:** a small schematic router (grid A* with costs for corners and
   crossings) in `ecad-core::wire_route`; it reuses `path_tidy`.

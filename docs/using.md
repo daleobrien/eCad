@@ -428,9 +428,21 @@ anything moves:
 - **Symbols:** ground symbols point down and power symbols up.
 - **Grid:** a part whose pins are off the grid moves onto it, its wiring
   following as when dragged.
+- **Labels:** a part's labels that run into wires or other drawing move
+  clear.
 
 Switch any of them off at the top of the card. **Apply** makes the changes
 as one undo; **Cancel** leaves the sheet as it was.
+
+## Where labels go
+
+A part's labels (its reference, value and other fields shown on the sheet)
+place themselves: stacked level in a column beside the part, on whichever
+side has least in the way — right if it's clear, else above, left or
+below. That happens when a part is placed, and when it's rotated or
+flipped. After a part is moved its labels stay where they are unless they
+now run into a wire or other drawing, when they move clear. A label you
+drag yourself stays put until one of those happens again.
 
 ## Numbering parts
 

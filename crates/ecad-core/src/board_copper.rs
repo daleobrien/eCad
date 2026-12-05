@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via};
+use crate::checks::{Fix, Rule};
 use crate::geometry::{Geometry, Pt};
 use crate::model::{Drawing, PrimitiveKind, Size};
 use crate::netlist::{ItemRef, Netlist};
@@ -95,6 +96,12 @@ pub struct Problem {
     pub error: bool,
     pub message: String,
     pub at: Pt,
+    /// The rule it breaks.
+    pub rule: Rule,
+    /// An obvious fix, if there is one.
+    pub fix: Option<Fix>,
+    /// Names the problem for waiving it (see [`crate::checks`]).
+    pub key: String,
 }
 
 /// A ratsnest line: a connection still to route, in board millimetres.
@@ -382,6 +389,12 @@ impl BoardCopper {
                         mm(limits.fab.track),
                     ),
                     at: track.points.first().copied().unwrap_or(Pt::ORIGIN),
+                    rule: Rule::NarrowForFab,
+                    fix: Some(Fix::WidenTrack {
+                        track: track.id,
+                        width: limits.fab.track.max(wanted),
+                    }),
+                    key: Rule::NarrowForFab.key(track.id),
                 });
             } else if track.width < wanted - 0.001 {
                 found.push(Problem {
@@ -393,6 +406,12 @@ impl BoardCopper {
                         mm(wanted),
                     ),
                     at: track.points.first().copied().unwrap_or(Pt::ORIGIN),
+                    rule: Rule::NarrowForNet,
+                    fix: Some(Fix::WidenTrack {
+                        track: track.id,
+                        width: wanted,
+                    }),
+                    key: Rule::NarrowForNet.key(track.id),
                 });
             }
             for (a, b) in track.segments() {
@@ -419,6 +438,10 @@ impl BoardCopper {
                                 mm(clearance),
                             ),
                             at: pad.center,
+                            rule: Rule::TooClose,
+                            fix: None,
+                            key: Rule::TooClose
+                                .key(format!("{}:{}.{}", track.id, pad.placement, pad.number)),
                         });
                     }
                 }
@@ -439,6 +462,9 @@ impl BoardCopper {
                                     mm(clearance),
                                 ),
                                 at: c,
+                                rule: Rule::TooClose,
+                                fix: None,
+                                key: Rule::TooClose.key(format!("{}:{}", track.id, other.id)),
                             });
                         }
                     }
@@ -461,6 +487,9 @@ impl BoardCopper {
                                 mm(clearance),
                             ),
                             at: via.at,
+                            rule: Rule::TooClose,
+                            fix: None,
+                            key: Rule::TooClose.key(format!("{}:{}", track.id, via.id)),
                         });
                     }
                 }
@@ -487,6 +516,12 @@ impl BoardCopper {
                             mm(clearance),
                         ),
                         at: pa.center,
+                        rule: Rule::TooClose,
+                        fix: None,
+                        key: Rule::TooClose.key(format!(
+                            "{}.{}:{}.{}",
+                            pa.placement, pa.number, pb.placement, pb.number
+                        )),
                     });
                 }
             }
@@ -500,6 +535,17 @@ impl BoardCopper {
                     (line.from.x + line.to.x) / 2.0,
                     (line.from.y + line.to.y) / 2.0,
                 ),
+                rule: Rule::Unrouted,
+                fix: Some(Fix::Route {
+                    placement: self.pads[line.pads.0].placement,
+                    pad: self.pads[line.pads.0].index,
+                    at: line.from,
+                }),
+                key: Rule::Unrouted.key(format!(
+                    "{}:{}",
+                    pad_name(line.pads.0),
+                    pad_name(line.pads.1)
+                )),
             });
         }
 
@@ -512,6 +558,9 @@ impl BoardCopper {
                     error: false,
                     message: format!("{} is not on the board", pad.reference),
                     at: pad.center,
+                    rule: Rule::OffBoard,
+                    fix: None,
+                    key: Rule::OffBoard.key(pad.placement),
                 });
             }
         }
@@ -528,6 +577,9 @@ impl BoardCopper {
                         track.layer.title().to_lowercase()
                     ),
                     at: *p,
+                    rule: Rule::TrackOffBoard,
+                    fix: None,
+                    key: Rule::TrackOffBoard.key(track.id),
                 });
             }
         }

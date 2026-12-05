@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use crate::checks::{Fix, Rule};
 use crate::geometry::Pt;
 use crate::model::{Drawing, NetStyle, Part, PinType, Primitive, PrimitiveKind};
 use crate::netlist::{ItemRef, Netlist, TOLERANCE};
@@ -31,6 +32,12 @@ pub struct DesignIssue {
     /// Where to look on that page.
     pub point: Pt,
     pub part: Option<Uuid>,
+    /// The rule it breaks.
+    pub rule: Rule,
+    /// An obvious fix, if there is one.
+    pub fix: Option<Fix>,
+    /// Names the problem for waiving it (see [`crate::checks`]).
+    pub key: String,
 }
 
 pub struct DesignCheck;
@@ -95,6 +102,9 @@ impl DesignCheck {
                         page: site.page,
                         point,
                         part: Some(site.part.id),
+                        rule: Rule::WiredNoConnect,
+                        fix: Some(Fix::ClearNoConnect(*r)),
+                        key: Rule::WiredNoConnect.key(name(r)),
                     });
                 } else if net.pins.len() == 1 && !exempt {
                     issues.push(DesignIssue {
@@ -103,6 +113,9 @@ impl DesignCheck {
                         page: site.page,
                         point,
                         part: Some(site.part.id),
+                        rule: Rule::LonePin,
+                        fix: None,
+                        key: Rule::LonePin.key(name(r)),
                     });
                 }
             } else if !exempt {
@@ -112,6 +125,9 @@ impl DesignCheck {
                     page: site.page,
                     point,
                     part: Some(site.part.id),
+                    rule: Rule::UnconnectedPin,
+                    fix: Some(Fix::MarkNotConnected(*r)),
+                    key: Rule::UnconnectedPin.key(name(r)),
                 });
             }
         }
@@ -156,6 +172,9 @@ impl DesignCheck {
                         page: site.page,
                         point,
                         part: Some(site.part.id),
+                        rule: Rule::FightingOutputs,
+                        fix: None,
+                        key: Rule::FightingOutputs.key(&net.name),
                     });
                 }
             }
@@ -182,6 +201,9 @@ impl DesignCheck {
                                 page: at.page,
                                 point,
                                 part: Some(at.part.id),
+                                rule: Rule::Unsupplied,
+                                fix: None,
+                                key: Rule::Unsupplied.key(&net.name),
                             });
                         }
                     }
@@ -211,6 +233,9 @@ impl DesignCheck {
                         page: at.page,
                         point,
                         part: Some(at.part.id),
+                        rule: problem.rule(),
+                        fix: problem.fix(at.page, point, net),
+                        key: problem.rule().key(&net.name),
                     });
                 }
             }
@@ -247,6 +272,9 @@ impl DesignCheck {
                     page,
                     point: part.reference_point(),
                     part: Some(part.id),
+                    rule: Rule::Unnumbered,
+                    fix: Some(Fix::Annotate),
+                    key: Rule::Unnumbered.key(part.id),
                 });
             }
         }
@@ -259,6 +287,9 @@ impl DesignCheck {
                         page: *p,
                         point: part.reference_point(),
                         part: Some(part.id),
+                        rule: Rule::DuplicateReference,
+                        fix: None,
+                        key: Rule::DuplicateReference.key(format!("{reference}:{}", part.id)),
                     });
                 }
             }
@@ -299,6 +330,9 @@ impl DesignCheck {
                             page: p,
                             point: end,
                             part: Some(*id),
+                            rule: Rule::LooseWireEnd,
+                            fix: None,
+                            key: Rule::LooseWireEnd.key(format!("{id}:{:.2},{:.2}", end.x, end.y)),
                         });
                     }
                 }
@@ -323,6 +357,9 @@ impl DesignCheck {
                             page: p,
                             point: q,
                             part: Some(part.id),
+                            rule: Rule::LooseLabel,
+                            fix: None,
+                            key: Rule::LooseLabel.key(part.id),
                         });
                     }
                 }
@@ -366,6 +403,27 @@ enum GroundProblem {
 }
 
 impl GroundProblem {
+    fn rule(self) -> Rule {
+        match self {
+            Self::OnPower => Rule::GroundOnPower,
+            Self::NoGround => Rule::NoGroundSymbol,
+        }
+    }
+
+    /// The fix: a ground symbol on the pin, for a net with none.
+    fn fix(self, page: usize, at: Pt, net: &crate::netlist::Net) -> Option<Fix> {
+        let name = if net.is_named {
+            net.name.as_str()
+        } else {
+            "GND"
+        };
+        (self == Self::NoGround).then(|| Fix::AddGroundSymbol {
+            page,
+            at,
+            net: name.to_string(),
+        })
+    }
+
     /// What the design check says about ground pin `pin` on net `net`.
     fn message(self, net: &str, pin: &str) -> String {
         match self {

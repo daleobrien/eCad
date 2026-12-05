@@ -119,6 +119,7 @@ impl SheetView {
             EditTarget::PageName(index) => {
                 Arc::make_mut(&mut self.drawing).rename_page(index, &buffer)
             }
+            EditTarget::Waiver => self.commit_waiver(&buffer),
         };
         if !changed {
             self.undo.pop();

@@ -761,3 +761,12 @@ original Swift sources have been removed from the repository.
   to route. The ratsnest draws bundled, with crossing rings and optional
   congestion shading (`render/ratsnest.rs`). Routing status (suggested,
   pinned) and each connection's rule wait for P3.
+- **2026-12-05 (Live checks, roadmap P3 + S7 part 1):** `ecad-core::checks`
+  joins the schematic and board rules into one report: each problem has its
+  `Rule` (with a plain reason), a key, and maybe a `Fix` (mark not
+  connected, remove ✕, add a ground symbol, annotate, widen a track, route).
+  Waivers (`Drawing::waivers`, drawing revision 2) move a problem to the
+  Waived list with its reason. The app checks as you work (`live_check`,
+  re-run only when the drawing changes, held while dragging), shows a status
+  light in the toolbar, and the Check tab lists problems worst first with
+  Show, fix and Waive links. Next: the copper index, then net-aware routing.

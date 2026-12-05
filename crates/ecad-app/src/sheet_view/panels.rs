@@ -115,69 +115,6 @@ impl SheetView {
         inspector_frame(content)
     }
 
-    pub(crate) fn check_panel(
-        &mut self,
-        cx: &mut Context<Self>,
-        issues: &[DesignIssue],
-    ) -> AnyElement {
-        if !self.show_right || self.right_tab != RightTab::Check {
-            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        }
-        let errors = issues
-            .iter()
-            .filter(|i| i.severity == Severity::Error)
-            .count();
-        let warnings = issues.len() - errors;
-        let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
-        content = content.child(div().font_weight(FontWeight::BOLD).child("Check Design"));
-        let summary = if issues.is_empty() {
-            "No problems found".to_string()
-        } else {
-            format!("{errors} error(s), {warnings} warning(s)")
-        };
-        content = content.child(div().text_sm().child(summary));
-        for issue in issues {
-            let color = if issue.severity == Severity::Error {
-                rgb(palette::ERROR)
-            } else {
-                rgb(palette::WARNING)
-            };
-            let page = issue.page;
-            let point = issue.point;
-            let part = issue.part;
-            content = content.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .px(px(2.0))
-                    .py(px(1.0))
-                    .child(div().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(color))
-                    .child(div().flex_1().text_sm().child(issue.message.clone()))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                            this.reveal(page, point, part, cx)
-                        }),
-                    ),
-            );
-        }
-        div()
-            .id("ecad-check")
-            .absolute()
-            .top(px(INSPECTOR_TOP))
-            .bottom(px(34.0))
-            .right(px(0.0))
-            .w(px(INSPECTOR_WIDTH))
-            .bg(rgb(palette::PANEL_BG))
-            .border_1()
-            .border_color(rgb(palette::BORDER))
-            .overflow_y_scroll()
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(content)
-            .into_any_element()
-    }
-
     pub(crate) fn board_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_right || self.right_tab != RightTab::Board {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();

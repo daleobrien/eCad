@@ -102,7 +102,8 @@ impl SheetView {
                 Segment::Flexible => row.child(div().flex_1()),
             };
         }
-        row.into_any_element()
+        // Design Check's status light, at the far right.
+        row.child(self.check_status(cx)).into_any_element()
     }
 
     /// Neighbouring buttons share a rounded pill; controls stand on their own.

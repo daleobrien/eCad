@@ -1,0 +1,113 @@
+//! The rules Design Check applies, each with a plain reason it matters.
+
+/// Which rule a problem breaks.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Rule {
+    // The schematic.
+    UnconnectedPin,
+    LonePin,
+    WiredNoConnect,
+    FightingOutputs,
+    Unsupplied,
+    GroundOnPower,
+    NoGroundSymbol,
+    Unnumbered,
+    DuplicateReference,
+    LooseWireEnd,
+    LooseLabel,
+    // The board.
+    NarrowForFab,
+    NarrowForNet,
+    TooClose,
+    Unrouted,
+    OffBoard,
+    TrackOffBoard,
+    MissingFootprint,
+    CourtyardOverlap,
+}
+
+impl Rule {
+    /// A short name, the start of a problem's key.
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::UnconnectedPin => "unconnected",
+            Self::LonePin => "lone-pin",
+            Self::WiredNoConnect => "wired-no-connect",
+            Self::FightingOutputs => "fighting-outputs",
+            Self::Unsupplied => "unsupplied",
+            Self::GroundOnPower => "ground-on-power",
+            Self::NoGroundSymbol => "no-ground-symbol",
+            Self::Unnumbered => "unnumbered",
+            Self::DuplicateReference => "duplicate",
+            Self::LooseWireEnd => "loose-wire",
+            Self::LooseLabel => "loose-label",
+            Self::NarrowForFab => "narrow-fab",
+            Self::NarrowForNet => "narrow-net",
+            Self::TooClose => "too-close",
+            Self::Unrouted => "unrouted",
+            Self::OffBoard => "off-board",
+            Self::TrackOffBoard => "track-off-board",
+            Self::MissingFootprint => "missing-footprint",
+            Self::CourtyardOverlap => "courtyard",
+        }
+    }
+
+    /// Why the rule matters, in plain words.
+    pub fn why(self) -> &'static str {
+        match self {
+            Self::UnconnectedPin => {
+                "Wired to nothing. An input left floating can pick up noise; \
+                 mark it not connected if it's meant to be open."
+            }
+            Self::LonePin => {
+                "Its net reaches no other pin, so the wire or label goes nowhere; \
+                 often a label name typed differently."
+            }
+            Self::WiredNoConnect => {
+                "Marked not connected (✕), yet a wire or label joins it to a net."
+            }
+            Self::FightingOutputs => {
+                "Outputs on one net drive against each other: the level is \
+                 undefined and a part may be damaged."
+            }
+            Self::Unsupplied => {
+                "Power pins with nothing supplying them: no power symbol and no \
+                 output drives the net."
+            }
+            Self::GroundOnPower => "A ground pin on a net with a power symbol shorts the supply.",
+            Self::NoGroundSymbol => {
+                "Ground pins joined, but no ground symbol says the net is ground, \
+                 so it won't join ground elsewhere."
+            }
+            Self::Unnumbered => "Parts need numbers (R1, U2) for the BOM and the board.",
+            Self::DuplicateReference => {
+                "Two parts share a reference, so the BOM and the board can't tell \
+                 them apart."
+            }
+            Self::LooseWireEnd => "A wire end touching nothing; it may be meant to reach a pin.",
+            Self::LooseLabel => "A net label off any wire or pin names nothing.",
+            Self::NarrowForFab => "Narrower than the fab can make; it may be refused or break.",
+            Self::NarrowForNet => "Narrower than the net's rules want for the current it carries.",
+            Self::TooClose => {
+                "Copper of two nets closer than their rules or the fab allow; it \
+                 may short or arc."
+            }
+            Self::Unrouted => "Pads on one net not yet joined by copper.",
+            Self::OffBoard => "Outside the board's edge, so it won't be made.",
+            Self::TrackOffBoard => "Copper past the board's edge is cut off or shorts at the edge.",
+            Self::MissingFootprint => {
+                "Its footprint isn't in the library, so the part has no pads."
+            }
+            Self::CourtyardOverlap => {
+                "Two parts' keep-out areas overlap: they may not fit, or be hard \
+                 to assemble."
+            }
+        }
+    }
+
+    /// The problem's key: the rule and what it's about, stable across
+    /// edits that don't change what it's about.
+    pub fn key(self, about: impl std::fmt::Display) -> String {
+        format!("{}:{about}", self.slug())
+    }
+}

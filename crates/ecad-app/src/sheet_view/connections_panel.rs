@@ -220,18 +220,30 @@ impl SheetView {
         }))
     }
 
+    /// Start routing a track from `at` (board millimetres), going to the
+    /// board's sheet first if need be.
+    pub(crate) fn start_route_at(&mut self, at: Pt, cx: &mut Context<Self>) {
+        if let Some(page) = self.drawing.board_page_index() {
+            if page != self.page_index {
+                self.remember_page_view();
+                self.page_index = page;
+            }
+        }
+        if !self.routing {
+            self.toggle_routing(cx);
+        }
+        self.ensure_board_footprints();
+        self.route_pending = vec![at];
+        self.route_cursor = Some(at);
+        cx.notify();
+    }
+
     /// Light the net of the connection starting at pad `from` and look at
     /// `middle` (board millimetres); or, with `route`, start routing from
     /// the pad.
     fn show_connection(&mut self, from: &End, middle: Pt, route: bool, cx: &mut Context<Self>) {
         if route {
-            if !self.routing {
-                self.toggle_routing(cx);
-            }
-            self.ensure_board_footprints();
-            self.route_pending = vec![from.at];
-            self.route_cursor = Some(from.at);
-            cx.notify();
+            self.start_route_at(from.at, cx);
             return;
         }
         self.board_pad = Some((from.placement, from.pad));

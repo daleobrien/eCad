@@ -341,6 +341,9 @@ pub(crate) enum EditTarget {
         part: Uuid,
         item: usize,
     },
+    /// Why a Design Check problem is fine, waiving it (which problem is
+    /// `SheetView::waiving`).
+    Waiver,
 }
 
 /// A class's values in the Rules card.

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::board::Board;
 use crate::board_copper::Problem;
+use crate::checks::Rule;
 use crate::footprint::Footprint;
 
 /// A warning for each placement whose footprint isn't in `footprints`.
@@ -30,6 +31,9 @@ pub fn missing_footprints(
                 p.footprint
             ),
             at: p.offset,
+            rule: Rule::MissingFootprint,
+            fix: None,
+            key: Rule::MissingFootprint.key(p.id),
         })
         .collect()
 }

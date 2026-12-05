@@ -164,65 +164,14 @@ impl Render for SheetView {
         } else {
             None
         };
-        let mut check_issues: Vec<DesignIssue> =
-            if self.show_right && self.right_tab == RightTab::Check {
-                DesignCheck::run(self.drawing.as_ref())
-            } else {
-                Vec::new()
-            };
-        if self.show_right && self.right_tab == RightTab::Check {
-            if let Some(board) = drawing.pages.get(page_index).and_then(|p| p.board.as_ref()) {
-                let copper = ecad_core::BoardCopper::new(drawing.as_ref(), &board_footprints);
-                let netlist = Netlist::new(drawing.as_ref());
-                let limits = ecad_core::rules::NetLimits::new(drawing.as_ref(), &netlist, board);
-                let mut problems = copper.problems(board, &limits, |n| {
-                    netlist
-                        .nets
-                        .get(n)
-                        .map(|net| net.name.clone())
-                        .unwrap_or_default()
-                });
-                problems.extend(ecad_core::footprint_check::missing_footprints(
-                    board,
-                    &board_footprints,
-                    |part| {
-                        board_refs
-                            .get(&part)
-                            .map(|(reference, _)| reference.clone())
-                            .unwrap_or_default()
-                    },
-                ));
-                problems.extend(ecad_core::courtyard::overlaps(
-                    board,
-                    &board_footprints,
-                    |part| {
-                        board_refs
-                            .get(&part)
-                            .map(|(reference, _)| reference.clone())
-                            .unwrap_or_default()
-                    },
-                ));
-                for problem in problems {
-                    let point =
-                        crate::render::board_to_sheet(board, self.board_from_below, problem.at);
-                    check_issues.push(DesignIssue {
-                        severity: if problem.error {
-                            Severity::Error
-                        } else {
-                            Severity::Warning
-                        },
-                        message: problem.message,
-                        page: page_index,
-                        point,
-                        part: None,
-                    });
-                }
-            }
-        }
-        let issue_marks: Vec<(Pt, bool)> = check_issues
+        // Design Check runs as you work; its marks show while its tab is open.
+        let report = self.check_report();
+        let checking = self.show_right && self.right_tab == RightTab::Check;
+        let issue_marks: Vec<(Pt, bool)> = report
+            .open
             .iter()
-            .filter(|issue| issue.page == page_index)
-            .map(|issue| (issue.point, issue.severity == Severity::Error))
+            .filter(|issue| checking && issue.place.page() == page_index)
+            .map(|issue| (self.issue_point(&issue.place), issue.is_error()))
             .collect();
         let title = drawing.title_block.clone();
         let hops = match drawing.pages.get(page_index) {
@@ -388,7 +337,7 @@ impl Render for SheetView {
 
         let library_panel = self.library_panel(cx);
         let inspector_panel = self.inspector_panel(cx);
-        let check_panel = self.check_panel(cx, &check_issues);
+        let check_panel = self.check_panel(cx, &report);
         let board_panel = self.board_panel(cx);
 
         div()

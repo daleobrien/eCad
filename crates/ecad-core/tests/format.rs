@@ -66,6 +66,13 @@ fn revision_one_keeps_net_properties_units_and_currents() {
 }
 
 #[test]
+fn revision_two_keeps_waivers() {
+    let drawing = round_trips("drawing-v2-r2.json");
+    let waiver = drawing.waiver("unconnected:U1-2").unwrap();
+    assert_eq!(waiver.reason, "Spare input, tied low in firmware");
+}
+
+#[test]
 fn fields_from_a_newer_ecad_are_kept_when_saving() {
     let mut file = saved_json(&fixture("drawing-v2-r1.json"));
     file["revision"] = json!(99);

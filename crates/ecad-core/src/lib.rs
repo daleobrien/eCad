@@ -10,6 +10,7 @@ pub mod auto_place;
 pub mod board;
 pub mod board_copper;
 pub mod bom;
+pub mod checks;
 pub mod connections;
 pub mod copper_edit;
 pub mod courtyard;
@@ -69,7 +70,7 @@ pub use line_style::LineStyle;
 pub use model::{
     number_parts, unit_letter, Drawing, ExplodedPart, Extra, InspectorTab, LabelField, LibraryLink,
     LibraryList, NetStyle, Page, PageView, Part, PartField, PartInfo, PinType, Primitive,
-    PrimitiveKind, SheetSize, Size, TitleBlock, Unit, UnitDrawing, ViewState, RGBA,
+    PrimitiveKind, SheetSize, Size, TitleBlock, Unit, UnitDrawing, ViewState, Waiver, RGBA,
 };
 pub use netlist::{ItemRef, Net, Netlist};
 pub use pdf::Pdf;

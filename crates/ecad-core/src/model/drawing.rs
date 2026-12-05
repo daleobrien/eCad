@@ -238,6 +238,9 @@ pub struct Drawing {
     /// [`crate::net_tints`]).
     #[serde(default, skip_serializing_if = "crate::net_tints::NetColours::is_off")]
     pub net_colours: crate::net_tints::NetColours,
+    /// Design Check problems accepted on purpose, each with its reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waivers: Vec<crate::model::Waiver>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -260,6 +263,7 @@ impl Default for Drawing {
             net_classes: Vec::new(),
             class_rules: Default::default(),
             net_colours: Default::default(),
+            waivers: Vec::new(),
             extra: Default::default(),
         }
     }

@@ -302,6 +302,27 @@ error), duplicate or missing references, loose wire ends — and, when the page 
 PCB, the board rules: copper of different nets too close, nets still to route,
 parts or tracks off the board, and parts whose courtyards overlap.
 
+Design Check also runs **as you work**. The light at the right of the
+toolbar says how things stand ("All good", "7 to route · 1 error · 2
+warnings"): green, amber with warnings or connections left, red with errors.
+Click it for the **Check** tab, which lists the problems worst first. Each
+says why it matters, then:
+
+- **Show** jumps to it (clicking the problem does too).
+- A **fix**, where there's an obvious one: *Mark not connected* for a pin
+  wired to nothing, *Remove ✕* for a pin marked not connected but wired,
+  *Add ground symbol* for ground pins with none, *Annotate* for parts with
+  no number, *Widen to … mm* for a track narrower than its rules or the fab.
+  A fix is one undo.
+- **Waive…** asks why the problem is fine; type a reason and press Return.
+  The problem moves to **Waived** at the bottom of the list with its reason,
+  saved in the drawing, so a review sees it rather than it vanishing. *Take
+  the waiver off* puts it back. A waiver needs a reason.
+
+Connections still to route are one line, with *Show connections* opening
+the board's Connections card. While you drag, the list and light hold still
+and catch up when you let go.
+
 ## Net properties and rules
 
 Select a wire or net label to see its **net card** in the Details panel: the

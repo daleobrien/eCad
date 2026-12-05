@@ -191,12 +191,12 @@ variants.
 
 ## Phase 7: checks as a conversation
 
-- [ ] **Live Design Check:** problems appear as you work, with a quiet
+- [x] **Live Design Check:** problems appear as you work, with a quiet
   count in the toolbar, rather than when you press Check.
-- [ ] **Plain explanations** for each problem, with the rule behind it and
+- [x] **Plain explanations** for each problem, with the rule behind it and
   a link to the item, and a fix where there is one (a pull-up, a no-connect
   mark, a missing ground symbol).
-- [ ] **Waive with a reason:** a problem you accept is marked with a note,
+- [x] **Waive with a reason:** a problem you accept is marked with a note,
   saved in the file and shown in reviews, rather than switched off.
 - [ ] **Design review mode:** pin comments to parts, nets or areas; walk
   through open comments and problems one by one; mark them resolved.

@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement};
 use crate::board_copper::Problem;
+use crate::checks::Rule;
 use crate::footprint::Footprint;
 use crate::geometry::{Pt, Rect};
 
@@ -41,6 +42,9 @@ pub fn overlaps(
                         reference(b.part)
                     ),
                     at: overlap.center(),
+                    rule: Rule::CourtyardOverlap,
+                    fix: None,
+                    key: Rule::CourtyardOverlap.key(format!("{}:{}", pair.0, pair.1)),
                 });
             }
         }

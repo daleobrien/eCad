@@ -142,7 +142,7 @@ shapes).
   with the reason shown.
 - [ ] **Walkaround from day one:** segments bend round obstacles as the
   cursor moves rather than turning red or stopping short.
-- [ ] Design Check becomes **status, not a hunt:** a light in the toolbar
+- [x] Design Check becomes **status, not a hunt:** a light in the toolbar
   with "2 unrouted, 0 problems", and the list in the Check tab.
 - **Code:** `ecad-core::copper_index`, `ecad-core::route`, and
   `sheet_view/route.rs` to move routing out of `board.rs`.

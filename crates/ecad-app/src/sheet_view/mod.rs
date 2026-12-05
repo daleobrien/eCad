@@ -11,6 +11,8 @@ mod board_multi;
 mod board_route;
 mod cards;
 mod caret;
+mod check_panel;
+mod check_status;
 mod commands;
 mod connections_panel;
 mod copper_panel;
@@ -33,6 +35,7 @@ mod library_edit;
 mod library_folder;
 mod library_rows;
 mod library_search;
+mod live_check;
 mod multi_details;
 mod net_card;
 mod net_class_menu;
@@ -83,10 +86,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_core::{
-    number_parts, CopperLayer, DesignCheck, DesignIssue, Drawing, Extent, Footprint, Geometry,
-    ItemRef, LabelField, LibraryLink, LineStyle, NetStyle, Netlist, Page, PageView, Part, PartInfo,
-    Primitive, PrimitiveKind, Pt, Rect, Severity, TitleBlock, Transform, Unit, ViewState,
-    GRID_PITCH, RGBA,
+    number_parts, CopperLayer, Drawing, Extent, Footprint, Geometry, ItemRef, LabelField,
+    LibraryLink, LineStyle, NetStyle, Netlist, Page, PageView, Part, PartInfo, Primitive,
+    PrimitiveKind, Pt, Rect, TitleBlock, Transform, Unit, ViewState, GRID_PITCH, RGBA,
 };
 use gpui::prelude::*;
 use gpui::*;
@@ -201,6 +203,12 @@ pub struct SheetView {
     /// Whether the Rules card lists every named net, not just those with
     /// rules of their own.
     rules_all_nets: bool,
+    /// Design Check's last report, and the drawing it was made from.
+    checked: Option<live_check::Checked>,
+    /// The problem whose waiver reason is being typed, by key.
+    waiving: Option<String>,
+    /// Whether the Check tab shows the waived problems.
+    check_waived_open: bool,
     /// Whether the board's details show the Connections card open.
     connections_open: bool,
     /// Whether the Connections card lists every row, not just the first.

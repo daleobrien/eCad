@@ -1,0 +1,134 @@
+//! Design Check as you work: the report on the drawing as it is
+//! ([`ecad_core::checks`]), worked out again only when the drawing changes,
+//! and what the Check panel's links do: fixes, waivers and showing where a
+//! problem is.
+//!
+//! The report remembers the drawing it was made from by a weak pointer.
+//! Changing the drawing (`Arc::make_mut`) moves it, and undo replaces it,
+//! so either way the pointer no longer matches and the next look runs the
+//! check again. While something is being dragged the last report stands,
+//! so dragging stays smooth.
+
+use std::rc::Rc;
+use std::sync::Weak;
+
+use super::*;
+use ecad_core::checks::{run, Fix, Place, Report};
+
+/// A report, and what it was made from.
+pub(crate) struct Checked {
+    drawing: Weak<Drawing>,
+    footprints: usize,
+    report: Rc<Report>,
+}
+
+impl SheetView {
+    /// Design Check's report on the drawing as it is now.
+    pub(crate) fn check_report(&mut self) -> Rc<Report> {
+        let footprints = self.footprint_cache.len();
+        if let Some(checked) = &self.checked {
+            let same = checked
+                .drawing
+                .upgrade()
+                .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
+                && checked.footprints == footprints;
+            let dragging =
+                !matches!(self.drag, Drag::Idle) || !matches!(self.board_drag, BoardDrag::Idle);
+            if same || dragging {
+                return checked.report.clone();
+            }
+        }
+        let loaded: HashMap<String, Footprint> = self
+            .footprint_cache
+            .iter()
+            .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
+            .collect();
+        let report = Rc::new(run(&self.drawing, &loaded));
+        self.checked = Some(Checked {
+            drawing: Arc::downgrade(&self.drawing),
+            footprints,
+            report: report.clone(),
+        });
+        report
+    }
+
+    /// Where a problem is on its sheet, in sheet millimetres.
+    pub(crate) fn issue_point(&self, place: &Place) -> Pt {
+        match place {
+            Place::Sheet { point, .. } => *point,
+            Place::Board { page, at } => self
+                .drawing
+                .pages
+                .get(*page)
+                .and_then(|p| p.board.as_ref())
+                .map(|board| crate::render::board_to_sheet(board, self.board_from_below, *at))
+                .unwrap_or(*at),
+        }
+    }
+
+    /// Show where a problem is.
+    pub(crate) fn reveal_issue(&mut self, place: &Place, cx: &mut Context<Self>) {
+        let point = self.issue_point(place);
+        let part = match place {
+            Place::Sheet { part, .. } => *part,
+            Place::Board { .. } => None,
+        };
+        self.reveal(place.page(), point, part, cx);
+    }
+
+    /// Carry out a problem's fix: a change to the drawing, as one undo, or
+    /// annotating or routing.
+    pub(crate) fn apply_fix(&mut self, fix: &Fix, cx: &mut Context<Self>) {
+        match fix {
+            Fix::Annotate => self.start_annotate(cx),
+            Fix::Route { at, .. } => self.start_route_at(*at, cx),
+            _ => {
+                self.commit_edit(cx);
+                self.push_undo();
+                if !fix.apply(Arc::make_mut(&mut self.drawing)) {
+                    self.undo.pop();
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    /// Start typing the reason for waiving problem `key`.
+    pub(crate) fn start_waive(&mut self, key: String, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
+        let reason = self
+            .drawing
+            .waiver(&key)
+            .map(|w| w.reason.clone())
+            .unwrap_or_default();
+        self.waiving = Some(key);
+        self.editing = Some(EditState {
+            target: EditTarget::Waiver,
+            buffer: TextEdit::new(reason),
+        });
+        cx.notify();
+    }
+
+    /// Waive the problem being waived with reason `text`. A waiver needs a
+    /// reason, so an empty one waives nothing. Returns whether anything
+    /// changed.
+    pub(crate) fn commit_waiver(&mut self, text: &str) -> bool {
+        let Some(key) = self.waiving.take() else {
+            return false;
+        };
+        if text.trim().is_empty() {
+            return false;
+        }
+        Arc::make_mut(&mut self.drawing).waive(&key, text)
+    }
+
+    /// Take the waiver off problem `key`, as one undo.
+    pub(crate) fn unwaive(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
+        self.push_undo();
+        if !Arc::make_mut(&mut self.drawing).unwaive(key) {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+}

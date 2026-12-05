@@ -18,6 +18,7 @@ mod drawing;
 mod item;
 mod pages;
 mod part;
+mod waivers;
 
 pub use self::color::RGBA;
 pub use self::drawing::{
@@ -28,6 +29,7 @@ pub use self::item::{LabelField, NetStyle, PinType, Primitive, PrimitiveKind};
 pub use self::part::{
     unit_letter, ExplodedPart, LibraryLink, Part, PartField, PartInfo, Unit, UnitDrawing,
 };
+pub use self::waivers::Waiver;
 
 use std::collections::{HashMap, HashSet};
 

@@ -1,0 +1,130 @@
+//! One piece of copper in the index: a pad, a straight piece of track or a
+//! via, with the layers it's on, its net, and its outline.
+
+use crate::board::Via;
+use crate::board_copper::{polygon_contains, segment_distance, PadSite};
+use crate::geometry::{Geometry, Pt, Rect};
+
+/// What a shape is on the board.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Item {
+    /// A pad, by index into [`crate::BoardCopper::pads`].
+    Pad(usize),
+    /// Piece `piece` (between corners `piece` and `piece + 1`) of track
+    /// `track`.
+    Track {
+        track: usize,
+        piece: usize,
+    },
+    Via(usize),
+}
+
+/// Its outline.
+#[derive(Copy, Clone, Debug, PartialEq)]
+enum Outline {
+    /// A straight piece, `half` its width either side of `a`–`b`.
+    Piece {
+        a: Pt,
+        b: Pt,
+        half: f64,
+    },
+    Round {
+        centre: Pt,
+        radius: f64,
+    },
+    Corners([Pt; 4]),
+}
+
+/// A piece of copper.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shape {
+    pub item: Item,
+    /// Bitmask of the copper layers it's on.
+    pub layers: u32,
+    /// Its connected group (as [`crate::BoardCopper::group`]).
+    pub group: usize,
+    /// Its net, when it's joined to a pad on one.
+    pub net: Option<usize>,
+    pub bounds: Rect,
+    outline: Outline,
+}
+
+impl Shape {
+    pub(super) fn pad(index: usize, pad: &PadSite, group: usize, net: Option<usize>) -> Self {
+        let outline = match pad.corners {
+            Some(corners) => Outline::Corners(corners),
+            None => Outline::Round {
+                centre: pad.center,
+                radius: pad.radius,
+            },
+        };
+        Self::new(Item::Pad(index), pad.layers, outline, (group, net))
+    }
+
+    pub(super) fn piece(
+        item: Item,
+        layers: u32,
+        (a, b, half): (Pt, Pt, f64),
+        joined: (usize, Option<usize>),
+    ) -> Self {
+        Self::new(item, layers, Outline::Piece { a, b, half }, joined)
+    }
+
+    pub(super) fn via(index: usize, via: &Via, group: usize, net: Option<usize>) -> Self {
+        let outline = Outline::Round {
+            centre: via.at,
+            radius: via.diameter / 2.0,
+        };
+        // A via goes through every layer.
+        Self::new(Item::Via(index), u32::MAX, outline, (group, net))
+    }
+
+    fn new(
+        item: Item,
+        layers: u32,
+        outline: Outline,
+        (group, net): (usize, Option<usize>),
+    ) -> Self {
+        let bounds = match outline {
+            Outline::Piece { a, b, half } => Rect::from_corners(a, b).inset(half),
+            Outline::Round { centre, radius } => Rect::from_corners(centre, centre).inset(radius),
+            Outline::Corners(corners) => corners[1..]
+                .iter()
+                .fold(Rect::from_corners(corners[0], corners[0]), |r, p| {
+                    r.union(Rect::from_corners(*p, *p))
+                }),
+        };
+        Self {
+            item,
+            layers,
+            group,
+            net,
+            bounds,
+            outline,
+        }
+    }
+
+    /// Whether it's joined to `other`: in the same connected group, or on
+    /// the same net.
+    pub fn joined_to(&self, other: &Shape) -> bool {
+        self.group == other.group || (self.net.is_some() && self.net == other.net)
+    }
+
+    /// How far its edge is from the segment `a`–`b` (0 when they meet).
+    pub fn distance_to_segment(&self, a: Pt, b: Pt) -> f64 {
+        match self.outline {
+            Outline::Piece { a: c, b: d, half } => (segment_distance(a, b, c, d) - half).max(0.0),
+            Outline::Round { centre, radius } => {
+                (Geometry::distance_to_segment(centre, a, b) - radius).max(0.0)
+            }
+            Outline::Corners(corners) => {
+                if polygon_contains(&corners, a) || polygon_contains(&corners, b) {
+                    return 0.0;
+                }
+                (0..4)
+                    .map(|i| segment_distance(a, b, corners[i], corners[(i + 1) % 4]))
+                    .fold(f64::MAX, f64::min)
+            }
+        }
+    }
+}

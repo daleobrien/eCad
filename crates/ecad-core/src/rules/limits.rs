@@ -35,6 +35,27 @@ impl NetLimits {
         limits
     }
 
+    /// Every net the same gap, `gap`, with the fab's minimums `fab`.
+    pub fn uniform(gap: f64, fab: FabLimits) -> NetLimits {
+        NetLimits {
+            fallback_gap: gap,
+            fab,
+            ..NetLimits::default()
+        }
+    }
+
+    /// The widest gap any two pieces of copper need: the largest net's, or
+    /// the fab's for holes, vias or pads if that's more.
+    pub fn widest_gap(&self) -> f64 {
+        self.gap
+            .values()
+            .copied()
+            .fold(self.fallback_gap, f64::max)
+            .max(self.fab.hole_track)
+            .max(self.fab.via_gap)
+            .max(self.fab.pad_gap)
+    }
+
     /// The track width net `net` wants, if it's a net.
     pub fn width(&self, net: Option<usize>) -> Option<f64> {
         net.and_then(|net| self.width.get(&net).copied())

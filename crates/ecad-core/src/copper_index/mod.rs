@@ -1,0 +1,134 @@
+//! The copper index: the board's copper (pads, track pieces and vias) filed
+//! in a grid of squares, so finding what's near a piece of copper looks at
+//! a few squares rather than at everything on the board.
+//!
+//! Each shape is filed under every square its outline, grown by `reach`,
+//! touches: `reach` is the widest gap any two nets need, so anything close
+//! enough to break a spacing rule shares a square with what it's close to.
+//! Design Check's spacing rules ([`spacing`]) and routing use it.
+
+mod shape;
+pub(crate) mod spacing;
+#[cfg(test)]
+mod tests;
+
+pub use shape::{Item, Shape};
+
+use std::collections::HashMap;
+
+use crate::board::CopperLayer;
+use crate::board_copper::{layer_bit, BoardCopper};
+use crate::geometry::{Pt, Rect};
+
+/// The side of each square, board millimetres.
+const CELL: f64 = 2.5;
+
+/// The board's copper, filed by where it is.
+#[derive(Clone, Debug, Default)]
+pub struct CopperIndex {
+    pub shapes: Vec<Shape>,
+    squares: HashMap<(i64, i64), Vec<usize>>,
+}
+
+/// Copper nearer a piece of track than its gap allows.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Clash {
+    /// Which shape, in [`CopperIndex::shapes`].
+    pub shape: usize,
+    /// How far apart they are, millimetres (0 when they touch).
+    pub has: f64,
+    /// How far apart they need to be.
+    pub needs: f64,
+}
+
+impl CopperIndex {
+    /// The copper in `copper`, each shape filed `reach` millimetres past its
+    /// edge.
+    pub fn new(copper: &BoardCopper, reach: f64) -> Self {
+        let mut index = Self::default();
+        let nets = copper.net_of_group();
+        let net_of = |i: usize| nets.get(&copper.group[i]).copied();
+        for (p, pad) in copper.pads.iter().enumerate() {
+            if pad.layers != 0 {
+                index.add(Shape::pad(p, pad, copper.group[p], net_of(p)), reach);
+            }
+        }
+        let base = copper.track_base();
+        for (t, track) in copper.tracks.iter().enumerate() {
+            for (piece, (a, b)) in track.segments().into_iter().enumerate() {
+                let i = base + t;
+                let shape = Shape::piece(
+                    Item::Track { track: t, piece },
+                    layer_bit(track.layer),
+                    (a, b, track.width / 2.0),
+                    (copper.group[i], net_of(i)),
+                );
+                index.add(shape, reach);
+            }
+        }
+        let base = base + copper.tracks.len();
+        for (v, via) in copper.vias.iter().enumerate() {
+            let i = base + v;
+            index.add(Shape::via(v, via, copper.group[i], net_of(i)), reach);
+        }
+        index
+    }
+
+    fn add(&mut self, shape: Shape, reach: f64) {
+        let n = self.shapes.len();
+        for square in squares(shape.bounds.inset(reach)) {
+            self.squares.entry(square).or_default().push(n);
+        }
+        self.shapes.push(shape);
+    }
+
+    /// The shapes on any of `layers` (a bitmask) filed near `area`, each
+    /// once, in the order they were filed.
+    pub fn near(&self, layers: u32, area: Rect) -> Vec<usize> {
+        let mut found: Vec<usize> = squares(area)
+            .filter_map(|square| self.squares.get(&square))
+            .flatten()
+            .copied()
+            .filter(|&s| self.shapes[s].layers & layers != 0)
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// The copper nearest a track piece `a`–`b`, `half` its width either
+    /// side, on `layer`, that's closer than it may be: of the shapes `other`
+    /// says aren't its own net, those nearer than the gap `needs` gives
+    /// for them.
+    pub fn clash(
+        &self,
+        layer: CopperLayer,
+        (a, b, half): (Pt, Pt, f64),
+        other: impl Fn(&Shape) -> bool,
+        needs: impl Fn(&Shape) -> f64,
+    ) -> Option<Clash> {
+        let area = Rect::from_corners(a, b).inset(half);
+        self.near(layer_bit(layer), area)
+            .into_iter()
+            .filter(|&s| other(&self.shapes[s]))
+            .filter_map(|s| {
+                let shape = &self.shapes[s];
+                let has = (shape.distance_to_segment(a, b) - half).max(0.0);
+                let needs = needs(shape);
+                (has < needs - 0.001).then_some(Clash {
+                    shape: s,
+                    has,
+                    needs,
+                })
+            })
+            .min_by(|x, y| (x.has - x.needs).total_cmp(&(y.has - y.needs)))
+    }
+}
+
+/// The squares `area` covers.
+fn squares(area: Rect) -> impl Iterator<Item = (i64, i64)> {
+    let at = |v: f64| (v / CELL).floor() as i64;
+    let (x0, x1) = (at(area.min_x()), at(area.max_x()));
+    let (y0, y1) = (at(area.min_y()), at(area.max_y()));
+    (x0..=x1).flat_map(move |x| (y0..=y1).map(move |y| (x, y)))
+}

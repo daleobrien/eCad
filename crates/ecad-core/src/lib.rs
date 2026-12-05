@@ -13,6 +13,7 @@ pub mod bom;
 pub mod checks;
 pub mod connections;
 pub mod copper_edit;
+pub mod copper_index;
 pub mod courtyard;
 pub mod design_check;
 pub mod document;

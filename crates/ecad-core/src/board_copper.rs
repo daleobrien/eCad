@@ -12,7 +12,7 @@ use crate::model::{Drawing, PrimitiveKind, Size};
 use crate::netlist::{ItemRef, Netlist};
 use crate::rules::NetLimits;
 
-fn layer_bit(layer: CopperLayer) -> u32 {
+pub(crate) fn layer_bit(layer: CopperLayer) -> u32 {
     1 << layer.depth()
 }
 
@@ -360,21 +360,12 @@ impl BoardCopper {
     ) -> Vec<Problem> {
         let mut found: Vec<Problem> = Vec::new();
         let nets = self.net_of_group();
-        let key = |i: usize| -> i64 {
-            match nets.get(&self.group[i]) {
-                Some(net) => *net as i64,
-                None => -1 - self.group[i] as i64,
-            }
-        };
         let mm = |v: f64| format!("{v:.2}");
         let pad_name = |i: usize| format!("{} pad {}", self.pads[i].reference, self.pads[i].number);
         let net_at = |i: usize| nets.get(&self.group[i]).copied();
-        let clearance = |a: usize, b: usize| limits.gap_between(net_at(a), net_at(b));
 
         for (t, track) in self.tracks.iter().enumerate() {
-            let ti = self.track_base() + t;
-            let tk = key(ti);
-            let net = net_at(ti);
+            let net = net_at(self.track_base() + t);
             let wanted = limits.width(net).unwrap_or(0.0);
             let on_net = net
                 .map(|n| format!(" on {}", net_name(n)))
@@ -414,118 +405,10 @@ impl BoardCopper {
                     key: Rule::NarrowForNet.key(track.id),
                 });
             }
-            for (a, b) in track.segments() {
-                for (p, pad) in self.pads.iter().enumerate() {
-                    if !pad.has_layer(track.layer) || key(p) == tk {
-                        continue;
-                    }
-                    let gap = pad.distance_to_segment(a, b) - track.width / 2.0;
-                    // A plated hole's pad wants more room than the net's gap.
-                    let hole = if pad.drill.is_some() {
-                        limits.fab.hole_track
-                    } else {
-                        0.0
-                    };
-                    let clearance = clearance(ti, p).max(hole);
-                    if gap < clearance - 0.001 {
-                        found.push(Problem {
-                            error: true,
-                            message: format!(
-                                "Too close: a {} track and {} are {} mm apart ({} mm needed)",
-                                track.layer.title().to_lowercase(),
-                                pad_name(p),
-                                mm(gap.max(0.0)),
-                                mm(clearance),
-                            ),
-                            at: pad.center,
-                            rule: Rule::TooClose,
-                            fix: None,
-                            key: Rule::TooClose
-                                .key(format!("{}:{}.{}", track.id, pad.placement, pad.number)),
-                        });
-                    }
-                }
-                for (u, other) in self.tracks.iter().enumerate().skip(t + 1) {
-                    if other.layer != track.layer || key(self.track_base() + u) == tk {
-                        continue;
-                    }
-                    let clearance = clearance(ti, self.track_base() + u);
-                    for (c, d) in other.segments() {
-                        let gap = segment_distance(a, b, c, d) - (track.width + other.width) / 2.0;
-                        if gap < clearance - 0.001 {
-                            found.push(Problem {
-                                error: true,
-                                message: format!(
-                                    "Too close: two {} tracks are {} mm apart ({} mm needed)",
-                                    track.layer.title().to_lowercase(),
-                                    mm(gap.max(0.0)),
-                                    mm(clearance),
-                                ),
-                                at: c,
-                                rule: Rule::TooClose,
-                                fix: None,
-                                key: Rule::TooClose.key(format!("{}:{}", track.id, other.id)),
-                            });
-                        }
-                    }
-                }
-                for (v, via) in self.vias.iter().enumerate() {
-                    if key(self.track_base() + self.tracks.len() + v) == tk {
-                        continue;
-                    }
-                    let gap = Geometry::distance_to_segment(via.at, a, b)
-                        - via.diameter / 2.0
-                        - track.width / 2.0;
-                    let clearance = clearance(ti, self.track_base() + self.tracks.len() + v)
-                        .max(limits.fab.via_gap);
-                    if gap < clearance - 0.001 {
-                        found.push(Problem {
-                            error: true,
-                            message: format!(
-                                "Too close: a track and a via are {} mm apart ({} mm needed)",
-                                mm(gap.max(0.0)),
-                                mm(clearance),
-                            ),
-                            at: via.at,
-                            rule: Rule::TooClose,
-                            fix: None,
-                            key: Rule::TooClose.key(format!("{}:{}", track.id, via.id)),
-                        });
-                    }
-                }
-            }
         }
 
-        for a in 0..self.pads.len() {
-            for b in (a + 1)..self.pads.len() {
-                let pa = &self.pads[a];
-                let pb = &self.pads[b];
-                if key(a) == key(b) || pa.placement == pb.placement || pa.disjoint_layers(pb) {
-                    continue;
-                }
-                let gap = pa.distance_to_segment(pb.center, pb.center) - pb.radius;
-                let clearance = clearance(a, b).max(limits.fab.pad_gap);
-                if gap < clearance - 0.001 {
-                    found.push(Problem {
-                        error: true,
-                        message: format!(
-                            "Too close: {} and {} are {} mm apart ({} mm needed)",
-                            pad_name(a),
-                            pad_name(b),
-                            mm(gap.max(0.0)),
-                            mm(clearance),
-                        ),
-                        at: pa.center,
-                        rule: Rule::TooClose,
-                        fix: None,
-                        key: Rule::TooClose.key(format!(
-                            "{}.{}:{}.{}",
-                            pa.placement, pa.number, pb.placement, pb.number
-                        )),
-                    });
-                }
-            }
-        }
+        // Copper of different nets too close, found with the copper index.
+        found.extend(crate::copper_index::spacing::too_close(self, limits));
 
         for line in self.unrouted() {
             found.push(Problem {

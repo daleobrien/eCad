@@ -133,9 +133,10 @@ shapes).
 
 ## Phase 3: the copper index and correct-by-construction routing
 
-- [ ] **Spatial index:** the copper on each layer (pads, tracks, vias,
+- [x] **Spatial index:** the copper on each layer (pads, tracks, vias,
   pours, board edge) in a grid of buckets, each shape grown by the clearance
-  that applies to its net pair. Design Check uses it too.
+  that applies to its net pair. Design Check uses it too. (Pads, tracks and
+  vias so far; pours and the board edge join with P7.)
 - [ ] **Net-aware click routing,** improved: starting on copper picks up its
   net and its width; a guide line points to the nearest unconnected pad;
   landing on the same net's copper finishes; other nets' copper is refused

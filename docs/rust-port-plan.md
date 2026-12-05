@@ -770,3 +770,11 @@ original Swift sources have been removed from the repository.
   re-run only when the drawing changes, held while dragging), shows a status
   light in the toolbar, and the Check tab lists problems worst first with
   Show, fix and Waive links. Next: the copper index, then net-aware routing.
+- **2026-12-05 (Copper index, roadmap P3 + S7 part 2):**
+  `ecad-core::copper_index` files the board's pads, track pieces and vias
+  in a grid of 2.5 mm squares, each grown by the widest gap any nets need
+  (`NetLimits::widest_gap`), so `near` finds what could break a spacing
+  rule by looking at a few squares. `clash` finds the copper of other nets
+  too close to a proposed track piece, for routing next. Design Check's
+  spacing rules moved to `copper_index::spacing` and measure only what the
+  index finds, rather than every pair on the board.

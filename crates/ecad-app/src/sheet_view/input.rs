@@ -537,6 +537,13 @@ impl SheetView {
                 _ => {}
             }
         }
+        // Esc puts away a stroke armed or being drawn.
+        if self.sketch.is_some() && key == "escape" {
+            self.sketch = None;
+            self.lay_note = None;
+            cx.notify();
+            return;
+        }
         // Suggested routes: Return lays them all, Esc dismisses them.
         if self.suggesting.is_some() && !self.routing {
             match key.as_str() {

@@ -195,7 +195,7 @@ shapes).
 
 The main way of working once Phase 4 is in.
 
-- [ ] **Sketch a path:** drag a rough stroke across several connections
+- [x] **Sketch a path:** drag a rough stroke across several connections
   (or with some selected). The stroke picks which side of each obstacle
   they pass, and the engine lays them as a neat bundle along it, in pin
   order. Nothing is drawn corner by corner.
@@ -210,6 +210,13 @@ The main way of working once Phase 4 is in.
   need 1.2 mm between U3 and J1; there's 0.8 mm. Move J1 1 mm right?").
 - **Code:** `sheet_view/guide.rs` for strokes and ghosts; the engine does
   the rest.
+- **Sketching (P5 part 2, done):** a stroke is a `topo::Guide`: the search
+  costs each millimetre more the further it strays beyond the guide's
+  slack (1.5× per mm, at most 25×), so the corridor passes each obstacle
+  on the stroke's side, and the rubber band pulls it tight within that.
+  `suggest::sketch` routes the connections the stroke crosses in order
+  across it, each from its end nearer the stroke's start, round the ones
+  before and with a little more slack each, so they lie side by side.
 
 ## Phase 6: routing that reaches back into the schematic
 

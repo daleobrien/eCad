@@ -4,10 +4,12 @@
 //! where there's one ("A track needs 0.65 mm between U3 pad 2 and U3 pad 3;
 //! there's 0.40 mm", "Move J1 0.3 mm right").
 
+mod sketch;
 #[cfg(test)]
 mod tests;
 mod why;
 
+pub use sketch::{picked, sketch};
 pub use why::diagnose;
 
 use std::collections::HashMap;
@@ -25,7 +27,7 @@ use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::route::Router;
 use crate::rules::{guessed_base, net_style};
-use crate::topo::Map;
+use crate::topo::{Guide, Map};
 
 /// The vias the new router adds (diameter and drill, millimetres), unless
 /// the fab's least are bigger.
@@ -119,6 +121,18 @@ pub fn route_with(
     style_of: impl Fn(usize) -> Style,
     request: Request,
 ) -> Result<Laying, Why> {
+    route_along(router, setup, style_of, request, None)
+}
+
+/// The route `request` asks for as [`route_with`] finds it, kept near
+/// `guide` if there's one.
+pub fn route_along(
+    router: &Router,
+    setup: &Setup,
+    style_of: impl Fn(usize) -> Style,
+    request: Request,
+    guide: Option<&Guide>,
+) -> Result<Laying, Why> {
     let copper = router.copper();
     let from_layers = request
         .from_layers
@@ -149,9 +163,12 @@ pub fn route_with(
         &setup.outline,
         &setup.stack,
     );
-    let plan = map
-        .search(router, request.from, from_layers, request.to, to_layers)
-        .map_err(|no| diagnose(router, start, half, no))?;
+    let (from, to) = ((request.from, from_layers), (request.to, to_layers));
+    let plan = match guide {
+        Some(guide) => map.search_along(router, from, to, guide),
+        None => map.search(router, from.0, from.1, to.0, to.1),
+    }
+    .map_err(|no| diagnose(router, start, half, no))?;
     let ends = Ends {
         from: request.from,
         from_pad: pad_ref(copper, request.from),
@@ -189,6 +206,18 @@ pub fn plan_route(
     netlist: &Netlist,
     request: Request,
 ) -> Result<Laying, Why> {
+    plan_along(drawing, footprints, netlist, request, None)
+}
+
+/// The route `request` asks for as [`plan_route`] finds it, kept near
+/// `guide` if there's one.
+fn plan_along(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    request: Request,
+    guide: Option<&Guide>,
+) -> Result<Laying, Why> {
     let setup = setup(drawing).ok_or_else(|| Why::plain("There's no board"))?;
     let router = Router::new(drawing, footprints).ok_or_else(|| Why::plain("There's no board"))?;
     let style_of = |net: usize| {
@@ -198,7 +227,7 @@ pub fn plan_route(
             .map(|n| net_style(drawing, &n.name, guessed_base(drawing, n)))
             .unwrap_or_default()
     };
-    route_with(&router, &setup, style_of, request)
+    route_along(&router, &setup, style_of, request, guide)
 }
 
 /// A suggestion for each of `wanted` (pairs of pads) on the board in

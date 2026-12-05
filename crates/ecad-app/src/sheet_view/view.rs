@@ -166,6 +166,8 @@ impl Render for SheetView {
         let reflowing = self.reflow_ghosts(cx);
         // Suggested routes, as ghosts.
         let suggested = self.suggestions_shown();
+        // A stroke being sketched to route along.
+        let sketch_stroke = self.sketch_shown().to_vec();
         let pour_strength = self.pour_shade.strength(pours_updating);
         let pour_outline = self.pour_outline_shown();
         let pour_cursor = self.pour_cursor;
@@ -321,6 +323,7 @@ impl Render for SheetView {
                                     }),
                                     reflowing: reflowing.as_slice(),
                                     suggested: suggested.as_slice(),
+                                    sketch: sketch_stroke.as_slice(),
                                     pours: &pour_fills,
                                     pour_strength,
                                     stitching: stitching

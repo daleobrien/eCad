@@ -56,7 +56,8 @@ it teaches shape the stages after.
   Connections card's Route buttons lay tracks; they follow their parts.
   Re-flow on rule changes and an incrementally updated map are left.)
 - [ ] **P5:** guided routing (sketching, waypoints, layer painting,
-  suggestions and reasons).
+  suggestions and reasons). (Suggestions with reasons, and sketching a
+  path, are in; waypoints and layer painting are left.)
 
 This is the riskiest stage. It comes after the milestone so a usable app
 never waits on it, and existing tracks stay as pinned routes throughout.

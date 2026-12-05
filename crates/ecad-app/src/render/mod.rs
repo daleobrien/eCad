@@ -269,6 +269,8 @@ pub struct BoardOverlay<'a> {
     /// Suggested routes: ghosts for those found, a red ring and the reason
     /// where one got stuck.
     pub suggested: &'a [ecad_core::suggest::Suggestion],
+    /// A stroke being sketched to route along, board millimetres.
+    pub sketch: &'a [Pt],
     /// The pours as last filled, and how strongly they're filled.
     pub pours: &'a [ecad_core::pour::Fill],
     pub pour_strength: f32,

@@ -6,11 +6,13 @@
 //! passes, on which layer. It isn't copper yet; [`crate::band`] pulls it
 //! tight into the shortest path that keeps every clearance.
 
+mod guide;
 mod search;
 mod space;
 #[cfg(test)]
 mod tests;
 
+pub use guide::Guide;
 pub use search::NoWay;
 pub use space::{Face, FreeSpace};
 

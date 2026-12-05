@@ -898,3 +898,12 @@ original Swift sources have been removed from the repository.
   in the background and shows ghosts: Return or Accept all lays them,
   clicking one lays it, Esc dismisses; failures show a red ring and the
   reason, with the fix to click.
+- **2026-12-06 (P5 part 2, sketching):** a stroke guides the search
+  (`topo::Guide`, `Map::search_along`): each millimetre costs more the
+  further it strays beyond the guide's slack, never less than its length,
+  so the search stays A* and passes each obstacle on the stroke's side.
+  `suggest::picked` takes the connections a stroke crosses and
+  `suggest::sketch` routes them along it in order across it, round the
+  ones before. In the app, Sketch in the Connections card arms a stroke
+  (`sheet_view/guide.rs`); letting go shows the bundle as suggestions,
+  and a fix tried sketches again along the same stroke.

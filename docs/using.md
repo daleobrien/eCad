@@ -712,6 +712,14 @@ the same control: a grey strip with the chosen option raised in white.
   when the two are on different footprints, a fix to click ("Move J1
   0.3 mm right"), which moves it (its routes following) and suggests
   again.
+- **Sketch a path.** **Sketch** in the Connections card arms a stroke:
+  drag a rough line across the connections you want routed, and on
+  letting go they're routed along it as a bundle, passing each part on the
+  side the stroke does, side by side in the order they lie across it. It
+  takes the connections the stroke crosses (only the selected footprints',
+  when some are selected). They show as suggestions, as above: **Return**
+  lays them, a click lays one, **Esc** drops them. **Esc** while armed puts
+  the stroke away.
 - **Routes follow their parts.** Drag a footprint and the new router's
   routes on its pads, or bending round them, are laid again as you go:
   the old tracks fade and the new way shows as a ghost, catching up with

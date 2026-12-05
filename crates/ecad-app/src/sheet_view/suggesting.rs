@@ -12,7 +12,8 @@ use super::cards::card;
 use super::rules_panel::quiet;
 use super::segmented::action_button;
 use super::*;
-use ecad_core::suggest::{suggest, MoveFix, Suggestion};
+use ecad_core::connections::End;
+use ecad_core::suggest::{sketch, suggest, MoveFix, Suggestion};
 
 /// Suggestions shown, and what they were worked out from.
 pub(crate) struct Suggesting {
@@ -20,16 +21,16 @@ pub(crate) struct Suggesting {
     made_from: Weak<Drawing>,
     /// Whether they're still being worked out.
     running: bool,
+    /// The stroke they were sketched along, if they were.
+    stroke: Option<Vec<Pt>>,
 }
 
 impl SheetView {
-    /// Work out suggestions for the selected footprints' connections, or
-    /// every connection if none are selected.
-    pub(crate) fn start_suggest(&mut self, cx: &mut Context<Self>) {
-        self.ensure_board_footprints();
-        let derived = self.derived();
+    /// The selected footprints' connections, or every connection if none
+    /// are selected.
+    pub(crate) fn wanted_connections(&self) -> Vec<(End, End)> {
         let picked = &self.board_selection;
-        let wanted: Vec<_> = derived
+        self.derived()
             .connections
             .list
             .iter()
@@ -39,36 +40,57 @@ impl SheetView {
                     || picked.contains(&c.to.placement)
             })
             .map(|c| (c.from.clone(), c.to.clone()))
-            .collect();
+            .collect()
+    }
+
+    /// Work out suggestions for the selected footprints' connections, or
+    /// every connection if none are selected.
+    pub(crate) fn start_suggest(&mut self, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let wanted = self.wanted_connections();
         if wanted.is_empty() {
             self.lay_note = Some("Nothing to route.".into());
             self.suggesting = None;
             cx.notify();
             return;
         }
+        let loaded = self.derived().footprints.clone();
+        self.run_suggestions(wanted, None, loaded, cx);
+    }
+
+    /// Route `wanted` on a background thread, along `stroke` if there's
+    /// one, and show them as suggestions when done.
+    pub(crate) fn run_suggestions(
+        &mut self,
+        wanted: Vec<(End, End)>,
+        stroke: Option<Vec<Pt>>,
+        loaded: HashMap<String, Footprint>,
+        cx: &mut Context<Self>,
+    ) {
         self.lay_note = None;
         let drawing = self.drawing.clone();
-        let loaded = derived.footprints.clone();
         let made_from = Arc::downgrade(&self.drawing);
         self.suggesting = Some(Suggesting {
             list: Arc::default(),
             made_from: made_from.clone(),
             running: true,
+            stroke: stroke.clone(),
         });
-        let task = cx
-            .background_executor()
-            .spawn(async move { suggest(&drawing, &loaded, &wanted) });
+        let task = cx.background_executor().spawn(async move {
+            match &stroke {
+                Some(stroke) => sketch(&drawing, &loaded, &wanted, stroke),
+                None => suggest(&drawing, &loaded, &wanted),
+            }
+        });
         cx.spawn(async move |this, cx| {
             let list = task.await;
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     // Dismissed meanwhile: leave it so.
-                    if view.suggesting.is_some() {
-                        view.suggesting = Some(Suggesting {
-                            list: Arc::new(list),
-                            made_from,
-                            running: false,
-                        });
+                    if let Some(s) = view.suggesting.as_mut() {
+                        s.list = Arc::new(list);
+                        s.made_from = made_from;
+                        s.running = false;
                     }
                     cx.notify();
                 })
@@ -128,12 +150,14 @@ impl SheetView {
             .filter(|(i, _)| *i != index)
             .map(|(_, x)| x.clone())
             .collect();
+        let stroke = s.stroke.clone();
         self.push_undo();
         self.put_laying(&laying);
         self.suggesting = Some(Suggesting {
             list: Arc::new(rest),
             made_from: Arc::downgrade(&self.drawing),
             running: false,
+            stroke,
         });
     }
 
@@ -162,8 +186,9 @@ impl SheetView {
     }
 
     /// Try `fix`: move its footprint (its routes following) and suggest
-    /// again.
+    /// again, along the same stroke if they were sketched.
     fn try_fix(&mut self, fix: &MoveFix, cx: &mut Context<Self>) {
+        let stroke = self.suggesting.as_ref().and_then(|s| s.stroke.clone());
         self.push_undo();
         if let Some(page) = self.drawing.board_page_index() {
             let drawing = Arc::make_mut(&mut self.drawing);
@@ -176,7 +201,10 @@ impl SheetView {
         }
         let moved: HashSet<Uuid> = [fix.placement].into();
         self.reflow_moved(&moved);
-        self.start_suggest(cx);
+        match stroke {
+            Some(stroke) => self.start_sketch(stroke, cx),
+            None => self.start_suggest(cx),
+        }
     }
 
     /// The Connections card's part for suggestions: Suggest, or, while
@@ -194,6 +222,13 @@ impl SheetView {
                     "Suggest",
                     false,
                     |this, cx| this.start_suggest(cx),
+                ))
+                .child(action_button(
+                    cx,
+                    "sketch",
+                    "Sketch",
+                    self.sketch.is_some(),
+                    |this, cx| this.toggle_sketch(cx),
                 ));
         };
         if s.running {

@@ -14,6 +14,11 @@ impl SheetView {
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
+        // With Sketch armed, pressing starts the stroke.
+        if self.sketch_press(bp) {
+            cx.notify();
+            return;
+        }
         // Clicking a suggested route's ghost lays it.
         if let Some(index) = self.suggestion_at(bp) {
             self.accept_suggestion(index);
@@ -183,6 +188,10 @@ impl SheetView {
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
+        if self.sketch_drag(bp) {
+            cx.notify();
+            return;
+        }
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         match self.board_drag {
             BoardDrag::Idle => {
@@ -346,6 +355,9 @@ impl SheetView {
     }
 
     pub(crate) fn board_mouse_up(&mut self, cx: &mut Context<Self>) {
+        if self.sketch_release(cx) {
+            return;
+        }
         self.end_track_drag();
         // A click (not a drag) on a pour's copper, with nothing else
         // there, picks the pour.

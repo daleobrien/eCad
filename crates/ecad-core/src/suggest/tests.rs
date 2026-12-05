@@ -81,3 +81,78 @@ fn blocked_by_one_pad_offers_no_move() {
     assert!(why.fix.is_none(), "{why:?}");
     assert!(why.reason.contains("U0 pad 1"), "{}", why.reason);
 }
+
+/// A +3V3 wall across y = 0 at x = 10, from y = -1 to 1.
+fn walled() -> Router {
+    router(&[(10.0, -1.0), (10.0, 0.0), (10.0, 1.0)])
+}
+
+/// The furthest from y = 0 the route's tracks go, above (positive) or below.
+fn swing(laying: &Laying) -> (f64, f64) {
+    let ys = laying
+        .tracks
+        .iter()
+        .flat_map(|t| t.points.iter().map(|p| p.y));
+    ys.fold((0.0, 0.0), |(hi, lo), y| (f64::max(hi, y), f64::min(lo, y)))
+}
+
+#[test]
+fn a_guide_picks_which_side_of_a_wall_the_route_passes() {
+    let r = walled();
+    for side in [1.0, -1.0] {
+        let stroke = vec![Pt::ORIGIN, Pt::new(10.0, 4.0 * side), Pt::new(20.0, 0.0)];
+        let guide = Guide::new(stroke, 1.0);
+        let laying = route_along(
+            &r,
+            &setup(6.0),
+            |_| Style::Diagonal,
+            request(),
+            Some(&guide),
+        )
+        .unwrap();
+        let (hi, lo) = swing(&laying);
+        if side > 0.0 {
+            assert!(hi > 1.0 && lo > -0.5, "{hi} {lo}");
+        } else {
+            assert!(lo < -1.0 && hi < 0.5, "{hi} {lo}");
+        }
+    }
+}
+
+fn end(reference: &str, x: f64, y: f64) -> End {
+    End {
+        placement: Uuid::nil(),
+        pad: 0,
+        reference: reference.into(),
+        number: 1,
+        at: Pt::new(x, y),
+    }
+}
+
+#[test]
+fn a_stroke_picks_the_connections_it_crosses() {
+    let wanted = vec![
+        (end("A", 0.0, 0.0), end("B", 10.0, 0.0)),
+        (end("C", 0.0, 5.0), end("D", 10.0, 5.0)),
+    ];
+    let stroke = [Pt::new(5.0, -1.0), Pt::new(5.0, 1.0)];
+    let got = picked(&wanted, &stroke);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.reference, "A");
+}
+
+#[test]
+fn a_bundle_runs_from_the_strokes_start_in_order_across_it() {
+    // Three connections running right to left, the stroke left to right.
+    let wanted = vec![
+        (end("B2", 20.0, 2.0), end("A2", 0.0, 2.0)),
+        (end("B0", 20.0, -2.0), end("A0", 0.0, -2.0)),
+        (end("B1", 20.0, 0.0), end("A1", 0.0, 0.0)),
+    ];
+    let stroke = [Pt::new(-1.0, 0.0), Pt::new(21.0, 0.0)];
+    let order: Vec<_> = sketch::in_order(&wanted, &stroke)
+        .into_iter()
+        .map(|(from, _)| from.reference)
+        .collect();
+    assert_eq!(order, ["A0", "A1", "A2"]);
+}

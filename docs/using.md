@@ -612,7 +612,9 @@ the same control: a grey strip with the chosen option raised in white.
   net's connections are left to route. **Re-route** lays a laid route, or
   a hand-drawn track with both ends on pads, again with the new router (one
   undo). **Suggest**, **Sketch** and **Paint layer** are there too, and with
-  a track or via selected they work on its net's connections.
+  a track or via selected they work on its net's connections. Suggest also
+  lays the selected tracks' routes again: it works them out as if the old
+  tracks weren't there, and accepting the new way takes the old track away.
 - **Route** in the PCB toolbar (or **Tools ▸ Route Tracks**) starts the
   router: click to drop corners (they run straight then at 45°), **L**
   switches layer, **V** drops a via and switches layer, **Tab** lays the

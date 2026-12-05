@@ -187,7 +187,7 @@ impl SheetView {
             return;
         }
         let loaded = self.derived().footprints.clone();
-        self.run_suggestions(wanted, Some(stroke), loaded, cx);
+        self.run_suggestions(wanted, Some(stroke), loaded, Vec::new(), cx);
     }
 
     /// The stroke to draw, while armed or drawing.

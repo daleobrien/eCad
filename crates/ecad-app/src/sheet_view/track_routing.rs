@@ -61,7 +61,7 @@ impl SheetView {
     /// Where track `id`'s route runs from and to, its width, and the copper
     /// to take away to lay it again: the route the new router laid, or the
     /// track alone when both its ends are on pads.
-    fn reroutable(&self, board: &Board, id: Uuid) -> Option<Reroute> {
+    pub(crate) fn reroutable(&self, board: &Board, id: Uuid) -> Option<Reroute> {
         let track = board.tracks.iter().find(|t| t.id == id)?;
         if let Some(route) = board
             .routes
@@ -103,11 +103,7 @@ impl SheetView {
         };
         // Without its old copper, so it's free to go another way.
         let mut without = (*self.drawing).clone();
-        if let Some(board) = without.pages[page].board.as_mut() {
-            board.tracks.retain(|t| !re.tracks.contains(&t.id));
-            board.vias.retain(|v| !re.vias.contains(&v.id));
-            board.routes.retain(|r| Some(r.id) != re.route);
-        }
+        re.take_away(&mut without, page);
         let derived = self.derived();
         let request = Request {
             from: re.from,
@@ -128,6 +124,23 @@ impl SheetView {
             Err(why) => self.lay_note = Some(why.reason),
         }
         cx.notify();
+    }
+
+    /// The routes of the tracks selected, to lay again (each once).
+    pub(crate) fn selected_reroutes(&self) -> Vec<Reroute> {
+        let Some(board) = self.board_ref() else {
+            return Vec::new();
+        };
+        let mut out: Vec<Reroute> = Vec::new();
+        for id in &self.board_selection {
+            if out.iter().any(|re| re.tracks.contains(id)) {
+                continue;
+            }
+            if let Some(re) = self.reroutable(board, *id) {
+                out.push(re);
+            }
+        }
+        out
     }
 
     /// The routing part of a lone selected track's or via's details.
@@ -193,7 +206,8 @@ impl SheetView {
 }
 
 /// What laying a track's route again takes.
-struct Reroute {
+#[derive(Clone, Debug)]
+pub(crate) struct Reroute {
     from: Pt,
     to: Pt,
     width: f64,
@@ -202,4 +216,22 @@ struct Reroute {
     vias: Vec<Uuid>,
     /// The route record to take away, if the new router laid it.
     route: Option<Uuid>,
+}
+
+impl Reroute {
+    /// Take its old copper (and route record) off the board on `page`.
+    pub(crate) fn take_away(&self, drawing: &mut Drawing, page: usize) {
+        if let Some(board) = drawing.pages[page].board.as_mut() {
+            board.tracks.retain(|t| !self.tracks.contains(&t.id));
+            board.vias.retain(|v| !self.vias.contains(&v.id));
+            board.routes.retain(|r| Some(r.id) != self.route);
+        }
+    }
+
+    /// Whether it runs between `a` and `b` (either way round).
+    pub(crate) fn joins(&self, a: Pt, b: Pt) -> bool {
+        const NEAR: f64 = 1e-3;
+        (self.from.distance(a) < NEAR && self.to.distance(b) < NEAR)
+            || (self.from.distance(b) < NEAR && self.to.distance(a) < NEAR)
+    }
 }

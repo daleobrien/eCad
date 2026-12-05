@@ -5,15 +5,21 @@
 //! dismisses them. One it can't route shows a red ring where it got stuck,
 //! and the card says why, with a fix to try (moving a footprint), which
 //! moves it and suggests again.
+//!
+//! With tracks selected, Suggest lays their routes again too: the old
+//! copper is left out while the suggestions are worked out, and accepting
+//! the suggestion that runs between the same pads takes it away.
 
 use std::sync::Weak;
 
 use super::cards::card;
 use super::rules_panel::quiet;
 use super::segmented::action_button;
+use super::track_routing::Reroute;
 use super::*;
-use ecad_core::connections::End;
+use ecad_core::connections::{Connections, End};
 use ecad_core::suggest::{sketch, suggest, MoveFix, Suggestion};
+use ecad_core::BoardCopper;
 
 /// Suggestions shown, and what they were worked out from.
 pub(crate) struct Suggesting {
@@ -23,6 +29,9 @@ pub(crate) struct Suggesting {
     running: bool,
     /// The stroke they were sketched along, if they were.
     stroke: Option<Vec<Pt>>,
+    /// Selected tracks' routes being laid again: a suggestion between the
+    /// same pads replaces one.
+    replacing: Vec<Reroute>,
 }
 
 impl SheetView {
@@ -47,18 +56,54 @@ impl SheetView {
     }
 
     /// Work out suggestions for the selected footprints' connections, or
-    /// every connection if none are selected.
+    /// every connection if none are selected; with tracks selected, their
+    /// routes laid again as well.
     pub(crate) fn start_suggest(&mut self, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
-        let wanted = self.wanted_connections();
+        let loaded = self.derived().footprints.clone();
+        let replacing = self.selected_reroutes();
+        let wanted = if replacing.is_empty() {
+            self.wanted_connections()
+        } else {
+            self.wanted_without(&replacing, &loaded)
+        };
         if wanted.is_empty() {
             self.lay_note = Some("Nothing to route.".into());
             self.suggesting = None;
             cx.notify();
             return;
         }
-        let loaded = self.derived().footprints.clone();
-        self.run_suggestions(wanted, None, loaded, cx);
+        self.run_suggestions(wanted, None, loaded, replacing, cx);
+    }
+
+    /// The connections wanted once `replacing`'s copper is taken away:
+    /// theirs as well as the rest of their nets' and the selected
+    /// footprints'.
+    fn wanted_without(
+        &self,
+        replacing: &[Reroute],
+        loaded: &HashMap<String, Footprint>,
+    ) -> Vec<(End, End)> {
+        let Some(page) = self.drawing.board_page_index() else {
+            return Vec::new();
+        };
+        let picked = &self.board_selection;
+        let nets = self.selected_copper_nets();
+        let mut without = (*self.drawing).clone();
+        for re in replacing {
+            re.take_away(&mut without, page);
+        }
+        let copper = BoardCopper::new(&without, loaded);
+        Connections::new(&copper)
+            .list
+            .iter()
+            .filter(|c| {
+                picked.contains(&c.from.placement)
+                    || picked.contains(&c.to.placement)
+                    || nets.contains(&c.net)
+            })
+            .map(|c| (c.from.clone(), c.to.clone()))
+            .collect()
     }
 
     /// Route `wanted` on a background thread, along `stroke` if there's
@@ -68,16 +113,27 @@ impl SheetView {
         wanted: Vec<(End, End)>,
         stroke: Option<Vec<Pt>>,
         loaded: HashMap<String, Footprint>,
+        replacing: Vec<Reroute>,
         cx: &mut Context<Self>,
     ) {
         self.lay_note = None;
-        let drawing = self.drawing.clone();
+        // Worked out without the copper being replaced.
+        let mut drawing = self.drawing.clone();
+        if let Some(page) = self.drawing.board_page_index() {
+            if !replacing.is_empty() {
+                let d = Arc::make_mut(&mut drawing);
+                for re in &replacing {
+                    re.take_away(d, page);
+                }
+            }
+        }
         let made_from = Arc::downgrade(&self.drawing);
         self.suggesting = Some(Suggesting {
             list: Arc::default(),
             made_from: made_from.clone(),
             running: true,
             stroke: stroke.clone(),
+            replacing,
         });
         let task = cx.background_executor().spawn(async move {
             match &stroke {
@@ -154,14 +210,33 @@ impl SheetView {
             .map(|(_, x)| x.clone())
             .collect();
         let stroke = s.stroke.clone();
+        let suggestion = s.list[index].clone();
+        let mut replacing = s.replacing.clone();
         self.push_undo();
+        self.replace_for(&suggestion, &mut replacing);
         self.put_laying(&laying);
         self.suggesting = Some(Suggesting {
             list: Arc::new(rest),
             made_from: Arc::downgrade(&self.drawing),
             running: false,
             stroke,
+            replacing,
         });
+    }
+
+    /// Take away the old copper `suggestion` replaces, if any, and drop it
+    /// from `replacing`.
+    fn replace_for(&mut self, suggestion: &Suggestion, replacing: &mut Vec<Reroute>) {
+        let Some(page) = self.drawing.board_page_index() else {
+            return;
+        };
+        let (a, b) = (suggestion.from.at, suggestion.to.at);
+        let Some(i) = replacing.iter().position(|re| re.joins(a, b)) else {
+            return;
+        };
+        let re = replacing.remove(i);
+        re.take_away(Arc::make_mut(&mut self.drawing), page);
+        self.dirty = true;
     }
 
     /// Lay every suggestion that found a way, as one undo.
@@ -169,13 +244,17 @@ impl SheetView {
         let Some(s) = self.suggesting.take() else {
             return;
         };
-        let layings: Vec<_> = s
-            .list
+        let found: Vec<&Suggestion> = s.list.iter().filter(|x| x.result.is_ok()).collect();
+        let layings: Vec<_> = found
             .iter()
             .filter_map(|x| x.result.as_ref().ok().cloned())
             .collect();
         if !layings.is_empty() {
             self.push_undo();
+            let mut replacing = s.replacing.clone();
+            for suggestion in &found {
+                self.replace_for(suggestion, &mut replacing);
+            }
             for laying in &layings {
                 self.put_laying(laying);
             }

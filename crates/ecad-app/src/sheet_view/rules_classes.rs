@@ -1,14 +1,16 @@
 //! The Rules card's classes (the built-in ones, then the drawing's own,
-//! each based on one), each with its track width and gap, and, for a board made to its own minimums, those
-//! minimums typed in.
+//! each based on one), each with its track width and gap and how the new
+//! router draws it (45° or any angle), and, for a board made to its own
+//! minimums, those minimums typed in.
 
 use super::cards::icon_button;
+use super::help::help_tip;
 use super::net_edit::number;
 use super::rules_panel::{quiet, table_row};
 use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::net_props::BaseClass;
-use ecad_core::rules::class_values;
+use ecad_core::rules::{class_style, class_values};
 use ecad_core::Board;
 
 const GRID_GAP: Pixels = px(2.0);
@@ -38,6 +40,48 @@ impl SheetView {
             );
         }
         grid
+    }
+
+    /// How class `row` has the new router draw (45° or any angle), in bold
+    /// when `set` on the class itself; click to switch.
+    fn style_chip(&self, row: usize, set: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let name = match BaseClass::ALL.get(row) {
+            Some(base) => base.name().to_string(),
+            None => self
+                .drawing
+                .net_classes
+                .get(row - BaseClass::ALL.len())
+                .map(|class| class.name.clone())
+                .unwrap_or_default(),
+        };
+        let style = class_style(&self.drawing, &name);
+        let chip = div()
+            .id(("rules-class-style", row))
+            .flex_none()
+            .px(px(4.0))
+            .rounded(px(4.0))
+            .text_xs()
+            .text_color(rgb(palette::TEXT_QUIET))
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(palette::HOVER_BG_PALE)))
+            .tooltip(help_tip(
+                "How the new router draws this class's tracks: at 45° or any angle",
+                "",
+            ))
+            .child(style.label())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    this.toggle_class_style(row);
+                    cx.notify();
+                }),
+            );
+        if set {
+            chip.font_weight(FontWeight::BOLD)
+        } else {
+            chip
+        }
     }
 
     /// A row per class: the built-in ones (their track and gap follow the
@@ -75,12 +119,13 @@ impl SheetView {
             };
             let track = cell(false, width, own.track_width.is_some(), cx);
             let gap = cell(true, gap, own.clearance.is_some(), cx);
-            rows = rows.child(table_row(
-                ("rules-class", row),
-                div().child(base.name()),
-                track,
-                gap,
-            ));
+            let name = div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(base.name())
+                .child(self.style_chip(row, own.style.is_some(), cx));
+            rows = rows.child(table_row(("rules-class", row), name, track, gap));
         }
         for (own, class) in self.drawing.net_classes.iter().enumerate() {
             let row = BaseClass::ALL.len() + own;
@@ -140,7 +185,8 @@ impl SheetView {
                             .items_center()
                             .gap(FAB_GAP)
                             .child(quiet("based on".into()))
-                            .child(based),
+                            .child(based)
+                            .child(self.style_chip(row, class.style.is_some(), cx)),
                     ),
             );
         }

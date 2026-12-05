@@ -3,8 +3,9 @@
 
 use super::net_edit::{number, parse_amount};
 use super::*;
+use ecad_core::band::Style;
 use ecad_core::net_props::BaseClass;
-use ecad_core::rules::{guessed_base, Fab, FabLimits};
+use ecad_core::rules::{class_style, guessed_base, Fab, FabLimits};
 
 impl SheetView {
     /// The named nets (and any with properties), in name order: the rows of
@@ -81,6 +82,36 @@ impl SheetView {
         self.push_undo();
         if let Some(class) = Arc::make_mut(&mut self.drawing).net_classes.get_mut(index) {
             class.base = base;
+        }
+        self.dirty = true;
+    }
+
+    /// Switch class `row` (the built-in ones, then the drawing's own)
+    /// between the new router's styles. A built-in class at 45°, or an own
+    /// class matching its base, saves nothing.
+    pub(super) fn toggle_class_style(&mut self, row: usize) {
+        let builtin = BaseClass::ALL.len();
+        let name = match BaseClass::ALL.get(row) {
+            Some(base) => base.name().to_string(),
+            None => match self.drawing.net_classes.get(row - builtin) {
+                Some(class) => class.name.clone(),
+                None => return,
+            },
+        };
+        let next = match class_style(&self.drawing, &name) {
+            Style::Diagonal => Style::AnyAngle,
+            Style::AnyAngle => Style::Diagonal,
+        };
+        self.push_undo();
+        let drawing = Arc::make_mut(&mut self.drawing);
+        if let Some(&base) = BaseClass::ALL.get(row) {
+            let mut rules = drawing.class_rules.get(&base).copied().unwrap_or_default();
+            rules.style = (next != Style::default()).then_some(next);
+            drawing.set_class_rules(base, rules);
+        } else {
+            let base = drawing.net_classes[row - builtin].base;
+            let base_style = class_style(drawing, base.name());
+            drawing.net_classes[row - builtin].style = (next != base_style).then_some(next);
         }
         self.dirty = true;
     }

@@ -93,6 +93,9 @@ pub struct ClassRules {
     pub track_width: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clearance: Option<f64>,
+    /// How the new router draws its tracks; `None` is 45°.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<crate::band::Style>,
 }
 
 impl ClassRules {
@@ -114,6 +117,9 @@ pub struct NetClass {
     /// Least gap to other nets' copper; `None` keeps the base class's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clearance: Option<f64>,
+    /// How the new router draws its tracks; `None` keeps the base class's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<crate::band::Style>,
 }
 
 /// How soon a net is routed.
@@ -362,7 +368,7 @@ mod tests {
         let mut drawing = Drawing::new_drawing();
         let wide = ClassRules {
             track_width: Some(0.8),
-            clearance: None,
+            ..ClassRules::default()
         };
         assert!(drawing.set_class_rules(BaseClass::Power, wide));
         let json = serde_json::to_string(&drawing.class_rules).unwrap();

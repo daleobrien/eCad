@@ -32,6 +32,7 @@ pub mod gzip;
 pub mod hops;
 pub mod kicad;
 pub mod label_place;
+pub mod laid;
 pub mod layer_view;
 pub mod line_style;
 pub mod model;

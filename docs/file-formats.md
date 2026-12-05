@@ -54,6 +54,7 @@ current version.
 | Drawing | 2 | `waivers`. |
 | Drawing | 3 | Pours' `outline`, `priority`, `gap`, `spoke` and `keep_islands`. |
 | Drawing | 4 | Wires' `laid`. |
+| Drawing | 5 | The board's `routes`; classes' `style` (in `class_rules` and `net_classes`). |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 
 **Adding** a field that has a default, and is left out of the file while it
@@ -114,8 +115,8 @@ file.
 | `nets` | What the schematic says about nets, by net name: `{"+3V3": {"class": "Power", "current": 0.5, "voltage": 3.3}}`. Each may have `class` (a built-in class, `Signal`, `Power`, `Ground`, `Clock` or `High-speed`, or one of `net_classes`; missing to take one from the net's symbols and name), `current` (amps), `voltage` (volts), `priority` (`"low"` or `"first"`; missing for normal), `pair_with` (a net name), `length` (the longest its routing may be, mm), and `track_width` and `clearance` set by hand (mm). Written only when some net has any. |
 | `net_colours` | `"byClass"` or `"byRail"` to draw nets in colours on screen; missing means ink. |
 | `waivers` | Design Check problems accepted on purpose: `key` names the problem (its rule and what it's about, such as `"unconnected:U1-2"`) and `reason` says why it's fine. Missing means none. |
-| `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`. Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
-| `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width` and `clearance` replacing the base's (missing keeps them). Written only when there are some. |
+| `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`, and `style`, how the new router draws them (`"diagonal"`, 45°, if missing, or `"anyAngle"`). Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
+| `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width`, `clearance` and `style` replacing the base's (missing keeps them). Written only when there are some. |
 
 A **page** has a `name` (unique, ignoring case), its `parts`, and, on at most
 one page of the drawing, the PCB as `board`.
@@ -229,6 +230,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `placements` | One per physical part on the board: its `part` id (one unit of a multi-unit part), the `group` shared by that part's units, `footprint` name, where the footprint's origin sits (`offset`), its turn, and its `side` (`"bottom"`, or missing for the top). A multi-unit part has one placement, not one per unit. A footprint on the bottom is mirrored left to right before it is turned. |
 | `tracks` | Copper tracks: a layer, a width and the corners. |
 | `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. |
+| `routes` | Routes the new router laid, so they can follow their parts: each with its `id`, `style`, track `width`, `from` and `to` points (with `from_pad` and `to_pad`, `{"placement": …, "pad": 0}`, when on a pad), its `legs` (one per layer, each a `layer` and the `wraps` it bends round in order: `{"around": {"kind": "pad", "placement": …, "pad": 1}, "offset": [0.8, 0]}`, or `"via"`/`"track"` with an `id`, or `"board"` for a fixed point), the ids of its `tracks` and `vias`, and a `fingerprint` of that copper as laid. A route whose copper no longer matches its fingerprint was changed by hand and is just tracks. Written only when there are some. |
 | `zones` | Copper pours, each on one `layer` and joined to one `net`. Optional: `outline` (board millimetres; missing fills the whole board), `priority` (higher fills first; missing follows the net's kind), `gap` (a wider gap to other nets, mm), `spoke` (thermal spoke width, mm; 0.3 if missing) and `keep_islands` (`true` keeps fill that reaches none of its net). The fill itself isn't saved: it's worked out from these. |
 | `track_width`, `clearance` | The Signal class's track width and gap; other classes and nets work theirs out from these (see `nets`). |
 | `fab` | Who makes the board, for its minimums: `"jlcpcb"` (default), `"pcbway"` or `"custom"`. JLCPCB's depend on `layer_count` and `copper_weight`. |

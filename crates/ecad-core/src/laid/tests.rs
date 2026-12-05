@@ -1,0 +1,176 @@
+use super::*;
+use crate::board_copper::layer_bit;
+use crate::route::Router;
+use crate::rules::{FabLimits, NetLimits};
+use crate::test_copper::{copper, pad};
+use crate::topo::Map;
+
+const TOP: CopperLayer = CopperLayer::Top;
+const HALF: f64 = 0.1;
+
+fn outline() -> Vec<Pt> {
+    vec![
+        Pt::new(-5.0, -5.0),
+        Pt::new(25.0, -5.0),
+        Pt::new(25.0, 5.0),
+        Pt::new(-5.0, 5.0),
+    ]
+}
+
+/// GND pads R1 at (0, 0) and R3 at (20, 0), +3V3's U1 at `u1`.
+fn router(u1: (f64, f64)) -> Router {
+    let c = copper(
+        vec![
+            pad("R1", 0.0, 0.0, 0),
+            pad("R3", 20.0, 0.0, 0),
+            pad("U1", u1.0, u1.1, 1),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+    Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    )
+}
+
+fn map(r: &Router) -> Map {
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    Map::new(r, start, HALF, 0.6, &outline(), &[TOP])
+}
+
+fn pad_ref(r: &Router, x: f64) -> PadRef {
+    let pad = r
+        .copper()
+        .pads
+        .iter()
+        .find(|p| (p.center.x - x).abs() < 1e-9)
+        .unwrap();
+    PadRef {
+        placement: pad.placement,
+        pad: pad.index,
+    }
+}
+
+/// R1 to R3 laid in `style`, with U1 at `u1`.
+fn laid(u1: (f64, f64), style: Style) -> (Router, Laying) {
+    let r = router(u1);
+    let m = map(&r);
+    let top = layer_bit(TOP);
+    let to = Pt::new(20.0, 0.0);
+    let plan = m.search(&r, Pt::ORIGIN, top, to, top).unwrap();
+    let ends = Ends {
+        from: Pt::ORIGIN,
+        from_pad: Some(pad_ref(&r, 0.0)),
+        to,
+        to_pad: Some(pad_ref(&r, 20.0)),
+    };
+    let laying = lay(&r, &m, &plan, (style, 0.2), ends, (0.6, 0.3));
+    (r, laying)
+}
+
+fn board_with(laying: &Laying) -> Board {
+    Board {
+        tracks: laying.tracks.clone(),
+        vias: laying.vias.clone(),
+        routes: vec![laying.route.clone()],
+        ..Board::default()
+    }
+}
+
+#[test]
+fn a_laid_route_records_the_pad_it_wraps() {
+    // U1 a little below the straight line: the route goes over it.
+    let (r, laying) = laid((10.0, -0.3), Style::AnyAngle);
+    assert_eq!(laying.tracks.len(), 1);
+    assert!(laying.vias.is_empty());
+    let route = &laying.route;
+    assert_eq!(route.legs.len(), 1);
+    let u1 = pad_ref(&r, 10.0);
+    assert!(!route.legs[0].wraps.is_empty());
+    for wrap in &route.legs[0].wraps {
+        assert_eq!(
+            wrap.around,
+            Anchor::Pad {
+                placement: u1.placement,
+                pad: u1.pad
+            }
+        );
+        assert!(wrap.offset.y > 0.0, "{wrap:?}");
+    }
+    assert!(board_with(&laying).routes[0].intact(&board_with(&laying)));
+}
+
+#[test]
+fn changing_a_routes_copper_by_hand_pins_it() {
+    let (_, laying) = laid((10.0, -0.3), Style::Diagonal);
+    let mut board = board_with(&laying);
+    assert!(board.routes[0].intact(&board));
+    assert_eq!(board.routed_tracks().len(), 1);
+    board.tracks[0].points[1].y += 0.5;
+    assert!(!board.routes[0].intact(&board));
+    assert!(board.routed_tracks().is_empty());
+    board.forget_pinned_routes();
+    assert!(board.routes.is_empty());
+}
+
+#[test]
+fn a_reflow_keeps_going_the_same_way_round() {
+    let (_, laying) = laid((10.0, -0.3), Style::AnyAngle);
+    // U1 moves up past the line: found afresh the route would go under
+    // it, but it keeps going over.
+    let moved = router((10.0, 0.3));
+    let m = map(&moved);
+    let relaid = reflow(&laying.route, &moved, &m).unwrap();
+    assert!(relaid.kept);
+    assert!(
+        relaid.banded.problems.is_empty(),
+        "{:?}",
+        relaid.banded.problems
+    );
+    let points = &relaid.banded.pieces[0].points;
+    assert_eq!(points.first(), Some(&Pt::ORIGIN));
+    assert_eq!(points.last(), Some(&Pt::new(20.0, 0.0)));
+    let highest = points.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(highest > 1.0, "{points:?}");
+}
+
+#[test]
+fn a_reflow_follows_its_pads() {
+    let (_, laying) = laid((10.0, -0.3), Style::Diagonal);
+    // The route's own end pad moves too: its end goes with it.
+    let c = copper(
+        vec![
+            pad("R1", 0.0, 0.0, 0),
+            pad("R3", 20.0, 2.0, 0),
+            pad("U1", 10.0, -0.3, 1),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+    let moved = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let m = map(&moved);
+    let relaid = reflow(&laying.route, &moved, &m).unwrap();
+    let points = &relaid.banded.pieces[0].points;
+    assert_eq!(points.last(), Some(&Pt::new(20.0, 2.0)));
+    assert!(relaid.banded.problems.is_empty());
+}
+
+#[test]
+fn tidying_leaves_routed_tracks_as_laid() {
+    let (_, laying) = laid((10.0, -0.3), Style::Diagonal);
+    let mut board = board_with(&laying);
+    // A hand-drawn track of the same width carrying on from its end.
+    let end = *laying.tracks[0].points.last().unwrap();
+    board
+        .tracks
+        .push(Track::new(TOP, 0.2, vec![end, Pt::new(end.x + 3.0, end.y)]));
+    board.tidy_tracks(&[], None);
+    assert_eq!(board.tracks.len(), 2);
+    assert!(board.routes[0].intact(&board));
+}

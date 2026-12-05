@@ -17,6 +17,7 @@ pub use self::fab::{Fab, FabLimits};
 pub use self::ipc::{clearance_for_voltage, width_for_current, TEMPERATURE_RISE};
 pub use self::limits::NetLimits;
 
+use crate::band::Style;
 use crate::board::Board;
 use crate::model::{Drawing, NetStyle, PinType, PrimitiveKind};
 use crate::net_props::{BaseClass, NetProps};
@@ -165,6 +166,28 @@ pub fn class_values(drawing: &Drawing, board: &Board, name: &str) -> (f64, f64) 
     base_values(BaseClass::named(name).unwrap_or_default())
 }
 
+/// How the new router draws tracks for class `name`: the class's own
+/// style, or its base class's, or 45°.
+pub fn class_style(drawing: &Drawing, name: &str) -> Style {
+    let base_style = |base: BaseClass| {
+        drawing
+            .class_rules
+            .get(&base)
+            .and_then(|rules| rules.style)
+            .unwrap_or_default()
+    };
+    match drawing.net_class(name) {
+        Some(own) => own.style.unwrap_or_else(|| base_style(own.base)),
+        None => base_style(BaseClass::named(name).unwrap_or_default()),
+    }
+}
+
+/// How the new router draws tracks for net `name` (`guess` is the class it
+/// takes if none is set).
+pub fn net_style(drawing: &Drawing, name: &str, guess: BaseClass) -> Style {
+    class_style(drawing, &class_of(drawing, name, guess).0)
+}
+
 /// Net `name`'s rules on `board`. `guess` is the class it takes if none is
 /// set (see [`guessed_base`]).
 pub fn net_rules(drawing: &Drawing, board: &Board, name: &str, guess: BaseClass) -> NetRules {
@@ -217,6 +240,25 @@ mod tests {
     use crate::net_props::NetClass;
 
     #[test]
+    fn a_class_sets_how_the_new_router_draws() {
+        let mut drawing = Drawing::new_drawing();
+        assert_eq!(class_style(&drawing, "Signal"), Style::Diagonal);
+        drawing.set_class_rules(
+            BaseClass::Clock,
+            crate::net_props::ClassRules {
+                style: Some(Style::AnyAngle),
+                ..Default::default()
+            },
+        );
+        assert_eq!(class_style(&drawing, "Clock"), Style::AnyAngle);
+        // A class of the drawing's own follows its base, unless it says.
+        let name = drawing.add_net_class(BaseClass::Clock);
+        assert_eq!(class_style(&drawing, &name), Style::AnyAngle);
+        drawing.net_classes[0].style = Some(Style::Diagonal);
+        assert_eq!(class_style(&drawing, &name), Style::Diagonal);
+    }
+
+    #[test]
     fn a_net_takes_the_widest_reason_and_says_which() {
         let mut drawing = Drawing::new_drawing();
         let board = Board::default();
@@ -259,7 +301,7 @@ mod tests {
             BaseClass::Power,
             crate::net_props::ClassRules {
                 track_width: Some(0.8),
-                clearance: None,
+                ..Default::default()
             },
         );
         let rules = net_rules(&drawing, &board, "+5V", BaseClass::Power);
@@ -277,7 +319,7 @@ mod tests {
             name: "Fine".into(),
             base: BaseClass::Signal,
             track_width: Some(0.05),
-            clearance: None,
+            ..NetClass::default()
         });
         drawing.set_net_props(
             "CLK",

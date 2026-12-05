@@ -60,6 +60,7 @@ mod pours;
 mod pours_edit;
 mod pours_panel;
 mod replace_panel;
+mod route_lay;
 mod route_plan;
 mod rules_classes;
 mod rules_edit;
@@ -249,6 +250,8 @@ pub struct SheetView {
     show_congestion: bool,
     /// Whether a route in progress shows the new router's ghost.
     show_topo: bool,
+    /// How the Connections card's last Route went.
+    lay_note: Option<String>,
     /// How routable the board was before the last move of a footprint, to
     /// show what the move changed; cleared by any other change.
     routability_before: Option<ecad_core::connections::Routability>,

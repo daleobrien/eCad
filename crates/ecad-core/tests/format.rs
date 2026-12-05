@@ -93,6 +93,22 @@ fn revision_four_keeps_laid_wires() {
 }
 
 #[test]
+fn revision_five_keeps_laid_routes_and_class_styles() {
+    let drawing = round_trips("drawing-v2-r5.json");
+    let board = drawing.pages[0].board.as_ref().unwrap();
+    let route = &board.routes[0];
+    assert_eq!(route.legs.len(), 2);
+    assert_eq!(route.legs[0].wraps.len(), 2);
+    assert_eq!(route.tracks.len(), 2);
+    assert_eq!(route.vias.len(), 1);
+    assert!(route.from_pad.is_some());
+    assert_eq!(
+        ecad_core::rules::class_style(&drawing, "Clock"),
+        ecad_core::band::Style::AnyAngle
+    );
+}
+
+#[test]
 fn fields_from_a_newer_ecad_are_kept_when_saving() {
     let mut file = saved_json(&fixture("drawing-v2-r1.json"));
     file["revision"] = json!(99);

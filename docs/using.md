@@ -607,7 +607,8 @@ the same control: a grey strip with the chosen option raised in white.
   to open the details). A drill must be smaller than its pad.
 - **Route** in the PCB toolbar (or **Tools ▸ Route Tracks**) starts the
   router: click to drop corners (they run straight then at 45°), **L**
-  switches layer, **V** drops a via and switches layer, **Enter** finishes,
+  switches layer, **V** drops a via and switches layer, **Tab** lays the
+  new router's way to the next pad (below), **Enter** finishes,
   **Backspace** removes the last corner and **Esc** stops. Tracks snap to
   pads, track corners and vias, and anywhere along a track. A route started
   on a track that comes back onto the same track finishes there, and
@@ -684,8 +685,23 @@ the same control: a grey strip with the chosen option raised in white.
   net and look at it; double-click to start routing from its first pad.
   **Bundle** switches bundling off; **Congestion** shades the squares many
   connections pass through, darker the more.
-- **New router** (also under the Connections card) is a preview of the
-  topological router to come. While you route, it ghosts what the new
+- **The new router lays tracks.** While routing, **Tab** lays its way
+  from your last corner to the pad the dashed guide points at (the corners
+  you clicked stay as a track of their own); if it finds no way, the New
+  router ghost comes on to say why. In the **Connections** card each row
+  has a **Route** button that lays that connection (or every connection in
+  a bundle), and **Route all** lays every connection still to route, each
+  round the ones before, as one undo; a line under the list says how many
+  it routed and why any weren't. It changes layer by vias where that's
+  shorter than going round. Its tracks follow the net's width, and its
+  style comes from the net's class: each class in the **Rules** card has a
+  **45°**/**Any** switch (click to change; bold when set on the class,
+  plain when it follows its base). Routes it lays remember which way round
+  each pad, via and track they go, so they can follow their parts when
+  they move; tidying leaves them as laid. Change one of its tracks or vias
+  by hand and it becomes an ordinary track.
+- **New router** (also under the Connections card) shows the new router's
+  ghost. While you route, it ghosts what the new
   engine would do from your last corner to the pad the dashed guide points
   at: the free space it searched on the current layer as faint triangles
   (the board less every other net's copper, grown by the gap each needs
@@ -781,6 +797,7 @@ Under **Tools**:
 | ⇧⌘F | Find and Replace |
 | ⌘A / ⌘C / ⌘X / ⌘V | Select all / Copy / Cut / Paste |
 | W | Wire mode (schematic), or stop routing in the PCB |
+| Tab | While routing in the PCB, lay the new router's way to the next pad |
 | R / F / L | Rotate / Flip / Fill |
 | ← ↑ → ↓ (⌥) | Nudge (fine) |
 | Delete / Backspace | Delete selection / last wire corner |

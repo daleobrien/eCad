@@ -561,6 +561,10 @@ impl SheetView {
                     self.add_via(cx);
                     return;
                 }
+                "tab" => {
+                    self.accept_topo(cx);
+                    return;
+                }
                 "w" if !command => {
                     self.routing = false;
                     self.route_pending.clear();

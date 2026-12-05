@@ -6,9 +6,9 @@
 //! whether crowded areas are shaded, and whether routing shows the new
 //! router's ghost. See [`ecad_core::connections`].
 
-use super::cards::{card, fold_heading, summary};
+use super::cards::{card, fold_heading, icon_button, summary};
 use super::rules_panel::quiet;
-use super::segmented::{toggles, Choice};
+use super::segmented::{action_button, toggles, Choice};
 use super::*;
 use ecad_core::connections::{Connections, End, Routability};
 
@@ -89,8 +89,25 @@ impl SheetView {
                 cx.notify();
             },
         );
+        let route_all = (!connections.list.is_empty()).then(|| {
+            let all: Vec<usize> = (0..connections.list.len()).collect();
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(action_button(
+                    cx,
+                    "route-all",
+                    "Route all",
+                    false,
+                    move |this, cx| this.route_connections(all.clone(), cx),
+                ))
+                .child(quiet("with the new router".into()))
+        });
         card.child(self.routability_strip(routability))
             .child(self.connection_rows(connections, cx))
+            .children(route_all)
+            .children(self.lay_note.clone().map(quiet))
             .child(shown)
     }
 
@@ -127,6 +144,10 @@ impl SheetView {
             all.len().min(ROWS_AT_FIRST)
         };
         for (index, row) in all.iter().take(shown).enumerate() {
+            let members: Vec<usize> = match *row {
+                Row::Bundle(b) => connections.bundles[b].members.clone(),
+                Row::Loose(c) => vec![c],
+            };
             let (left, right, first, middle) = match *row {
                 Row::Bundle(b) => {
                     let bundle = &connections.bundles[b];
@@ -185,6 +206,14 @@ impl SheetView {
                             .text_color(rgb(palette::TEXT_QUIET))
                             .child(right),
                     )
+                    .child(icon_button(
+                        ("route-connection", index),
+                        Icon::Route,
+                        false,
+                        "Route it with the new router",
+                        cx,
+                        move |this, cx| this.route_connections(members.clone(), cx),
+                    ))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
@@ -229,6 +258,7 @@ impl SheetView {
             self.toggle_routing(cx);
         }
         self.ensure_board_footprints();
+        self.begin_route(at);
         self.route_pending = vec![at];
         self.route_cursor = Some(at);
         cx.notify();

@@ -276,6 +276,10 @@ pub struct Board {
     pub scale: f64,
     pub tracks: Vec<Track>,
     pub vias: Vec<Via>,
+    /// Routes the new router laid, kept so they can re-flow (see
+    /// [`crate::laid`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<crate::laid::LaidRoute>,
     /// Width of new tracks, and the least copper-to-copper spacing allowed.
     pub track_width: f64,
     pub clearance: f64,
@@ -317,6 +321,7 @@ impl Default for Board {
             scale: 2.0,
             tracks: Vec::new(),
             vias: Vec::new(),
+            routes: Vec::new(),
             track_width: 0.25,
             clearance: 0.2,
             zones: Vec::new(),

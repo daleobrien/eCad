@@ -68,12 +68,15 @@ impl Board {
         let in_scope = |scope: &Option<HashSet<Uuid>>, id: Uuid| {
             scope.as_ref().is_none_or(|ids| ids.contains(&id))
         };
+        // The new router's tracks are left as laid, so they can re-flow.
+        let routed = self.routed_tracks();
         let mut merged_into: HashMap<Uuid, Uuid> = HashMap::new();
         let mut changed = true;
         while changed {
             changed = false;
             for i in 0..self.tracks.len() {
-                if !in_scope(&scope, self.tracks[i].id) {
+                let id = self.tracks[i].id;
+                if !in_scope(&scope, id) || routed.contains(&id) {
                     continue;
                 }
                 let anchors = self.track_anchors(i, pads);
@@ -90,6 +93,9 @@ impl Board {
                         continue;
                     }
                     if !in_scope(&scope, ta.id) && !in_scope(&scope, tb.id) {
+                        continue;
+                    }
+                    if routed.contains(&ta.id) || routed.contains(&tb.id) {
                         continue;
                     }
                     let same_width = (ta.width - tb.width).abs() < 1e-9;

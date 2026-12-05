@@ -178,6 +178,12 @@ shapes).
   updated as things move; the search's cost is the distance between the
   middles of the sides crossed, so its corridor is near-shortest, not
   shortest. Connections ▸ New router ghosts it while routing.
+- **Laying (P4 part 1, done):** Tab while routing and the Connections
+  card's Route buttons lay the router's tracks, in each net class's style
+  (45° or any angle), and keep a record of the obstacles each wraps, as
+  `Board.routes`, beside the plain tracks. Re-flow in the core lays a
+  route again by those obstacles; following parts live while dragging is
+  part 2.
 
 ## Phase 5: guided routing
 

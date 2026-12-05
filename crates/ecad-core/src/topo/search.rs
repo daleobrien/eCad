@@ -72,6 +72,31 @@ impl Map {
         to: Pt,
         to_layers: u32,
     ) -> Result<Plan, String> {
+        self.find(router, (from, from_layers), (to, to_layers), true)
+    }
+
+    /// A corridor from `from` to `to` on `layer` alone, without vias.
+    pub fn search_on(
+        &self,
+        router: &Router,
+        from: Pt,
+        to: Pt,
+        layer: crate::board::CopperLayer,
+    ) -> Result<Leg, String> {
+        let on = layer_bit(layer);
+        let mut plan = self.find(router, (from, on), (to, on), false)?;
+        plan.legs.pop().ok_or_else(|| "No way through".to_string())
+    }
+
+    /// The search, from `from` on any of its layers (a bitmask) to `to` on
+    /// any of its, changing layer by vias if `vias`.
+    fn find(
+        &self,
+        router: &Router,
+        (from, from_layers): (Pt, u32),
+        (to, to_layers): (Pt, u32),
+        vias: bool,
+    ) -> Result<Plan, String> {
         let at = |p: Pt, layers: u32| -> Vec<Node> {
             self.layers
                 .iter()
@@ -132,7 +157,7 @@ impl Map {
                 })
                 .collect();
             let came_by_via = matches!(here.from, Some((_, Link::Via(_))));
-            if self.layers.len() > 1 && !came_by_via {
+            if vias && self.layers.len() > 1 && !came_by_via {
                 let p = space.middle(face);
                 let fits = *fits.entry(node).or_insert_with(|| self.via_fits(router, p));
                 if fits {

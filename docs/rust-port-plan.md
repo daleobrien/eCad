@@ -865,3 +865,17 @@ original Swift sources have been removed from the repository.
   the result with the copper index. In the app, Connections ▸ New router
   ghosts it while routing (`sheet_view/topo_preview.rs`, `render/topo.rs`);
   nothing is committed to the board.
+- **2026-12-05 (P4 part 1, laying):** the new router lays real tracks.
+  `ecad-core::laid` turns a plan into tracks and vias in the net class's
+  style (`band::Style`, set per class in `class_rules`/`net_classes`) and
+  a `LaidRoute` record on the board (`Board.routes`, drawing revision 5):
+  per layer, the pads, vias and tracks it wraps with each bend's offset,
+  the ids of its copper and a stable FNV fingerprint of it, so a route
+  edited by hand is pinned and its record dropped. `laid::reflow` lays a
+  route again by its bends where their obstacles are now (each piece
+  searched on its layer, pulled tight, tightened and styled), or afresh
+  when it can't. Track tidying leaves routed tracks alone. In the app,
+  Tab while routing lays the ghost's way, and the Connections card gains
+  Route buttons and Route all (`sheet_view/route_lay.rs`); the Rules
+  card's classes gain a 45°/Any switch. Live re-flow while dragging is
+  part 2.

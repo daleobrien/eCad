@@ -4,9 +4,17 @@
 //! when some are selected) along it as a bundle
 //! ([`ecad_core::suggest::sketch`]). They show as suggestions: Return lays
 //! them, Esc dismisses them.
+//!
+//! Layer painting (P5) uses the same stroke as a brush: **Paint** arms it
+//! on the active copper layer, and brushing over routes the new router
+//! laid lays them again to be on that layer there, with vias
+//! ([`ecad_core::suggest::paint_layer`]), as one undo.
+
+use std::sync::Weak;
 
 use super::*;
-use ecad_core::suggest::picked;
+use ecad_core::suggest::{paint_layer, picked};
+use ecad_core::topo::LayerPaint;
 
 /// A stroke armed or being drawn, board millimetres.
 #[derive(Default)]
@@ -14,14 +22,41 @@ pub(crate) struct Sketch {
     pub stroke: Vec<Pt>,
     /// Whether the mouse is down, drawing it.
     pub drawing: bool,
+    /// A brush painting this layer, this far either side, rather than a
+    /// path to route along.
+    pub brush: Option<(CopperLayer, f64)>,
 }
 
+/// How wide the paint brush is, in screen pixels either side.
+const BRUSH_PIXELS: f64 = 14.0;
+
 impl SheetView {
+    /// Arm the paint brush on the active copper layer, or put it away if
+    /// armed.
+    pub(crate) fn toggle_paint(&mut self, cx: &mut Context<Self>) {
+        if self.sketch.as_ref().is_some_and(|s| s.brush.is_some()) {
+            self.sketch = None;
+            self.lay_note = None;
+        } else {
+            let layer = self.route_layer;
+            self.sketch = Some(Sketch {
+                brush: Some((layer, self.board_reach(BRUSH_PIXELS))),
+                ..Sketch::default()
+            });
+            self.suggesting = None;
+            self.lay_note = Some(format!(
+                "Brush over routes to put them on the {} layer there.",
+                layer.title().to_lowercase()
+            ));
+        }
+        cx.notify();
+    }
+
     /// Arm a stroke, or put it away if armed.
     pub(crate) fn toggle_sketch(&mut self, cx: &mut Context<Self>) {
-        self.sketch = match self.sketch {
-            Some(_) => None,
-            None => Some(Sketch::default()),
+        self.sketch = match &self.sketch {
+            Some(s) if s.brush.is_none() => None,
+            _ => Some(Sketch::default()),
         };
         if self.sketch.is_some() {
             self.suggesting = None;
@@ -65,7 +100,18 @@ impl SheetView {
         if !self.sketch.as_ref().is_some_and(|s| s.drawing) {
             return false;
         }
-        let stroke = self.sketch.take().map(|s| s.stroke).unwrap_or_default();
+        let Some(Sketch { stroke, brush, .. }) = self.sketch.take() else {
+            return false;
+        };
+        if let Some((layer, radius)) = brush {
+            let paint = LayerPaint {
+                stroke,
+                radius,
+                layer,
+            };
+            self.start_paint(paint, cx);
+            return true;
+        }
         if stroke.len() < 2 {
             // A click, not a stroke: stay armed.
             self.sketch = Some(Sketch::default());
@@ -74,6 +120,60 @@ impl SheetView {
         }
         self.start_sketch(stroke, cx);
         true
+    }
+
+    /// Lay the routes `paint` covers again on its layer, on a background
+    /// thread, and put them in place as one undo if the board hasn't
+    /// changed meanwhile.
+    fn start_paint(&mut self, paint: LayerPaint, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let drawing = self.drawing.clone();
+        let loaded = self.derived().footprints.clone();
+        let made_from: Weak<Drawing> = Arc::downgrade(&self.drawing);
+        let layer = paint.layer;
+        self.lay_note = Some("Painting…".into());
+        cx.notify();
+        let task = cx
+            .background_executor()
+            .spawn(async move { paint_layer(&drawing, &loaded, &paint) });
+        cx.spawn(async move |this, cx| {
+            let painted = task.await;
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    let current = made_from
+                        .upgrade()
+                        .is_some_and(|d| Arc::ptr_eq(&d, &view.drawing));
+                    let moved = painted.relaid.len();
+                    let failed = painted.failed.len();
+                    view.lay_note = Some(if !current {
+                        "The board changed while painting; brush again.".into()
+                    } else if moved + failed == 0 {
+                        "No routes there on another layer.".into()
+                    } else {
+                        let on = layer.title().to_lowercase();
+                        match failed {
+                            0 => format!("Put {moved} on the {on} layer."),
+                            n => format!(
+                                "Put {moved} on the {on} layer; {n} couldn't be: {}",
+                                painted.failed[0].reason
+                            ),
+                        }
+                    });
+                    if current && moved > 0 {
+                        view.push_undo();
+                        if let Some(board) = view.board_mut() {
+                            board.apply_reflows(&painted.relaid);
+                        }
+                        view.dirty = true;
+                        view.board_selection.clear();
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Route the connections `stroke` crosses along it, as suggestions.
@@ -93,5 +193,10 @@ impl SheetView {
     /// The stroke to draw, while armed or drawing.
     pub(crate) fn sketch_shown(&self) -> &[Pt] {
         self.sketch.as_ref().map_or(&[], |s| s.stroke.as_slice())
+    }
+
+    /// The brush's layer and reach, while painting.
+    pub(crate) fn brush_shown(&self) -> Option<(CopperLayer, f64)> {
+        self.sketch.as_ref().and_then(|s| s.brush)
     }
 }

@@ -20,14 +20,14 @@ use crate::geometry::{Geometry, Pt};
 use crate::laid::{LaidRoute, Laying, Reflowed};
 use crate::model::Drawing;
 use crate::route::Router;
-use crate::topo::Guide;
+use crate::topo::{Guide, Steer};
 
 /// How far from the bent centre line a nudged route may stray for nothing.
-const SLACK: f64 = 0.5;
+pub(super) const SLACK: f64 = 0.5;
 
 /// The route's centre line, from its start to its end, through its
 /// tracks' corners.
-fn centre_line(route: &LaidRoute, tracks: &[Track]) -> Vec<Pt> {
+pub(super) fn centre_line(route: &LaidRoute, tracks: &[Track]) -> Vec<Pt> {
     let mut line = vec![route.from];
     for id in &route.tracks {
         if let Some(track) = tracks.iter().find(|t| t.id == *id) {
@@ -39,9 +39,23 @@ fn centre_line(route: &LaidRoute, tracks: &[Track]) -> Vec<Pt> {
     line
 }
 
-/// `line` with `through` put in after the corner that begins its piece
-/// nearest `grab`.
+/// How near a corner a grab takes that corner (rather than the piece it
+/// begins), millimetres.
+const ON_CORNER: f64 = 1.0;
+
+/// `line` pulled out through `through`: the corner nearest `grab` moved
+/// there, if the grab was on one (its ends stay put), or `through` put in
+/// after the corner that begins the piece nearest `grab`.
 fn bent(line: &[Pt], grab: Pt, through: Pt) -> Vec<Pt> {
+    let last = line.len().saturating_sub(1);
+    let corner = (1..last)
+        .min_by(|a, b| line[*a].distance(grab).total_cmp(&line[*b].distance(grab)))
+        .filter(|i| line[*i].distance(grab) <= ON_CORNER);
+    if let Some(i) = corner {
+        let mut out = line.to_vec();
+        out[i] = through;
+        return out;
+    }
     let piece = line
         .windows(2)
         .enumerate()
@@ -68,6 +82,17 @@ pub fn nudge_with(
     through: Pt,
 ) -> Result<Laying, Why> {
     let guide = Guide::new(bent(&centre_line(route, tracks), grab, through), SLACK);
+    relay(router, setup, route, Steer::guided(&guide))
+}
+
+/// `route` laid again from end to end as `steer` steers it, keeping its
+/// id, style and width.
+pub(super) fn relay(
+    router: &Router,
+    setup: &Setup,
+    route: &LaidRoute,
+    steer: Steer<'_>,
+) -> Result<Laying, Why> {
     let request = Request {
         from: route.from,
         from_layers: None,
@@ -75,7 +100,7 @@ pub fn nudge_with(
         to_layers: None,
         width: Some(route.width),
     };
-    let mut laying = route_along(router, setup, |_| route.style, request, Some(&guide))?;
+    let mut laying = route_along(router, setup, |_| route.style, request, steer)?;
     laying.route.id = route.id;
     Ok(laying)
 }

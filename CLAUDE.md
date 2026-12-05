@@ -37,13 +37,15 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `copper_index/` — copper filed on a grid for spacing checks and routing
 - `route/` — net-aware click routing (`Router`: bends, guide, clash reasons)
 - `topo/` — the new router's map: per-layer free space triangulated with
-  `spade`, A* corridor search with vias (`Map`, `Plan`, `NoWay`)
+  `spade`, A* corridor search with vias (`Map`, `Plan`, `NoWay`), steered
+  by a `Guide` stroke and `LayerPaint` (`Steer`)
 - `band/` — rubber band: funnel pull, 45°/any-angle `Style`, `tighten`
 - `laid/` — routes the new router laid (`Board.routes`): `lay`, `reflow`,
   `reflow_routes`, fingerprints (hand edits pin a route)
 - `suggest/` — `plan_route`, suggestions for many connections, `diagnose`
   (why no route, with a `MoveFix`), `sketch` (route a bundle along a
-  stroke, a `topo::Guide`), `nudge` (lay a route again through a point)
+  stroke, a `topo::Guide`), `nudge` (lay a route again through a point), `paint` (routes onto a
+  brushed layer)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias
 - Schematic helpers: `wire_route/` (laying wires), `pin_net.rs` (connect by
   name), `tidy_sheet.rs`, `label_place.rs`, `annotate.rs`, `arrange.rs`
@@ -69,7 +71,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `check_status.rs` (Design Check), `connections_panel.rs`, `route_plan.rs`
   (Route tool session), `topo_preview.rs` (New router ghost), `route_lay.rs`
   (Tab, Route buttons), `reflow_live.rs` (routes following dragged parts),
-  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes), `nudge_drag.rs` (dragging laid routes), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
+  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
 - `sheet_view/` schematic helpers: `pin_wire.rs`, `pin_net.rs`,
   `tidy_panel.rs`, `annotate_panel.rs`, `arrange_panel.rs`
 - `render/` — painting: `primitives.rs`, `labels.rs` (text), `board.rs`,

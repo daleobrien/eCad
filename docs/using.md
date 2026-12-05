@@ -727,6 +727,13 @@ the same control: a grey strip with the chosen option raised in white.
   into open board changes nothing once it's pulled tight. A click just
   selects the track; dragging a selected track's corner handle still
   moves that corner by hand, which pins the route.
+- **Paint a layer.** **Paint layer** in the Connections card arms a brush
+  on the active copper layer (pick it first, as for routing). Brush over
+  routes the new router laid and, on letting go, each that runs through
+  the brushed area on another layer is laid again to be on the painted
+  layer there, with vias where it changes, keeping its way elsewhere.
+  It's one undo, and the card says how many moved and why any couldn't.
+  The paint isn't kept; the routes keep their layers when parts move.
 - **Routes follow their parts.** Drag a footprint and the new router's
   routes on its pads, or bending round them, are laid again as you go:
   the old tracks fade and the new way shows as a ghost, catching up with

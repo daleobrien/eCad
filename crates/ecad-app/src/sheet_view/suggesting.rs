@@ -227,8 +227,15 @@ impl SheetView {
                     cx,
                     "sketch",
                     "Sketch",
-                    self.sketch.is_some(),
+                    self.sketch.as_ref().is_some_and(|s| s.brush.is_none()),
                     |this, cx| this.toggle_sketch(cx),
+                ))
+                .child(action_button(
+                    cx,
+                    "paint-layer",
+                    "Paint layer",
+                    self.sketch.as_ref().is_some_and(|s| s.brush.is_some()),
+                    |this, cx| this.toggle_paint(cx),
                 ));
         };
         if s.running {

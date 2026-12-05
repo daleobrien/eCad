@@ -1,6 +1,7 @@
 use super::*;
 use crate::rules::{FabLimits, NetLimits};
 use crate::test_copper::{copper, pad};
+use crate::topo::{Guide, LayerPaint};
 
 const TOP: CopperLayer = CopperLayer::Top;
 
@@ -107,7 +108,7 @@ fn a_guide_picks_which_side_of_a_wall_the_route_passes() {
             &setup(6.0),
             |_| Style::Diagonal,
             request(),
-            Some(&guide),
+            Steer::guided(&guide),
         )
         .unwrap();
         let (hi, lo) = swing(&laying);
@@ -131,7 +132,7 @@ fn dragging_a_route_over_a_wall_takes_it_round_the_other_side() {
         &setup(6.0),
         |_| Style::Diagonal,
         request(),
-        Some(&below),
+        Steer::guided(&below),
     )
     .unwrap();
     let (_, lo) = swing(&laid);
@@ -164,7 +165,7 @@ fn dragging_a_route_into_open_board_leaves_it_the_same_way_round() {
         &setup(6.0),
         |_| Style::Diagonal,
         request(),
-        Some(&below),
+        Steer::guided(&below),
     )
     .unwrap();
     let (_, lo) = swing(&laid);
@@ -218,4 +219,41 @@ fn a_bundle_runs_from_the_strokes_start_in_order_across_it() {
         .map(|(from, _)| from.reference)
         .collect();
     assert_eq!(order, ["A0", "A1", "A2"]);
+}
+
+#[test]
+fn painting_the_bottom_takes_a_route_down_there_by_vias() {
+    let r = router(&[]);
+    let mut two = setup(5.0);
+    two.stack = vec![TOP, CopperLayer::Bottom];
+    let laid = route_with(&r, &two, |_| Style::Diagonal, request()).unwrap();
+    assert!(laid.tracks.iter().all(|t| t.layer == TOP));
+    let paint = LayerPaint {
+        stroke: vec![Pt::new(8.0, 0.0), Pt::new(12.0, 0.0)],
+        radius: 2.0,
+        layer: CopperLayer::Bottom,
+    };
+    let painted = paint_with(&r, &two, &laid.route, &laid.tracks, &paint).unwrap();
+    assert_eq!(painted.vias.len(), 2, "{painted:?}");
+    // On the bottom where painted, the top at each end.
+    let bottom = painted
+        .tracks
+        .iter()
+        .find(|t| t.layer == CopperLayer::Bottom)
+        .unwrap();
+    assert!(bottom.points.iter().any(|p| p.x <= 8.0));
+    assert!(bottom.points.iter().any(|p| p.x >= 12.0));
+    assert_eq!(painted.route.id, laid.route.id);
+}
+
+#[test]
+fn a_brush_touches_tracks_it_crosses_or_reaches() {
+    let paint = LayerPaint {
+        stroke: vec![Pt::new(0.0, -5.0), Pt::new(0.0, 5.0)],
+        radius: 1.0,
+        layer: CopperLayer::Bottom,
+    };
+    assert!(paint.touches(Pt::new(-10.0, 0.0), Pt::new(10.0, 0.0)));
+    assert!(paint.touches(Pt::new(0.5, 5.5), Pt::new(5.0, 5.5)));
+    assert!(!paint.touches(Pt::new(2.0, -5.0), Pt::new(2.0, 5.0)));
 }

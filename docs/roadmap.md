@@ -55,9 +55,9 @@ it teaches shape the stages after.
 - [x] **P4:** the topological engine, re-flow and styles. (Tab and the
   Connections card's Route buttons lay tracks; they follow their parts.
   Re-flow on rule changes and an incrementally updated map are left.)
-- [ ] **P5:** guided routing (sketching, waypoints, layer painting,
-  suggestions and reasons). (Suggestions with reasons, sketching a path
-  and dragging routes are in; layer painting is left.)
+- [x] **P5:** guided routing (sketching, waypoints, layer painting,
+  suggestions and reasons). (Painting isn't saved with the board; routes
+  keep the layers it gave them.)
 
 This is the riskiest stage. It comes after the milestone so a usable app
 never waits on it, and existing tracks stay as pinned routes throughout.

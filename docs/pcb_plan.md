@@ -202,7 +202,7 @@ The main way of working once Phase 4 is in.
 - [x] **Waypoints and nudges:** drag any route to make it pass a point, or
   over a part to the other side of it; the topology changes and the copper
   follows.
-- [ ] **Layer painting:** brush an area to say "this bundle goes on the
+- [x] **Layer painting:** brush an area to say "this bundle goes on the
   bottom here", and the engine adds the vias.
 - [x] **Suggestions:** for selected connections (or all), the engine shows
   ghost routes to accept with **Return**, accept one by one, or dismiss.
@@ -223,7 +223,17 @@ The main way of working once Phase 4 is in.
   bent line does, so a drag over a part takes it round the other side,
   and the new bends are recorded, so re-flow keeps the new way. A point
   in open board is pulled out again: waypoints are topological, not
-  fixed corners.
+  fixed corners. A grab within 1 mm of a corner moves that corner, so the
+  bent line doesn't double back past what it was dragged over.
+- **Layer painting (P5 part 4, done):** a brush (`topo::LayerPaint`, a
+  path and a reach) makes each millimetre on any other layer inside it
+  cost 30 times as much, so the search takes vias to be on the painted
+  layer there. Guide and paint together are a `topo::Steer`; a steered
+  step's cost is averaged along it, every 0.5 mm, so a long step across a
+  small painted area still counts it. `suggest::paint_layer` lays each
+  route through the area on another layer again, guided by its own
+  centre line. The paint isn't saved: each route's record keeps its
+  layers, so re-flow keeps them.
 
 ## Phase 6: routing that reaches back into the schematic
 

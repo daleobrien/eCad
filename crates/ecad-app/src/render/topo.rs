@@ -117,13 +117,32 @@ pub(crate) fn paint_suggestions(
     }
 }
 
-/// A stroke being sketched, as a soft line to route along.
-pub(crate) fn paint_sketch(view: &View, bs: BoardToSheet<'_>, stroke: &[Pt], window: &mut Window) {
-    if stroke.len() < 2 {
-        return;
+/// A stroke being sketched, as a soft line to route along; or a paint
+/// brush's path, as wide as it reaches, in its layer's colour.
+pub(crate) fn paint_sketch(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    stroke: &[Pt],
+    brush: Option<(ecad_core::CopperLayer, f64)>,
+    window: &mut Window,
+) {
+    let mut pts: Vec<Pt> = stroke.iter().map(|p| bs.pt(*p)).collect();
+    match brush {
+        Some((layer, reach)) => {
+            if pts.len() == 1 {
+                pts.push(pts[0]);
+            }
+            if pts.len() < 2 {
+                return;
+            }
+            let width = view.len(2.0 * reach * bs.scale()).max(2.0);
+            stroke_track(&pts, width, faded(layer_color(layer), 0.3), view, window);
+        }
+        None if pts.len() >= 2 => {
+            stroke_track(&pts, 6.0, faded(rgb(palette::ACCENT), 0.45), view, window);
+        }
+        None => {}
     }
-    let pts: Vec<Pt> = stroke.iter().map(|p| bs.pt(*p)).collect();
-    stroke_track(&pts, 6.0, faded(rgb(palette::ACCENT), 0.45), view, window);
 }
 
 /// The most of a reason shown on the board; the Connections card has it

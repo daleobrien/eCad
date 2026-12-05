@@ -2,6 +2,7 @@
 //! board. The search keeps near it, so a route passes each obstacle on the
 //! side the stroke does; how near is the guide's slack.
 
+use crate::board::CopperLayer;
 use crate::geometry::{Geometry, Pt};
 
 /// How hard a guide pulls: each millimetre of track this many times more
@@ -27,14 +28,7 @@ impl Guide {
 
     /// How far `p` is from the stroke.
     pub fn distance(&self, p: Pt) -> f64 {
-        match self.stroke.as_slice() {
-            [] => 0.0,
-            [only] => only.distance(p),
-            stroke => stroke
-                .windows(2)
-                .map(|w| Geometry::distance_to_segment(p, w[0], w[1]))
-                .fold(f64::INFINITY, f64::min),
-        }
+        distance_to_line(&self.stroke, p)
     }
 
     /// What a millimetre of track at `p` costs: 1 near the stroke, more
@@ -83,6 +77,91 @@ impl Guide {
         self.stroke
             .windows(2)
             .any(|w| segments_cross(a, b, w[0], w[1]))
+    }
+}
+
+/// How far `p` is from the polyline `line` (0 for none).
+fn distance_to_line(line: &[Pt], p: Pt) -> f64 {
+    match line {
+        [] => 0.0,
+        [only] => only.distance(p),
+        line => line
+            .windows(2)
+            .map(|w| Geometry::distance_to_segment(p, w[0], w[1]))
+            .fold(f64::INFINITY, f64::min),
+    }
+}
+
+/// What a millimetre of track costs inside a painted area on any layer
+/// but the painted one: enough that a route takes a via or two to be on
+/// the painted layer there, unless that's far out of its way.
+const OFF_PAINT: f64 = 30.0;
+
+/// An area brushed onto a layer (P5 layer painting): routes through it
+/// should be on that layer there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayerPaint {
+    /// The brush's path, board millimetres.
+    pub stroke: Vec<Pt>,
+    /// How far either side of its path the brush reaches.
+    pub radius: f64,
+    pub layer: CopperLayer,
+}
+
+impl LayerPaint {
+    /// Whether the brush covered `p`.
+    pub fn covers(&self, p: Pt) -> bool {
+        !self.stroke.is_empty() && distance_to_line(&self.stroke, p) <= self.radius
+    }
+
+    /// Whether the segment from `a` to `b` passes through what the brush
+    /// covered.
+    pub fn touches(&self, a: Pt, b: Pt) -> bool {
+        if self.covers(a) || self.covers(b) {
+            return true;
+        }
+        match self.stroke.as_slice() {
+            [only] => Geometry::distance_to_segment(*only, a, b) <= self.radius,
+            stroke => stroke.windows(2).any(|w| {
+                segments_cross(a, b, w[0], w[1])
+                    || Geometry::distance_to_segment(w[0], a, b) <= self.radius
+                    || Geometry::distance_to_segment(w[1], a, b) <= self.radius
+            }),
+        }
+    }
+}
+
+/// What steers a search besides distance: a guide to keep near, and a
+/// painted area to be on a layer in. A step never costs less than its
+/// length, so the search stays A*.
+#[derive(Copy, Clone, Debug, Default)]
+pub struct Steer<'a> {
+    pub guide: Option<&'a Guide>,
+    pub paint: Option<&'a LayerPaint>,
+}
+
+impl<'a> Steer<'a> {
+    /// Kept near `guide`.
+    pub fn guided(guide: &'a Guide) -> Self {
+        Self {
+            guide: Some(guide),
+            paint: None,
+        }
+    }
+
+    /// What a millimetre of track at `p` on `layer` costs.
+    pub fn factor(&self, p: Pt, layer: CopperLayer) -> f64 {
+        let near = self.guide.map_or(1.0, |g| g.factor(p));
+        let painted = self
+            .paint
+            .filter(|paint| paint.layer != layer && paint.covers(p))
+            .map_or(1.0, |_| OFF_PAINT);
+        near * painted
+    }
+
+    /// Whether it steers at all.
+    pub fn any(&self) -> bool {
+        self.guide.is_some() || self.paint.is_some()
     }
 }
 

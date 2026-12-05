@@ -12,7 +12,7 @@ mod space;
 #[cfg(test)]
 mod tests;
 
-pub use guide::Guide;
+pub use guide::{Guide, LayerPaint, Steer};
 pub use search::NoWay;
 pub use space::{Face, FreeSpace};
 

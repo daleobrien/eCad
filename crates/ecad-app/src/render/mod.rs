@@ -271,6 +271,9 @@ pub struct BoardOverlay<'a> {
     pub suggested: &'a [ecad_core::suggest::Suggestion],
     /// A stroke being sketched to route along, board millimetres.
     pub sketch: &'a [Pt],
+    /// When the stroke is a paint brush: the layer it paints and how far
+    /// it reaches either side, board millimetres.
+    pub sketch_brush: Option<(CopperLayer, f64)>,
     /// The pours as last filled, and how strongly they're filled.
     pub pours: &'a [ecad_core::pour::Fill],
     pub pour_strength: f32,

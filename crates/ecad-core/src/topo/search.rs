@@ -6,7 +6,7 @@
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
-use super::{Face, Guide, Leg, Map, Plan, SEARCH_LIMIT, VIA_COST};
+use super::{Face, Leg, Map, Plan, Steer, SEARCH_LIMIT, VIA_COST};
 use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, polygon_contains};
 use crate::geometry::{Geometry, Pt, Rect};
@@ -31,6 +31,10 @@ impl std::fmt::Display for NoWay {
         f.write_str(&self.reason)
     }
 }
+
+/// How far apart a step's cost is sampled when a search is steered,
+/// millimetres.
+const STEER_SAMPLE: f64 = 0.5;
 
 /// A triangle on a layer (by its place in [`Map::layers`]).
 type Node = (usize, Face);
@@ -93,20 +97,27 @@ impl Map {
         to: Pt,
         to_layers: u32,
     ) -> Result<Plan, NoWay> {
-        self.find(router, (from, from_layers), (to, to_layers), true, None)
+        self.find(
+            router,
+            (from, from_layers),
+            (to, to_layers),
+            true,
+            Steer::default(),
+        )
     }
 
-    /// A corridor as [`Map::search`] finds, kept near `guide`: the further
-    /// from it, the more each millimetre costs, so the corridor passes
-    /// each obstacle on the side the guide does.
+    /// A corridor as [`Map::search`] finds, steered by `steer`: kept near
+    /// its guide (the further from it, the more each millimetre costs, so
+    /// the corridor passes each obstacle on the side the guide does), and
+    /// on its painted layer where it's painted.
     pub fn search_along(
         &self,
         router: &Router,
         from: (Pt, u32),
         to: (Pt, u32),
-        guide: &Guide,
+        steer: Steer<'_>,
     ) -> Result<Plan, NoWay> {
-        self.find(router, from, to, true, Some(guide))
+        self.find(router, from, to, true, steer)
     }
 
     /// A corridor from `from` to `to` on `layer` alone, without vias.
@@ -118,7 +129,7 @@ impl Map {
         layer: CopperLayer,
     ) -> Result<Leg, NoWay> {
         let on = layer_bit(layer);
-        let mut plan = self.find(router, (from, on), (to, on), false, None)?;
+        let mut plan = self.find(router, (from, on), (to, on), false, Steer::default())?;
         plan.legs.pop().ok_or_else(|| NoWay {
             reason: "No way through".to_string(),
             near: None,
@@ -126,21 +137,33 @@ impl Map {
     }
 
     /// The search, from `from` on any of its layers (a bitmask) to `to` on
-    /// any of its, changing layer by vias if `vias`, kept near `guide` if
-    /// there's one.
+    /// any of its, changing layer by vias if `vias`, steered by `steer`.
     fn find(
         &self,
         router: &Router,
         (from, from_layers): (Pt, u32),
         (to, to_layers): (Pt, u32),
         vias: bool,
-        guide: Option<&Guide>,
+        steer: Steer<'_>,
     ) -> Result<Plan, NoWay> {
-        // What going from `a` to `b` costs: its length, more away from the
-        // guide. Never less than its length, so the search stays A*.
-        let step = |a: Pt, b: Pt| {
+        // What going from `a` to `b` on `layer` costs: its length, more away
+        // from the guide or off the painted layer. Never less than its
+        // length, so the search stays A*.
+        let step = |a: Pt, b: Pt, layer: CopperLayer| {
             let length = a.distance(b);
-            guide.map_or(length, |g| length * g.factor((a + b) * 0.5))
+            if !steer.any() {
+                return length;
+            }
+            // Averaged along it, so a long step across a small painted
+            // area or past the guide still counts it.
+            let n = ((length / STEER_SAMPLE).ceil() as usize).clamp(1, 64);
+            let sum: f64 = (0..n)
+                .map(|i| {
+                    let t = (i as f64 + 0.5) / n as f64;
+                    steer.factor(a + (b - a) * t, layer)
+                })
+                .sum();
+            length * sum / n as f64
         };
         let at = |p: Pt, layers: u32| -> Vec<Node> {
             self.layers
@@ -224,7 +247,7 @@ impl Map {
                 .into_iter()
                 .map(|c| {
                     let middle = (c.left + c.right) * 0.5;
-                    let cost = here.cost + step(here.at, middle);
+                    let cost = here.cost + step(here.at, middle, space.layer);
                     ((layer, c.next), cost, middle, Link::Side(c.left, c.right))
                 })
                 .collect();
@@ -233,7 +256,7 @@ impl Map {
                 let p = space.middle(face);
                 let fits = *fits.entry(node).or_insert_with(|| self.via_fits(router, p));
                 if fits {
-                    let cost = here.cost + step(here.at, p) + VIA_COST;
+                    let cost = here.cost + step(here.at, p, space.layer) + VIA_COST;
                     for (other, below) in self.layers.iter().enumerate() {
                         if other == layer {
                             continue;

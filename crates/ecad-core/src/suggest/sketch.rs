@@ -13,7 +13,7 @@ use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
-use crate::topo::Guide;
+use crate::topo::{Guide, Steer};
 
 /// How far from the stroke the first route may stray for nothing.
 const SLACK: f64 = 1.0;
@@ -53,7 +53,13 @@ pub fn sketch(
             to_layers: None,
             width: None,
         };
-        let result = plan_along(&drawing, footprints, &netlist, request, Some(&guide));
+        let result = plan_along(
+            &drawing,
+            footprints,
+            &netlist,
+            request,
+            Steer::guided(&guide),
+        );
         if let Ok(laying) = &result {
             put(&mut drawing, laying);
         }

@@ -916,3 +916,14 @@ original Swift sources have been removed from the repository.
   not a selected track's corner handle) starts a `BoardDrag::Nudge`: a
   ghost worked out in the background follows the pointer, shown like a
   re-flow, and letting go lays it as one undo, or says why not.
+- **2026-12-06 (P5 part 4, layer painting; P5 done):** `topo::Steer`
+  joins the guide and a `LayerPaint` brush (off the painted layer inside
+  it costs 30×), and a steered step's cost is now averaged along it so
+  long steps in open board can't skip a small area. `suggest::paint_layer`
+  lays the routes through the brushed area on other layers again (each
+  guided by its own centre line, round the ones before) for
+  `Board::apply_reflows`. Nudging now moves a grabbed corner rather than
+  adding a point beside it, which had left the guide doubling back. In the
+  app, Paint layer in the Connections card arms a brush on the active
+  copper layer (`sheet_view/guide.rs`); letting go lays them in the
+  background and puts them in as one undo.

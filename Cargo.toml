@@ -18,6 +18,9 @@ uuid = { version = "1", features = ["v4", "serde"] }
 flate2 = "1"
 # Polygon boolean operations, for copper pours.
 i_overlay = "9"
+# Constrained Delaunay triangulation of the board's free space, for the
+# topological router.
+spade = "2.15"
 
 # GPUI is pre-1.0 and its API moves; pin the exact version.
 gpui = "=0.2.2"

@@ -159,6 +159,7 @@ impl Render for SheetView {
         };
         let route_guide = route_cursor.and_then(|cursor| self.route_guide(cursor));
         let route_width = self.route_session_width();
+        let topo = self.topo_ghost();
         // The pours as last filled, and whether a refill is under way.
         let (pour_fills, pours_updating) = self.pour_fills(cx);
         let pour_strength = self.pour_shade.strength(pours_updating);
@@ -302,6 +303,17 @@ impl Render for SheetView {
                                                 .map(|(at, why)| (*at, why.as_str())),
                                             guide: route_guide,
                                         }
+                                    }),
+                                    topo: topo.as_deref().map(|ghost| crate::render::TopoPreview {
+                                        triangles: &ghost.triangles,
+                                        found: ghost
+                                            .found
+                                            .as_ref()
+                                            .ok()
+                                            .map(|pair| (&pair.0, &pair.1)),
+                                        width: route_width.unwrap_or(board.track_width),
+                                        to: ghost.to,
+                                        note: ghost.note(),
                                     }),
                                     pours: &pour_fills,
                                     pour_strength,

@@ -49,8 +49,9 @@ it teaches shape the stages after.
 
 ## Stage 4: the routing engine
 
-- [ ] **P4 spike:** prove the triangulation, search and rubber band on a
-  small board before committing.
+- [x] **P4 spike:** prove the triangulation, search and rubber band on a
+  small board before committing. (Connections ▸ New router ghosts it
+  while routing.)
 - [ ] **P4:** the topological engine, re-flow and styles.
 - [ ] **P5:** guided routing (sketching, waypoints, layer painting,
   suggestions and reasons).

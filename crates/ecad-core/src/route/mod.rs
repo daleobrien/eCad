@@ -35,7 +35,7 @@ pub struct Start {
 impl Start {
     /// Whether `shape` is the route's own copper: joined to where it
     /// started, or on its net.
-    fn owns(&self, shape: &Shape) -> bool {
+    pub(crate) fn owns(&self, shape: &Shape) -> bool {
         self.group == Some(shape.group) || (self.net.is_some() && shape.net == self.net)
     }
 }
@@ -135,6 +135,21 @@ impl Router {
         }
     }
 
+    /// The copper it routes round, as it was when routing started.
+    pub fn copper(&self) -> &BoardCopper {
+        &self.copper
+    }
+
+    /// The copper, filed by where it is.
+    pub fn index(&self) -> &CopperIndex {
+        &self.index
+    }
+
+    /// Each net's rules.
+    pub fn limits(&self) -> &NetLimits {
+        &self.limits
+    }
+
     /// The name of net `net`.
     pub fn net_name(&self, net: usize) -> &str {
         self.names.get(net).map_or("", String::as_str)
@@ -186,7 +201,7 @@ impl Router {
     /// The first copper of another net too close to the route `from`
     /// along `way`. Copper that `to` lands on is fair game for a route
     /// started in the open: that's where it joins.
-    fn in_the_way(
+    pub(crate) fn in_the_way(
         &self,
         start: Start,
         layer: CopperLayer,
@@ -252,7 +267,7 @@ impl Router {
 
     /// The gap the route needs from `shape`: the larger of the two nets'
     /// gaps, or more by a plated hole or a via.
-    fn needs(&self, start: Start, shape: &Shape) -> f64 {
+    pub(crate) fn needs(&self, start: Start, shape: &Shape) -> f64 {
         let gap = self.limits.gap_between(start.net, shape.net);
         match shape.item {
             Item::Pad(p) if self.copper.pads[p].drill.is_some() => {
@@ -264,7 +279,7 @@ impl Router {
     }
 
     /// Why `clash` refuses a step.
-    fn reason(&self, clash: &Clash) -> String {
+    pub(crate) fn reason(&self, clash: &Clash) -> String {
         let shape = &self.index.shapes[clash.shape];
         let what = match shape.item {
             Item::Pad(p) => {

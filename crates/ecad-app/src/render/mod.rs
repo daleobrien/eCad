@@ -24,6 +24,7 @@ mod route;
 mod text_svg;
 mod thumbnail;
 mod title;
+mod topo;
 pub(crate) use self::arrange::*;
 pub(crate) use self::board::*;
 pub(crate) use self::board_grid::*;
@@ -39,6 +40,7 @@ pub(crate) use self::route::*;
 pub(crate) use self::text_svg::Face;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
+pub(crate) use self::topo::*;
 
 use crate::settings::{board as board_colors, canvas, palette, ui};
 use ecad_core::line_style::{bezier_points, dash};
@@ -259,6 +261,8 @@ pub struct BoardOverlay<'a> {
     pub from_below: bool,
     /// The track being routed, with its guide and why a step is refused.
     pub route: Option<RoutePreview<'a>>,
+    /// The new router's ghost for the route going, when shown.
+    pub topo: Option<TopoPreview<'a>>,
     /// The pours as last filled, and how strongly they're filled.
     pub pours: &'a [ecad_core::pour::Fill],
     pub pour_strength: f32,

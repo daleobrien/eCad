@@ -9,9 +9,11 @@ use ecad_core::route::{Router, Start, Step};
 /// A route in progress: the board's copper and rules when it started, what
 /// it started on, and its width.
 pub(crate) struct RouteSession {
-    router: Router,
-    start: Start,
-    width: f64,
+    pub(super) router: Router,
+    pub(super) start: Start,
+    pub(super) width: f64,
+    /// The new router's map and ghost, when shown (see `topo_preview`).
+    pub(super) topo: super::topo_preview::TopoCell,
 }
 
 impl SheetView {
@@ -27,6 +29,7 @@ impl SheetView {
                 router,
                 start,
                 width,
+                topo: Default::default(),
             }
         });
     }

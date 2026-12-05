@@ -1,0 +1,126 @@
+//! The new router's ghost while routing (the P4 spike). With Connections ▸
+//! New router on, a route in progress also shows what the topological
+//! engine ([`ecad_core::topo`], [`ecad_core::band`]) would do from its last
+//! corner to the pad it's heading for: the free space it searched on the
+//! route's layer, its any-angle path, its 45° path and any vias. Nothing
+//! is added to the board; it's there to compare with the route you draw.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use super::*;
+use ecad_core::band::{band, Banded, Style};
+use ecad_core::route::Router;
+use ecad_core::topo::Map;
+
+/// The size of vias the ghost uses, millimetres (as the Route tool's).
+const VIA: f64 = 0.6;
+
+/// What the new router found from one corner to one pad.
+pub(crate) struct TopoGhost {
+    /// The route's layer's free space: each triangle, and whether free.
+    pub(crate) triangles: Vec<([Pt; 3], bool)>,
+    /// Its any-angle and 45° copper, or why there's no way.
+    pub(crate) found: Result<(Banded, Banded), String>,
+    /// The pad it's heading for.
+    pub(crate) to: Pt,
+}
+
+impl TopoGhost {
+    /// A few words on what it found: its length and vias, or why not.
+    pub(crate) fn note(&self) -> String {
+        match &self.found {
+            Ok((_, diagonal)) => {
+                let vias = match diagonal.vias.len() {
+                    0 => String::new(),
+                    1 => " · 1 via".to_string(),
+                    n => format!(" · {n} vias"),
+                };
+                let warning = diagonal
+                    .problems
+                    .first()
+                    .map(|p| format!(" · {p}"))
+                    .unwrap_or_default();
+                format!("New router: {:.1} mm{vias}{warning}", diagonal.length)
+            }
+            Err(why) => format!("New router: {why}"),
+        }
+    }
+}
+
+/// A route's map, built when the ghost is first wanted, and the last
+/// ghost with what it was for.
+pub(crate) struct TopoCache {
+    map: Map,
+    key: Option<(Pt, Pt, CopperLayer)>,
+    ghost: Option<Rc<TopoGhost>>,
+}
+
+/// The cache a route session keeps.
+pub(crate) type TopoCell = RefCell<Option<TopoCache>>;
+
+impl SheetView {
+    /// The new router's ghost for the route going, when it's switched on
+    /// and the route is heading for a pad of its net.
+    pub(crate) fn topo_ghost(&self) -> Option<Rc<TopoGhost>> {
+        if !self.show_topo || !self.routing {
+            return None;
+        }
+        let from = *self.route_pending.last()?;
+        let cursor = self.route_cursor?;
+        let session = self.route_session.as_ref()?;
+        let router = &session.router;
+        let to = router.guide(session.start, cursor)?;
+        let layer = self.route_layer;
+        let mut cell = session.topo.borrow_mut();
+        if cell.is_none() {
+            let board = self.board_ref()?;
+            let stack = CopperLayer::stack(board.layer_count);
+            let map = Map::new(
+                router,
+                session.start,
+                session.width / 2.0,
+                VIA.max(board.limits().via_diameter),
+                &board.outline,
+                &stack,
+            );
+            *cell = Some(TopoCache {
+                map,
+                key: None,
+                ghost: None,
+            });
+        }
+        let cache = cell.as_mut()?;
+        let key = (from, to, layer);
+        if cache.key != Some(key) {
+            cache.key = Some(key);
+            cache.ghost = Some(Rc::new(ghost(&cache.map, router, layer, from, to)));
+        }
+        cache.ghost.clone()
+    }
+}
+
+/// The new router's way from `from` on `layer` to the pad at `to`.
+fn ghost(map: &Map, router: &Router, layer: CopperLayer, from: Pt, to: Pt) -> TopoGhost {
+    let triangles = map.layer(layer).map(|s| s.triangles()).unwrap_or_default();
+    let on = 1u32 << layer.depth();
+    let to_layers = router
+        .copper()
+        .pads
+        .iter()
+        .find(|pad| pad.center.distance(to) < 1e-6)
+        .map_or(on, |pad| pad.layers);
+    let found = map.search(router, from, on, to, to_layers).map(|plan| {
+        let start = map.start();
+        let half = map.half();
+        (
+            band(router, start, half, &plan, Style::AnyAngle),
+            band(router, start, half, &plan, Style::Diagonal),
+        )
+    });
+    TopoGhost {
+        triangles,
+        found,
+        to,
+    }
+}

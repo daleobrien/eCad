@@ -7,6 +7,7 @@
 pub mod annotate;
 pub mod arrange;
 pub mod auto_place;
+pub mod band;
 pub mod board;
 pub mod board_copper;
 pub mod bom;
@@ -58,6 +59,7 @@ pub mod svg;
 mod test_copper;
 pub mod text_layout;
 pub mod tidy_sheet;
+pub mod topo;
 pub mod track_edit;
 pub mod tracktidy;
 pub mod units;

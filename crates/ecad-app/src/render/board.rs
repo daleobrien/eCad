@@ -376,6 +376,10 @@ pub fn paint_board(
         paint_ratsnest(view, bs, &overlay.ratsnest, window, cx);
     }
 
+    // The new router's ghost, under the track being routed.
+    if let Some(topo) = &overlay.topo {
+        paint_topo(view, bs, topo, window, cx);
+    }
     // The track being routed, its guide, and why a step is refused.
     if let Some(route) = &overlay.route {
         paint_route(view, bs, route, window, cx);

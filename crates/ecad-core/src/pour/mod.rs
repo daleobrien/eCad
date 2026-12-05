@@ -11,7 +11,7 @@
 //! away from the screen ([`fill_board`]).
 
 mod fill;
-mod outlines;
+pub(crate) mod outlines;
 pub mod stitch;
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,136 @@
+use super::*;
+use crate::board_copper::layer_bit;
+use crate::geometry::Geometry;
+use crate::rules::{FabLimits, NetLimits};
+use crate::test_copper::{copper, pad};
+use crate::topo::{Leg, Map};
+
+const TOP: CopperLayer = CopperLayer::Top;
+/// Half a 0.2 mm track.
+const HALF: f64 = 0.1;
+
+/// A side crossed: its left and right ends.
+type Side = ((f64, f64), (f64, f64));
+
+fn leg(portals: &[Side], to: (f64, f64)) -> Leg {
+    let p = |(x, y): (f64, f64)| Pt::new(x, y);
+    Leg {
+        layer: TOP,
+        from: Pt::ORIGIN,
+        to: p(to),
+        portals: portals.iter().map(|(l, r)| (p(*l), p(*r))).collect(),
+    }
+}
+
+#[test]
+fn a_wide_corridor_is_one_straight_piece() {
+    let leg = leg(&[((5.0, 3.0), (5.0, -3.0))], (10.0, 0.0));
+    assert_eq!(pull(&leg), vec![Pt::ORIGIN, Pt::new(10.0, 0.0)]);
+}
+
+#[test]
+fn a_narrowing_bends_at_its_corner() {
+    // The corridor at x = 5 is between y = 1 and y = 3: the path bends at
+    // its right-hand (lower) corner, and at the upper one going back.
+    let up = leg(&[((5.0, 3.0), (5.0, 1.0))], (10.0, 0.0));
+    assert_eq!(
+        pull(&up),
+        vec![Pt::ORIGIN, Pt::new(5.0, 1.0), Pt::new(10.0, 0.0)]
+    );
+    let down = leg(&[((5.0, -1.0), (5.0, -3.0))], (10.0, 0.0));
+    assert_eq!(
+        pull(&down),
+        vec![Pt::ORIGIN, Pt::new(5.0, -1.0), Pt::new(10.0, 0.0)]
+    );
+}
+
+#[test]
+fn a_zigzag_corridor_bends_at_each_corner_in_turn() {
+    let zig = leg(
+        &[((3.0, 4.0), (3.0, 2.0)), ((6.0, -2.0), (6.0, -4.0))],
+        (9.0, 0.0),
+    );
+    assert_eq!(
+        pull(&zig),
+        vec![
+            Pt::ORIGIN,
+            Pt::new(3.0, 2.0),
+            Pt::new(6.0, -2.0),
+            Pt::new(9.0, 0.0)
+        ]
+    );
+}
+
+/// GND pads at (0, 0) and (20, 0), a +3V3 pad at (10, 0) between them,
+/// on a board round them.
+fn board() -> (Router, Map) {
+    let c = copper(
+        vec![
+            pad("R1", 0.0, 0.0, 0),
+            pad("R3", 20.0, 0.0, 0),
+            pad("U1", 10.0, 0.0, 1),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+    let r = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let outline = [
+        Pt::new(-5.0, -5.0),
+        Pt::new(25.0, -5.0),
+        Pt::new(25.0, 5.0),
+        Pt::new(-5.0, 5.0),
+    ];
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    let m = Map::new(&r, start, HALF, 0.6, &outline, &[TOP]);
+    (r, m)
+}
+
+fn banded(style: Style) -> Banded {
+    let (r, m) = board();
+    let top = layer_bit(TOP);
+    let plan = m
+        .search(&r, Pt::ORIGIN, top, Pt::new(20.0, 0.0), top)
+        .unwrap();
+    band(&r, m.start(), HALF, &plan, style)
+}
+
+#[test]
+fn the_band_hugs_the_pad_in_the_way_at_its_gap() {
+    let b = banded(Style::AnyAngle);
+    assert!(b.problems.is_empty(), "{:?}", b.problems);
+    assert_eq!(b.pieces.len(), 1);
+    let points = &b.pieces[0].points;
+    assert_eq!(points.first(), Some(&Pt::ORIGIN));
+    assert_eq!(points.last(), Some(&Pt::new(20.0, 0.0)));
+    // Round U1, no further than it must: U1 is 0.5 mm across its radius,
+    // and needs 0.2 mm, plus half the track.
+    let nearest = points
+        .windows(2)
+        .map(|w| Geometry::distance_to_segment(Pt::new(10.0, 0.0), w[0], w[1]))
+        .fold(f64::MAX, f64::min);
+    assert!(nearest >= 0.8 - 1e-3, "{nearest}");
+    assert!(nearest < 0.85, "{nearest}");
+    // Only a little longer than straight through.
+    assert!(b.length > 20.0 && b.length < 20.2, "{}", b.length);
+}
+
+#[test]
+fn the_diagonal_style_is_level_upright_and_45_and_clear() {
+    let b = banded(Style::Diagonal);
+    assert!(b.problems.is_empty(), "{:?}", b.problems);
+    let points = &b.pieces[0].points;
+    assert_eq!(points.last(), Some(&Pt::new(20.0, 0.0)));
+    for w in points.windows(2) {
+        let (dx, dy) = ((w[1].x - w[0].x).abs(), (w[1].y - w[0].y).abs());
+        assert!(
+            dx < 1e-3 || dy < 1e-3 || (dx - dy).abs() < 1e-3,
+            "{points:?}"
+        );
+    }
+    // It doesn't wander: a 45° detour round U1 adds well under 2 mm.
+    assert!(b.length < 22.0, "{}", b.length);
+}

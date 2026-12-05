@@ -72,6 +72,7 @@ mod state;
 mod tidy_panel;
 mod toolbar;
 mod tooltips;
+mod topo_preview;
 mod track_drag;
 mod types;
 mod view;
@@ -246,6 +247,8 @@ pub struct SheetView {
     bundle_ratsnest: bool,
     /// Whether the board shades where many connections pass.
     show_congestion: bool,
+    /// Whether a route in progress shows the new router's ghost.
+    show_topo: bool,
     /// How routable the board was before the last move of a footprint, to
     /// show what the move changed; cleared by any other change.
     routability_before: Option<ecad_core::connections::Routability>,

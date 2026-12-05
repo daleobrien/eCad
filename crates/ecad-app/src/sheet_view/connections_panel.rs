@@ -2,8 +2,9 @@
 //! is (connections still to route, how many cross, their length, and how
 //! that changed with the last move), then the bundles and the connections
 //! still to route. Click one to light its net and look at it; double-click
-//! to start routing from it. Below, whether the ratsnest is drawn bundled
-//! and whether crowded areas are shaded. See [`ecad_core::connections`].
+//! to start routing from it. Below, whether the ratsnest is drawn bundled,
+//! whether crowded areas are shaded, and whether routing shows the new
+//! router's ghost. See [`ecad_core::connections`].
 
 use super::cards::{card, fold_heading, summary};
 use super::rules_panel::quiet;
@@ -21,6 +22,7 @@ const NETS_SHOWN: usize = 2;
 enum Show {
     Bundles,
     Congestion,
+    Topo,
 }
 
 /// A row of the list: a bundle (by index) or a loose connection.
@@ -71,11 +73,18 @@ impl SheetView {
                         .tip("Shade where many connections pass"),
                     self.show_congestion,
                 ),
+                (
+                    Choice::text("New router", Show::Topo).tip(
+                        "While routing, ghost the new router's way to the next pad, and the free space it searched",
+                    ),
+                    self.show_topo,
+                ),
             ],
             |this, which, cx| {
                 match which {
                     Show::Bundles => this.bundle_ratsnest = !this.bundle_ratsnest,
                     Show::Congestion => this.show_congestion = !this.show_congestion,
+                    Show::Topo => this.show_topo = !this.show_topo,
                 }
                 cx.notify();
             },

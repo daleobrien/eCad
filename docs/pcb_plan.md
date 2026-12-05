@@ -169,6 +169,15 @@ shapes).
 - **Code:** `ecad-core::topo` (triangulation and search), `ecad-core::band`
   (rubber band and styles). Heavy on unit tests with small hand-built
   boards, plus a few larger benchmark boards.
+- **Spike (done):** `topo` triangulates each layer's free space with
+  `spade` (obstacles grown by their gap plus half the track and merged with
+  `i_overlay`, so the centre line may go anywhere free), and A* searches
+  free triangles across layers, with vias where one fits on every layer.
+  `band` pulls each leg tight with the funnel algorithm, then redraws it at
+  45° where that stays clear. The map is built once per route, not yet
+  updated as things move; the search's cost is the distance between the
+  middles of the sides crossed, so its corridor is near-shortest, not
+  shortest. Connections ▸ New router ghosts it while routing.
 
 ## Phase 5: guided routing
 

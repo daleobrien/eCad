@@ -854,3 +854,14 @@ original Swift sources have been removed from the repository.
   when they're crowded. Placing, rotating and flipping a part places its
   labels; moving tidies them; Tidy Sheet gains a Labels switch with ghosts
   of where they'd go. Lining parts up in rows is left for later.
+- **2026-12-05 (P4 spike, roadmap Stage 4):** `ecad-core::topo` builds each
+  copper layer's free space (the board less every other net's copper grown
+  by its gap plus half the track, with `i_overlay`) and triangulates it with
+  `spade`'s constrained Delaunay triangulation, then A* searches the free
+  triangles of every layer for a corridor, changing layer by a via (costed
+  as 3 mm of track) where one fits on every layer. `ecad-core::band` pulls
+  each leg tight with the funnel algorithm (any-angle, hugging obstacles at
+  their gap) and redraws it in 45° pieces where they stay clear, checking
+  the result with the copper index. In the app, Connections ▸ New router
+  ghosts it while routing (`sheet_view/topo_preview.rs`, `render/topo.rs`);
+  nothing is committed to the board.

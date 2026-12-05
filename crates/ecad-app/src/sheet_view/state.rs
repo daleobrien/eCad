@@ -89,6 +89,7 @@ impl SheetView {
             connections_all: false,
             bundle_ratsnest: true,
             show_congestion: false,
+            show_topo: false,
             routability_before: None,
             details_open: false,
             placement_open: false,

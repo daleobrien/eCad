@@ -684,6 +684,16 @@ the same control: a grey strip with the chosen option raised in white.
   net and look at it; double-click to start routing from its first pad.
   **Bundle** switches bundling off; **Congestion** shades the squares many
   connections pass through, darker the more.
+- **New router** (also under the Connections card) is a preview of the
+  topological router to come. While you route, it ghosts what the new
+  engine would do from your last corner to the pad the dashed guide points
+  at: the free space it searched on the current layer as faint triangles
+  (the board less every other net's copper, grown by the gap each needs
+  plus half the track), its shortest path through them as a thin line, the
+  same path in 45° pieces as a faint track, rings where it would add vias
+  to pass under something on the other layer, and a note by the pad with
+  its length and vias (or why it found no way). It adds nothing to the
+  board; it's there to compare with the route you draw.
 - The **Board** panel edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.
 

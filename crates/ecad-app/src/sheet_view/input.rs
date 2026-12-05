@@ -552,7 +552,7 @@ impl SheetView {
                     return;
                 }
                 "escape" => {
-                    self.suggesting = None;
+                    self.dismiss_suggestions();
                     cx.notify();
                     return;
                 }

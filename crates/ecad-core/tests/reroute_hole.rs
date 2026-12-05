@@ -370,3 +370,39 @@ fn suggesting_with_the_track_selected_goes_round_the_other_nets_pad() {
     let laying = got[0].result.as_ref().unwrap();
     assert_round_the_pad(&without, &footprints, laying);
 }
+
+#[test]
+fn suggesting_hands_each_over_as_it_goes_and_stops_when_told() {
+    use ecad_core::suggest::suggest_each;
+    let (drawing, footprints, track) = board_with_a_pad_between();
+    let without = without(&drawing, track);
+    let wanted: Vec<(End, End)> = Connections::new(&BoardCopper::new(&without, &footprints))
+        .list
+        .into_iter()
+        .map(|c| (c.from, c.to))
+        .collect();
+    assert_eq!(wanted.len(), 2);
+    // Told to stop after the first: only it is worked out.
+    let mut seen = Vec::new();
+    suggest_each(&without, &footprints, &wanted, &mut |s| {
+        seen.push(s);
+        false
+    });
+    assert_eq!(seen.len(), 1);
+    // Going on: one each, the same as suggest gives.
+    let mut all = Vec::new();
+    suggest_each(&without, &footprints, &wanted, &mut |s| {
+        all.push(s);
+        true
+    });
+    // The same ways as suggest finds (the new copper's ids aside).
+    let shape = |list: &[ecad_core::suggest::Suggestion]| -> Vec<Vec<Vec<Pt>>> {
+        list.iter()
+            .map(|s| {
+                let laying = s.result.as_ref().unwrap();
+                laying.tracks.iter().map(|t| t.points.clone()).collect()
+            })
+            .collect()
+    };
+    assert_eq!(shape(&all), shape(&suggest(&without, &footprints, &wanted)));
+}

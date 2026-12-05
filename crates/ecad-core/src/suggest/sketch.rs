@@ -41,9 +41,25 @@ pub fn sketch(
     wanted: &[(End, End)],
     stroke: &[Pt],
 ) -> Vec<Suggestion> {
+    let mut out = Vec::new();
+    sketch_each(drawing, footprints, wanted, stroke, &mut |s| {
+        out.push(s);
+        true
+    });
+    out
+}
+
+/// [`sketch`], handing each suggestion to `each` as soon as it's worked
+/// out; it stops when `each` says not to go on.
+pub fn sketch_each(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    stroke: &[Pt],
+    each: &mut dyn FnMut(Suggestion) -> bool,
+) {
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
-    let mut out = Vec::new();
     for (i, (from, to)) in in_order(wanted, stroke).into_iter().enumerate() {
         let guide = Guide::new(stroke.to_vec(), SLACK + SPREAD * i as f64);
         let request = Request {
@@ -63,9 +79,10 @@ pub fn sketch(
         if let Ok(laying) = &result {
             put(&mut drawing, laying);
         }
-        out.push(Suggestion { from, to, result });
+        if !each(Suggestion { from, to, result }) {
+            return;
+        }
     }
-    out
 }
 
 /// `wanted`, each turned to start from its end nearer the stroke's start,

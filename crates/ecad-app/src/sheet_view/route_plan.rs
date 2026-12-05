@@ -9,7 +9,7 @@ use ecad_core::route::{Router, Start, Step};
 /// A route in progress: the board's copper and rules when it started, what
 /// it started on, and its width.
 pub(crate) struct RouteSession {
-    pub(super) router: Router,
+    pub(super) router: Arc<Router>,
     pub(super) start: Start,
     pub(super) width: f64,
     /// The new router's map and ghost, when shown (see `topo_preview`).
@@ -26,7 +26,7 @@ impl SheetView {
         self.route_session = Router::new(&self.drawing, &derived.footprints).map(|router| {
             let start = router.start_at(at, self.route_layer);
             RouteSession {
-                router,
+                router: Arc::new(router),
                 start,
                 width,
                 topo: Default::default(),

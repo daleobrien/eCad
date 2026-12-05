@@ -65,6 +65,7 @@ mod reflow_live;
 mod replace_panel;
 mod route_lay;
 mod route_plan;
+mod routing_job;
 mod rules_classes;
 mod rules_edit;
 mod rules_panel;
@@ -261,6 +262,10 @@ pub struct SheetView {
     reflow: reflow_live::ReflowState,
     /// Suggested routes, shown as ghosts until accepted or dismissed.
     suggesting: Option<suggesting::Suggesting>,
+    /// The routing job running away from the screen, if any.
+    routing_job: Option<routing_job::RoutingJob>,
+    /// How many routing jobs have been started, to tell them apart.
+    routing_jobs: u64,
     /// A stroke to route along, armed by Sketch or being drawn.
     sketch: Option<guide::Sketch>,
     /// The ghost of a laid route being dragged to pass somewhere new.

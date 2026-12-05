@@ -159,7 +159,7 @@ impl Render for SheetView {
         };
         let route_guide = route_cursor.and_then(|cursor| self.route_guide(cursor));
         let route_width = self.route_session_width();
-        let topo = self.topo_ghost();
+        let topo = self.topo_ghost(cx);
         // The pours as last filled, and whether a refill is under way.
         let (pour_fills, pours_updating) = self.pour_fills(cx);
         // Routes a footprint drag carries, laid again where they'd go.

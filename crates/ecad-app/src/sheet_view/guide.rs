@@ -43,7 +43,7 @@ impl SheetView {
                 brush: Some((layer, self.board_reach(BRUSH_PIXELS))),
                 ..Sketch::default()
             });
-            self.suggesting = None;
+            self.dismiss_suggestions();
             self.lay_note = Some(format!(
                 "Brush over routes to put them on the {} layer there.",
                 layer.title().to_lowercase()
@@ -59,7 +59,7 @@ impl SheetView {
             _ => Some(Sketch::default()),
         };
         if self.sketch.is_some() {
-            self.suggesting = None;
+            self.dismiss_suggestions();
             self.lay_note = Some("Drag across the connections to route along the stroke.".into());
         } else {
             self.lay_note = None;
@@ -182,7 +182,7 @@ impl SheetView {
         let wanted = picked(&self.wanted_connections(), &stroke);
         if wanted.is_empty() {
             self.lay_note = Some("The stroke crosses no connections.".into());
-            self.suggesting = None;
+            self.dismiss_suggestions();
             cx.notify();
             return;
         }

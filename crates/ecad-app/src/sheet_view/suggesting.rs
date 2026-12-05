@@ -1,7 +1,8 @@
 //! Suggested routes (P5): **Suggest** in the Connections card works out the
 //! new router's way for the selected footprints' connections (or all of
 //! them) on a background thread ([`ecad_core::suggest`]) and shows them as
-//! ghosts. **Return** accepts them all, clicking one accepts it, **Esc**
+//! ghosts, each as soon as it's found (the toolbar shows how far it's got,
+//! with Stop). **Return** accepts them all, clicking one accepts it, **Esc**
 //! dismisses them. One it can't route shows a red ring where it got stuck,
 //! and the card says why, with a fix to try (moving a footprint), which
 //! moves it and suggests again.
@@ -10,7 +11,7 @@
 //! copper is left out while the suggestions are worked out, and accepting
 //! the suggestion that runs between the same pads takes it away.
 
-use std::sync::Weak;
+use std::sync::{Mutex, Weak};
 
 use super::cards::card;
 use super::rules_panel::quiet;
@@ -18,12 +19,16 @@ use super::segmented::action_button;
 use super::track_routing::Reroute;
 use super::*;
 use ecad_core::connections::{Connections, End};
-use ecad_core::suggest::{sketch, suggest, MoveFix, Suggestion};
+use ecad_core::suggest::{sketch_each, suggest_each, MoveFix, Suggestion};
 use ecad_core::BoardCopper;
 
 /// Suggestions shown, and what they were worked out from.
 pub(crate) struct Suggesting {
     list: Arc<Vec<Suggestion>>,
+    /// Handed over by the routing job as it finds them.
+    found: Arc<Mutex<Vec<Suggestion>>>,
+    /// How many it's working out.
+    total: usize,
     made_from: Weak<Drawing>,
     /// Whether they're still being worked out.
     running: bool,
@@ -32,6 +37,44 @@ pub(crate) struct Suggesting {
     /// Selected tracks' routes being laid again: a suggestion between the
     /// same pads replaces one.
     replacing: Vec<Reroute>,
+}
+
+impl Suggesting {
+    /// Shown, like `list`, with nothing coming in.
+    fn settled(
+        list: Vec<Suggestion>,
+        made_from: Weak<Drawing>,
+        stroke: Option<Vec<Pt>>,
+        replacing: Vec<Reroute>,
+    ) -> Self {
+        Self {
+            total: list.len(),
+            list: Arc::new(list),
+            found: Arc::default(),
+            made_from,
+            running: false,
+            stroke,
+            replacing,
+        }
+    }
+
+    /// Catch up with what the job has handed over.
+    fn catch_up(&mut self) {
+        if !self.running {
+            return;
+        }
+        if let Ok(found) = self.found.lock() {
+            if found.len() != self.list.len() {
+                self.list = Arc::new(found.clone());
+            }
+        }
+    }
+
+    /// No more coming: keep what's been found.
+    pub(crate) fn stopped(&mut self) {
+        self.catch_up();
+        self.running = false;
+    }
 }
 
 impl SheetView {
@@ -139,54 +182,82 @@ impl SheetView {
             }
         }
         let made_from = Arc::downgrade(&self.drawing);
+        let found: Arc<Mutex<Vec<Suggestion>>> = Arc::default();
+        let total = wanted.len();
+        let label = if stroke.is_some() {
+            "Sketching"
+        } else {
+            "Suggesting"
+        };
+        // Started first: starting a job stops the one going, and any
+        // suggestions it was handing over.
+        let sink = found.clone();
+        let along = stroke.clone();
+        self.run_routing(
+            label,
+            total,
+            move |progress| {
+                let mut each = |s: Suggestion| {
+                    if let Ok(mut found) = sink.lock() {
+                        found.push(s);
+                    }
+                    progress.step();
+                    !progress.stopped()
+                };
+                match &along {
+                    Some(stroke) => sketch_each(&drawing, &loaded, &wanted, stroke, &mut each),
+                    None => suggest_each(&drawing, &loaded, &wanted, &mut each),
+                }
+            },
+            |view, (), _current, cx| {
+                // Dismissed meanwhile: leave it so.
+                if let Some(s) = view.suggesting.as_mut() {
+                    s.stopped();
+                }
+                cx.notify();
+            },
+            cx,
+        );
         self.suggesting = Some(Suggesting {
             list: Arc::default(),
-            made_from: made_from.clone(),
+            found,
+            total,
+            made_from,
             running: true,
-            stroke: stroke.clone(),
+            stroke,
             replacing,
         });
-        let task = cx.background_executor().spawn(async move {
-            match &stroke {
-                Some(stroke) => sketch(&drawing, &loaded, &wanted, stroke),
-                None => suggest(&drawing, &loaded, &wanted),
-            }
-        });
-        cx.spawn(async move |this, cx| {
-            let list = task.await;
-            cx.update(|app| {
-                this.update(app, |view, cx| {
-                    // Dismissed meanwhile: leave it so.
-                    if let Some(s) = view.suggesting.as_mut() {
-                        s.list = Arc::new(list);
-                        s.made_from = made_from;
-                        s.running = false;
-                    }
-                    cx.notify();
-                })
-                .ok();
-            })
-            .ok();
-        })
-        .detach();
     }
 
     /// The suggestions to show: none once the board has changed under
     /// them (they're dropped then).
     pub(crate) fn suggestions_shown(&mut self) -> Arc<Vec<Suggestion>> {
-        let Some(s) = self.suggesting.as_ref() else {
+        let Some(s) = self.suggesting.as_mut() else {
             return Arc::default();
         };
+        s.catch_up();
         let current = s
             .made_from
             .upgrade()
             .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
-        if current || s.running {
+        if current {
             s.list.clone()
         } else {
+            // The board changed under them: no use going on.
+            if s.running {
+                self.stop_routing();
+            }
             self.suggesting = None;
             Arc::default()
         }
+    }
+
+    /// Put the suggestions away, stopping any still being worked out.
+    pub(crate) fn dismiss_suggestions(&mut self) {
+        if self.suggesting.as_ref().is_some_and(|s| s.running) {
+            self.stop_routing();
+        }
+        self.suggesting = None;
     }
 
     /// The suggestion whose ghost is under `bp` (board millimetres).
@@ -207,6 +278,10 @@ impl SheetView {
 
     /// Lay suggestion `index`, and keep showing the rest.
     pub(crate) fn accept_suggestion(&mut self, index: usize) {
+        // Laying one changes the board, so the rest stop coming.
+        if self.suggesting.as_ref().is_some_and(|s| s.running) {
+            self.stop_routing();
+        }
         let Some(s) = self.suggesting.as_ref() else {
             return;
         };
@@ -226,13 +301,12 @@ impl SheetView {
         self.push_undo();
         self.replace_for(&suggestion, &mut replacing);
         self.put_laying(&laying);
-        self.suggesting = Some(Suggesting {
-            list: Arc::new(rest),
-            made_from: Arc::downgrade(&self.drawing),
-            running: false,
+        self.suggesting = Some(Suggesting::settled(
+            rest,
+            Arc::downgrade(&self.drawing),
             stroke,
             replacing,
-        });
+        ));
     }
 
     /// Take away the old copper `suggestion` replaces, if any, and drop it
@@ -252,6 +326,9 @@ impl SheetView {
 
     /// Lay every suggestion that found a way, as one undo.
     pub(crate) fn accept_all_suggestions(&mut self, cx: &mut Context<Self>) {
+        if self.suggesting.as_ref().is_some_and(|s| s.running) {
+            self.stop_routing();
+        }
         let Some(s) = self.suggesting.take() else {
             return;
         };
@@ -293,7 +370,9 @@ impl SheetView {
             self.dirty = true;
         }
         let moved: HashSet<Uuid> = [fix.placement].into();
-        self.reflow_moved(&moved);
+        self.reflow_moved(&moved, cx);
+        // Suggested again on the board with its routes in place.
+        self.settle_now();
         match stroke {
             Some(stroke) => self.start_sketch(stroke, cx),
             None => self.start_suggest(cx),
@@ -332,7 +411,22 @@ impl SheetView {
                 ));
         };
         if s.running {
-            return card().child(quiet("Working out suggestions…".into()));
+            return card()
+                .child(quiet(format!(
+                    "Working out suggestions: {} of {} so far…",
+                    s.list.len(),
+                    s.total
+                )))
+                .child(div().flex().gap(px(6.0)).child(action_button(
+                    cx,
+                    "suggest-dismiss",
+                    "Dismiss",
+                    false,
+                    |this, cx| {
+                        this.dismiss_suggestions();
+                        cx.notify();
+                    },
+                )));
         }
         let found = s.list.iter().filter(|x| x.result.is_ok()).count();
         let missed = s.list.len() - found;
@@ -358,7 +452,7 @@ impl SheetView {
                         "Dismiss",
                         false,
                         |this, cx| {
-                            this.suggesting = None;
+                            this.dismiss_suggestions();
                             cx.notify();
                         },
                     )),

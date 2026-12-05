@@ -13,7 +13,7 @@ mod why;
 
 pub use nudge::{nudge, nudge_with};
 pub use paint::{paint_layer, paint_with, Painted};
-pub use sketch::{picked, sketch};
+pub use sketch::{picked, sketch, sketch_each};
 pub use why::diagnose;
 
 use std::collections::HashMap;
@@ -239,9 +239,24 @@ pub fn suggest(
     footprints: &HashMap<String, Footprint>,
     wanted: &[(End, End)],
 ) -> Vec<Suggestion> {
+    let mut out = Vec::new();
+    suggest_each(drawing, footprints, wanted, &mut |s| {
+        out.push(s);
+        true
+    });
+    out
+}
+
+/// [`suggest`], handing each suggestion to `each` as soon as it's worked
+/// out; it stops when `each` says not to go on.
+pub fn suggest_each(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    each: &mut dyn FnMut(Suggestion) -> bool,
+) {
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
-    let mut out = Vec::new();
     for (from, to) in wanted {
         let request = Request {
             from: from.at,
@@ -254,13 +269,15 @@ pub fn suggest(
         if let Ok(laying) = &result {
             put(&mut drawing, laying);
         }
-        out.push(Suggestion {
+        let go_on = each(Suggestion {
             from: from.clone(),
             to: to.clone(),
             result,
         });
+        if !go_on {
+            return;
+        }
     }
-    out
 }
 
 /// Put `laying` on the board in `drawing`.

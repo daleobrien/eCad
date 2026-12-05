@@ -10,7 +10,7 @@
 use super::segmented::action_button;
 use super::*;
 use ecad_core::suggest::{plan_route, put, Request};
-use ecad_core::{Board, PadSite};
+use ecad_core::{Board, Netlist, PadSite};
 
 impl SheetView {
     /// The net of track or via `id`, as an index into the netlist.
@@ -102,8 +102,9 @@ impl SheetView {
         self.reroute_all(vec![re], cx);
     }
 
-    /// Lay `list`'s routes again with the new router, in turn, as one
-    /// undo; or say why one can't be (and change nothing).
+    /// Lay `list`'s routes again with the new router, in turn, away from
+    /// the screen, as one undo; or say why one can't be (and change
+    /// nothing).
     fn reroute_all(&mut self, list: Vec<Reroute>, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
         let Some(page) = self.drawing.board_page_index() else {
@@ -117,37 +118,54 @@ impl SheetView {
         for re in &list {
             re.take_away(&mut without, page);
         }
-        let derived = self.derived();
-        for re in &list {
-            let request = Request {
-                from: re.from,
-                from_layers: None,
-                to: re.to,
-                to_layers: None,
-                width: Some(re.width),
-            };
-            match plan_route(&without, &derived.footprints, &derived.netlist, request) {
-                Ok(laying) => put(&mut without, &laying),
-                Err(why) => {
-                    self.lay_note = Some(why.reason);
-                    cx.notify();
-                    return;
+        let footprints = self.derived().footprints.clone();
+        let count = list.len();
+        let taken: Vec<Uuid> = list
+            .iter()
+            .flat_map(|re| re.tracks.iter().chain(&re.vias).copied())
+            .collect();
+        self.run_routing(
+            "Re-routing",
+            count,
+            move |progress| {
+                let netlist = Netlist::new(&without);
+                for re in &list {
+                    if progress.stopped() {
+                        return Err(String::new());
+                    }
+                    let request = Request {
+                        from: re.from,
+                        from_layers: None,
+                        to: re.to,
+                        to_layers: None,
+                        width: Some(re.width),
+                    };
+                    let laying = plan_route(&without, &footprints, &netlist, request)
+                        .map_err(|why| why.reason)?;
+                    put(&mut without, &laying);
+                    progress.step();
                 }
-            }
-        }
-        self.push_undo();
-        self.drawing = Arc::new(without);
-        self.dirty = true;
-        self.board_selection.retain(|id| {
-            !list
-                .iter()
-                .any(|re| re.tracks.contains(id) || re.vias.contains(id))
-        });
-        self.lay_note = Some(match list.len() {
-            1 => "Re-routed.".into(),
-            n => format!("Re-routed {n} routes."),
-        });
-        cx.notify();
+                Ok(without)
+            },
+            move |view, found, current, cx| {
+                view.lay_note = Some(match (found, current) {
+                    (_, false) => "The board changed while re-routing, so nothing changed.".into(),
+                    (Err(why), true) => why,
+                    (Ok(relaid), true) => {
+                        view.push_undo();
+                        view.drawing = Arc::new(relaid);
+                        view.dirty = true;
+                        view.board_selection.retain(|id| !taken.contains(id));
+                        match count {
+                            1 => "Re-routed.".into(),
+                            n => format!("Re-routed {n} routes."),
+                        }
+                    }
+                });
+                cx.notify();
+            },
+            cx,
+        );
     }
 
     /// The net of the pad picked, as an index into the netlist.

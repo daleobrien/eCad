@@ -48,10 +48,11 @@ impl TopoGhost {
     }
 }
 
-/// A route's map, built when the ghost is first wanted, and the last
-/// ghost with what it was for.
+/// A route's map, built away from the screen when the ghost is first
+/// wanted (none until it's ready), and the last ghost with what it was
+/// for.
 pub(crate) struct TopoCache {
-    map: Map,
+    map: Option<Arc<Map>>,
     key: Option<(Pt, Pt, CopperLayer)>,
     ghost: Option<Rc<TopoGhost>>,
 }
@@ -62,7 +63,7 @@ pub(crate) type TopoCell = RefCell<Option<TopoCache>>;
 impl SheetView {
     /// The new router's ghost for the route going, when it's switched on
     /// and the route is heading for a pad of its net.
-    pub(crate) fn topo_ghost(&self) -> Option<Rc<TopoGhost>> {
+    pub(crate) fn topo_ghost(&self, cx: &mut Context<Self>) -> Option<Rc<TopoGhost>> {
         if !self.show_topo || !self.routing {
             return None;
         }
@@ -74,29 +75,60 @@ impl SheetView {
         let layer = self.route_layer;
         let mut cell = session.topo.borrow_mut();
         if cell.is_none() {
-            let board = self.board_ref()?;
-            let stack = CopperLayer::stack(board.layer_count);
-            let map = Map::new(
-                router,
-                session.start,
-                session.width / 2.0,
-                VIA.max(board.limits().via_diameter),
-                &board.outline,
-                &stack,
-            );
             *cell = Some(TopoCache {
-                map,
+                map: None,
                 key: None,
                 ghost: None,
             });
+            self.build_topo_map(cx);
         }
         let cache = cell.as_mut()?;
+        let map = cache.map.clone()?;
         let key = (from, to, layer);
         if cache.key != Some(key) {
             cache.key = Some(key);
-            cache.ghost = Some(Rc::new(ghost(&cache.map, router, layer, from, to)));
+            cache.ghost = Some(Rc::new(ghost(&map, router, layer, from, to)));
         }
         cache.ghost.clone()
+    }
+
+    /// Build the route going's map away from the screen, and keep it with
+    /// the route when done (if the route is still going).
+    fn build_topo_map(&self, cx: &mut Context<Self>) {
+        let (Some(session), Some(board)) = (self.route_session.as_ref(), self.board_ref()) else {
+            return;
+        };
+        let router = session.router.clone();
+        let start = session.start;
+        let half = session.width / 2.0;
+        let via = VIA.max(board.limits().via_diameter);
+        let outline = board.outline.clone();
+        let stack = CopperLayer::stack(board.layer_count);
+        let for_router = Arc::downgrade(&router);
+        let task = cx
+            .background_executor()
+            .spawn(async move { Map::new(&router, start, half, via, &outline, &stack) });
+        cx.spawn(async move |this, cx| {
+            let map = task.await;
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    let same = view.route_session.as_ref().filter(|s| {
+                        for_router
+                            .upgrade()
+                            .is_some_and(|r| Arc::ptr_eq(&r, &s.router))
+                    });
+                    if let Some(session) = same {
+                        if let Some(cache) = session.topo.borrow_mut().as_mut() {
+                            cache.map = Some(Arc::new(map));
+                        }
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 

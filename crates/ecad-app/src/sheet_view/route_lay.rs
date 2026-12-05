@@ -5,11 +5,12 @@
 //! its net class's style, with a record of the obstacles it wraps so it
 //! can re-flow when its parts move (see [`ecad_core::laid`]).
 
+use super::routing_job::Progress;
 use super::*;
-use ecad_core::connections::End;
+use ecad_core::connections::{Connections, End};
 use ecad_core::laid::Laying;
 use ecad_core::suggest::{plan_route, put, Request};
-use ecad_core::BoardCopper;
+use ecad_core::{BoardCopper, Netlist};
 
 /// The copper layers (a bitmask) of the pad centred at `at`, or `layer`.
 fn layers_at(copper: &BoardCopper, at: Pt, layer: CopperLayer) -> u32 {
@@ -21,19 +22,6 @@ fn layers_at(copper: &BoardCopper, at: Pt, layer: CopperLayer) -> u32 {
 }
 
 impl SheetView {
-    /// The new router's route for `request`, ready to lay; or why there's
-    /// none.
-    fn plan_laying(&self, request: Request) -> Result<Laying, String> {
-        let derived = self.derived();
-        plan_route(
-            &self.drawing,
-            &derived.footprints,
-            &derived.netlist,
-            request,
-        )
-        .map_err(|why| why.reason)
-    }
-
     /// Put `laying` on the board (with no undo of its own).
     pub(super) fn put_laying(&mut self, laying: &Laying) {
         self.dirty = true;
@@ -65,81 +53,140 @@ impl SheetView {
             to_layers: Some(layers_at(copper, to, self.route_layer)),
             width,
         };
-        match self.plan_laying(request) {
-            Ok(laying) => {
-                // The corners clicked so far stay as a track of their own.
-                if self.route_pending.len() >= 2 {
-                    self.finish_route(cx);
-                } else {
-                    self.route_pending.clear();
-                    self.route_cursor = None;
-                    self.push_undo();
+        // Worked out away from the screen; used if the route is still
+        // where it was when it comes back.
+        let drawing = self.drawing.clone();
+        let footprints = derived.footprints.clone();
+        self.run_routing(
+            "Routing",
+            1,
+            move |_| {
+                let netlist = Netlist::new(&drawing);
+                plan_route(&drawing, &footprints, &netlist, request)
+            },
+            move |view, found, current, cx| {
+                if !current || !view.routing || view.route_pending.last() != Some(&from) {
+                    return;
                 }
-                self.put_laying(&laying);
-            }
-            Err(_) => self.show_topo = true,
-        }
-        cx.notify();
-    }
-
-    /// The new router's route from pad `from` to pad `to`.
-    fn lay_connection(&self, from: &End, to: &End) -> Result<Laying, String> {
-        self.plan_laying(Request {
-            from: from.at,
-            from_layers: None,
-            to: to.at,
-            to_layers: None,
-            width: None,
-        })
+                match found {
+                    Ok(laying) => {
+                        // The corners clicked so far stay as a track of
+                        // their own.
+                        if view.route_pending.len() >= 2 {
+                            view.finish_route(cx);
+                        } else {
+                            view.route_pending.clear();
+                            view.route_cursor = None;
+                            view.push_undo();
+                        }
+                        view.put_laying(&laying);
+                    }
+                    Err(_) => view.show_topo = true,
+                }
+                cx.notify();
+            },
+            cx,
+        );
     }
 
     /// The Connections card's Route buttons: lay each of `connections`
     /// (indices into the connections still to route, as they are now) in
-    /// turn, each round the ones before, as one undo; and say how it went.
+    /// turn, each round the ones before, away from the screen, then put
+    /// them on the board as one undo; and say how it went.
     pub(crate) fn route_connections(&mut self, connections: Vec<usize>, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
-        let list = self.derived().connections.list.clone();
+        let derived = self.derived();
         let wanted: Vec<(End, End)> = connections
             .into_iter()
-            .filter_map(|c| list.get(c))
+            .filter_map(|c| derived.connections.list.get(c))
             .map(|c| (c.from.clone(), c.to.clone()))
             .collect();
-        let mut laid = 0;
-        let mut failed: Vec<String> = Vec::new();
-        let mut undone = false;
-        for (from, to) in &wanted {
-            // Skip one an earlier route already joined.
-            let still = self.derived().connections.list.iter().any(|c| {
+        if wanted.is_empty() {
+            return;
+        }
+        let drawing = self.drawing.clone();
+        let footprints = derived.footprints.clone();
+        self.lay_note = None;
+        self.run_routing(
+            "Routing",
+            wanted.len(),
+            move |progress| lay_all(&drawing, &footprints, &wanted, progress),
+            |view, (layings, failed), current, cx| {
+                if !current {
+                    view.lay_note =
+                        Some("The board changed while routing, so nothing was laid.".into());
+                    cx.notify();
+                    return;
+                }
+                if !layings.is_empty() {
+                    view.push_undo();
+                    for laying in &layings {
+                        view.put_laying(laying);
+                    }
+                }
+                let laid = layings.len();
+                view.lay_note = Some(match failed.first() {
+                    None => format!("Routed {laid}."),
+                    Some(first) => format!(
+                        "Routed {laid} of {}. {first}{}",
+                        laid + failed.len(),
+                        if failed.len() > 1 {
+                            format!(" (and {} more)", failed.len() - 1)
+                        } else {
+                            String::new()
+                        }
+                    ),
+                });
+                cx.notify();
+            },
+            cx,
+        );
+    }
+}
+
+/// `wanted` laid in turn on a copy of the board in `drawing`, each round
+/// the ones before, skipping any an earlier one already joined: the
+/// routes, and why any couldn't be. Stops early if told to.
+fn lay_all(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    progress: &Progress,
+) -> (Vec<Laying>, Vec<String>) {
+    let netlist = Netlist::new(drawing);
+    let mut drawing = drawing.clone();
+    let mut layings = Vec::new();
+    let mut failed = Vec::new();
+    for (from, to) in wanted {
+        if progress.stopped() {
+            break;
+        }
+        let still = Connections::new(&BoardCopper::new(&drawing, footprints))
+            .list
+            .iter()
+            .any(|c| {
                 (c.from.placement, c.from.pad, c.to.placement, c.to.pad)
                     == (from.placement, from.pad, to.placement, to.pad)
             });
-            if !still {
-                continue;
-            }
-            match self.lay_connection(from, to) {
+        if still {
+            let request = Request {
+                from: from.at,
+                from_layers: None,
+                to: to.at,
+                to_layers: None,
+                width: None,
+            };
+            match plan_route(&drawing, footprints, &netlist, request) {
                 Ok(laying) => {
-                    if !undone {
-                        self.push_undo();
-                        undone = true;
-                    }
-                    self.put_laying(&laying);
-                    laid += 1;
+                    put(&mut drawing, &laying);
+                    layings.push(laying);
                 }
-                Err(why) => failed.push(format!("{} → {}: {why}", from.label(), to.label())),
+                Err(why) => {
+                    failed.push(format!("{} → {}: {}", from.label(), to.label(), why.reason))
+                }
             }
         }
-        self.lay_note = Some(match (laid, failed.first()) {
-            (_, None) => format!("Routed {laid}."),
-            (_, Some(first)) => format!(
-                "Routed {laid} of {}. {first}{}",
-                laid + failed.len(),
-                if failed.len() > 1 {
-                    format!(" (and {} more)", failed.len() - 1)
-                } else {
-                    String::new()
-                }
-            ),
-        });
-        cx.notify();
+        progress.step();
     }
+    (layings, failed)
 }

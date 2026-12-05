@@ -943,3 +943,18 @@ original Swift sources have been removed from the repository.
   for a laid route or a hand-drawn track with both ends on pads), and the
   Connections card's Suggest, Sketch and Paint layer, which work on the
   selected copper's nets (`sheet_view/track_routing.rs`).
+- **2026-12-06 (routing away from the screen):** routing that takes a
+  while now runs on a background thread through one runner
+  (`sheet_view/routing_job.rs`): Suggest, Sketch, the Connections card's
+  Route buttons, Re-route, Tab and letting go of a route drag. The toolbar
+  shows the job (what it is, how far, a bar, Stop); a result is used only
+  if the board hasn't changed meanwhile, and a new job stops the one
+  going. Suggest and Sketch hand each suggestion over as it's found
+  (`suggest::suggest_each`, `sketch_each`), so the ghosts appear one by
+  one. A route drag let go uses its ghost when it was worked out for that
+  spot. Footprints dropped lay their routes from the drag's ghosts when
+  up to date, else in the background (moves made meanwhile join in; undo,
+  redo and saving finish it first). The Route tool's New router ghost
+  builds its map in the background too. A route costs about 120 ms on a
+  4-layer keyboard board, nearly all in building the map: speeding that
+  up is next.

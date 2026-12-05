@@ -714,10 +714,18 @@ the same control: a grey strip with the chosen option raised in white.
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
+- **Routing runs in the background.** Suggest, Sketch, the Connections
+  card's Route buttons, Re-route, **Tab** and letting go of a dragged
+  route are worked out away from the screen, so the window keeps
+  answering. While one runs, the toolbar shows what it is, how far it's
+  got and **Stop**. If the board changes before it's done, its result
+  isn't used; starting another stops it. Routes carried by a footprint
+  you drop settle into place a moment after.
 - **Suggestions.** **Suggest** in the Connections card works out the new
   router's way for the selected footprints' connections (or every
   connection, with none selected), each round the ones before, and shows
-  them as ghosts. On a board with inner layers, the new router uses them:
+  them as ghosts, each as soon as it's found; **Stop** keeps the ones
+  found so far. On a board with inner layers, the new router uses them:
   copper on the top and bottom costs it a little more, so a route that
   takes vias anyway, or a long one, runs inside, and a short hop between
   pads on one face stays there. **Return** (or **Accept all**) lays them all as one

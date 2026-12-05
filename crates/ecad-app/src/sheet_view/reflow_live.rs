@@ -3,7 +3,9 @@
 //! ([`ecad_core::laid::reflow_routes`]) and shown as ghosts, with the old
 //! tracks faded, catching up with the drag as it goes. When the move ends
 //! (a drag let go, a nudge, a turn or a flip) they're laid again for real,
-//! as part of the move's undo.
+//! as part of the move's undo: at once from the ghosts if they're up to
+//! date, else worked out away from the screen (moves made meanwhile join
+//! in, and it starts again if the board changes before it's done).
 
 use std::sync::Weak;
 
@@ -17,6 +19,10 @@ pub(crate) struct ReflowState {
     made_from: Weak<Drawing>,
     /// Whether a working-out is under way.
     running: bool,
+    /// Footprints moved whose routes are still to be laid again for real.
+    settling: HashSet<Uuid>,
+    /// Whether that's being worked out.
+    settle_running: bool,
 }
 
 impl SheetView {
@@ -77,13 +83,13 @@ impl SheetView {
                 this.update(app, |view, cx| {
                     // A drag that ended meanwhile has laid them for real.
                     if view.dragged_placements().is_some() {
-                        view.reflow = ReflowState {
-                            ghosts: Arc::new(ghosts),
-                            made_from,
-                            running: false,
-                        };
+                        view.reflow.ghosts = Arc::new(ghosts);
+                        view.reflow.made_from = made_from;
+                        view.reflow.running = false;
                     } else {
-                        view.reflow = ReflowState::default();
+                        view.reflow.ghosts = Arc::default();
+                        view.reflow.made_from = Weak::new();
+                        view.reflow.running = false;
                     }
                     cx.notify();
                 })
@@ -95,14 +101,73 @@ impl SheetView {
     }
 
     /// After footprints `moved` moved: lay the routes they carry again, in
-    /// place, as part of the move's undo.
-    pub(crate) fn reflow_moved(&mut self, moved: &HashSet<Uuid>) {
-        self.reflow = ReflowState::default();
+    /// place, as part of the move's undo; from the drag's ghosts if they
+    /// were worked out for the board as it is, else away from the screen.
+    pub(crate) fn reflow_moved(&mut self, moved: &HashSet<Uuid>, cx: &mut Context<Self>) {
+        let ghosts = std::mem::take(&mut self.reflow.ghosts);
+        let fresh = !self.reflow.running
+            && self
+                .reflow
+                .made_from
+                .upgrade()
+                .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
+        self.reflow.made_from = Weak::new();
+        self.reflow.running = false;
         if moved.is_empty() || !self.carries_routes(moved) {
             return;
         }
-        let derived = self.derived();
-        let reflowed = reflow_routes(&self.drawing, &derived.footprints, moved);
+        // Nothing else to settle: the drag's ghosts are the answer.
+        if fresh && self.reflow.settling.is_empty() {
+            self.apply_reflowed(&ghosts);
+            return;
+        }
+        self.reflow.settling.extend(moved.iter().copied());
+        if !self.reflow.settle_running {
+            self.start_settle(cx);
+        }
+    }
+
+    /// Work out the routes the footprints waiting to settle carry, away
+    /// from the screen, and lay them when done.
+    fn start_settle(&mut self, cx: &mut Context<Self>) {
+        let moved = self.reflow.settling.clone();
+        let drawing = self.drawing.clone();
+        let loaded = self.derived().footprints.clone();
+        let made_from = Arc::downgrade(&self.drawing);
+        self.reflow.settle_running = true;
+        let task = cx
+            .background_executor()
+            .spawn(async move { reflow_routes(&drawing, &loaded, &moved) });
+        cx.spawn(async move |this, cx| {
+            let reflowed = task.await;
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    view.reflow.settle_running = false;
+                    // Put away meanwhile (an undo).
+                    if view.reflow.settling.is_empty() {
+                        return;
+                    }
+                    let current = made_from
+                        .upgrade()
+                        .is_some_and(|d| Arc::ptr_eq(&d, &view.drawing));
+                    if current {
+                        view.reflow.settling.clear();
+                        view.apply_reflowed(&reflowed);
+                    } else {
+                        // The board changed first: again, on it as it is.
+                        view.start_settle(cx);
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Put `reflowed` on the board, with no undo of its own.
+    fn apply_reflowed(&mut self, reflowed: &[Reflowed]) {
         if reflowed.is_empty() {
             return;
         }
@@ -111,7 +176,19 @@ impl SheetView {
         };
         self.dirty = true;
         if let Some(board) = Arc::make_mut(&mut self.drawing).pages[page].board.as_mut() {
-            board.apply_reflows(&reflowed);
+            board.apply_reflows(reflowed);
         }
+    }
+
+    /// Lay the routes waiting to settle now, on the screen's time: before
+    /// an undo or redo, or when the next step needs them in place.
+    pub(crate) fn settle_now(&mut self) {
+        if self.reflow.settling.is_empty() {
+            return;
+        }
+        let moved = std::mem::take(&mut self.reflow.settling);
+        let derived = self.derived();
+        let reflowed = reflow_routes(&self.drawing, &derived.footprints, &moved);
+        self.apply_reflowed(&reflowed);
     }
 }

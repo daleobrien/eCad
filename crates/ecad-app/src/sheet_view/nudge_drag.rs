@@ -140,29 +140,54 @@ impl SheetView {
     }
 
     /// Letting go of a route drag: lay the route the new way, as one undo,
-    /// or say why it can't go there. Whether one was going.
-    pub(crate) fn release_route(&mut self) -> bool {
+    /// or say why it can't go there. The ghost is used if it was worked
+    /// out for where it was let go; else it's worked out away from the
+    /// screen. Whether one was going.
+    pub(crate) fn release_route(&mut self, cx: &mut Context<Self>) -> bool {
         let BoardDrag::Nudge { route, grab, at } = self.board_drag else {
             return false;
         };
         self.board_drag = BoardDrag::Idle;
-        self.nudge = NudgeState::default();
+        let nudge_state = std::mem::take(&mut self.nudge);
         if !self.dragged_far(grab, at) {
             return true;
         }
-        let derived = self.derived();
-        match nudge(&self.drawing, &derived.footprints, route, grab, at) {
-            Ok(relaid) => {
-                self.push_undo();
-                if let Some(board) = self.board_mut() {
-                    board.apply_reflows(std::slice::from_ref(&relaid));
-                }
-                self.dirty = true;
-                self.board_selection.clear();
-                self.lay_note = None;
-            }
-            Err(why) => self.lay_note = Some(why.reason),
+        let ready = nudge_state.made_for.as_ref().is_some_and(|(d, p)| {
+            d.upgrade().is_some_and(|d| Arc::ptr_eq(&d, &self.drawing)) && *p == at
+        });
+        // An empty ghost found no way: worked out again, to say why.
+        if let Some(relaid) = nudge_state.ghost.first().filter(|_| ready) {
+            self.lay_nudge(relaid);
+            return true;
         }
+        let drawing = self.drawing.clone();
+        let loaded = self.derived().footprints.clone();
+        self.run_routing(
+            "Re-routing",
+            1,
+            move |_| nudge(&drawing, &loaded, route, grab, at),
+            |view, found, current, cx| {
+                if current {
+                    match found {
+                        Ok(relaid) => view.lay_nudge(&relaid),
+                        Err(why) => view.lay_note = Some(why.reason),
+                    }
+                }
+                cx.notify();
+            },
+            cx,
+        );
         true
+    }
+
+    /// Put `relaid` in place of the route it lays again, as one undo.
+    fn lay_nudge(&mut self, relaid: &Reflowed) {
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            board.apply_reflows(std::slice::from_ref(relaid));
+        }
+        self.dirty = true;
+        self.board_selection.clear();
+        self.lay_note = None;
     }
 }

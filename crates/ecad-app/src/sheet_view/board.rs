@@ -83,7 +83,7 @@ impl SheetView {
             }
         }
         // Routes it carries, or now lands on, are laid again.
-        self.reflow_moved(&HashSet::from([id]));
+        self.reflow_moved(&HashSet::from([id]), cx);
         cx.notify();
     }
 
@@ -204,7 +204,7 @@ impl SheetView {
             // Footprint drafts turn together, about their middle.
             board.rotate_drafts(&ids);
         }
-        self.reflow_moved(&ids);
+        self.reflow_moved(&ids, cx);
         cx.notify();
     }
 
@@ -226,7 +226,7 @@ impl SheetView {
                 }
             }
         }
-        self.reflow_moved(&ids);
+        self.reflow_moved(&ids, cx);
         cx.notify();
     }
 
@@ -247,7 +247,7 @@ impl SheetView {
                 }
             }
         }
-        self.reflow_moved(&ids);
+        self.reflow_moved(&ids, cx);
         cx.notify();
     }
 

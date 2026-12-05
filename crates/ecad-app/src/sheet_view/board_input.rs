@@ -374,7 +374,7 @@ impl SheetView {
         if self.sketch_release(cx) {
             return;
         }
-        if self.release_route() {
+        if self.release_route(cx) {
             cx.notify();
             return;
         }
@@ -393,7 +393,7 @@ impl SheetView {
         if matches!(self.board_drag, BoardDrag::Move { recorded: true, .. }) {
             let moved = self.board_selection.clone();
             self.board_drag = BoardDrag::Idle;
-            self.reflow_moved(&moved);
+            self.reflow_moved(&moved, cx);
             cx.notify();
         }
         if !matches!(self.board_drag, BoardDrag::Idle) {

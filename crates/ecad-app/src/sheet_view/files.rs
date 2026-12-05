@@ -40,6 +40,8 @@ impl SheetView {
 
     /// Write the drawing to `path`; true when it was saved.
     pub(crate) fn write_to(&mut self, path: &Path) -> bool {
+        // Routes still settling after a move go in first.
+        self.settle_now();
         self.sync_view_state();
         match ecad_core::document::save_drawing(self.drawing.as_ref(), path) {
             Ok(()) => {
@@ -531,6 +533,11 @@ impl SheetView {
         self.view_synced = None;
         self.page_views.clear();
         self.fit_undo = None;
+        // Routing for the drawing that was open stops.
+        self.dismiss_suggestions();
+        self.stop_routing();
+        self.reflow = Default::default();
+        self.nudge = Default::default();
     }
 
     pub(crate) fn open(&mut self, cx: &mut Context<Self>) {

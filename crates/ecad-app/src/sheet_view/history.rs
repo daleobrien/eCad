@@ -12,6 +12,8 @@ impl SheetView {
     }
 
     pub(crate) fn undo(&mut self) {
+        // A move's routes still settling are part of it.
+        self.settle_now();
         if let Some(previous) = self.undo.pop() {
             self.redo.push((*self.drawing).clone());
             self.drawing = Arc::new(previous);
@@ -20,6 +22,7 @@ impl SheetView {
     }
 
     pub(crate) fn redo(&mut self) {
+        self.settle_now();
         if let Some(next) = self.redo.pop() {
             self.undo.push((*self.drawing).clone());
             self.drawing = Arc::new(next);

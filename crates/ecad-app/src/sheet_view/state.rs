@@ -93,6 +93,8 @@ impl SheetView {
             lay_note: None,
             reflow: Default::default(),
             suggesting: None,
+            routing_job: None,
+            routing_jobs: 0,
             sketch: None,
             nudge: Default::default(),
             routability_before: None,

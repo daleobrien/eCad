@@ -91,6 +91,7 @@ impl SheetView {
             show_congestion: false,
             show_topo: false,
             lay_note: None,
+            reflow: Default::default(),
             routability_before: None,
             details_open: false,
             placement_open: false,

@@ -162,6 +162,8 @@ impl Render for SheetView {
         let topo = self.topo_ghost();
         // The pours as last filled, and whether a refill is under way.
         let (pour_fills, pours_updating) = self.pour_fills(cx);
+        // Routes a footprint drag carries, laid again where they'd go.
+        let reflowing = self.reflow_ghosts(cx);
         let pour_strength = self.pour_shade.strength(pours_updating);
         let pour_outline = self.pour_outline_shown();
         let pour_cursor = self.pour_cursor;
@@ -315,6 +317,7 @@ impl Render for SheetView {
                                         to: ghost.to,
                                         note: ghost.note(),
                                     }),
+                                    reflowing: reflowing.as_slice(),
                                     pours: &pour_fills,
                                     pour_strength,
                                     stitching: stitching

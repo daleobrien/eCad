@@ -155,16 +155,16 @@ shapes).
 - [ ] **Free-space map:** a constrained Delaunay triangulation of each
   layer, with pads, keep-outs and the board edge as obstacles, and via sites
   linking layers. It's updated incrementally as things move.
-- [ ] **Routes as topology:** a route is a sequence of "passes this side of
+- [x] **Routes as topology:** a route is a sequence of "passes this side of
   that" steps and layer changes. Copper is made from it by the rubber-band
   step: the shortest path in that class that keeps every clearance.
-- [ ] **Styles:** the rubber-band output can be any-angle with arcs, or
+- [x] **Styles:** the rubber-band output can be any-angle with arcs, or
   snapped to 45°, chosen per board or per net class. Style becomes a finish,
   not something you draw by hand.
-- [ ] **Re-flow:** moving a part, or changing a rule, re-solves the
+- [x] **Re-flow:** moving a part, or changing a rule, re-solves the
   geometry of the routes that touch it, keeping their topology. Pinned
   corners stay put.
-- [ ] Existing tracks are kept as pinned routes, so nothing already drawn
+- [x] Existing tracks are kept as pinned routes, so nothing already drawn
   changes until you let it.
 - **Code:** `ecad-core::topo` (triangulation and search), `ecad-core::band`
   (rubber band and styles). Heavy on unit tests with small hand-built
@@ -184,6 +184,12 @@ shapes).
   `Board.routes`, beside the plain tracks. Re-flow in the core lays a
   route again by those obstacles; following parts live while dragging is
   part 2.
+- **Re-flow (P4 part 2, done):** moving footprints (drag, nudge, turn or
+  flip) lays the routes they carry again, by the obstacles each wraps, as
+  ghosts on a background thread during a drag and for real when it ends.
+  Still to do: re-flow when a rule changes, updating the free-space map
+  as things move rather than building it per route, and arcs for the
+  any-angle style.
 
 ## Phase 5: guided routing
 

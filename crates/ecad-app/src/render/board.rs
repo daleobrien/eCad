@@ -376,6 +376,8 @@ pub fn paint_board(
         paint_ratsnest(view, bs, &overlay.ratsnest, window, cx);
     }
 
+    // Routes following a dragged footprint, as ghosts.
+    paint_reflow(view, bs, overlay.reflowing, window);
     // The new router's ghost, under the track being routed.
     if let Some(topo) = &overlay.topo {
         paint_topo(view, bs, topo, window, cx);
@@ -410,6 +412,12 @@ pub(crate) fn draw_board_tracks(
         if track.layer != layer || track.points.len() < 2 {
             continue;
         }
+        // A route being laid again: its old track fades.
+        let moving = overlay
+            .reflowing
+            .iter()
+            .any(|r| r.old.tracks.contains(&track.id));
+        let color = if moving { faded(color, 0.25) } else { color };
         let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
         let width = view.len(track.width * board.scale).max(1.0);
         if selection.contains(&track.id) {

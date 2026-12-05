@@ -202,6 +202,7 @@ impl SheetView {
             // Footprint drafts turn together, about their middle.
             board.rotate_drafts(&ids);
         }
+        self.reflow_moved(&ids);
         cx.notify();
     }
 
@@ -223,6 +224,7 @@ impl SheetView {
                 }
             }
         }
+        self.reflow_moved(&ids);
         cx.notify();
     }
 
@@ -243,6 +245,7 @@ impl SheetView {
                 }
             }
         }
+        self.reflow_moved(&ids);
         cx.notify();
     }
 

@@ -700,6 +700,14 @@ the same control: a grey strip with the chosen option raised in white.
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
+- **Routes follow their parts.** Drag a footprint and the new router's
+  routes on its pads, or bending round them, are laid again as you go:
+  the old tracks fade and the new way shows as a ghost, catching up with
+  the drag. Let go (or nudge, turn or flip a footprint) and they're laid
+  for real, in the same undo as the move. Each keeps going the same way
+  round the pads and vias it bent round; if that no longer fits, it's
+  found afresh, and if there's no way at all its old tracks stay. Tracks
+  you drew yourself don't move.
 - **New router** (also under the Connections card) shows the new router's
   ghost. While you route, it ghosts what the new
   engine would do from your last corner to the pad the dashed guide points

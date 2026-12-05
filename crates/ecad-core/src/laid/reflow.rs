@@ -2,8 +2,9 @@
 //! wraps) moved, the same way round. Each bend's obstacle is found where it
 //! is now; the route goes from its start, by each bend in turn, to its
 //! end, on each layer; then it's pulled tight again and given its style.
-//! If that can't be done (a bend now lands in copper, a via is gone), the
-//! route is found afresh and the topology is lost.
+//! If that can't be done (a bend now lands in copper, a via is gone, or the
+//! old way round now clashes), the route is found afresh and the topology
+//! is lost.
 
 use super::{Anchor, LaidRoute, PadRef};
 use crate::band::{banded, finish, pull, tighten, Banded, Piece};
@@ -11,7 +12,7 @@ use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::geometry::Pt;
 use crate::route::Router;
-use crate::topo::Map;
+use crate::topo::{Map, Plan};
 
 /// How far out past its obstacle's room a bend is aimed, millimetres, so
 /// that it's in free space even after rounding.
@@ -23,6 +24,11 @@ pub struct Relaid {
     pub banded: Banded,
     /// Whether it kept its topology (it went the same way round).
     pub kept: bool,
+    /// The plan found afresh, when it didn't.
+    pub plan: Option<Plan>,
+    /// Where it starts and ends now.
+    pub from: Pt,
+    pub to: Pt,
 }
 
 /// `route` laid again on the board `router` knows now, on `map` (made for
@@ -39,7 +45,13 @@ pub fn reflow(route: &LaidRoute, router: &Router, map: &Map) -> Result<Relaid, S
     let from = route.from_pad.and_then(pad_at).unwrap_or(route.from);
     let to = route.to_pad.and_then(pad_at).unwrap_or(route.to);
     match along(route, router, map, from, to) {
-        Some(banded) => Ok(Relaid { banded, kept: true }),
+        Some(banded) => Ok(Relaid {
+            banded,
+            kept: true,
+            plan: None,
+            from,
+            to,
+        }),
         None => {
             let first = route.legs.first().map_or(CopperLayer::Top, |l| l.layer);
             let last = route.legs.last().map_or(first, |l| l.layer);
@@ -48,6 +60,9 @@ pub fn reflow(route: &LaidRoute, router: &Router, map: &Map) -> Result<Relaid, S
             Ok(Relaid {
                 banded,
                 kept: false,
+                plan: Some(plan),
+                from,
+                to,
             })
         }
     }
@@ -111,13 +126,16 @@ fn along(route: &LaidRoute, router: &Router, map: &Map, from: Pt, to: Pt) -> Opt
             points,
         });
     }
-    let mut problems = Vec::new();
     for piece in &pieces {
         let (first, rest) = piece.points.split_first()?;
         let end = *piece.points.last()?;
-        if let Some(clash) = router.in_the_way(start, piece.layer, half, *first, rest, end) {
-            problems.push(router.reason(&clash));
+        // Going the same way round now clashes: better found afresh.
+        if router
+            .in_the_way(start, piece.layer, half, *first, rest, end)
+            .is_some()
+        {
+            return None;
         }
     }
-    Some(banded(pieces, vias, problems))
+    Some(banded(pieces, vias, Vec::new()))
 }

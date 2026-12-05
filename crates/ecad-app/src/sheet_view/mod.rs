@@ -59,6 +59,7 @@ mod pour_tool;
 mod pours;
 mod pours_edit;
 mod pours_panel;
+mod reflow_live;
 mod replace_panel;
 mod route_lay;
 mod route_plan;
@@ -252,6 +253,8 @@ pub struct SheetView {
     show_topo: bool,
     /// How the Connections card's last Route went.
     lay_note: Option<String>,
+    /// The new router's routes a footprint drag carries, as ghosts.
+    reflow: reflow_live::ReflowState,
     /// How routable the board was before the last move of a footprint, to
     /// show what the move changed; cleared by any other change.
     routability_before: Option<ecad_core::connections::Routability>,

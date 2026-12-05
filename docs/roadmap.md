@@ -52,7 +52,9 @@ it teaches shape the stages after.
 - [x] **P4 spike:** prove the triangulation, search and rubber band on a
   small board before committing. (Connections ▸ New router ghosts it
   while routing.)
-- [ ] **P4:** the topological engine, re-flow and styles.
+- [x] **P4:** the topological engine, re-flow and styles. (Tab and the
+  Connections card's Route buttons lay tracks; they follow their parts.
+  Re-flow on rule changes and an incrementally updated map are left.)
 - [ ] **P5:** guided routing (sketching, waypoints, layer painting,
   suggestions and reasons).
 

@@ -174,3 +174,25 @@ fn tidying_leaves_routed_tracks_as_laid() {
     assert_eq!(board.tracks.len(), 2);
     assert!(board.routes[0].intact(&board));
 }
+
+#[test]
+fn a_moved_pad_carries_its_routes_and_they_land_in_place() {
+    let (r, laying) = laid((10.0, -0.3), Style::Diagonal);
+    let mut b = board_with(&laying);
+    b.outline = outline();
+    let u1 = pad_ref(&r, 10.0);
+    let moved: HashSet<Uuid> = [u1.placement].into();
+    assert!(b.routes[0].carried_by(&moved));
+    assert!(!b.routes[0].carried_by(&HashSet::new()));
+    // U1 moves up; the route is laid again round it, the same way.
+    let moved_router = router((10.0, 0.3));
+    let route = b.routes[0].clone();
+    let reflowed = board::reflow_one(&b, &moved_router, &[TOP], &route).unwrap();
+    assert!(reflowed.kept);
+    b.apply_reflows(&[reflowed]);
+    assert_eq!(b.tracks.len(), 1);
+    assert_eq!(b.routes.len(), 1);
+    assert!(b.routes[0].intact(&b));
+    assert_ne!(b.tracks[0].id, laying.tracks[0].id);
+    assert_eq!(b.routes[0].id, laying.route.id);
+}

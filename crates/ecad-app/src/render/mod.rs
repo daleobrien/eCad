@@ -263,6 +263,9 @@ pub struct BoardOverlay<'a> {
     pub route: Option<RoutePreview<'a>>,
     /// The new router's ghost for the route going, when shown.
     pub topo: Option<TopoPreview<'a>>,
+    /// Routes a footprint drag carries, laid again: their old tracks fade
+    /// and the new ones show as ghosts.
+    pub reflowing: &'a [ecad_core::laid::Reflowed],
     /// The pours as last filled, and how strongly they're filled.
     pub pours: &'a [ecad_core::pour::Fill],
     pub pour_strength: f32,

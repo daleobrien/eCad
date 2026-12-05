@@ -879,3 +879,12 @@ original Swift sources have been removed from the repository.
   Route buttons and Route all (`sheet_view/route_lay.rs`); the Rules
   card's classes gain a 45°/Any switch. Live re-flow while dragging is
   part 2.
+- **2026-12-06 (P4 part 2, re-flow):** `ecad-core::laid::reflow_routes`
+  finds the routes a move carries (their ends on the moved footprints'
+  pads, or bending round one) and lays each again (`reflow`, or afresh
+  when the old way round now clashes, under the same id);
+  `Board::apply_reflows` swaps their copper. In the app
+  (`sheet_view/reflow_live.rs`), a footprint drag works them out on a
+  background thread and shows them as ghosts with the old tracks faded;
+  letting go, nudging, turning or flipping lays them for real in the
+  move's undo.

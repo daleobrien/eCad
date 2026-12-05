@@ -351,6 +351,13 @@ impl SheetView {
                 }
             }
         }
+        // Footprints moved: the routes they carry follow.
+        if matches!(self.board_drag, BoardDrag::Move { recorded: true, .. }) {
+            let moved = self.board_selection.clone();
+            self.board_drag = BoardDrag::Idle;
+            self.reflow_moved(&moved);
+            cx.notify();
+        }
         if !matches!(self.board_drag, BoardDrag::Idle) {
             self.board_drag = BoardDrag::Idle;
             cx.notify();

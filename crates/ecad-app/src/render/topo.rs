@@ -1,7 +1,8 @@
-//! The new router's ghost (the P4 spike): the free space it searched on
-//! the route's layer as faint triangles, its any-angle path as a thin line,
-//! its 45° path as a faint track, its vias as rings, and a note by the pad
-//! it's heading for.
+//! The new router's ghosts. While routing (the P4 spike): the free space
+//! it searched on the route's layer as faint triangles, its any-angle path
+//! as a thin line, its 45° path as a faint track, its vias as rings, and a
+//! note by the pad it's heading for. While dragging footprints: the routes
+//! they carry, laid again.
 
 use super::*;
 use ecad_core::band::Banded;
@@ -69,4 +70,31 @@ pub(crate) fn paint_topo(
     window.paint_quad(fill(back, board_colors::RATSNEST_BADGE).corner_radii(Corners::all(px(4.0))));
     let label = point(px(x + 14.0 + width / 2.0), px(y - 18.0));
     draw_text_centered(&topo.note, label, 11.0, board_colors::RATSNEST, window, cx);
+}
+
+/// Routes laid again as a footprint is dragged: each new track as a faint
+/// ghost on its layer, and its vias as rings.
+pub(crate) fn paint_reflow(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    reflowing: &[ecad_core::laid::Reflowed],
+    window: &mut Window,
+) {
+    for r in reflowing {
+        for track in &r.laying.tracks {
+            let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
+            let width = view.len(track.width * bs.scale()).max(1.0);
+            stroke_track(
+                &pts,
+                width,
+                faded(layer_color(track.layer), 0.6),
+                view,
+                window,
+            );
+        }
+        let ring = view.len(0.3 * bs.scale()).max(3.0);
+        for via in &r.laying.vias {
+            stroke_circle(view.sp(bs.pt(via.at)), ring, 1.5, board_colors::VIA, window);
+        }
+    }
 }

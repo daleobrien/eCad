@@ -9,11 +9,13 @@
 //! fingerprint: once any is changed by hand, the route is pinned (it no
 //! longer re-flows) and its record is dropped.
 
+mod board;
 mod record;
 mod reflow;
 #[cfg(test)]
 mod tests;
 
+pub use board::{reflow_routes, Reflowed};
 pub use record::{lay, Ends, Laying};
 pub use reflow::{reflow, Relaid};
 

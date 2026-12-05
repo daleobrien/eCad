@@ -927,3 +927,11 @@ original Swift sources have been removed from the repository.
   app, Paint layer in the Connections card arms a brush on the active
   copper layer (`sheet_view/guide.rs`); letting go lays them in the
   background and puts them in as one undo.
+- **2026-12-06 (holes and parts landing on routes):** bare (unplated)
+  holes are now in the copper index on every layer, measured from the
+  hole: Design Check flags a track crossing one ("a hole in SW2"), and
+  the hand router, the new router's map and its 45° tidying all keep
+  clear of them (the map's own hole list is gone). A footprint moved,
+  turned, nudged, flipped or put on the other side now also lays again
+  any laid route it lands on (`laid::reflow_routes`, `landed_on`), not
+  just the routes it carries.

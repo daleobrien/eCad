@@ -196,3 +196,27 @@ fn a_moved_pad_carries_its_routes_and_they_land_in_place() {
     assert_ne!(b.tracks[0].id, laying.tracks[0].id);
     assert_eq!(b.routes[0].id, laying.route.id);
 }
+
+#[test]
+fn a_pad_moved_onto_a_route_lays_it_again_round_the_pad() {
+    // Laid straight, with U1 well off the way; then U1 lands on it.
+    let (_, laying) = laid((10.0, 3.0), Style::Diagonal);
+    let mut b = board_with(&laying);
+    b.outline = outline();
+    let on_it = router((10.0, 0.0));
+    let u1 = pad_ref(&on_it, 10.0);
+    let route = b.routes[0].clone();
+    assert!(!route.carried_by(&[u1.placement].into()));
+    assert!(board::landed_on(&b, &on_it, &route, &[u1.placement].into()));
+    assert!(!board::landed_on(&b, &on_it, &route, &HashSet::new()));
+    let reflowed = board::reflow_one(&b, &on_it, &[TOP], &route).unwrap();
+    b.apply_reflows(&[reflowed]);
+    let u1_at = Pt::new(10.0, 0.0);
+    for track in &b.tracks {
+        for w in track.points.windows(2) {
+            let edge =
+                crate::geometry::Geometry::distance_to_segment(u1_at, w[0], w[1]) - 0.1 - 0.5;
+            assert!(edge >= 0.2 - 1e-6, "{edge} {:?}", track.points);
+        }
+    }
+}

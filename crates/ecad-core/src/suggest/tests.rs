@@ -257,3 +257,25 @@ fn a_brush_touches_tracks_it_crosses_or_reaches() {
     assert!(paint.touches(Pt::new(0.5, 5.5), Pt::new(5.0, 5.5)));
     assert!(!paint.touches(Pt::new(2.0, -5.0), Pt::new(2.0, 5.0)));
 }
+
+#[test]
+fn a_route_goes_round_a_bare_hole() {
+    let pads = vec![
+        crate::test_copper::pad("R1", 0.0, 0.0, 0),
+        crate::test_copper::pad("R3", 20.0, 0.0, 0),
+        crate::test_copper::hole("SW1", 10.0, 0.0, 3.0),
+    ];
+    let r = Router::from_parts(
+        copper(pads, Vec::new(), Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into()],
+    );
+    let laying = route_with(&r, &setup(5.0), |_| Style::Diagonal, request()).unwrap();
+    let hole = Pt::new(10.0, 0.0);
+    for track in &laying.tracks {
+        for w in track.points.windows(2) {
+            let edge = crate::geometry::Geometry::distance_to_segment(hole, w[0], w[1]) - 0.1;
+            assert!(edge >= 1.5 + 0.2 - 1e-6, "{edge} {:?}", track.points);
+        }
+    }
+}

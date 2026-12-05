@@ -51,6 +51,19 @@ pub struct Shape {
 
 impl Shape {
     pub(super) fn pad(index: usize, pad: &PadSite, group: usize, net: Option<usize>) -> Self {
+        // A bare hole has no copper, but nothing may cross it: it's in the
+        // way on every layer, measured from the hole's edge.
+        if pad.unplated {
+            let half = pad.drill.unwrap_or(0.0) / 2.0;
+            let outline = match pad.slot {
+                Some((a, b)) => Outline::Piece { a, b, half },
+                None => Outline::Round {
+                    centre: pad.hole,
+                    radius: half,
+                },
+            };
+            return Self::new(Item::Pad(index), u32::MAX, outline, (group, net));
+        }
         let outline = match pad.corners {
             Some(corners) => Outline::Corners(corners),
             None => Outline::Round {

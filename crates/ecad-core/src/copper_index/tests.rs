@@ -5,7 +5,7 @@ use super::*;
 use crate::board::Via;
 use crate::board_copper::PadSite;
 use crate::rules::{FabLimits, NetLimits};
-use crate::test_copper::{copper, pad, track};
+use crate::test_copper::{copper, hole, pad, track};
 
 fn limits(gap: f64) -> NetLimits {
     NetLimits::uniform(gap, FabLimits::default())
@@ -136,4 +136,24 @@ fn the_index_agrees_with_measuring_everything() {
         .collect();
     assert_eq!(near, all);
     assert_eq!(all.len(), 6);
+}
+
+#[test]
+fn a_track_through_a_bare_hole_is_too_close_on_any_layer() {
+    for layer in [CopperLayer::Top, CopperLayer::Bottom] {
+        let mut t = track(&[(0.0, 0.0), (10.0, 0.0)]);
+        t.layer = layer;
+        let c = copper(
+            vec![pad("R1", 0.0, 0.0, 0), hole("SW1", 5.0, 0.5, 1.0)],
+            vec![(t, Some(0))],
+            Vec::new(),
+        );
+        let found = too_close(&c, &limits(0.2));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].message.contains("a hole in SW1"),
+            "{}",
+            found[0].message
+        );
+    }
 }

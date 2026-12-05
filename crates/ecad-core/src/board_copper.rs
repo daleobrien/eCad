@@ -65,14 +65,31 @@ impl PadSite {
     }
 
     pub fn contains(&self, p: Pt) -> bool {
+        if self.unplated {
+            return self.hole_distance(p, p) <= 0.0;
+        }
         match &self.corners {
             Some(corners) => polygon_contains(corners, p),
             None => p.distance(self.center) <= self.radius,
         }
     }
 
+    /// How far the segment `a`–`b` is from a bare hole's edge (negative
+    /// inside it).
+    fn hole_distance(&self, a: Pt, b: Pt) -> f64 {
+        let half = self.drill.unwrap_or(0.0) / 2.0;
+        match self.slot {
+            Some((c, d)) => segment_distance(a, b, c, d) - half,
+            None => Geometry::distance_to_segment(self.hole, a, b) - half,
+        }
+    }
+
     /// Distance from the pad's edge to the segment `a`–`b` (0 if they touch).
+    /// A bare hole's edge is the hole's.
     pub fn distance_to_segment(&self, a: Pt, b: Pt) -> f64 {
+        if self.unplated {
+            return self.hole_distance(a, b).max(0.0);
+        }
         match &self.corners {
             Some(corners) => {
                 if self.contains(a) || self.contains(b) {

@@ -31,7 +31,12 @@ fn mm(v: f64) -> String {
 }
 
 fn pad_name(copper: &BoardCopper, i: usize) -> String {
-    format!("{} pad {}", copper.pads[i].reference, copper.pads[i].number)
+    let pad = &copper.pads[i];
+    if pad.unplated {
+        format!("a hole in {}", pad.reference)
+    } else {
+        format!("{} pad {}", pad.reference, pad.number)
+    }
 }
 
 /// Piece `piece` of track `t` against the pads, later tracks' pieces and
@@ -142,7 +147,7 @@ fn pad_too_close(
             continue;
         };
         let pb = &copper.pads[b];
-        if b <= a || shape.joined_to(other) || pa.placement == pb.placement {
+        if b <= a || shape.joined_to(other) || pa.placement == pb.placement || pb.unplated {
             continue;
         }
         let gap = pa.distance_to_segment(pb.center, pb.center) - pb.radius;

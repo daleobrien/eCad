@@ -36,6 +36,21 @@ pub(crate) fn pad(reference: &str, x: f64, y: f64, net: usize) -> PadSite {
     }
 }
 
+/// A bare hole `drill` across at (`x`, `y`) in a placement named by
+/// `reference`: no copper, no net.
+pub(crate) fn hole(reference: &str, x: f64, y: f64, drill: f64) -> PadSite {
+    PadSite {
+        number: 0,
+        radius: drill / 2.0,
+        layers: 0,
+        net: None,
+        size: Size::new(drill, drill),
+        drill: Some(drill),
+        unplated: true,
+        ..pad(reference, x, y, 0)
+    }
+}
+
 /// A 0.2 mm top-layer track through `points`.
 pub(crate) fn track(points: &[(f64, f64)]) -> Track {
     Track::new(

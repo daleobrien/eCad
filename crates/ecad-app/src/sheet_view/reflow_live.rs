@@ -26,12 +26,15 @@ impl SheetView {
             .then(|| self.board_selection.clone())
     }
 
-    /// Whether moving `moved` carries any of the board's routes.
+    /// Whether moving `moved` might carry any of the board's routes, or
+    /// land on one: whether there are routes, and something moved.
     fn carries_routes(&self, moved: &HashSet<Uuid>) -> bool {
-        self.drawing
-            .board_page_index()
-            .and_then(|page| self.drawing.pages[page].board.as_ref())
-            .is_some_and(|board| board.routes.iter().any(|r| r.carried_by(moved)))
+        !moved.is_empty()
+            && self
+                .drawing
+                .board_page_index()
+                .and_then(|page| self.drawing.pages[page].board.as_ref())
+                .is_some_and(|board| !board.routes.is_empty())
     }
 
     /// The routes the drag going carries, laid again where they'd go, as

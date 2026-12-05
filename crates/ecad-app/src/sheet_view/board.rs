@@ -82,6 +82,8 @@ impl SheetView {
                 };
             }
         }
+        // Routes it carries, or now lands on, are laid again.
+        self.reflow_moved(&HashSet::from([id]));
         cx.notify();
     }
 

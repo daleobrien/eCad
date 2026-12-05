@@ -294,7 +294,11 @@ impl Router {
         let what = match shape.item {
             Item::Pad(p) => {
                 let pad = &self.copper.pads[p];
-                format!("{} pad {}", pad.reference, pad.number)
+                if pad.unplated {
+                    format!("a hole in {}", pad.reference)
+                } else {
+                    format!("{} pad {}", pad.reference, pad.number)
+                }
             }
             Item::Track { .. } => "a track".to_string(),
             Item::Via(_) => "a via".to_string(),

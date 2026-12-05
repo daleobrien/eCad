@@ -49,7 +49,7 @@ impl CopperIndex {
         let nets = copper.net_of_group();
         let net_of = |i: usize| nets.get(&copper.group[i]).copied();
         for (p, pad) in copper.pads.iter().enumerate() {
-            if pad.layers != 0 {
+            if pad.layers != 0 || (pad.unplated && pad.drill.is_some()) {
                 index.add(Shape::pad(p, pad, copper.group[p], net_of(p)), reach);
             }
         }

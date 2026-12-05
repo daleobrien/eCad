@@ -8,7 +8,10 @@ use uuid::Uuid;
 
 use super::{fingerprint, lay, reflow, Anchor, Ends, LaidRoute, Laying};
 use crate::board::{Board, CopperLayer, Track, Via};
+use crate::board_copper::layer_bit;
+use crate::copper_index::Item;
 use crate::footprint::Footprint;
+use crate::geometry::Rect;
 use crate::model::Drawing;
 use crate::route::Router;
 use crate::topo::Map;
@@ -38,9 +41,47 @@ impl LaidRoute {
     }
 }
 
-/// The routes on the board in `drawing` that moving `moved` carries, each
-/// laid again round the board as it is now. Routes changed by hand, or
-/// with no way now, are left out.
+/// Whether `route` (its copper on `board`) now runs too close to a pad or
+/// hole of the placements `moved`, as `router` sees the board: a footprint
+/// moved, or flipped, onto it.
+pub(super) fn landed_on(
+    board: &Board,
+    router: &Router,
+    route: &LaidRoute,
+    moved: &HashSet<Uuid>,
+) -> bool {
+    let Some(first) = route.legs.first() else {
+        return false;
+    };
+    let start = router.start_at(route.from, first.layer);
+    let copper = router.copper();
+    let index = router.index();
+    route
+        .tracks
+        .iter()
+        .filter_map(|id| board.tracks.iter().find(|t| t.id == *id))
+        .any(|track| {
+            let half = track.width / 2.0;
+            track.segments().into_iter().any(|(a, b)| {
+                let area = Rect::from_corners(a, b).inset(half);
+                index
+                    .near(layer_bit(track.layer), area)
+                    .into_iter()
+                    .map(|s| &index.shapes[s])
+                    .filter(|shape| !start.owns(shape))
+                    .filter(|shape| {
+                        matches!(shape.item, Item::Pad(p) if moved.contains(&copper.pads[p].placement))
+                    })
+                    .any(|shape| {
+                        shape.distance_to_segment(a, b) - half < router.needs(start, shape) - 1e-3
+                    })
+            })
+        })
+}
+
+/// The routes on the board in `drawing` that moving `moved` carries, or
+/// that it lands on, each laid again round the board as it is now. Routes
+/// changed by hand, or with no way now, are left out.
 pub fn reflow_routes(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
@@ -52,17 +93,21 @@ pub fn reflow_routes(
     else {
         return Vec::new();
     };
-    let carried: Vec<&LaidRoute> = board
-        .routes
-        .iter()
-        .filter(|route| route.carried_by(moved) && route.intact(board))
-        .collect();
-    if carried.is_empty() {
+    if moved.is_empty() || board.routes.is_empty() {
         return Vec::new();
     }
     let Some(router) = Router::new(drawing, footprints) else {
         return Vec::new();
     };
+    let carried: Vec<&LaidRoute> = board
+        .routes
+        .iter()
+        .filter(|route| route.intact(board))
+        .filter(|route| route.carried_by(moved) || landed_on(board, &router, route, moved))
+        .collect();
+    if carried.is_empty() {
+        return Vec::new();
+    }
     let stack = CopperLayer::stack(board.layer_count);
     carried
         .into_iter()

@@ -151,21 +151,22 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
     let copper = router.copper();
     let index = router.index();
     let bit = layer_bit(layer);
-    let limits = router.limits();
-    // Holes without copper are in the way on every layer.
-    let hole_gap = limits.gap(room.start.net).max(limits.fab.hole_track) + room.half;
-    let mut out: Vec<Contour> = copper
-        .pads
-        .iter()
-        .filter(|pad| pad.unplated)
-        .filter_map(|pad| Some(circle(pad.hole, pad.drill? / 2.0 + hole_gap)))
-        .collect();
+    let mut out: Vec<Contour> = Vec::new();
+    // Holes without copper are in the index on every layer.
     for shape in &index.shapes {
         if shape.layers & bit == 0 || room.start.owns(shape) {
             continue;
         }
         let grow = router.needs(room.start, shape) + room.half;
         out.push(match shape.item {
+            Item::Pad(p) if copper.pads[p].unplated => {
+                let pad = &copper.pads[p];
+                let half = pad.drill.unwrap_or(0.0) / 2.0 + grow;
+                match pad.slot {
+                    Some((a, b)) => capsule(a, b, half),
+                    None => circle(pad.hole, half),
+                }
+            }
             Item::Pad(p) => {
                 let pad = &copper.pads[p];
                 match pad.corners {

@@ -3,12 +3,14 @@
 //! re-route) or it was drawn by hand, and buttons to lay it again with the
 //! new router (**Re-route**), and the Connections card's Suggest, Sketch
 //! and Paint layer, which with a track selected work on its net's
-//! connections.
+//! connections. A picked pad gets the same: its net, its connections left,
+//! **Re-route** for the tracks ending on it, and Suggest, Sketch and Paint
+//! layer for its net.
 
 use super::segmented::action_button;
 use super::*;
-use ecad_core::suggest::{plan_route, Request};
-use ecad_core::Board;
+use ecad_core::suggest::{plan_route, put, Request};
+use ecad_core::{Board, PadSite};
 
 impl SheetView {
     /// The net of track or via `id`, as an index into the netlist.
@@ -91,39 +93,166 @@ impl SheetView {
     /// Lay track `id`'s route again with the new router, as one undo; or
     /// say why it can't be.
     fn reroute_track(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        self.ensure_board_footprints();
-        let Some(page) = self.drawing.board_page_index() else {
-            return;
-        };
         let Some(re) = self
             .board_ref()
             .and_then(|board| self.reroutable(board, id))
         else {
             return;
         };
-        // Without its old copper, so it's free to go another way.
-        let mut without = (*self.drawing).clone();
-        re.take_away(&mut without, page);
-        let derived = self.derived();
-        let request = Request {
-            from: re.from,
-            from_layers: None,
-            to: re.to,
-            to_layers: None,
-            width: Some(re.width),
+        self.reroute_all(vec![re], cx);
+    }
+
+    /// Lay `list`'s routes again with the new router, in turn, as one
+    /// undo; or say why one can't be (and change nothing).
+    fn reroute_all(&mut self, list: Vec<Reroute>, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let Some(page) = self.drawing.board_page_index() else {
+            return;
         };
-        match plan_route(&without, &derived.footprints, &derived.netlist, request) {
-            Ok(laying) => {
-                self.push_undo();
-                self.drawing = Arc::new(without);
-                self.put_laying(&laying);
-                self.dirty = true;
-                self.board_selection.clear();
-                self.lay_note = Some("Re-routed.".into());
-            }
-            Err(why) => self.lay_note = Some(why.reason),
+        if list.is_empty() {
+            return;
         }
+        // Without their old copper, so they're free to go another way.
+        let mut without = (*self.drawing).clone();
+        for re in &list {
+            re.take_away(&mut without, page);
+        }
+        let derived = self.derived();
+        for re in &list {
+            let request = Request {
+                from: re.from,
+                from_layers: None,
+                to: re.to,
+                to_layers: None,
+                width: Some(re.width),
+            };
+            match plan_route(&without, &derived.footprints, &derived.netlist, request) {
+                Ok(laying) => put(&mut without, &laying),
+                Err(why) => {
+                    self.lay_note = Some(why.reason);
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        self.push_undo();
+        self.drawing = Arc::new(without);
+        self.dirty = true;
+        self.board_selection.retain(|id| {
+            !list
+                .iter()
+                .any(|re| re.tracks.contains(id) || re.vias.contains(id))
+        });
+        self.lay_note = Some(match list.len() {
+            1 => "Re-routed.".into(),
+            n => format!("Re-routed {n} routes."),
+        });
         cx.notify();
+    }
+
+    /// The net of the pad picked, as an index into the netlist.
+    pub(crate) fn picked_pad_net(&self) -> Option<usize> {
+        self.picked_pad_site().and_then(|pad| pad.net)
+    }
+
+    /// The copper of the pad picked.
+    fn picked_pad_site(&self) -> Option<PadSite> {
+        let (placement, index) = self.board_pad?;
+        let derived = self.derived();
+        let copper = derived.copper.as_ref()?;
+        copper
+            .pads
+            .iter()
+            .find(|pad| pad.placement == placement && pad.index == index)
+            .cloned()
+    }
+
+    /// The routes of the tracks that end on the pad picked, to lay again
+    /// (each once).
+    fn pad_reroutes(&self) -> Vec<Reroute> {
+        let (Some(board), Some(pad)) = (self.board_ref(), self.picked_pad_site()) else {
+            return Vec::new();
+        };
+        let mut out: Vec<Reroute> = Vec::new();
+        for track in &board.tracks {
+            let ends = [track.points.first(), track.points.last()];
+            let on_pad =
+                pad.has_layer(track.layer) && ends.into_iter().flatten().any(|p| pad.contains(*p));
+            if !on_pad || out.iter().any(|re| re.tracks.contains(&track.id)) {
+                continue;
+            }
+            if let Some(re) = self.reroutable(board, track.id) {
+                out.push(re);
+            }
+        }
+        out
+    }
+
+    /// The routing part of the picked pad's details: its net's
+    /// connections left, the ones from the pad, **Re-route** for the
+    /// tracks ending on it, and Suggest, Sketch and Paint layer for its
+    /// net.
+    pub(crate) fn pad_routing(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let pad = self.picked_pad_site()?;
+        let net = pad.net?;
+        let derived = self.derived();
+        let on_net: Vec<_> = derived
+            .connections
+            .list
+            .iter()
+            .filter(|c| c.net == net)
+            .collect();
+        let from_pad = on_net
+            .iter()
+            .filter(|c| {
+                (c.from.placement == pad.placement && c.from.pad == pad.index)
+                    || (c.to.placement == pad.placement && c.to.pad == pad.index)
+            })
+            .count();
+        let quiet = |text: String| {
+            div()
+                .text_sm()
+                .text_color(rgb(palette::TEXT_QUIET))
+                .child(text)
+        };
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(3.0))
+            .mt(px(4.0))
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::BOLD)
+                    .child("Routing"),
+            )
+            .child(quiet(match (on_net.len(), from_pad) {
+                (0, _) => "Nothing left to route on this net.".into(),
+                (n, 0) => format!("{n} left to route on this net, none from this pad."),
+                (n, m) => format!("{n} left to route on this net, {m} from this pad."),
+            }));
+        let reroutes = self.pad_reroutes();
+        if !reroutes.is_empty() {
+            let label = match reroutes.len() {
+                1 => "Re-route its track",
+                _ => "Re-route its tracks",
+            };
+            section = section.child(div().flex().gap(px(6.0)).mt(px(2.0)).child(action_button(
+                cx,
+                "pad-reroute",
+                label,
+                false,
+                move |this, cx| {
+                    let list = this.pad_reroutes();
+                    this.reroute_all(list, cx);
+                },
+            )));
+        }
+        section = section.child(self.suggest_section(cx));
+        if let Some(note) = self.lay_note.clone() {
+            section = section.child(quiet(note));
+        }
+        Some(section)
     }
 
     /// The routes of the tracks selected, to lay again (each once).

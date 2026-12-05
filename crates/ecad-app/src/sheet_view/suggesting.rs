@@ -35,10 +35,21 @@ pub(crate) struct Suggesting {
 }
 
 impl SheetView {
-    /// The connections of the selected footprints and of the nets of the
-    /// selected tracks and vias, or every connection if nothing is
-    /// selected.
+    /// The connections of the picked pad's net; else of the selected
+    /// footprints and of the nets of the selected tracks and vias, or
+    /// every connection if nothing is selected.
     pub(crate) fn wanted_connections(&self) -> Vec<(End, End)> {
+        // A picked pad: its net's connections, not its whole footprint's.
+        if let Some(net) = self.picked_pad_net() {
+            return self
+                .derived()
+                .connections
+                .list
+                .iter()
+                .filter(|c| c.net == net)
+                .map(|c| (c.from.clone(), c.to.clone()))
+                .collect();
+        }
         let picked = &self.board_selection;
         let nets = self.selected_copper_nets();
         self.derived()

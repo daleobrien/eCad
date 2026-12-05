@@ -215,6 +215,9 @@ impl SheetView {
                 let lit = self.net_highlight();
                 if let Some(pad) = self.pad_details(lit.as_ref()) {
                     content = content.child(pad);
+                    if let Some(routing) = self.pad_routing(cx) {
+                        content = content.child(routing);
+                    }
                 }
 
                 let pfields = [

@@ -595,7 +595,11 @@ the same control: a grey strip with the chosen option raised in white.
   every pad on the net (bolder on the one picked) and a glow along the tracks
   and vias joined to them on the board, and the net's wires, labels and pins
   in orange on the schematic, on every sheet. The PCB's details show the pad's
-  number, pin, net and how many other pads it's joined to. Clicking a wire, net
+  number, pin, net and how many other pads it's joined to, and its routing:
+  how many of its net's connections are left (and how many from this pad),
+  **Re-route its track(s)** to lay the tracks ending on it again with the
+  new router (one undo), and **Suggest**, **Sketch** and **Paint layer**
+  for its net's connections (not the whole footprint's). Clicking a wire, net
   label or pin on the schematic picks its net the same way, lighting its pads
   and copper on the board. Clicking elsewhere, or **Esc**, puts it away.
 - Click a track or via to select it (**shift/⌘** toggles) — it gets a blue halo

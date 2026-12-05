@@ -83,6 +83,8 @@ impl SheetView {
             pour_drawing: None,
             pour_cursor: None,
             picked_pour: None,
+            stitch_pitch: 5.0,
+            stitch_preview: None,
             connections_open: true,
             connections_all: false,
             bundle_ratsnest: true,

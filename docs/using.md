@@ -619,7 +619,13 @@ the same control: a grey strip with the chosen option raised in white.
   board** goes back. A pour counts as copper: pads, tracks and vias its
   fill reaches are joined, so connections made through a pour drop out of
   the ratsnest and Design Check (until a refill lands, a pour joins its
-  net's pads inside its outline). **Show** at the top of the card sets how strongly
+  net's pads inside its outline). A picked pour's details also offer
+  **Stitching vias**: pick a spacing (2.5, 5 or 10 mm) and **Suggest**
+  shows rings where vias would join it to its net's pours on other layers,
+  on a grid across it and closer together along the board's edge, each
+  wholly in the copper of both pours and clear of pads and vias already
+  there; **Add them** puts them in as one undo, **Clear** drops the
+  suggestion. **Show** at the top of the card sets how strongly
   pours are filled on screen: **Solid**, **See-through** (the default) or
   **Faint**; each fill also has a thin edge, so even a faint pour reads.
 - The board's **Connections** card (click the board itself) shows how

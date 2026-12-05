@@ -264,6 +264,8 @@ pub struct BoardOverlay<'a> {
     pub pour_strength: f32,
     /// A pour's outline being drawn, or the picked pour's.
     pub pour_outline: Option<PourOutline<'a>>,
+    /// Stitching vias suggested for the picked pour, and their size.
+    pub stitching: Option<(&'a [Pt], f64)>,
     /// Connections still to route, drawn as the ratsnest.
     pub ratsnest: Ratsnest<'a>,
     /// Which layers show, which is active, and how the others look.

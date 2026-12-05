@@ -102,7 +102,8 @@ impl SheetView {
             card()
                 .child(div().font_weight(FontWeight::BOLD).child("Pour"))
                 .child(self.pour_rows(board, zone, cx))
-                .child(shape),
+                .child(shape)
+                .child(self.stitch_section(id, cx)),
         )
     }
 

@@ -211,7 +211,7 @@ The main way of working once Phase 4 is in.
 - [x] **Always live:** pours refill as you work; there's no Refill button.
   The fill is the outline, minus other nets grown by their clearance, minus
   the edge margin, with thermal spokes to same-net pads and islands removed.
-- [ ] **Stitching and fencing vias** placed automatically for ground pours,
+- [x] **Stitching and fencing vias** placed automatically for ground pours,
   as suggestions.
 - [x] Gerber exports the fills; connectivity and Design Check count pours as
   copper.

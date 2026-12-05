@@ -384,6 +384,9 @@ pub fn paint_board(
     if let Some(outline) = &overlay.pour_outline {
         paint_pour_outline(view, bs, outline, window);
     }
+    if let Some(stitching) = overlay.stitching {
+        paint_suggested_vias(view, bs, stitching, window);
+    }
 }
 
 pub(crate) fn draw_board_tracks(

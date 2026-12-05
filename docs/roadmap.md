@@ -40,7 +40,7 @@ Phase 4. Tick items off in the plans themselves; this page only says when.
 
 ## Stage 3: a real board
 
-- [ ] **P7:** copper pours that are always right.
+- [x] **P7:** copper pours that are always right.
 - [ ] **S3:** connect by intent (pin to pin, by name, tidy the sheet).
 
 **Milestone:** a real two-layer board can be designed and ordered with

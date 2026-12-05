@@ -81,3 +81,17 @@ pub(crate) fn paint_pour_outline(
         }
     }
 }
+
+/// Suggested vias: rings where they'd go, `diameter` across.
+pub(crate) fn paint_suggested_vias(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    (points, diameter): (&[Pt], f64),
+    window: &mut Window,
+) {
+    let ink = rgb(palette::ACCENT);
+    let radius = view.len(diameter / 2.0 * bs.scale()).max(2.0);
+    for p in points {
+        stroke_circle(view.sp(bs.pt(*p)), radius, 1.5, ink, window);
+    }
+}

@@ -52,6 +52,7 @@ mod part_save;
 mod pin_table_panel;
 mod pins;
 mod placing;
+mod pour_stitch;
 mod pour_tool;
 mod pours;
 mod pours_edit;
@@ -229,6 +230,10 @@ pub struct SheetView {
     pour_cursor: Option<Pt>,
     /// The pour picked on the board, whose settings show.
     picked_pour: Option<Uuid>,
+    /// The spacing for stitching vias, millimetres.
+    stitch_pitch: f64,
+    /// Stitching vias suggested for a pour, not yet added.
+    stitch_preview: Option<(Uuid, Vec<Pt>)>,
     /// Whether the board's details show the Connections card open.
     connections_open: bool,
     /// Whether the Connections card lists every row, not just the first.

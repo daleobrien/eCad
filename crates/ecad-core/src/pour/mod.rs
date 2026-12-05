@@ -12,6 +12,7 @@
 
 mod fill;
 mod outlines;
+pub mod stitch;
 #[cfg(test)]
 mod tests;
 

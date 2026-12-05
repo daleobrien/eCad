@@ -818,3 +818,9 @@ original Swift sources have been removed from the repository.
   net and priority. Manufacturing files fill pours now and draw each piece
   as a Gerber region with its holes cleared, lowest priority first. Left in
   P7: stitching and fencing vias.
+- **2026-12-05 (Stitching vias, roadmap P7 done):** `pour::stitch::suggest`
+  finds where vias would join a pour to its net's pours on other layers: a
+  grid at the chosen pitch plus a fence along the board's edge at half
+  that, each via wholly inside every pour it joins and clear of pads and
+  vias. A picked pour's details pick the spacing, show the suggestions as
+  rings (`sheet_view/pour_stitch.rs`) and add them as one undo.

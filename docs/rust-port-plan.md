@@ -805,3 +805,9 @@ original Swift sources have been removed from the repository.
   faded meanwhile, and the board's Pours card edits each pour; Tools ▸ Add
   Copper Pour. Next: the Pour tool for drawing outlines and selecting pours
   on the board, Gerber and connectivity from the fills, stitching vias.
+- **2026-12-05 (Pour tool, roadmap P7 part 2):** a Pour item in the PCB
+  toolbar draws a pour's outline (`sheet_view/pour_tool.rs`); clicking a
+  pour's copper picks it (`Fill::contains`), showing its settings and, for
+  its own outline, corner handles to drag (`BoardDrag::PourCorner`); Shape
+  it / Fill the whole board switch between the two. Next: Gerber and
+  connectivity from the fills, and stitching vias.

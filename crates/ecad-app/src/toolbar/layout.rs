@@ -66,7 +66,7 @@ impl Layout {
                 slots.extend([LineWidth, LineStyle, Colour].map(Slot::Item));
             }
             ToolbarContext::Pcb => {
-                slots.extend([Route, Via, Layer].map(Slot::Item));
+                slots.extend([Route, Via, Pour, Layer].map(Slot::Item));
                 slots.push(Slot::Space);
                 slots.extend(
                     [
@@ -213,6 +213,7 @@ mod tests {
             Segment::Group(vec![
                 ToolbarItem::Route,
                 ToolbarItem::Via,
+                ToolbarItem::Pour,
                 ToolbarItem::Layer
             ])
         );

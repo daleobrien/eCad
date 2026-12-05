@@ -160,6 +160,8 @@ impl Render for SheetView {
         // The pours as last filled, and whether a refill is under way.
         let (pour_fills, pours_updating) = self.pour_fills(cx);
         let pour_strength = self.pour_shade.strength(pours_updating);
+        let pour_outline = self.pour_outline_shown();
+        let pour_cursor = self.pour_cursor;
         // Design Check runs as you work; its marks show while its tab is open.
         let report = self.check_report();
         let checking = self.show_right && self.right_tab == RightTab::Check;
@@ -297,6 +299,14 @@ impl Render for SheetView {
                                     }),
                                     pours: &pour_fills,
                                     pour_strength,
+                                    pour_outline: pour_outline.as_ref().map(
+                                        |(points, closed, handles)| crate::render::PourOutline {
+                                            points,
+                                            closed: *closed,
+                                            handles: *handles,
+                                            cursor: if *closed { None } else { pour_cursor },
+                                        },
+                                    ),
                                     ratsnest: crate::render::Ratsnest {
                                         connections,
                                         bundled: bundle_ratsnest,

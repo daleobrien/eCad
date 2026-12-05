@@ -17,7 +17,7 @@ something on the board selected, or have just clicked in the board.
   **Not Connected** (`no-connect`);
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
   **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
-- PCB: **Route**, **Via** (while routing), the **copper layer** for new
+- PCB: **Route**, **Via** (while routing), **Pour**, the **copper layer** for new
   tracks, the footprint pad and drawing tools, **Rotate**, **Other Side**,
   **Delete** tracks and vias, **Layers** (`layers`) and **PCB Settings**.
 
@@ -607,7 +607,15 @@ the same control: a grey strip with the chosen option raised in white.
   fills round the others), **Gap** (empty follows the nets' rules; a value
   only ever widens it), **Spokes** width, and whether **Islands** are
   removed or kept; it shows the area filled and islands removed. The bin
-  takes a pour away. **Show** at the top of the card sets how strongly
+  takes a pour away. The **Pour** tool in the PCB toolbar draws a pour of
+  its own shape: click its corners (on the 0.5 mm grid, or 0.1 mm with
+  Option), then click the first corner again or double-click to close it;
+  **Backspace** takes the last corner back and **Esc** drops them or stops.
+  Clicking a pour's copper (where nothing else is) picks it: its settings
+  show in the board's details, and a pour with its own outline shows
+  handles on its corners to drag. **Shape it** gives a whole-board pour an
+  outline of its own (a copy of the board's) to drag; **Fill the whole
+  board** goes back. **Show** at the top of the card sets how strongly
   pours are filled on screen: **Solid**, **See-through** (the default) or
   **Faint**; each fill also has a thin edge, so even a faint pour reads.
 - The board's **Connections** card (click the board itself) shows how

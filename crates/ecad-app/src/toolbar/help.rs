@@ -39,6 +39,7 @@ impl ToolbarItem {
             }
             ToolbarItem::Route => "Draw copper tracks: click from pad to pad. Esc stops.",
             ToolbarItem::Via => "While routing, drop a via and carry on on the other layer.",
+            ToolbarItem::Pour => "Draw a copper pour: click its corners; click the first to close.",
             ToolbarItem::Layer => "The copper layer new tracks go on. L steps through them.",
             ToolbarItem::OtherSide => {
                 "Move the selected footprints to the other face of the board."

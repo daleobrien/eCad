@@ -142,7 +142,13 @@ impl SheetView {
         {
             content = content.child(self.routability_strip(self.routability()));
         }
-        if picked == 0 {
+        let pour = (picked == 0)
+            .then(|| self.picked_pour_details(&board, cx))
+            .flatten();
+        if let Some(pour) = pour {
+            // A pour picked on the board shows its settings.
+            content = content.child(pour);
+        } else if picked == 0 {
             // A footprint being edited has no board settings to change.
             content = match self.footprint_edit_details() {
                 Some(footprint) => content.child(footprint),

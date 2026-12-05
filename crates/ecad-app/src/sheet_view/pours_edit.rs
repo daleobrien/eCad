@@ -28,7 +28,7 @@ impl SheetView {
 
     /// The net a new pour most likely wants: one named like ground, else
     /// the first named net.
-    fn likely_pour_net(&self) -> String {
+    pub(crate) fn likely_pour_net(&self) -> String {
         let derived = self.derived();
         let nets = &derived.netlist.nets;
         let ground = nets.iter().find(|net| {

@@ -108,6 +108,29 @@ pub(crate) fn action_shape(
             icon_dot(fill, sp.pt(3.0, 5.0), 2.2 * sp_scale(sp));
             icon_dot(fill, sp.pt(21.0, 20.0), 2.2 * sp_scale(sp));
         }
+        Icon::Pour => {
+            // A slanted outline, hatched inside.
+            icon_poly(
+                stroke,
+                sp,
+                &[
+                    (3.0, 5.0),
+                    (17.0, 5.0),
+                    (21.0, 12.0),
+                    (15.0, 19.0),
+                    (3.0, 19.0),
+                ],
+                true,
+            );
+            for (a, b) in [
+                ((3.0, 11.0), (9.0, 5.0)),
+                ((3.0, 17.0), (15.0, 5.0)),
+                ((7.0, 19.0), (19.0, 8.5)),
+                ((13.0, 19.0), (20.0, 12.9)),
+            ] {
+                icon_line(stroke, sp, a, b);
+            }
+        }
         Icon::Via => {
             icon_arc(stroke, sp, 12.0, 12.0, 8.0, 0.0, std::f32::consts::TAU);
             icon_dot(fill, sp.pt(12.0, 12.0), 3.5 * sp_scale(sp));

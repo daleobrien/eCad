@@ -262,6 +262,8 @@ pub struct BoardOverlay<'a> {
     /// The pours as last filled, and how strongly they're filled.
     pub pours: &'a [ecad_core::pour::Fill],
     pub pour_strength: f32,
+    /// A pour's outline being drawn, or the picked pour's.
+    pub pour_outline: Option<PourOutline<'a>>,
     /// Connections still to route, drawn as the ratsnest.
     pub ratsnest: Ratsnest<'a>,
     /// Which layers show, which is active, and how the others look.

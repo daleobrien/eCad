@@ -38,6 +38,7 @@ impl SheetView {
     /// or after clicking into the board; the schematic layout otherwise.
     pub(crate) fn toolbar_context(&self) -> ToolbarContext {
         let on_board = self.routing
+            || self.pour_drawing.is_some()
             || self.draft_tool.is_some()
             || !self.board_selection.is_empty()
             || self.in_pcb;
@@ -110,6 +111,7 @@ impl SheetView {
             ToolbarItem::Group => ItemState::enabled_if(self.selection.len() > 1),
             ToolbarItem::Explode => ItemState::enabled_if(selected),
             ToolbarItem::Route => ItemState::active_if(self.routing),
+            ToolbarItem::Pour => ItemState::active_if(self.pour_drawing.is_some()),
             ToolbarItem::Via => {
                 ItemState::enabled_if(self.routing && !self.route_pending.is_empty())
             }
@@ -221,6 +223,7 @@ impl SheetView {
             ToolbarItem::ZoomIn => self.zoom_by(1.5),
             ToolbarItem::ZoomToFit => self.zoom_to_fit(),
             ToolbarItem::Route => self.toggle_routing(cx),
+            ToolbarItem::Pour => self.toggle_pour_tool(cx),
             ToolbarItem::Via => self.add_via(cx),
             // The layer chooser handles its own clicks, one per layer.
             ToolbarItem::Layer => {}

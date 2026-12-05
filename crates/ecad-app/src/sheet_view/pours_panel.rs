@@ -8,7 +8,7 @@ use super::cards::{card, fold_heading, icon_button, summary};
 use super::net_edit::number;
 use super::pours::PourShade;
 use super::rules_panel::quiet;
-use super::segmented::{chooser, Choice};
+use super::segmented::{action_button, chooser, Choice};
 use super::*;
 use ecad_core::pour::kind_priority;
 use ecad_core::{Board, Zone};
@@ -78,6 +78,32 @@ impl SheetView {
             card = card.child(self.pour_rows(board, zone, cx));
         }
         card
+    }
+
+    /// The picked pour's settings, with a button to shape it by its own
+    /// outline or fill the whole board again.
+    pub(crate) fn picked_pour_details(&self, board: &Board, cx: &mut Context<Self>) -> Option<Div> {
+        let id = self.picked_pour?;
+        let zone = board.zones.iter().find(|z| z.id == id)?;
+        let shape = if zone.outline.len() >= 3 {
+            action_button(
+                cx,
+                "pour-whole",
+                "Fill the whole board",
+                false,
+                move |this, cx| this.set_pour_outline(id, true, cx),
+            )
+        } else {
+            action_button(cx, "pour-shape", "Shape it", false, move |this, cx| {
+                this.set_pour_outline(id, false, cx)
+            })
+        };
+        Some(
+            card()
+                .child(div().font_weight(FontWeight::BOLD).child("Pour"))
+                .child(self.pour_rows(board, zone, cx))
+                .child(shape),
+        )
     }
 
     /// One pour's settings and how it filled.

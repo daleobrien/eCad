@@ -72,6 +72,8 @@ impl SheetView {
             if self.in_pcb {
                 if self.routing {
                     self.route_click(p, ev, cx);
+                } else if self.pour_drawing.is_some() {
+                    self.pour_click(p, ev, cx);
                 } else if self.draft_tool.is_some() {
                     self.draft_click(p, ev, cx);
                 } else {
@@ -232,6 +234,10 @@ impl SheetView {
                     self.route_cursor = Some(self.route_snap(bp, ev.modifiers.alt));
                     cx.notify();
                 }
+                return;
+            }
+            if self.pour_drawing.is_some() {
+                self.pour_move(sheet, ev.modifiers.alt, cx);
                 return;
             }
             if self.draft_tool.is_some() {
@@ -499,6 +505,13 @@ impl SheetView {
         if self.draft_tool.is_some() && key == "escape" {
             self.draft_escape(cx);
             return;
+        }
+        if self.pour_drawing.is_some() {
+            match key.as_str() {
+                "escape" => return self.pour_escape(cx),
+                "backspace" | "delete" => return self.pour_back(cx),
+                _ => {}
+            }
         }
         if self.routing {
             match key.as_str() {

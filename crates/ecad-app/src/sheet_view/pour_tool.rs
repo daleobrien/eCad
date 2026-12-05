@@ -1,0 +1,175 @@
+//! Drawing and shaping pours on the board. The Pour tool (in the PCB
+//! toolbar) draws a pour's outline: click its corners, then click the first
+//! corner again or double-click to close it, and the pour fills it on the
+//! active layer. Clicking a pour's copper picks it, showing its settings;
+//! a picked pour with its own outline shows handles on its corners to
+//! drag.
+
+use super::*;
+use ecad_core::Zone;
+
+/// How near (pixels) the first corner a click closes the outline.
+const CLOSE_PIXELS: f64 = 8.0;
+
+impl SheetView {
+    /// Start or stop drawing a pour.
+    pub(crate) fn toggle_pour_tool(&mut self, cx: &mut Context<Self>) {
+        if self.pour_drawing.take().is_none() {
+            if self.routing {
+                self.toggle_routing(cx);
+            }
+            self.draft_tool = None;
+            self.board_selection.clear();
+            self.picked_pour = None;
+            self.pour_drawing = Some(Vec::new());
+        }
+        self.pour_cursor = None;
+        cx.notify();
+    }
+
+    /// A click while drawing a pour: a corner, or closing the outline.
+    pub(crate) fn pour_click(&mut self, sheet: Pt, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+        let Some(bp) = self.board_point(sheet) else {
+            return;
+        };
+        let q = bp.snapped(if ev.modifiers.alt { 0.1 } else { 0.5 });
+        let scale = self.board_ref().map_or(1.0, |board| board.scale);
+        let reach = CLOSE_PIXELS / (self.zoom.max(0.0001) as f64 * scale);
+        let Some(points) = self.pour_drawing.as_mut() else {
+            return;
+        };
+        let on_first = points
+            .first()
+            .is_some_and(|first| first.distance(q) <= reach);
+        if !on_first && points.last().is_none_or(|last| last.distance(q) > 1e-6) {
+            points.push(q);
+        }
+        if (on_first || ev.click_count >= 2) && points.len() >= 3 {
+            let outline = std::mem::take(points);
+            self.finish_pour(outline, cx);
+            return;
+        }
+        self.pour_cursor = Some(q);
+        cx.notify();
+    }
+
+    /// The cursor while drawing a pour.
+    pub(crate) fn pour_move(&mut self, sheet: Pt, alt: bool, cx: &mut Context<Self>) {
+        if let Some(bp) = self.board_point(sheet) {
+            self.pour_cursor = Some(bp.snapped(if alt { 0.1 } else { 0.5 }));
+            cx.notify();
+        }
+    }
+
+    /// Esc while drawing: drop the corners so far, or stop.
+    pub(crate) fn pour_escape(&mut self, cx: &mut Context<Self>) {
+        match self.pour_drawing.as_mut() {
+            Some(points) if !points.is_empty() => points.clear(),
+            _ => self.pour_drawing = None,
+        }
+        self.pour_cursor = None;
+        cx.notify();
+    }
+
+    /// Backspace while drawing: take the last corner back.
+    pub(crate) fn pour_back(&mut self, cx: &mut Context<Self>) {
+        if let Some(points) = self.pour_drawing.as_mut() {
+            points.pop();
+        }
+        cx.notify();
+    }
+
+    /// Add a pour filling `outline` on the active layer, and pick it.
+    fn finish_pour(&mut self, outline: Vec<Pt>, cx: &mut Context<Self>) {
+        self.pour_drawing = None;
+        self.pour_cursor = None;
+        let mut zone = Zone::new(&self.likely_pour_net(), self.route_layer);
+        zone.outline = outline;
+        let id = zone.id;
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            board.zones.push(zone);
+        }
+        self.picked_pour = Some(id);
+        self.show_inspector_tab(RightTab::Board);
+        cx.notify();
+    }
+
+    /// The pour whose copper is at `bp`: on the active layer first.
+    pub(crate) fn pour_at(&self, bp: Pt) -> Option<Uuid> {
+        let fills = self.pour_fills_shown();
+        let on = |active: bool| {
+            fills
+                .iter()
+                .filter(|fill| (fill.layer == self.route_layer) == active)
+                .find(|fill| fill.contains(bp))
+                .map(|fill| fill.zone)
+        };
+        on(true).or_else(|| on(false))
+    }
+
+    /// The corner of the picked pour's own outline at `bp`, if any.
+    pub(crate) fn pour_corner_at(&self, bp: Pt) -> Option<(Uuid, usize)> {
+        let id = self.picked_pour?;
+        let board = self.board_ref()?;
+        let zone = board.zones.iter().find(|z| z.id == id)?;
+        let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        zone.outline
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (i, p.distance(bp)))
+            .filter(|(_, d)| *d <= reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| (id, i))
+    }
+
+    /// Move corner `index` of pour `zone` to `to`.
+    pub(crate) fn move_pour_corner(&mut self, zone: Uuid, index: usize, to: Pt) {
+        if let Some(z) = self
+            .board_mut()
+            .and_then(|board| board.zones.iter_mut().find(|z| z.id == zone))
+        {
+            if let Some(corner) = z.outline.get_mut(index) {
+                *corner = to;
+            }
+        }
+    }
+
+    /// Give pour `id` an outline of its own, a copy of the board's, to shape
+    /// by its corners; or, with `whole`, fill the whole board again.
+    pub(crate) fn set_pour_outline(&mut self, id: Uuid, whole: bool, cx: &mut Context<Self>) {
+        let board_outline = self
+            .board_ref()
+            .map(|b| b.outline.clone())
+            .unwrap_or_default();
+        self.commit_edit(cx);
+        self.push_undo();
+        let changed = self
+            .board_mut()
+            .and_then(|board| board.zones.iter_mut().find(|z| z.id == id))
+            .is_some_and(|zone| {
+                let outline = if whole { Vec::new() } else { board_outline };
+                std::mem::replace(&mut zone.outline, outline) != zone.outline
+            });
+        if !changed {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    /// The outline to draw over the board: the one being drawn, or the
+    /// picked pour's.
+    pub(crate) fn pour_outline_shown(&self) -> Option<(Vec<Pt>, bool, bool)> {
+        if let Some(points) = &self.pour_drawing {
+            return Some((points.clone(), false, true));
+        }
+        let id = self.picked_pour?;
+        let board = self.board_ref()?;
+        let zone = board.zones.iter().find(|z| z.id == id)?;
+        if zone.outline.len() >= 3 {
+            Some((zone.outline.clone(), true, true))
+        } else {
+            Some((board.outline.clone(), true, false))
+        }
+    }
+}

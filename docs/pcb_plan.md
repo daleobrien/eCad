@@ -205,7 +205,7 @@ The main way of working once Phase 4 is in.
 
 ## Phase 7: copper pours that are always right
 
-- [ ] **Model:** a zone gets an outline (drawn like the board outline), and
+- [x] **Model:** a zone gets an outline (drawn like the board outline), and
   a net. Its priority follows from the net's kind (ground under power under
   signal), with an override.
 - [x] **Always live:** pours refill as you work; there's no Refill button.

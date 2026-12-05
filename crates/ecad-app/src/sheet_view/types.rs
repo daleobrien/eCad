@@ -91,6 +91,13 @@ pub(crate) enum BoardDrag {
         recorded: bool,
         pitch: f64,
     },
+    /// Moving corner `index` of pour `zone`'s outline.
+    PourCorner {
+        zone: Uuid,
+        index: usize,
+        recorded: bool,
+        pitch: f64,
+    },
 }
 
 /// One straight piece of a track, picked by clicking a selected track: the

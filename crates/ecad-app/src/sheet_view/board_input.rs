@@ -30,6 +30,20 @@ impl SheetView {
             cx.notify();
             return;
         }
+        // The picked pour's corners can be dragged; any other click puts
+        // the pour down (a click on its copper picks it again, on release).
+        if let Some((zone, index)) = self.pour_corner_at(bp).filter(|_| !toggling) {
+            self.board_selection.clear();
+            self.board_drag = BoardDrag::PourCorner {
+                zone,
+                index,
+                recorded: false,
+                pitch,
+            };
+            cx.notify();
+            return;
+        }
+        self.picked_pour = None;
 
         if let Some(index) = self.board_corner_at(bp).filter(|_| outline_was_selected) {
             self.outline_selected = true;
@@ -284,6 +298,24 @@ impl SheetView {
                     cx.notify();
                 }
             }
+            BoardDrag::PourCorner {
+                zone,
+                index,
+                recorded,
+                pitch: drag_pitch,
+            } => {
+                if !recorded {
+                    self.push_undo();
+                }
+                self.move_pour_corner(zone, index, bp.snapped(drag_pitch));
+                self.board_drag = BoardDrag::PourCorner {
+                    zone,
+                    index,
+                    recorded: true,
+                    pitch: drag_pitch,
+                };
+                cx.notify();
+            }
             BoardDrag::AreaMove {
                 start,
                 origin,
@@ -309,6 +341,16 @@ impl SheetView {
 
     pub(crate) fn board_mouse_up(&mut self, cx: &mut Context<Self>) {
         self.end_track_drag();
+        // A click (not a drag) on a pour's copper, with nothing else
+        // there, picks the pour.
+        if let BoardDrag::Band { origin, current } = self.board_drag {
+            if origin.distance(current) < 1e-6 && self.board_selection.is_empty() {
+                self.picked_pour = self.pour_at(origin);
+                if self.picked_pour.is_some() {
+                    self.show_inspector_tab(RightTab::Board);
+                }
+            }
+        }
         if !matches!(self.board_drag, BoardDrag::Idle) {
             self.board_drag = BoardDrag::Idle;
             cx.notify();

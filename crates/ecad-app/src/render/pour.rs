@@ -46,3 +46,38 @@ pub(crate) fn paint_fills(
         }
     }
 }
+
+/// A pour's outline drawn over the board: one being drawn with the Pour
+/// tool (open, to the cursor), or the picked pour's (closed, with handles
+/// on its corners when they can be dragged).
+pub struct PourOutline<'a> {
+    /// Its corners, board millimetres.
+    pub points: &'a [Pt],
+    /// Whether it's a finished outline (else the cursor ends it).
+    pub closed: bool,
+    pub handles: bool,
+    pub cursor: Option<Pt>,
+}
+
+pub(crate) fn paint_pour_outline(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    outline: &PourOutline,
+    window: &mut Window,
+) {
+    let ink = rgb(palette::ACCENT);
+    let mut points: Vec<Pt> = outline.points.iter().map(|p| bs.pt(*p)).collect();
+    if let Some(cursor) = outline.cursor {
+        points.push(bs.pt(cursor));
+    }
+    if points.len() >= 2 {
+        stroke_poly(&points, outline.closed, 1.5, ink, view, window);
+    }
+    if outline.handles {
+        for corner in &points {
+            let c = view.sp(*corner);
+            fill_circle(c, 3.0, canvas::WHITE, window);
+            stroke_circle(c, 3.0, 1.0, ink, window);
+        }
+    }
+}

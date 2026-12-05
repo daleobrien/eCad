@@ -380,6 +380,10 @@ pub fn paint_board(
     if let Some(route) = &overlay.route {
         paint_route(view, bs, route, window, cx);
     }
+    // A pour's outline being drawn, or the picked pour's.
+    if let Some(outline) = &overlay.pour_outline {
+        paint_pour_outline(view, bs, outline, window);
+    }
 }
 
 pub(crate) fn draw_board_tracks(

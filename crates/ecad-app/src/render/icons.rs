@@ -32,6 +32,8 @@ pub enum Icon {
     Group,
     Explode,
     Route,
+    /// A hatched outline: draw a copper pour.
+    Pour,
     Via,
     OtherSide,
     Trash,
@@ -101,6 +103,7 @@ impl Icon {
             Icon::Explode => "Explode",
             Icon::Route => "Route Tracks",
             Icon::Via => "Via",
+            Icon::Pour => "Copper Pour",
             Icon::OtherSide => "Other Side",
             Icon::Trash => "Delete",
             Icon::Settings => "Settings",
@@ -417,6 +420,7 @@ pub fn paint_icon(
         | Icon::Group
         | Icon::Explode
         | Icon::Route
+        | Icon::Pour
         | Icon::Via
         | Icon::OtherSide
         | Icon::Trash

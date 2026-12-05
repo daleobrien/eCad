@@ -81,6 +81,11 @@ impl SheetView {
         .detach();
     }
 
+    /// The fills as last worked out, without starting a refill.
+    pub(crate) fn pour_fills_shown(&self) -> Arc<Vec<Fill>> {
+        self.pours.fills.clone()
+    }
+
     /// The fill of pour `zone`, as last worked out.
     pub(crate) fn pour_fill(&self, zone: Uuid) -> Option<&Fill> {
         self.pours.fills.iter().find(|fill| fill.zone == zone)

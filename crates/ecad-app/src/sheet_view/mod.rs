@@ -52,6 +52,7 @@ mod part_save;
 mod pin_table_panel;
 mod pins;
 mod placing;
+mod pour_tool;
 mod pours;
 mod pours_edit;
 mod pours_panel;
@@ -222,6 +223,12 @@ pub struct SheetView {
     pours_open: bool,
     /// How strongly pours are filled on screen.
     pour_shade: pours::PourShade,
+    /// The Pour tool's corners so far, while it's on.
+    pour_drawing: Option<Vec<Pt>>,
+    /// Where the Pour tool's next corner would go.
+    pour_cursor: Option<Pt>,
+    /// The pour picked on the board, whose settings show.
+    picked_pour: Option<Uuid>,
     /// Whether the board's details show the Connections card open.
     connections_open: bool,
     /// Whether the Connections card lists every row, not just the first.

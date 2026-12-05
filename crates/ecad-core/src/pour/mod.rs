@@ -45,6 +45,19 @@ pub struct Fill {
     pub area: f64,
 }
 
+impl Fill {
+    /// Whether `p` (board millimetres) is in its copper.
+    pub fn contains(&self, p: Pt) -> bool {
+        self.shapes.iter().any(|shape| {
+            let contours: Vec<outlines::Contour> = shape
+                .iter()
+                .map(|c| c.iter().map(|q| [q.x, q.y]).collect())
+                .collect();
+            outlines::shape_contains(&contours, p)
+        })
+    }
+}
+
 /// Every pour on the board in `drawing`, filled, in the board's order.
 pub fn fill_board(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Vec<Fill> {
     let Some(page) = drawing.board_page_index() else {

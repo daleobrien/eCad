@@ -1,4 +1,4 @@
-use super::outlines::{capsule, circle, shape_contains, signed_area, Contour};
+use super::outlines::{capsule, circle, shape_contains, signed_area};
 use super::*;
 use crate::board::Track;
 use crate::rules::FabLimits;
@@ -37,13 +37,7 @@ fn fill(board: &Board, mut c: BoardCopper, nets: Vec<Option<usize>>) -> Vec<Fill
 }
 
 fn filled_at(fill: &Fill, x: f64, y: f64) -> bool {
-    fill.shapes.iter().any(|shape| {
-        let contours: Vec<Contour> = shape
-            .iter()
-            .map(|c| c.iter().map(|p| [p.x, p.y]).collect())
-            .collect();
-        shape_contains(&contours, Pt::new(x, y))
-    })
+    fill.contains(Pt::new(x, y))
 }
 
 #[test]

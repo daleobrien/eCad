@@ -57,6 +57,8 @@ pub(crate) enum ToolbarItem {
     Route,
     /// Drop a via and change layer while routing.
     Via,
+    /// Draw a copper pour's outline.
+    Pour,
     /// The copper layer new tracks go on.
     Layer,
     /// Move the selected footprints to the other side of the board.
@@ -117,6 +119,7 @@ impl ToolbarItem {
             ToolbarItem::ZoomToFit,
             ToolbarItem::Route,
             ToolbarItem::Via,
+            ToolbarItem::Pour,
             ToolbarItem::Layer,
             ToolbarItem::OtherSide,
             ToolbarItem::DeleteCopper,
@@ -169,6 +172,7 @@ impl ToolbarItem {
             ToolbarItem::ZoomToFit => "zoom-to-fit",
             ToolbarItem::Route => "route",
             ToolbarItem::Via => "via",
+            ToolbarItem::Pour => "pour",
             ToolbarItem::Layer => "layer",
             ToolbarItem::OtherSide => "other-side",
             ToolbarItem::DeleteCopper => "delete-copper",
@@ -212,6 +216,7 @@ impl ToolbarItem {
             ToolbarItem::Colour => "Colour",
             ToolbarItem::Route => "Route Tracks",
             ToolbarItem::Via => "Via",
+            ToolbarItem::Pour => "Draw a Copper Pour",
             ToolbarItem::Layer => "Copper Layer",
             ToolbarItem::OtherSide => "Other Side",
             ToolbarItem::DeleteCopper => "Delete Tracks and Vias",
@@ -250,6 +255,7 @@ impl ToolbarItem {
             ToolbarItem::ZoomToFit => Icon::Fit,
             ToolbarItem::Route => Icon::Route,
             ToolbarItem::Via => Icon::Via,
+            ToolbarItem::Pour => Icon::Pour,
             ToolbarItem::OtherSide => Icon::OtherSide,
             ToolbarItem::DeleteCopper => Icon::Trash,
             ToolbarItem::BoardSettings => Icon::Settings,
@@ -289,6 +295,7 @@ impl ToolbarItem {
             self,
             ToolbarItem::Route
                 | ToolbarItem::Via
+                | ToolbarItem::Pour
                 | ToolbarItem::Layer
                 | ToolbarItem::OtherSide
                 | ToolbarItem::DeleteCopper

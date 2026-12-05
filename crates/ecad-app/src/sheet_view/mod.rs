@@ -79,6 +79,7 @@ mod toolbar;
 mod tooltips;
 mod topo_preview;
 mod track_drag;
+mod track_routing;
 mod types;
 mod view;
 

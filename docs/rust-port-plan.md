@@ -935,3 +935,11 @@ original Swift sources have been removed from the repository.
   turned, nudged, flipped or put on the other side now also lays again
   any laid route it lands on (`laid::reflow_routes`, `landed_on`), not
   just the routes it carries.
+- **2026-12-06 (picking tracks, and their routing):** a press on a track
+  or via over a footprint picks the copper unless it's on one of the
+  footprint's pads, and a single click opens its details. Those show its
+  net, whether it was laid by the router or drawn by hand, how many of the
+  net's connections are left, Re-route (lay it again with the new router,
+  for a laid route or a hand-drawn track with both ends on pads), and the
+  Connections card's Suggest, Sketch and Paint layer, which work on the
+  selected copper's nets (`sheet_view/track_routing.rs`).

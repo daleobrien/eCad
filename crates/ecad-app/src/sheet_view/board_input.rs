@@ -101,7 +101,17 @@ impl SheetView {
             cx.notify();
             return;
         }
-        if let Some(id) = self.board_placement_at(bp) {
+        // A track or via over a footprint wins over the footprint, unless
+        // the press is on one of its pads.
+        let copper_first = if self.board_pad_at(bp).is_none() {
+            self.board_copper_at(bp)
+        } else {
+            None
+        };
+        if let Some(id) = self
+            .board_placement_at(bp)
+            .filter(|_| copper_first.is_none())
+        {
             // A click on a pad picks the pad too, lighting up its net.
             self.board_pad = self.board_pad_at(bp).filter(|pad| pad.0 == id);
             if ev.click_count >= 2 && !toggling {
@@ -148,10 +158,8 @@ impl SheetView {
             } else {
                 self.board_selection.clear();
                 self.board_selection.insert(id);
-                // Double-clicking a track or via shows its details.
-                if ev.click_count >= 2 {
-                    self.show_inspector_tab(RightTab::Board);
-                }
+                // Its details: its net, and ways to route it.
+                self.show_inspector_tab(RightTab::Board);
             }
             self.board_drag = BoardDrag::Idle;
             cx.notify();

@@ -599,12 +599,20 @@ the same control: a grey strip with the chosen option raised in white.
   label or pin on the schematic picks its net the same way, lighting its pads
   and copper on the board. Clicking elsewhere, or **Esc**, puts it away.
 - Click a track or via to select it (**shift/⌘** toggles) — it gets a blue halo
-  — and **Delete** removes the selected copper.
+  — and **Delete** removes the selected copper. A track or via running over
+  a footprint is picked before the footprint, unless you click on one of
+  the footprint's pads.
 - With one track or via selected, the PCB details show it: a via's X, Y, pad
   diameter and drill, or a track's length, layer (the same chooser as the
   toolbar's), width
-  and each corner's X and Y, all editable in place (double-click a track or via
-  to open the details). A drill must be smaller than its pad.
+  and each corner's X and Y, all editable in place (clicking a track or via
+  opens the details). A drill must be smaller than its pad.
+- The details also say which **net** it's on, whether the new router laid
+  it (drag it to re-route) or it was drawn by hand, and how many of its
+  net's connections are left to route. **Re-route** lays a laid route, or
+  a hand-drawn track with both ends on pads, again with the new router (one
+  undo). **Suggest**, **Sketch** and **Paint layer** are there too, and with
+  a track or via selected they work on its net's connections.
 - **Route** in the PCB toolbar (or **Tools ▸ Route Tracks**) starts the
   router: click to drop corners (they run straight then at 45°), **L**
   switches layer, **V** drops a via and switches layer, **Tab** lays the

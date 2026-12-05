@@ -28,6 +28,7 @@ impl SheetView {
                 let length: f64 = track.segments().iter().map(|(a, b)| a.distance(*b)).sum();
                 content = content
                     .child(heading("Track"))
+                    .child(self.net_row(id))
                     .child(div().text_sm().child(format!("{length:.2} mm long")));
                 let layers = chooser(
                     cx,
@@ -47,7 +48,7 @@ impl SheetView {
                 CopperField::for_track(track)
             }
             None => {
-                content = content.child(heading("Via"));
+                content = content.child(heading("Via")).child(self.net_row(id));
                 CopperField::VIA.to_vec()
             }
         };
@@ -57,6 +58,9 @@ impl SheetView {
         if let Some(piece) = self.picked_piece().filter(|piece| piece.id == id) {
             content = content.child(self.piece_details(board, piece, cx));
         }
+        content = content
+            .child(div().mt(px(6.0)).child(heading("Routing")))
+            .child(self.copper_routing(board, id, cx));
         Some(content)
     }
 
@@ -197,6 +201,23 @@ impl SheetView {
             track.layer = layer;
         }
         cx.notify();
+    }
+}
+
+impl SheetView {
+    /// Which net track or via `id` is on.
+    fn net_row(&self, id: Uuid) -> Div {
+        let derived = self.derived();
+        let name = self
+            .copper_net(id)
+            .and_then(|n| derived.netlist.nets.get(n))
+            .map_or_else(|| "No net".to_string(), |n| n.name.clone());
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(div().w(px(90.0)).text_sm().child("Net"))
+            .child(div().text_sm().font_weight(FontWeight::BOLD).child(name))
     }
 }
 

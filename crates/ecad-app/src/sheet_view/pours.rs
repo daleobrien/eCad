@@ -81,6 +81,17 @@ impl SheetView {
         .detach();
     }
 
+    /// The fills, when they're up to date with the drawing.
+    pub(crate) fn current_fills(&self) -> Option<Arc<Vec<Fill>>> {
+        let current = self
+            .pours
+            .made_from
+            .upgrade()
+            .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
+            && self.pours.footprints == self.footprints_loaded();
+        current.then(|| self.pours.fills.clone())
+    }
+
     /// The fills as last worked out, without starting a refill.
     pub(crate) fn pour_fills_shown(&self) -> Arc<Vec<Fill>> {
         self.pours.fills.clone()

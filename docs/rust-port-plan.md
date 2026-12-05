@@ -811,3 +811,10 @@ original Swift sources have been removed from the repository.
   its own outline, corner handles to drag (`BoardDrag::PourCorner`); Shape
   it / Fill the whole board switch between the two. Next: Gerber and
   connectivity from the fills, and stitching vias.
+- **2026-12-05 (Pours as copper, roadmap P7 part 3):** `BoardCopper::with_fills`
+  joins the pads, tracks and vias each piece of fill touches (without fills,
+  a pour joins its net's pads inside its outline); the app's derived state
+  and Live Check use the fills once they're up to date. Fills carry their
+  net and priority. Manufacturing files fill pours now and draw each piece
+  as a Gerber region with its holes cleared, lowest priority first. Left in
+  P7: stitching and fencing vias.

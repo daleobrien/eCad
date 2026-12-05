@@ -10,6 +10,7 @@ use crate::checks::{Fix, Rule};
 use crate::geometry::{Geometry, Pt};
 use crate::model::{Drawing, PrimitiveKind, Size};
 use crate::netlist::{ItemRef, Netlist};
+use crate::pour::Fill;
 use crate::rules::NetLimits;
 
 pub(crate) fn layer_bit(layer: CopperLayer) -> u32 {
@@ -126,6 +127,17 @@ pub struct BoardCopper {
 
 impl BoardCopper {
     pub fn new(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> BoardCopper {
+        Self::with_fills(drawing, footprints, None)
+    }
+
+    /// The board's copper, with its pours as filled (see [`crate::pour`])
+    /// joining the copper each piece of fill touches; without fills, a
+    /// pour joins its net's pads inside its outline.
+    pub fn with_fills(
+        drawing: &Drawing,
+        footprints: &HashMap<String, Footprint>,
+        fills: Option<&[Fill]>,
+    ) -> BoardCopper {
         let mut copper = BoardCopper {
             pads: Vec::new(),
             tracks: Vec::new(),
@@ -249,32 +261,74 @@ impl BoardCopper {
                 }
             }
         }
-        // A fill joins the pads of its net that sit on the board on its layer.
+        // A pour joins what its fill touches; until it's filled, its net's
+        // pads inside its outline.
         for zone in &board.zones {
             let net = netlist.nets.iter().position(|n| n.name == zone.net);
             copper.zone_nets.push(net);
-            let Some(net) = net else {
-                continue;
+            let filled = fills.and_then(|fills| fills.iter().find(|f| f.zone == zone.id));
+            let pieces: Vec<Vec<usize>> = match filled {
+                Some(fill) => fill
+                    .shapes
+                    .iter()
+                    .map(|piece| copper.touching(piece, zone.layer))
+                    .collect(),
+                None => {
+                    let Some(net) = net else {
+                        continue;
+                    };
+                    let outline = crate::pour::outline_of(zone, board);
+                    vec![copper
+                        .pads
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, pad)| {
+                            pad.net == Some(net)
+                                && pad.has_layer(zone.layer)
+                                && polygon_contains(outline, pad.center)
+                        })
+                        .map(|(i, _)| i)
+                        .collect()]
+                }
             };
-            let members: Vec<usize> = copper
-                .pads
-                .iter()
-                .enumerate()
-                .filter(|(_, pad)| {
-                    pad.net == Some(net)
-                        && pad.has_layer(zone.layer)
-                        && polygon_contains(&board.outline, pad.center)
-                })
-                .map(|(i, _)| i)
-                .collect();
-            if let Some((&first, rest)) = members.split_first() {
-                for &m in rest {
-                    join(&mut parent, first, m);
+            for members in pieces {
+                if let Some((&first, rest)) = members.split_first() {
+                    for &m in rest {
+                        join(&mut parent, first, m);
+                    }
                 }
             }
         }
         copper.group = (0..parent.len()).map(|i| find(&mut parent, i)).collect();
         copper
+    }
+
+    /// The pads, tracks and vias (as group indices: pads, then tracks,
+    /// then vias) on `layer` that a piece of fill touches: a pad or via
+    /// whose centre, or a track with a corner, inside it.
+    fn touching(&self, piece: &[Vec<Pt>], layer: CopperLayer) -> Vec<usize> {
+        let inside = |p: Pt| crate::pour::piece_contains(piece, p);
+        let base = self.track_base();
+        let pads = self
+            .pads
+            .iter()
+            .enumerate()
+            .filter(|(_, pad)| pad.has_layer(layer) && inside(pad.center))
+            .map(|(i, _)| i);
+        let tracks = self
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| track.layer == layer && track.points.iter().any(|p| inside(*p)))
+            .map(|(t, _)| base + t);
+        let base = base + self.tracks.len();
+        let vias = self
+            .vias
+            .iter()
+            .enumerate()
+            .filter(|(_, via)| inside(via.at))
+            .map(|(v, _)| base + v);
+        pads.chain(tracks).chain(vias).collect()
     }
 
     pub fn track_base(&self) -> usize {

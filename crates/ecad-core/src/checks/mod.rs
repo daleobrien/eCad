@@ -27,6 +27,7 @@ use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
+use crate::pour::Fill;
 use crate::rules::NetLimits;
 
 /// Where a problem is.
@@ -150,14 +151,19 @@ impl Report {
     }
 }
 
-/// Check `drawing`, with the board's footprints from `footprints`.
-pub fn run(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Report {
+/// Check `drawing`, with the board's footprints from `footprints` and its
+/// pours as filled (`fills`; without them, pours join their net's pads).
+pub fn run(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    fills: Option<&[Fill]>,
+) -> Report {
     let mut issues: Vec<Issue> = DesignCheck::run(drawing)
         .into_iter()
         .map(Issue::from)
         .collect();
     let mut unrouted = 0;
-    for (problem, page) in board_problems(drawing, footprints) {
+    for (problem, page) in board_problems(drawing, footprints, fills) {
         if problem.rule == Rule::Unrouted {
             unrouted += 1;
         } else {
@@ -196,6 +202,7 @@ pub fn run(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Report
 fn board_problems(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
+    fills: Option<&[Fill]>,
 ) -> Vec<(Problem, usize)> {
     let Some(page) = drawing.board_page_index() else {
         return Vec::new();
@@ -203,7 +210,7 @@ fn board_problems(
     let Some(board) = drawing.pages[page].board.as_ref() else {
         return Vec::new();
     };
-    let copper = BoardCopper::new(drawing, footprints);
+    let copper = BoardCopper::with_fills(drawing, footprints, fills);
     let netlist = Netlist::new(drawing);
     let limits = NetLimits::new(drawing, &netlist, board);
     let mut problems = copper.problems(board, &limits, |n| {

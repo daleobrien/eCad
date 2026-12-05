@@ -19,6 +19,8 @@ use ecad_core::checks::{run, Fix, Place, Report};
 pub(crate) struct Checked {
     drawing: Weak<Drawing>,
     footprints: (usize, usize),
+    /// The pours' fills it counted, if they were up to date.
+    filled: Option<usize>,
     report: Rc<Report>,
 }
 
@@ -26,22 +28,30 @@ impl SheetView {
     /// Design Check's report on the drawing as it is now.
     pub(crate) fn check_report(&mut self) -> Rc<Report> {
         let footprints = self.footprints_loaded();
+        let fills = self.current_fills();
+        let filled = fills.as_ref().map(|f| Arc::as_ptr(f) as usize);
         if let Some(checked) = &self.checked {
             let same = checked
                 .drawing
                 .upgrade()
                 .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
-                && checked.footprints == footprints;
+                && checked.footprints == footprints
+                && checked.filled == filled;
             let dragging =
                 !matches!(self.drag, Drag::Idle) || !matches!(self.board_drag, BoardDrag::Idle);
             if same || dragging {
                 return checked.report.clone();
             }
         }
-        let report = Rc::new(run(&self.drawing, &self.derived().footprints));
+        let report = Rc::new(run(
+            &self.drawing,
+            &self.derived().footprints,
+            fills.as_deref().map(Vec::as_slice),
+        ));
         self.checked = Some(Checked {
             drawing: Arc::downgrade(&self.drawing),
             footprints,
+            filled,
             report: report.clone(),
         });
         report

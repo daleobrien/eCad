@@ -7,7 +7,8 @@
 //! was made from by a weak pointer, which an edit (`Arc::make_mut`) or an
 //! undo leaves behind, and the footprints by how many are loaded. Unlike
 //! the report it's worked out again during a drag, so the ratsnest follows
-//! the part.
+//! the part. Once the pours' fills are up to date, the copper counts them:
+//! pads joined only through a pour aren't left to route.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -15,6 +16,7 @@ use std::sync::Weak;
 
 use super::*;
 use ecad_core::connections::Connections;
+use ecad_core::pour::Fill;
 use ecad_core::BoardCopper;
 
 /// The drawing's netlist, and its board's copper and connections.
@@ -35,6 +37,8 @@ pub(crate) struct DerivedCache(RefCell<Option<Cached>>);
 struct Cached {
     drawing: Weak<Drawing>,
     footprints: (usize, usize),
+    /// The pours' fills it counted, if they were up to date.
+    filled: Option<usize>,
     derived: Rc<Derived>,
 }
 
@@ -42,19 +46,23 @@ impl SheetView {
     /// What's worked out from the drawing as it is now.
     pub(crate) fn derived(&self) -> Rc<Derived> {
         let footprints = self.footprints_loaded();
+        let fills = self.current_fills();
+        let filled = fills.as_ref().map(|f| Arc::as_ptr(f) as usize);
         if let Some(cached) = self.derived_cache.0.borrow().as_ref() {
             let same = cached
                 .drawing
                 .upgrade()
                 .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
-            if same && cached.footprints == footprints {
+            if same && cached.footprints == footprints && cached.filled == filled {
                 return cached.derived.clone();
             }
         }
-        let derived = Rc::new(work_out(&self.drawing, &self.footprint_cache));
+        let fills = fills.as_deref().map(Vec::as_slice);
+        let derived = Rc::new(work_out(&self.drawing, &self.footprint_cache, fills));
         *self.derived_cache.0.borrow_mut() = Some(Cached {
             drawing: Arc::downgrade(&self.drawing),
             footprints,
+            filled,
             derived: derived.clone(),
         });
         derived
@@ -72,14 +80,18 @@ impl SheetView {
     }
 }
 
-fn work_out(drawing: &Drawing, cache: &HashMap<String, Option<Footprint>>) -> Derived {
+fn work_out(
+    drawing: &Drawing,
+    cache: &HashMap<String, Option<Footprint>>,
+    fills: Option<&[Fill]>,
+) -> Derived {
     let footprints: HashMap<String, Footprint> = cache
         .iter()
         .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
         .collect();
     let copper = drawing
         .board_page_index()
-        .map(|_| BoardCopper::new(drawing, &footprints));
+        .map(|_| BoardCopper::with_fills(drawing, &footprints, fills));
     let connections = copper.as_ref().map(Connections::new).unwrap_or_default();
     Derived {
         netlist: Netlist::new(drawing),

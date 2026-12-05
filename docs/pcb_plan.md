@@ -213,7 +213,7 @@ The main way of working once Phase 4 is in.
   the edge margin, with thermal spokes to same-net pads and islands removed.
 - [ ] **Stitching and fencing vias** placed automatically for ground pours,
   as suggestions.
-- [ ] Gerber exports the fills; connectivity and Design Check count pours as
+- [x] Gerber exports the fills; connectivity and Design Check count pours as
   copper.
 - **Code:** `ecad-core::pour` with `i_overlay`.
 

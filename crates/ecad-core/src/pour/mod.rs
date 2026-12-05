@@ -37,6 +37,10 @@ pub struct Fill {
     /// The pour's id.
     pub zone: Uuid,
     pub layer: CopperLayer,
+    /// Its net, as an index into [`Netlist::nets`].
+    pub net: Option<usize>,
+    /// Its priority: higher fills first.
+    pub priority: i32,
     /// Its pieces, each an outline then its holes, board millimetres.
     pub shapes: Vec<Vec<Vec<Pt>>>,
     /// How many islands were taken out.
@@ -48,14 +52,18 @@ pub struct Fill {
 impl Fill {
     /// Whether `p` (board millimetres) is in its copper.
     pub fn contains(&self, p: Pt) -> bool {
-        self.shapes.iter().any(|shape| {
-            let contours: Vec<outlines::Contour> = shape
-                .iter()
-                .map(|c| c.iter().map(|q| [q.x, q.y]).collect())
-                .collect();
-            outlines::shape_contains(&contours, p)
-        })
+        self.shapes.iter().any(|shape| piece_contains(shape, p))
     }
+}
+
+/// Whether `p` is in a piece of fill: inside its outline (the first
+/// contour) and none of its holes.
+pub fn piece_contains(piece: &[Vec<Pt>], p: Pt) -> bool {
+    let contours: Vec<outlines::Contour> = piece
+        .iter()
+        .map(|c| c.iter().map(|q| [q.x, q.y]).collect())
+        .collect();
+    outlines::shape_contains(&contours, p)
 }
 
 /// Every pour on the board in `drawing`, filled, in the board's order.
@@ -107,7 +115,9 @@ pub fn fill_zones(
                 .map(|(_, other)| other)
                 .collect();
             let net = copper.zone_nets.get(z).copied().flatten();
-            fill::fill_zone(board, copper, limits, zone, net, &above)
+            let mut fill = fill::fill_zone(board, copper, limits, zone, net, &above);
+            fill.priority = priorities[z];
+            fill
         })
         .collect()
 }

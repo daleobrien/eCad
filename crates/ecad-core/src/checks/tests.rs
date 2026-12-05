@@ -32,7 +32,7 @@ fn drawing(parts: Vec<Part>) -> Drawing {
 }
 
 fn check(d: &Drawing) -> Report {
-    run(d, &HashMap::new())
+    run(d, &HashMap::new(), None)
 }
 
 #[test]

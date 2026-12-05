@@ -129,6 +129,8 @@ pub(super) fn fill_zone(
     Fill {
         zone: zone.id,
         layer,
+        net,
+        priority: 0,
         shapes: filled
             .into_iter()
             .map(|shape| {

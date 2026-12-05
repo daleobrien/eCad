@@ -20,7 +20,12 @@ pub fn manufacturing(
 ) -> Option<Output> {
     let index = drawing.board_page_index()?;
     let board = drawing.pages.get(index)?.board.as_ref()?;
-    let copper = BoardCopper::new(drawing, footprints);
+    // The pours, filled now, and the copper they join.
+    let mut fills = crate::pour::fill_board(drawing, footprints);
+    let copper = BoardCopper::with_fills(drawing, footprints, Some(&fills));
+    // Lowest priority first, so a higher pour inside a lower one's hole
+    // is drawn after that hole is cleared.
+    fills.sort_by_key(|fill| fill.priority);
     let mut files: Vec<(String, String)> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
 
@@ -28,29 +33,20 @@ pub fn manufacturing(
     for layer in board.layers() {
         let (file, function) = layer.gerber(board.layer_count);
         let mut g = GerberWriter::new(function, false);
-        for (z, zone) in board.zones.iter().enumerate() {
-            if zone.layer != layer {
-                continue;
-            }
-            let net = copper.zone_nets.get(z).copied().flatten();
-            g.region(&board.outline);
-            g.clear(true);
-            for site in &copper.pads {
-                if site.has_layer(layer) && (site.net.is_none() || site.net != net) {
-                    g.pad(site, board.clearance);
+        for fill in fills.iter().filter(|fill| fill.layer == layer) {
+            for piece in &fill.shapes {
+                let Some((outline, holes)) = piece.split_first() else {
+                    continue;
+                };
+                g.region(outline);
+                if !holes.is_empty() {
+                    g.clear(true);
+                    for hole in holes {
+                        g.region(hole);
+                    }
+                    g.clear(false);
                 }
             }
-            for (t, track) in copper.tracks.iter().enumerate() {
-                if track.layer == layer && (net.is_none() || copper.net_of_track(t) != net) {
-                    g.line(&track.points, track.width + 2.0 * board.clearance);
-                }
-            }
-            for (v, via) in copper.vias.iter().enumerate() {
-                if net.is_none() || copper.net_of_via(v) != net {
-                    g.circle(via.at, via.diameter + 2.0 * board.clearance);
-                }
-            }
-            g.clear(false);
         }
         for site in &copper.pads {
             if site.has_layer(layer) {

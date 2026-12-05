@@ -462,9 +462,10 @@ Under **File ▸ Export**:
   the title block filled in. It uses the standard PDF fonts (Helvetica and
   Courier), so nothing is embedded; Ω is written "Ohm", as those fonts lack
   it.
-- **Manufacturing Files…** — for a PCB: Gerber copper (per layer), solder mask,
-  paste, silkscreen (outlines and references) and board edge; an Excellon drill
-  file; positions and BOM CSVs; and a fabrication note.
+- **Manufacturing Files…** — for a PCB: Gerber copper (per layer, with
+  the pours exactly as filled), solder mask, paste, silkscreen (outlines
+  and references) and board edge; an Excellon drill file; positions and BOM
+  CSVs; and a fabrication note.
 
 **File ▸ Print…** (**⌘P**) opens the drawing as a PDF in Preview (or the
 system's PDF viewer), ready to print with its Print command.
@@ -615,7 +616,10 @@ the same control: a grey strip with the chosen option raised in white.
   show in the board's details, and a pour with its own outline shows
   handles on its corners to drag. **Shape it** gives a whole-board pour an
   outline of its own (a copy of the board's) to drag; **Fill the whole
-  board** goes back. **Show** at the top of the card sets how strongly
+  board** goes back. A pour counts as copper: pads, tracks and vias its
+  fill reaches are joined, so connections made through a pour drop out of
+  the ratsnest and Design Check (until a refill lands, a pour joins its
+  net's pads inside its outline). **Show** at the top of the card sets how strongly
   pours are filled on screen: **Solid**, **See-through** (the default) or
   **Faint**; each fill also has a thin edge, so even a faint pour reads.
 - The board's **Connections** card (click the board itself) shows how

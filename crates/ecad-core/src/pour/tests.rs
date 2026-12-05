@@ -156,6 +156,7 @@ fn a_higher_pour_is_filled_round() {
     assert!(!filled_at(&fills[0], 12.0 - GAP / 2.0, 15.0));
     assert!(filled_at(&fills[0], 5.0, 5.0));
     assert!(filled_at(&fills[1], 15.0, 15.0));
+    assert_eq!((fills[0].priority, fills[1].priority), (0, 1));
 }
 
 #[test]

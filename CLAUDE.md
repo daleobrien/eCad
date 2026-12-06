@@ -46,7 +46,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (why no route, with a `MoveFix`), `sketch` (route a bundle along a
   stroke, a `topo::Guide`), `nudge` (lay a route again through a point), `paint` (routes onto a
   brushed layer), `pour_link` (joining through a pour: stubs, vias, via in pad;
-  `plan_connection`)
+  `plan_connection`), `reroute` (Re-route: a laid route or hand-drawn
+  pad-to-pad run laid again)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias
 - Schematic helpers: `wire_route/` (laying wires), `pin_net.rs` (connect by
   name), `tidy_sheet.rs`, `label_place.rs`, `annotate.rs`, `arrange.rs`

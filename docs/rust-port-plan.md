@@ -976,3 +976,12 @@ original Swift sources have been removed from the repository.
   again after each route is put. A connection the copper or a pour
   already joins is skipped. A laying can now carry more than one route
   record (`Laying::more`, `records`).
+- **2026-12-06 (Re-route and pours):** Re-route moved into the core
+  (`suggest::Reroute`, `suggest::reroute`) so it's tested. A hand-drawn
+  run of tracks and vias from pad to pad (no branches) is re-routable as
+  a whole, from any of its tracks. With the old copper taken away, a
+  route whose pads the board then joins (a pour round them) is just
+  removed; otherwise it goes the cheapest way `plan_connection` finds. So
+  a top pad joined to a bottom pad by two tracks and a via, over a bottom
+  pour, becomes a short stub and a via by the top pad. Suggest with such
+  tracks selected says Re-route takes them away.

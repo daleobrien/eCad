@@ -9,8 +9,8 @@
 
 use super::segmented::action_button;
 use super::*;
-use ecad_core::suggest::{plan_connection, Pours, Request};
-use ecad_core::{Board, Netlist, PadSite};
+use ecad_core::suggest::{reroute, Reroute};
+use ecad_core::{Board, PadSite};
 
 impl SheetView {
     /// The net of track or via `id`, as an index into the netlist.
@@ -41,53 +41,12 @@ impl SheetView {
             .collect()
     }
 
-    /// The pads at the two ends of track `id` (on its layer), if both ends
-    /// are on one: where a route of it would run from and to.
-    fn track_ends(&self, id: Uuid) -> Option<(Pt, Pt)> {
-        let board = self.board_ref()?;
-        let track = board.tracks.iter().find(|t| t.id == id)?;
-        let derived = self.derived();
-        let copper = derived.copper.as_ref()?;
-        let pad_at = |p: Pt| {
-            copper
-                .pads
-                .iter()
-                .find(|pad| pad.has_layer(track.layer) && pad.contains(p))
-                .map(|pad| pad.center)
-        };
-        let from = pad_at(*track.points.first()?)?;
-        let to = pad_at(*track.points.last()?)?;
-        (from.distance(to) > 1e-6).then_some((from, to))
-    }
-
     /// Where track `id`'s route runs from and to, its width, and the copper
     /// to take away to lay it again: the route the new router laid, or the
-    /// track alone when both its ends are on pads.
+    /// hand-drawn run of tracks and vias from pad to pad it's part of.
     pub(crate) fn reroutable(&self, board: &Board, id: Uuid) -> Option<Reroute> {
-        let track = board.tracks.iter().find(|t| t.id == id)?;
-        if let Some(route) = board
-            .routes
-            .iter()
-            .find(|r| r.tracks.contains(&id) && r.intact(board))
-        {
-            return Some(Reroute {
-                from: route.from,
-                to: route.to,
-                width: route.width,
-                tracks: route.tracks.clone(),
-                vias: route.vias.clone(),
-                route: Some(route.id),
-            });
-        }
-        let (from, to) = self.track_ends(id)?;
-        Some(Reroute {
-            from,
-            to,
-            width: track.width,
-            tracks: vec![id],
-            vias: Vec::new(),
-            route: None,
-        })
+        let derived = self.derived();
+        Reroute::of(board, derived.copper.as_ref()?, id)
     }
 
     /// Lay track `id`'s route again with the new router, as one undo; or
@@ -107,18 +66,11 @@ impl SheetView {
     /// nothing).
     fn reroute_all(&mut self, list: Vec<Reroute>, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
-        let Some(page) = self.drawing.board_page_index() else {
+        if self.drawing.board_page_index().is_none() || list.is_empty() {
             return;
-        };
-        if list.is_empty() {
-            return;
-        }
-        // Without their old copper, so they're free to go another way.
-        let mut without = (*self.drawing).clone();
-        for re in &list {
-            re.take_away(&mut without, page);
         }
         let footprints = self.derived().footprints.clone();
+        let drawing = (*self.drawing).clone();
         let count = list.len();
         let taken: Vec<Uuid> = list
             .iter()
@@ -128,26 +80,10 @@ impl SheetView {
             "Re-routing",
             count,
             move |progress| {
-                let netlist = Netlist::new(&without);
-                let mut pours = Pours::default();
-                for re in &list {
-                    if progress.stopped() {
-                        return Err(String::new());
-                    }
-                    let request = Request {
-                        from: re.from,
-                        from_layers: None,
-                        to: re.to,
-                        to_layers: None,
-                        width: Some(re.width),
-                    };
-                    let laying =
-                        plan_connection(&without, &footprints, &netlist, &mut pours, request)
-                            .map_err(|why| why.reason)?;
-                    pours.put(&mut without, &laying);
+                reroute(&drawing, &footprints, &list, &mut || {
                     progress.step();
-                }
-                Ok(without)
+                    !progress.stopped()
+                })
             },
             move |view, found, current, cx| {
                 view.lay_note = Some(match (found, current) {
@@ -176,7 +112,7 @@ impl SheetView {
     }
 
     /// The copper of the pad picked.
-    fn picked_pad_site(&self) -> Option<PadSite> {
+    pub(crate) fn picked_pad_site(&self) -> Option<PadSite> {
         let (placement, index) = self.board_pad?;
         let derived = self.derived();
         let copper = derived.copper.as_ref()?;
@@ -351,36 +287,5 @@ impl SheetView {
             section = section.child(quiet(note));
         }
         section
-    }
-}
-
-/// What laying a track's route again takes.
-#[derive(Clone, Debug)]
-pub(crate) struct Reroute {
-    from: Pt,
-    to: Pt,
-    width: f64,
-    /// The copper to take away first.
-    tracks: Vec<Uuid>,
-    vias: Vec<Uuid>,
-    /// The route record to take away, if the new router laid it.
-    route: Option<Uuid>,
-}
-
-impl Reroute {
-    /// Take its old copper (and route record) off the board on `page`.
-    pub(crate) fn take_away(&self, drawing: &mut Drawing, page: usize) {
-        if let Some(board) = drawing.pages[page].board.as_mut() {
-            board.tracks.retain(|t| !self.tracks.contains(&t.id));
-            board.vias.retain(|v| !self.vias.contains(&v.id));
-            board.routes.retain(|r| Some(r.id) != self.route);
-        }
-    }
-
-    /// Whether it runs between `a` and `b` (either way round).
-    pub(crate) fn joins(&self, a: Pt, b: Pt) -> bool {
-        const NEAR: f64 = 1e-3;
-        (self.from.distance(a) < NEAR && self.to.distance(b) < NEAR)
-            || (self.from.distance(b) < NEAR && self.to.distance(a) < NEAR)
     }
 }

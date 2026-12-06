@@ -16,9 +16,9 @@ use std::sync::{Mutex, Weak};
 use super::cards::card;
 use super::rules_panel::quiet;
 use super::segmented::action_button;
-use super::track_routing::Reroute;
 use super::*;
 use ecad_core::connections::{Connections, End};
+use ecad_core::suggest::Reroute;
 use ecad_core::suggest::{sketch_each, suggest_each, MoveFix, Suggestion};
 use ecad_core::BoardCopper;
 
@@ -122,7 +122,12 @@ impl SheetView {
             self.wanted_without(&replacing, &loaded)
         };
         if wanted.is_empty() {
-            self.lay_note = Some("Nothing to route.".into());
+            self.lay_note = Some(if replacing.is_empty() {
+                "Nothing to route.".into()
+            } else {
+                // Their pads are joined without them: by a pour, say.
+                "Nothing to route: the pads are joined without these tracks. Re-route takes them away.".into()
+            });
             self.suggesting = None;
             cx.notify();
             return;

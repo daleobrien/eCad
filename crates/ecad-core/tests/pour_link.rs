@@ -12,8 +12,8 @@ use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::laid::Laying;
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
 use ecad_core::pour::fill_board;
-use ecad_core::suggest::{plan_connection, suggest, Pours, Request};
-use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Netlist, Pt, Track, Zone};
+use ecad_core::suggest::{plan_connection, reroute, suggest, Pours, Request, Reroute};
+use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Netlist, Pt, Track, Via, Zone};
 use uuid::Uuid;
 
 /// An SMD pad's footprint, on the top.
@@ -278,4 +278,134 @@ fn suggest_leaves_out_what_the_pour_already_joins() {
     };
     let found = suggest(&drawing, &fp, &[(end(A), end(B))]);
     assert!(found.is_empty(), "{found:?}");
+}
+
+// Re-route.
+
+/// The board's copper, for picking routes out of it.
+fn copper_of(drawing: &Drawing) -> BoardCopper {
+    BoardCopper::new(drawing, &footprints())
+}
+
+/// Turn the `n`th placement over, onto the bottom.
+fn flip(drawing: &mut Drawing, n: usize) {
+    board_of(drawing).placements[n].side = Some(CopperLayer::Bottom);
+}
+
+/// Pad A on the top, pad B on the bottom, joined by hand: a top track
+/// from A to a via half way, and a bottom track on from it to B. A pour
+/// on `pour` covers the whole board. Also the tracks' and via's ids.
+fn through_a_via(pour: CopperLayer) -> (Drawing, [Uuid; 3]) {
+    let middle = Pt::new(30.0, 20.0);
+    let top = Track::new(CopperLayer::Top, 0.25, vec![A, middle]);
+    let bottom = Track::new(CopperLayer::Bottom, 0.25, vec![middle, B]);
+    let ids = [top.id, bottom.id, Uuid::new_v4()];
+    let mut drawing = board(&[(SMD, A), (SMD, B)], false, vec![top, bottom]);
+    flip(&mut drawing, 1);
+    let net = Netlist::new(&drawing).nets[0].name.clone();
+    let board = board_of(&mut drawing);
+    board.vias.push(Via {
+        id: ids[2],
+        at: middle,
+        diameter: 0.6,
+        drill: 0.3,
+    });
+    board.zones.push(Zone::new(&net, pour));
+    (drawing, ids)
+}
+
+fn rerouted(drawing: &Drawing, re: &Reroute) -> Drawing {
+    reroute(
+        drawing,
+        &footprints(),
+        std::slice::from_ref(re),
+        &mut || true,
+    )
+    .unwrap()
+}
+
+/// Whether the pads at `a` and `b` are joined on `drawing`, its pours
+/// filled.
+fn pads_joined(drawing: &Drawing, a: Pt, b: Pt) -> bool {
+    let fp = footprints();
+    let fills = fill_board(drawing, &fp);
+    let copper = BoardCopper::with_fills(drawing, &fp, Some(&fills));
+    let group = |at: Pt| {
+        let i = copper
+            .pads
+            .iter()
+            .position(|p| p.center.distance(at) < 1e-6)
+            .unwrap();
+        copper.group[i]
+    };
+    group(a) == group(b)
+}
+
+#[test]
+fn a_hand_drawn_run_through_a_via_is_re_routable_from_either_track() {
+    let (drawing, [top, bottom, via]) = through_a_via(CopperLayer::Bottom);
+    let b = board_of(&mut drawing.clone()).clone();
+    for id in [top, bottom] {
+        let re = Reroute::of(&b, &copper_of(&drawing), id).expect("re-routable");
+        assert!(re.joins(A, B));
+        assert_eq!(re.tracks.len(), 2);
+        assert_eq!(re.vias, vec![via]);
+    }
+}
+
+#[test]
+fn re_routing_a_run_through_a_via_moves_the_via_to_the_pad_off_the_pour() {
+    // B is on the bottom, in the pour; A is on the top. Joining A to the
+    // pour by a via beside it is far shorter than the tracks across.
+    let (drawing, [top, bottom, via]) = through_a_via(CopperLayer::Bottom);
+    let b = board_of(&mut drawing.clone()).clone();
+    let re = Reroute::of(&b, &copper_of(&drawing), top).unwrap();
+    let mut after = rerouted(&drawing, &re);
+    assert!(pads_joined(&after, A, B), "still joined, by the pour");
+    let board = board_of(&mut after).clone();
+    assert!(!board.tracks.iter().any(|t| t.id == top || t.id == bottom));
+    assert!(!board.vias.iter().any(|v| v.id == via));
+    assert_eq!(board.vias.len(), 1, "one via, by pad A");
+    assert!(
+        board.vias[0].at.distance(A) < 2.5,
+        "the via is by A: {:?}",
+        board.vias[0].at
+    );
+    let length: f64 = board
+        .tracks
+        .iter()
+        .flat_map(|t| t.points.windows(2))
+        .map(|w| w[0].distance(w[1]))
+        .sum();
+    assert!(length < 2.0, "a short stub only: {length:.1} mm");
+    assert!(too_close(&after).is_empty(), "{:?}", too_close(&after));
+}
+
+#[test]
+fn re_routing_what_the_pour_joins_anyway_just_takes_it_away() {
+    // Both pads on the top, in a top pour, joined by a track as well.
+    let track = Track::new(CopperLayer::Top, 0.25, vec![A, B]);
+    let id = track.id;
+    let mut drawing = board(&[(SMD, A), (SMD, B)], false, vec![track]);
+    let net = Netlist::new(&drawing).nets[0].name.clone();
+    board_of(&mut drawing)
+        .zones
+        .push(Zone::new(&net, CopperLayer::Top));
+    let b = board_of(&mut drawing.clone()).clone();
+    let re = Reroute::of(&b, &copper_of(&drawing), id).unwrap();
+    let mut after = rerouted(&drawing, &re);
+    let board = board_of(&mut after).clone();
+    assert!(board.tracks.is_empty(), "{:?}", board.tracks);
+    assert!(board.vias.is_empty());
+    assert!(pads_joined(&after, A, B));
+}
+
+#[test]
+fn without_a_pour_a_run_through_a_via_is_laid_again_across() {
+    let (mut drawing, [top, ..]) = through_a_via(CopperLayer::Bottom);
+    board_of(&mut drawing).zones.clear();
+    let b = board_of(&mut drawing.clone()).clone();
+    let re = Reroute::of(&b, &copper_of(&drawing), top).unwrap();
+    let after = rerouted(&drawing, &re);
+    assert!(pads_joined(&after, A, B));
 }

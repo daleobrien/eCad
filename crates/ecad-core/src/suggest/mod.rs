@@ -7,6 +7,7 @@
 mod nudge;
 mod paint;
 mod pour_link;
+mod reroute;
 mod sketch;
 #[cfg(test)]
 mod tests;
@@ -15,6 +16,7 @@ mod why;
 pub use nudge::{nudge, nudge_with};
 pub use paint::{paint_layer, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, Pours};
+pub use reroute::{reroute, Reroute};
 pub use sketch::{picked, sketch, sketch_each};
 pub use why::diagnose;
 

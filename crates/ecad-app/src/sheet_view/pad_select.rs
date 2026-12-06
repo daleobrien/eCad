@@ -7,7 +7,7 @@
 
 use super::*;
 use ecad_core::net_highlight::{NetHighlight, PadRef};
-use ecad_core::ItemRef;
+use ecad_core::{CopperLayer, ItemRef, PadSite};
 
 impl SheetView {
     /// The pad under `bp` (board millimetres), topmost footprint first.
@@ -67,7 +67,8 @@ impl SheetView {
         }
     }
 
-    /// The selected pad's details: its number, its pin's name and its net.
+    /// The selected pad's details: its number, its pin's name, the layers
+    /// it's on and its net.
     pub(crate) fn pad_details(&self, lit: Option<&NetHighlight>) -> Option<Div> {
         let (placement, index) = self.board_pad?;
         let board = self.board_ref()?;
@@ -106,6 +107,9 @@ impl SheetView {
                 .child(div().w(px(90.0)).text_sm().child(label))
                 .child(div().flex_1().text_sm().child(value))
         };
+        let layers = self
+            .picked_pad_site()
+            .map(|site| pad_layers(&site, &board.layers()));
         let number = if pad.number == 0 {
             "Mechanical".to_string()
         } else {
@@ -120,6 +124,7 @@ impl SheetView {
                 .child(div().text_sm().font_weight(FontWeight::BOLD).child("Pad"))
                 .child(row("Number", number))
                 .child(row("Pin", pin_name))
+                .when_some(layers, |card, layers| card.child(row("Layer", layers)))
                 .child(row("Net", net))
                 .child(row(
                     "Joined",
@@ -130,5 +135,31 @@ impl SheetView {
                     },
                 )),
         )
+    }
+}
+
+/// The copper layers `pad` is on, in words: "Top", "Bottom", "All 4, Top
+/// to Bottom (1.00 mm hole)", or for a bare hole, none.
+fn pad_layers(pad: &PadSite, stack: &[CopperLayer]) -> String {
+    if pad.unplated {
+        let across = pad.drill.unwrap_or(pad.size.0.min(pad.size.1));
+        return format!("None: a bare hole, {across:.2} mm");
+    }
+    let on: Vec<CopperLayer> = stack
+        .iter()
+        .copied()
+        .filter(|layer| pad.has_layer(*layer))
+        .collect();
+    let names = if on.len() == stack.len() && on.len() > 2 {
+        format!("All {}, Top to Bottom", on.len())
+    } else {
+        on.iter()
+            .map(|layer| layer.title())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match pad.drill {
+        Some(drill) => format!("{names} ({drill:.2} mm hole)"),
+        None => names,
     }
 }

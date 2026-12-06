@@ -595,7 +595,9 @@ the same control: a grey strip with the chosen option raised in white.
   every pad on the net (bolder on the one picked) and a glow along the tracks
   and vias joined to them on the board, and the net's wires, labels and pins
   in orange on the schematic, on every sheet. The PCB's details show the pad's
-  number, pin, net and how many other pads it's joined to, and its routing:
+  number, pin, the copper layers it's on (Top, Bottom, or for a
+  through-hole pad all of them, with its hole), net and how many other pads
+  it's joined to, and its routing:
   how many of its net's connections are left (and how many from this pad),
   **Re-route its track(s)** to lay the tracks ending on it again with the
   new router (one undo), and **Suggest**, **Sketch** and **Paint layer**
@@ -614,8 +616,12 @@ the same control: a grey strip with the chosen option raised in white.
 - The details also say which **net** it's on, whether the new router laid
   it (drag it to re-route) or it was drawn by hand, and how many of its
   net's connections are left to route. **Re-route** lays a laid route, or
-  a hand-drawn track with both ends on pads, again with the new router (one
-  undo). **Suggest**, **Sketch** and **Paint layer** are there too, and with
+  a hand-drawn run of tracks and vias from one pad to another (no
+  branches), again with the new router (one undo). It takes the old copper
+  away first: if the pads are then joined anyway (by a pour round them),
+  nothing goes in its place; otherwise it takes the shortest way, which on
+  a net with a pour can be a via by the pad off the pour rather than
+  tracks across. **Suggest**, **Sketch** and **Paint layer** are there too, and with
   a track or via selected they work on its net's connections. Suggest also
   lays the selected tracks' routes again: it works them out as if the old
   tracks weren't there, and accepting the new way takes the old track away.

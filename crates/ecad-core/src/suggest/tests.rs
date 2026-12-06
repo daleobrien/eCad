@@ -72,6 +72,38 @@ fn a_gap_too_narrow_says_how_much_and_what_to_move() {
 }
 
 #[test]
+fn a_via_on_a_pad_is_part_of_the_pad_not_a_gap() {
+    // Two +3V3 pads 0.4 mm apart, with a via on the upper one off to its
+    // lower edge, and the search stuck right by the via: pad and via are
+    // one piece of +3V3, so the gap named is the one between the pads, not
+    // the none between the pad and its via.
+    let mut pads = vec![pad("R1", 0.0, 0.0, 0), pad("R3", 20.0, 0.0, 0)];
+    pads.push(pad("U0", 10.0, 0.7, 1));
+    pads.push(pad("U1", 10.0, -0.7, 1));
+    let via = crate::board::Via {
+        id: uuid::Uuid::new_v4(),
+        at: Pt::new(10.0, 0.45),
+        diameter: 0.5,
+        drill: 0.3,
+    };
+    let mut board = copper(pads, Vec::new(), vec![via]);
+    // The via joins U0's pad.
+    board.group[4] = 2;
+    let r = Router::from_parts(
+        board,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let no = crate::topo::NoWay {
+        reason: "No way".into(),
+        near: Some((Pt::new(10.0, 0.18), TOP)),
+    };
+    let why = why::diagnose(&r, r.start_at(Pt::ORIGIN, TOP), 0.1, no);
+    assert!(!why.reason.contains("a via"), "{}", why.reason);
+    assert!(why.reason.contains("there's 0.40 mm"), "{}", why.reason);
+}
+
+#[test]
 fn blocked_by_one_pad_offers_no_move() {
     // One +3V3 pad right across the board: no pair of footprints to move
     // apart, so just where and what.

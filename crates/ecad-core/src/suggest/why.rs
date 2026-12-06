@@ -33,9 +33,22 @@ pub fn diagnose(router: &Router, start: Start, half: f64, no: NoWay) -> Why {
         .map(|shape| (shape.distance_to_segment(at, at), shape))
         .collect();
     near.sort_by(|x, y| x.0.total_cmp(&y.0));
+    // Copper of one net that touches (a via on its pad, a track into it) is
+    // one piece: the bottleneck is between it and the next piece, not
+    // inside it.
+    let near: Vec<&Shape> = match near.split_first() {
+        Some((&(_, first), rest)) => std::iter::once(first)
+            .chain(
+                rest.iter()
+                    .map(|&(_, shape)| shape)
+                    .filter(|shape| !one_piece(first, shape)),
+            )
+            .collect(),
+        None => Vec::new(),
+    };
     let (a, b) = match near.as_slice() {
-        [(_, a), (_, b), ..] => (*a, *b),
-        [(_, a)] => {
+        [a, b, ..] => (*a, *b),
+        [a] => {
             return Why {
                 reason: format!("{} (near {})", no.reason, router.describe(a)),
                 at: Some(at),
@@ -73,6 +86,12 @@ pub fn diagnose(router: &Router, start: Start, half: f64, no: NoWay) -> Why {
         at: Some(at),
         fix,
     }
+}
+
+/// Whether `a` and `b` are one piece of copper: on the same net, and
+/// touching.
+fn one_piece(a: &Shape, b: &Shape) -> bool {
+    a.net.is_some() && a.net == b.net && gap_between(a, b) <= 1e-6
 }
 
 /// The gap between `a` and `b` along the line between their middles.

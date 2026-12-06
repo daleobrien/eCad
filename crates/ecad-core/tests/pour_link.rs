@@ -409,3 +409,40 @@ fn without_a_pour_a_run_through_a_via_is_laid_again_across() {
     let after = rerouted(&drawing, &re);
     assert!(pads_joined(&after, A, B));
 }
+
+// Vias on pads.
+
+#[test]
+fn a_via_the_router_puts_on_a_pad_goes_in_its_middle_with_no_track_to_it() {
+    // Pad A boxed in on the top, no pour: the way out is a via down from
+    // the pad. It goes in the pad's middle, with no stub on the top.
+    let r = 1.6;
+    let corners = [
+        Pt::new(A.x - r, A.y - r),
+        Pt::new(A.x + r, A.y - r),
+        Pt::new(A.x + r, A.y + r),
+        Pt::new(A.x - r, A.y + r),
+    ];
+    let ring = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![corners[0], corners[1], corners[2], corners[3], corners[0]],
+    );
+    let drawing = board(&[(SMD, A), (SMD, B)], false, vec![ring]);
+    let laying = plan(&drawing, A, B);
+    let on_a: Vec<Pt> = laying
+        .vias
+        .iter()
+        .map(|v| v.at)
+        .filter(|at| at.distance(A) < 1.5)
+        .collect();
+    assert_eq!(on_a, vec![A], "one via, in pad A's middle");
+    let stub = laying
+        .tracks
+        .iter()
+        .any(|t| t.layer == CopperLayer::Top && t.points.iter().any(|p| p.distance(A) < 1.0));
+    assert!(!stub, "no top track to it: {:?}", laying.tracks);
+    let (after, joined) = joins(&drawing, &laying, A, B);
+    assert!(joined);
+    assert!(too_close(&after).is_empty(), "{:?}", too_close(&after));
+}

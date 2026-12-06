@@ -67,6 +67,7 @@ pub fn lay(
 ) -> Laying {
     let start = map.start();
     let half = map.half();
+    let plan = &vias_to_pads(router, map, plan, &ends, via.0);
     let mut tracks = Vec::new();
     let mut legs = Vec::new();
     for leg in &plan.legs {
@@ -87,7 +88,9 @@ pub fn lay(
             wraps,
         });
         let (points, _) = finish(router, start, (leg.layer, half), tight, style);
-        if points.len() >= 2 {
+        // A leg that's all in a pad (to a via in its middle) has no track.
+        let long = points.windows(2).any(|w| w[0].distance(w[1]) > 1e-6);
+        if points.len() >= 2 && long {
             tracks.push(Track::new(leg.layer, width, points));
         }
     }
@@ -121,6 +124,57 @@ pub fn lay(
         route,
         more: Vec::new(),
     }
+}
+
+/// `plan` with a via that lands on the pad at either end (`ends`) moved to
+/// the pad's middle, where it fits: the search puts a via in the middle of
+/// a triangle of free space, which near a pad can be anywhere on it, with
+/// a stub of track from the pad's middle out to it. A via on a one-sided
+/// pad, `via` across, goes in its middle with no track.
+fn vias_to_pads(router: &Router, map: &Map, plan: &Plan, ends: &Ends, via: f64) -> Plan {
+    let mut plan = plan.clone();
+    let n = plan.legs.len();
+    if n < 2 {
+        return plan;
+    }
+    let pad_of = |pad: Option<PadRef>| {
+        let pad = pad?;
+        router
+            .copper()
+            .pads
+            .iter()
+            .find(|p| p.placement == pad.placement && p.index == pad.pad)
+    };
+    // Where a via between legs `i` and `i + 1` would go instead, if it's
+    // on `pad` (on leg `on`'s layer).
+    let snap = |plan: &Plan, i: usize, on: usize, pad: Option<&crate::board_copper::PadSite>| {
+        let pad = pad?;
+        let at = plan.legs[i].to;
+        let one_sided = pad.drill.is_none() && !pad.unplated;
+        let touches = pad.distance_to_segment(at, at) < via / 2.0;
+        let mid = pad.center;
+        (one_sided
+            && pad.has_layer(plan.legs[on].layer)
+            && touches
+            && at.distance(mid) > 1e-6
+            && map.via_fits(router, mid))
+        .then_some(mid)
+    };
+    if let Some(mid) = snap(&plan, 0, 0, pad_of(ends.from_pad)) {
+        let first = &mut plan.legs[0];
+        first.to = mid;
+        first.from = mid;
+        first.portals.clear();
+        plan.legs[1].from = mid;
+    }
+    if let Some(mid) = snap(&plan, n - 2, n - 1, pad_of(ends.to_pad)) {
+        plan.legs[n - 2].to = mid;
+        let last = &mut plan.legs[n - 1];
+        last.from = mid;
+        last.to = mid;
+        last.portals.clear();
+    }
+    plan
 }
 
 /// The obstacle a bend at `q` on `layer` wraps (the other net's copper

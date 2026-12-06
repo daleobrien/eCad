@@ -985,3 +985,8 @@ original Swift sources have been removed from the repository.
   a top pad joined to a bottom pad by two tracks and a via, over a bottom
   pour, becomes a short stub and a via by the top pad. Suggest with such
   tracks selected says Re-route takes them away.
+- **2026-12-06 (vias on pads):** the search puts a via in the middle of a
+  triangle of free space, which at a route's end can be anywhere on its
+  pad, leaving a stub of track from the pad's middle to it. `lay` now
+  moves such a via (on a one-sided pad, where it fits) to the pad's
+  middle and drops the stub.

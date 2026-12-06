@@ -97,6 +97,41 @@ const NET_LIT_BOARD: Rgba = board_colors::NET_LIT;
 
 /// What's selected on the board, `alpha` strong: white, which stands out on
 /// the slate solder mask and every copper colour.
+/// A pad's copper filled: a true circle for a round one, else its
+/// outline, less any notches. `on_board` takes footprint millimetres to
+/// the sheet; `scale` is the board's.
+pub(crate) fn fill_pad(
+    pad: &ecad_core::Pad,
+    on_board: &dyn Fn(Pt) -> Pt,
+    scale: f64,
+    color: Rgba,
+    view: &View,
+    window: &mut Window,
+) {
+    let steps = circle_steps(view.len(pad.size.0.max(pad.size.1) * scale / 2.0));
+    if !pad.cuts.is_empty() {
+        for shape in pad.copper(steps) {
+            let contours: Vec<Vec<Pt>> = shape
+                .iter()
+                .map(|contour| contour.iter().map(|p| on_board(*p)).collect())
+                .collect();
+            fill_shape(&contours, color, view, window);
+        }
+    } else if pad.shape == PadShape::Circle {
+        // A true circle rather than an outline of straight pieces.
+        let r = pad.size.0.min(pad.size.1) / 2.0;
+        fill_circle(
+            view.sp(on_board(pad.center)),
+            view.len(r * scale),
+            color,
+            window,
+        );
+    } else {
+        let pts: Vec<Pt> = pad.outline(steps).into_iter().map(on_board).collect();
+        fill_poly(&pts, color, view, window);
+    }
+}
+
 pub(crate) fn pick_color(alpha: f32) -> Rgba {
     Rgba {
         r: 1.0,
@@ -274,21 +309,8 @@ pub fn paint_board(
                 ),
                 alpha,
             );
-            if pad.shape == PadShape::Circle {
-                // A true circle rather than an outline of straight pieces.
-                let r = pad.size.0.min(pad.size.1) / 2.0;
-                let center = view.sp(bs.pt(placement.world(pad.center)));
-                fill_circle(center, view.len(r * board.scale), color, window);
-            } else {
-                let pts: Vec<Pt> = pad
-                    .outline(circle_steps(
-                        view.len(pad.size.0.max(pad.size.1) * board.scale / 2.0),
-                    ))
-                    .into_iter()
-                    .map(|p| bs.pt(placement.world(p)))
-                    .collect();
-                fill_poly(&pts, color, view, window);
-            }
+            let on_board = |p: Pt| bs.pt(placement.world(p));
+            fill_pad(pad, &on_board, board.scale, color, view, window);
             if holes {
                 draw_pad_hole(pad, placement, bs, view, window);
             }

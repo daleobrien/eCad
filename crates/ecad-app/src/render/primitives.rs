@@ -427,6 +427,21 @@ pub(crate) fn fill_poly(pts: &[Pt], color: Rgba, view: &View, window: &mut Windo
     }
 }
 
+/// A shape filled: its outline, less any holes in it (each a contour).
+pub(crate) fn fill_shape(contours: &[Vec<Pt>], color: Rgba, view: &View, window: &mut Window) {
+    let mut pb = PathBuilder::fill();
+    for contour in contours.iter().filter(|c| c.len() >= 3) {
+        pb.move_to(view.sp(contour[0]));
+        for p in &contour[1..] {
+            pb.line_to(view.sp(*p));
+        }
+        pb.close();
+    }
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+}
+
 pub(crate) fn stroke_bezier(pts: &[Pt], width: f32, color: Rgba, view: &View, window: &mut Window) {
     let mut pb = PathBuilder::stroke(px(width));
     pb.move_to(view.sp(pts[0]));

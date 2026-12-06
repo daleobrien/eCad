@@ -45,6 +45,7 @@ mod net_edit;
 mod net_rail;
 mod no_connect;
 mod nudge_drag;
+mod pad_notch;
 mod pad_select;
 mod panels;
 mod part_details;
@@ -242,6 +243,9 @@ pub struct SheetView {
     pour_cursor: Option<Pt>,
     /// Whether the Via tool is on: each click drops a via.
     placing_via: bool,
+    /// What notching a footprint's pads clear of its holes did: the
+    /// footprint, and what to say.
+    notch_note: Option<(String, String)>,
     /// Where the Via tool's next via would go.
     via_cursor: Option<Pt>,
     /// The pour picked on the board, whose settings show.

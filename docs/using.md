@@ -800,6 +800,15 @@ the same control: a grey strip with the chosen option raised in white.
   board; it's there to compare with the route you draw.
 - The **Board** panel edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.
+- **Pads clear of holes.** When a footprint's bare holes come within one
+  of its copper pads (a reversible hot-swap socket's do), the **Board**
+  panel says so, with **Notch pads clear of holes**: each such pad gets a
+  round notch cut out round the hole, the hole's radius plus the fab's
+  least gap from a hole to copper (**Hole to track**, 0.28 mm by default).
+  The footprint is saved to the library, so every placement of it is
+  cleared; a pad with a hole under its middle is left as it is. A notched
+  pad is drawn, and goes to the Gerbers (copper, mask and paste), with the
+  notch left out.
 
 ## Making footprints
 

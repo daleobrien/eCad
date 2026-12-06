@@ -83,6 +83,7 @@ impl SheetView {
             pour_drawing: None,
             pour_cursor: None,
             placing_via: false,
+            notch_note: None,
             via_cursor: None,
             picked_pour: None,
             stitch_pitch: 5.0,

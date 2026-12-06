@@ -56,6 +56,7 @@ current version.
 | Drawing | 4 | Wires' `laid`. |
 | Drawing | 5 | The board's `routes`; classes' `style` (in `class_rules` and `net_classes`). |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
+| Footprint | 1 | Pads' `cuts`. |
 
 **Adding** a field that has a default, and is left out of the file while it
 has that default, is a new **revision**: bump the kind's revision in
@@ -334,6 +335,7 @@ front pads and drawing on the bottom and its back ones on the top.
 | `roundrect_ratio` | A rounded pad's corner radius, as a fraction of its shorter side (KiCad's default is 0.25). |
 | `mask_margin`, `paste_margin`, `paste_ratio` | The pad's own solder-mask and paste margins, when it sets them. |
 | `no_paste`, `no_mask` | `true` for a pad with no paste, or no mask opening. |
+| `cuts` | Round notches cut out of the copper, each `{"at": [x, y], "radius": r}`: its centre from the pad's centre (footprint millimetres, not turned with the pad) and radius. Written only when there are some. |
 
 **`graphics`** is the drawing on the footprint's layers: each entry has a
 `layer` — `"silk"` (silkscreen), `"fab"` (the part's outline, for assembly

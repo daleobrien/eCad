@@ -72,10 +72,23 @@ pub struct Pad {
     /// No opening in the solder mask over this pad.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_mask: bool,
+    /// Round notches cut out of the copper, keeping it clear of a hole
+    /// beside or under it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cuts: Vec<PadCut>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
     pub extra: crate::model::Extra,
+}
+
+/// A round notch cut out of a pad's copper.
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PadCut {
+    /// Its centre, from the pad's centre, footprint millimetres (not
+    /// turned with the pad).
+    pub at: Pt,
+    pub radius: f64,
 }
 
 /// One of a footprint's drawing layers, on its front or back.
@@ -227,6 +240,33 @@ impl Pad {
             .collect()
     }
 
+    /// The pad's copper in footprint millimetres: its outline less its
+    /// notches, as shapes (each an outline, then any holes in it).
+    pub fn copper(&self, steps: usize) -> Vec<Vec<Vec<Pt>>> {
+        let outline = self.outline(steps);
+        let circles: Vec<(Pt, f64)> = self
+            .cuts
+            .iter()
+            .map(|cut| (self.center + cut.at, cut.radius))
+            .collect();
+        cut_circles(&outline, &circles)
+    }
+
+    /// How far the pad's copper is from `p`, footprint millimetres (0
+    /// inside it), notches left out of account.
+    pub fn distance_to(&self, p: Pt, steps: usize) -> f64 {
+        if self.contains(p) {
+            return 0.0;
+        }
+        let outline = self.outline(steps);
+        let n = outline.len();
+        (0..n)
+            .map(|i| {
+                crate::geometry::Geometry::distance_to_segment(p, outline[i], outline[(i + 1) % n])
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
     /// Whether the pad's copper covers `p` (footprint millimetres).
     pub fn contains(&self, p: Pt) -> bool {
         let q = (p - self.center).rotated(-self.rotation, Pt::ORIGIN);
@@ -296,7 +336,74 @@ impl Pad {
     }
 }
 
+/// How many pads [`Footprint::notch_pads_clear_of_holes`] notched, and
+/// how many it couldn't (a hole under the pad's middle).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notched {
+    pub notched: usize,
+    pub not: usize,
+}
+
 impl Footprint {
+    /// The copper pads that come within `clearance` of one of the
+    /// footprint's bare round holes, not already notched clear of it: each
+    /// pad's index and the hole's centre and radius.
+    pub fn pads_over_holes(&self, clearance: f64) -> Vec<(usize, Pt, f64)> {
+        let holes: Vec<(Pt, f64)> = self
+            .pads
+            .iter()
+            .filter(|pad| pad.unplated && pad.slot.is_none())
+            .filter_map(|pad| Some((pad.hole_center(), pad.drill? / 2.0)))
+            .collect();
+        let mut found = Vec::new();
+        for (i, pad) in self.pads.iter().enumerate() {
+            if pad.unplated {
+                continue;
+            }
+            for &(at, r) in &holes {
+                let cleared = pad.cuts.iter().any(|cut| {
+                    let centre = pad.center + cut.at;
+                    cut.radius - centre.distance(at) >= r + clearance - 1e-6
+                });
+                if !cleared && pad.distance_to(at, 32) < r + clearance - 1e-6 {
+                    found.push((i, at, r));
+                }
+            }
+        }
+        found
+    }
+
+    /// Cut a round notch out of each copper pad that comes within
+    /// `clearance` of one of the footprint's bare round holes: the hole's
+    /// radius plus `clearance`, round the hole. A pad whose middle the
+    /// notch would take is left as it is.
+    pub fn notch_pads_clear_of_holes(&mut self, clearance: f64) -> Notched {
+        let mut done = Notched::default();
+        let mut notched = std::collections::HashSet::new();
+        let mut not = std::collections::HashSet::new();
+        for (i, at, r) in self.pads_over_holes(clearance) {
+            let pad = &mut self.pads[i];
+            let radius = r + clearance;
+            if pad.center.distance(at) < radius {
+                not.insert(i);
+                continue;
+            }
+            let offset = at - pad.center;
+            match pad
+                .cuts
+                .iter_mut()
+                .find(|cut| cut.at.distance(offset) < 1e-6)
+            {
+                Some(cut) => cut.radius = cut.radius.max(radius),
+                None => pad.cuts.push(PadCut { at: offset, radius }),
+            }
+            notched.insert(i);
+        }
+        done.notched = notched.len();
+        done.not = not.difference(&notched).count();
+        done
+    }
+
     /// The box a placement stands in for when its footprint can't be found,
     /// in footprint millimetres.
     pub const MISSING: Rect = Rect::new(-2.0, -2.0, 4.0, 4.0);
@@ -367,6 +474,33 @@ fn sample_ellipse(rx: f64, ry: f64, steps: usize) -> Vec<Pt> {
         .map(|k| {
             let a = k as f64 / steps as f64 * std::f64::consts::TAU;
             Pt::new(rx * a.cos(), ry * a.sin())
+        })
+        .collect()
+}
+
+/// `outline` less the round `circles` (centre, radius), as shapes: each an
+/// outline, then any holes in it.
+pub fn cut_circles(outline: &[Pt], circles: &[(Pt, f64)]) -> Vec<Vec<Vec<Pt>>> {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+
+    use crate::pour::outlines::{circle, polygon};
+
+    if circles.is_empty() {
+        return vec![vec![outline.to_vec()]];
+    }
+    let subject: Vec<Vec<[f64; 2]>> = vec![polygon(outline)];
+    let clip: Vec<Vec<[f64; 2]>> = circles.iter().map(|(c, r)| circle(*c, *r)).collect();
+    let shapes: Vec<Vec<Vec<[f64; 2]>>> =
+        subject.overlay(&clip, OverlayRule::Difference, FillRule::NonZero);
+    shapes
+        .into_iter()
+        .map(|shape| {
+            shape
+                .into_iter()
+                .map(|contour| contour.into_iter().map(|[x, y]| Pt::new(x, y)).collect())
+                .collect()
         })
         .collect()
 }

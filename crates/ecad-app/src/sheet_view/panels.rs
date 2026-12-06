@@ -212,6 +212,9 @@ impl SheetView {
                 );
                 content =
                     content.child(self.footprint_row(placement.part, &placement.footprint, cx));
+                if let Some(row) = self.notch_row(&placement.footprint, cx) {
+                    content = content.child(row);
+                }
                 let lit = self.net_highlight();
                 if let Some(pad) = self.pad_details(lit.as_ref()) {
                     content = content.child(pad);

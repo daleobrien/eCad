@@ -57,20 +57,8 @@ pub(crate) fn draw_drafts(
                     continue;
                 };
                 let color = faded(pad_color(pad.back, pad.drill.is_some(), from_below), alpha);
-                if pad.shape == PadShape::Circle {
-                    let r = pad.size.0.min(pad.size.1) / 2.0;
-                    fill_circle(
-                        view.sp(bs.pt(pad.center)),
-                        view.len(r * board.scale),
-                        color,
-                        window,
-                    );
-                } else {
-                    let steps =
-                        circle_steps(view.len(pad.size.0.max(pad.size.1) * board.scale / 2.0));
-                    let pts: Vec<Pt> = pad.outline(steps).into_iter().map(|p| bs.pt(p)).collect();
-                    fill_poly(&pts, color, view, window);
-                }
+                let on_board = |p: Pt| bs.pt(p);
+                fill_pad(pad, &on_board, board.scale, color, view, window);
                 if holes {
                     draw_pad_hole(pad, &here, bs, view, window);
                 }

@@ -286,19 +286,7 @@ pub(crate) fn draw_footprint_alone(
         let bottom = pad.on_bottom(placement);
         let color = pad_color(bottom, pad.drill.is_some(), bs.seen_from_below());
         let color = faded(color, alpha);
-        if pad.shape == PadShape::Circle {
-            let r = pad.size.0.min(pad.size.1) / 2.0;
-            fill_circle(
-                view.sp(on_board(pad.center)),
-                view.len(r * scale),
-                color,
-                window,
-            );
-        } else {
-            let steps = circle_steps(view.len(pad.size.0.max(pad.size.1) * scale / 2.0));
-            let pts: Vec<Pt> = pad.outline(steps).into_iter().map(&on_board).collect();
-            fill_poly(&pts, color, view, window);
-        }
+        fill_pad(pad, &on_board, scale, color, view, window);
         if solid {
             draw_pad_hole(pad, placement, bs, view, window);
         }

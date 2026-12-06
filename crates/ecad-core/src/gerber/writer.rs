@@ -85,6 +85,10 @@ impl GerberWriter {
 
     /// A pad, grown by `grow` on every side (mask openings and fill gaps).
     pub(crate) fn pad(&mut self, site: &PadSite, grow: f64) {
+        if !site.cuts.is_empty() {
+            self.notched_pad(site, grow);
+            return;
+        }
         let mut w = site.size.0 + 2.0 * grow;
         let mut h = site.size.1 + 2.0 * grow;
         let turns = site.rotation / (PI / 2.0);
@@ -123,6 +127,60 @@ impl GerberWriter {
                 })
                 .collect();
             self.region(&poly);
+        }
+    }
+
+    /// A pad with notches cut out of it, grown by `grow` (its notches
+    /// shrinking by as much): drawn as regions, any holes left in the
+    /// copper cleared.
+    fn notched_pad(&mut self, site: &PadSite, grow: f64) {
+        let (w, h) = (site.size.0 + 2.0 * grow, site.size.1 + 2.0 * grow);
+        let outline = match (site.shape, &site.corners) {
+            (PadShape::Circle, _) | (_, None) => rounded_rectangle(
+                site.center,
+                w.min(h),
+                w.min(h),
+                w.min(h) / 2.0,
+                site.rotation,
+            ),
+            (PadShape::Oval, _) => {
+                rounded_rectangle(site.center, w, h, w.min(h) / 2.0, site.rotation)
+            }
+            (PadShape::RoundRect, _) => {
+                rounded_rectangle(site.center, w, h, site.corner_radius + grow, site.rotation)
+            }
+            (PadShape::Rect, Some(corners)) => {
+                let c = site.center;
+                corners
+                    .iter()
+                    .map(|q| {
+                        Pt::new(
+                            c.x + (q.x - c.x) * w / site.size.0,
+                            c.y + (q.y - c.y) * h / site.size.1,
+                        )
+                    })
+                    .collect()
+            }
+        };
+        let circles: Vec<(Pt, f64)> = site
+            .cuts
+            .iter()
+            .map(|(at, radius)| (*at, radius - grow))
+            .filter(|(_, radius)| *radius > 0.0)
+            .collect();
+        for shape in crate::footprint::cut_circles(&outline, &circles) {
+            let mut contours = shape.iter();
+            if let Some(outer) = contours.next() {
+                self.region(outer);
+            }
+            let holes: Vec<&Vec<Pt>> = contours.collect();
+            if !holes.is_empty() {
+                self.clear(true);
+                for hole in holes {
+                    self.region(hole);
+                }
+                self.clear(false);
+            }
         }
     }
 

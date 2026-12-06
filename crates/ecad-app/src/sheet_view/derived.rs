@@ -43,6 +43,12 @@ struct Cached {
 }
 
 impl SheetView {
+    /// Work everything out afresh next time: a footprint changed under the
+    /// same name.
+    pub(crate) fn forget_derived(&self) {
+        *self.derived_cache.0.borrow_mut() = None;
+    }
+
     /// What's worked out from the drawing as it is now.
     pub(crate) fn derived(&self) -> Rc<Derived> {
         let footprints = self.footprints_loaded();

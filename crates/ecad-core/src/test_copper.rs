@@ -33,6 +33,7 @@ pub(crate) fn pad(reference: &str, x: f64, y: f64, net: usize) -> PadSite {
         corner_radius: 0.0,
         mask_grow: None,
         paste_grow: None,
+        cuts: Vec::new(),
     }
 }
 

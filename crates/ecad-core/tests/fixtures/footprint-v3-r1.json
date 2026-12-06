@@ -1,0 +1,30 @@
+{
+  "format": "ecad.footprint",
+  "version": 3,
+  "revision": 1,
+  "body": {
+    "name": "Notched",
+    "description": "A pad notched clear of a bare hole beside it",
+    "pads": [
+      {
+        "number": 1,
+        "shape": "rect",
+        "center": [3.275, -5.95],
+        "size": [2.6, 2.6],
+        "rotation": 0.0,
+        "cuts": [{"at": [1.725, 2.2], "radius": 1.8}]
+      },
+      {
+        "number": 0,
+        "shape": "circle",
+        "center": [5.0, -3.75],
+        "size": [3.0, 3.0],
+        "rotation": 0.0,
+        "drill": 3.0,
+        "unplated": true
+      }
+    ],
+    "graphics": [],
+    "texts": []
+  }
+}

@@ -156,3 +156,18 @@ fn a_newer_revision_opens_with_a_note() {
     assert!(drawing.hop_overs);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn footprint_revision_one_keeps_pad_notches() {
+    use ecad_core::document::{read_footprint, write_footprint, FOOTPRINT_REVISION};
+    let footprint = read_footprint(&fixture("footprint-v3-r1.json")).unwrap();
+    let cuts = &footprint.pads[0].cuts;
+    assert_eq!(cuts.len(), 1);
+    assert_eq!(cuts[0].radius, 1.8);
+    assert_eq!(cuts[0].at, ecad_core::Pt::new(1.725, 2.2));
+    let saved = write_footprint(&footprint).unwrap();
+    assert_eq!(inspect(&saved).unwrap().revision, FOOTPRINT_REVISION);
+    assert_eq!(read_footprint(&saved).unwrap(), footprint);
+    // A pad without notches doesn't write them.
+    assert!(saved_json(&saved)["body"]["pads"][1].get("cuts").is_none());
+}

@@ -49,7 +49,7 @@ pub const FOOTPRINT_VERSION: u32 = 3;
 /// fields an older app wouldn't show.
 pub const DRAWING_REVISION: u32 = 5;
 pub const PART_REVISION: u32 = 1;
-pub const FOOTPRINT_REVISION: u32 = 0;
+pub const FOOTPRINT_REVISION: u32 = 1;
 
 /// The version and format found in a file, without decoding the body.
 #[derive(Clone, Debug, PartialEq, Eq)]

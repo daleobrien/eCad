@@ -996,3 +996,14 @@ original Swift sources have been removed from the repository.
   pad's middle, a track corner or via, a track (cut there by
   `Board::place_via`, so both halves join it) or the grid, with a ghost at
   the cursor. While routing it still drops a via at the last corner.
+- **2026-12-06 (pads notched clear of holes):** pads can have round
+  notches (`Pad.cuts`, footprint revision 1). `Footprint::pads_over_holes`
+  finds pads a bare hole of the footprint comes within a clearance of, and
+  `notch_pads_clear_of_holes` notches them (not one with the hole under its
+  middle). `Pad::copper` is the outline less its notches (`i_overlay`):
+  pads are drawn with it, and the Gerbers draw a notched pad as regions
+  (copper, mask and paste, each notch shrinking by the growth). A
+  placement's details offer **Notch pads clear of holes**, with the fab's
+  hole-to-track gap, saving the footprint to the library
+  (`sheet_view/pad_notch.rs`). Spacing checks and pours still treat a
+  notched pad as whole, which only errs on the safe side.

@@ -53,6 +53,8 @@ pub struct PadSite {
     pub mask_grow: Option<f64>,
     /// How far the paste reaches past the copper; `None` for no paste.
     pub paste_grow: Option<f64>,
+    /// Round notches cut out of its copper: centre on the board, radius.
+    pub cuts: Vec<(Pt, f64)>,
 }
 
 impl PadSite {
@@ -616,6 +618,11 @@ fn pad_site(
         corner_radius: pad.corner_radius(),
         mask_grow: pad.mask_grow(),
         paste_grow: pad.paste_grow(),
+        cuts: pad
+            .cuts
+            .iter()
+            .map(|cut| (placement.world(pad.center + cut.at), cut.radius))
+            .collect(),
     }
 }
 
@@ -730,6 +737,7 @@ mod tests {
             corner_radius: 0.25,
             mask_grow: Some(0.05),
             paste_grow: Some(0.0),
+            cuts: Vec::new(),
         };
         assert!(pad.contains(Pt::new(0.5, 0.0)));
         assert!(!pad.contains(Pt::new(2.0, 0.0)));

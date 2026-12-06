@@ -958,3 +958,10 @@ original Swift sources have been removed from the repository.
   builds its map in the background too. A route costs about 120 ms on a
   4-layer keyboard board, nearly all in building the map: speeding that
   up is next.
+- **2026-12-06 (faster map):** building the new router's map is about
+  13× faster (156 ms to 12 ms for a 4-layer keyboard board; Suggest on its
+  40 connections 5.2 s to 0.45 s), with the same routes. Nearly all the
+  time went in telling which triangles are free, each tested against
+  every hole's outline: now each outline keeps its bounding box and only
+  the few that could hold the point are tested (`topo::space::Inside`).
+  The layers are built on threads of their own.

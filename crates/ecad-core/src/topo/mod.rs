@@ -75,10 +75,17 @@ impl Map {
         stack: &[CopperLayer],
     ) -> Self {
         let room = space::Room { start, half };
-        let layers = stack
-            .iter()
-            .map(|layer| FreeSpace::new(router, room, outline, *layer))
-            .collect();
+        // Each layer's free space on a thread of its own.
+        let layers = std::thread::scope(|scope| {
+            let building: Vec<_> = stack
+                .iter()
+                .map(|layer| scope.spawn(move || FreeSpace::new(router, room, outline, *layer)))
+                .collect();
+            building
+                .into_iter()
+                .map(|b| b.join().expect("building a layer's free space"))
+                .collect()
+        });
         Self {
             layers,
             start,

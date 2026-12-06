@@ -66,11 +66,12 @@ impl FreeSpace {
         let board: Shapes = vec![vec![polygon(outline)]];
         let area: Shapes = board.overlay(&clip, OverlayRule::Difference, FillRule::NonZero);
         let cdt = triangulate(&area);
+        let inside = Inside::new(&area);
         let mut free = vec![false; cdt.num_all_faces()];
         for face in cdt.inner_faces() {
             let [a, b, c] = face.vertices().map(|v| pt(v.position()));
             let middle = (a + b + c) * (1.0 / 3.0);
-            free[face.fix().index()] = area.iter().any(|shape| shape_contains(shape, middle));
+            free[face.fix().index()] = inside.contains(middle);
         }
         Self { layer, cdt, free }
     }
@@ -188,6 +189,72 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
     out
 }
 
+/// Shapes (an outline and its holes each) ready to say what's inside
+/// them quickly: each outline's bounding box is kept, so a point is only
+/// tested against the few it could be in. The same answer as
+/// [`shape_contains`] on each.
+struct Inside<'a> {
+    /// Each shape's outline and holes, with their bounding boxes.
+    shapes: Vec<Vec<(Bounds, &'a Contour)>>,
+}
+
+/// A bounding box: least and most x and y.
+#[derive(Clone, Copy)]
+struct Bounds([f64; 4]);
+
+impl Bounds {
+    fn of(contour: &Contour) -> Self {
+        let mut b = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for p in contour {
+            b = [
+                b[0].min(p[0]),
+                b[1].min(p[1]),
+                b[2].max(p[0]),
+                b[3].max(p[1]),
+            ];
+        }
+        Self(b)
+    }
+
+    fn holds(&self, p: Pt) -> bool {
+        let [x0, y0, x1, y1] = self.0;
+        p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1
+    }
+}
+
+impl<'a> Inside<'a> {
+    fn new(area: &'a Shapes) -> Self {
+        let shapes = area
+            .iter()
+            .map(|shape| shape.iter().map(|c| (Bounds::of(c), c)).collect())
+            .collect();
+        Self { shapes }
+    }
+
+    /// Whether `p` is inside one of the shapes (in its outline, out of its
+    /// holes).
+    fn contains(&self, p: Pt) -> bool {
+        self.shapes.iter().any(|shape| match shape.split_first() {
+            Some(((bounds, outline), holes)) => {
+                bounds.holds(p)
+                    && within(outline, p)
+                    && !holes.iter().any(|(b, hole)| b.holds(p) && within(hole, p))
+            }
+            None => false,
+        })
+    }
+}
+
+/// Whether `p` is inside `contour` (even-odd).
+fn within(contour: &Contour, p: Pt) -> bool {
+    shape_contains(std::slice::from_ref(contour), p)
+}
+
 /// A constrained Delaunay triangulation of `area`, its outlines and holes'
 /// sides fixed.
 fn triangulate(area: &Shapes) -> Cdt {
@@ -205,4 +272,36 @@ fn triangulate(area: &Shapes) -> Cdt {
         }
     }
     cdt
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A square contour from (x0, y0) to (x1, y1).
+    fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Contour {
+        vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+    }
+
+    #[test]
+    fn inside_answers_as_shape_contains_does() {
+        // A board with two holes, one touching another's box, and a second
+        // shape sitting in the first's hole.
+        let area: Shapes = vec![
+            vec![
+                square(0.0, 0.0, 20.0, 10.0),
+                square(2.0, 2.0, 8.0, 8.0),
+                square(7.0, 3.0, 12.0, 6.0),
+            ],
+            vec![square(3.0, 3.0, 5.0, 5.0)],
+        ];
+        let inside = Inside::new(&area);
+        for i in -4..=88 {
+            for j in -4..=48 {
+                let p = Pt::new(i as f64 * 0.25 + 0.01, j as f64 * 0.25 + 0.01);
+                let expected = area.iter().any(|shape| shape_contains(shape, p));
+                assert_eq!(inside.contains(p), expected, "at {p:?}");
+            }
+        }
+    }
 }

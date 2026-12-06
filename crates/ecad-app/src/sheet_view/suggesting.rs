@@ -267,11 +267,17 @@ impl SheetView {
         let reach = 4.0 / (self.zoom.max(0.0001) as f64 * board.scale);
         s.list.iter().position(|suggestion| {
             suggestion.result.as_ref().is_ok_and(|laying| {
-                laying.tracks.iter().any(|track| {
+                let on_track = laying.tracks.iter().any(|track| {
                     track.points.windows(2).any(|w| {
                         Geometry::distance_to_segment(bp, w[0], w[1]) <= track.width / 2.0 + reach
                     })
-                })
+                });
+                // A via alone (one in a pad, down to a pour) is picked too.
+                on_track
+                    || laying
+                        .vias
+                        .iter()
+                        .any(|via| via.at.distance(bp) <= via.diameter / 2.0 + reach)
             })
         })
     }

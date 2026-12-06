@@ -965,3 +965,14 @@ original Swift sources have been removed from the repository.
   every hole's outline: now each outline keeps its bounding box and only
   the few that could hold the point are tested (`topo::space::Inside`).
   The layers are built on threads of their own.
+- **2026-12-06 (routing through pours):** on a net with a pour, Suggest,
+  the Route buttons and Re-route (`suggest::plan_connection`) also try
+  joining through the pour: each end not on it reaches it by a short
+  stub on its own layer, a stub to a via beside the pad down into a pour
+  on another layer, or a via in the pad (`suggest/pour_link.rs`), and
+  that way is taken when it costs less than the track across (length,
+  plus 3 mm a via; a via in a pad 2 mm more). The pours are filled for
+  this with islands kept, so a bottom pour under SMD parts counts, and
+  again after each route is put. A connection the copper or a pour
+  already joins is skipped. A laying can now carry more than one route
+  record (`Laying::more`, `records`).

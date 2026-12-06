@@ -31,6 +31,28 @@ pub struct Laying {
     pub tracks: Vec<Track>,
     pub vias: Vec<Via>,
     pub route: LaidRoute,
+    /// Routes beyond the first: a connection made through a pour can lay
+    /// a short stub at each end.
+    pub more: Vec<LaidRoute>,
+}
+
+impl Laying {
+    /// Its routes' records, to keep on the board: the first unless it
+    /// has no copper (a connection made by a via in a pad alone), then the
+    /// rest.
+    pub fn records(&self) -> impl Iterator<Item = &LaidRoute> {
+        let first = (!self.route.tracks.is_empty()).then_some(&self.route);
+        first.into_iter().chain(&self.more)
+    }
+
+    /// How long its tracks are in all, millimetres.
+    pub fn length(&self) -> f64 {
+        self.tracks
+            .iter()
+            .flat_map(|t| t.points.windows(2))
+            .map(|w| w[0].distance(w[1]))
+            .sum()
+    }
 }
 
 /// `plan` (found on `map`) laid as tracks `width` wide in `style`, with
@@ -97,6 +119,7 @@ pub fn lay(
         tracks,
         vias,
         route,
+        more: Vec::new(),
     }
 }
 

@@ -7,9 +7,9 @@
 
 use super::routing_job::Progress;
 use super::*;
-use ecad_core::connections::{Connections, End};
+use ecad_core::connections::End;
 use ecad_core::laid::Laying;
-use ecad_core::suggest::{plan_route, put, Request};
+use ecad_core::suggest::{joined, plan_connection, plan_route, put, Pours, Request};
 use ecad_core::{BoardCopper, Netlist};
 
 /// The copper layers (a bitmask) of the pad centred at `at`, or `layer`.
@@ -157,18 +157,12 @@ fn lay_all(
     let mut drawing = drawing.clone();
     let mut layings = Vec::new();
     let mut failed = Vec::new();
+    let mut pours = Pours::default();
     for (from, to) in wanted {
         if progress.stopped() {
             break;
         }
-        let still = Connections::new(&BoardCopper::new(&drawing, footprints))
-            .list
-            .iter()
-            .any(|c| {
-                (c.from.placement, c.from.pad, c.to.placement, c.to.pad)
-                    == (from.placement, from.pad, to.placement, to.pad)
-            });
-        if still {
+        if !joined(&drawing, footprints, &mut pours, from.at, to.at) {
             let request = Request {
                 from: from.at,
                 from_layers: None,
@@ -176,9 +170,9 @@ fn lay_all(
                 to_layers: None,
                 width: None,
             };
-            match plan_route(&drawing, footprints, &netlist, request) {
+            match plan_connection(&drawing, footprints, &netlist, &mut pours, request) {
                 Ok(laying) => {
-                    put(&mut drawing, &laying);
+                    pours.put(&mut drawing, &laying);
                     layings.push(laying);
                 }
                 Err(why) => {

@@ -728,7 +728,14 @@ the same control: a grey strip with the chosen option raised in white.
   found so far. On a board with inner layers, the new router uses them:
   copper on the top and bottom costs it a little more, so a route that
   takes vias anyway, or a long one, runs inside, and a short hop between
-  pads on one face stays there. **Return** (or **Accept all**) lays them all as one
+  pads on one face stays there. On a net with a pour, a connection can
+  go through the pour instead of by a track across: each pad not already
+  on it gets a short stub to the pour on its own layer, or to a via down
+  into a pour on another layer, or (boxed in, with no room for a stub) a
+  via in the pad itself; that's used when it's shorter than the track
+  across (a via counting as 3 mm), so a short hop stays a track. A
+  connection the pour already makes is left out. The Route buttons and
+  **Re-route** do the same. **Return** (or **Accept all**) lays them all as one
   undo, clicking a ghost lays just that one, and **Esc** (or **Dismiss**)
   drops them; changing the board drops them too. One it can't route gets a
   red ring on the board where it got stuck, and the card says why: for a

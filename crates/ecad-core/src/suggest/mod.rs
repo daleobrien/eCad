@@ -6,6 +6,7 @@
 
 mod nudge;
 mod paint;
+mod pour_link;
 mod sketch;
 #[cfg(test)]
 mod tests;
@@ -13,6 +14,7 @@ mod why;
 
 pub use nudge::{nudge, nudge_with};
 pub use paint::{paint_layer, paint_with, Painted};
+pub use pour_link::{cost, plan_connection, Pours};
 pub use sketch::{picked, sketch, sketch_each};
 pub use why::diagnose;
 
@@ -188,7 +190,7 @@ pub fn route_along(
 }
 
 /// The board's setup in `drawing`, if it has a board.
-fn setup(drawing: &Drawing) -> Option<Setup> {
+pub(super) fn setup(drawing: &Drawing) -> Option<Setup> {
     let page = drawing.board_page_index()?;
     let board = drawing.pages[page].board.as_ref()?;
     let limits = board.limits();
@@ -233,7 +235,9 @@ fn plan_along(
 }
 
 /// A suggestion for each of `wanted` (pairs of pads) on the board in
-/// `drawing`, in turn, each round the ones before.
+/// `drawing`, in turn, each round the ones before; on a net with a pour,
+/// through the pour where that's shorter. One an earlier one (or the pour)
+/// already joined is left out.
 pub fn suggest(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
@@ -257,7 +261,11 @@ pub fn suggest_each(
 ) {
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
+    let mut pours = Pours::default();
     for (from, to) in wanted {
+        if joined(&drawing, footprints, &mut pours, from.at, to.at) {
+            continue;
+        }
         let request = Request {
             from: from.at,
             from_layers: None,
@@ -265,9 +273,9 @@ pub fn suggest_each(
             to_layers: None,
             width: None,
         };
-        let result = plan_route(&drawing, footprints, &netlist, request);
+        let result = plan_connection(&drawing, footprints, &netlist, &mut pours, request);
         if let Ok(laying) = &result {
-            put(&mut drawing, laying);
+            pours.put(&mut drawing, laying);
         }
         let go_on = each(Suggestion {
             from: from.clone(),
@@ -280,6 +288,27 @@ pub fn suggest_each(
     }
 }
 
+/// Whether the pads centred at `a` and `b` on the board in `drawing` are
+/// joined already, by copper or a pour.
+pub fn joined(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    pours: &mut Pours,
+    a: Pt,
+    b: Pt,
+) -> bool {
+    let fills = pours.of(drawing, footprints);
+    let copper = BoardCopper::with_fills(drawing, footprints, Some(fills));
+    let group = |at: Pt| {
+        copper
+            .pads
+            .iter()
+            .position(|pad| pad.center.distance(at) < 1e-6)
+            .map(|i| copper.group[i])
+    };
+    matches!((group(a), group(b)), (Some(x), Some(y)) if x == y)
+}
+
 /// Put `laying` on the board in `drawing`.
 pub fn put(drawing: &mut Drawing, laying: &Laying) {
     let Some(page) = drawing.board_page_index() else {
@@ -288,7 +317,7 @@ pub fn put(drawing: &mut Drawing, laying: &Laying) {
     if let Some(board) = drawing.pages[page].board.as_mut() {
         board.tracks.extend(laying.tracks.iter().cloned());
         board.vias.extend(laying.vias.iter().cloned());
-        board.routes.push(laying.route.clone());
+        board.routes.extend(laying.records().cloned());
         board.forget_pinned_routes();
     }
 }

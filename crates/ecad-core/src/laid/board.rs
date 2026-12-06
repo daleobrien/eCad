@@ -183,6 +183,7 @@ pub(super) fn reflow_one(
                 tracks,
                 vias: Vec::new(),
                 route: record,
+                more: Vec::new(),
             }
         }
     };

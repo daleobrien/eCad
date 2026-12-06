@@ -1,0 +1,398 @@
+//! Joining through a pour: on a net with a pour, a connection can be made
+//! by the pour rather than by a track all the way. Each end not already on
+//! the pour reaches it the shortest way it can: a short stub to the pour on
+//! its own layer, a stub to a via down into a pour on another layer, or a
+//! via in the pad itself. The connection goes that way when it costs less
+//! than the track straight across ([`plan_connection`]).
+
+use std::collections::HashMap;
+
+use uuid::Uuid;
+
+use super::{plan_route, put, Request, Setup, Why};
+use crate::band::Style;
+use crate::board::{CopperLayer, Via};
+use crate::board_copper::{layer_bit, BoardCopper};
+use crate::footprint::Footprint;
+use crate::geometry::{Geometry, Pt};
+use crate::laid::{lay, Ends, LaidRoute, Laying, PadRef};
+use crate::model::Drawing;
+use crate::netlist::Netlist;
+use crate::pour::{fill_board, piece_contains, Fill};
+use crate::route::Router;
+use crate::rules::{guessed_base, net_style};
+use crate::topo::{Map, Plan, VIA_COST};
+
+/// How far from a pad's edge a stub reaches for its pour, millimetres.
+const REACH: f64 = 5.0;
+/// How far apart the rings of places tried round a pad are, millimetres.
+const RING: f64 = 0.25;
+/// How many places are tried on each ring.
+const ANGLES: usize = 16;
+/// How many places a stub is tried to, for each end and piece of pour.
+const TRIES: usize = 4;
+/// What a via in a pad costs on top of a via's own cost, millimetres of
+/// track: it wants filling at the fab, so a short stub to a via beside the
+/// pad goes first.
+const IN_PAD: f64 = 2.0;
+/// How far a via beside a pad stands off its copper, millimetres.
+const STAND_OFF: f64 = 0.1;
+
+/// The pours' fills on a board being routed in turn: filled when first
+/// asked for, and again once a route has been put since.
+#[derive(Default)]
+pub struct Pours {
+    fills: Option<Vec<Fill>>,
+}
+
+impl Pours {
+    /// The fills of the board in `drawing`, as it is now, islands kept: a
+    /// pour nothing reaches yet (one on the bottom under SMD parts, say)
+    /// is still somewhere to go.
+    pub fn of(&mut self, drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> &[Fill] {
+        self.fills.get_or_insert_with(|| {
+            let mut kept = drawing.clone();
+            if let Some(board) = kept
+                .board_page_index()
+                .and_then(|page| kept.pages[page].board.as_mut())
+            {
+                for zone in &mut board.zones {
+                    zone.keep_islands = true;
+                }
+            }
+            fill_board(&kept, footprints)
+        })
+    }
+
+    /// Put `laying` on the board in `drawing`; the fills are out of date.
+    pub fn put(&mut self, drawing: &mut Drawing, laying: &Laying) {
+        put(drawing, laying);
+        self.fills = None;
+    }
+}
+
+/// What a laying costs: its length, and [`VIA_COST`] for each via.
+pub fn cost(laying: &Laying) -> f64 {
+    laying.length() + VIA_COST * laying.vias.len() as f64
+}
+
+/// The way to make the connection `request` asks for on the board in
+/// `drawing` (whose nets are `netlist`): the route straight across, or,
+/// on a net with a pour, through the pour when that costs less.
+pub fn plan_connection(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    pours: &mut Pours,
+    request: Request,
+) -> Result<Laying, Why> {
+    let direct = plan_route(drawing, footprints, netlist, request);
+    let has_pours = drawing
+        .board_page_index()
+        .and_then(|page| drawing.pages[page].board.as_ref())
+        .is_some_and(|board| !board.zones.is_empty());
+    if !has_pours {
+        return direct;
+    }
+    let fills = pours.of(drawing, footprints);
+    let Some((by_pour, laying)) = through_pour(drawing, footprints, netlist, fills, request) else {
+        return direct;
+    };
+    match direct {
+        Ok(straight) if cost(&straight) <= by_pour => Ok(straight),
+        _ => Ok(laying),
+    }
+}
+
+/// A piece of a pour of the net being joined.
+struct Piece<'a> {
+    layer: CopperLayer,
+    shape: &'a [Vec<Pt>],
+    /// The copper group it joins, if it touches any.
+    group: Option<usize>,
+}
+
+impl Piece<'_> {
+    /// Whether `p` is in it, at least `margin` in from its edges.
+    fn holds(&self, p: Pt, margin: f64) -> bool {
+        piece_contains(self.shape, p)
+            && self.shape.iter().all(|contour| {
+                let n = contour.len();
+                (0..n).all(|i| {
+                    Geometry::distance_to_segment(p, contour[i], contour[(i + 1) % n]) >= margin
+                })
+            })
+    }
+}
+
+/// How an end reaches a piece: what it costs, and the copper it adds
+/// (none when it's on the piece already).
+struct Reach {
+    cost: f64,
+    laying: Option<Laying>,
+}
+
+/// The connection `request` asks for made through a pour of its net, and
+/// what that costs; `None` if its ends aren't pads, its net has no pour,
+/// or no piece of pour can be reached from both ends.
+fn through_pour(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    fills: &[Fill],
+    request: Request,
+) -> Option<(f64, Laying)> {
+    let setup = super::setup(drawing)?;
+    let copper = BoardCopper::with_fills(drawing, footprints, Some(fills));
+    let pad_at = |at: Pt| {
+        copper
+            .pads
+            .iter()
+            .position(|pad| pad.center.distance(at) < 1e-6)
+    };
+    let (a, b) = (pad_at(request.from)?, pad_at(request.to)?);
+    let net = copper.pads[a].net?;
+    let pieces: Vec<Piece> = fills
+        .iter()
+        .filter(|fill| fill.net == Some(net))
+        .flat_map(|fill| {
+            let copper = &copper;
+            fill.shapes.iter().map(move |shape| Piece {
+                layer: fill.layer,
+                shape,
+                group: copper
+                    .touching(shape, fill.layer)
+                    .first()
+                    .map(|&i| copper.group[i]),
+            })
+        })
+        .collect();
+    if pieces.is_empty() {
+        return None;
+    }
+    let router = Router::new(drawing, footprints)?;
+    let width = request
+        .width
+        .or_else(|| router.limits().width(Some(net)))
+        .unwrap_or(setup.track_width);
+    let style = netlist
+        .nets
+        .get(net)
+        .map(|n| net_style(drawing, &n.name, guessed_base(drawing, n)))
+        .unwrap_or_default();
+    let end = End {
+        router: &router,
+        copper: &copper,
+        setup: &setup,
+        style: (style, width),
+    };
+    let from = end.reaches(a, &pieces);
+    let to = end.reaches(b, &pieces);
+    let (best, (x, y)) = from
+        .into_iter()
+        .zip(to)
+        .filter_map(|(x, y)| Some((x.as_ref()?.cost + y.as_ref()?.cost, (x?, y?))))
+        .min_by(|p, q| p.0.total_cmp(&q.0))?;
+    let parts: Vec<Laying> = [x.laying, y.laying].into_iter().flatten().collect();
+    // Both on one piece already: nothing to add.
+    let mut parts = parts.into_iter();
+    let mut laying = parts.next()?;
+    for part in parts {
+        laying.more.extend(part.records().cloned());
+        laying.tracks.extend(part.tracks);
+        laying.vias.extend(part.vias);
+    }
+    Some((best, laying))
+}
+
+/// What reaching a pour from a pad needs.
+struct End<'a> {
+    router: &'a Router,
+    copper: &'a BoardCopper,
+    setup: &'a Setup,
+    style: (Style, f64),
+}
+
+impl End<'_> {
+    /// How pad `p` reaches each of `pieces`, if it can.
+    fn reaches(&self, p: usize, pieces: &[Piece]) -> Vec<Option<Reach>> {
+        let pad = &self.copper.pads[p];
+        let group = self.copper.group[p];
+        let on = |piece: &Piece| piece.group == Some(group);
+        if pieces.iter().all(on) {
+            return pieces
+                .iter()
+                .map(|_| {
+                    Some(Reach {
+                        cost: 0.0,
+                        laying: None,
+                    })
+                })
+                .collect();
+        }
+        let Some(layer) = self
+            .setup
+            .stack
+            .iter()
+            .copied()
+            .find(|layer| pad.has_layer(*layer))
+        else {
+            return pieces.iter().map(|_| None).collect();
+        };
+        let (_, width) = self.style;
+        let half = width / 2.0;
+        let start = self.router.start_at(pad.center, layer);
+        let map = Map::new(
+            self.router,
+            start,
+            half,
+            self.setup.via.0,
+            &self.setup.outline,
+            &self.setup.stack,
+        );
+        let ring = self.ring(p);
+        pieces
+            .iter()
+            .map(|piece| {
+                if on(piece) {
+                    return Some(Reach {
+                        cost: 0.0,
+                        laying: None,
+                    });
+                }
+                self.stub(p, layer, &map, piece, &ring)
+                    .or_else(|| self.in_pad(p, layer, &map, piece))
+            })
+            .collect()
+    }
+
+    /// The places round pad `p` a stub might reach to, nearest first.
+    fn ring(&self, p: usize) -> Vec<Pt> {
+        let pad = &self.copper.pads[p];
+        let edge = match pad.corners {
+            Some(corners) => corners
+                .iter()
+                .map(|c| c.distance(pad.center))
+                .fold(0.0, f64::max),
+            None => pad.radius,
+        };
+        let first = edge + self.setup.via.0 / 2.0 + STAND_OFF;
+        let rings = ((REACH / RING).ceil() as usize).max(1);
+        (0..rings)
+            .flat_map(|r| {
+                let radius = first + r as f64 * RING;
+                // Each ring turned half a step on from the last.
+                let turn = if r % 2 == 0 { 0.0 } else { 0.5 };
+                (0..ANGLES).map(move |k| {
+                    let angle = (k as f64 + turn) * std::f64::consts::TAU / ANGLES as f64;
+                    pad.center + Pt::new(angle.cos(), angle.sin()) * radius
+                })
+            })
+            .collect()
+    }
+
+    /// The shortest stub from pad `p` on `layer` to `piece`: to it on the
+    /// same layer, or to a via down into it.
+    fn stub(
+        &self,
+        p: usize,
+        layer: CopperLayer,
+        map: &Map,
+        piece: &Piece,
+        ring: &[Pt],
+    ) -> Option<Reach> {
+        let pad = &self.copper.pads[p];
+        let (_, width) = self.style;
+        let same = pad.has_layer(piece.layer);
+        let places = ring
+            .iter()
+            .copied()
+            .filter(|&q| {
+                if same {
+                    piece.holds(q, width / 2.0)
+                } else {
+                    piece.holds(q, 0.0) && map.via_fits(self.router, q)
+                }
+            })
+            .take(TRIES);
+        places
+            .filter_map(|q| {
+                let leg = map.search_on(self.router, pad.center, q, layer).ok()?;
+                let ends = Ends {
+                    from: pad.center,
+                    from_pad: Some(pad_ref(self.copper, p)),
+                    to: q,
+                    to_pad: None,
+                };
+                let plan = Plan { legs: vec![leg] };
+                let mut laying = lay(self.router, map, &plan, self.style, ends, self.setup.via);
+                if laying.tracks.is_empty() {
+                    return None;
+                }
+                if !same {
+                    laying.vias.push(self.via(q));
+                }
+                Some(Reach {
+                    cost: cost(&laying),
+                    laying: Some(laying),
+                })
+            })
+            .min_by(|x, y| x.cost.total_cmp(&y.cost))
+    }
+
+    /// A via in pad `p` (on `layer` alone) down into `piece`, if the pad
+    /// is big enough and the via fits.
+    fn in_pad(&self, p: usize, layer: CopperLayer, map: &Map, piece: &Piece) -> Option<Reach> {
+        let pad = &self.copper.pads[p];
+        let alone = pad.layers == layer_bit(layer) && pad.drill.is_none();
+        let big = pad.size.0.min(pad.size.1) >= self.setup.via.0;
+        let fits = alone
+            && big
+            && piece.layer != layer
+            && piece.holds(pad.center, 0.0)
+            && map.via_fits(self.router, pad.center);
+        if !fits {
+            return None;
+        }
+        let (style, width) = self.style;
+        let route = LaidRoute {
+            id: Uuid::new_v4(),
+            style,
+            width,
+            from: pad.center,
+            from_pad: Some(pad_ref(self.copper, p)),
+            to: pad.center,
+            to_pad: None,
+            legs: Vec::new(),
+            tracks: Vec::new(),
+            vias: Vec::new(),
+            fingerprint: 0,
+            extra: Default::default(),
+        };
+        Some(Reach {
+            cost: VIA_COST + IN_PAD,
+            laying: Some(Laying {
+                tracks: Vec::new(),
+                vias: vec![self.via(pad.center)],
+                route,
+                more: Vec::new(),
+            }),
+        })
+    }
+
+    fn via(&self, at: Pt) -> Via {
+        Via {
+            id: Uuid::new_v4(),
+            at,
+            diameter: self.setup.via.0,
+            drill: self.setup.via.1,
+        }
+    }
+}
+
+fn pad_ref(copper: &BoardCopper, p: usize) -> PadRef {
+    PadRef {
+        placement: copper.pads[p].placement,
+        pad: copper.pads[p].index,
+    }
+}

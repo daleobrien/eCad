@@ -323,7 +323,7 @@ impl BoardCopper {
     /// The pads, tracks and vias (as group indices: pads, then tracks,
     /// then vias) on `layer` that a piece of fill touches: a pad or via
     /// whose centre, or a track with a corner, inside it.
-    fn touching(&self, piece: &[Vec<Pt>], layer: CopperLayer) -> Vec<usize> {
+    pub(crate) fn touching(&self, piece: &[Vec<Pt>], layer: CopperLayer) -> Vec<usize> {
         let inside = |p: Pt| crate::pour::piece_contains(piece, p);
         let base = self.track_base();
         let pads = self

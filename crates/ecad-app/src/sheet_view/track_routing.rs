@@ -9,7 +9,7 @@
 
 use super::segmented::action_button;
 use super::*;
-use ecad_core::suggest::{plan_route, put, Request};
+use ecad_core::suggest::{plan_connection, Pours, Request};
 use ecad_core::{Board, Netlist, PadSite};
 
 impl SheetView {
@@ -129,6 +129,7 @@ impl SheetView {
             count,
             move |progress| {
                 let netlist = Netlist::new(&without);
+                let mut pours = Pours::default();
                 for re in &list {
                     if progress.stopped() {
                         return Err(String::new());
@@ -140,9 +141,10 @@ impl SheetView {
                         to_layers: None,
                         width: Some(re.width),
                     };
-                    let laying = plan_route(&without, &footprints, &netlist, request)
-                        .map_err(|why| why.reason)?;
-                    put(&mut without, &laying);
+                    let laying =
+                        plan_connection(&without, &footprints, &netlist, &mut pours, request)
+                            .map_err(|why| why.reason)?;
+                    pours.put(&mut without, &laying);
                     progress.step();
                 }
                 Ok(without)

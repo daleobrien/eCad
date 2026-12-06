@@ -171,3 +171,49 @@ fn footprint_revision_one_keeps_pad_notches() {
     // A pad without notches doesn't write them.
     assert!(saved_json(&saved)["body"]["pads"][1].get("cuts").is_none());
 }
+
+#[test]
+fn the_view_keeps_how_the_board_is_shown_and_the_open_cards() {
+    use ecad_core::layer_view::LayerGroup;
+    use ecad_core::model::{BoardShow, Cards, PourShade, ViewState};
+    let mut drawing = read_drawing(&fixture("drawing-v2-r5.json")).unwrap();
+    let board = BoardShow {
+        bundle: false,
+        congestion: true,
+        router_ghost: true,
+        pour_shade: PourShade::Faint,
+        from_below: true,
+        active_layer: Some(ecad_core::BoardLayer::Copper(
+            ecad_core::CopperLayer::Bottom,
+        )),
+        stitch_pitch: 2.5,
+    };
+    let cards = Cards {
+        layers: true,
+        layer_groups_folded: Some(vec![LayerGroup::Inner]),
+        connections: false,
+        connections_all: true,
+        ..Cards::default()
+    };
+    drawing.view = Some(ViewState {
+        board,
+        cards: cards.clone(),
+        ..ViewState::default()
+    });
+    let saved = write_drawing(&drawing).unwrap();
+    let json = saved_json(&saved);
+    assert_eq!(json["body"]["view"]["board"]["pour_shade"], json!("faint"));
+    assert_eq!(
+        json["body"]["view"]["cards"]["layer_groups_folded"],
+        json!(["inner"])
+    );
+    let view = read_drawing(&saved).unwrap().view.unwrap();
+    assert_eq!((view.board, view.cards), (board, cards));
+    // A view saved before it shows the board as the app always did.
+    let older: ViewState = serde_json::from_value(json!({"page": 0})).unwrap();
+    assert!(older.board.bundle && !older.board.congestion);
+    assert_eq!(older.board.pour_shade, PourShade::SeeThrough);
+    assert_eq!(older.board.stitch_pitch, 5.0);
+    assert_eq!(older.cards, Cards::default());
+    assert!(older.cards.connections && older.cards.layer_groups_folded.is_none());
+}

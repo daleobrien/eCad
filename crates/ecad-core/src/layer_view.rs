@@ -46,7 +46,8 @@ pub enum BoardLayer {
 }
 
 /// A group of layers in the Layers panel.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LayerGroup {
     Front,
     Inner,

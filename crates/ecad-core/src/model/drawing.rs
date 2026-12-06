@@ -161,6 +161,109 @@ pub struct ViewState {
     pub hidden_layers: Option<Vec<crate::layer_view::BoardLayer>>,
     /// How the PCB layers other than the active one are drawn.
     pub layer_mode: crate::layer_view::LayerMode,
+    /// How connections and pours are drawn on the PCB.
+    pub board: BoardShow,
+    /// Which cards in the side panel were open.
+    pub cards: Cards,
+}
+
+/// Which cards (and parts of cards) in the side panel were open. Each
+/// starts as the app first shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cards {
+    /// The Layers card at the top of the PCB panel.
+    pub layers: bool,
+    /// The Layers card's groups folded away; `None` for the app's own
+    /// choice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer_groups_folded: Option<Vec<crate::layer_view::LayerGroup>>,
+    /// A part's manufacturer, description and datasheet.
+    pub part_details: bool,
+    /// Where a part is and which way it faces.
+    pub placement: bool,
+    /// A part's pin table.
+    pub pins: bool,
+    /// A net's pins.
+    pub net_pins: bool,
+    /// A power net's rail.
+    pub net_rail: bool,
+    /// The board's Rules card, and whether it lists every named net.
+    pub rules: bool,
+    pub rules_all_nets: bool,
+    /// The Check tab's waived problems.
+    pub waived: bool,
+    /// The board's Pours card.
+    pub pours: bool,
+    /// The board's Connections card, and whether it lists every row.
+    pub connections: bool,
+    pub connections_all: bool,
+}
+
+impl Default for Cards {
+    fn default() -> Self {
+        Self {
+            layers: false,
+            layer_groups_folded: None,
+            part_details: false,
+            placement: false,
+            pins: false,
+            net_pins: false,
+            net_rail: true,
+            rules: true,
+            rules_all_nets: false,
+            waived: false,
+            pours: true,
+            connections: true,
+            connections_all: false,
+        }
+    }
+}
+
+/// How connections and pours are drawn on the PCB: the Connections card's
+/// Show toggles and the Pours card's Show.
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BoardShow {
+    /// Connections between the same two footprints drawn as one line.
+    pub bundle: bool,
+    /// Where many connections pass shaded.
+    pub congestion: bool,
+    /// While routing, the new router's way ghosted.
+    pub router_ghost: bool,
+    /// How strongly pours are filled on screen.
+    pub pour_shade: PourShade,
+    /// The board seen from below.
+    pub from_below: bool,
+    /// The layer being worked on; `None` for the top copper.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_layer: Option<crate::layer_view::BoardLayer>,
+    /// The spacing for stitching vias, millimetres.
+    pub stitch_pitch: f64,
+}
+
+impl Default for BoardShow {
+    fn default() -> Self {
+        Self {
+            bundle: true,
+            congestion: false,
+            router_ghost: false,
+            pour_shade: PourShade::default(),
+            from_below: false,
+            active_layer: None,
+            stitch_pitch: 5.0,
+        }
+    }
+}
+
+/// How strongly pours are filled on screen.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PourShade {
+    Solid,
+    #[default]
+    SeeThrough,
+    Faint,
 }
 
 impl ViewState {
@@ -177,6 +280,8 @@ impl ViewState {
             && self.board_layers == other.board_layers
             && self.hidden_layers == other.hidden_layers
             && self.layer_mode == other.layer_mode
+            && self.board == other.board
+            && self.cards == other.cards
             && self.shown().similar(&other.shown())
             && self.pages.len() == other.pages.len()
             && self
@@ -384,6 +489,8 @@ mod tests {
             board_layers: vec![crate::footprint::FootprintLayer::Fab],
             hidden_layers: None,
             layer_mode: crate::layer_view::LayerMode::Show,
+            board: BoardShow::default(),
+            cards: Cards::default(),
         }
     }
 

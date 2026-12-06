@@ -3,7 +3,8 @@
 //! looks just as it was left.
 
 use super::*;
-use ecad_core::BoardLayer;
+use ecad_core::model::Cards;
+use ecad_core::{BoardLayer, LayerGroup};
 
 impl SheetView {
     pub fn new(
@@ -358,7 +359,58 @@ impl SheetView {
             board_layers: Vec::new(),
             hidden_layers: Some(hidden_layers),
             layer_mode: self.layers.mode,
+            board: ecad_core::model::BoardShow {
+                bundle: self.bundle_ratsnest,
+                congestion: self.show_congestion,
+                router_ghost: self.show_topo,
+                pour_shade: self.pour_shade.into(),
+                from_below: self.board_from_below,
+                active_layer: Some(self.layers.active),
+                stitch_pitch: self.stitch_pitch,
+            },
+            cards: self.capture_cards(),
         }
+    }
+
+    /// Which cards are open, for saving with the drawing.
+    fn capture_cards(&self) -> Cards {
+        let mut folded: Vec<LayerGroup> = self.layer_groups_folded.iter().copied().collect();
+        folded.sort_by_key(|group| *group as u8);
+        Cards {
+            layers: self.layers_open,
+            layer_groups_folded: Some(folded),
+            part_details: self.details_open,
+            placement: self.placement_open,
+            pins: self.pins_open,
+            net_pins: self.net_pins_open,
+            net_rail: self.net_rail_open,
+            rules: self.rules_open,
+            rules_all_nets: self.rules_all_nets,
+            waived: self.check_waived_open,
+            pours: self.pours_open,
+            connections: self.connections_open,
+            connections_all: self.connections_all,
+        }
+    }
+
+    /// Open the cards a drawing was saved with open.
+    fn apply_cards(&mut self, cards: &Cards) {
+        self.layers_open = cards.layers;
+        self.layer_groups_folded = match &cards.layer_groups_folded {
+            Some(folded) => folded.iter().copied().collect(),
+            None => layers_panel::FOLDED_AT_FIRST.into_iter().collect(),
+        };
+        self.details_open = cards.part_details;
+        self.placement_open = cards.placement;
+        self.pins_open = cards.pins;
+        self.net_pins_open = cards.net_pins;
+        self.net_rail_open = cards.net_rail;
+        self.rules_open = cards.rules;
+        self.rules_all_nets = cards.rules_all_nets;
+        self.check_waived_open = cards.waived;
+        self.pours_open = cards.pours;
+        self.connections_open = cards.connections;
+        self.connections_all = cards.connections_all;
     }
 
     /// The shown sheet's zoom and pan. While it is fitted to the window this
@@ -432,6 +484,18 @@ impl SheetView {
             }
         };
         self.layers.mode = state.layer_mode;
+        self.bundle_ratsnest = state.board.bundle;
+        self.show_congestion = state.board.congestion;
+        self.show_topo = state.board.router_ghost;
+        self.pour_shade = state.board.pour_shade.into();
+        self.board_from_below = state.board.from_below;
+        if let Some(active) = state.board.active_layer {
+            self.layers.active = active;
+        }
+        if state.board.stitch_pitch > 0.0 {
+            self.stitch_pitch = state.board.stitch_pitch;
+        }
+        self.apply_cards(&state.cards);
         self.layer_solo = None;
         self.library_default_collapsed = false;
 

@@ -257,7 +257,19 @@ the library folders folded away (`library_collapsed`), the parts selected
 (`hidden_layers`: each `{"copper": "top"}` and the like, `{"front": "fab"}` or
 `{"back": "silk"}` for a face's drawing layer, or `"edge"`, `"holes"` or
 `"ratsnest"`), and how the layers not being worked on look (`layer_mode`:
-`"show"`, `"dim"` or `"hide"`). Files from before the Layers panel have
+`"show"`, `"dim"` or `"hide"`), and how connections and pours are drawn on
+the PCB (`board`: `bundle`, connections between two footprints as one line,
+on unless `false`; `congestion`, shading where many pass; `router_ghost`, the
+new router's ghost while routing; `pour_shade`, `"solid"`,
+`"see_through"` or `"faint"`; `from_below`, the board seen from below;
+`active_layer`, the layer worked on, as in `hidden_layers`; and
+`stitch_pitch`, the stitching vias' spacing in millimetres, 5 if left out),
+and which cards in the side panel were open (`cards`: `layers`,
+`layer_groups_folded` (the Layers card's groups folded away, any of
+`"front"`, `"inner"`, `"back"` and `"board"`), `part_details`, `placement`,
+`pins`, `net_pins`, `net_rail`, `rules`, `rules_all_nets`, `waived`,
+`pours`, `connections` and `connections_all`; each left out takes the app's
+first choice). Files from before the Layers panel have
 `board_layers` instead: the drawing layers shown besides the silkscreen (any
 of `"fab"`, `"courtyard"` and `"user"`). It doesn't change the design; a file
 without it opens fitted to the window.

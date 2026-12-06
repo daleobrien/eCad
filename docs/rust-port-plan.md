@@ -1007,3 +1007,11 @@ original Swift sources have been removed from the repository.
   hole-to-track gap, saving the footprint to the library
   (`sheet_view/pad_notch.rs`). Spacing checks and pours still treat a
   notched pad as whole, which only errs on the safe side.
+- **2026-12-06 (board view saved):** the saved view (`ViewState.board`,
+  `BoardShow`) now keeps the Connections card's Bundle, Congestion and New
+  router toggles, the Pours card's Show shade, viewing from below, the
+  active layer and the stitching spacing; and `ViewState.cards` which side
+  panel cards (and their "every row" lists, the Layers card's groups) were
+  open. So a drawing reopens showing its board the same way. A view state,
+  like `layer_mode`, so no revision; older files open with the old
+  defaults.

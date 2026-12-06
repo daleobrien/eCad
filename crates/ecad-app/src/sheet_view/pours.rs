@@ -117,6 +117,27 @@ pub(crate) enum PourShade {
     Faint,
 }
 
+impl From<ecad_core::model::PourShade> for PourShade {
+    fn from(saved: ecad_core::model::PourShade) -> Self {
+        use ecad_core::model::PourShade as Saved;
+        match saved {
+            Saved::Solid => Self::Solid,
+            Saved::SeeThrough => Self::SeeThrough,
+            Saved::Faint => Self::Faint,
+        }
+    }
+}
+
+impl From<PourShade> for ecad_core::model::PourShade {
+    fn from(shade: PourShade) -> Self {
+        match shade {
+            PourShade::Solid => Self::Solid,
+            PourShade::SeeThrough => Self::SeeThrough,
+            PourShade::Faint => Self::Faint,
+        }
+    }
+}
+
 impl PourShade {
     pub(crate) const ALL: [PourShade; 3] = [Self::Solid, Self::SeeThrough, Self::Faint];
 

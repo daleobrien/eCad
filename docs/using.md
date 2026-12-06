@@ -712,7 +712,10 @@ the same control: a grey strip with the chosen option raised in white.
   connections in none, each with its net and pads. Click one to light its
   net and look at it; double-click to start routing from its first pad.
   **Bundle** switches bundling off; **Congestion** shades the squares many
-  connections pass through, darker the more.
+  connections pass through, darker the more. These, the New router ghost
+  and the Pours card's Show are saved with the drawing, as are which cards
+  are open, the layer worked on, viewing from below and the stitching
+  spacing, so it reopens the same way.
 - **The new router lays tracks.** While routing, **Tab** lays its way
   from your last corner to the pad the dashed guide points at (the corners
   you clicked stay as a track of their own); if it finds no way, the New

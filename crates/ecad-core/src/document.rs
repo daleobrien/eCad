@@ -490,6 +490,15 @@ mod tests {
             board_layers: Vec::new(),
             hidden_layers: Some(vec![BoardLayer::Back(FootprintLayer::Silk)]),
             layer_mode: LayerMode::Dim,
+            board: crate::model::BoardShow {
+                congestion: true,
+                pour_shade: crate::model::PourShade::Solid,
+                ..Default::default()
+            },
+            cards: crate::model::Cards {
+                connections: false,
+                ..Default::default()
+            },
         });
 
         let bytes = write_drawing(&drawing).unwrap();

@@ -990,3 +990,9 @@ original Swift sources have been removed from the repository.
   pad, leaving a stub of track from the pad's middle to it. `lay` now
   moves such a via (on a one-sided pad, where it fits) to the pad's
   middle and drops the stub.
+- **2026-12-06 (placing vias by hand):** the Via button (and **V**) now
+  works at any time: outside routing it turns on the Via tool
+  (`sheet_view/via_tool.rs`), where each click drops a via, snapped to a
+  pad's middle, a track corner or via, a track (cut there by
+  `Board::place_via`, so both halves join it) or the grid, with a ghost at
+  the cursor. While routing it still drops a via at the last corner.

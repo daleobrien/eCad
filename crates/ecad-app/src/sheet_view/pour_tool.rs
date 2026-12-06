@@ -19,6 +19,7 @@ impl SheetView {
                 self.toggle_routing(cx);
             }
             self.draft_tool = None;
+            self.placing_via = false;
             self.board_selection.clear();
             self.picked_pour = None;
             self.pour_drawing = Some(Vec::new());

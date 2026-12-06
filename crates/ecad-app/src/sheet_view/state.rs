@@ -82,6 +82,8 @@ impl SheetView {
             pour_shade: Default::default(),
             pour_drawing: None,
             pour_cursor: None,
+            placing_via: false,
+            via_cursor: None,
             picked_pour: None,
             stitch_pitch: 5.0,
             stitch_preview: None,

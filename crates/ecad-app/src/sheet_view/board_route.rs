@@ -8,6 +8,8 @@ use ecad_core::route::Step;
 impl SheetView {
     pub(crate) fn toggle_routing(&mut self, cx: &mut Context<Self>) {
         self.routing = !self.routing;
+        self.placing_via = false;
+        self.via_cursor = None;
         self.draft_tool = None;
         self.draft_points.clear();
         self.route_pending.clear();

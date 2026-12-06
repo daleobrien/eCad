@@ -74,6 +74,8 @@ impl SheetView {
                     self.route_click(p, ev, cx);
                 } else if self.pour_drawing.is_some() {
                     self.pour_click(p, ev, cx);
+                } else if self.placing_via {
+                    self.via_click(p, ev, cx);
                 } else if self.draft_tool.is_some() {
                     self.draft_click(p, ev, cx);
                 } else {
@@ -253,6 +255,10 @@ impl SheetView {
             }
             if self.pour_drawing.is_some() {
                 self.pour_move(sheet, ev.modifiers.alt, cx);
+                return;
+            }
+            if self.placing_via {
+                self.via_move(sheet, ev.modifiers.alt, cx);
                 return;
             }
             if self.draft_tool.is_some() {
@@ -604,6 +610,19 @@ impl SheetView {
                 }
                 _ => {}
             }
+        }
+        // The Via tool: Esc puts it away; V turns it on, on the board.
+        if self.placing_via && key == "escape" {
+            self.toggle_via_tool(cx);
+            return;
+        }
+        if key == "v"
+            && !command
+            && !self.routing
+            && self.toolbar_context() == crate::toolbar::ToolbarContext::Pcb
+        {
+            self.via_command(cx);
+            return;
         }
         if !self.board_selection.is_empty() {
             let step = if modifiers.alt { 0.1 } else { 0.5 };

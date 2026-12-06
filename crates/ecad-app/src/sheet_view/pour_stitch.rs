@@ -98,7 +98,7 @@ impl SheetView {
     }
 
     /// The via size suggestions use: the fab's least, if bigger than ours.
-    fn stitch_via(&self) -> (f64, f64) {
+    pub(crate) fn stitch_via(&self) -> (f64, f64) {
         let limits = self
             .board_ref()
             .map(|board| board.limits())

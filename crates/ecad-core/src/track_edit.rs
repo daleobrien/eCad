@@ -133,6 +133,37 @@ impl Board {
         self.tracks.last().map(|t| t.id)
     }
 
+    /// Put a via `diameter` across with a `drill` hole at `at`, cutting any
+    /// track it lands part way along (between corners) so both halves end
+    /// on it and join it. Its id, or `None` if there's a via there already.
+    pub fn place_via(&mut self, at: Pt, diameter: f64, drill: f64) -> Option<Uuid> {
+        if self.vias.iter().any(|v| v.at.distance(at) < TOLERANCE) {
+            return None;
+        }
+        let crossing: Vec<Uuid> = self
+            .tracks
+            .iter()
+            .filter(|track| {
+                let on =
+                    nearest_on(&track.points, at).is_some_and(|(q, _)| q.distance(at) < TOLERANCE);
+                on && !track.points.iter().any(|p| p.distance(at) < TOLERANCE)
+            })
+            .map(|track| track.id)
+            .collect();
+        for id in crossing {
+            self.split_track(id, at);
+        }
+        let via = crate::board::Via {
+            id: Uuid::new_v4(),
+            at,
+            diameter,
+            drill,
+        };
+        let id = via.id;
+        self.vias.push(via);
+        Some(id)
+    }
+
     /// Take piece `index` out of track `id`, leaving what's either side as
     /// tracks of their own. Whether it was there to take.
     pub fn delete_piece(&mut self, id: Uuid, index: usize) -> bool {
@@ -220,6 +251,34 @@ pub fn piece_at(path: &[Pt], p: Pt, reach: f64) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_via_placed_part_way_along_a_track_cuts_it_so_both_halves_join_it() {
+        let track = Track::new(
+            CopperLayer::Top,
+            0.25,
+            vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0)],
+        );
+        let mut board = Board {
+            tracks: vec![track],
+            ..Board::default()
+        };
+        let at = Pt::new(4.0, 0.0);
+        assert!(board.place_via(at, 0.6, 0.3).is_some());
+        assert_eq!(board.vias.len(), 1);
+        assert_eq!(board.tracks.len(), 2);
+        for track in &board.tracks {
+            let ends = [track.points[0], *track.points.last().unwrap()];
+            assert!(ends.iter().any(|p| p.distance(at) < 1e-9), "{track:?}");
+        }
+        // One there already: none added, nothing cut.
+        assert!(board.place_via(at, 0.6, 0.3).is_none());
+        assert_eq!((board.vias.len(), board.tracks.len()), (1, 2));
+        // Off any track, or on a corner: nothing to cut.
+        assert!(board.place_via(Pt::new(0.0, 0.0), 0.6, 0.3).is_some());
+        assert!(board.place_via(Pt::new(5.0, 5.0), 0.6, 0.3).is_some());
+        assert_eq!((board.vias.len(), board.tracks.len()), (3, 2));
+    }
 
     fn pts(points: &[(f64, f64)]) -> Vec<Pt> {
         points.iter().map(|&(x, y)| Pt::new(x, y)).collect()

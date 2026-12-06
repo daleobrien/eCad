@@ -172,7 +172,8 @@ impl Render for SheetView {
         let pour_strength = self.pour_shade.strength(pours_updating);
         let pour_outline = self.pour_outline_shown();
         let pour_cursor = self.pour_cursor;
-        let stitching = self.stitch_shown();
+        // Vias to show: stitching suggested, or the Via tool's next one.
+        let stitching = self.stitch_shown().or_else(|| self.via_shown());
         // Design Check runs as you work; its marks show while its tab is open.
         let report = self.check_report();
         let checking = self.show_right && self.right_tab == RightTab::Check;

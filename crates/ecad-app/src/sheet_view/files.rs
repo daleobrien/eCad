@@ -523,6 +523,8 @@ impl SheetView {
         self.outline_selected = false;
         self.board_drag = BoardDrag::Idle;
         self.routing = false;
+        self.placing_via = false;
+        self.via_cursor = None;
         self.route_pending.clear();
         self.route_cursor = None;
         self.draft_tool = None;

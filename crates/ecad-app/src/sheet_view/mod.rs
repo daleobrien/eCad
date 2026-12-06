@@ -82,6 +82,7 @@ mod topo_preview;
 mod track_drag;
 mod track_routing;
 mod types;
+mod via_tool;
 mod view;
 
 use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT, FIELD_RADIUS};
@@ -239,6 +240,10 @@ pub struct SheetView {
     pour_drawing: Option<Vec<Pt>>,
     /// Where the Pour tool's next corner would go.
     pour_cursor: Option<Pt>,
+    /// Whether the Via tool is on: each click drops a via.
+    placing_via: bool,
+    /// Where the Via tool's next via would go.
+    via_cursor: Option<Pt>,
     /// The pour picked on the board, whose settings show.
     picked_pour: Option<Uuid>,
     /// The spacing for stitching vias, millimetres.

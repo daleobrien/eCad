@@ -17,7 +17,7 @@ something on the board selected, or have just clicked in the board.
   **Not Connected** (`no-connect`);
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
   **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
-- PCB: **Route**, **Via** (while routing), **Pour**, the **copper layer** for new
+- PCB: **Route**, **Via** (place vias; while routing, drop one), **Pour**, the **copper layer** for new
   tracks, the footprint pad and drawing tools, **Rotate**, **Other Side**,
   **Delete** tracks and vias, **Layers** (`layers`) and **PCB Settings**.
 
@@ -633,6 +633,14 @@ the same control: a grey strip with the chosen option raised in white.
   pads, track corners and vias, and anywhere along a track. A route started
   on a track that comes back onto the same track finishes there, and
   replaces the stretch of the old track between its ends (re-routing).
+- **Placing vias by hand.** When not routing, **Via** in the PCB toolbar
+  (or **V** on the board) turns on the Via tool: a ghost via follows the
+  cursor, and each click drops one. It snaps to a pad's middle, a track's
+  corner or a via near the click, a track under it (cut there, so both
+  halves join the via), or else the grid (**Alt** for the fine grid). A via
+  takes the net of the copper it lands on, and is the size the fab's rules
+  allow (0.6 mm with a 0.3 mm hole, or their least if bigger). **Esc** or
+  **Via** again puts the tool away; each via is its own undo.
 - **Routing knows its net.** A route started on a pad, track or via takes up
   that copper's net and the net's width. A dashed line points from the
   cursor to the nearest pad of the net not yet joined. Each step keeps the

@@ -1067,3 +1067,17 @@ original Swift sources have been removed from the repository.
   a problem (`show_issue`) keeps the fix as `offered_fix`, painted as a
   ghost with Tidy's and Arrange's; **Return** adds it, **Esc** or any
   change drops it. Tests apply each fix and find the problem gone.
+- **2026-12-08 (S5: crystal load capacitors):** a new fact kind, `load`
+  (drawing revision 9, part revision 4): `load 12pF on XIN, XOUT` wants a
+  capacitor of about that value from each pin to ground, checked and
+  fixed as decoupling is, its message saying "load capacitor".
+- **2026-12-08 (P8: lengths and pairs, measured):** `ecad-core::lengths`
+  adds each net's tracks into a routed length, finds differential pairs
+  from `NetProps.pair_with` (either side naming the other), and reports
+  every net with a limit or a partner (`NetLength`: routed, limit, pair,
+  done). Design Check gains `TooLong` (an error: routed past the net's
+  `length`) and `PairSkew` (a warning: a fully routed pair more than
+  `SKEW`, 0.5 mm, apart). The Connections card gains a **Lengths** section
+  (`sheet_view/lengths_view.rs`): a bar per limited net and each pair's two
+  lengths. Routing a pair as one, its gap rule and tuning meanders come
+  next.

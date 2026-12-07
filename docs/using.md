@@ -238,6 +238,8 @@ once) into its box, with the datasheet line it comes from after `|`:
   (half to double) from each VDD pin's net to ground. Pins are numbers or
   names, and a name means every pin called that (`PB7/SDA` answers to
   `SDA`), so two VDD pins on one rail want two capacitors.
+- `load 12pF on XIN, XOUT`: a crystal's load capacitor from each pin to
+  ground.
 - `pull-up 10k on RESET`, `pull-down on BOOT0`: a resistor to a supply, or
   to ground (the value is optional).
 - `max 3.6V on PA0` (or `rated -0.3..3.6V on PA0`): the most a pin takes.
@@ -250,7 +252,7 @@ on a net above its rating, or a supply pin on a rail outside its range
 (the net's voltage from its properties or its name, `+3V3`), each ending
 with the datasheet line it comes from.
 
-A need not met comes with its fix: a capacitor or resistor of the value
+A need not met (decoupling, load capacitors, pulls) comes with its fix: a capacitor or resistor of the value
 asked for, already wired by name (its top to the pin's net, its bottom to
 ground, or for a pull-up to the rail the part's own supply pins are on),
 standing beside the pin clear of what's on the sheet. **Show** (or a click
@@ -773,6 +775,15 @@ the same control: a grey strip with the chosen option raised in white.
   and the Pours card's Show are saved with the drawing, as are which cards
   are open, the layer worked on, viewing from below and the stitching
   spacing, so it reopens the same way.
+- **Lengths.** When a net has a longest **Length** or **Pairs with**
+  another (set in its net card on the schematic), the Connections card
+  lists it under **Lengths**: a bar filling towards the limit (blue while
+  routing, green when the net is done, red past the limit) with the routed
+  and limit lengths, and for each differential pair both nets' routed
+  lengths and, once both are fully routed, how far apart they are. A
+  net's routed length is its tracks added up. Design Check flags a net
+  routed past its limit, and warns of a routed pair more than 0.5 mm
+  apart.
 - **The new router lays tracks.** While routing, **Tab** lays its way
   from your last corner to the pad the dashed guide points at (the corners
   you clicked stay as a track of their own); if it finds no way, the New

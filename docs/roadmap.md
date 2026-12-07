@@ -64,9 +64,10 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 5: meaning
 
-- [ ] **S4:** buses and interfaces matched by role.
-- [ ] **S5:** parts that know their datasheets, with checks and fixes from
-  that knowledge.
+- [x] **S4:** buses and interfaces matched by role. (Interfaces' board
+  rules, pairing and lengths, come with P8.)
+- [x] **S5:** parts that know their datasheets, with checks and fixes from
+  that knowledge. (The AI helper that reads a datasheet is left for later.)
 - [ ] **P8:** differential pairs, length targets, teardrops, blind and
   buried vias, return-path warnings.
 

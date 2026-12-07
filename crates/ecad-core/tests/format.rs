@@ -165,12 +165,31 @@ fn revision_eight_keeps_what_parts_know() {
 
 #[test]
 fn a_library_part_keeps_its_facts_at_part_revision_three() {
-    use ecad_core::document::{read_part, write_part, PART_REVISION};
+    use ecad_core::document::{read_part, write_part};
     let drawing = read_drawing(&fixture("drawing-v2-r8.json")).unwrap();
     let part = drawing.pages[0].parts[0].clone();
     let saved = write_part(&part).unwrap();
+    assert_eq!(read_part(&saved).unwrap().info, part.info);
+}
+
+#[test]
+fn revision_nine_keeps_load_capacitors() {
+    use ecad_core::knowledge::What;
+    let drawing = round_trips("drawing-v2-r9.json");
+    let facts = &drawing.pages[0].parts[0].info.as_ref().unwrap().facts;
+    assert_eq!(facts[4].what, What::Load { farads: 1.2e-11 });
+    assert_eq!(facts[4].pins, [2, 3]);
+    assert_eq!(facts[4].source, "Crystal 6.3");
+}
+
+#[test]
+fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
+    use ecad_core::document::{read_part, write_part, PART_REVISION};
+    let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();
+    let part = drawing.pages[0].parts[0].clone();
+    let saved = write_part(&part).unwrap();
     assert_eq!(inspect(&saved).unwrap().revision, PART_REVISION);
-    assert_eq!(PART_REVISION, 3);
+    assert_eq!(PART_REVISION, 4);
     assert_eq!(read_part(&saved).unwrap().info, part.info);
 }
 

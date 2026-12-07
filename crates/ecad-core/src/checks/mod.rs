@@ -234,5 +234,8 @@ fn board_problems(
         board, footprints, reference,
     ));
     problems.extend(crate::courtyard::overlaps(board, footprints, reference));
+    problems.extend(crate::lengths::problems(&crate::lengths::lengths(
+        drawing, &netlist, &copper,
+    )));
     problems.into_iter().map(|p| (p, page)).collect()
 }

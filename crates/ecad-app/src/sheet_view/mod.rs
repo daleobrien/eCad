@@ -35,6 +35,7 @@ mod input;
 mod interface_card;
 mod knowledge_card;
 mod layers_panel;
+mod lengths_view;
 mod library;
 mod library_edit;
 mod library_folder;

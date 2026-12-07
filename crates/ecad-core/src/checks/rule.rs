@@ -30,6 +30,8 @@ pub enum Rule {
     TrackOffBoard,
     MissingFootprint,
     CourtyardOverlap,
+    TooLong,
+    PairSkew,
 }
 
 impl Rule {
@@ -61,6 +63,8 @@ impl Rule {
             Self::TrackOffBoard => "track-off-board",
             Self::MissingFootprint => "missing-footprint",
             Self::CourtyardOverlap => "courtyard",
+            Self::TooLong => "too-long",
+            Self::PairSkew => "pair-skew",
         }
     }
 
@@ -137,6 +141,14 @@ impl Rule {
             Self::CourtyardOverlap => {
                 "Two parts' keep-out areas overlap: they may not fit, or be hard \
                  to assemble."
+            }
+            Self::TooLong => {
+                "Routed longer than the schematic's length limit for the net: \
+                 timing or signal quality may suffer."
+            }
+            Self::PairSkew => {
+                "A differential pair's two nets should be routed the same length, \
+                 or the signal arrives skewed."
             }
         }
     }

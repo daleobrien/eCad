@@ -58,6 +58,8 @@ pub enum What {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         within: Option<f64>,
     },
+    /// A crystal's load capacitor of `farads` from each pin to ground.
+    Load { farads: f64 },
     /// A resistor from the pin to a supply.
     PullUp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -232,6 +234,10 @@ pub fn parse(text: &str, pins: &[(i32, String)]) -> Result<Fact, String> {
             min: (min < max).then_some(min),
             max,
         }
+    } else if has("load") || has("crystal") {
+        let farads = first_value(&words, "f")
+            .ok_or("Give the load capacitance: \"load 12pF on XIN, XOUT\"")?;
+        What::Load { farads }
     } else if let Some(farads) = first_value(&words, "f") {
         What::Decoupling { farads, within }
     } else {
@@ -319,6 +325,12 @@ impl Fact {
                     .map(|mm| format!(", within {mm} mm"))
                     .unwrap_or_default();
                 format!("{} from {on} to ground{near}", show_value(*farads, "F"))
+            }
+            What::Load { farads } => {
+                format!(
+                    "{} load capacitor from {on} to ground",
+                    show_value(*farads, "F")
+                )
             }
             What::PullUp { ohms } => match ohms {
                 Some(r) => format!("{} pull-up on {on}", show_value(*r, "Ω")),
@@ -600,7 +612,8 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                     .fix()
                 };
                 match &fact.what {
-                    What::Decoupling { farads, .. } => {
+                    What::Decoupling { farads, .. } | What::Load { farads } => {
+                        let load = matches!(fact.what, What::Load { .. });
                         let slot = match wanted_on.iter().position(|(n, _)| *n == net) {
                             Some(i) => i,
                             None => {
@@ -627,10 +640,11 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                             push(
                                 Kind::Unmet,
                                 format!(
-                                    "{pin} needs {} to ground{source}",
-                                    show_value(*farads, "F")
+                                    "{pin} needs {}{} to ground{source}",
+                                    show_value(*farads, "F"),
+                                    if load { " load capacitor" } else { "" }
                                 ),
-                                "decoupling",
+                                if load { "load" } else { "decoupling" },
                                 Some(wanted(
                                     "C",
                                     show_value(*farads, "F").replace(' ', ""),

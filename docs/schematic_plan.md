@@ -162,9 +162,11 @@ variants.
   absolute maximum ratings, supply ranges, current draw, and *needs*:
   "100 nF on each VDD pin within 2 mm", "pull-up on RESET", "load capacitors
   for the crystal".
-  *Done for needs (decoupling, pull-ups and pull-downs), ratings and
-  supply ranges (`PartInfo.facts`, `ecad-core::knowledge`); pin functions,
-  current draw and crystal load capacitors still to come.*
+  *Done: needs (decoupling, crystal load capacitors, pull-ups and
+  pull-downs), ratings and supply ranges (`PartInfo.facts`,
+  `ecad-core::knowledge`). Pin functions and alternates are the pins' types
+  and slash-separated names (`PB7/I2C1_SDA`, read by interfaces); current
+  draw is the Supply section's Draws and pins' current.*
 - [ ] **Filling it in:** by hand in the library editor, from a datasheet
   table pasted in, or with an AI helper that reads the datasheet and
   proposes values for you to confirm. Nothing is used unconfirmed.

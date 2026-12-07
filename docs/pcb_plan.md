@@ -266,8 +266,15 @@ The main way of working once Phase 4 is in.
 
 - [ ] **Differential pairs** from "pair with" in the schematic, routed and
   sketched as one, with their own gap rule.
+  *Started: pairs are found from "pair with" and Design Check warns of a
+  routed pair whose lengths differ by more than 0.5 mm
+  (`ecad-core::lengths`). Routing them as one and the gap rule are still
+  to come.*
 - [ ] **Length targets and matching** from the schematic properties, with
   tuning meanders added by the engine and shown as a progress bar per net.
+  *Started: each net's routed length against its limit, as a bar per net
+  in the Connections card, and a net past its limit flagged
+  (`TooLong`). Tuning meanders are still to come.*
 - [ ] **Teardrops** at pads and vias, as a finish.
 - [ ] **Blind and buried vias** on boards with four or more layers.
 - [ ] **Return paths:** warn when a high-speed track crosses a split in the

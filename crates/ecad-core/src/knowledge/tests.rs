@@ -374,3 +374,35 @@ fn a_fix_stands_clear_of_whats_on_the_sheet() {
         }
     }
 }
+
+#[test]
+fn a_crystal_wants_a_load_capacitor_on_each_side() {
+    let pins = vec![(1, "XIN".to_string()), (2, "XOUT".to_string())];
+    let fact = parse("load 12pF on XIN, XOUT | 6.3", &pins).unwrap();
+    assert_eq!(fact.what, What::Load { farads: 12e-12 });
+    assert_eq!(fact.pins, [1, 2]);
+    assert_eq!(
+        fact.describe(&pins),
+        "12 pF load capacitor from XIN (1), XOUT (2) to ground — 6.3"
+    );
+    let y = part("Y", 1, 0.0, "", &["XIN", "XOUT"], vec![fact]);
+    let c1 = part("C", 1, 100.0, "12p", &["1", "2"], Vec::new());
+    let mut d = wired(
+        vec![y, c1],
+        &[
+            (0, 0, "OSC_IN"),
+            (0, 1, "OSC_OUT"),
+            (1, 0, "OSC_IN"),
+            (1, 1, "GND"),
+        ],
+    );
+    let p = found(&d);
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(
+        p[0].message.contains("Y1 XOUT needs 12 pF load capacitor"),
+        "{}",
+        p[0].message
+    );
+    assert_eq!(apply_fixes(&mut d), 1);
+    assert!(found(&d).is_empty());
+}

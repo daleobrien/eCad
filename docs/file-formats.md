@@ -55,6 +55,7 @@ current version.
 | Drawing | 3 | Pours' `outline`, `priority`, `gap`, `spoke` and `keep_islands`. |
 | Drawing | 4 | Wires' `laid`. |
 | Drawing | 5 | The board's `routes`; classes' `style` (in `class_rules` and `net_classes`). |
+| Drawing | 6 | Items of kind `bus`. An app from before can't open a drawing with a bus in it. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Footprint | 1 | Pads' `cuts`. |
 
@@ -200,6 +201,7 @@ What the `points` are depends on the kind:
 | `bezier` | The start, two control points and the end. |
 | `pin` | Its free end, where wires connect; the pin runs `radius` long in the direction `angle`. |
 | `netLabel` | Where it connects. |
+| `bus` | The corners, in order. `text` names what it carries: `D[0..7]` (or `A[3:0]`), a list (`SDA, SCL`), a group (`I2C{SDA, SCL}`), or a mix. It joins nothing itself: wires ending on it are its entries, each named for a member by a net label. |
 
 ### The PCB
 

@@ -6,6 +6,8 @@ use ecad_core::PinType;
 pub enum Icon {
     Select,
     Wire,
+    /// A bus: a thick line with entries.
+    Bus,
     ZoomIn,
     ZoomOut,
     Fit,
@@ -70,6 +72,7 @@ impl Icon {
             PrimitiveKind::Pin => Icon::Pin,
             PrimitiveKind::Wire => Icon::Wire,
             PrimitiveKind::NetLabel => Icon::NetLabel,
+            PrimitiveKind::Bus => Icon::Bus,
         }
     }
 
@@ -77,6 +80,7 @@ impl Icon {
         match self {
             Icon::Select => "Select",
             Icon::Wire => "Wire",
+            Icon::Bus => "Bus",
             Icon::ZoomIn => "Zoom In",
             Icon::ZoomOut => "Zoom Out",
             Icon::Fit => "Zoom to Fit (selection, or the whole sheet)",
@@ -250,6 +254,19 @@ pub fn paint_icon(
             icon_dot(&mut fill_pb, sp.pt(3.0, 6.0), dot_r);
             icon_dot(&mut fill_pb, sp.pt(13.0, 6.0), dot_r);
             icon_dot(&mut fill_pb, sp.pt(21.0, 18.0), dot_r);
+        }
+        Icon::Bus => {
+            // The thick bar, and two members leaving it.
+            icon_poly(
+                &mut fill_pb,
+                &sp,
+                &[(3.0, 8.5), (21.0, 8.5), (21.0, 12.0), (3.0, 12.0)],
+                true,
+            );
+            icon_poly(&mut stroke_pb, &sp, &[(8.0, 12.0), (8.0, 19.0)], false);
+            icon_poly(&mut stroke_pb, &sp, &[(16.0, 12.0), (16.0, 19.0)], false);
+            icon_dot(&mut fill_pb, sp.pt(8.0, 19.0), dot_r);
+            icon_dot(&mut fill_pb, sp.pt(16.0, 19.0), dot_r);
         }
         Icon::ZoomIn | Icon::ZoomOut => {
             icon_arc(

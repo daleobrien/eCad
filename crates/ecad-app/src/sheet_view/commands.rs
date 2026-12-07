@@ -98,7 +98,9 @@ impl SheetView {
             ),
             ToolbarItem::Pan => ItemState::active_if(self.pan_mode),
             ToolbarItem::ZoomToFit => ItemState::active_if(self.is_fitted()),
-            ToolbarItem::Place(PrimitiveKind::Wire) => ItemState::active_if(self.wire_mode),
+            ToolbarItem::Place(kind @ (PrimitiveKind::Wire | PrimitiveKind::Bus)) => {
+                ItemState::active_if(self.laying(kind))
+            }
             ToolbarItem::Place(kind) => ItemState::active_if(self.placing == Some(kind)),
             ToolbarItem::NoConnect => ItemState::active_if(self.no_connect_mode),
             ToolbarItem::Rotate => {
@@ -203,8 +205,13 @@ impl SheetView {
             }
             ToolbarItem::Place(PrimitiveKind::Wire) => {
                 self.pan_mode = false;
-                let on = !self.wire_mode;
+                let on = !self.laying(PrimitiveKind::Wire);
                 self.set_wire_mode(on, cx);
+            }
+            ToolbarItem::Place(PrimitiveKind::Bus) => {
+                self.pan_mode = false;
+                let on = !self.laying(PrimitiveKind::Bus);
+                self.set_bus_mode(on, cx);
             }
             ToolbarItem::Place(kind) => {
                 self.pan_mode = false;

@@ -120,6 +120,7 @@ impl SheetView {
             route_session: None,
             route_cursor: None,
             wire_mode: false,
+            wire_kind: PrimitiveKind::Wire,
             no_connect_mode: false,
             placing: None,
             placing_shown: false,

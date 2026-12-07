@@ -407,9 +407,23 @@ impl SheetView {
             self.no_connect_mode = false;
         }
         self.wire_mode = on;
+        self.wire_kind = PrimitiveKind::Wire;
         self.pending.clear();
         self.wire_cursor = None;
         cx.notify();
+    }
+
+    /// The Bus tool: the wire tool laying a bus.
+    pub(crate) fn set_bus_mode(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.set_wire_mode(on, cx);
+        if on {
+            self.wire_kind = PrimitiveKind::Bus;
+        }
+    }
+
+    /// Whether the wire tool is on laying `kind`.
+    pub(crate) fn laying(&self, kind: PrimitiveKind) -> bool {
+        self.wire_mode && self.wire_kind == kind
     }
 
     /// A click in wire mode adds a corner. Clicking a pin, net label or wire
@@ -427,7 +441,8 @@ impl SheetView {
             return;
         }
         append_route(&mut self.pending, last, p);
-        if self.is_connection_point(p) {
+        // A bus ends where it's finished, not on what it meets.
+        if self.wire_kind == PrimitiveKind::Wire && self.is_connection_point(p) {
             self.finish_wire(cx);
         } else {
             cx.notify();
@@ -437,15 +452,28 @@ impl SheetView {
     pub(crate) fn finish_wire(&mut self, cx: &mut Context<Self>) {
         if self.pending.len() >= 2 {
             self.push_undo();
-            let mut item = Primitive::new(PrimitiveKind::Wire, self.pending.clone());
+            let bus = self.wire_kind == PrimitiveKind::Bus;
+            let mut item = Primitive::new(self.wire_kind, self.pending.clone());
             item.color = self.ink_color;
-            item.line_width = self.ink_width;
+            item.line_width = if bus {
+                ecad_core::bus::WIDTH
+            } else {
+                self.ink_width
+            };
             item.simplify_wire();
             let part = Part::new(vec![item], None);
+            let id = part.id;
             if let Some(page) = self.page_mut() {
                 page.parts.push(part);
                 // Join it to wires it meets end to end.
                 let _ = page.tidy_wires();
+            }
+            if bus {
+                // Name it straight away: what it carries.
+                self.pending.clear();
+                self.wire_cursor = None;
+                self.start_edit(id, 0, cx);
+                return;
             }
         }
         self.pending.clear();

@@ -11,6 +11,7 @@ pub mod band;
 pub mod board;
 pub mod board_copper;
 pub mod bom;
+pub mod bus;
 pub mod checks;
 pub mod connections;
 pub mod copper_edit;

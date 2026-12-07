@@ -109,6 +109,16 @@ fn revision_five_keeps_laid_routes_and_class_styles() {
 }
 
 #[test]
+fn revision_six_keeps_buses() {
+    let drawing = round_trips("drawing-v2-r6.json");
+    let netlist = ecad_core::netlist::Netlist::new(&drawing);
+    let buses = ecad_core::bus::buses(&drawing, &netlist);
+    assert_eq!(buses.len(), 1);
+    assert_eq!(buses[0].members.len(), 8);
+    assert_eq!(buses[0].used(), ["D3"]);
+}
+
+#[test]
 fn fields_from_a_newer_ecad_are_kept_when_saving() {
     let mut file = saved_json(&fixture("drawing-v2-r1.json"));
     file["revision"] = json!(99);

@@ -120,6 +120,13 @@ impl EditOverlay {
     }
 }
 
+/// What a hovered bus carries, written under its name.
+pub struct BusTip {
+    /// The model point the tip hangs below (the name's bottom-left).
+    pub at: Pt,
+    pub lines: Vec<String>,
+}
+
 pub struct Overlay {
     pub selection: HashSet<Uuid>,
     pub hover: Option<Uuid>,
@@ -127,6 +134,10 @@ pub struct Overlay {
     pub handles: Vec<Pt>,
     pub wire: Option<Vec<Pt>>,
     pub wire_cursor: Option<Pt>,
+    /// Whether the wire being drawn is a bus, drawn as thick as it will be.
+    pub wire_bus: bool,
+    /// The hovered bus's members.
+    pub bus_tip: Option<BusTip>,
     pub edit: Option<EditOverlay>,
     pub issues: Vec<(Pt, bool)>,
     /// A picked pad's net: its wires, labels and pins, drawn lit.

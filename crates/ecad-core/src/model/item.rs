@@ -128,10 +128,14 @@ pub enum PrimitiveKind {
     Pin,
     Wire,
     NetLabel,
+    /// A bus: a thick line carrying a set of nets, named by its text
+    /// (`D[0..7]`, `SDA, SCL`; see [`crate::bus`]). It joins nothing
+    /// itself: its members leave it on wires named for them.
+    Bus,
 }
 
 impl PrimitiveKind {
-    pub const ALL: [PrimitiveKind; 11] = [
+    pub const ALL: [PrimitiveKind; 12] = [
         PrimitiveKind::Text,
         PrimitiveKind::Line,
         PrimitiveKind::Rectangle,
@@ -143,6 +147,7 @@ impl PrimitiveKind {
         PrimitiveKind::Pin,
         PrimitiveKind::Wire,
         PrimitiveKind::NetLabel,
+        PrimitiveKind::Bus,
     ];
 
     pub fn title(self) -> &'static str {
@@ -158,6 +163,7 @@ impl PrimitiveKind {
             PrimitiveKind::Pin => "Pin",
             PrimitiveKind::Wire => "Wire",
             PrimitiveKind::NetLabel => "Net Label",
+            PrimitiveKind::Bus => "Bus",
         }
     }
 }

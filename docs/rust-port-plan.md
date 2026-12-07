@@ -1015,3 +1015,15 @@ original Swift sources have been removed from the repository.
   open. So a drawing reopens showing its board the same way. A view state,
   like `layer_mode`, so no revision; older files open with the old
   defaults.
+- **2026-12-07 (S4: buses):** a new item kind, `Bus` (drawing revision 6):
+  a thick line whose text names what it carries. `ecad-core::bus` reads
+  the name into members (`D[0..7]`, `A[3:0]`, lists, `I2C{SDA, SCL}`
+  groups) and finds each bus's entries: wires ending on it, named by their
+  nets. The netlist ignores buses (members join by their labels as
+  before); wire tidying, snapping and the loose-end check treat a bus as
+  somewhere a wire can end, and Design Check warns of an entry whose net
+  the bus doesn't carry (`NotOnBus`) or that has no name
+  (`UnnamedBusEntry`). In the app the Bus tool (**B**) is the wire tool
+  laying a bus (`wire_kind`), naming it in place when finished; hovering
+  a bus shows its members, which leave it and which don't
+  (`sheet_view/bus_view.rs`). PDF and SVG draw it with its name.

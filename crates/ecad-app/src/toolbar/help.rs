@@ -103,6 +103,11 @@ fn place_help(kind: PrimitiveKind) -> &'static str {
             "Draw wires between pins: click to start and to bend; Esc ends it. Wires that \
              meet are joined."
         }
+        PrimitiveKind::Bus => {
+            "Draw a bus: a thick line carrying a set of nets, named by its text (D[0..7], \
+             or SDA, SCL). Members leave it on wires named for them. Click to start and to \
+             bend; Esc ends it."
+        }
         PrimitiveKind::NetLabel => {
             "Name a net. Labels with the same name are joined, even on other sheets; power \
              and ground symbols are labels too."

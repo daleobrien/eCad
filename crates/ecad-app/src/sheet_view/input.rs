@@ -693,7 +693,15 @@ impl SheetView {
             }
             "w" if !command => {
                 self.cancel_placing();
-                self.wire_mode = !self.wire_mode;
+                self.wire_mode = !self.laying(PrimitiveKind::Wire);
+                self.wire_kind = PrimitiveKind::Wire;
+                self.pending.clear();
+                self.wire_cursor = None;
+            }
+            "b" if !command => {
+                self.cancel_placing();
+                self.wire_mode = !self.laying(PrimitiveKind::Bus);
+                self.wire_kind = PrimitiveKind::Bus;
                 self.pending.clear();
                 self.wire_cursor = None;
             }

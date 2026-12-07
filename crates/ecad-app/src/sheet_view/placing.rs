@@ -13,6 +13,10 @@ impl SheetView {
             self.set_wire_mode(true, cx);
             return;
         }
+        if kind == PrimitiveKind::Bus {
+            self.set_bus_mode(true, cx);
+            return;
+        }
         let again = self.placing == Some(kind);
         self.set_wire_mode(false, cx);
         self.no_connect_mode = false;

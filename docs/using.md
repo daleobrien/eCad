@@ -214,6 +214,17 @@ a pin already on a net renames that net.
   where it went, so nothing is disconnected. Drag a corner handle of a
   selected wire to move just that corner.
 
+**Buses:** press **B** (or the Bus tool) and click from corner to corner as
+for a wire; finishing it asks for its name, which says what it carries:
+`D[0..7]` for D0 to D7 (`A[3:0]` counts down), a list such as `SDA, SCL`,
+a group such as `I2C{SDA, SCL}` (its members), or a mix. Double-click a bus
+to rename it. A bus joins nothing itself: draw a wire from it (wires snap to
+it and finish on it) and give that wire a net label naming the member it
+carries, and the member joins everything else of that name. Hover a bus to
+see its members, which leave it on this sheet and which don't. Design Check
+warns about a wire leaving a bus with a net the bus doesn't carry, or with
+no net name at all.
+
 ## Editing text
 
 A part's reference is drawn bold and its value, name and footprint labels a
@@ -897,6 +908,7 @@ Under **Tools**:
 | ⇧⌘F | Find and Replace |
 | ⌘A / ⌘C / ⌘X / ⌘V | Select all / Copy / Cut / Paste |
 | W | Wire mode (schematic), or stop routing in the PCB |
+| B | Bus mode (schematic) |
 | Tab | While routing in the PCB, lay the new router's way to the next pad |
 | R / F / L | Rotate / Flip / Fill |
 | ← ↑ → ↓ (⌥) | Nudge (fine) |

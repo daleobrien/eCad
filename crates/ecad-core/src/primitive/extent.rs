@@ -34,6 +34,15 @@ impl Extent for Primitive {
                     }
                 }
             }
+            PrimitiveKind::Bus => {
+                // The line and its name.
+                let r = self.outline_bounds();
+                if self.points.len() < 2 || self.text.trim().is_empty() {
+                    r
+                } else {
+                    r.union(crate::bus::name_box(&self.points, self.text.trim()))
+                }
+            }
             PrimitiveKind::Pin => {
                 // The line, its number, and its name where it is drawn.
                 let mut r =
@@ -63,7 +72,7 @@ impl Extent for Primitive {
     fn distance_to(&self, p: Pt) -> f64 {
         let raw = match self.kind {
             PrimitiveKind::Line => Geometry::distance_to_segment(p, self.points[0], self.points[1]),
-            PrimitiveKind::Wire => self
+            PrimitiveKind::Wire | PrimitiveKind::Bus => self
                 .points
                 .windows(2)
                 .map(|w| Geometry::distance_to_segment(p, w[0], w[1]))

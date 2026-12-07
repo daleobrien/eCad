@@ -79,7 +79,7 @@ impl SheetView {
                     .points
                     .first()
                     .is_some_and(|q| q.distance(p) < ecad_core::netlist::TOLERANCE),
-                PrimitiveKind::Wire => Netlist::is_on(p, &item.points),
+                PrimitiveKind::Wire | PrimitiveKind::Bus => Netlist::is_on(p, &item.points),
                 _ => false,
             })
     }

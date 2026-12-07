@@ -28,7 +28,8 @@ impl Page {
             }
             for item in &part.items {
                 match item.kind {
-                    PrimitiveKind::Wire => {
+                    // A wire end on a bus is an entry, not a loose end.
+                    PrimitiveKind::Wire | PrimitiveKind::Bus => {
                         if Netlist::is_on(p, &item.points) {
                             return true;
                         }
@@ -195,6 +196,7 @@ impl Page {
             for item in &part.items {
                 match item.kind {
                     PrimitiveKind::Wire if j != i => anchors.push(Anchor::path(&item.points, 0.0)),
+                    PrimitiveKind::Bus => anchors.push(Anchor::path(&item.points, 0.0)),
                     PrimitiveKind::Pin | PrimitiveKind::NetLabel => {
                         anchors.extend(item.points.first().map(|&p| Anchor::point(p)));
                     }

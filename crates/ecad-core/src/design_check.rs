@@ -299,6 +299,7 @@ impl DesignCheck {
         for (p, page) in drawing.pages.iter().enumerate() {
             let mut points: Vec<Pt> = Vec::new();
             let mut wires: Vec<(Uuid, Vec<Pt>)> = Vec::new();
+            let mut buses: Vec<Vec<Pt>> = Vec::new();
             for part in &page.parts {
                 for item in &part.items {
                     match item.kind {
@@ -310,6 +311,9 @@ impl DesignCheck {
                         PrimitiveKind::Wire if item.points.len() >= 2 => {
                             wires.push((part.id, item.points.clone()));
                         }
+                        PrimitiveKind::Bus if item.points.len() >= 2 => {
+                            buses.push(item.points.clone());
+                        }
                         _ => {}
                     }
                 }
@@ -319,6 +323,7 @@ impl DesignCheck {
                     || wires
                         .iter()
                         .any(|(id, path)| Some(*id) != besides && Netlist::is_on(q, path))
+                    || buses.iter().any(|path| Netlist::is_on(q, path))
             };
             for (id, path) in &wires {
                 let ends = [path.first().copied(), path.last().copied()];
@@ -363,6 +368,40 @@ impl DesignCheck {
                         });
                     }
                 }
+            }
+        }
+
+        // Buses: what leaves one should be one of its members.
+        for bus in crate::bus::buses(drawing, &netlist) {
+            let name = if bus.name.is_empty() {
+                "A bus".to_string()
+            } else {
+                format!("Bus {}", bus.name)
+            };
+            for entry in &bus.entries {
+                let (message, rule) = match &entry.net {
+                    Some(net) if bus.members.is_empty() || bus.carries(net) => continue,
+                    Some(net) => (
+                        format!("{net} leaves {name} but isn't on it"),
+                        Rule::NotOnBus,
+                    ),
+                    None => (
+                        format!(
+                            "A wire leaves {name} without a net name to say which member it is"
+                        ),
+                        Rule::UnnamedBusEntry,
+                    ),
+                };
+                issues.push(DesignIssue {
+                    severity: Severity::Warning,
+                    message,
+                    page: bus.page,
+                    point: entry.at,
+                    part: Some(entry.wire),
+                    rule,
+                    fix: None,
+                    key: rule.key(format!("{}:{}", bus.part, entry.wire)),
+                });
             }
         }
 
@@ -479,6 +518,67 @@ mod tests {
             }],
             ..Drawing::default()
         }
+    }
+
+    fn bus_drawing() -> Drawing {
+        let mut bus = Primitive::new(PrimitiveKind::Bus, vec![pt(0.0, 0.0), pt(50.0, 0.0)]);
+        bus.text = "D[0..1]".into();
+        let wire = |x: f64| {
+            Part::new(
+                vec![Primitive::new(
+                    PrimitiveKind::Wire,
+                    vec![pt(x, 0.0), pt(x, 10.0)],
+                )],
+                None,
+            )
+        };
+        let label = |name: &str, x: f64| {
+            let mut item = Primitive::new(PrimitiveKind::NetLabel, vec![pt(x, 10.0)]);
+            item.text = name.into();
+            Part::new(vec![item], None)
+        };
+        drawing(vec![
+            Part::new(vec![bus], None),
+            wire(10.0),
+            label("D0", 10.0),
+            wire(20.0),
+            label("SDA", 20.0),
+            wire(30.0),
+        ])
+    }
+
+    #[test]
+    fn what_leaves_a_bus_should_be_on_it_and_named() {
+        let issues = DesignCheck::run(&bus_drawing());
+        let rules = |rule: Rule| issues.iter().filter(|i| i.rule == rule).collect::<Vec<_>>();
+        let strangers = rules(Rule::NotOnBus);
+        assert_eq!(strangers.len(), 1);
+        assert!(
+            strangers[0].message.starts_with("SDA leaves Bus D[0..1]"),
+            "{}",
+            strangers[0].message
+        );
+        assert_eq!(rules(Rule::UnnamedBusEntry).len(), 1);
+        // Ends on the bus aren't loose.
+        assert!(issues
+            .iter()
+            .filter(|i| i.rule == Rule::LooseWireEnd)
+            .all(|i| i.point.y > 5.0));
+    }
+
+    #[test]
+    fn tidying_leaves_a_bus_entry_alone() {
+        let mut d = bus_drawing();
+        let before = d.pages[0].parts[1].items[0].points.clone();
+        let _ = d.pages[0].tidy_wires();
+        let after = d.pages[0]
+            .parts
+            .iter()
+            .find(|p| {
+                p.items[0].kind == PrimitiveKind::Wire && p.items[0].points.contains(&pt(10.0, 0.0))
+            })
+            .map(|p| p.items[0].points.clone());
+        assert_eq!(after, Some(before));
     }
 
     #[test]

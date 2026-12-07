@@ -35,10 +35,19 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
 
     // The wire being drawn.
     if let Some(points) = &overlay.wire {
-        stroke_track(points, 1.5, canvas::WIRE_PREVIEW, view, window);
+        let width = if overlay.wire_bus {
+            view.len(ecad_core::bus::WIDTH).max(3.0)
+        } else {
+            1.5
+        };
+        stroke_track(points, width, canvas::WIRE_PREVIEW, view, window);
     }
     if let Some(cursor) = overlay.wire_cursor {
         fill_circle(view.sp(cursor), 2.0, canvas::WIRE_PREVIEW, window);
+    }
+
+    if let Some(tip) = &overlay.bus_tip {
+        draw_bus_tip(view, tip, window, cx);
     }
 
     // The in-place text editor.
@@ -340,6 +349,15 @@ pub(crate) fn draw_primitive_bolder(
         }
         PrimitiveKind::Text => draw_text_label(p, color, view, window, cx),
         PrimitiveKind::NetLabel => draw_net_label(p, color, width, off_page, view, window, cx),
+        PrimitiveKind::Bus => {
+            stroke_track(&p.points, width, color, view, window);
+            let name = p.text.trim();
+            if p.points.len() >= 2 && !name.is_empty() {
+                let at = ecad_core::bus::name_centre(&p.points, name);
+                let size = view.len(ecad_core::primitive::NET_LABEL_FONT_SIZE);
+                draw_text_centered(name, view.sp(at), size, color, window, cx);
+            }
+        }
     }
 }
 
@@ -615,6 +633,42 @@ pub(crate) fn draw_text_left(
             .text_system()
             .shape_line(shared, px(size_px), std::slice::from_ref(&run), None);
     let _ = shaped.paint(origin, px(size_px), window, cx);
+}
+
+/// A hovered bus's members, in a dark box under its name.
+fn draw_bus_tip(view: &View, tip: &super::BusTip, window: &mut Window, cx: &mut App) {
+    const SIZE: f32 = 12.0;
+    const LINE: f32 = 16.0;
+    const PAD: f32 = 6.0;
+    let anchor = view.sp(tip.at);
+    let (x, y): (f32, f32) = (anchor.x.into(), anchor.y.into());
+    let y = y + 6.0;
+    let longest = tip
+        .lines
+        .iter()
+        .map(|l| l.chars().count())
+        .max()
+        .unwrap_or(0);
+    let w = longest as f32 * SIZE * 0.56 + 2.0 * PAD;
+    let h = tip.lines.len() as f32 * LINE + 2.0 * PAD;
+    window.paint_quad(
+        fill(
+            Bounds::new(point(px(x), px(y)), size(px(w), px(h))),
+            rgb(palette::TOOLTIP_BG),
+        )
+        .corner_radii(px(4.0)),
+    );
+    for (i, line) in tip.lines.iter().enumerate() {
+        let top = y + PAD + i as f32 * LINE + LINE / 2.0;
+        draw_text_left(
+            line,
+            point(px(x + PAD), px(top)),
+            SIZE,
+            canvas::WHITE,
+            window,
+            cx,
+        );
+    }
 }
 
 // MARK: - Board

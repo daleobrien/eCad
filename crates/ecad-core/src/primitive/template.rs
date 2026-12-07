@@ -61,6 +61,13 @@ impl Primitive {
                 p.text = "NET".to_string();
                 p
             }
+            PrimitiveKind::Bus => {
+                let mut p =
+                    Primitive::new(PrimitiveKind::Bus, vec![p(-2.0 * m, 0.0), p(2.0 * m, 0.0)]);
+                p.text = "D[0..7]".to_string();
+                p.line_width = crate::bus::WIDTH;
+                p
+            }
         }
     }
 }

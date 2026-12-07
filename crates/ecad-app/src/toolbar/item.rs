@@ -157,6 +157,7 @@ impl ToolbarItem {
                 PrimitiveKind::Pin => "place-pin",
                 PrimitiveKind::Wire => "place-wire",
                 PrimitiveKind::NetLabel => "place-net-label",
+                PrimitiveKind::Bus => "place-bus",
             },
             ToolbarItem::NoConnect => "no-connect",
             ToolbarItem::Rotate => "rotate",

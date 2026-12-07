@@ -142,7 +142,7 @@ variants.
 
 ## Phase 4: buses and interfaces
 
-- [ ] **Buses:** a thick line carrying a set of nets (`D[0..7]`, or named
+- [x] **Buses:** a thick line carrying a set of nets (`D[0..7]`, or named
   members), with entries where members leave. Hovering a bus lists what's on
   it.
 - [ ] **Interfaces:** typed bundles such as I2C, SPI, UART, USB, CAN, JTAG

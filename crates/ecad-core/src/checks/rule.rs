@@ -15,6 +15,8 @@ pub enum Rule {
     DuplicateReference,
     LooseWireEnd,
     LooseLabel,
+    NotOnBus,
+    UnnamedBusEntry,
     // The board.
     NarrowForFab,
     NarrowForNet,
@@ -41,6 +43,8 @@ impl Rule {
             Self::DuplicateReference => "duplicate",
             Self::LooseWireEnd => "loose-wire",
             Self::LooseLabel => "loose-label",
+            Self::NotOnBus => "not-on-bus",
+            Self::UnnamedBusEntry => "unnamed-bus-entry",
             Self::NarrowForFab => "narrow-fab",
             Self::NarrowForNet => "narrow-net",
             Self::TooClose => "too-close",
@@ -86,6 +90,14 @@ impl Rule {
             }
             Self::LooseWireEnd => "A wire end touching nothing; it may be meant to reach a pin.",
             Self::LooseLabel => "A net label off any wire or pin names nothing.",
+            Self::NotOnBus => {
+                "A wire leaving a bus carries a net the bus's name doesn't list: \
+                 a member misnamed, or the bus's name missing one."
+            }
+            Self::UnnamedBusEntry => {
+                "A wire leaving a bus joins nothing until a net label names the \
+                 member it carries."
+            }
             Self::NarrowForFab => "Narrower than the fab can make; it may be refused or break.",
             Self::NarrowForNet => "Narrower than the net's rules want for the current it carries.",
             Self::TooClose => {

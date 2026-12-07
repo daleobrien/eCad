@@ -269,6 +269,14 @@ fn primitive(plotter: &mut dyn Plotter, p: &Primitive) {
             plotter.text(&centred(center, font, &p.text, c));
         }
         PrimitiveKind::NetLabel => net_label(plotter, p, c, w),
+        PrimitiveKind::Bus => {
+            plotter.line(&p.points, false, c, w, &[]);
+            let name = p.text.trim();
+            if p.points.len() >= 2 && !name.is_empty() {
+                let at = crate::bus::name_centre(&p.points, name);
+                plotter.text(&centred(at, Font::sans(NET_LABEL_FONT_SIZE), name, c));
+            }
+        }
     }
 }
 

@@ -19,6 +19,10 @@ impl SheetView {
                 let b = match item.pin_label_boxes() {
                     Some((number_box, _)) if number => number_box,
                     Some((_, name_box)) => name_box,
+                    // A bus's name, where it's written.
+                    None if item.kind == PrimitiveKind::Bus && item.points.len() >= 2 => {
+                        ecad_core::bus::name_box(&item.points, item.text.trim())
+                    }
                     None => item.bounds(),
                 };
                 let top_left = view.sp(Pt::new(b.x, b.max_y()));

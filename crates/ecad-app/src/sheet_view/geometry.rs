@@ -56,6 +56,15 @@ impl SheetView {
                 if item.is_hidden() {
                     continue;
                 }
+                if item.kind == PrimitiveKind::Bus {
+                    // Its name, or the line itself.
+                    let on_name = item.points.len() >= 2
+                        && ecad_core::bus::name_box(&item.points, item.text.trim()).contains(p);
+                    if on_name || item.distance_to(p) <= tolerance {
+                        return Some((part.id, i));
+                    }
+                    continue;
+                }
                 if !matches!(
                     item.kind,
                     PrimitiveKind::Text | PrimitiveKind::NetLabel | PrimitiveKind::Pin

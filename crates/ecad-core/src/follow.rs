@@ -399,7 +399,7 @@ pub fn connection_target(page: &Page, p: Pt, reach: f64, excluding: &HashSet<Uui
                 PrimitiveKind::Pin | PrimitiveKind::NetLabel => {
                     &item.points[..item.points.len().min(1)]
                 }
-                PrimitiveKind::Wire => &item.points,
+                PrimitiveKind::Wire | PrimitiveKind::Bus => &item.points,
                 _ => &[],
             };
             for &q in candidates {

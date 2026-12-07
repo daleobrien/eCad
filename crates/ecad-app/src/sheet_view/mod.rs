@@ -9,6 +9,7 @@ mod board_input;
 mod board_layers;
 mod board_multi;
 mod board_route;
+mod bus_view;
 mod cards;
 mod caret;
 mod check_panel;
@@ -313,6 +314,8 @@ pub struct SheetView {
     route_cursor: Option<Pt>,
 
     wire_mode: bool,
+    /// What the wire tool lays: wires, or (the Bus tool) a bus.
+    wire_kind: PrimitiveKind,
     /// Clicking a pin end marks it not connected, or clears the mark.
     no_connect_mode: bool,
     /// A shape picked from the toolbar, following the pointer until a click

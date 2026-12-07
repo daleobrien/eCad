@@ -91,6 +91,10 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
                 if info.ports.is_empty() && !from.ports.is_empty() {
                     info.ports = from.ports.clone();
                 }
+                // So does what its datasheet says.
+                if info.facts.is_empty() && !from.facts.is_empty() {
+                    info.facts = from.facts.clone();
+                }
             }
             part.sync_labels();
             redrawn += 1;

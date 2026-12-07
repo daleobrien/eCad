@@ -230,6 +230,27 @@ or pins already on two different nets (left alone). Design Check warns
 when two parts' interface pins share a net in roles that don't meet: SDA
 on SCL, or TX on TX.
 
+**Datasheet:** a part's **Datasheet** card holds what its datasheet says
+matters around it, one fact a line, typed or pasted (several lines at
+once) into its box, with the datasheet line it comes from after `|`:
+
+- `100nF on VDD within 2mm | Table 8.1`: a capacitor of about that value
+  (half to double) from each VDD pin's net to ground. Pins are numbers or
+  names, and a name means every pin called that (`PB7/SDA` answers to
+  `SDA`), so two VDD pins on one rail want two capacitors.
+- `pull-up 10k on RESET`, `pull-down on BOOT0`: a resistor to a supply, or
+  to ground (the value is optional).
+- `max 3.6V on PA0` (or `rated -0.3..3.6V on PA0`): the most a pin takes.
+- `supply 1.8..3.6V on VDD`: the range a supply pin works over.
+
+Values take the usual prefixes (`100n`, `0.1µF`, `4k7`). A line that can't
+be read is said under the card, and the others are still added; each fact
+has **Remove**. Design Check then warns of a need not met and flags a pin
+on a net above its rating, or a supply pin on a rail outside its range
+(the net's voltage from its properties or its name, `+3V3`), each ending
+with the datasheet line it comes from. Facts saved with a library part
+reach copies placed before them.
+
 **Buses:** press **B** (or the Bus tool) and click from corner to corner as
 for a wire; finishing it asks for its name, which says what it carries:
 `D[0..7]` for D0 to D7 (`A[3:0]` counts down), a list such as `SDA, SCL`,

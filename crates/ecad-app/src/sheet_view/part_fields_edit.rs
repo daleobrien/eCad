@@ -170,7 +170,11 @@ impl SheetView {
 
     /// Change the details of part `part` and its other units with `change`,
     /// which says whether it changed anything.
-    fn change_part_info(&mut self, part: Uuid, change: impl Fn(&mut PartInfo) -> bool) -> bool {
+    pub(super) fn change_part_info(
+        &mut self,
+        part: Uuid,
+        change: impl Fn(&mut PartInfo) -> bool,
+    ) -> bool {
         let Some(group) = group_of(&self.drawing, part) else {
             return false;
         };

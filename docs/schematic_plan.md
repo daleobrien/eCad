@@ -158,14 +158,19 @@ variants.
 
 ## Phase 5: parts that know things
 
-- [ ] **Part knowledge** in the part file: pin functions and alternates,
+- [x] **Part knowledge** in the part file: pin functions and alternates,
   absolute maximum ratings, supply ranges, current draw, and *needs*:
   "100 nF on each VDD pin within 2 mm", "pull-up on RESET", "load capacitors
   for the crystal".
+  *Done for needs (decoupling, pull-ups and pull-downs), ratings and
+  supply ranges (`PartInfo.facts`, `ecad-core::knowledge`); pin functions,
+  current draw and crystal load capacitors still to come.*
 - [ ] **Filling it in:** by hand in the library editor, from a datasheet
   table pasted in, or with an AI helper that reads the datasheet and
   proposes values for you to confirm. Nothing is used unconfirmed.
-- [ ] **Live checks from it:** a pin driven beyond its rating, a part on the
+  *By hand or pasted in the Datasheet card, a line each; the AI helper is
+  still to come.*
+- [x] **Live checks from it:** a pin driven beyond its rating, a part on the
   wrong rail, a need not met. Each check says which datasheet line it comes
   from.
 - [ ] **Fixes as suggestions:** "add 100 nF to U3 pin 7" appears as a ghost

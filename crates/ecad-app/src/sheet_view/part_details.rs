@@ -240,6 +240,7 @@ impl SheetView {
         }
         details = details.child(self.parameters_card(id, info, cx));
         details = details.child(self.interfaces_card(part, info, cx));
+        details = details.child(self.knowledge_card(part, info, cx));
         details.children(self.pin_table(id, part, cx))
     }
 

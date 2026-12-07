@@ -33,6 +33,7 @@ pub mod gzip;
 pub mod hops;
 pub mod interface;
 pub mod kicad;
+pub mod knowledge;
 pub mod label_place;
 pub mod laid;
 pub mod layer_view;

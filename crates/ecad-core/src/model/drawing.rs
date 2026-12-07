@@ -184,6 +184,8 @@ pub struct Cards {
     pub placement: bool,
     /// A part's interfaces.
     pub interfaces: bool,
+    /// What a part's datasheet says (its Datasheet card).
+    pub knows: bool,
     /// A part's pin table.
     pub pins: bool,
     /// A net's pins.
@@ -210,6 +212,7 @@ impl Default for Cards {
             part_details: false,
             placement: false,
             interfaces: false,
+            knows: false,
             pins: false,
             net_pins: false,
             net_rail: true,

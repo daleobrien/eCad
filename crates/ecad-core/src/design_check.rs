@@ -385,6 +385,25 @@ impl DesignCheck {
             });
         }
 
+        // What parts know: their datasheets' needs and ratings.
+        for problem in crate::knowledge::problems(drawing, &netlist) {
+            let (rule, severity) = match problem.kind {
+                crate::knowledge::Kind::Unmet => (Rule::NeedNotMet, Severity::Warning),
+                crate::knowledge::Kind::OverRating => (Rule::OverRating, Severity::Error),
+                crate::knowledge::Kind::WrongRail => (Rule::WrongRail, Severity::Error),
+            };
+            issues.push(DesignIssue {
+                severity,
+                message: problem.message,
+                page: problem.page,
+                point: problem.at,
+                part: Some(problem.part),
+                rule,
+                fix: None,
+                key: rule.key(problem.key),
+            });
+        }
+
         // Buses: what leaves one should be one of its members.
         for bus in crate::bus::buses(drawing, &netlist) {
             let name = if bus.name.is_empty() {

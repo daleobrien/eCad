@@ -97,6 +97,10 @@ pub struct PartInfo {
     /// each pin by its role (see [`crate::interface`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<Port>,
+    /// What its datasheet says matters around it: decoupling, pull-ups,
+    /// ratings (see [`crate::knowledge`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub facts: Vec<crate::knowledge::Fact>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -135,6 +139,7 @@ impl Default for PartInfo {
             datasheet: String::new(),
             fields: Vec::new(),
             ports: Vec::new(),
+            facts: Vec::new(),
             extra: Default::default(),
         }
     }

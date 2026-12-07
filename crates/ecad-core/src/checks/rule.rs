@@ -18,6 +18,9 @@ pub enum Rule {
     NotOnBus,
     UnnamedBusEntry,
     RoleClash,
+    NeedNotMet,
+    OverRating,
+    WrongRail,
     // The board.
     NarrowForFab,
     NarrowForNet,
@@ -47,6 +50,9 @@ impl Rule {
             Self::NotOnBus => "not-on-bus",
             Self::UnnamedBusEntry => "unnamed-bus-entry",
             Self::RoleClash => "role-clash",
+            Self::NeedNotMet => "need-not-met",
+            Self::OverRating => "over-rating",
+            Self::WrongRail => "wrong-rail",
             Self::NarrowForFab => "narrow-fab",
             Self::NarrowForNet => "narrow-net",
             Self::TooClose => "too-close",
@@ -99,6 +105,18 @@ impl Rule {
             Self::RoleClash => {
                 "Two parts' interface pins share a net in roles that don't meet \
                  (SDA on SCL, or two UART outputs): usually a crossed or swapped wire."
+            }
+            Self::NeedNotMet => {
+                "The part's datasheet asks for something around it (a decoupling \
+                 capacitor, a pull-up) that the schematic doesn't have."
+            }
+            Self::OverRating => {
+                "A pin on a net above the voltage its datasheet allows; the part \
+                 may be damaged."
+            }
+            Self::WrongRail => {
+                "A supply pin on a rail outside the range its datasheet says the \
+                 part works over."
             }
             Self::UnnamedBusEntry => {
                 "A wire leaving a bus joins nothing until a net label names the \

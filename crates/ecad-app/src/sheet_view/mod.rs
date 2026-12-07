@@ -33,6 +33,7 @@ mod help;
 mod history;
 mod input;
 mod interface_card;
+mod knowledge_card;
 mod layers_panel;
 mod library;
 mod library_edit;
@@ -292,6 +293,10 @@ pub struct SheetView {
     interfaces_open: bool,
     /// What connecting two interfaces last did.
     interface_note: Option<String>,
+    /// Whether a part's Datasheet card is open.
+    knows_open: bool,
+    /// What adding facts did, or why a line couldn't be read.
+    knows_note: Option<String>,
     /// Tools ▸ Annotate Parts…: its preview, open in the Details panel.
     annotating: Option<ecad_core::annotate::AnnotateMode>,
     /// Tools ▸ Tidy Sheet…: which tidyings are on, while its card is open.

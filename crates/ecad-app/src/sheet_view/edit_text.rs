@@ -120,6 +120,7 @@ impl SheetView {
                 Arc::make_mut(&mut self.drawing).rename_page(index, &buffer)
             }
             EditTarget::Waiver => self.commit_waiver(&buffer),
+            EditTarget::Facts { part } => self.commit_facts(part, &buffer),
             EditTarget::Pour { zone, field } => self.commit_pour_field(zone, field, buffer.trim()),
             EditTarget::PinNet { part, item, .. } => self.commit_pin_net(part, item, buffer.trim()),
         };

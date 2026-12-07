@@ -315,6 +315,11 @@ pub(crate) enum EditTarget {
         part: Uuid,
         item: usize,
     },
+    /// Lines of what part `part`'s datasheet says, typed or pasted into its
+    /// Datasheet card.
+    Facts {
+        part: Uuid,
+    },
     Find,
     /// The name of a sheet, typed into its tab.
     PageName(usize),

@@ -154,7 +154,7 @@ impl SheetView {
 
     /// The numbers and names of physical part `group`'s pins, over all its
     /// units (or just `part`, being edited from the library).
-    fn pin_names(&self, group: Uuid, part: &Part) -> Vec<(i32, String)> {
+    pub(super) fn pin_names(&self, group: Uuid, part: &Part) -> Vec<(i32, String)> {
         let mut units = ecad_core::units::members(&self.drawing, group);
         if units.is_empty() {
             units.push(part);

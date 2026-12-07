@@ -130,12 +130,47 @@ fn revision_seven_keeps_interface_ports() {
 
 #[test]
 fn a_library_part_keeps_its_ports_at_part_revision_two() {
-    use ecad_core::document::{read_part, write_part, PART_REVISION};
+    use ecad_core::document::{read_part, write_part};
     let drawing = read_drawing(&fixture("drawing-v2-r7.json")).unwrap();
     let part = drawing.pages[0].parts[0].clone();
     let saved = write_part(&part).unwrap();
+    assert_eq!(read_part(&saved).unwrap().info, part.info);
+}
+
+#[test]
+fn revision_eight_keeps_what_parts_know() {
+    use ecad_core::knowledge::What;
+    let drawing = round_trips("drawing-v2-r8.json");
+    let facts = &drawing.pages[0].parts[0].info.as_ref().unwrap().facts;
+    assert_eq!(facts.len(), 4);
+    assert_eq!(
+        facts[0].what,
+        What::Decoupling {
+            farads: 1e-7,
+            within: Some(2.0)
+        }
+    );
+    assert_eq!(facts[0].source, "Datasheet 8.1");
+    assert_eq!(facts[1].what, What::PullUp { ohms: Some(1e4) });
+    assert_eq!(facts[1].source, "");
+    assert_eq!(
+        facts[2].what,
+        What::Rated {
+            min: Some(-0.3),
+            max: 3.6
+        }
+    );
+    assert_eq!(facts[3].pins, [1]);
+}
+
+#[test]
+fn a_library_part_keeps_its_facts_at_part_revision_three() {
+    use ecad_core::document::{read_part, write_part, PART_REVISION};
+    let drawing = read_drawing(&fixture("drawing-v2-r8.json")).unwrap();
+    let part = drawing.pages[0].parts[0].clone();
+    let saved = write_part(&part).unwrap();
     assert_eq!(inspect(&saved).unwrap().revision, PART_REVISION);
-    assert_eq!(PART_REVISION, 2);
+    assert_eq!(PART_REVISION, 3);
     assert_eq!(read_part(&saved).unwrap().info, part.info);
 }
 

@@ -106,6 +106,8 @@ impl SheetView {
             placement_open: false,
             interfaces_open: false,
             interface_note: None,
+            knows_open: false,
+            knows_note: None,
             annotating: None,
             tidying: None,
             replacing: None,
@@ -385,6 +387,7 @@ impl SheetView {
             part_details: self.details_open,
             placement: self.placement_open,
             interfaces: self.interfaces_open,
+            knows: self.knows_open,
             pins: self.pins_open,
             net_pins: self.net_pins_open,
             net_rail: self.net_rail_open,
@@ -407,6 +410,7 @@ impl SheetView {
         self.details_open = cards.part_details;
         self.placement_open = cards.placement;
         self.interfaces_open = cards.interfaces;
+        self.knows_open = cards.knows;
         self.pins_open = cards.pins;
         self.net_pins_open = cards.net_pins;
         self.net_rail_open = cards.net_rail;

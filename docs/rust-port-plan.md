@@ -1041,3 +1041,19 @@ original Swift sources have been removed from the repository.
   (`sheet_view/interface_card.rs`): ports with Remove and Connect to
   buttons, and ports found in the pin names to add. The board side of
   interfaces (pairing and length rules together) is left for P8.
+- **2026-12-08 (S5: parts that know things):** parts carry facts from
+  their datasheets as `PartInfo.facts` (drawing revision 8, part revision
+  3): a decoupling capacitor (farads, optionally within millimetres), a
+  pull-up or pull-down (optional ohms), a pin's rating and a supply pin's
+  range, each with its pins and its source. `ecad-core::knowledge` reads
+  them from one-line text (`100nF on VDD within 2mm | Table 8.1`, values
+  with SI prefixes and `4k7`, pins by number or name) and `problems`
+  checks the schematic: capacitors (a C part of about the value) from each
+  pin's net to ground, one per pin on a net; resistors to a supply or
+  ground; net voltages against ratings and ranges. Design Check reports
+  them as `NeedNotMet`, `OverRating` and `WrongRail`, each ending with the
+  source. Library copies take a library part's facts when they have none.
+  The app's part details gain a **Datasheet** card
+  (`sheet_view/knowledge_card.rs`): facts with Remove, and a box to type or
+  paste lines into (`EditTarget::Facts`); its open state is saved
+  (`cards.knows`). Ghost-part fixes come next.

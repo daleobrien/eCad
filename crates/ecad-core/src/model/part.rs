@@ -93,10 +93,33 @@ pub struct PartInfo {
     pub description: String,
     pub datasheet: String,
     pub fields: Vec<PartField>,
+    /// Sets of its pins that work together as one interface (I2C, SPI…),
+    /// each pin by its role (see [`crate::interface`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<Port>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
     pub extra: crate::model::Extra,
+}
+
+/// A part's interface: which of its pins play which role in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Port {
+    /// What it's called on the part, e.g. "I2C1".
+    pub name: String,
+    /// What kind it is: a built-in one ("I2C", "SPI", "UART"…) or any
+    /// other name, whose roles then match by name.
+    pub kind: String,
+    /// Its pins, each by role.
+    pub pins: Vec<PortPin>,
+}
+
+/// One pin of a [`Port`]: its role (SDA, MOSI…) and the pin's number.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortPin {
+    pub role: String,
+    pub pin: i32,
 }
 
 impl Default for PartInfo {
@@ -111,6 +134,7 @@ impl Default for PartInfo {
             description: String::new(),
             datasheet: String::new(),
             fields: Vec::new(),
+            ports: Vec::new(),
             extra: Default::default(),
         }
     }

@@ -145,12 +145,12 @@ variants.
 - [x] **Buses:** a thick line carrying a set of nets (`D[0..7]`, or named
   members), with entries where members leave. Hovering a bus lists what's on
   it.
-- [ ] **Interfaces:** typed bundles such as I2C, SPI, UART, USB, CAN, JTAG
+- [x] **Interfaces:** typed bundles such as I2C, SPI, UART, USB, CAN, JTAG
   or a custom one, defined once with their roles (SDA, SCL; MOSI, MISO, SCK,
   CS). Place one connection between two parts' interfaces and the pins are
   matched by role, including the swap that UART TX↔RX needs. Mismatches are
   caught as you connect.
-- [ ] **Interface ports on parts:** a part (or block) can declare which of
+- [x] **Interface ports on parts:** a part (or block) can declare which of
   its pins form an interface, including alternate functions of MCU pins
   (pick "I2C1 on PB6/PB7").
 - [ ] On the board, an interface's nets get their pairing and length rules

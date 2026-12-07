@@ -27,7 +27,8 @@ pub use self::drawing::{
 };
 pub use self::item::{LabelField, NetStyle, PinType, Primitive, PrimitiveKind};
 pub use self::part::{
-    unit_letter, ExplodedPart, LibraryLink, Part, PartField, PartInfo, Unit, UnitDrawing,
+    unit_letter, ExplodedPart, LibraryLink, Part, PartField, PartInfo, Port, PortPin, Unit,
+    UnitDrawing,
 };
 pub use self::waivers::Waiver;
 

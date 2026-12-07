@@ -214,6 +214,22 @@ a pin already on a net renames that net.
   where it went, so nothing is disconnected. Drag a corner handle of a
   selected wire to move just that corner.
 
+**Interfaces:** a part's **Interfaces** card lists the sets of its pins that
+work together as one interface: I2C (SDA, SCL), SPI (SCK, MOSI, MISO, CS),
+UART (TX, RX, RTS, CTS), USB (D+, D−), CAN, JTAG, SWD, or a kind of your
+own. Ports its pin names suggest (`PB7/I2C1_SDA/USART1_RX`, or a sensor's
+`SDI`, `SDO`, `SCK`, `~CS`) are offered with **Add**; an MCU pin with
+several functions can be in several ports. Each port has **Connect to**
+buttons for the same kind of port on every other part: a click joins the
+two parts' pins role by role, SDA to SDA but TX to RX (and RTS to CTS), by
+name, with a stub and label at each pin, on the net either pin is on
+already or a new one named for the port and role (`I2C1_SDA`). Connecting
+a third part to the first joins it to the same nets. What a connection did
+is said under the card, with any role one side has and the other doesn't,
+or pins already on two different nets (left alone). Design Check warns
+when two parts' interface pins share a net in roles that don't meet: SDA
+on SCL, or TX on TX.
+
 **Buses:** press **B** (or the Bus tool) and click from corner to corner as
 for a wire; finishing it asks for its name, which says what it carries:
 `D[0..7]` for D0 to D7 (`A[3:0]` counts down), a list such as `SDA, SCL`,

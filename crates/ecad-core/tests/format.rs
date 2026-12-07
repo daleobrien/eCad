@@ -119,6 +119,27 @@ fn revision_six_keeps_buses() {
 }
 
 #[test]
+fn revision_seven_keeps_interface_ports() {
+    let drawing = round_trips("drawing-v2-r7.json");
+    let info = drawing.pages[0].parts[0].info.as_ref().unwrap();
+    let port = &info.ports[0];
+    assert_eq!((port.name.as_str(), port.kind.as_str()), ("I2C1", "I2C"));
+    assert_eq!(port.pins[0].role, "SDA");
+    assert_eq!(port.pins[1].pin, 2);
+}
+
+#[test]
+fn a_library_part_keeps_its_ports_at_part_revision_two() {
+    use ecad_core::document::{read_part, write_part, PART_REVISION};
+    let drawing = read_drawing(&fixture("drawing-v2-r7.json")).unwrap();
+    let part = drawing.pages[0].parts[0].clone();
+    let saved = write_part(&part).unwrap();
+    assert_eq!(inspect(&saved).unwrap().revision, PART_REVISION);
+    assert_eq!(PART_REVISION, 2);
+    assert_eq!(read_part(&saved).unwrap().info, part.info);
+}
+
+#[test]
 fn fields_from_a_newer_ecad_are_kept_when_saving() {
     let mut file = saved_json(&fixture("drawing-v2-r1.json"));
     file["revision"] = json!(99);

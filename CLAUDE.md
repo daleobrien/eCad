@@ -31,6 +31,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `gerber/`, `svg.rs`, `bom.rs` — exports; `kicad/` — KiCad import
 - `design_check.rs`, `fsutil.rs` (atomic write), `gzip.rs`
 - `bus.rs` — buses: members from a bus's name, entries, for checks and hover
+- `interface.rs` — interface kinds and roles, parts' ports (`PartInfo.ports`):
+  found from pin names, matched by role, connected by name, role clashes
 - `checks/` — live Design Check (rules, fixes, waivers in `model/waivers.rs`)
 - `rules/` — net classes, widths/gaps (`NetLimits`), fab minimums, per-class
   routing `class_style`
@@ -74,7 +76,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `check_status.rs` (Design Check), `connections_panel.rs`, `route_plan.rs`
   (Route tool session), `topo_preview.rs` (New router ghost), `route_lay.rs`
   (Tab, Route buttons), `reflow_live.rs` (routes following dragged parts),
-  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `track_routing.rs` (a track's or pad's net and routing buttons), `routing_job.rs` (routing runs in the background: progress, Stop), `via_tool.rs` (placing vias by hand), `pad_notch.rs` (notching a footprint's pads clear of its holes), `bus_view.rs` (a hovered bus's members), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
+  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `track_routing.rs` (a track's or pad's net and routing buttons), `routing_job.rs` (routing runs in the background: progress, Stop), `via_tool.rs` (placing vias by hand), `pad_notch.rs` (notching a footprint's pads clear of its holes), `bus_view.rs` (a hovered bus's members), `interface_card.rs` (a part's Interfaces card), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
 - `sheet_view/` schematic helpers: `pin_wire.rs`, `pin_net.rs`,
   `tidy_panel.rs`, `annotate_panel.rs`, `arrange_panel.rs`
 - `render/` — painting: `primitives.rs`, `labels.rs` (text), `board.rs`,

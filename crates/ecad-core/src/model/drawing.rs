@@ -182,6 +182,8 @@ pub struct Cards {
     pub part_details: bool,
     /// Where a part is and which way it faces.
     pub placement: bool,
+    /// A part's interfaces.
+    pub interfaces: bool,
     /// A part's pin table.
     pub pins: bool,
     /// A net's pins.
@@ -207,6 +209,7 @@ impl Default for Cards {
             layer_groups_folded: None,
             part_details: false,
             placement: false,
+            interfaces: false,
             pins: false,
             net_pins: false,
             net_rail: true,

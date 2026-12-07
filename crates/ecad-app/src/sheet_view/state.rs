@@ -104,6 +104,8 @@ impl SheetView {
             routability_before: None,
             details_open: false,
             placement_open: false,
+            interfaces_open: false,
+            interface_note: None,
             annotating: None,
             tidying: None,
             replacing: None,
@@ -382,6 +384,7 @@ impl SheetView {
             layer_groups_folded: Some(folded),
             part_details: self.details_open,
             placement: self.placement_open,
+            interfaces: self.interfaces_open,
             pins: self.pins_open,
             net_pins: self.net_pins_open,
             net_rail: self.net_rail_open,
@@ -403,6 +406,7 @@ impl SheetView {
         };
         self.details_open = cards.part_details;
         self.placement_open = cards.placement;
+        self.interfaces_open = cards.interfaces;
         self.pins_open = cards.pins;
         self.net_pins_open = cards.net_pins;
         self.net_rail_open = cards.net_rail;

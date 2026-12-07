@@ -56,7 +56,9 @@ current version.
 | Drawing | 4 | Wires' `laid`. |
 | Drawing | 5 | The board's `routes`; classes' `style` (in `class_rules` and `net_classes`). |
 | Drawing | 6 | Items of kind `bus`. An app from before can't open a drawing with a bus in it. |
+| Drawing | 7 | Parts' `ports` (in `info`). |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
+| Part | 2 | `ports` (in `info`). |
 | Footprint | 1 | Pads' `cuts`. |
 
 **Adding** a field that has a default, and is left out of the file while it
@@ -145,7 +147,7 @@ or a symbol is a part of several.
 | Key | Meaning |
 | --- | ------- |
 | `items` | The drawing primitives, in sheet coordinates. |
-| `info` | A component's details; missing for plain drawing. `index` is missing until the part is numbered (shown as `R?`). `fields` are any extra name and value pairs; an `LCSC` field goes into the manufacturing BOM. |
+| `info` | A component's details; missing for plain drawing. `index` is missing until the part is numbered (shown as `R?`). `fields` are any extra name and value pairs; an `LCSC` field goes into the manufacturing BOM. `ports` are its interfaces, each `{"name": "I2C1", "kind": "I2C", "pins": [{"role": "SDA", "pin": 3}, …]}`: the kind is a built-in one (`I2C`, `SPI`, `UART`, `USB`, `CAN`, `JTAG`, `SWD`) or any other name, and each pin is by number; left out when there are none. |
 | `link` | For a copy of a library part: the library file (relative to the library folder), where the copy sits (its library origin's place, turn and mirroring), and a fingerprint of the library file it was drawn from. |
 | `exploded_from` | For a piece of an exploded part: what it came from, so it can be put back. |
 | `unit` | For a placed unit of a multi-unit part: the `group` shared by the physical part's units, this unit's 1-based `number`, the `count` of units, and its `name` (`A`, `B`…). Units share one reference and footprint; each is drawn and placed on its own. Missing for an ordinary part. |
@@ -269,6 +271,7 @@ new router's ghost while routing; `pour_shade`, `"solid"`,
 and which cards in the side panel were open (`cards`: `layers`,
 `layer_groups_folded` (the Layers card's groups folded away, any of
 `"front"`, `"inner"`, `"back"` and `"board"`), `part_details`, `placement`,
+`interfaces`,
 `pins`, `net_pins`, `net_rail`, `rules`, `rules_all_nets`, `waived`,
 `pours`, `connections` and `connections_all`; each left out takes the app's
 first choice). Files from before the Layers panel have

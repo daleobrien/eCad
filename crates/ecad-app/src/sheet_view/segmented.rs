@@ -207,6 +207,48 @@ pub(crate) fn action_button(
     )
 }
 
+/// [`action_button`] with words worked out as it's drawn, one of several
+/// of `name` told apart by `index`.
+pub(crate) fn action_button_at(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    index: usize,
+    label: impl Into<SharedString>,
+    main: bool,
+    on: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    let label: SharedString = label.into();
+    div()
+        .id((name, index))
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(28.0))
+        .p(px(2.0))
+        .rounded(px(8.0))
+        .bg(rgb(TRACK_BG))
+        .child(
+            div()
+                .h_full()
+                .flex()
+                .items_center()
+                .rounded(px(6.0))
+                .px(px(10.0))
+                .bg(rgb(palette::WHITE))
+                .text_sm()
+                .text_color(rgb(if main { MAIN_INK } else { INK }))
+                .hover(|style| style.bg(rgb(HOVER_BG)))
+                .child(label)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                        on(this, cx);
+                        cx.notify();
+                    }),
+                ),
+        )
+}
+
 /// The control's rounded grey strip.
 fn strip(name: &'static str) -> Stateful<Div> {
     div()

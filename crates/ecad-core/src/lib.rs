@@ -31,6 +31,7 @@ pub mod gerber;
 pub mod grouping;
 pub mod gzip;
 pub mod hops;
+pub mod interface;
 pub mod kicad;
 pub mod label_place;
 pub mod laid;

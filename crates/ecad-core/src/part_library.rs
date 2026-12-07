@@ -85,6 +85,13 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
             if part.info.is_none() {
                 part.info = definition.info.clone();
             }
+            // Interfaces declared on the library part reach copies that
+            // declare none of their own.
+            if let (Some(info), Some(from)) = (part.info.as_mut(), definition.info.as_ref()) {
+                if info.ports.is_empty() && !from.ports.is_empty() {
+                    info.ports = from.ports.clone();
+                }
+            }
             part.sync_labels();
             redrawn += 1;
         }
@@ -359,10 +366,17 @@ mod tests {
             PrimitiveKind::Line,
             vec![Pt::new(100.0, 90.0), Pt::new(110.0, 90.0)],
         ));
+        // And declares an interface, which reaches the copy with none.
+        changed.info.as_mut().unwrap().ports = vec![crate::model::Port {
+            name: "I2C".into(),
+            kind: "I2C".into(),
+            pins: Vec::new(),
+        }];
         let (new, _) = library_definition(&changed, 10.0);
         let redrawn = refresh_copies(&mut drawing, "ICs/X.ecadpart", &new, edited.id);
         assert_eq!(redrawn, 1);
         let other = &drawing.pages[0].parts[1];
+        assert_eq!(other.info.as_ref().unwrap().ports.len(), 1);
         assert_eq!(other.items.len(), 3);
         assert_eq!(other.items[2].points[0], Pt::new(200.0, 40.0));
         assert_eq!(other.info.as_ref().and_then(|i| i.index), Some(2));

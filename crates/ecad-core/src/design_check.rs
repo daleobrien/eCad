@@ -371,6 +371,20 @@ impl DesignCheck {
             }
         }
 
+        // Interfaces: pins on one net whose roles can't meet.
+        for clash in crate::interface::clashes(drawing, &netlist) {
+            issues.push(DesignIssue {
+                severity: Severity::Warning,
+                message: clash.message,
+                page: clash.page,
+                point: clash.at,
+                part: Some(clash.part),
+                rule: Rule::RoleClash,
+                fix: None,
+                key: Rule::RoleClash.key(clash.key),
+            });
+        }
+
         // Buses: what leaves one should be one of its members.
         for bus in crate::bus::buses(drawing, &netlist) {
             let name = if bus.name.is_empty() {

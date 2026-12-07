@@ -32,6 +32,7 @@ mod guide;
 mod help;
 mod history;
 mod input;
+mod interface_card;
 mod layers_panel;
 mod library;
 mod library_edit;
@@ -287,6 +288,10 @@ pub struct SheetView {
     details_open: bool,
     /// Whether part details show where the part is and which way it faces.
     placement_open: bool,
+    /// Whether part details show the Interfaces card open.
+    interfaces_open: bool,
+    /// What connecting two interfaces last did.
+    interface_note: Option<String>,
     /// Tools ▸ Annotate Parts…: its preview, open in the Details panel.
     annotating: Option<ecad_core::annotate::AnnotateMode>,
     /// Tools ▸ Tidy Sheet…: which tidyings are on, while its card is open.

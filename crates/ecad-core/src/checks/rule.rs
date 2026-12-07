@@ -17,6 +17,7 @@ pub enum Rule {
     LooseLabel,
     NotOnBus,
     UnnamedBusEntry,
+    RoleClash,
     // The board.
     NarrowForFab,
     NarrowForNet,
@@ -45,6 +46,7 @@ impl Rule {
             Self::LooseLabel => "loose-label",
             Self::NotOnBus => "not-on-bus",
             Self::UnnamedBusEntry => "unnamed-bus-entry",
+            Self::RoleClash => "role-clash",
             Self::NarrowForFab => "narrow-fab",
             Self::NarrowForNet => "narrow-net",
             Self::TooClose => "too-close",
@@ -93,6 +95,10 @@ impl Rule {
             Self::NotOnBus => {
                 "A wire leaving a bus carries a net the bus's name doesn't list: \
                  a member misnamed, or the bus's name missing one."
+            }
+            Self::RoleClash => {
+                "Two parts' interface pins share a net in roles that don't meet \
+                 (SDA on SCL, or two UART outputs): usually a crossed or swapped wire."
             }
             Self::UnnamedBusEntry => {
                 "A wire leaving a bus joins nothing until a net label names the \

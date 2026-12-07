@@ -1027,3 +1027,17 @@ original Swift sources have been removed from the repository.
   laying a bus (`wire_kind`), naming it in place when finished; hovering
   a bus shows its members, which leave it and which don't
   (`sheet_view/bus_view.rs`). PDF and SVG draw it with its name.
+- **2026-12-08 (S4: interfaces and ports):** parts declare interfaces as
+  `PartInfo.ports` (drawing revision 7, part revision 2): a name, a kind
+  and a role per pin number. `ecad-core::interface` knows I2C, SPI, UART
+  (TX↔RX and RTS↔CTS crossed), USB, CAN, JTAG and SWD with their roles and
+  pin-name aliases; any other kind matches roles by name. `suggest` finds
+  ports from pin names (instances from `I2C1_SDA` or `SDA1`, so an MCU pin
+  can be in several), `match_ports` pairs two ports by role, and `connect`
+  joins them by name with stubs and labels (on the net either pin is on,
+  else a new `PORT_ROLE` one), saying what it couldn't do. Design Check's
+  `RoleClash` flags two parts' pins sharing a net in roles that can't
+  meet. The app's part details gain an **Interfaces** card
+  (`sheet_view/interface_card.rs`): ports with Remove and Connect to
+  buttons, and ports found in the pin names to add. The board side of
+  interfaces (pairing and length rules together) is left for P8.

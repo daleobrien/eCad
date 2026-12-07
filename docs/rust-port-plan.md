@@ -1093,3 +1093,12 @@ original Swift sources have been removed from the repository.
   routed one by one keeps it together routed as one. The Lengths section
   gains **Route pair** (a background job, one undo). `BoardCopper` is now
   `Clone`; `Router::names`.
+- **2026-12-08 (P8: tuning meanders):** `ecad-core::tune` lengthens a net
+  by adding square bumps to its tracks: longest straight pieces first,
+  each bump a track and a gap (`limits.gap`) from the next, clear of the
+  piece's ends by two pitches, centred, either side, tallest (2 mm) first
+  and lower where `Router::in_the_way` finds other copper. `tune_pair`
+  matches a pair's shorter net to the other; `apply` sets the tracks'
+  points. The Lengths section gains **Match lengths** on a routed pair
+  that differs (one undo). A changed track no longer matches its laid
+  route's fingerprint, so the route stays put as hand-edited ones do.

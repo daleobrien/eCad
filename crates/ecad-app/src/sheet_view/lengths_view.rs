@@ -1,8 +1,9 @@
 //! The Connections card's **Lengths**: each net with a length limit as a
 //! bar filling towards it (red past it), and each differential pair's two
-//! lengths with how far apart they are (`ecad_core::lengths`), and **Route
+//! lengths with how far apart they are (`ecad_core::lengths`), **Route
 //! pair** to route a pair's connections as one
-//! (`ecad_core::suggest::pair`).
+//! (`ecad_core::suggest::pair`), and **Match lengths** to add meanders to
+//! the shorter (`ecad_core::tune`).
 
 use super::rules_panel::quiet;
 use super::segmented::action_button_at;
@@ -43,6 +44,17 @@ impl SheetView {
                     .iter()
                     .any(|c| c.net == a || c.net == b);
                 let mut row = pair_row(net, other);
+                let apart = (net.routed - other.routed).abs();
+                if !to_route && net.done && other.done && apart > SKEW / 4.0 {
+                    row = row.child(action_button_at(
+                        cx,
+                        "tune-pair",
+                        a,
+                        "Match lengths",
+                        false,
+                        move |this, cx| this.tune_pair(a, b, cx),
+                    ));
+                }
                 if to_route {
                     row = row.child(action_button_at(
                         cx,
@@ -61,6 +73,37 @@ impl SheetView {
 }
 
 impl SheetView {
+    /// Meanders on the shorter of the pair of nets `a` and `b` to match
+    /// the other, as one undo; what it did is said under the card.
+    fn tune_pair(&mut self, a: usize, b: usize, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let footprints = self.derived().footprints.clone();
+        let Some(done) = ecad_core::tune::tune_pair(&self.drawing, &footprints, (a, b)) else {
+            self.lay_note = Some("The pair already matches.".into());
+            cx.notify();
+            return;
+        };
+        if done.tuned.is_empty() {
+            self.lay_note = Some(format!(
+                "No room beside {} for meanders to add {:.2} mm.",
+                done.net, done.short_by
+            ));
+            cx.notify();
+            return;
+        }
+        self.push_undo();
+        ecad_core::tune::apply(Arc::make_mut(&mut self.drawing), &done.tuned);
+        self.lay_note = Some(if done.added + 0.01 >= done.short_by {
+            format!("Added {:.2} mm of meanders to {}.", done.added, done.net)
+        } else {
+            format!(
+                "Added {:.2} of the {:.2} mm {} was short; there's no room for more.",
+                done.added, done.short_by, done.net
+            )
+        });
+        cx.notify();
+    }
+
     /// Route the connections of the pair of nets `a` and `b` as one, in
     /// the background, laying what's found as one undo.
     fn route_pair(&mut self, a: usize, b: usize, cx: &mut Context<Self>) {

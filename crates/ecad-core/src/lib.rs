@@ -68,6 +68,7 @@ pub mod tidy_sheet;
 pub mod topo;
 pub mod track_edit;
 pub mod tracktidy;
+pub mod tune;
 pub mod units;
 pub mod wire_route;
 pub mod wiretidy;

@@ -790,7 +790,14 @@ the same control: a grey strip with the chosen option raised in white.
   along it, so the two run side by side at the nets' gap and pass every
   obstacle on the same side. Where there's no room for both, the first is
   routed as usual and its partner kept as near it as it can. It runs in
-  the background and lays the tracks as one undo.
+  the background and lays the tracks as one undo. **Match lengths** (on a
+  fully routed pair that differs) adds meanders to the shorter net: rows
+  of square bumps on its longest straight pieces, up to 2 mm high, kept a
+  track and a gap apart, clear of other copper and of the corners, on
+  whichever side has room, until it's as long as its partner. What it
+  added is said under the card; if there isn't room for all of it, it says
+  how much it managed. One undo takes them away. Meanders change a laid
+  route's tracks, so it stays as you left it when parts move.
 - **The new router lays tracks.** While routing, **Tab** lays its way
   from your last corner to the pad the dashed guide points at (the corners
   you clicked stay as a track of their own); if it finds no way, the New

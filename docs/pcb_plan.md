@@ -277,7 +277,11 @@ The main way of working once Phase 4 is in.
   tuning meanders added by the engine and shown as a progress bar per net.
   *Started: each net's routed length against its limit, as a bar per net
   in the Connections card, and a net past its limit flagged
-  (`TooLong`). Tuning meanders are still to come.*
+  (`TooLong`). **Match lengths** adds meanders (`tune.rs`) to the shorter
+  net of a routed pair: square bumps on its longest straight pieces,
+  centred, clear of corners, either side, lower where tall ones won't
+  fit. Meanders to a net's own target length, and a bar per pair, are
+  still to come.*
 - [ ] **Teardrops** at pads and vias, as a finish.
 - [ ] **Blind and buried vias** on boards with four or more layers.
 - [ ] **Return paths:** warn when a high-speed track crosses a split in the

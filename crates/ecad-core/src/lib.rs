@@ -61,6 +61,7 @@ pub mod segment_drag;
 pub mod shape_edit;
 pub mod suggest;
 pub mod svg;
+pub mod teardrop;
 #[cfg(test)]
 mod test_copper;
 pub mod text_layout;

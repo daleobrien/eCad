@@ -1133,3 +1133,17 @@ original Swift sources have been removed from the repository.
   it, and offers **Lengthen**. `tests/tune_lengths.rs` tunes a pair and a
   net on a real drawing and finds Design Check happy after. P8's length
   targets item is done.
+- **2026-12-08 (P8: teardrops):** `Board.teardrops` (drawing revision 12,
+  fixture `drawing-v2-r12.json`, saved only when on). `ecad-core::teardrop`
+  makes a wedge (`wedge`) at each track end that lands on a pad or via of
+  its net: `ACROSS` (0.85) of the pad's inner radius wide at the centre,
+  narrowing to the track's width `REACH` (one radius) past the pad's edge,
+  or less on a short piece; none where the track is nearly as wide as the
+  pad. Each side is checked with `Router::in_the_way`, and a wedge too near
+  another net is left out. `for_board` gives them when the board has them
+  on. Gerber copper writes them as regions; `pour::fill_zones` keeps each
+  pour its gap from other nets' teardrops; the app works them out in
+  `Derived` and paints them under each layer's tracks. The PCB's details
+  gain **Teardrops** On/Off (one undo). `tests/teardrops.rs`: two on a real
+  drawing, in the Gerbers, and a pour that keeps its gap (it failed, 0.07 mm,
+  without the pour change).

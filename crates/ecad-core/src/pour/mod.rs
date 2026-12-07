@@ -98,6 +98,7 @@ pub fn fill_zones(
     limits: &NetLimits,
     priorities: &[i32],
 ) -> Vec<Fill> {
+    let drops = crate::teardrop::for_board(board, copper, limits);
     board
         .zones
         .iter()
@@ -116,7 +117,7 @@ pub fn fill_zones(
                 .map(|(_, other)| other)
                 .collect();
             let net = copper.zone_nets.get(z).copied().flatten();
-            let mut fill = fill::fill_zone(board, copper, limits, zone, net, &above);
+            let mut fill = fill::fill_zone(board, copper, limits, zone, net, &above, &drops);
             fill.priority = priorities[z];
             fill
         })

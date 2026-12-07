@@ -84,6 +84,38 @@ impl SheetView {
             ))
     }
 
+    /// The "Teardrops" row of the PCB's details: on or off.
+    pub(crate) fn teardrops_row(&self, board: &Board, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::text("On", true)
+                .tip("Copper widening from each track into its pad or via, in the Gerbers"),
+            Choice::text("Off", false),
+        ];
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(div().w(px(90.0)).text_sm().child("Teardrops"))
+            .child(chooser(
+                cx,
+                "teardrops",
+                choices,
+                board.teardrops,
+                |this, on, cx| this.set_teardrops(on, cx),
+            ))
+    }
+
+    fn set_teardrops(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.board_ref().is_none_or(|board| board.teardrops == on) {
+            return;
+        }
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            board.teardrops = on;
+        }
+        cx.notify();
+    }
+
     fn set_auto_place(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.board_ref().is_none_or(|board| board.auto_place == on) {
             return;

@@ -37,6 +37,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (`Fix::AddParts`)
 - `lengths.rs` — nets' routed lengths against their limits, differential
   pairs (from `pair_with`) and their skew
+- `teardrop.rs` — teardrops where tracks meet pads and vias (a finish:
+  drawn, exported, kept clear of by pours)
 - `tune.rs` — meanders lengthening a net's tracks (a pair's shorter net
   matched to its partner, a net up to its shortest)
 - `interface.rs` — interface kinds and roles, parts' ports (`PartInfo.ports`):

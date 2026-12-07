@@ -285,7 +285,12 @@ The main way of working once Phase 4 is in.
   lower where tall ones won't fit. **Match lengths** brings a routed
   pair's shorter net up to the other; **Lengthen** brings a net up to its
   shortest, never past its longest.*
-- [ ] **Teardrops** at pads and vias, as a finish.
+- [x] **Teardrops** at pads and vias, as a finish.
+  *`ecad-core::teardrop`: a four-cornered wedge at each track end on a
+  pad or via of its net, across most of the pad and out to the track's
+  width a pad radius past its edge, left out where it would come too near
+  other copper. Worked out from the copper when the board's `teardrops` is
+  on: drawn, exported, kept clear of by pours; never saved as copper.*
 - [ ] **Blind and buried vias** on boards with four or more layers.
 - [ ] **Return paths:** warn when a high-speed track crosses a split in the
   plane beneath it.

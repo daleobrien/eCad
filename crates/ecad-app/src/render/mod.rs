@@ -287,6 +287,8 @@ pub struct BoardOverlay<'a> {
     pub sketch_brush: Option<(CopperLayer, f64)>,
     /// The pours as last filled, and how strongly they're filled.
     pub pours: &'a [ecad_core::pour::Fill],
+    /// Teardrops where tracks meet pads and vias.
+    pub teardrops: &'a [ecad_core::teardrop::Teardrop],
     pub pour_strength: f32,
     /// A pour's outline being drawn, or the picked pour's.
     pub pour_outline: Option<PourOutline<'a>>,

@@ -28,6 +28,11 @@ pub fn manufacturing(
     fills.sort_by_key(|fill| fill.priority);
     let mut files: Vec<(String, String)> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
+    let drops = {
+        let netlist = crate::netlist::Netlist::new(drawing);
+        let limits = crate::rules::NetLimits::new(drawing, &netlist, board);
+        crate::teardrop::for_board(board, &BoardCopper::new(drawing, footprints), &limits)
+    };
 
     // Copper, with any fill.
     for layer in board.layers() {
@@ -60,6 +65,9 @@ pub fn manufacturing(
         }
         for via in &copper.vias {
             g.circle(via.at, via.diameter);
+        }
+        for drop in drops.iter().filter(|d| d.layer == layer) {
+            g.region(&drop.outline);
         }
         files.push((format!("{name}-{file}.gbr"), g.text()));
     }

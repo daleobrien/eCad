@@ -432,6 +432,10 @@ pub(crate) fn draw_board_tracks(
     };
     let color = faded(layer_color(layer), alpha);
     let selection = overlay.selection;
+    for drop in overlay.teardrops.iter().filter(|d| d.layer == layer) {
+        let pts: Vec<Pt> = drop.outline.iter().map(|p| bs.pt(*p)).collect();
+        fill_poly(&pts, color, view, window);
+    }
     for track in &board.tracks {
         if track.layer != layer || track.points.len() < 2 {
             continue;

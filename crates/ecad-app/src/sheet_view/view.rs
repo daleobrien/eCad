@@ -162,6 +162,7 @@ impl Render for SheetView {
         let topo = self.topo_ghost(cx);
         // The pours as last filled, and whether a refill is under way.
         let (pour_fills, pours_updating) = self.pour_fills(cx);
+        let teardrops = self.derived().teardrops.clone();
         // Routes a footprint drag carries, laid again where they'd go.
         let reflowing = self.reflow_ghosts(cx);
         // Suggested routes, as ghosts.
@@ -331,6 +332,7 @@ impl Render for SheetView {
                                     sketch: sketch_stroke.as_slice(),
                                     sketch_brush,
                                     pours: &pour_fills,
+                                    teardrops: &teardrops,
                                     pour_strength,
                                     stitching: stitching
                                         .as_ref()

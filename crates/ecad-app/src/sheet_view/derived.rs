@@ -28,6 +28,8 @@ pub(crate) struct Derived {
     pub(crate) copper: Option<BoardCopper>,
     /// The board's connections still to route (none without a board).
     pub(crate) connections: Connections,
+    /// Its teardrops, when the board has them on.
+    pub(crate) teardrops: Vec<ecad_core::teardrop::Teardrop>,
 }
 
 /// The last [`Derived`], and what it was made from.
@@ -99,10 +101,22 @@ fn work_out(
         .board_page_index()
         .map(|_| BoardCopper::with_fills(drawing, &footprints, fills));
     let connections = copper.as_ref().map(Connections::new).unwrap_or_default();
+    let netlist = Netlist::new(drawing);
+    let board = drawing
+        .board_page_index()
+        .and_then(|page| drawing.pages[page].board.as_ref());
+    let teardrops = match (board, copper.as_ref()) {
+        (Some(board), Some(copper)) if board.teardrops => {
+            let limits = ecad_core::rules::NetLimits::new(drawing, &netlist, board);
+            ecad_core::teardrop::for_board(board, copper, &limits)
+        }
+        _ => Vec::new(),
+    };
     Derived {
-        netlist: Netlist::new(drawing),
+        netlist,
         footprints,
         copper,
         connections,
+        teardrops,
     }
 }

@@ -695,6 +695,14 @@ the same control: a grey strip with the chosen option raised in white.
   pads, track corners and vias, and anywhere along a track. A route started
   on a track that comes back onto the same track finishes there, and
   replaces the stretch of the old track between its ends (re-routing).
+- **Teardrops.** **Teardrops: On** in the PCB's details adds a wedge of
+  copper where each track meets a pad or via of its net, widening from the
+  track into the pad, so the joint is stronger and a slightly off drill
+  doesn't break it. They're worked out from the copper as it is (move a
+  track and they follow), drawn on the board, written to the Gerbers, and
+  pours keep their gap from them. One that would come too near another
+  net's copper is left out, as is one where the track is nearly as wide as
+  the pad.
 - **Placing vias by hand.** When not routing, **Via** in the PCB toolbar
   (or **V** on the board) turns on the Via tool: a ghost via follows the
   cursor, and each click drops one. It snaps to a pad's middle, a track's

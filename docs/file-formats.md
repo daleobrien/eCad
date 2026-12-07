@@ -61,6 +61,7 @@ current version.
 | Drawing | 9 | Facts of kind `load`. |
 | Drawing | 10 | Nets' `pair_gap`. |
 | Drawing | 11 | Nets' `min_length`. |
+| Drawing | 12 | The board's `teardrops`. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -249,6 +250,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `layer_count` | 1, 2, 4, 6 … 32. |
 | `drafts` | A footprint being drawn: loose pads (`{"id": …, "item": {"pad": {…}}}`) and drawing (`{"item": {"graphic": {…}}}`), as in a footprint but in board millimetres, `back` meaning the board's bottom. Written only when there are some. |
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
+| `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. |
 
 **Copper layers** are `"top"`, `"bottom"`, or `"inner1"` to `"inner30"`
 counting down from the top.

@@ -200,6 +200,16 @@ fn revision_eleven_keeps_a_nets_shortest_length() {
 }
 
 #[test]
+fn revision_twelve_keeps_teardrops_on() {
+    let drawing = round_trips("drawing-v2-r12.json");
+    let page = drawing.board_page_index().unwrap();
+    assert!(drawing.pages[page].board.as_ref().unwrap().teardrops);
+    // Off is left out of the file.
+    let off = serde_json::to_string(&ecad_core::Board::default()).unwrap();
+    assert!(!off.contains("teardrops"));
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

@@ -27,6 +27,7 @@ pub(super) fn fill_zone(
     zone: &Zone,
     net: Option<usize>,
     above: &[&Zone],
+    teardrops: &[crate::teardrop::Teardrop],
 ) -> Fill {
     let nets = copper.net_of_group();
     let net_at = |i: usize| nets.get(&copper.group[i]).copied();
@@ -93,6 +94,18 @@ pub(super) fn fill_zone(
         }
         let gap = gap_to(other).max(limits.fab.via_gap);
         others.push(circle(via.at, via.diameter / 2.0 + gap));
+    }
+    // Other nets' teardrops, grown by the gap.
+    for drop in teardrops {
+        if drop.layer != layer || ours(drop.net) {
+            continue;
+        }
+        let gap = gap_to(drop.net);
+        others.push(polygon(&drop.outline));
+        let n = drop.outline.len();
+        for i in 0..n {
+            others.push(capsule(drop.outline[i], drop.outline[(i + 1) % n], gap));
+        }
     }
     for higher in above {
         let outline = outline_of(higher, board);

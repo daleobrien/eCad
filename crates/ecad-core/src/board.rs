@@ -302,6 +302,10 @@ pub struct Board {
     /// (see [`crate::auto_place`]). Saved only when off.
     #[serde(skip_serializing_if = "is_true")]
     pub auto_place: bool,
+    /// Teardrops where tracks meet pads and vias, as a finish (see
+    /// [`crate::teardrop`]). Saved only when on.
+    #[serde(skip_serializing_if = "is_false")]
+    pub teardrops: bool,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -310,6 +314,10 @@ pub struct Board {
 
 fn is_true(value: &bool) -> bool {
     *value
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Default for Board {
@@ -334,6 +342,7 @@ impl Default for Board {
             fab: crate::rules::Fab::default(),
             fab_limits: crate::rules::FabLimits::default(),
             auto_place: true,
+            teardrops: false,
             extra: Default::default(),
         }
     }

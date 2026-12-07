@@ -1102,3 +1102,11 @@ original Swift sources have been removed from the repository.
   points. The Lengths section gains **Match lengths** on a routed pair
   that differs (one undo). A changed track no longer matches its laid
   route's fingerprint, so the route stays put as hand-edited ones do.
+- **2026-12-08 (P8: a pair's own gap):** `NetProps.pair_gap` (drawing
+  revision 10, fixture `drawing-v2-r10.json`): the gap between a
+  differential pair's two nets, set on either (the wider if both), no less
+  than the fab's least gap. `NetLimits` keeps it by pair and
+  `gap_between` gives it for the pair's nets over their clearances, so
+  routing (Route pair's room for the partner included), the spacing check
+  and pours all keep it; `widest_gap` counts it. The net card gains
+  **Pair gap** once a net pairs with another.

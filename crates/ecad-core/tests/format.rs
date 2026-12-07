@@ -183,6 +183,15 @@ fn revision_nine_keeps_load_capacitors() {
 }
 
 #[test]
+fn revision_ten_keeps_a_pairs_gap() {
+    let drawing = round_trips("drawing-v2-r10.json");
+    let dp = drawing.net_props("USB_DP");
+    assert_eq!(dp.pair_with.as_deref(), Some("USB_DM"));
+    assert_eq!(dp.pair_gap, Some(0.15));
+    assert_eq!(drawing.net_props("USB_DM").pair_gap, None);
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

@@ -271,8 +271,10 @@ The main way of working once Phase 4 is in.
   (`ecad-core::lengths`). **Route pair** routes them as one
   (`suggest::pair`): the first track found and pulled tight as if wide
   enough for both, then laid at its own width, its partner kept along it.
-  The pair's gap is the nets' clearance; a gap of its own, and sketching a
-  pair, are still to come.*
+  A pair's **Pair gap** (`NetProps.pair_gap`, either net's) is the gap
+  between its two nets, over their clearances, for routing, spacing checks
+  and pours (`NetLimits::gap_between`). Sketching a pair is still to
+  come.*
 - [ ] **Length targets and matching** from the schematic properties, with
   tuning meanders added by the engine and shown as a progress bar per net.
   *Started: each net's routed length against its limit, as a bar per net

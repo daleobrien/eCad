@@ -174,6 +174,7 @@ impl SheetView {
                 NetField::Current => &mut props.current,
                 NetField::Voltage => &mut props.voltage,
                 NetField::Length => &mut props.length,
+                NetField::PairGap => &mut props.pair_gap,
                 NetField::TrackWidth => &mut props.track_width,
                 NetField::Clearance => &mut props.clearance,
                 NetField::PairWith => return,
@@ -263,6 +264,7 @@ fn value_text(props: &NetProps, field: NetField) -> String {
         NetField::Voltage => props.voltage.map(|v| format!("{} V", number(v))),
         NetField::PairWith => props.pair_with.clone(),
         NetField::Length => props.length.map(|l| format!("{} mm", number(l))),
+        NetField::PairGap => props.pair_gap.map(|g| format!("{} mm", number(g))),
         NetField::TrackWidth => props.track_width.map(number),
         NetField::Clearance => props.clearance.map(number),
     }

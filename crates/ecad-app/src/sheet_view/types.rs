@@ -433,6 +433,8 @@ pub(crate) enum NetField {
     Current,
     Voltage,
     PairWith,
+    /// The gap kept to the net it pairs with.
+    PairGap,
     Length,
     /// The track width, set by hand over the worked-out one.
     TrackWidth,

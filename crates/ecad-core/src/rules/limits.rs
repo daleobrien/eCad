@@ -13,6 +13,8 @@ use crate::netlist::Netlist;
 pub struct NetLimits {
     width: HashMap<usize, f64>,
     gap: HashMap<usize, f64>,
+    /// Differential pairs' own gaps, by their nets, lower first.
+    pair_gap: HashMap<(usize, usize), f64>,
     /// For copper on no net.
     fallback_gap: f64,
     /// The fab's minimums.
@@ -32,6 +34,16 @@ impl NetLimits {
             limits.width.insert(index, rules.track_width.value);
             limits.gap.insert(index, rules.clearance.value);
         }
+        for (a, b) in crate::lengths::pairs(drawing, netlist) {
+            let set = |n: usize| drawing.net_props(&netlist.nets[n].name).pair_gap;
+            let gap = match (set(a), set(b)) {
+                (Some(x), Some(y)) => Some(x.max(y)),
+                (x, y) => x.or(y),
+            };
+            if let Some(gap) = gap.filter(|g| *g > 0.0) {
+                limits.set_pair_gap(a, b, gap);
+            }
+        }
         limits
     }
 
@@ -44,11 +56,24 @@ impl NetLimits {
         }
     }
 
+    /// Nets `a` and `b`, a differential pair, kept `gap` apart (no less
+    /// than the fab's least gap), whatever their clearances.
+    pub fn set_pair_gap(&mut self, a: usize, b: usize, gap: f64) {
+        self.pair_gap
+            .insert((a.min(b), a.max(b)), gap.max(self.fab.gap));
+    }
+
+    /// The gap a differential pair's nets `a` and `b` have of their own.
+    pub fn pair_gap(&self, a: usize, b: usize) -> Option<f64> {
+        self.pair_gap.get(&(a.min(b), a.max(b))).copied()
+    }
+
     /// The widest gap any two pieces of copper need: the largest net's, or
     /// the fab's for holes, vias or pads if that's more.
     pub fn widest_gap(&self) -> f64 {
         self.gap
             .values()
+            .chain(self.pair_gap.values())
             .copied()
             .fold(self.fallback_gap, f64::max)
             .max(self.fab.hole_track)
@@ -67,9 +92,73 @@ impl NetLimits {
             .unwrap_or(self.fallback_gap)
     }
 
-    /// The least gap between copper on nets `a` and `b`: the larger of the
-    /// two nets' clearances.
+    /// The least gap between copper on nets `a` and `b`: a differential
+    /// pair's own gap, else the larger of the two nets' clearances.
     pub fn gap_between(&self, a: Option<usize>, b: Option<usize>) -> f64 {
+        if let (Some(a), Some(b)) = (a, b) {
+            if let Some(gap) = self.pair_gap(a, b) {
+                return gap;
+            }
+        }
         self.gap(a).max(self.gap(b))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pair_keeps_its_own_gap_between_its_nets_only() {
+        let fab = FabLimits::default();
+        let mut limits = NetLimits::uniform(0.2, fab);
+        limits.set_pair_gap(1, 0, 0.12);
+        assert_eq!(limits.gap_between(Some(0), Some(1)), 0.12f64.max(fab.gap));
+        assert_eq!(limits.gap_between(Some(1), Some(0)), 0.12f64.max(fab.gap));
+        assert_eq!(limits.gap_between(Some(0), Some(2)), 0.2);
+        assert_eq!(limits.gap_between(Some(0), None), 0.2);
+        // No closer than the fab can make.
+        limits.set_pair_gap(0, 1, 0.0001);
+        assert_eq!(limits.pair_gap(0, 1), Some(fab.gap));
+        // A wide one widens the search.
+        limits.set_pair_gap(0, 1, 5.0);
+        assert!(limits.widest_gap() >= 5.0);
+    }
+
+    #[test]
+    fn a_pairs_gap_comes_from_either_net() {
+        use crate::geometry::Pt;
+        use crate::model::{Part, Primitive, PrimitiveKind};
+        use crate::net_props::NetProps;
+        let label = |name: &str, x: f64| {
+            let mut item = Primitive::new(PrimitiveKind::NetLabel, vec![Pt::new(x, 0.0)]);
+            item.text = name.into();
+            Part::new(vec![item], None)
+        };
+        let mut d = Drawing::new_drawing();
+        d.pages[0].parts = vec![label("DP", 0.0), label("DM", 50.0), label("CLK", 100.0)];
+        d.set_net_props(
+            "DP",
+            NetProps {
+                pair_with: Some("DM".into()),
+                ..NetProps::default()
+            },
+        );
+        d.set_net_props(
+            "DM",
+            NetProps {
+                pair_gap: Some(0.3),
+                ..NetProps::default()
+            },
+        );
+        let netlist = Netlist::new(&d);
+        let index = |name: &str| netlist.nets.iter().position(|n| n.name == name);
+        let (dp, dm, clk) = (index("DP"), index("DM"), index("CLK"));
+        let limits = NetLimits::new(&d, &netlist, &Board::default());
+        assert_eq!(limits.gap_between(dp, dm), 0.3);
+        assert_eq!(
+            limits.gap_between(dp, clk),
+            limits.gap(dp).max(limits.gap(clk))
+        );
     }
 }

@@ -1,6 +1,6 @@
 //! Net properties: what the schematic says about a net — its class, the
 //! current it carries and the voltage on it, how soon to route it, which net
-//! it pairs with and how long it may be — stored with the drawing by net
+//! it pairs with (and how far from it) and how long it may be — stored with the drawing by net
 //! name. The board's rules for each net are worked out from them (see
 //! [`crate::rules`]).
 //!
@@ -167,6 +167,11 @@ pub struct NetProps {
     /// The other net of a differential pair.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pair_with: Option<String>,
+    /// The gap between this net's copper and its partner's, in board
+    /// millimetres, over the nets' clearance (either side's will do; with
+    /// both, the wider).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pair_gap: Option<f64>,
     /// The longest the net's routing may be, in board millimetres.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub length: Option<f64>,

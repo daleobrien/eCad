@@ -406,7 +406,9 @@ Select a wire or net label to see its **net card** in the Details panel: the
 net's name (click to rename it; its labels change with it), its **Class**
 (Signal, Power, Ground, Clock, High-speed, or one of your own), the most
 **Current** it carries and **Voltage** on it, its routing **Priority**, the
-net it **Pairs with** and its longest **Length**. A net with nothing set takes
+net it **Pairs with** (and, once it pairs, the **Pair gap** kept between the
+two, over their clearances; either net's will do) and its longest
+**Length**. A net with nothing set takes
 its class from its symbols and name: a ground symbol or GND makes it Ground,
 a power symbol or VCC Power. Properties are kept by net name, so a net needs
 one: giving an unnamed net a property puts a net label (NET1, NET2…) on the

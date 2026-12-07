@@ -141,6 +141,18 @@ impl SheetView {
             props.pair_with.clone().unwrap_or_else(|| "none".into()),
             cx,
         ));
+        // A pair's own gap, once it pairs with another.
+        let pair_gap = props.pair_with.is_some().then(|| {
+            row("Pair gap").child(value_box(
+                self,
+                "net-pair-gap",
+                NetField::PairGap,
+                props
+                    .pair_gap
+                    .map_or("clearance".into(), |g| format!("{} mm", number(g))),
+                cx,
+            ))
+        });
         let length = row("Length").child(value_box(
             self,
             "net-length",
@@ -171,6 +183,7 @@ impl SheetView {
                 .child(voltage)
                 .child(priority)
                 .child(pair)
+                .children(pair_gap)
                 .child(length)
                 .children(rail)
                 .child(

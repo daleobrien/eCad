@@ -264,17 +264,17 @@ The main way of working once Phase 4 is in.
 
 ## Phase 8: high-speed and finishing
 
-- [ ] **Differential pairs** from "pair with" in the schematic, routed and
+- [x] **Differential pairs** from "pair with" in the schematic, routed and
   sketched as one, with their own gap rule.
-  *Started: pairs are found from "pair with" and Design Check warns of a
-  routed pair whose lengths differ by more than 0.5 mm
-  (`ecad-core::lengths`). **Route pair** routes them as one
-  (`suggest::pair`): the first track found and pulled tight as if wide
-  enough for both, then laid at its own width, its partner kept along it.
-  A pair's **Pair gap** (`NetProps.pair_gap`, either net's) is the gap
-  between its two nets, over their clearances, for routing, spacing checks
-  and pours (`NetLimits::gap_between`). Sketching a pair is still to
-  come.*
+  *Pairs are found from "pair with" and Design Check warns of a routed
+  pair whose lengths differ by more than 0.5 mm (`ecad-core::lengths`).
+  **Route pair** routes them as one (`suggest::pair`): the first track
+  found and pulled tight as if wide enough for both, then laid at its own
+  width, its partner kept along it. A pair's **Pair gap**
+  (`NetProps.pair_gap`, either net's) is the gap between its two nets,
+  over their clearances, for routing, spacing checks and pours
+  (`NetLimits::gap_between`). **Sketch** routes a pair in its bundle as
+  one the same way, the first steered by the stroke.*
 - [ ] **Length targets and matching** from the schematic properties, with
   tuning meanders added by the engine and shown as a progress bar per net.
   *Started: each net's routed length against its limit, as a bar per net

@@ -485,6 +485,7 @@ fn a_pair_routed_as_one_passes_an_obstacle_on_the_same_side() {
         Style::Diagonal,
         (0, 1),
         ask(0.0),
+        Steer::default(),
     )
     .unwrap();
     assert!(a.tracks.iter().all(|t| (t.width - 0.2).abs() < 1e-9));
@@ -544,4 +545,62 @@ fn a_pairs_connections_are_matched_by_their_pads() {
     // Turned to run the same way as its partner.
     assert_eq!(m[0].1 .0.at, Pt::new(0.0, 1.0));
     assert_eq!(m[1].1 .0.at, Pt::new(50.0, 1.0));
+}
+
+#[test]
+fn a_sketched_bundle_pairs_each_connection_with_its_partner_nearest() {
+    // Nets 0 and 1 a pair, net 2 not; two connections of each pair net.
+    let c = |a: (f64, f64), b: (f64, f64)| (end("U1", a.0, a.1), end("J1", b.0, b.1));
+    let ordered = vec![
+        c((0.0, 0.0), (20.0, 0.0)),
+        c((0.0, 5.0), (20.0, 5.0)),
+        c((0.0, 1.0), (20.0, 1.0)),
+        c((0.0, 2.0), (20.0, 2.0)),
+        c((0.0, 6.0), (20.0, 6.0)),
+    ];
+    let nets = [Some(0), Some(0), Some(1), Some(2), Some(1)];
+    let m = sketch::matched(&ordered, &nets, &[(0, 1)]);
+    assert_eq!(m, vec![Some(2), Some(4), Some(0), None, Some(1)]);
+}
+
+#[test]
+fn a_sketched_pair_goes_the_way_the_stroke_does() {
+    let ask = |y: f64| Request {
+        from: Pt::new(0.0, y),
+        from_layers: None,
+        to: Pt::new(20.0, y),
+        to_layers: None,
+        width: Some(0.2),
+    };
+    let board = setup(8.0);
+    // Unsteered it goes below the wall; a stroke over the top takes both
+    // over it.
+    let stroke = Guide::new(
+        vec![Pt::new(0.0, 0.75), Pt::new(10.0, 5.5), Pt::new(20.0, 0.75)],
+        1.0,
+    );
+    let a = pair::lead(
+        &pair_router(Vec::new()),
+        &board,
+        Style::Diagonal,
+        (0, 1),
+        ask(0.0),
+        Steer::guided(&stroke),
+    )
+    .unwrap();
+    let guide = pair::along(&a);
+    let b = route_along(
+        &pair_router(a.tracks.clone()),
+        &board,
+        |_| Style::Diagonal,
+        ask(1.5),
+        Steer::guided(&guide),
+    )
+    .unwrap();
+    assert!(
+        swing(&a).0 > 3.0 && swing(&b).0 > 3.0,
+        "{:?} {:?}",
+        swing(&a),
+        swing(&b)
+    );
 }

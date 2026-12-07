@@ -1110,3 +1110,16 @@ original Swift sources have been removed from the repository.
   routing (Route pair's room for the partner included), the spacing check
   and pours all keep it; `widest_gap` counts it. The net card gains
   **Pair gap** once a net pairs with another.
+- **2026-12-08 (P8: sketching a pair):** Sketch routes the two
+  connections of a differential pair in its bundle as one:
+  `sketch::matched` pairs each connection with its partner net's nearest,
+  and `pair::route_pair` (now shared with Route pair) lays the first with
+  `lead`, steered by the stroke (`lead` takes a `Steer`), and the partner
+  along it. Where the first can't lead without passing its partner's pad
+  (it's on the outside of a bend that starts at the pads), the other
+  leads. A bend sharp at the pads can still split them: the leader rises
+  straight from its pad, leaving its partner no way in beside it. Tests:
+  the matching, a stroke over a wall taking both tracks over it, and
+  `tests/sketch_pair.rs` sketching a pair over a hole on a real drawing
+  (side by side at the pair's gap) and stopping when told. P8's
+  differential pairs item is done.

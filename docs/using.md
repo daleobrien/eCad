@@ -848,7 +848,10 @@ the same control: a grey strip with the chosen option raised in white.
 - **Sketch a path.** **Sketch** in the Connections card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the
-  side the stroke does, side by side in the order they lie across it. It
+  side the stroke does, side by side in the order they lie across it. A
+  differential pair in the bundle goes as one, as **Route pair** routes it:
+  the first along the stroke leaving room beside it, its partner along the
+  first at the pair's gap. It
   takes the connections the stroke crosses (only the selected footprints',
   when some are selected). They show as suggestions, as above: **Return**
   lays them, a click lays one, **Esc** drops them. **Esc** while armed puts

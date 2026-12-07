@@ -94,13 +94,15 @@ pub fn merged(router: &Router, a: usize, b: usize) -> Router {
 /// connection), keeping room for `b` beside it: found and pulled tight as
 /// if wide enough for a track either side with the gap between (with `b`'s
 /// pads counted as `a`'s), then laid at `a`'s own width. Fails if it
-/// leaves no room, or would pass too near one of `b`'s pads.
+/// leaves no room, or would pass too near one of `b`'s pads. `steer`
+/// steers it (a sketched stroke).
 pub fn lead(
     router: &Router,
     setup: &Setup,
     style: Style,
     (a, b): (usize, usize),
     request: Request,
+    steer: Steer<'_>,
 ) -> Result<Laying, Why> {
     let limits = router.limits();
     let width = |n| limits.width(Some(n)).unwrap_or(setup.track_width);
@@ -111,13 +113,7 @@ pub fn lead(
         width: Some(own + 2.0 * (pitch + SPARE)),
         ..request
     };
-    let mut laying = route_along(
-        &merged(router, a, b),
-        setup,
-        |_| style,
-        wide,
-        Steer::default(),
-    )?;
+    let mut laying = route_along(&merged(router, a, b), setup, |_| style, wide, steer)?;
     for track in &mut laying.tracks {
         track.width = own;
     }
@@ -156,62 +152,89 @@ pub fn route_pairs_each(
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
     for (first, second) in pairs {
-        let request = |(from, to): &Ends| Request {
-            from: from.at,
-            from_layers: None,
-            to: to.at,
-            to_layers: None,
-            width: None,
-        };
-        // The first, leaving room for its partner, if there's room.
-        let led = (|| {
-            let router = Router::new(&drawing, footprints)?;
-            let setup = setup(&drawing)?;
-            let a = router
-                .start_at(first.0.at, crate::board::CopperLayer::Top)
-                .net?;
-            let b = router
-                .start_at(second.0.at, crate::board::CopperLayer::Top)
-                .net?;
-            let style = netlist
-                .nets
-                .get(a)
-                .map(|n| net_style(&drawing, &n.name, guessed_base(&drawing, n)))
-                .unwrap_or_default();
-            lead(&router, &setup, style, (a, b), request(first)).ok()
-        })();
-        let led = match led {
-            Some(laying) => Ok(laying),
-            None => plan_along(
-                &drawing,
-                footprints,
-                &netlist,
-                request(first),
-                Steer::default(),
-            ),
-        };
-        let guide = led.as_ref().ok().map(along);
-        if let Ok(laying) = &led {
-            put(&mut drawing, laying);
-        }
-        if !each(Suggestion {
-            from: first.0.clone(),
-            to: first.1.clone(),
-            result: led,
-        }) {
-            return;
-        }
-        let steer = guide.as_ref().map(Steer::guided).unwrap_or_default();
-        let followed = plan_along(&drawing, footprints, &netlist, request(second), steer);
-        if let Ok(laying) = &followed {
-            put(&mut drawing, laying);
-        }
-        if !each(Suggestion {
-            from: second.0.clone(),
-            to: second.1.clone(),
-            result: followed,
-        }) {
+        let go_on = route_pair(
+            &mut drawing,
+            footprints,
+            &netlist,
+            (first, second),
+            Steer::default(),
+            each,
+        );
+        if !go_on {
             return;
         }
     }
+}
+
+/// One pair of connections routed as one on the board in `drawing` (whose
+/// nets are `netlist`), each laid on it as it's found: `first` leaving
+/// room for its partner, steered by `steer`, then `second` along it (or
+/// the other way round, where only that leaves room). Each is handed to
+/// `each`; returns whether it said to go on.
+pub(super) fn route_pair(
+    drawing: &mut Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    (first, second): (&Ends, &Ends),
+    steer: Steer<'_>,
+    each: &mut dyn FnMut(Suggestion) -> bool,
+) -> bool {
+    let request = |(from, to): &Ends| Request {
+        from: from.at,
+        from_layers: None,
+        to: to.at,
+        to_layers: None,
+        width: None,
+    };
+    // The first, leaving room for its partner, if there's room; the other
+    // first if not (where the way bends round the partner's pad, the
+    // inner of the two must lead).
+    let lead_with = |first: &Ends, second: &Ends| {
+        let router = Router::new(drawing, footprints)?;
+        let setup = setup(drawing)?;
+        let a = router
+            .start_at(first.0.at, crate::board::CopperLayer::Top)
+            .net?;
+        let b = router
+            .start_at(second.0.at, crate::board::CopperLayer::Top)
+            .net?;
+        let style = netlist
+            .nets
+            .get(a)
+            .map(|n| net_style(drawing, &n.name, guessed_base(drawing, n)))
+            .unwrap_or_default();
+        lead(&router, &setup, style, (a, b), request(first), steer).ok()
+    };
+    let (led, first, second) = match lead_with(first, second) {
+        Some(laying) => (Ok(laying), first, second),
+        None => match lead_with(second, first) {
+            Some(laying) => (Ok(laying), second, first),
+            None => (
+                plan_along(drawing, footprints, netlist, request(first), steer),
+                first,
+                second,
+            ),
+        },
+    };
+    let guide = led.as_ref().ok().map(along);
+    if let Ok(laying) = &led {
+        put(drawing, laying);
+    }
+    if !each(Suggestion {
+        from: first.0.clone(),
+        to: first.1.clone(),
+        result: led,
+    }) {
+        return false;
+    }
+    let steer = guide.as_ref().map(Steer::guided).unwrap_or(steer);
+    let followed = plan_along(drawing, footprints, netlist, request(second), steer);
+    if let Ok(laying) = &followed {
+        put(drawing, laying);
+    }
+    each(Suggestion {
+        from: second.0.clone(),
+        to: second.1.clone(),
+        result: followed,
+    })
 }

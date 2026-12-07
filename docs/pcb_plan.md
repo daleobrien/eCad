@@ -268,8 +268,11 @@ The main way of working once Phase 4 is in.
   sketched as one, with their own gap rule.
   *Started: pairs are found from "pair with" and Design Check warns of a
   routed pair whose lengths differ by more than 0.5 mm
-  (`ecad-core::lengths`). Routing them as one and the gap rule are still
-  to come.*
+  (`ecad-core::lengths`). **Route pair** routes them as one
+  (`suggest::pair`): the first track found and pulled tight as if wide
+  enough for both, then laid at its own width, its partner kept along it.
+  The pair's gap is the nets' clearance; a gap of its own, and sketching a
+  pair, are still to come.*
 - [ ] **Length targets and matching** from the schematic properties, with
   tuning meanders added by the engine and shown as a progress bar per net.
   *Started: each net's routed length against its limit, as a bar per net

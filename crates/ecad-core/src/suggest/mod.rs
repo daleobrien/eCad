@@ -6,6 +6,7 @@
 
 mod nudge;
 mod paint;
+pub mod pair;
 mod pour_link;
 mod reroute;
 mod sketch;

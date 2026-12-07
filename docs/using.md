@@ -783,7 +783,14 @@ the same control: a grey strip with the chosen option raised in white.
   lengths and, once both are fully routed, how far apart they are. A
   net's routed length is its tracks added up. Design Check flags a net
   routed past its limit, and warns of a routed pair more than 0.5 mm
-  apart.
+  apart. **Route pair** (on a pair with connections still to route)
+  routes the two nets together: each connection of one is matched with
+  the connection of the other whose pads lie beside it, the first track is
+  laid leaving room for its partner beside it, and the partner is routed
+  along it, so the two run side by side at the nets' gap and pass every
+  obstacle on the same side. Where there's no room for both, the first is
+  routed as usual and its partner kept as near it as it can. It runs in
+  the background and lays the tracks as one undo.
 - **The new router lays tracks.** While routing, **Tab** lays its way
   from your last corner to the pad the dashed guide points at (the corners
   you clicked stay as a track of their own); if it finds no way, the New

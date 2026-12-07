@@ -150,6 +150,11 @@ impl Router {
         &self.limits
     }
 
+    /// Every net's name, by index.
+    pub fn names(&self) -> &[String] {
+        &self.names
+    }
+
     /// The name of net `net`.
     pub fn net_name(&self, net: usize) -> &str {
         self.names.get(net).map_or("", String::as_str)

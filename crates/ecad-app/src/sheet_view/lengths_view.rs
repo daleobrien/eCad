@@ -1,17 +1,21 @@
 //! The Connections card's **Lengths**: each net with a length limit as a
 //! bar filling towards it (red past it), and each differential pair's two
-//! lengths with how far apart they are (`ecad_core::lengths`).
+//! lengths with how far apart they are (`ecad_core::lengths`), and **Route
+//! pair** to route a pair's connections as one
+//! (`ecad_core::suggest::pair`).
 
 use super::rules_panel::quiet;
+use super::segmented::action_button_at;
 use super::*;
 use ecad_core::lengths::{self, NetLength, SKEW};
+use ecad_core::suggest::pair;
 
 /// The bar's width at its limit, pixels.
 const BAR: f32 = 120.0;
 
 impl SheetView {
     /// The Lengths section, when any net has a limit or a partner.
-    pub(crate) fn lengths_section(&self) -> Option<Div> {
+    pub(crate) fn lengths_section(&self, cx: &mut Context<Self>) -> Option<Div> {
         let derived = self.derived();
         let copper = derived.copper.as_ref()?;
         let found = lengths::lengths(&self.drawing, &derived.netlist, copper);
@@ -32,10 +36,92 @@ impl SheetView {
                 continue;
             };
             if net.net < other.net {
-                section = section.child(pair_row(net, other));
+                let (a, b) = (net.net, other.net);
+                let to_route = derived
+                    .connections
+                    .list
+                    .iter()
+                    .any(|c| c.net == a || c.net == b);
+                let mut row = pair_row(net, other);
+                if to_route {
+                    row = row.child(action_button_at(
+                        cx,
+                        "route-pair",
+                        a,
+                        "Route pair",
+                        false,
+                        move |this, cx| this.route_pair(a, b, cx),
+                    ));
+                }
+                section = section.child(row);
             }
         }
         Some(section)
+    }
+}
+
+impl SheetView {
+    /// Route the connections of the pair of nets `a` and `b` as one, in
+    /// the background, laying what's found as one undo.
+    fn route_pair(&mut self, a: usize, b: usize, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let derived = self.derived();
+        let pairs = pair::matched(&derived.connections.list, a, b);
+        if pairs.is_empty() {
+            self.lay_note =
+                Some("The pair's nets have no connections beside each other to route.".into());
+            cx.notify();
+            return;
+        }
+        let drawing = self.drawing.clone();
+        let footprints = derived.footprints.clone();
+        self.lay_note = None;
+        self.run_routing(
+            "Routing pair",
+            pairs.len() * 2,
+            move |progress| {
+                let mut layings = Vec::new();
+                let mut failed = Vec::new();
+                pair::route_pairs_each(&drawing, &footprints, &pairs, &mut |s| {
+                    match s.result {
+                        Ok(laying) => layings.push(laying),
+                        Err(why) => failed.push(format!(
+                            "{} → {}: {}",
+                            s.from.label(),
+                            s.to.label(),
+                            why.reason
+                        )),
+                    }
+                    progress.step();
+                    !progress.stopped()
+                });
+                (layings, failed)
+            },
+            |view, (layings, failed): (Vec<ecad_core::laid::Laying>, Vec<String>), current, cx| {
+                if !current {
+                    view.lay_note =
+                        Some("The board changed while routing, so nothing was laid.".into());
+                    cx.notify();
+                    return;
+                }
+                if !layings.is_empty() {
+                    view.push_undo();
+                    for laying in &layings {
+                        view.put_laying(laying);
+                    }
+                }
+                view.lay_note = Some(match failed.first() {
+                    None => format!("Routed the pair: {} tracks.", layings.len()),
+                    Some(first) => format!(
+                        "Routed {} of the pair's {}. {first}",
+                        layings.len(),
+                        layings.len() + failed.len()
+                    ),
+                });
+                cx.notify();
+            },
+            cx,
+        );
     }
 }
 

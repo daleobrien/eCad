@@ -51,7 +51,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `band/` — rubber band: funnel pull, 45°/any-angle `Style`, `tighten`
 - `laid/` — routes the new router laid (`Board.routes`): `lay`, `reflow`,
   `reflow_routes`, fingerprints (hand edits pin a route)
-- `suggest/` — `plan_route`, suggestions for many connections, `diagnose`
+- `suggest/` — `plan_route`, suggestions for many connections, `pair`
+  (route a differential pair as one), `diagnose`
   (why no route, with a `MoveFix`), `sketch` (route a bundle along a
   stroke, a `topo::Guide`), `nudge` (lay a route again through a point), `paint` (routes onto a
   brushed layer), `pour_link` (joining through a pour: stubs, vias, via in pad;

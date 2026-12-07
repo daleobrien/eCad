@@ -134,6 +134,7 @@ pub struct RatsnestLine {
     pub pads: (usize, usize),
 }
 
+#[derive(Clone)]
 pub struct BoardCopper {
     pub pads: Vec<PadSite>,
     pub tracks: Vec<Track>,

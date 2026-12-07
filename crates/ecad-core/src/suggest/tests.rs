@@ -419,3 +419,129 @@ fn a_route_that_must_via_on_four_layers_goes_inside_not_underneath() {
     );
     assert!(!layers.contains(&CopperLayer::Bottom), "{layers:?}");
 }
+
+/// A pair: net 0 from (0, 0) to (20, 0) and net 1 from (0, 1.5) to
+/// (20, 1.5), with a wall of net-2 pads across x = 10 from y = -2 to 3,
+/// and net 0's `tracks` laid, joined to its first pad.
+fn pair_router(tracks: Vec<crate::board::Track>) -> Router {
+    let mut pads = vec![
+        pad("A1", 0.0, 0.0, 0),
+        pad("A2", 20.0, 0.0, 0),
+        pad("B1", 0.0, 1.5, 1),
+        pad("B2", 20.0, 1.5, 1),
+    ];
+    for (i, y) in [-2.0, -1.0, 0.0, 1.0, 2.0, 3.0].into_iter().enumerate() {
+        pads.push(pad(&format!("W{i}"), 10.0, y, 2));
+    }
+    Router::from_parts(
+        copper(
+            pads,
+            tracks.into_iter().map(|t| (t, Some(0))).collect(),
+            Vec::new(),
+        ),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["DP".into(), "DM".into(), "GND".into()],
+    )
+}
+
+#[test]
+fn a_pair_routed_as_one_passes_an_obstacle_on_the_same_side() {
+    let ask = |y: f64| Request {
+        from: Pt::new(0.0, y),
+        from_layers: None,
+        to: Pt::new(20.0, y),
+        to_layers: None,
+        width: Some(0.2),
+    };
+    let board = setup(8.0);
+    let below = |l: &Laying| swing(l).1 < -2.0;
+    let above = |l: &Laying| swing(l).0 > 3.0;
+
+    // Routed one after the other, the wall splits them: the first hugs it
+    // below, leaving its partner no room there.
+    let first = route_with(
+        &pair_router(Vec::new()),
+        &board,
+        |_| Style::Diagonal,
+        ask(0.0),
+    )
+    .unwrap();
+    let r = pair_router(first.tracks.clone());
+    let guide = pair::along(&first);
+    let second = route_along(
+        &r,
+        &board,
+        |_| Style::Diagonal,
+        ask(1.5),
+        Steer::guided(&guide),
+    )
+    .unwrap();
+    assert!(below(&first) && above(&second));
+
+    // The first laid leaving room for its partner, they keep together.
+    let a = pair::lead(
+        &pair_router(Vec::new()),
+        &board,
+        Style::Diagonal,
+        (0, 1),
+        ask(0.0),
+    )
+    .unwrap();
+    assert!(a.tracks.iter().all(|t| (t.width - 0.2).abs() < 1e-9));
+    let guide = pair::along(&a);
+    let b = route_along(
+        &pair_router(a.tracks.clone()),
+        &board,
+        |_| Style::Diagonal,
+        ask(1.5),
+        Steer::guided(&guide),
+    )
+    .unwrap();
+    // Side by side: the partner's furthest point is about a pitch from the
+    // first's.
+    let reach = |l: &Laying| if below(&a) { swing(l).1 } else { swing(l).0 };
+    assert!(
+        (reach(&a) - reach(&b)).abs() < 0.6,
+        "{:?} {:?}",
+        swing(&a),
+        swing(&b)
+    );
+    assert!(
+        (below(&a) && below(&b)) || (above(&a) && above(&b)),
+        "{:?} {:?}",
+        swing(&a),
+        swing(&b)
+    );
+}
+
+#[test]
+fn a_pairs_connections_are_matched_by_their_pads() {
+    use crate::connections::Connection;
+    let list = vec![
+        Connection {
+            net: 0,
+            from: end("U1", 0.0, 0.0),
+            to: end("J1", 20.0, 0.0),
+        },
+        Connection {
+            net: 1,
+            from: end("J1", 20.0, 1.0),
+            to: end("U1", 0.0, 1.0),
+        },
+        Connection {
+            net: 1,
+            from: end("U2", 50.0, 1.0),
+            to: end("J2", 60.0, 1.0),
+        },
+        Connection {
+            net: 0,
+            from: end("U2", 50.0, 0.0),
+            to: end("J2", 60.0, 0.0),
+        },
+    ];
+    let m = pair::matched(&list, 0, 1);
+    assert_eq!(m.len(), 2);
+    // Turned to run the same way as its partner.
+    assert_eq!(m[0].1 .0.at, Pt::new(0.0, 1.0));
+    assert_eq!(m[1].1 .0.at, Pt::new(50.0, 1.0));
+}

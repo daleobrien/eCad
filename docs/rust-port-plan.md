@@ -1081,3 +1081,15 @@ original Swift sources have been removed from the repository.
   (`sheet_view/lengths_view.rs`): a bar per limited net and each pair's two
   lengths. Routing a pair as one, its gap rule and tuning meanders come
   next.
+- **2026-12-08 (P8: routing a pair as one):** `suggest::pair` matches
+  each connection of a pair's first net with its partner's whose pads lie
+  beside it (`matched`), and routes them together: `lead` finds and pulls
+  tight the first track as if `width + 2 × (pitch + SPARE)` wide, on a
+  router with the partner's pads counted as the first net's (`merged`, so
+  it can leave pads lying side by side), then lays it at its own width
+  (`lay` keeps the search's clearance), refusing it if it passes the
+  partner's pads; the partner is routed guided along it (`along`). Without
+  room, the first is routed plainly. A test shows a wall that splits a pair
+  routed one by one keeps it together routed as one. The Lengths section
+  gains **Route pair** (a background job, one undo). `BoardCopper` is now
+  `Clone`; `Router::names`.

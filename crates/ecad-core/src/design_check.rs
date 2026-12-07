@@ -399,7 +399,7 @@ impl DesignCheck {
                 point: problem.at,
                 part: Some(problem.part),
                 rule,
-                fix: None,
+                fix: problem.fix,
                 key: rule.key(problem.key),
             });
         }

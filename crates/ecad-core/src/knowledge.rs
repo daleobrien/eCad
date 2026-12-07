@@ -26,6 +26,11 @@ use crate::model::{Drawing, NetStyle, PrimitiveKind};
 use crate::netlist::{ItemRef, Netlist};
 use crate::units::group_id;
 
+use crate::checks::Fix;
+use wanted::Wanted;
+
+mod wanted;
+
 /// One thing a part's datasheet says, about some of its pins.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fact {
@@ -355,6 +360,8 @@ pub struct Problem {
     pub message: String,
     /// Names it for waiving.
     pub key: String,
+    /// The part that would meet a need, wired, if there's an obvious one.
+    pub fix: Option<Fix>,
 }
 
 /// What the netlist says about one net, for the checks.
@@ -450,6 +457,22 @@ fn near(got: Option<f64>, wanted: Option<f64>) -> bool {
 /// Where the schematic in `drawing` falls short of what its parts know.
 pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
     let passives = passives(drawing, netlist);
+    // Ground for fixes to go to: the drawing's own, else GND.
+    let ground_name = (0..netlist.nets.len())
+        .find(|&n| netlist.nets[n].is_named && net_facts(drawing, netlist, n).ground)
+        .map(|n| netlist.nets[n].name.clone())
+        .unwrap_or_else(|| "GND".into());
+    // What's on each sheet, for fixes to keep clear of.
+    let taken: Vec<Vec<crate::geometry::Rect>> = drawing
+        .pages
+        .iter()
+        .map(|page| {
+            page.parts
+                .iter()
+                .map(crate::primitive::Extent::bounds)
+                .collect()
+        })
+        .collect();
     let mut out = Vec::new();
     for group in crate::units::groups_paged(drawing) {
         let Some(info) = group.iter().find_map(|(_, part)| part.info.as_ref()) else {
@@ -459,6 +482,35 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
             continue;
         }
         let reference = info.reference();
+        // The supply a pull-up goes to: the rail the part's own supply
+        // pins are on, else any of its pins' powered nets.
+        let rail = {
+            let supply_pins: Vec<i32> = info
+                .facts
+                .iter()
+                .filter(|f| matches!(f.what, What::Supply { .. } | What::Decoupling { .. }))
+                .flat_map(|f| f.pins.iter().copied())
+                .collect();
+            let powered = |only_supply: bool| {
+                group.iter().find_map(|(_, part)| {
+                    part.items.iter().enumerate().find_map(|(i, item)| {
+                        if item.kind != PrimitiveKind::Pin
+                            || (only_supply && !supply_pins.contains(&item.number))
+                        {
+                            return None;
+                        }
+                        let n = *netlist.net_of.get(&ItemRef {
+                            part: part.id,
+                            item: i,
+                        })?;
+                        let f = net_facts(drawing, netlist, n);
+                        (!f.ground && f.volts.unwrap_or(0.0) > 0.0)
+                            .then(|| netlist.nets[n].name.clone())
+                    })
+                })
+            };
+            powered(true).or_else(|| powered(false))
+        };
         let gid = group.first().map(|(_, p)| group_id(p)).unwrap_or_default();
         // Each pin: where it is, its net, its name.
         let site = |number: i32| {
@@ -472,8 +524,7 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                                 item: i,
                             })
                             .copied();
-                        let at = item.points.first().copied().unwrap_or(Pt::ORIGIN);
-                        (*page, part.id, at, net, item.text.clone())
+                        (*page, part.id, item, net)
                     })
                 })
             })
@@ -488,15 +539,18 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
             // on a net.
             let mut wanted_on: Vec<(usize, usize)> = Vec::new();
             for &number in &fact.pins {
-                let Some((page, part, at, net, name)) = site(number) else {
+                let Some((page, part, item, net)) = site(number) else {
                     continue;
                 };
+                let name = item.text.clone();
+                let at = item.points.first().copied().unwrap_or(Pt::ORIGIN);
+                let outward = (at - item.pin_end()).unit().unwrap_or(Pt::new(-1.0, 0.0));
                 let pin = if name.is_empty() {
                     format!("{reference} pin {number}")
                 } else {
                     format!("{reference} {name}")
                 };
-                let mut push = |kind: Kind, message: String, tag: &str| {
+                let mut push = |kind: Kind, message: String, tag: &str, fix: Option<Fix>| {
                     out.push(Problem {
                         kind,
                         page,
@@ -504,12 +558,47 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                         part,
                         message,
                         key: format!("{gid}:{number}:{tag}"),
+                        fix,
                     });
                 };
                 let Some(net) = net else {
                     continue;
                 };
                 let facts = net_facts(drawing, netlist, net);
+                let pin_net = &netlist.nets[net];
+                // The part a need wants, from this pin to net `to`.
+                let wanted = |prefix: &str, value: String, to: String| {
+                    let (net_name, named) = if pin_net.is_named {
+                        (pin_net.name.clone(), true)
+                    } else {
+                        (
+                            format!(
+                                "{reference}_{}",
+                                if name.is_empty() {
+                                    number.to_string()
+                                } else {
+                                    name.clone()
+                                }
+                            ),
+                            false,
+                        )
+                    };
+                    let to_style = crate::pin_net::label_style(drawing, &to);
+                    Wanted {
+                        prefix,
+                        value,
+                        page,
+                        at,
+                        out: outward,
+                        net_style: crate::pin_net::label_style(drawing, &net_name),
+                        net: net_name,
+                        named,
+                        to,
+                        to_style,
+                        taken: &taken[page],
+                    }
+                    .fix()
+                };
                 match &fact.what {
                     What::Decoupling { farads, .. } => {
                         let slot = match wanted_on.iter().position(|(n, _)| *n == net) {
@@ -542,6 +631,11 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                                     show_value(*farads, "F")
                                 ),
                                 "decoupling",
+                                Some(wanted(
+                                    "C",
+                                    show_value(*farads, "F").replace(' ', ""),
+                                    ground_name.clone(),
+                                )),
                             );
                         }
                     }
@@ -570,10 +664,18 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                                 .map(|r| format!("{} ", show_value(r, "Ω")))
                                 .unwrap_or_default();
                             let way = if up { "pull-up" } else { "pull-down" };
+                            let value = show_value(ohms.unwrap_or(10e3), "Ω").replace(' ', "");
+                            let to = if up {
+                                rail.clone()
+                            } else {
+                                Some(ground_name.clone())
+                            };
+                            let fix = to.map(|to| wanted("R", value, to));
                             push(
                                 Kind::Unmet,
                                 format!("{pin} needs a {size}{way}{source}"),
                                 way,
+                                fix,
                             );
                         }
                     }
@@ -584,6 +686,7 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                                     Kind::OverRating,
                                     format!("{pin} is on {} at {v} V, beyond its {max} V rating{source}", netlist.nets[net].name),
                                     "rated",
+                                    None,
                                 );
                             }
                         }
@@ -598,6 +701,7 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                                         netlist.nets[net].name
                                     ),
                                     "supply",
+                                    None,
                                 );
                             }
                         }

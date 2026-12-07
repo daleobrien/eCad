@@ -107,6 +107,7 @@ impl SheetView {
             interfaces_open: false,
             interface_note: None,
             knows_open: false,
+            offered_fix: None,
             knows_note: None,
             annotating: None,
             tidying: None,

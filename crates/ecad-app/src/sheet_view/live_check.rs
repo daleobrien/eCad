@@ -81,6 +81,53 @@ impl SheetView {
         self.reveal(place.page(), point, part, cx);
     }
 
+    /// Show problem `key` at `place`; a fix that adds parts is shown there
+    /// as a ghost, already wired, until **Return** adds it or **Esc** (or
+    /// any change) dismisses it.
+    pub(crate) fn show_issue(
+        &mut self,
+        place: &Place,
+        key: &str,
+        fix: Option<&Fix>,
+        cx: &mut Context<Self>,
+    ) {
+        self.offered_fix = match fix {
+            Some(fix @ Fix::AddParts { .. }) => Some((key.to_string(), fix.clone())),
+            _ => None,
+        };
+        self.reveal_issue(place, cx);
+    }
+
+    /// Add the ghosted fix. Returns whether there was one.
+    pub(crate) fn accept_offered_fix(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((_, fix)) = self.offered_fix.take() else {
+            return false;
+        };
+        self.apply_fix(&fix, cx);
+        true
+    }
+
+    /// The ghosted fix's parts, on the sheet shown.
+    pub(crate) fn fix_ghosts(&self) -> Option<Vec<crate::render::Ghost>> {
+        let Some((_, Fix::AddParts { page, parts, .. })) = self.offered_fix.as_ref() else {
+            return None;
+        };
+        if *page != self.page_index {
+            return None;
+        }
+        Some(
+            parts
+                .iter()
+                .map(|part| crate::render::Ghost {
+                    bounds: part.bounds(),
+                    drawn: crate::render::Drawn::Part(Box::new(part.clone())),
+                    to: Pt::ORIGIN,
+                    in_place: true,
+                })
+                .collect(),
+        )
+    }
+
     /// Carry out a problem's fix: a change to the drawing, as one undo, or
     /// annotating or routing.
     pub(crate) fn apply_fix(&mut self, fix: &Fix, cx: &mut Context<Self>) {

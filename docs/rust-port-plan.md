@@ -1057,3 +1057,13 @@ original Swift sources have been removed from the repository.
   (`sheet_view/knowledge_card.rs`): facts with Remove, and a box to type or
   paste lines into (`EditTarget::Facts`); its open state is saved
   (`cards.knows`). Ghost-part fixes come next.
+- **2026-12-08 (S5: fixes as ghost parts):** a need not met now carries a
+  fix, `Fix::AddParts`: a capacitor or resistor (`knowledge/wanted.rs`,
+  drawn as the library's) of the needed value, wired by name with stubs
+  and labels to the pin's net and to ground or, for a pull-up, the rail
+  the part's own supply pins are on; placed out from the pin, trying
+  further and to either side until it clears the parts on the sheet. A pin
+  on an unnamed net is labelled `{ref}_{pin}`. In the app **Show** on such
+  a problem (`show_issue`) keeps the fix as `offered_fix`, painted as a
+  ghost with Tidy's and Arrange's; **Return** adds it, **Esc** or any
+  change drops it. Tests apply each fix and find the problem gone.

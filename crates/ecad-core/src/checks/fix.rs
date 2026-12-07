@@ -25,6 +25,14 @@ pub enum Fix {
     /// Route from pad `pad` of placement `placement`, at `at` on the board
     /// (the app starts routing there).
     Route { placement: Uuid, pad: usize, at: Pt },
+    /// Add `parts` to sheet `page`: a part a datasheet's need wants,
+    /// already wired (the app shows them as a ghost first). `label` says
+    /// what they are.
+    AddParts {
+        page: usize,
+        parts: Vec<Part>,
+        label: String,
+    },
 }
 
 impl Fix {
@@ -37,6 +45,7 @@ impl Fix {
             Self::Annotate => "Annotate".into(),
             Self::WidenTrack { width, .. } => format!("Widen to {width:.2} mm"),
             Self::Route { .. } => "Route it".into(),
+            Self::AddParts { label, .. } => label.clone(),
         }
     }
 
@@ -68,6 +77,13 @@ impl Fix {
                     t.width = *width;
                     changed
                 }),
+            Self::AddParts { page, parts, .. } => {
+                let Some(page) = drawing.pages.get_mut(*page) else {
+                    return false;
+                };
+                page.parts.extend(parts.iter().cloned());
+                !parts.is_empty()
+            }
             Self::Annotate | Self::Route { .. } => false,
         }
     }

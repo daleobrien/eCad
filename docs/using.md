@@ -248,7 +248,16 @@ be read is said under the card, and the others are still added; each fact
 has **Remove**. Design Check then warns of a need not met and flags a pin
 on a net above its rating, or a supply pin on a rail outside its range
 (the net's voltage from its properties or its name, `+3V3`), each ending
-with the datasheet line it comes from. Facts saved with a library part
+with the datasheet line it comes from.
+
+A need not met comes with its fix: a capacitor or resistor of the value
+asked for, already wired by name (its top to the pin's net, its bottom to
+ground, or for a pull-up to the rail the part's own supply pins are on),
+standing beside the pin clear of what's on the sheet. **Show** (or a click
+on the problem) puts it on the sheet as a ghost: **Return** adds it, **Esc**
+leaves it, and the fix's own link (**Add 100nF**) adds it straight away. A
+pin on a net with no name gets a label naming it for the part and pin
+(`U1_NRST`). Added parts are numbered by Annotate as usual. Facts saved with a library part
 reach copies placed before them.
 
 **Buses:** press **B** (or the Bus tool) and click from corner to corner as

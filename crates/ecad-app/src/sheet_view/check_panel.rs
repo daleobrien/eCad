@@ -83,18 +83,19 @@ impl SheetView {
                     .bg(rgb(colour)),
             )
             .child(div().flex_1().text_sm().child(issue.message.clone()))
-            .on_mouse_down(
-                MouseButton::Left,
+            .on_mouse_down(MouseButton::Left, {
+                let (key, fix) = (issue.key.clone(), issue.fix.clone());
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                    this.reveal_issue(&place, cx)
-                }),
-            );
+                    this.show_issue(&place, &key, fix.as_ref(), cx)
+                })
+            });
         let mut links = div().flex().flex_wrap().gap(px(10.0)).pl(px(14.0));
         let place = issue.place.clone();
+        let (key, fix) = (issue.key.clone(), issue.fix.clone());
         links = links.child(link(("check-show", row), "Show").on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                this.reveal_issue(&place, cx)
+                this.show_issue(&place, &key, fix.as_ref(), cx)
             }),
         ));
         if let Some(fix) = issue.fix.clone() {
@@ -127,6 +128,15 @@ impl SheetView {
                     .child(quiet(issue.rule.why().to_string())),
             )
             .child(links);
+        if self
+            .offered_fix
+            .as_ref()
+            .is_some_and(|(key, _)| *key == issue.key)
+        {
+            block = block.child(div().pl(px(14.0)).child(quiet(
+                "Shown on the sheet: Return adds it, Esc leaves it.".to_string(),
+            )));
+        }
         if self.waiving.as_deref() == Some(issue.key.as_str())
             && self
                 .editing

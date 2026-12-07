@@ -532,6 +532,22 @@ impl SheetView {
             return;
         }
 
+        // A fix shown as a ghost: Return adds it, Esc leaves it.
+        if self.offered_fix.is_some() && !command {
+            match key.as_str() {
+                "enter" | "return" => {
+                    self.accept_offered_fix(cx);
+                    return;
+                }
+                "escape" => {
+                    self.offered_fix = None;
+                    cx.notify();
+                    return;
+                }
+                _ => {}
+            }
+        }
+
         if self.draft_tool.is_some() && key == "escape" {
             self.draft_escape(cx);
             return;

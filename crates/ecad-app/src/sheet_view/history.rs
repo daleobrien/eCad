@@ -9,6 +9,7 @@ impl SheetView {
         self.redo.clear();
         self.dirty = true;
         self.routability_before = None;
+        self.offered_fix = None;
     }
 
     pub(crate) fn undo(&mut self) {
@@ -46,6 +47,7 @@ impl SheetView {
         self.drag = Drag::Idle;
         self.editing = None;
         self.wire_cursor = None;
+        self.offered_fix = None;
         self.dirty = true;
     }
 

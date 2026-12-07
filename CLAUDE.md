@@ -33,7 +33,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `bus.rs` — buses: members from a bus's name, entries, for checks and hover
 - `knowledge.rs` — what parts' datasheets say (`PartInfo.facts`): needs
   (decoupling, pull-ups), ratings, supply ranges; read from one-line text,
-  checked live
+  checked live; `knowledge/wanted.rs` builds the wired part a need wants
+  (`Fix::AddParts`)
 - `interface.rs` — interface kinds and roles, parts' ports (`PartInfo.ports`):
   found from pin names, matched by role, connected by name, role clashes
 - `checks/` — live Design Check (rules, fixes, waivers in `model/waivers.rs`)

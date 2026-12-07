@@ -173,9 +173,12 @@ variants.
 - [x] **Live checks from it:** a pin driven beyond its rating, a part on the
   wrong rail, a need not met. Each check says which datasheet line it comes
   from.
-- [ ] **Fixes as suggestions:** "add 100 nF to U3 pin 7" appears as a ghost
+- [x] **Fixes as suggestions:** "add 100 nF to U3 pin 7" appears as a ghost
   part already wired; accept with **Return**. The added parts are linked to
   the need, so the board can place them near their pin.
+  *Done for decoupling, pull-ups and pull-downs (`Fix::AddParts`, a ghost
+  on Show, Return to add); linking the added parts to their need for the
+  board is still to come.*
 
 ## Phase 6: blocks, reuse and variants
 

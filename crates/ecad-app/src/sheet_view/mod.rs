@@ -293,6 +293,9 @@ pub struct SheetView {
     interfaces_open: bool,
     /// What connecting two interfaces last did.
     interface_note: Option<String>,
+    /// A problem's fix shown on the sheet as a ghost (its key, and the
+    /// fix), added with Return.
+    offered_fix: Option<(String, ecad_core::checks::Fix)>,
     /// Whether a part's Datasheet card is open.
     knows_open: bool,
     /// What adding facts did, or why a line couldn't be read.

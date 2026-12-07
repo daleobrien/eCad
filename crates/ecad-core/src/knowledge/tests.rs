@@ -278,3 +278,99 @@ fn pasted_lines_are_read_one_by_one() {
         wrong[0]
     );
 }
+
+/// Apply every fix found in `drawing`, once.
+fn apply_fixes(drawing: &mut Drawing) -> usize {
+    let fixes: Vec<Fix> = found(drawing).into_iter().filter_map(|p| p.fix).collect();
+    for fix in &fixes {
+        assert!(fix.apply(drawing));
+    }
+    fixes.len()
+}
+
+#[test]
+fn the_fix_for_missing_decoupling_meets_it() {
+    let u = mcu(&["100nF on VDD | 8.1"]);
+    let mut d = wired(vec![u], &[(0, 0, "+3V3"), (0, 1, "GND"), (0, 4, "+3V3")]);
+    let p = found(&d);
+    assert_eq!(p.len(), 2);
+    let fix = p[0].fix.as_ref().expect("a fix");
+    assert_eq!(fix.label(), "Add 100nF");
+    assert_eq!(apply_fixes(&mut d), 2);
+    assert!(found(&d).is_empty(), "{:?}", found(&d));
+}
+
+#[test]
+fn the_fix_for_a_pull_up_goes_to_the_parts_own_rail() {
+    let u = mcu(&["pull-up 4k7 on NRST", "supply 1.8..3.6V on VDD"]);
+    let mut d = wired(vec![u], &[(0, 0, "+3V3"), (0, 3, "RESET")]);
+    assert_eq!(apply_fixes(&mut d), 1);
+    assert!(found(&d).is_empty(), "{:?}", found(&d));
+    let netlist = Netlist::new(&d);
+    let r = d.pages[0]
+        .parts
+        .iter()
+        .find(|p| p.info.as_ref().is_some_and(|i| i.prefix == "R"))
+        .expect("a resistor");
+    assert_eq!(r.info.as_ref().unwrap().value, "4.7kΩ");
+    let nets: Vec<&str> = (0..2)
+        .map(|item| {
+            let n = netlist.net_of[&ItemRef { part: r.id, item }];
+            netlist.nets[n].name.as_str()
+        })
+        .collect();
+    assert_eq!(nets, ["RESET", "+3V3"]);
+}
+
+#[test]
+fn a_pin_on_an_unnamed_net_is_named_for_the_fix() {
+    let mut u = mcu(&["pull-down on SDA"]);
+    u.items[2].points[0] = Pt::new(0.0, -40.0);
+    let end = u.items[2].points[0];
+    let stub = Part::new(
+        vec![Primitive::new(
+            PrimitiveKind::Wire,
+            vec![end, end + Pt::new(-30.0, 0.0)],
+        )],
+        None,
+    );
+    let mut d = wired(vec![u, stub], &[]);
+    assert_eq!(apply_fixes(&mut d), 1);
+    assert!(found(&d).is_empty(), "{:?}", found(&d));
+    assert!(d.pages[0]
+        .parts
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .any(|i| i.kind == PrimitiveKind::NetLabel && i.text == "U1_SDA"));
+}
+
+#[test]
+fn no_rail_no_pull_up_fix() {
+    let u = mcu(&["pull-up on NRST"]);
+    let d = wired(vec![u], &[(0, 3, "RESET")]);
+    let p = found(&d);
+    assert_eq!(p.len(), 1);
+    assert!(p[0].fix.is_none());
+}
+
+#[test]
+fn a_fix_stands_clear_of_whats_on_the_sheet() {
+    use crate::primitive::Extent;
+    let u = mcu(&["100nF on VDD"]);
+    let d = wired(vec![u], &[(0, 0, "+3V3"), (0, 1, "GND"), (0, 4, "+3V3")]);
+    let p = found(&d);
+    let Some(Fix::AddParts { parts, .. }) = p[0].fix.as_ref() else {
+        panic!("no fix");
+    };
+    let overlap = |a: crate::geometry::Rect, b: crate::geometry::Rect| {
+        a.min_x() < b.max_x()
+            && b.min_x() < a.max_x()
+            && a.min_y() < b.max_y()
+            && b.min_y() < a.max_y()
+    };
+    for added in parts {
+        for there in &d.pages[0].parts {
+            assert!(!overlap(added.bounds(), there.bounds()));
+        }
+    }
+}

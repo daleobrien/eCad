@@ -408,7 +408,8 @@ net's name (click to rename it; its labels change with it), its **Class**
 **Current** it carries and **Voltage** on it, its routing **Priority**, the
 net it **Pairs with** (and, once it pairs, the **Pair gap** kept between the
 two, over their clearances; either net's will do) and its longest
-**Length**. A net with nothing set takes
+**Length** and **Shortest** (a net that must arrive with others, such
+as a memory bus's). A net with nothing set takes
 its class from its symbols and name: a ground symbol or GND makes it Ground,
 a power symbol or VCC Power. Properties are kept by net name, so a net needs
 one: giving an unnamed net a property puts a net label (NET1, NET2…) on the
@@ -777,11 +778,12 @@ the same control: a grey strip with the chosen option raised in white.
   and the Pours card's Show are saved with the drawing, as are which cards
   are open, the layer worked on, viewing from below and the stitching
   spacing, so it reopens the same way.
-- **Lengths.** When a net has a longest **Length** or **Pairs with**
-  another (set in its net card on the schematic), the Connections card
-  lists it under **Lengths**: a bar filling towards the limit (blue while
-  routing, green when the net is done, red past the limit) with the routed
-  and limit lengths, and for each differential pair both nets' routed
+- **Lengths.** When a net has a longest **Length**, a **Shortest** or
+  **Pairs with** another (set in its net card on the schematic), the
+  Connections card lists it under **Lengths**: a bar filling towards the
+  limit (blue while routing, green when the net is done, red past its
+  longest, amber short of its shortest, which is marked on the bar) with
+  the routed and limit lengths, and for each differential pair both nets' routed
   lengths and, once both are fully routed, how far apart they are. A
   net's routed length is its tracks added up. Design Check flags a net
   routed past its limit, and warns of a routed pair more than 0.5 mm
@@ -798,7 +800,10 @@ the same control: a grey strip with the chosen option raised in white.
   track and a gap apart, clear of other copper and of the corners, on
   whichever side has room, until it's as long as its partner. What it
   added is said under the card; if there isn't room for all of it, it says
-  how much it managed. One undo takes them away. Meanders change a laid
+  how much it managed. One undo takes them away. **Lengthen**, on a
+  routed net short of its **Shortest**, does the same to bring it up to
+  its shortest, never past its longest. Design Check warns of a routed net
+  short of its shortest. Meanders change a laid
   route's tracks, so it stays as you left it when parts move.
 - **The new router lays tracks.** While routing, **Tab** lays its way
   from your last corner to the pad the dashed guide points at (the corners

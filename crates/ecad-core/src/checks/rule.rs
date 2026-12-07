@@ -31,6 +31,7 @@ pub enum Rule {
     MissingFootprint,
     CourtyardOverlap,
     TooLong,
+    TooShort,
     PairSkew,
 }
 
@@ -64,6 +65,7 @@ impl Rule {
             Self::MissingFootprint => "missing-footprint",
             Self::CourtyardOverlap => "courtyard",
             Self::TooLong => "too-long",
+            Self::TooShort => "too-short",
             Self::PairSkew => "pair-skew",
         }
     }
@@ -145,6 +147,10 @@ impl Rule {
             Self::TooLong => {
                 "Routed longer than the schematic's length limit for the net: \
                  timing or signal quality may suffer."
+            }
+            Self::TooShort => {
+                "Routed shorter than the schematic's shortest length for the \
+                 net: it's meant to arrive with others, so it needs meanders."
             }
             Self::PairSkew => {
                 "A differential pair's two nets should be routed the same length, \

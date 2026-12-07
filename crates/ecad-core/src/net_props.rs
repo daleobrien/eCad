@@ -1,6 +1,6 @@
 //! Net properties: what the schematic says about a net — its class, the
 //! current it carries and the voltage on it, how soon to route it, which net
-//! it pairs with (and how far from it) and how long it may be — stored with the drawing by net
+//! it pairs with (and how far from it) and how long it may (and must) be — stored with the drawing by net
 //! name. The board's rules for each net are worked out from them (see
 //! [`crate::rules`]).
 //!
@@ -175,6 +175,10 @@ pub struct NetProps {
     /// The longest the net's routing may be, in board millimetres.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub length: Option<f64>,
+    /// The shortest it should be, in board millimetres (meanders make up
+    /// the rest).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_length: Option<f64>,
     /// A track width set by hand, over what's worked out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track_width: Option<f64>,

@@ -1,12 +1,14 @@
 //! How long nets are routed on the board, against what the schematic asks:
-//! a net's longest (`NetProps.length`) and a differential pair's two nets
+//! a net's longest (`NetProps.length`) and shortest
+//! (`NetProps.min_length`), and a differential pair's two nets
 //! (`NetProps.pair_with`) matching each other.
 //!
 //! A net's routed length is its tracks' lengths added up (vias aren't
 //! counted). [`lengths`] gives it for every net with a limit or a partner,
 //! with whether the net is fully routed; [`problems`] turns those into Design
-//! Check's: a net longer than its limit, and a fully routed pair whose
-//! lengths differ by more than [`SKEW`].
+//! Check's: a net longer than its limit, a fully routed net shorter than
+//! its shortest, and a fully routed pair whose lengths differ by more than
+//! [`SKEW`].
 
 use std::collections::HashMap;
 
@@ -28,6 +30,8 @@ pub struct NetLength {
     pub routed: f64,
     /// The longest it may be.
     pub limit: Option<f64>,
+    /// The shortest it should be.
+    pub min: Option<f64>,
     /// The other net of its differential pair.
     pub pair: Option<usize>,
     /// Whether it has nothing left to route.
@@ -44,6 +48,17 @@ impl NetLength {
 
     pub fn too_long(&self) -> bool {
         self.limit.is_some_and(|l| self.routed > l + 1e-9)
+    }
+
+    /// Fully routed, and shorter than its shortest by more than a
+    /// hundredth of a millimetre.
+    pub fn too_short(&self) -> bool {
+        self.done && self.short_by() > 0.01
+    }
+
+    /// How much shorter than its shortest it is (0 if it isn't).
+    pub fn short_by(&self) -> f64 {
+        self.min.map_or(0.0, |m| (m - self.routed).max(0.0))
     }
 }
 
@@ -85,21 +100,42 @@ pub fn pairs(drawing: &Drawing, netlist: &Netlist) -> Vec<(usize, usize)> {
     out
 }
 
-/// Every net with a length limit or a partner: how long it's routed, its
-/// limit and partner, and whether it's done (`netlist` is the drawing's).
+/// What's wanted of a net's length: its longest, shortest and partner.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Wanted {
+    pub net: usize,
+    pub limit: Option<f64>,
+    pub min: Option<f64>,
+    pub pair: Option<usize>,
+}
+
+/// Every net with a length limit, a shortest or a partner: how long it's
+/// routed, its limits and partner, and whether it's done (`netlist` is the
+/// drawing's).
 pub fn lengths(drawing: &Drawing, netlist: &Netlist, copper: &BoardCopper) -> Vec<NetLength> {
-    let mut wanted: Vec<(usize, Option<f64>, Option<usize>)> = Vec::new();
+    let mut wanted: Vec<Wanted> = Vec::new();
     for (i, net) in netlist.nets.iter().enumerate() {
-        let limit = drawing.net_props(&net.name).length.filter(|l| *l > 0.0);
-        if limit.is_some() {
-            wanted.push((i, limit, None));
+        let props = drawing.net_props(&net.name);
+        let limit = props.length.filter(|l| *l > 0.0);
+        let min = props.min_length.filter(|l| *l > 0.0);
+        if limit.is_some() || min.is_some() {
+            wanted.push(Wanted {
+                net: i,
+                limit,
+                min,
+                pair: None,
+            });
         }
     }
     for (a, b) in pairs(drawing, netlist) {
         for (me, other) in [(a, b), (b, a)] {
-            match wanted.iter_mut().find(|(n, ..)| *n == me) {
-                Some(w) => w.2 = Some(other),
-                None => wanted.push((me, None, Some(other))),
+            match wanted.iter_mut().find(|w| w.net == me) {
+                Some(w) => w.pair = Some(other),
+                None => wanted.push(Wanted {
+                    net: me,
+                    pair: Some(other),
+                    ..Wanted::default()
+                }),
             }
         }
     }
@@ -112,39 +148,46 @@ pub fn lengths(drawing: &Drawing, netlist: &Netlist, copper: &BoardCopper) -> Ve
     })
 }
 
-/// [`lengths`] for the nets in `wanted` (net, limit, partner), named by
-/// `name`.
+/// [`lengths`] for the nets in `wanted`, named by `name`.
 fn measure(
     copper: &BoardCopper,
-    wanted: &[(usize, Option<f64>, Option<usize>)],
+    wanted: &[Wanted],
     name: impl Fn(usize) -> String,
 ) -> Vec<NetLength> {
     let routed = routed(copper);
     let unrouted = copper.unrouted();
     let mut out: Vec<NetLength> = wanted
         .iter()
-        .map(|&(net, limit, pair)| {
-            let (length, at) = match routed.get(&net) {
-                Some(&(l, at)) => (l, Some(at)),
-                None => (0.0, None),
-            };
-            NetLength {
-                net,
-                name: name(net),
-                routed: length,
-                limit,
-                pair,
-                done: length > 0.0 && !unrouted.iter().any(|line| line.net == net),
-                at,
-            }
-        })
+        .map(
+            |&Wanted {
+                 net,
+                 limit,
+                 min,
+                 pair,
+             }| {
+                let (length, at) = match routed.get(&net) {
+                    Some(&(l, at)) => (l, Some(at)),
+                    None => (0.0, None),
+                };
+                NetLength {
+                    net,
+                    name: name(net),
+                    routed: length,
+                    limit,
+                    min,
+                    pair,
+                    done: length > 0.0 && !unrouted.iter().any(|line| line.net == net),
+                    at,
+                }
+            },
+        )
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
 }
 
-/// Design Check's problems with `lengths`: nets over their limit, and
-/// fully routed pairs that don't match.
+/// Design Check's problems with `lengths`: nets over their limit, routed
+/// nets short of their shortest, and fully routed pairs that don't match.
 pub fn problems(lengths: &[NetLength]) -> Vec<Problem> {
     let mm = |v: f64| format!("{v:.2}");
     let mut out = Vec::new();
@@ -162,6 +205,21 @@ pub fn problems(lengths: &[NetLength]) -> Vec<Problem> {
                 rule: Rule::TooLong,
                 fix: None,
                 key: Rule::TooLong.key(&net.name),
+            });
+        }
+        if let (true, Some(min), Some(at)) = (net.too_short(), net.min, net.at) {
+            out.push(Problem {
+                error: false,
+                message: format!(
+                    "{} is routed {} mm long; it should be at least {} mm",
+                    net.name,
+                    mm(net.routed),
+                    mm(min)
+                ),
+                at,
+                rule: Rule::TooShort,
+                fix: None,
+                key: Rule::TooShort.key(&net.name),
             });
         }
         let Some(other) = net.pair.and_then(|p| lengths.iter().find(|n| n.net == p)) else {
@@ -221,6 +279,45 @@ mod tests {
         c
     }
 
+    fn limited(net: usize, limit: Option<f64>, min: Option<f64>) -> Wanted {
+        Wanted {
+            net,
+            limit,
+            min,
+            pair: None,
+        }
+    }
+
+    fn paired(net: usize, pair: usize) -> Wanted {
+        Wanted {
+            net,
+            pair: Some(pair),
+            ..Wanted::default()
+        }
+    }
+
+    #[test]
+    fn a_routed_net_short_of_its_shortest_is_too_short() {
+        let c = board(&[(0.0, 0.0), (10.0, 0.0)], &[(0.0, 2.0), (10.0, 2.0)], true);
+        let found = measure(&c, &[limited(0, None, Some(12.0))], named);
+        assert!(found[0].too_short());
+        assert!((found[0].short_by() - 2.0).abs() < 1e-9);
+        let p = problems(&found);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].rule, Rule::TooShort);
+        assert!(p[0]
+            .message
+            .starts_with("DP is routed 10.00 mm long; it should be at least 12.00 mm"));
+        // Long enough, or not yet routed: nothing.
+        assert!(problems(&measure(&c, &[limited(0, None, Some(9.0))], named)).is_empty());
+        let c = board(
+            &[(0.0, 0.0), (10.0, 0.0)],
+            &[(0.0, 2.0), (10.0, 2.0)],
+            false,
+        );
+        assert!(problems(&measure(&c, &[limited(0, None, Some(12.0))], named)).is_empty());
+    }
+
     fn named(n: usize) -> String {
         ["DP", "DM"][n].to_string()
     }
@@ -232,7 +329,7 @@ mod tests {
             &[(0.0, 2.0), (10.0, 2.0)],
             true,
         );
-        let found = measure(&c, &[(0, Some(12.0), None)], named);
+        let found = measure(&c, &[limited(0, Some(12.0), None)], named);
         assert_eq!(found.len(), 1);
         assert!((found[0].routed - 2.0 * 50f64.sqrt()).abs() < 1e-9);
         assert!(found[0].too_long() && found[0].done);
@@ -243,7 +340,7 @@ mod tests {
             .message
             .starts_with("DP is routed 14.14 mm long; its limit is 12.00 mm"));
         assert!(
-            measure(&c, &[(0, Some(15.0), None)], named)[0]
+            measure(&c, &[limited(0, Some(15.0), None)], named)[0]
                 .progress()
                 .unwrap()
                 < 1.0
@@ -252,7 +349,7 @@ mod tests {
 
     #[test]
     fn a_pair_that_differs_is_flagged_once_both_are_routed() {
-        let wanted = [(0, None, Some(1)), (1, None, Some(0))];
+        let wanted = [paired(0, 1), paired(1, 0)];
         let long = [(0.0, 2.0), (5.0, 4.0), (10.0, 2.0)];
         let c = board(&[(0.0, 0.0), (10.0, 0.0)], &long, true);
         let p = problems(&measure(&c, &wanted, named));

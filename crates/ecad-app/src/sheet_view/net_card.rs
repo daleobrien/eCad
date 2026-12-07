@@ -162,6 +162,15 @@ impl SheetView {
                 .map_or("any".into(), |l| format!("{} mm", number(l))),
             cx,
         ));
+        let shortest = row("Shortest").child(value_box(
+            self,
+            "net-min-length",
+            NetField::MinLength,
+            props
+                .min_length
+                .map_or("any".into(), |l| format!("{} mm", number(l))),
+            cx,
+        ));
         let hint = "Blue: the board's track width and gap. Hover for why; click to set by hand.";
 
         let open = self.net_pins_open;
@@ -185,6 +194,7 @@ impl SheetView {
                 .child(pair)
                 .children(pair_gap)
                 .child(length)
+                .child(shortest)
                 .children(rail)
                 .child(
                     div()

@@ -436,6 +436,8 @@ pub(crate) enum NetField {
     /// The gap kept to the net it pairs with.
     PairGap,
     Length,
+    /// The shortest its routing should be.
+    MinLength,
     /// The track width, set by hand over the worked-out one.
     TrackWidth,
     /// The clearance, set by hand over the worked-out one.

@@ -192,6 +192,14 @@ fn revision_ten_keeps_a_pairs_gap() {
 }
 
 #[test]
+fn revision_eleven_keeps_a_nets_shortest_length() {
+    let drawing = round_trips("drawing-v2-r11.json");
+    let dq = drawing.net_props("DQ0");
+    assert_eq!(dq.length, Some(60.0));
+    assert_eq!(dq.min_length, Some(45.0));
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

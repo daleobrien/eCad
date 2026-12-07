@@ -1,6 +1,7 @@
 //! Tuning a net's length (P8): meanders added to its tracks until it's as
-//! long as it should be, most often the shorter net of a differential pair
-//! made as long as its partner.
+//! long as it should be: the shorter net of a differential pair made as
+//! long as its partner ([`tune_pair`]), or a net made up to its shortest
+//! (`NetProps.min_length`, [`tune_net`]).
 //!
 //! A meander is a row of square bumps on a straight piece of track, off to
 //! one side: up, along, down, along, each leg a track and a gap from the
@@ -77,10 +78,10 @@ pub fn tune(router: &Router, net: usize, add: f64, gap: f64) -> (Vec<Tuned>, f64
     (out, add - left.max(0.0))
 }
 
-/// What tuning a pair did: the net lengthened, by how much it was short,
-/// and the tracks changed with how much they add.
+/// What tuning did: the net lengthened, by how much it was short, and the
+/// tracks changed with how much they add.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PairTuning {
+pub struct Tuning {
     pub net: String,
     pub short_by: f64,
     pub tuned: Vec<Tuned>,
@@ -94,7 +95,7 @@ pub fn tune_pair(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     (a, b): (usize, usize),
-) -> Option<PairTuning> {
+) -> Option<Tuning> {
     let router = Router::new(drawing, footprints)?;
     let routed = crate::lengths::routed(router.copper());
     let length = |n: usize| routed.get(&n).map_or(0.0, |r| r.0);
@@ -110,12 +111,42 @@ pub fn tune_pair(
     let gap = router.limits().gap(Some(short));
     let (tuned, added) = tune(&router, short, short_by, gap);
     let names = Netlist::new(drawing);
-    Some(PairTuning {
+    Some(Tuning {
         net: names
             .nets
             .get(short)
             .map(|n| n.name.clone())
             .unwrap_or_default(),
+        short_by,
+        tuned,
+        added,
+    })
+}
+
+/// Meanders making net `net` as long as its shortest, no longer than its
+/// longest, on the board in `drawing`; `None` without a board, or when it
+/// needs none.
+pub fn tune_net(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    net: usize,
+) -> Option<Tuning> {
+    let router = Router::new(drawing, footprints)?;
+    let names = Netlist::new(drawing);
+    let name = names.nets.get(net)?.name.clone();
+    let props = drawing.net_props(&name);
+    let routed = crate::lengths::routed(router.copper())
+        .get(&net)
+        .map_or(0.0, |r| r.0);
+    let room = props.length.map_or(f64::MAX, |l| l - routed);
+    let short_by = props.min_length.map_or(0.0, |m| m - routed).min(room);
+    if short_by <= NEAR_ENOUGH {
+        return None;
+    }
+    let gap = router.limits().gap(Some(net));
+    let (tuned, added) = tune(&router, net, short_by, gap);
+    Some(Tuning {
+        net: name,
         short_by,
         tuned,
         added,

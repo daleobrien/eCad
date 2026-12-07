@@ -275,15 +275,16 @@ The main way of working once Phase 4 is in.
   over their clearances, for routing, spacing checks and pours
   (`NetLimits::gap_between`). **Sketch** routes a pair in its bundle as
   one the same way, the first steered by the stroke.*
-- [ ] **Length targets and matching** from the schematic properties, with
+- [x] **Length targets and matching** from the schematic properties, with
   tuning meanders added by the engine and shown as a progress bar per net.
-  *Started: each net's routed length against its limit, as a bar per net
-  in the Connections card, and a net past its limit flagged
-  (`TooLong`). **Match lengths** adds meanders (`tune.rs`) to the shorter
-  net of a routed pair: square bumps on its longest straight pieces,
-  centred, clear of corners, either side, lower where tall ones won't
-  fit. Meanders to a net's own target length, and a bar per pair, are
-  still to come.*
+  *Each net's routed length against its longest (`length`) and shortest
+  (`min_length`), as a bar per net in the Connections card; a net past
+  its longest is an error (`TooLong`), a routed net short of its
+  shortest a warning (`TooShort`). Meanders (`tune.rs`): square bumps on
+  the longest straight pieces, centred, clear of corners, either side,
+  lower where tall ones won't fit. **Match lengths** brings a routed
+  pair's shorter net up to the other; **Lengthen** brings a net up to its
+  shortest, never past its longest.*
 - [ ] **Teardrops** at pads and vias, as a finish.
 - [ ] **Blind and buried vias** on boards with four or more layers.
 - [ ] **Return paths:** warn when a high-speed track crosses a split in the

@@ -1123,3 +1123,13 @@ original Swift sources have been removed from the repository.
   `tests/sketch_pair.rs` sketching a pair over a hole on a real drawing
   (side by side at the pair's gap) and stopping when told. P8's
   differential pairs item is done.
+- **2026-12-08 (P8: length targets):** `NetProps.min_length` (drawing
+  revision 11, fixture `drawing-v2-r11.json`), a net's shortest.
+  `lengths::Wanted` carries a net's longest, shortest and partner;
+  `NetLength.min`, `too_short`, `short_by`; Design Check gains `TooShort`
+  (a warning, once routed). `tune::tune_net` adds meanders up to the
+  shortest, capped at the longest (`PairTuning` is now `Tuning`). The net
+  card gains **Shortest**; the Lengths bar marks it, goes amber short of
+  it, and offers **Lengthen**. `tests/tune_lengths.rs` tunes a pair and a
+  net on a real drawing and finds Design Check happy after. P8's length
+  targets item is done.

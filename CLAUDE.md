@@ -38,7 +38,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `lengths.rs` — nets' routed lengths against their limits, differential
   pairs (from `pair_with`) and their skew
 - `tune.rs` — meanders lengthening a net's tracks (a pair's shorter net
-  matched to its partner)
+  matched to its partner, a net up to its shortest)
 - `interface.rs` — interface kinds and roles, parts' ports (`PartInfo.ports`):
   found from pin names, matched by role, connected by name, role clashes
 - `checks/` — live Design Check (rules, fixes, waivers in `model/waivers.rs`)

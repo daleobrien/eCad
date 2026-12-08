@@ -102,6 +102,15 @@ impl SheetView {
 
         let toggling = ev.modifiers.secondary() || ev.modifiers.shift;
 
+        // A folded block's box: picks its whole copy to move, and opens
+        // on a double-click.
+        if ev.button == MouseButton::Left && !toggling {
+            if let Some(folded) = self.folded_at(p) {
+                self.click_folded(folded, p, ev.click_count, cx);
+                return;
+            }
+        }
+
         match ev.button {
             MouseButton::Left => {
                 if !toggling && ev.click_count >= 2 {

@@ -4,7 +4,7 @@
 //! to, and which of the block's parts each was made from, so editing the
 //! block once updates every copy (see [`crate::blocks`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -32,6 +32,9 @@ pub struct Block {
     /// choice.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chosen: BTreeMap<Uuid, BTreeMap<String, String>>,
+    /// The copies shown folded, as one box with the block's ports.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub folded: BTreeSet<Uuid>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]

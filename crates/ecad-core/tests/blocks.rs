@@ -369,3 +369,62 @@ fn a_setting_chooses_part_values_per_copy() {
     assert!(blocks::remove_setting(&mut drawing, block, 0));
     assert_eq!(value(&drawing, "R1"), "10k");
 }
+
+#[test]
+fn a_folded_copy_is_one_box_with_its_ports() {
+    let (mut drawing, r, c) = drawing();
+    let mut label = Primitive::new(PrimitiveKind::NetLabel, vec![Pt::new(80.0, 50.0)]);
+    label.text = "VOUT".into();
+    let vout = Part::new(vec![label], None);
+    let ids = HashSet::from([r, c, vout.id]);
+    drawing.pages[0].parts.push(vout);
+    let block = blocks::make(&mut drawing, 0, &ids, "Filter").unwrap();
+    let copy = first_copy(&drawing, r);
+    assert!(blocks::folded(&drawing, 0).is_empty());
+
+    assert!(blocks::set_folded(&mut drawing, block, copy, true));
+    assert!(!blocks::set_folded(&mut drawing, block, copy, true));
+    assert!(blocks::is_folded(&drawing, block, copy));
+    let folded = blocks::folded(&drawing, 0);
+    assert_eq!(folded.len(), 1);
+    let f = &folded[0];
+    assert_eq!((f.block, f.copy), (block, copy));
+    assert_eq!(f.parts.len(), 3);
+    assert_eq!(f.ports, ["VOUT"]);
+    // The box, its name and references, and a port's stub and name.
+    assert_eq!(f.drawing[0].kind, PrimitiveKind::Rectangle);
+    assert!(f.drawing.iter().any(|i| i.text == "Filter"));
+    assert!(f.drawing.iter().any(|i| i.text == "C1 R1"));
+    assert!(f.drawing.iter().any(|i| i.kind == PrimitiveKind::Line));
+    assert!(f.drawing.iter().any(|i| i.text == "VOUT"));
+    // Where the copy is: from its top-left, the ports' stubs reaching to
+    // its left edge.
+    let parts = drawing.pages[0]
+        .parts
+        .iter()
+        .filter(|p| ids.contains(&p.id))
+        .map(|p| p.bounds())
+        .reduce(|a, b| a.union(b))
+        .unwrap();
+    let corner = f.drawing[0].points[0];
+    assert!(
+        (corner.x - (parts.min_x() + 5.0)).abs() < 1e-9,
+        "{corner:?} {parts:?}"
+    );
+    assert!(
+        (corner.y - parts.min_y()).abs() < 1e-9,
+        "{corner:?} {parts:?}"
+    );
+    let stub = f
+        .drawing
+        .iter()
+        .find(|i| i.kind == PrimitiveKind::Line)
+        .unwrap();
+    assert!((stub.points[0].x - parts.min_x()).abs() < 1e-9);
+
+    // Folding changes nothing but how it's shown.
+    let nets = ecad_core::Netlist::new(&drawing).nets.len();
+    assert!(blocks::set_folded(&mut drawing, block, copy, false));
+    assert_eq!(ecad_core::Netlist::new(&drawing).nets.len(), nets);
+    assert!(blocks::folded(&drawing, 0).is_empty());
+}

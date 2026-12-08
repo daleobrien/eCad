@@ -529,6 +529,14 @@ is:
 - **Unlink** makes this copy's parts ordinary parts, changed on their own
   from now on.
 
+**Fold** in the Block card shows a copy as one box: the block's name, its
+parts' references, and its ports (the names of its net labels), each with
+a stub out to the left. It's only shown that way: its parts are all still
+there and joined as before, so wire to a port with a label of the same
+name. Click the box to pick the whole copy and drag it; double-click it,
+or press **Open**, to show its parts again. Each copy folds on its own,
+and it's saved with the drawing. Exports and printing show copies open.
+
 A block can have **settings** that choose some of its parts' values for
 each copy, such as a regulator's output voltage choosing its feedback
 resistor, or an LED's current its resistor. Under the Block card's buttons,

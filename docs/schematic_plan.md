@@ -203,9 +203,13 @@ variants.
   block's own values when updating from a copy. Values come from a table
   of choices, not worked out from a formula (that waits for S9's
   calculators).*
-- [ ] **Hierarchy without ceremony:** a block can be shown folded, as one
+- [x] **Hierarchy without ceremony:** a block can be shown folded, as one
   box with its interface ports, or opened in place. There's no separate
   "sheet symbol" to keep in step.
+  *`Block.folded` (copies), `blocks::folded` draws each as a box from the
+  copy's own parts (name, references, a port per net label name), so it's
+  always in step. Folding is only a view: the parts stay, so ports join by
+  name rather than by a wire to the stub. Exports show copies open.*
 - [ ] **Variants:** each part can be fitted or not, or take a different
   value, per variant. Unfitted parts show faded on the sheet and board; the
   BOM and placement files follow the variant chosen.

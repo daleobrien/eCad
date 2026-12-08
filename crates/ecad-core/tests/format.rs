@@ -256,6 +256,15 @@ fn revision_fifteen_keeps_a_blocks_settings_and_choices() {
 }
 
 #[test]
+fn revision_sixteen_keeps_which_copies_are_folded() {
+    let drawing = round_trips("drawing-v2-r16.json");
+    let block = &drawing.blocks[0];
+    let copy = drawing.pages[0].parts.last().unwrap().block.unwrap().copy;
+    assert!(block.folded.contains(&copy));
+    assert!(ecad_core::blocks::is_folded(&drawing, block.id, copy));
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

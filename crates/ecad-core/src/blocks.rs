@@ -14,6 +14,11 @@
 //! ([`choose`]), a new copy takes the first. Choices are made from a copy:
 //! change its values and [`save_choice`] remembers them under a name.
 //!
+//! A copy can be shown folded ([`set_folded`]): one box with the block's
+//! name and its ports (its net labels' names), drawn instead of its parts
+//! ([`folded`]). Folding changes only how it's shown: its parts are still
+//! there, joined as before.
+//!
 //! Net labels in a block connect by name like any other, so a label in two
 //! copies is one net: leave a block's own nets unnamed, and name the ones
 //! it shares (supplies, its inputs and outputs).
@@ -24,7 +29,10 @@ use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement};
 use crate::geometry::{Pt, Rect};
-use crate::model::{Block, BlockChoice, BlockLayout, BlockMember, BlockSetting, Drawing, Part};
+use crate::model::{
+    Block, BlockChoice, BlockLayout, BlockMember, BlockSetting, Drawing, Part, Primitive,
+    PrimitiveKind,
+};
 use crate::primitive::{Extent, Transform};
 
 /// How far past a placement's centre a track or via may reach and still be
@@ -72,6 +80,7 @@ pub fn make(drawing: &mut Drawing, page: usize, ids: &HashSet<Uuid>, name: &str)
         layout,
         settings: Vec::new(),
         chosen: Default::default(),
+        folded: Default::default(),
         extra: Default::default(),
     });
     Some(block_id)
@@ -688,4 +697,136 @@ pub fn choose(
         .insert(setting_name, choice_name.clone());
     let changed = update(drawing, block) > 0;
     changed || was.as_deref() != Some(choice_name.as_str())
+}
+
+/// A copy shown folded: its block and copy, its parts (not drawn), and the
+/// box drawn instead, as primitives in sheet millimetres, with its bounds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Folded {
+    pub block: Uuid,
+    pub copy: Uuid,
+    pub parts: Vec<Uuid>,
+    pub ports: Vec<String>,
+    pub bounds: Rect,
+    pub drawing: Vec<Primitive>,
+}
+
+/// The folded box's width, millimetres.
+const BOX_W: f64 = 30.0;
+/// The height of its name row, and of each port's row, millimetres.
+const ROW: f64 = 5.0;
+/// How far a port's stub reaches out of the box, millimetres.
+const STUB: f64 = 5.0;
+
+/// Fold copy `copy` of block `block` (or open it). Returns whether that
+/// changed anything.
+pub fn set_folded(drawing: &mut Drawing, block: Uuid, copy: Uuid, folded: bool) -> bool {
+    let Some(source) = drawing.blocks.iter_mut().find(|b| b.id == block) else {
+        return false;
+    };
+    if folded {
+        source.folded.insert(copy)
+    } else {
+        source.folded.remove(&copy)
+    }
+}
+
+/// Whether copy `copy` of `block` is shown folded.
+pub fn is_folded(drawing: &Drawing, block: Uuid, copy: Uuid) -> bool {
+    drawing
+        .blocks
+        .iter()
+        .any(|b| b.id == block && b.folded.contains(&copy))
+}
+
+/// The copies on page `page` shown folded, each with the box drawn
+/// instead of its parts: at the copy's top-left, the block's name and
+/// references across the top, then a row per port (each name its copy's
+/// net labels carry), its stub out to the left.
+pub fn folded(drawing: &Drawing, page: usize) -> Vec<Folded> {
+    let Some(page) = drawing.pages.get(page) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for block in &drawing.blocks {
+        for &copy in &block.folded {
+            let parts: Vec<&Part> = page
+                .parts
+                .iter()
+                .filter(|p| {
+                    p.block
+                        .is_some_and(|m| m.block == block.id && m.copy == copy)
+                })
+                .collect();
+            let Some(bounds) = parts.iter().map(|p| p.bounds()).reduce(|a, b| a.union(b)) else {
+                continue;
+            };
+            let mut ports: Vec<String> = parts
+                .iter()
+                .flat_map(|p| p.items.iter())
+                .filter(|i| i.kind == PrimitiveKind::NetLabel && !i.text.trim().is_empty())
+                .map(|i| i.text.trim().to_string())
+                .collect();
+            ports.sort();
+            ports.dedup();
+            let mut references: Vec<String> = parts
+                .iter()
+                .filter_map(|p| p.info.as_ref().map(|i| i.reference()))
+                .collect();
+            references.sort();
+            references.dedup();
+            let at = Pt::new(bounds.min_x() + STUB, bounds.min_y());
+            let drawing = box_drawing(at, &block.name, &references, &ports);
+            let shown = drawing
+                .iter()
+                .map(|i| i.bounds())
+                .reduce(|a, b| a.union(b))
+                .unwrap_or(bounds);
+            out.push(Folded {
+                block: block.id,
+                copy,
+                parts: parts.iter().map(|p| p.id).collect(),
+                ports,
+                bounds: shown,
+                drawing,
+            });
+        }
+    }
+    out
+}
+
+/// The folded box with its top-left at `at`.
+fn box_drawing(at: Pt, name: &str, references: &[String], ports: &[String]) -> Vec<Primitive> {
+    let h = ROW * (2.0 + ports.len().max(1) as f64);
+    let mut out = vec![Primitive::new(
+        PrimitiveKind::Rectangle,
+        vec![
+            at,
+            Pt::new(at.x + BOX_W, at.y),
+            Pt::new(at.x + BOX_W, at.y + h),
+            Pt::new(at.x, at.y + h),
+        ],
+    )];
+    let text = |s: String, p: Pt| {
+        let mut t = Primitive::new(PrimitiveKind::Text, vec![p]);
+        t.text = s;
+        t
+    };
+    out.push(text(
+        name.to_string(),
+        Pt::new(at.x + 2.0, at.y + ROW * 0.8),
+    ));
+    out.push(text(
+        references.join(" "),
+        Pt::new(at.x + 2.0, at.y + ROW * 1.7),
+    ));
+    for (i, port) in ports.iter().enumerate() {
+        let y = at.y + ROW * (2.5 + i as f64);
+        out.push(Primitive::new(
+            PrimitiveKind::Line,
+            vec![Pt::new(at.x - STUB, y), Pt::new(at.x, y)],
+        ));
+        out.push(text(port.clone(), Pt::new(at.x + 1.5, y + ROW * 0.3)));
+    }
+    out
 }

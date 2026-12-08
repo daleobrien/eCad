@@ -1204,3 +1204,14 @@ original Swift sources have been removed from the repository.
   Settings: name, choices, Save as, Remove, Add Setting (up to four).
   `tests/blocks.rs`: a setting saved from one copy, chosen per copy, kept
   through an update and a rename, gone with Remove.
+- **2026-12-08 (S6: hierarchy):** `Block.folded`, the copies shown
+  folded (drawing revision 16, fixture `drawing-v2-r16.json`).
+  `blocks::set_folded`, `is_folded`, and `folded(drawing, page)`: each
+  folded copy's parts and a box drawn from them at its top-left (a
+  rectangle, the block's name and its references, and a row per port, the
+  distinct names of its net labels, with a stub out to the left). The
+  sheet draws the boxes instead of those parts (and leaves out their
+  junctions), picking skips them, a click on a box picks the whole copy to
+  drag, and a double-click opens it; the Block card gains Fold / Open.
+  Folding is only how it's shown: the netlist is unchanged.
+  `tests/blocks.rs`: the box, its ports and place, nets unchanged.

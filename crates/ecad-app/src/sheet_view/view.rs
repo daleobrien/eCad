@@ -77,6 +77,7 @@ impl Render for SheetView {
 
         let drawing = self.drawing.clone();
         let page_index = self.page_index;
+        let folded = self.folded_here();
 
         // Load the board's footprints (once; cached), for painting.
         let mut board_refs: crate::render::PartLabels = HashMap::new();
@@ -284,6 +285,7 @@ impl Render for SheetView {
                                 hops: &hops,
                                 tints: &tints,
                                 chrome,
+                                folded: &folded,
                             };
                             // An endless board covers the whole view: no sheet.
                             let endless = endless.then(|| {

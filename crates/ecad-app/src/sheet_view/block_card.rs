@@ -1,7 +1,7 @@
 //! The **Block** card (S6) under the selection's details: for parts that
 //! aren't a block yet, Make Block; for a copy of a block, which block and
 //! copy, with Update Copies (the block becomes this copy, and every other
-//! copy follows), Place Copy, Select Copy and Unlink; and its settings,
+//! copy follows), Place Copy, Select Copy, Fold (or Open) and Unlink; and its settings,
 //! each with its choices for this copy, a box to save the copy's values as
 //! a new choice, and Remove, then Add Setting. Each is one undo
 //! (`ecad_core::blocks`).
@@ -82,6 +82,7 @@ impl SheetView {
             ""
         };
         let settings = self.block_settings(block, member, cx);
+        let folded = blocks::is_folded(&self.drawing, block.id, member.copy);
         Some(
             card()
                 .child(heading.child(format!("Block · {}", block.name)))
@@ -115,6 +116,13 @@ impl SheetView {
                             "Select Copy",
                             false,
                             move |this, cx| this.select_block_copy(member, cx),
+                        ))
+                        .child(action_button(
+                            cx,
+                            "block-fold",
+                            if folded { "Open" } else { "Fold" },
+                            false,
+                            move |this, cx| this.fold_block_copy(member, !folded, cx),
                         ))
                         .child(action_button(
                             cx,
@@ -352,6 +360,45 @@ impl SheetView {
                 .filter(|p| p.block.is_some_and(|m| m.copy == member.copy))
                 .map(|p| p.id)
                 .collect();
+        }
+        cx.notify();
+    }
+
+    /// Fold copy `member.copy` into one box, or open it.
+    fn fold_block_copy(&mut self, member: BlockMember, fold: bool, cx: &mut Context<Self>) {
+        self.push_undo();
+        let drawing = Arc::make_mut(&mut self.drawing);
+        if !blocks::set_folded(drawing, member.block, member.copy, fold) {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    /// A click on folded copy `folded`'s box at `p`: picks the whole copy
+    /// to move; a double-click opens it.
+    pub(crate) fn click_folded(
+        &mut self,
+        folded: blocks::Folded,
+        p: Pt,
+        clicks: usize,
+        cx: &mut Context<Self>,
+    ) {
+        self.selection = folded.parts.iter().copied().collect();
+        self.show_inspector_tab(RightTab::Details);
+        if clicks >= 2 {
+            self.push_undo();
+            let drawing = Arc::make_mut(&mut self.drawing);
+            if !blocks::set_folded(drawing, folded.block, folded.copy, false) {
+                self.undo.pop();
+            }
+        } else {
+            let reference = self.selection_reference(&self.selection);
+            self.drag = Drag::Move {
+                start: p,
+                reference,
+                applied: Pt::ORIGIN,
+                recorded: false,
+            };
         }
         cx.notify();
     }

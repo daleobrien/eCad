@@ -17,18 +17,22 @@ impl SheetView {
         let reach = f64::from(PICK_PIXELS / self.zoom.max(0.0001));
         let derived = self.derived();
         let page = self.drawing.pages.get(self.page_index)?;
-        page.parts.iter().find_map(|part| {
-            part.items.iter().enumerate().find_map(|(item, pin)| {
-                let end = *pin.points.first()?;
-                let free = pin.kind == PrimitiveKind::Pin
-                    && end.distance(p) <= reach
-                    && !derived.netlist.net_of.contains_key(&ItemRef {
-                        part: part.id,
-                        item,
-                    });
-                free.then_some((part.id, item))
+        let hidden = self.hidden_parts();
+        page.parts
+            .iter()
+            .filter(|part| !hidden.contains(&part.id))
+            .find_map(|part| {
+                part.items.iter().enumerate().find_map(|(item, pin)| {
+                    let end = *pin.points.first()?;
+                    let free = pin.kind == PrimitiveKind::Pin
+                        && end.distance(p) <= reach
+                        && !derived.netlist.net_of.contains_key(&ItemRef {
+                            part: part.id,
+                            item,
+                        });
+                    free.then_some((part.id, item))
+                })
             })
-        })
     }
 
     /// Start typing a net name for pin `item` of `part`, on the sheet or

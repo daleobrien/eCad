@@ -169,6 +169,9 @@ pub struct PageContext<'a> {
     /// Draw the sheet's border and title block (not while editing a
     /// library part or footprint, which has neither).
     pub chrome: bool,
+    /// Copies of blocks shown folded: their boxes are drawn instead of
+    /// their parts.
+    pub folded: &'a [ecad_core::blocks::Folded],
 }
 
 pub fn paint_page(
@@ -186,7 +189,28 @@ pub fn paint_page(
         draw_title_block(view, context, window, cx);
     }
 
+    let hidden: HashSet<Uuid> = context
+        .folded
+        .iter()
+        .flat_map(|f| f.parts.iter().copied())
+        .collect();
+    for folded in context.folded {
+        let picked = |id: &Uuid| overlay.selection.contains(id) || overlay.linked.contains(id);
+        let (color, extra) = if folded.parts.iter().any(picked) {
+            (SELECT, 1.5)
+        } else if overlay.hover.is_some_and(|h| folded.parts.contains(&h)) {
+            (HOVER, 0.75)
+        } else {
+            (INK, 0.0)
+        };
+        for item in &folded.drawing {
+            draw_primitive_bolder(item, color, extra, false, view, window, cx);
+        }
+    }
     for part in &page.parts {
+        if hidden.contains(&part.id) {
+            continue;
+        }
         // Selected parts are drawn blue and bolder, hovered ones a lighter
         // blue and a little bolder, instead of being boxed.
         let emphasis = if overlay.selection.contains(&part.id) || overlay.linked.contains(&part.id)
@@ -237,6 +261,16 @@ pub fn paint_page(
     }
 
     for p in junctions {
+        // Not a folded copy's own.
+        let on = |hide: bool| {
+            page.parts
+                .iter()
+                .filter(|part| hidden.contains(&part.id) == hide)
+                .any(|part| ecad_core::Extent::distance_to(part, *p) < 0.01)
+        };
+        if !hidden.is_empty() && on(true) && !on(false) {
+            continue;
+        }
         fill_circle(view.sp(*p), view.len(1.0), INK, window);
     }
 

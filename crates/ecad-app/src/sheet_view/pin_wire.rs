@@ -10,11 +10,13 @@ impl SheetView {
     /// The end of a pin on this sheet within picking distance of `p`.
     pub(crate) fn pin_end_at(&self, p: Pt) -> Option<Pt> {
         let reach = f64::from(PICK_PIXELS / self.zoom.max(0.0001));
+        let hidden = self.hidden_parts();
         self.drawing
             .pages
             .get(self.page_index)?
             .parts
             .iter()
+            .filter(|part| !hidden.contains(&part.id))
             .flat_map(|part| part.items.iter())
             .filter(|item| item.kind == PrimitiveKind::Pin && !item.is_hidden())
             .filter_map(|item| item.points.first().copied())

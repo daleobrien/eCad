@@ -21,10 +21,17 @@ impl SheetView {
     /// on top. (Nearest rather than topmost, so a net label sitting on a wire
     /// can still be picked.)
     pub(super) fn hit_test(&self, p: Pt) -> Option<Uuid> {
+        if let Some(folded) = self.folded_at(p) {
+            return folded.parts.first().copied();
+        }
         let page = self.drawing.pages.get(self.page_index)?;
         let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let hidden = self.hidden_parts();
         let mut best: Option<(Uuid, f64)> = None;
         for part in page.parts.iter().rev() {
+            if hidden.contains(&part.id) {
+                continue;
+            }
             let d = part.distance_to(p);
             if d <= tolerance && best.is_none_or(|(_, nearest)| d < nearest) {
                 best = Some((part.id, d));
@@ -38,7 +45,11 @@ impl SheetView {
     pub(super) fn hit_label(&self, p: Pt) -> Option<(Uuid, usize, Pt)> {
         let page = self.drawing.pages.get(self.page_index)?;
         let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let hidden = self.hidden_parts();
         page.parts.iter().rev().find_map(|part| {
+            if hidden.contains(&part.id) {
+                return None;
+            }
             part.items.iter().enumerate().rev().find_map(|(i, item)| {
                 let near = rect_contains(item.bounds(), p) || item.distance_to(p) <= tolerance;
                 let at = *item.points.first()?;
@@ -51,7 +62,11 @@ impl SheetView {
     pub(super) fn hit_editable(&self, p: Pt) -> Option<(Uuid, usize)> {
         let page = self.drawing.pages.get(self.page_index)?;
         let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let hidden = self.hidden_parts();
         for part in page.parts.iter().rev() {
+            if hidden.contains(&part.id) {
+                continue;
+            }
             for (i, item) in part.items.iter().enumerate().rev() {
                 if item.is_hidden() {
                     continue;
@@ -95,6 +110,31 @@ impl SheetView {
             }
         }
         None
+    }
+
+    /// The copies of blocks on this sheet shown folded (see
+    /// `ecad_core::blocks::folded`).
+    pub(crate) fn folded_here(&self) -> Vec<ecad_core::blocks::Folded> {
+        if self.drawing.blocks.iter().all(|b| b.folded.is_empty()) {
+            return Vec::new();
+        }
+        ecad_core::blocks::folded(&self.drawing, self.page_index)
+    }
+
+    /// The parts of folded copies, not drawn and not picked on their own.
+    pub(crate) fn hidden_parts(&self) -> HashSet<Uuid> {
+        self.folded_here()
+            .into_iter()
+            .flat_map(|f| f.parts)
+            .collect()
+    }
+
+    /// The folded copy whose box is at `p`.
+    pub(crate) fn folded_at(&self, p: Pt) -> Option<ecad_core::blocks::Folded> {
+        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        self.folded_here()
+            .into_iter()
+            .find(|f| rect_contains(f.bounds.inset(tolerance), p))
     }
 
     pub(super) fn page_mut(&mut self) -> Option<&mut Page> {

@@ -1,0 +1,545 @@
+{
+  "format": "ecad.drawing",
+  "version": 2,
+  "revision": 16,
+  "body": {
+    "sheet_size": [
+      420,
+      297
+    ],
+    "pages": [
+      {
+        "name": "Sheet 1",
+        "parts": [
+          {
+            "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e04",
+            "items": [
+              {
+                "kind": "pin",
+                "points": [
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                "number": 1,
+                "text": "VDD",
+                "pin_type": "power",
+                "current": 0.015
+              }
+            ],
+            "info": {
+              "prefix": "U",
+              "index": 1,
+              "name": "Dual",
+              "footprint": "SOIC-8",
+              "fields": [
+                {
+                  "name": "Current",
+                  "value": "15 mA"
+                }
+              ],
+              "ports": [
+                {
+                  "name": "I2C1",
+                  "kind": "I2C",
+                  "pins": [
+                    {
+                      "role": "SDA",
+                      "pin": 3
+                    },
+                    {
+                      "role": "SCL",
+                      "pin": 2
+                    }
+                  ]
+                }
+              ],
+              "facts": [
+                {
+                  "kind": "decoupling",
+                  "farads": 1e-07,
+                  "within": 2.0,
+                  "pins": [
+                    1
+                  ],
+                  "source": "Datasheet 8.1"
+                },
+                {
+                  "kind": "pull_up",
+                  "ohms": 10000.0,
+                  "pins": [
+                    2
+                  ]
+                },
+                {
+                  "kind": "rated",
+                  "min": -0.3,
+                  "max": 3.6,
+                  "pins": [
+                    3
+                  ],
+                  "source": "Abs max"
+                },
+                {
+                  "kind": "supply",
+                  "min": 1.8,
+                  "max": 3.6,
+                  "pins": [
+                    1
+                  ]
+                },
+                {
+                  "kind": "load",
+                  "farads": 1.2e-11,
+                  "pins": [
+                    2,
+                    3
+                  ],
+                  "source": "Crystal 6.3"
+                }
+              ]
+            },
+            "unit": {
+              "group": "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f05",
+              "number": 1,
+              "count": 2,
+              "name": "A"
+            }
+          },
+          {
+            "id": "3e4f5a6b-7c8d-4e9f-0a1b-2c3d4e5f6a06",
+            "items": [
+              {
+                "kind": "netLabel",
+                "points": [
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                "text": "+3V3",
+                "net_style": "powerBar"
+              }
+            ]
+          },
+          {
+            "id": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+            "items": [
+              {
+                "kind": "wire",
+                "points": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    40,
+                    0
+                  ],
+                  [
+                    40,
+                    30
+                  ]
+                ],
+                "laid": true
+              }
+            ]
+          },
+          {
+            "id": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c10",
+            "items": [
+              {
+                "kind": "bus",
+                "points": [
+                  [
+                    100,
+                    50
+                  ],
+                  [
+                    160,
+                    50
+                  ]
+                ],
+                "line_width": 1.5,
+                "text": "D[0..7]"
+              }
+            ]
+          },
+          {
+            "id": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c11",
+            "items": [
+              {
+                "kind": "wire",
+                "points": [
+                  [
+                    110,
+                    50
+                  ],
+                  [
+                    110,
+                    40
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "id": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c12",
+            "items": [
+              {
+                "kind": "netLabel",
+                "points": [
+                  [
+                    110,
+                    40
+                  ]
+                ],
+                "text": "D3"
+              }
+            ]
+          },
+          {
+            "id": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e04",
+            "items": [
+              {
+                "kind": "pin",
+                "points": [
+                  [
+                    60,
+                    80
+                  ]
+                ],
+                "number": 1,
+                "text": "1"
+              }
+            ],
+            "info": {
+              "prefix": "R",
+              "index": 2,
+              "name": "Resistor",
+              "value": "10k",
+              "footprint": "0603"
+            },
+            "block": {
+              "block": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e01",
+              "copy": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e02",
+              "from": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e03",
+              "offset": [
+                10,
+                30
+              ]
+            }
+          }
+        ],
+        "board": {
+          "teardrops": true,
+          "outline": [
+            [
+              0,
+              0
+            ],
+            [
+              40,
+              0
+            ],
+            [
+              40,
+              30
+            ],
+            [
+              0,
+              30
+            ]
+          ],
+          "zones": [
+            {
+              "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+              "net": "GND",
+              "layer": "bottom"
+            },
+            {
+              "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e",
+              "net": "+3V3",
+              "layer": "top",
+              "outline": [
+                [
+                  25,
+                  5
+                ],
+                [
+                  35,
+                  5
+                ],
+                [
+                  35,
+                  15
+                ],
+                [
+                  25,
+                  15
+                ]
+              ],
+              "priority": 3,
+              "gap": 0.4,
+              "spoke": 0.35,
+              "keep_islands": true
+            }
+          ],
+          "tracks": [
+            {
+              "id": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d01",
+              "layer": "top",
+              "width": 0.25,
+              "points": [
+                [
+                  5,
+                  5
+                ],
+                [
+                  12,
+                  5
+                ],
+                [
+                  15,
+                  8
+                ]
+              ]
+            },
+            {
+              "id": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d02",
+              "layer": "bottom",
+              "width": 0.25,
+              "points": [
+                [
+                  15,
+                  8
+                ],
+                [
+                  25,
+                  8
+                ]
+              ]
+            }
+          ],
+          "vias": [
+            {
+              "id": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d03",
+              "at": [
+                15,
+                8
+              ],
+              "diameter": 0.6,
+              "drill": 0.3
+            },
+            {
+              "id": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d99",
+              "at": [
+                20,
+                8
+              ],
+              "diameter": 0.45,
+              "drill": 0.2,
+              "span": [
+                "top",
+                "inner1"
+              ]
+            }
+          ],
+          "routes": [
+            {
+              "id": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d04",
+              "style": "diagonal",
+              "width": 0.25,
+              "from": [
+                5,
+                5
+              ],
+              "from_pad": {
+                "placement": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d05",
+                "pad": 0
+              },
+              "to": [
+                25,
+                8
+              ],
+              "to_pad": {
+                "placement": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d06",
+                "pad": 1
+              },
+              "legs": [
+                {
+                  "layer": "top",
+                  "wraps": [
+                    {
+                      "around": {
+                        "kind": "pad",
+                        "placement": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d07",
+                        "pad": 2
+                      },
+                      "offset": [
+                        0.8,
+                        0.0
+                      ]
+                    },
+                    {
+                      "around": {
+                        "kind": "board"
+                      },
+                      "offset": [
+                        12,
+                        5
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "layer": "bottom"
+                }
+              ],
+              "tracks": [
+                "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d01",
+                "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d02"
+              ],
+              "vias": [
+                "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d03"
+              ],
+              "fingerprint": 1234567890123
+            }
+          ]
+        }
+      }
+    ],
+    "hop_overs": true,
+    "nets": {
+      "+3V3": {
+        "class": "Power",
+        "current": 0.5
+      },
+      "USB_DM": {
+        "pair_with": "USB_DP"
+      },
+      "DQ0": {
+        "length": 60.0,
+        "min_length": 45.0
+      },
+      "USB_DP": {
+        "class": "High-speed",
+        "pair_with": "USB_DM",
+        "pair_gap": 0.15
+      }
+    },
+    "net_classes": [
+      {
+        "name": "Motor",
+        "base": "power",
+        "track_width": 1.0,
+        "style": "diagonal"
+      }
+    ],
+    "class_rules": {
+      "ground": {
+        "clearance": 0.3
+      },
+      "clock": {
+        "style": "anyAngle"
+      }
+    },
+    "net_colours": "byClass",
+    "waivers": [
+      {
+        "key": "unconnected:U1-2",
+        "reason": "Spare input, tied low in firmware"
+      }
+    ],
+    "blocks": [
+      {
+        "id": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e01",
+        "name": "Pull-up",
+        "parts": [
+          {
+            "id": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e03",
+            "items": [
+              {
+                "kind": "pin",
+                "points": [
+                  [
+                    50,
+                    50
+                  ]
+                ],
+                "number": 1,
+                "text": "1"
+              }
+            ],
+            "info": {
+              "prefix": "R",
+              "index": 1,
+              "name": "Resistor",
+              "value": "10k",
+              "footprint": "0603"
+            }
+          }
+        ],
+        "layout": {
+          "placements": [
+            {
+              "id": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e05",
+              "part": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e03",
+              "footprint": "0603",
+              "offset": [
+                10,
+                10
+              ],
+              "rotation": 0.0
+            }
+          ],
+          "tracks": [
+            {
+              "id": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e06",
+              "layer": "top",
+              "width": 0.25,
+              "points": [
+                [
+                  10,
+                  10
+                ],
+                [
+                  15,
+                  10
+                ]
+              ]
+            }
+          ]
+        },
+        "settings": [
+          {
+            "name": "Output",
+            "choices": [
+              {
+                "name": "3.3 V",
+                "values": {
+                  "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e03": "10k"
+                }
+              },
+              {
+                "name": "5 V",
+                "values": {
+                  "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e03": "4k7"
+                }
+              }
+            ]
+          }
+        ],
+        "chosen": {
+          "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e02": {
+            "Output": "5 V"
+          }
+        },
+        "folded": [
+          "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e02"
+        ]
+      }
+    ]
+  }
+}

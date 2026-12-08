@@ -9,6 +9,11 @@
 //! layout: the placements and the tracks and vias among them, laid again
 //! beside the board for each new copy.
 //!
+//! A block's settings (`Block.settings`) each offer choices that give
+//! some of its parts their values: each copy chooses its own
+//! ([`choose`]), a new copy takes the first. Choices are made from a copy:
+//! change its values and [`save_choice`] remembers them under a name.
+//!
 //! Net labels in a block connect by name like any other, so a label in two
 //! copies is one net: leave a block's own nets unnamed, and name the ones
 //! it shares (supplies, its inputs and outputs).
@@ -19,7 +24,7 @@ use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement};
 use crate::geometry::{Pt, Rect};
-use crate::model::{Block, BlockLayout, BlockMember, Drawing, Part};
+use crate::model::{Block, BlockChoice, BlockLayout, BlockMember, BlockSetting, Drawing, Part};
 use crate::primitive::{Extent, Transform};
 
 /// How far past a placement's centre a track or via may reach and still be
@@ -65,6 +70,8 @@ pub fn make(drawing: &mut Drawing, page: usize, ids: &HashSet<Uuid>, name: &str)
         name: name.to_string(),
         parts,
         layout,
+        settings: Vec::new(),
+        chosen: Default::default(),
         extra: Default::default(),
     });
     Some(block_id)
@@ -127,12 +134,18 @@ pub fn place(drawing: &mut Drawing, page: usize, block: Uuid, at: Pt) -> Option<
     }
     let offset = at - corner(&source.parts)?;
     let copy = Uuid::new_v4();
+    // A new copy takes each setting's first choice.
+    let values = chosen_values(&source, copy);
     let mut used = drawing.used_indices();
     let mut units: HashMap<Uuid, (Uuid, Option<i32>)> = HashMap::new();
     let mut made: HashMap<Uuid, Uuid> = HashMap::new();
     let mut ids = Vec::new();
     for own in &source.parts {
         let mut part = fresh(own, &mut used, &mut units);
+        if let (Some(value), Some(info)) = (values.get(&own.id), part.info.as_mut()) {
+            info.value = value.clone();
+            part.sync_labels();
+        }
         part.move_by(offset);
         part.block = Some(BlockMember {
             block,
@@ -176,6 +189,7 @@ fn fresh(
         let (new, _) = *units.entry(group).or_insert((Uuid::new_v4(), index));
         unit.group = new;
     }
+    part.sync_labels();
     part
 }
 
@@ -289,6 +303,20 @@ pub fn edit_from_copy(drawing: &mut Drawing, block: Uuid, copy: Uuid) -> usize {
     let Some(source) = drawing.blocks.iter_mut().find(|b| b.id == block) else {
         return 0;
     };
+    // A value a setting gives stays the setting's: the block keeps its own.
+    let set = set_parts(source);
+    for part in &mut parts {
+        let base = source
+            .parts
+            .iter()
+            .find(|p| p.id == part.id)
+            .and_then(|p| p.info.as_ref())
+            .map(|i| i.value.clone());
+        if let (true, Some(base), Some(info)) = (set.contains(&part.id), base, part.info.as_mut()) {
+            info.value = base;
+            part.sync_labels();
+        }
+    }
     source.parts = parts;
     update(drawing, block)
 }
@@ -329,6 +357,7 @@ pub fn update(drawing: &mut Drawing, block: Uuid) -> usize {
                 by_from.entry(m.from).or_insert(part);
             }
         }
+        let values = chosen_values(&source, copy);
         let mut units: HashMap<Uuid, (Uuid, Option<i32>)> = HashMap::new();
         // Keep each physical part's unit group and reference as they were.
         for own in &source.parts {
@@ -355,6 +384,10 @@ pub fn update(drawing: &mut Drawing, block: Uuid) -> usize {
                 }
                 None => fresh(own, &mut used, &mut units),
             };
+            if let (Some(value), Some(info)) = (values.get(&own.id), part.info.as_mut()) {
+                info.value = value.clone();
+            }
+            part.sync_labels();
             part.move_by(offset);
             part.block = Some(BlockMember {
                 block,
@@ -440,4 +473,219 @@ pub fn copies(drawing: &Drawing, block: Uuid) -> Vec<(Uuid, Vec<Uuid>)> {
         }
     }
     out
+}
+
+/// The values copy `copy`'s settings give its parts, by the block's part:
+/// each setting's chosen choice, or its first.
+pub fn chosen_values(block: &Block, copy: Uuid) -> HashMap<Uuid, String> {
+    let chosen = block.chosen.get(&copy);
+    let mut out = HashMap::new();
+    for setting in &block.settings {
+        let choice = chosen
+            .and_then(|c| c.get(&setting.name))
+            .and_then(|name| setting.choices.iter().find(|c| &c.name == name))
+            .or(setting.choices.first());
+        if let Some(choice) = choice {
+            out.extend(choice.values.iter().map(|(k, v)| (*k, v.clone())));
+        }
+    }
+    out
+}
+
+/// The block parts some setting gives a value.
+fn set_parts(block: &Block) -> HashSet<Uuid> {
+    block
+        .settings
+        .iter()
+        .flat_map(|s| s.choices.iter())
+        .flat_map(|c| c.values.keys().copied())
+        .collect()
+}
+
+/// The choice copy `copy` has made for setting `setting` of `block`: its
+/// index (the first when it hasn't chosen).
+pub fn chosen_index(block: &Block, copy: Uuid, setting: usize) -> usize {
+    let Some(s) = block.settings.get(setting) else {
+        return 0;
+    };
+    block
+        .chosen
+        .get(&copy)
+        .and_then(|c| c.get(&s.name))
+        .and_then(|name| s.choices.iter().position(|c| &c.name == name))
+        .unwrap_or(0)
+}
+
+/// Give block `block` a new setting, named "Setting n", with one choice,
+/// "Default", that sets nothing yet. Returns its index.
+pub fn add_setting(drawing: &mut Drawing, block: Uuid) -> Option<usize> {
+    let source = drawing.blocks.iter_mut().find(|b| b.id == block)?;
+    let n = (1..)
+        .find(|n| {
+            let name = format!("Setting {n}");
+            !source.settings.iter().any(|s| s.name == name)
+        })
+        .unwrap_or(1);
+    source.settings.push(BlockSetting {
+        name: format!("Setting {n}"),
+        choices: vec![BlockChoice {
+            name: "Default".into(),
+            values: Default::default(),
+        }],
+    });
+    Some(source.settings.len() - 1)
+}
+
+/// Rename setting `setting` of block `block` to `name` (trimmed; not empty
+/// nor another setting's name), keeping what copies chose.
+pub fn rename_setting(drawing: &mut Drawing, block: Uuid, setting: usize, name: &str) -> bool {
+    let name = name.trim();
+    let Some(source) = drawing.blocks.iter_mut().find(|b| b.id == block) else {
+        return false;
+    };
+    if name.is_empty() || source.settings.iter().any(|s| s.name == name) {
+        return false;
+    }
+    let Some(s) = source.settings.get_mut(setting) else {
+        return false;
+    };
+    let old = std::mem::replace(&mut s.name, name.to_string());
+    for chosen in source.chosen.values_mut() {
+        if let Some(choice) = chosen.remove(&old) {
+            chosen.insert(name.to_string(), choice);
+        }
+    }
+    true
+}
+
+/// Take setting `setting` off block `block`; its parts keep the block's own
+/// values in every copy.
+pub fn remove_setting(drawing: &mut Drawing, block: Uuid, setting: usize) -> bool {
+    let Some(source) = drawing.blocks.iter_mut().find(|b| b.id == block) else {
+        return false;
+    };
+    if setting >= source.settings.len() {
+        return false;
+    }
+    let gone = source.settings.remove(setting);
+    for chosen in source.chosen.values_mut() {
+        chosen.remove(&gone.name);
+    }
+    update(drawing, block);
+    true
+}
+
+/// Remember copy `copy`'s values as choice `name` of setting `setting`,
+/// and choose it for that copy. The setting comes to set every part whose
+/// value in the copy differs from the block's own (and those it set
+/// already); its other choices give those parts the block's own values
+/// until saved again. A choice of that name already is replaced.
+pub fn save_choice(
+    drawing: &mut Drawing,
+    block: Uuid,
+    copy: Uuid,
+    setting: usize,
+    name: &str,
+) -> bool {
+    let name = name.trim();
+    if name.is_empty() {
+        return false;
+    }
+    // The copy's values, by the block's part.
+    let values: HashMap<Uuid, String> = drawing
+        .pages
+        .iter()
+        .flat_map(|p| p.parts.iter())
+        .filter_map(|p| {
+            let m = p.block.filter(|m| m.block == block && m.copy == copy)?;
+            Some((m.from, p.info.as_ref()?.value.clone()))
+        })
+        .collect();
+    let Some(source) = drawing.blocks.iter_mut().find(|b| b.id == block) else {
+        return false;
+    };
+    if setting >= source.settings.len() || values.is_empty() {
+        return false;
+    }
+    let base: HashMap<Uuid, String> = source
+        .parts
+        .iter()
+        .filter_map(|p| Some((p.id, p.info.as_ref()?.value.clone())))
+        .collect();
+    // Parts other settings set are theirs.
+    let others: HashSet<Uuid> = source
+        .settings
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != setting)
+        .flat_map(|(_, s)| s.choices.iter())
+        .flat_map(|c| c.values.keys().copied())
+        .collect();
+    let s = &mut source.settings[setting];
+    let mut parts: HashSet<Uuid> = s
+        .choices
+        .iter()
+        .flat_map(|c| c.values.keys().copied())
+        .collect();
+    parts.extend(
+        values
+            .iter()
+            .filter(|(id, v)| base.get(id).is_some_and(|b| b != *v) && !others.contains(id))
+            .map(|(id, _)| *id),
+    );
+    // Every choice gives a value to each of those parts.
+    for choice in &mut s.choices {
+        for id in &parts {
+            if let Some(b) = base.get(id) {
+                choice.values.entry(*id).or_insert_with(|| b.clone());
+            }
+        }
+    }
+    let new = BlockChoice {
+        name: name.to_string(),
+        values: parts
+            .iter()
+            .filter_map(|id| Some((*id, values.get(id).or(base.get(id))?.clone())))
+            .collect(),
+    };
+    match s.choices.iter_mut().find(|c| c.name == name) {
+        Some(c) => *c = new,
+        None => s.choices.push(new),
+    }
+    let setting_name = s.name.clone();
+    source
+        .chosen
+        .entry(copy)
+        .or_default()
+        .insert(setting_name, name.to_string());
+    update(drawing, block);
+    true
+}
+
+/// Choose choice `choice` of setting `setting` for copy `copy`, giving its
+/// parts that choice's values. Returns whether anything changed.
+pub fn choose(
+    drawing: &mut Drawing,
+    block: Uuid,
+    copy: Uuid,
+    setting: usize,
+    choice: usize,
+) -> bool {
+    let Some(source) = drawing.blocks.iter_mut().find(|b| b.id == block) else {
+        return false;
+    };
+    let Some(s) = source.settings.get(setting) else {
+        return false;
+    };
+    let Some(c) = s.choices.get(choice) else {
+        return false;
+    };
+    let (setting_name, choice_name) = (s.name.clone(), c.name.clone());
+    let was = source
+        .chosen
+        .entry(copy)
+        .or_default()
+        .insert(setting_name, choice_name.clone());
+    let changed = update(drawing, block) > 0;
+    changed || was.as_deref() != Some(choice_name.as_str())
 }

@@ -369,6 +369,18 @@ pub(crate) enum EditTarget {
     /// Why a Design Check problem is fine, waiving it (which problem is
     /// `SheetView::waiving`).
     Waiver,
+    /// The name of setting `setting` of block `block`, in its Block card.
+    BlockSetting {
+        block: Uuid,
+        setting: usize,
+    },
+    /// A name to save copy `copy`'s values under as a choice of setting
+    /// `setting` of block `block`, in its Block card.
+    BlockChoice {
+        block: Uuid,
+        copy: Uuid,
+        setting: usize,
+    },
     /// A value of pour `zone`, in the Pours card.
     Pour {
         zone: Uuid,

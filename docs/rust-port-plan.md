@@ -1189,3 +1189,18 @@ original Swift sources have been removed from the repository.
   (references, position, layout beside the board), edit from either copy
   (kept ids, references and moves), a part taken out, unlink, save and
   open. Rotation of copies, block files and local nets are still to come.
+- **2026-12-08 (S6: parametric blocks):** `Block.settings`
+  (`BlockSetting`: a name and `BlockChoice`s, each a value per block part)
+  and `Block.chosen` (copy, setting name, choice name); drawing revision
+  15, fixture `drawing-v2-r15.json`. `blocks::chosen_values` gives a
+  copy's values (each setting's chosen choice, or its first); `place` and
+  `update` apply them, and `edit_from_copy` keeps the block's own value for
+  parts a setting sets. `add_setting`, `rename_setting` (keeps what copies
+  chose), `remove_setting`, `save_choice` (the setting comes to set every
+  part whose value in the copy differs from the block's; its other choices
+  gain the block's values for them), `choose`, `chosen_index`. Copies'
+  labels are now synced, so a copy's reference and value labels read R2
+  and its own value (they showed the block's). The Block card gains
+  Settings: name, choices, Save as, Remove, Add Setting (up to four).
+  `tests/blocks.rs`: a setting saved from one copy, chosen per copy, kept
+  through an update and a rename, gone with Remove.

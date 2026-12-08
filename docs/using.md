@@ -529,6 +529,19 @@ is:
 - **Unlink** makes this copy's parts ordinary parts, changed on their own
   from now on.
 
+A block can have **settings** that choose some of its parts' values for
+each copy, such as a regulator's output voltage choosing its feedback
+resistor, or an LED's current its resistor. Under the Block card's buttons,
+**Add Setting** adds one (click its name to rename it) with a single
+choice, *Default*. To add a choice, change the values in a copy, type a
+name into **Save as** and press Return: the setting now sets every part
+whose value differs from the block's own, and that copy has chosen the new
+choice. Click a choice to give the selected copy its values; a new copy
+takes the first. **Remove** takes a setting away, and every copy goes back
+to the block's own values. A part a setting sets takes its value from the
+setting: change it in a copy and save it as a choice, as Update Copies
+keeps the block's own value for it.
+
 Each is one undo. A pasted part of a copy is a part of its own. Net labels
 in a block connect by name like any other, so a label in two copies is one
 net: leave a block's own nets unnamed, and name only the ones it shares

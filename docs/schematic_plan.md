@@ -195,8 +195,14 @@ variants.
   Copies rather than in a tab of its own. Still to come: block files in
   the library (`ecad.block`), turned or mirrored copies, re-laying the
   layout on update, local net names.*
-- [ ] **Parametric blocks:** a block can have settings (a regulator's output
+- [x] **Parametric blocks:** a block can have settings (a regulator's output
   voltage, an LED's current) that choose its part values when placed.
+  *`Block.settings` (named choices, each a value per block part) and
+  `Block.chosen` (per copy); a new copy takes each first choice. Choices
+  are saved from a copy's values; the parts a setting sets keep the
+  block's own values when updating from a copy. Values come from a table
+  of choices, not worked out from a formula (that waits for S9's
+  calculators).*
 - [ ] **Hierarchy without ceremony:** a block can be shown folded, as one
   box with its interface ports, or opened in place. There's no separate
   "sheet symbol" to keep in step.

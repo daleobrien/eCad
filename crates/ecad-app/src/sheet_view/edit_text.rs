@@ -122,6 +122,9 @@ impl SheetView {
             EditTarget::Waiver => self.commit_waiver(&buffer),
             EditTarget::Facts { part } => self.commit_facts(part, &buffer),
             EditTarget::Pour { zone, field } => self.commit_pour_field(zone, field, buffer.trim()),
+            target @ (EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. }) => {
+                self.commit_block_text(target, buffer.trim())
+            }
             EditTarget::PinNet { part, item, .. } => self.commit_pin_net(part, item, buffer.trim()),
         };
         if !changed {

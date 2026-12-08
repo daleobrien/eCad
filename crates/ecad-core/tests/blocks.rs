@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use ecad_core::blocks;
-use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind};
+use ecad_core::model::{Drawing, LabelField, Page, Part, PartInfo, Primitive, PrimitiveKind};
 use ecad_core::{Board, BoardPlacement, CopperLayer, Extent, Pt, Track, Transform};
 use uuid::Uuid;
 
@@ -21,7 +21,19 @@ fn part(prefix: &str, value: &str, at: Pt) -> Part {
         footprint: "0603".into(),
         ..PartInfo::default()
     };
-    Part::new(vec![pin, body], Some(info))
+    let mut part = Part::new(vec![pin, body], Some(info));
+    part.set_label(LabelField::Reference, true);
+    part.set_label(LabelField::Value, true);
+    part
+}
+
+/// The text of `part`'s label for `field`.
+fn label(part: &Part, field: LabelField) -> &str {
+    part.items
+        .iter()
+        .find(|i| i.field == Some(field))
+        .map(|i| i.text.as_str())
+        .unwrap_or_default()
 }
 
 /// The drawing, and R1's and C1's ids.
@@ -138,6 +150,7 @@ fn a_copy_takes_new_references_and_is_laid_beside_the_board() {
     let offset = r2.block.unwrap().offset;
     assert_eq!(r2.items[0].points[0], Pt::new(50.0, 50.0) + offset);
     assert_eq!(r2.block.unwrap().copy, copy);
+    assert_eq!(label(r2, LabelField::Reference), "R2");
     assert_eq!(blocks::copies(&drawing, block).len(), 2);
     // Its layout, to the right of the board and everything on it.
     let b = board(&drawing);
@@ -173,6 +186,7 @@ fn editing_one_copy_updates_the_others() {
         .find(|p| p.id == r1)
         .unwrap();
     first.info.as_mut().unwrap().value = "4k7".into();
+    first.sync_labels();
     let first_copy = first.block.unwrap().copy;
     assert_ne!(first_copy, copy);
     assert_eq!(blocks::edit_from_copy(&mut drawing, block, first_copy), 1);
@@ -195,6 +209,7 @@ fn editing_one_copy_updates_the_others() {
         .find(|p| p.info.as_ref().is_some_and(|i| i.reference() == "C2"))
         .unwrap();
     c2.info.as_mut().unwrap().value = "1u".into();
+    c2.sync_labels();
     assert_eq!(blocks::edit_from_copy(&mut drawing, block, copy), 1);
     assert_eq!(find(&drawing, "C1").info.as_ref().unwrap().value, "1u");
     assert_eq!(find(&drawing, "C1").items[0].points[0], Pt::new(80.0, 50.0));
@@ -259,4 +274,98 @@ fn a_drawing_keeps_its_blocks_when_saved() {
     assert_eq!(opened.blocks, drawing.blocks);
     assert_eq!(blocks::copies(&opened, block).len(), 2);
     assert_eq!(find(&opened, "R2").block.unwrap().copy, copy);
+}
+
+/// The first copy's id, and R1's in it.
+fn first_copy(drawing: &Drawing, r1: Uuid) -> Uuid {
+    drawing.pages[0]
+        .parts
+        .iter()
+        .find(|p| p.id == r1)
+        .unwrap()
+        .block
+        .unwrap()
+        .copy
+}
+
+fn set_value(drawing: &mut Drawing, reference: &str, value: &str) {
+    let part = drawing.pages[0]
+        .parts
+        .iter_mut()
+        .find(|p| p.info.as_ref().is_some_and(|i| i.reference() == reference))
+        .unwrap();
+    part.info.as_mut().unwrap().value = value.into();
+    part.sync_labels();
+}
+
+fn value(drawing: &Drawing, reference: &str) -> String {
+    let part = find(drawing, reference);
+    assert_eq!(
+        label(part, LabelField::Value),
+        part.info.as_ref().unwrap().value
+    );
+    part.info.as_ref().unwrap().value.clone()
+}
+
+#[test]
+fn a_setting_chooses_part_values_per_copy() {
+    let (mut drawing, block, copy, r1) = with_copy();
+    let first = first_copy(&drawing, r1);
+    let setting = blocks::add_setting(&mut drawing, block).unwrap();
+    assert!(blocks::rename_setting(
+        &mut drawing,
+        block,
+        setting,
+        "Output"
+    ));
+    // A second choice made from the second copy: R2 4k7.
+    set_value(&mut drawing, "R2", "4k7");
+    assert!(blocks::save_choice(
+        &mut drawing,
+        block,
+        copy,
+        setting,
+        "5 V"
+    ));
+    let output = &drawing.blocks[0].settings[0];
+    assert_eq!(output.choices.len(), 2);
+    // Both choices set R (Default its own 10k), neither C.
+    assert!(output.choices.iter().all(|c| c.values.len() == 1));
+    assert_eq!(value(&drawing, "R2"), "4k7");
+    assert_eq!(value(&drawing, "R1"), "10k");
+    assert_eq!(blocks::chosen_index(&drawing.blocks[0], copy, 0), 1);
+    assert_eq!(blocks::chosen_index(&drawing.blocks[0], first, 0), 0);
+
+    // The first copy chooses 5 V too, then the second goes back.
+    assert!(blocks::choose(&mut drawing, block, first, 0, 1));
+    assert_eq!(value(&drawing, "R1"), "4k7");
+    assert!(blocks::choose(&mut drawing, block, copy, 0, 0));
+    assert_eq!(value(&drawing, "R2"), "10k");
+
+    // Updating from a copy keeps what each copy chose, and the block's
+    // own value for R.
+    set_value(&mut drawing, "C2", "1u");
+    blocks::edit_from_copy(&mut drawing, block, copy);
+    assert_eq!(value(&drawing, "C1"), "1u");
+    assert_eq!(value(&drawing, "R1"), "4k7");
+    assert_eq!(value(&drawing, "R2"), "10k");
+    assert_eq!(
+        drawing.blocks[0].parts.iter().find_map(|p| p
+            .info
+            .as_ref()
+            .filter(|i| i.prefix == "R")
+            .map(|i| i.value.clone())),
+        Some("10k".into())
+    );
+
+    // A new copy takes the first choice; a renamed setting keeps choices.
+    let (third, _) = blocks::place(&mut drawing, 0, block, Pt::new(50.0, 200.0)).unwrap();
+    assert_eq!(blocks::chosen_index(&drawing.blocks[0], third, 0), 0);
+    assert_eq!(value(&drawing, "R3"), "10k");
+    assert!(blocks::rename_setting(&mut drawing, block, 0, "Vout"));
+    assert_eq!(blocks::chosen_index(&drawing.blocks[0], first, 0), 1);
+
+    // Without the setting, every copy has the block's own values.
+    assert!(blocks::remove_setting(&mut drawing, block, 0));
+    assert_eq!(value(&drawing, "R1"), "10k");
 }

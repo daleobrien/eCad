@@ -60,6 +60,8 @@ impl SheetView {
             | EditTarget::PinCurrent { .. } => None,
             // Typed into the Check tab, and the Pours card.
             EditTarget::Waiver | EditTarget::Pour { .. } => None,
+            // Typed into the Block card.
+            EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. } => None,
             // Typed into a part's Datasheet card.
             EditTarget::Facts { .. } => None,
             // Typed at a pin's end, or in its Pins card.

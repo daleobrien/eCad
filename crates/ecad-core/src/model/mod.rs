@@ -22,7 +22,7 @@ mod pages;
 mod part;
 mod waivers;
 
-pub use self::block::{Block, BlockLayout, BlockMember};
+pub use self::block::{Block, BlockChoice, BlockLayout, BlockMember, BlockSetting};
 pub use self::color::RGBA;
 pub use self::drawing::{
     number_parts, BoardShow, Cards, Drawing, InspectorTab, LibraryList, Page, PageView, PourShade,

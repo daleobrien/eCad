@@ -244,6 +244,18 @@ fn revision_fourteen_keeps_blocks_and_their_copies() {
 }
 
 #[test]
+fn revision_fifteen_keeps_a_blocks_settings_and_choices() {
+    let drawing = round_trips("drawing-v2-r15.json");
+    let block = &drawing.blocks[0];
+    let output = &block.settings[0];
+    assert_eq!(output.name, "Output");
+    assert_eq!(output.choices.len(), 2);
+    assert_eq!(output.choices[1].values[&block.parts[0].id], "4k7");
+    let copy = drawing.pages[0].parts.last().unwrap().block.unwrap().copy;
+    assert_eq!(ecad_core::blocks::chosen_index(block, copy, 0), 1);
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

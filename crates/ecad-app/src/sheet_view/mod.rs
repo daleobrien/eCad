@@ -4,6 +4,7 @@
 mod annotate_panel;
 mod arrange_panel;
 mod auto_place;
+mod block_card;
 mod board;
 mod board_input;
 mod board_layers;

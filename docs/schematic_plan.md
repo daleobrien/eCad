@@ -184,10 +184,17 @@ variants.
 
 ## Phase 6: blocks, reuse and variants
 
-- [ ] **Blocks:** select part of a schematic and make it a block, with its
+- [x] **Blocks:** select part of a schematic and make it a block, with its
   board layout if it has one. Place it again and again; each copy is the
   same block, edited once (in its own tab) and updated everywhere, as
   library parts are. A copy can be unlinked to change it on its own.
+  *`Drawing.blocks` and `Part.block` (`ecad-core::blocks`): make, place
+  (next free references, layout laid beside the board), update from any
+  copy (ids, references and offsets kept; parts gone take their
+  placements), unlink. Edited by editing a copy and pressing Update
+  Copies rather than in a tab of its own. Still to come: block files in
+  the library (`ecad.block`), turned or mirrored copies, re-laying the
+  layout on update, local net names.*
 - [ ] **Parametric blocks:** a block can have settings (a regulator's output
   voltage, an LED's current) that choose its part values when placed.
 - [ ] **Hierarchy without ceremony:** a block can be shown folded, as one

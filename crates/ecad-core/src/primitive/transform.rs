@@ -56,6 +56,9 @@ impl Transform for Part {
         for member in &mut self.grouped_from {
             member.move_by(d);
         }
+        if let Some(member) = &mut self.block {
+            member.offset += d;
+        }
     }
 
     fn rotate(&mut self, a: f64, about: Pt) {

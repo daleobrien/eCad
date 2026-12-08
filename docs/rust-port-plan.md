@@ -1173,3 +1173,19 @@ original Swift sources have been removed from the repository.
   keyed by track and layer). `tests/return_paths.rs`: a whole plane is
   fine, a GND/+3V3 split warns where it's crossed (High-speed and Clock,
   not a plain signal), half a plane warns at its edge. P8 is done.
+- **2026-12-08 (S6: blocks):** `Drawing.blocks` and `Part.block`
+  (`BlockMember`: block, copy, the block part it's from, and the copy's
+  offset, kept up by `Part::move_by`); drawing revision 14, fixture
+  `drawing-v2-r14.json`. `ecad-core::blocks`: `make` (the selection
+  becomes the first copy; placements and the tracks and vias within 3 mm
+  of them become its `layout`), `place` (fresh ids, unit groups and next
+  free references; layout laid 10 mm right of the board), `edit_from_copy`
+  then `update` (each copy rebuilt from the block's parts moved by its
+  offset, keeping ids, references and unit groups; parts removed take
+  their placements; a duplicate member is let go), `unlink`, `copies`.
+  Pasting clears a part's membership. The app's Details gain a **Block**
+  card: Make Block, or for a copy Update Copies, Place Copy, Select Copy
+  and Unlink, each one undo. `tests/blocks.rs`: make with layout, place
+  (references, position, layout beside the board), edit from either copy
+  (kept ids, references and moves), a part taken out, unlink, save and
+  open. Rotation of copies, block files and local nets are still to come.

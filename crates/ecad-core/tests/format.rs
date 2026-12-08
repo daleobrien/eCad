@@ -225,6 +225,25 @@ fn revision_thirteen_keeps_a_blind_vias_span() {
 }
 
 #[test]
+fn revision_fourteen_keeps_blocks_and_their_copies() {
+    let drawing = round_trips("drawing-v2-r14.json");
+    let block = &drawing.blocks[0];
+    assert_eq!(block.name, "Pull-up");
+    assert_eq!(block.parts.len(), 1);
+    let layout = block.layout.as_ref().unwrap();
+    assert_eq!((layout.placements.len(), layout.tracks.len()), (1, 1));
+    assert_eq!(layout.placements[0].part, block.parts[0].id);
+    let member = drawing.pages[0].parts.last().unwrap().block.unwrap();
+    assert_eq!(member.block, block.id);
+    assert_eq!(member.from, block.parts[0].id);
+    assert_eq!(member.offset, ecad_core::Pt::new(10.0, 30.0));
+    // A part of no block, and a drawing with none, say nothing of them.
+    assert!(drawing.pages[0].parts[0].block.is_none());
+    let none = serde_json::to_string(&ecad_core::Drawing::default()).unwrap();
+    assert!(!none.contains("blocks"));
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

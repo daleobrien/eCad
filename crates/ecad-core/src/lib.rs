@@ -8,6 +8,7 @@ pub mod annotate;
 pub mod arrange;
 pub mod auto_place;
 pub mod band;
+pub mod blocks;
 pub mod board;
 pub mod board_copper;
 pub mod bom;

@@ -506,6 +506,35 @@ flipped. After a part is moved its labels stay where they are unless they
 now run into a wire or other drawing, when they move clear. A label you
 drag yourself stays put until one of those happens again.
 
+## Blocks
+
+A block is a piece of schematic you place again and again, such as a
+regulator with its capacitors or an LED with its resistor. Select its parts
+and press **Make Block** in the **Block** card under their details: they
+become the block's first copy, named *Block 1* and so on. If they're
+already placed on the board, the block keeps that layout too: their
+placements, and the tracks and vias among them.
+
+Select any part of a copy and the Block card says which block and copy it
+is:
+
+- **Place Copy** puts another copy below this one, with the next free
+  references (R5, C7…), and lays the block's layout again just to the
+  right of the board, ready to move into place.
+- **Update Copies** makes the block what this copy is now (values,
+  footprints, wiring, parts added or deleted) and brings every other copy
+  in step. Each copy keeps its own references and where it was moved to; a
+  part taken out of the block leaves every copy, with its board placement.
+- **Select Copy** selects all of this copy's parts, to move it as one.
+- **Unlink** makes this copy's parts ordinary parts, changed on their own
+  from now on.
+
+Each is one undo. A pasted part of a copy is a part of its own. Net labels
+in a block connect by name like any other, so a label in two copies is one
+net: leave a block's own nets unnamed, and name only the ones it shares
+(supplies, inputs and outputs). A copy that's been turned or mirrored is
+put back the way the block is drawn when it's updated.
+
 ## Numbering parts
 
 **Tools ▸ Annotate Parts…** opens a preview in the Details panel before

@@ -11,8 +11,10 @@
 //! - `item` — [`Primitive`] and its kinds and styles
 //! - `part` — [`Part`], [`PartInfo`], [`Unit`], [`UnitDrawing`] and
 //!   [`LibraryLink`]; `units` — the physical parts made of placed units
+//! - `block` — [`Block`]s and the parts of their placed copies
 //! - `drawing` — [`Page`], [`Drawing`] and the saved view
 
+mod block;
 mod color;
 mod drawing;
 mod item;
@@ -20,6 +22,7 @@ mod pages;
 mod part;
 mod waivers;
 
+pub use self::block::{Block, BlockLayout, BlockMember};
 pub use self::color::RGBA;
 pub use self::drawing::{
     number_parts, BoardShow, Cards, Drawing, InspectorTab, LibraryList, Page, PageView, PourShade,

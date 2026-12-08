@@ -116,6 +116,11 @@ impl SheetView {
         } else {
             content = content.child(div().text_sm().child("(missing)"));
         }
+        if !selected.is_empty() {
+            if let Some(block) = self.block_card(cx) {
+                content = content.child(block);
+            }
+        }
         inspector_frame(content)
     }
 

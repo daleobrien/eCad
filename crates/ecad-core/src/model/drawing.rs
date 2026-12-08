@@ -352,6 +352,9 @@ pub struct Drawing {
     /// Design Check problems accepted on purpose, each with its reason.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waivers: Vec<crate::model::Waiver>,
+    /// The drawing's blocks, placed as copies (see [`crate::blocks`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<crate::model::Block>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -375,6 +378,7 @@ impl Default for Drawing {
             class_rules: Default::default(),
             net_colours: Default::default(),
             waivers: Vec::new(),
+            blocks: Vec::new(),
             extra: Default::default(),
         }
     }

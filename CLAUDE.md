@@ -30,6 +30,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `board.rs`, `board_copper.rs`, `footprints.rs` — PCB model, connectivity/DRC
 - `gerber/`, `svg.rs`, `bom.rs` — exports; `kicad/` — KiCad import
 - `design_check.rs`, `fsutil.rs` (atomic write), `gzip.rs`
+- `blocks.rs` — blocks (S6): make from parts, place copies, update every
+  copy from one, unlink (`model/block.rs` holds `Block`, `BlockMember`)
 - `bus.rs` — buses: members from a bus's name, entries, for checks and hover
 - `knowledge.rs` — what parts' datasheets say (`PartInfo.facts`): needs
   (decoupling, pull-ups), ratings, supply ranges; read from one-line text,
@@ -89,7 +91,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `check_status.rs` (Design Check), `connections_panel.rs`, `route_plan.rs`
   (Route tool session), `topo_preview.rs` (New router ghost), `route_lay.rs`
   (Tab, Route buttons), `reflow_live.rs` (routes following dragged parts),
-  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `track_routing.rs` (a track's or pad's net and routing buttons), `routing_job.rs` (routing runs in the background: progress, Stop), `via_tool.rs` (placing vias by hand), `pad_notch.rs` (notching a footprint's pads clear of its holes), `bus_view.rs` (a hovered bus's members), `interface_card.rs` (a part's Interfaces card), `knowledge_card.rs` (a part's Datasheet card), `lengths_view.rs` (the Connections card's Lengths), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
+  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `track_routing.rs` (a track's or pad's net and routing buttons), `routing_job.rs` (routing runs in the background: progress, Stop), `via_tool.rs` (placing vias by hand), `pad_notch.rs` (notching a footprint's pads clear of its holes), `bus_view.rs` (a hovered bus's members), `interface_card.rs` (a part's Interfaces card), `knowledge_card.rs` (a part's Datasheet card), `block_card.rs` (the selection's Block card), `lengths_view.rs` (the Connections card's Lengths), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
 - `sheet_view/` schematic helpers: `pin_wire.rs`, `pin_net.rs`,
   `tidy_panel.rs`, `annotate_panel.rs`, `arrange_panel.rs`
 - `render/` — painting: `primitives.rs`, `labels.rs` (text), `board.rs`,

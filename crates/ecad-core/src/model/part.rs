@@ -256,6 +256,10 @@ pub struct Part {
     /// back when the group is exploded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grouped_placements: Vec<BoardPlacement>,
+    /// For a part of a placed copy of a block: which block and copy, and
+    /// which of the block's parts it was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<crate::model::BlockMember>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -274,6 +278,7 @@ impl Default for Part {
             units: Vec::new(),
             grouped_from: Vec::new(),
             grouped_placements: Vec::new(),
+            block: None,
             extra: Default::default(),
         }
     }
@@ -307,6 +312,8 @@ impl Part {
         // A pasted group's parts get fresh board placements when it is
         // ungrouped; the originals' placements stay with the originals.
         self.grouped_placements.clear();
+        // A pasted part of a block's copy is a part of its own.
+        self.block = None;
         if let Some(unit) = self.unit.as_mut() {
             unit.group = *units.entry(unit.group).or_insert_with(Uuid::new_v4);
         }

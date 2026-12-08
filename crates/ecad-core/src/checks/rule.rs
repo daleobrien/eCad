@@ -34,6 +34,7 @@ pub enum Rule {
     TooLong,
     TooShort,
     PairSkew,
+    ReturnPath,
 }
 
 impl Rule {
@@ -69,6 +70,7 @@ impl Rule {
             Self::TooLong => "too-long",
             Self::TooShort => "too-short",
             Self::PairSkew => "pair-skew",
+            Self::ReturnPath => "return-path",
         }
     }
 
@@ -161,6 +163,11 @@ impl Rule {
             Self::PairSkew => {
                 "A differential pair's two nets should be routed the same length, \
                  or the signal arrives skewed."
+            }
+            Self::ReturnPath => {
+                "A fast signal's current returns in the plane right beneath its \
+                 track. Crossing a split in the plane, or running off it, sends \
+                 that current the long way round: the signal rings and radiates."
             }
         }
     }

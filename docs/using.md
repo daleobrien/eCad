@@ -721,6 +721,13 @@ the same control: a grey strip with the chosen option raised in white.
   flash it on those layers only and drill it from a file of its own for
   each span (`name-L1-L2.drl`), noted for the fab. Design Check flags one
   between layers the board no longer has.
+- **Return paths.** A fast signal's current comes back in the plane right
+  beneath its track. Design Check warns when a High-speed or Clock net's
+  track, or a differential pair's, crosses a split in the pour on the
+  layer next to it (from one piece of copper to another, or another net's)
+  or runs more than 3 mm off its edge. Small holes in the same copper,
+  such as a via's clearance, don't count. Route round the split, or stitch
+  across it with a capacitor and waive the warning.
 - **Routing knows its net.** A route started on a pad, track or via takes up
   that copper's net and the net's width. A dashed line points from the
   cursor to the nearest pad of the net not yet joined. Each step keeps the

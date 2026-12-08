@@ -39,6 +39,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   pairs (from `pair_with`) and their skew
 - `teardrop.rs` — teardrops where tracks meet pads and vias (a finish:
   drawn, exported, kept clear of by pours)
+- `return_path.rs` — fast nets' tracks crossing a split in the plane
+  beneath them, or running off it (Design Check)
 - `tune.rs` — meanders lengthening a net's tracks (a pair's shorter net
   matched to its partner, a net up to its shortest)
 - `interface.rs` — interface kinds and roles, parts' ports (`PartInfo.ports`):

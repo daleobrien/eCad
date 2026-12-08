@@ -68,7 +68,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   rules, pairing and lengths, come with P8.)
 - [x] **S5:** parts that know their datasheets, with checks and fixes from
   that knowledge. (The AI helper that reads a datasheet is left for later.)
-- [ ] **P8:** differential pairs, length targets, teardrops, blind and
+- [x] **P8:** differential pairs, length targets, teardrops, blind and
   buried vias, return-path warnings.
 
 ## Stage 6: reuse and feedback

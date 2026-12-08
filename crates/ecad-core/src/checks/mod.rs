@@ -238,5 +238,10 @@ fn board_problems(
     problems.extend(crate::lengths::problems(&crate::lengths::lengths(
         drawing, &netlist, &copper,
     )));
+    if let Some(fills) = fills {
+        problems.extend(crate::return_path::problems(
+            drawing, &netlist, board, &copper, fills,
+        ));
+    }
     problems.into_iter().map(|p| (p, page)).collect()
 }

@@ -298,8 +298,13 @@ The main way of working once Phase 4 is in.
   file per span. Set per via in its details (**From**, **To**); Design
   Check flags one that doesn't fit the board (`ViaSpan`). The router
   still places through vias.*
-- [ ] **Return paths:** warn when a high-speed track crosses a split in the
+- [x] **Return paths:** warn when a high-speed track crosses a split in the
   plane beneath it.
+  *`return_path`: tracks of High-speed and Clock nets and differential
+  pairs, followed in 0.1 mm steps over the pours of other nets on the
+  layers either side; moving from one piece of copper to another is a
+  split, more than 3 mm off beside it is running off the edge. Design
+  Check's `ReturnPath` warning, where it happens.*
 
 ## Phase 9: manufacturing feedback
 

@@ -1161,3 +1161,15 @@ original Swift sources have been removed from the repository.
   `tests/blind_vias.rs`: joins, no false clash with a track under it,
   flashed and drilled on its span, flagged on a two-layer board. The
   router still places only through vias.
+- **2026-12-08 (P8: return paths):** `ecad-core::return_path`.
+  `fast_nets`: High-speed and Clock class nets and both nets of each
+  pair. `first_break` follows a track in 0.1 mm steps over one layer's
+  fills (bounds first, then `piece_contains`), in runs of the same piece:
+  two different pieces in turn is a `Split` (at the middle of the gap),
+  more than `OFF` (3 mm) off the plane next to it is `Leaves`; holes in
+  one piece (via clearances) aren't splits. `problems` checks each fast
+  track against the layers either side, over other nets' pours; Design
+  Check runs it when it has the fills (`Rule::ReturnPath`, a warning,
+  keyed by track and layer). `tests/return_paths.rs`: a whole plane is
+  fine, a GND/+3V3 split warns where it's crossed (High-speed and Clock,
+  not a plain signal), half a plane warns at its edge. P8 is done.

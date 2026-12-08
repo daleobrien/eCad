@@ -101,6 +101,11 @@ pub struct PartInfo {
     /// ratings (see [`crate::knowledge`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub facts: Vec<crate::knowledge::Fact>,
+    /// Sets of its pins that can trade places on the board (a connector's
+    /// spare pins, an MCU's GPIOs), each by pin number (see
+    /// [`crate::swaps`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub swaps: Vec<Vec<i32>>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -140,6 +145,7 @@ impl Default for PartInfo {
             fields: Vec::new(),
             ports: Vec::new(),
             facts: Vec::new(),
+            swaps: Vec::new(),
             extra: Default::default(),
         }
     }

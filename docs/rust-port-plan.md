@@ -1229,3 +1229,19 @@ original Swift sources have been removed from the repository.
   In *variant* card. `tests/variants.rs`: BOM, assembly files, and a
   variant keeping only what it changes. S6's blocks, parametric blocks,
   hierarchy and variants are done; pin and gate swaps come with P6.
+- **2026-12-08 (P6 + S6: pin and gate swaps):** `PartInfo.swaps` (sets
+  of pin numbers that can trade places) and `Drawing.swapped` (swaps made,
+  to review); drawing revision 18, part revision 5, fixture
+  `drawing-v2-r18.json`. `ecad-core::swaps`: `swap_sets` (a part's own,
+  or a plain two-pin R/C/L's ends), `gate_pairs` (units with the same pin
+  names), `parse_sets` / `format_sets`, `set_sets`, `describe`, `apply`
+  (renumbers pins, taking each number's name and type; a gate swap trades
+  unit numbers and pins too), `reviewed`, `shown`, `keep_swaps` (a part
+  redrawn from the library by `refresh_copies` keeps its swaps) and
+  `suggest`: each swap of free pads (no track, via or pour) scored on the
+  ratsnest, only the nets it changes worked out again, kept if it leaves
+  fewer crossings or as few and 0.5 mm shorter. The Connections card
+  lists Swaps with a Swap button; a part's Pin swaps card takes its sets
+  as text; Swaps to review (sheet and board details) lists swaps made
+  with Reviewed, and the sheet marks their pins. `tests/swaps.rs`. S6 is
+  done; P6's placement nudges and candidates are next.

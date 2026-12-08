@@ -126,6 +126,9 @@ impl SheetView {
         if self.edited_part().is_none() && footprint_shown.is_none() {
             if selected.is_empty() {
                 content = content.child(self.variants_card(cx));
+                if let Some(card) = self.swapped_card(cx) {
+                    content = content.child(card);
+                }
             } else if selected.len() == 1 {
                 let part = self
                     .drawing
@@ -133,8 +136,13 @@ impl SheetView {
                     .get(self.page_index)
                     .and_then(|page| page.parts.iter().find(|p| p.id == selected[0]))
                     .cloned();
-                if let Some(card) = part.and_then(|part| self.part_variant_card(&part, cx)) {
-                    content = content.child(card);
+                if let Some(part) = part {
+                    if let Some(card) = self.part_variant_card(&part, cx) {
+                        content = content.child(card);
+                    }
+                    if let Some(card) = self.part_swaps_card(&part, cx) {
+                        content = content.child(card);
+                    }
                 }
             }
         }
@@ -182,6 +190,7 @@ impl SheetView {
                     .child(div().font_weight(FontWeight::BOLD).child("Board"))
                     .child(self.board_settings(&board, cx))
                     .child(self.connections_card(cx))
+                    .children(self.swapped_card(cx))
                     .child(self.pours_card(&board, cx))
                     .child(self.rules_card(&board, cx)),
             };

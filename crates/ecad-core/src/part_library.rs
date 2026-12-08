@@ -68,6 +68,7 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
             };
             let mut items: Vec<_> = source.iter().map(|item| link.apply(item)).collect();
             crate::no_connect::keep_marks(&part.items, &mut items);
+            crate::swaps::keep_swaps(&part.items, &mut items);
             part.items = items;
             if definition.is_multi_unit() {
                 let id = part.id;
@@ -94,6 +95,10 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
                 // So does what its datasheet says.
                 if info.facts.is_empty() && !from.facts.is_empty() {
                     info.facts = from.facts.clone();
+                }
+                // And which pins can trade places.
+                if info.swaps.is_empty() && !from.swaps.is_empty() {
+                    info.swaps = from.swaps.clone();
                 }
             }
             part.sync_labels();

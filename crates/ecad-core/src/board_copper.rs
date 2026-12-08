@@ -382,13 +382,21 @@ impl BoardCopper {
     /// Pairs of pads on the same net that still need joining, shortest first, as
     /// few as will connect each net (a spanning tree over the groups).
     pub fn unrouted(&self) -> Vec<RatsnestLine> {
+        self.unrouted_of(None)
+    }
+
+    /// [`Self::unrouted`] for the nets in `only` (every net with `None`).
+    pub(crate) fn unrouted_of(
+        &self,
+        only: Option<&std::collections::HashSet<usize>>,
+    ) -> Vec<RatsnestLine> {
         let n = self.group.len();
         let mut parent: Vec<usize> = (0..n).collect();
         let mut result: Vec<RatsnestLine> = Vec::new();
 
         let mut by_net: HashMap<usize, Vec<usize>> = HashMap::new();
         for (i, pad) in self.pads.iter().enumerate() {
-            if let Some(net) = pad.net {
+            if let Some(net) = pad.net.filter(|n| only.is_none_or(|o| o.contains(n))) {
                 by_net.entry(net).or_default().push(i);
             }
         }

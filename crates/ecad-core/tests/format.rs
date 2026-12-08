@@ -278,13 +278,25 @@ fn revision_seventeen_keeps_variants_and_the_one_chosen() {
 }
 
 #[test]
+fn swappable_pins_and_swaps_to_review_load_at_revision_eighteen() {
+    use ecad_core::swaps;
+    let drawing = round_trips("drawing-v2-r18.json");
+    let r2 = drawing.pages[0].parts.last().unwrap();
+    assert_eq!(r2.info.as_ref().unwrap().swaps, vec![vec![1, 2]]);
+    assert!(swaps::has_own_sets(&drawing, r2.id));
+    assert_eq!(drawing.swapped.len(), 1);
+    assert_eq!(drawing.swapped[0].pins, [1, 2]);
+    assert_eq!(drawing.swapped[0].text, "R2: pins 1 and 2 swapped");
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();
     let part = drawing.pages[0].parts[0].clone();
     let saved = write_part(&part).unwrap();
     assert_eq!(inspect(&saved).unwrap().revision, PART_REVISION);
-    assert_eq!(PART_REVISION, 4);
+    assert_eq!(PART_REVISION, 5);
     assert_eq!(read_part(&saved).unwrap().info, part.info);
 }
 

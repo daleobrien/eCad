@@ -1,0 +1,616 @@
+//! Pin and gate swaps (P6, S6): pins that do the same job (a resistor's two
+//! ends, an MCU's GPIOs, a connector's spare pins) and gates that are the
+//! same (the four of a quad op amp) can trade places, so the board's
+//! connections cross less. The board suggests each swap that helps; taking
+//! one changes the schematic, as one undo, and the board follows it.
+//!
+//! A part's swappable pins are sets of its pin numbers
+//! ([`PartInfo::swaps`]); a two-pin resistor, capacitor or inductor needs
+//! none, its ends trade anyway. Two units of one part are swappable gates
+//! when their pins have the same names.
+//!
+//! On the schematic a swap renumbers pins, leaving the wiring where it is:
+//! a pin swap trades two pins' numbers, names and types; a gate swap trades
+//! the two units' unit numbers and their pins' numbers. Each swap leaves a
+//! note ([`Drawing::swapped`]) so the pins show until they're reviewed.
+//!
+//! Suggestions only move pads nothing is joined to yet: a pad with a track,
+//! a via or a pour on it stays as it is.
+
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::board_copper::{BoardCopper, RatsnestLine};
+use crate::connections::{crossing, Routability};
+use crate::geometry::Pt;
+use crate::model::{Drawing, Part, PrimitiveKind};
+use crate::units::group_id;
+
+/// One swap.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Swap {
+    /// Pins `a` and `b` of physical part `group` trade places.
+    Pins { group: Uuid, a: i32, b: i32 },
+    /// Placed units `a` and `b` (of one part) trade places.
+    Gates { a: Uuid, b: Uuid },
+}
+
+/// A swap made, kept until reviewed: the placed parts it changed and the
+/// pin numbers to show on them (all their pins when empty).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Swapped {
+    pub parts: Vec<Uuid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<i32>,
+    /// What was done, e.g. "R3: pins 1 and 2 swapped".
+    pub text: String,
+}
+
+/// A swap the board suggests, with how routable the board is before and
+/// after it.
+#[derive(Clone, Debug)]
+pub struct Suggestion {
+    pub swap: Swap,
+    /// e.g. "R3: swap pins 1 and 2".
+    pub text: String,
+    pub before: Routability,
+    pub after: Routability,
+    /// The pads it moves, board millimetres.
+    pub pads: Vec<Pt>,
+}
+
+impl Suggestion {
+    /// e.g. "2 fewer crossings, 4.1 mm shorter".
+    pub fn gain(&self) -> String {
+        let crossings = self.before.crossings as i64 - self.after.crossings as i64;
+        let length = self.before.length - self.after.length;
+        let mut out = Vec::new();
+        match crossings {
+            1 => out.push("1 fewer crossing".to_string()),
+            n if n > 1 => out.push(format!("{n} fewer crossings")),
+            _ => {}
+        }
+        if length >= 0.05 {
+            out.push(format!("{length:.1} mm shorter"));
+        }
+        out.join(", ")
+    }
+}
+
+/// The placed units of physical part `group`.
+fn members(drawing: &Drawing, group: Uuid) -> Vec<&Part> {
+    crate::units::members(drawing, group)
+}
+
+/// The reference of physical part `group` ("R3"), or "?".
+fn reference(drawing: &Drawing, group: Uuid) -> String {
+    members(drawing, group)
+        .first()
+        .and_then(|p| p.info.as_ref())
+        .map(|i| i.reference())
+        .unwrap_or_else(|| "?".into())
+}
+
+/// The pin numbers of physical part `group`, each with its name.
+fn pins(drawing: &Drawing, group: Uuid) -> Vec<(i32, String)> {
+    let mut out: Vec<(i32, String)> = Vec::new();
+    for part in members(drawing, group) {
+        for item in part.items.iter().filter(|i| i.kind == PrimitiveKind::Pin) {
+            if !out.iter().any(|(n, _)| *n == item.number) {
+                out.push((item.number, item.text.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Whether a two-pin part with prefix `prefix` and these pin names has
+/// ends that trade anyway (a resistor, capacitor or inductor that isn't
+/// marked + and −).
+fn plain_two_pin(prefix: &str, names: &[String]) -> bool {
+    let polar = ["+", "-", "−", "A", "K"];
+    matches!(prefix.to_ascii_uppercase().as_str(), "R" | "C" | "L" | "FB")
+        && names.len() == 2
+        && !names.iter().any(|n| polar.contains(&n.trim()))
+}
+
+/// The sets of pins of physical part `group` that can trade places: those
+/// it's given, or both ends of a plain two-pin part.
+pub fn swap_sets(drawing: &Drawing, group: Uuid) -> Vec<Vec<i32>> {
+    let parts = members(drawing, group);
+    let Some(info) = parts.iter().find_map(|p| p.info.as_ref()) else {
+        return Vec::new();
+    };
+    if let Some(sets) = parts
+        .iter()
+        .filter_map(|p| p.info.as_ref())
+        .map(|i| &i.swaps)
+        .find(|s| !s.is_empty())
+    {
+        return sets.clone();
+    }
+    let pins = pins(drawing, group);
+    let names: Vec<String> = pins.iter().map(|(_, n)| n.clone()).collect();
+    if plain_two_pin(&info.prefix, &names) {
+        return vec![pins.iter().map(|(n, _)| *n).collect()];
+    }
+    Vec::new()
+}
+
+/// Whether physical part `group`'s swappable pins are the ones it's given
+/// (rather than none, or a plain two-pin part's ends).
+pub fn has_own_sets(drawing: &Drawing, group: Uuid) -> bool {
+    members(drawing, group)
+        .iter()
+        .filter_map(|p| p.info.as_ref())
+        .any(|i| !i.swaps.is_empty())
+}
+
+/// Swappable pin sets as text: "1 2; 5 6 7".
+pub fn format_sets(sets: &[Vec<i32>]) -> String {
+    sets.iter()
+        .map(|set| set.iter().map(i32::to_string).collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Swappable pin sets from text: sets apart by ";", pins in a set by
+/// spaces or commas, a run as "3-7". Sets of fewer than two pins are
+/// dropped; `None` if anything isn't a number.
+pub fn parse_sets(text: &str) -> Option<Vec<Vec<i32>>> {
+    let mut sets = Vec::new();
+    for chunk in text.split(';') {
+        let mut set: Vec<i32> = Vec::new();
+        for word in chunk.split([' ', ',', '\t']).filter(|w| !w.is_empty()) {
+            if let Some((from, to)) = word.split_once('-') {
+                let (from, to) = (from.parse::<i32>().ok()?, to.parse::<i32>().ok()?);
+                if to < from || to - from > 512 {
+                    return None;
+                }
+                set.extend(from..=to);
+            } else {
+                set.push(word.parse().ok()?);
+            }
+        }
+        let mut seen = HashSet::new();
+        set.retain(|n| seen.insert(*n));
+        if set.len() >= 2 {
+            sets.push(set);
+        }
+    }
+    Some(sets)
+}
+
+/// Give physical part `group` these swappable pin sets (every unit).
+/// Returns whether anything changed.
+pub fn set_sets(drawing: &mut Drawing, group: Uuid, sets: Vec<Vec<i32>>) -> bool {
+    let mut changed = false;
+    for part in drawing.pages.iter_mut().flat_map(|p| p.parts.iter_mut()) {
+        if group_id(part) != group {
+            continue;
+        }
+        if let Some(info) = part.info.as_mut() {
+            if info.swaps != sets {
+                info.swaps = sets.clone();
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+/// The pin numbers of placed units `a` and `b` paired by name, if they're
+/// swappable gates: two units of one part whose pins have the same names,
+/// each name once.
+pub fn gate_pairs(a: &Part, b: &Part) -> Option<Vec<(i32, i32)>> {
+    let (ua, ub) = (a.unit.as_ref()?, b.unit.as_ref()?);
+    if ua.group != ub.group || ua.number == ub.number || a.id == b.id {
+        return None;
+    }
+    let named = |part: &Part| -> Option<HashMap<String, i32>> {
+        let mut map = HashMap::new();
+        for item in part.items.iter().filter(|i| i.kind == PrimitiveKind::Pin) {
+            let name = item.text.trim();
+            if name.is_empty() || map.insert(name.to_string(), item.number).is_some() {
+                return None;
+            }
+        }
+        (!map.is_empty()).then_some(map)
+    };
+    let (na, nb) = (named(a)?, named(b)?);
+    if na.len() != nb.len() {
+        return None;
+    }
+    let mut pairs: Vec<(i32, i32)> = na
+        .iter()
+        .map(|(name, &n)| Some((n, *nb.get(name)?)))
+        .collect::<Option<_>>()?;
+    pairs.sort();
+    Some(pairs)
+}
+
+fn find_part(drawing: &Drawing, id: Uuid) -> Option<&Part> {
+    drawing
+        .pages
+        .iter()
+        .flat_map(|p| p.parts.iter())
+        .find(|p| p.id == id)
+}
+
+fn unit_label(part: &Part) -> String {
+    let reference = part
+        .info
+        .as_ref()
+        .map(|i| i.reference())
+        .unwrap_or_else(|| "?".into());
+    match &part.unit {
+        Some(u) if !u.name.is_empty() => format!("{reference}{}", u.name),
+        Some(u) => format!("{reference}{}", crate::model::unit_letter(u.number)),
+        None => reference,
+    }
+}
+
+/// What `swap` does, e.g. "R3: swap pins 1 and 2", "U1: swap gates A and B".
+pub fn describe(drawing: &Drawing, swap: &Swap) -> String {
+    match *swap {
+        Swap::Pins { group, a, b } => {
+            let pins = pins(drawing, group);
+            let named = |n: i32| match pins.iter().find(|(p, _)| *p == n) {
+                Some((_, name)) if !name.trim().is_empty() && name.trim() != n.to_string() => {
+                    format!("{n} ({})", name.trim())
+                }
+                _ => n.to_string(),
+            };
+            format!(
+                "{}: swap pins {} and {}",
+                reference(drawing, group),
+                named(a),
+                named(b)
+            )
+        }
+        Swap::Gates { a, b } => {
+            let (Some(pa), Some(pb)) = (find_part(drawing, a), find_part(drawing, b)) else {
+                return "Swap gates".into();
+            };
+            format!("Swap gates {} and {}", unit_label(pa), unit_label(pb))
+        }
+    }
+}
+
+/// Make `swap` on the schematic and note it for review. Returns whether
+/// anything changed.
+pub fn apply(drawing: &mut Drawing, swap: &Swap) -> bool {
+    let text = describe(drawing, swap).replacen("swap ", "", 1);
+    let note = match *swap {
+        Swap::Pins { group, a, b } => {
+            if a == b {
+                return false;
+            }
+            let pins = pins(drawing, group);
+            let data = |n: i32| -> Option<(String, Option<crate::model::PinType>)> {
+                let (_, name) = pins.iter().find(|(p, _)| *p == n)?;
+                let item = members(drawing, group)
+                    .into_iter()
+                    .flat_map(|p| p.items.iter())
+                    .find(|i| i.kind == PrimitiveKind::Pin && i.number == n)?;
+                Some((name.clone(), item.pin_type))
+            };
+            let (Some(da), Some(db)) = (data(a), data(b)) else {
+                return false;
+            };
+            let mut parts = Vec::new();
+            for part in drawing.pages.iter_mut().flat_map(|p| p.parts.iter_mut()) {
+                if group_id(part) != group {
+                    continue;
+                }
+                let mut touched = false;
+                for item in part.items.iter_mut() {
+                    if item.kind != PrimitiveKind::Pin {
+                        continue;
+                    }
+                    let (to, (name, kind)) = if item.number == a {
+                        (b, &db)
+                    } else if item.number == b {
+                        (a, &da)
+                    } else {
+                        continue;
+                    };
+                    item.number = to;
+                    item.text = name.clone();
+                    item.pin_type = *kind;
+                    touched = true;
+                }
+                if touched {
+                    parts.push(part.id);
+                }
+            }
+            Swapped {
+                parts,
+                pins: vec![a, b],
+                text: format!("{text} swapped"),
+            }
+        }
+        Swap::Gates { a, b } => {
+            let (Some(pa), Some(pb)) = (find_part(drawing, a), find_part(drawing, b)) else {
+                return false;
+            };
+            let Some(pairs) = gate_pairs(pa, pb) else {
+                return false;
+            };
+            let (na, nb) = (
+                pa.unit.as_ref().map(|u| (u.number, u.name.clone())),
+                pb.unit.as_ref().map(|u| (u.number, u.name.clone())),
+            );
+            let a_to_b: HashMap<i32, i32> = pairs.iter().copied().collect();
+            let b_to_a: HashMap<i32, i32> = pairs.iter().map(|&(x, y)| (y, x)).collect();
+            for part in drawing.pages.iter_mut().flat_map(|p| p.parts.iter_mut()) {
+                let (map, unit) = if part.id == a {
+                    (&a_to_b, &nb)
+                } else if part.id == b {
+                    (&b_to_a, &na)
+                } else {
+                    continue;
+                };
+                for item in part.items.iter_mut() {
+                    if item.kind == PrimitiveKind::Pin {
+                        if let Some(&n) = map.get(&item.number) {
+                            item.number = n;
+                        }
+                    }
+                }
+                if let (Some(u), Some((number, name))) = (part.unit.as_mut(), unit) {
+                    u.number = *number;
+                    u.name = name.clone();
+                }
+            }
+            Swapped {
+                parts: vec![a, b],
+                pins: Vec::new(),
+                text: format!("{text} swapped").replacen("Swap gates", "Gates", 1),
+            }
+        }
+    };
+    drawing.swapped.push(note);
+    true
+}
+
+/// Keep pins swapped on a part redrawn from its library part: when its
+/// `old` pins and the `new` ones sit at the same places with the same
+/// numbers between them, each place keeps its old number, taking the name
+/// and type the new drawing gives that number.
+pub fn keep_swaps(old: &[crate::model::Primitive], new: &mut [crate::model::Primitive]) {
+    let pins = |items: &[crate::model::Primitive]| -> Vec<(Pt, i32)> {
+        items
+            .iter()
+            .filter(|i| i.kind == PrimitiveKind::Pin)
+            .filter_map(|i| Some((*i.points.first()?, i.number)))
+            .collect()
+    };
+    let (was, now) = (pins(old), pins(new));
+    if was.len() != now.len() || was.iter().all(|w| now.contains(w)) {
+        return;
+    }
+    let same_place = |a: Pt, b: Pt| a.distance(b) < 1e-6;
+    let numbers = |list: &[(Pt, i32)]| {
+        let mut n: Vec<i32> = list.iter().map(|(_, n)| *n).collect();
+        n.sort();
+        n
+    };
+    if numbers(&was) != numbers(&now)
+        || !now
+            .iter()
+            .all(|(at, _)| was.iter().filter(|(w, _)| same_place(*w, *at)).count() == 1)
+    {
+        return;
+    }
+    let drawn: HashMap<i32, (String, Option<crate::model::PinType>)> = new
+        .iter()
+        .filter(|i| i.kind == PrimitiveKind::Pin)
+        .map(|i| (i.number, (i.text.clone(), i.pin_type)))
+        .collect();
+    for item in new.iter_mut().filter(|i| i.kind == PrimitiveKind::Pin) {
+        let Some(&at) = item.points.first() else {
+            continue;
+        };
+        let Some(&(_, number)) = was.iter().find(|(w, _)| same_place(*w, at)) else {
+            continue;
+        };
+        if number != item.number {
+            if let Some((name, kind)) = drawn.get(&number) {
+                item.number = number;
+                item.text = name.clone();
+                item.pin_type = *kind;
+            }
+        }
+    }
+}
+
+/// Mark swap note `index` reviewed (or every note, with `None`). Returns
+/// whether any went.
+pub fn reviewed(drawing: &mut Drawing, index: Option<usize>) -> bool {
+    match index {
+        Some(i) if i < drawing.swapped.len() => {
+            drawing.swapped.remove(i);
+            true
+        }
+        Some(_) => false,
+        None => {
+            let any = !drawing.swapped.is_empty();
+            drawing.swapped.clear();
+            any
+        }
+    }
+}
+
+/// The pins to show as swapped, by placed part: the pin numbers, or `None`
+/// for all its pins.
+pub fn shown(drawing: &Drawing) -> HashMap<Uuid, Option<HashSet<i32>>> {
+    let mut out: HashMap<Uuid, Option<HashSet<i32>>> = HashMap::new();
+    for note in &drawing.swapped {
+        for &part in &note.parts {
+            if note.pins.is_empty() {
+                out.insert(part, None);
+            } else if let Some(set) = out.entry(part).or_insert_with(|| Some(HashSet::new())) {
+                set.extend(note.pins.iter().copied());
+            }
+        }
+    }
+    out
+}
+
+/// How many of `a` cross lines of `b` on other nets (each pair once when
+/// `a` and `b` are the same lines).
+fn crossings(a: &[RatsnestLine], b: &[RatsnestLine], same: bool) -> usize {
+    let mut n = 0;
+    for (i, x) in a.iter().enumerate() {
+        let others = if same { &b[i + 1..] } else { b };
+        n += others
+            .iter()
+            .filter(|y| x.net != y.net && crossing(x.from, x.to, y.from, y.to).is_some())
+            .count();
+    }
+    n
+}
+
+fn length(lines: &[RatsnestLine]) -> f64 {
+    lines.iter().map(|l| l.from.distance(l.to)).sum()
+}
+
+/// How routable `lines` are.
+fn routability(lines: &[RatsnestLine]) -> Routability {
+    Routability {
+        unrouted: lines.len(),
+        crossings: crossings(lines, lines, true),
+        length: length(lines),
+    }
+}
+
+/// The swaps worth making on the board in `copper`: each that leaves fewer
+/// connections crossing, or as few but shorter by half a millimetre or
+/// more, best first.
+pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
+    // Pads nothing else is joined to.
+    let mut count: HashMap<usize, usize> = HashMap::new();
+    for &g in &copper.group {
+        *count.entry(g).or_default() += 1;
+    }
+    let free = |i: usize| count.get(&copper.group[i]) == Some(&1);
+    // Each physical part's pads, by number.
+    let mut pads: HashMap<(Uuid, i32), Vec<usize>> = HashMap::new();
+    let mut group_of: HashMap<Uuid, Uuid> = HashMap::new();
+    for part in drawing.pages.iter().flat_map(|p| p.parts.iter()) {
+        group_of.insert(part.id, group_id(part));
+    }
+    for (i, pad) in copper.pads.iter().enumerate() {
+        let group = group_of.get(&pad.part).copied().unwrap_or(pad.part);
+        pads.entry((group, pad.number)).or_default().push(i);
+    }
+
+    let lines = copper.unrouted();
+    let before = routability(&lines);
+    let mut work = copper.clone();
+    let mut out = Vec::new();
+    // Try moving each pad in `moves` to the net of its partner; keep the
+    // swap if it helps.
+    let mut try_swap = |swap: Swap, moves: Vec<(Vec<usize>, Vec<usize>)>| {
+        let mut changed = Vec::new();
+        for (from, to) in &moves {
+            if from.is_empty() || to.is_empty() || !from.iter().chain(to).all(|&i| free(i)) {
+                return;
+            }
+            let (nf, nt) = (copper.pads[from[0]].net, copper.pads[to[0]].net);
+            for &i in from {
+                changed.push((i, nt));
+            }
+            for &i in to {
+                changed.push((i, nf));
+            }
+        }
+        if changed.iter().all(|&(i, net)| copper.pads[i].net == net) {
+            return;
+        }
+        // Only the nets it changes are drawn differently.
+        let nets: HashSet<usize> = changed
+            .iter()
+            .flat_map(|&(i, net)| [net, copper.pads[i].net])
+            .flatten()
+            .collect();
+        let (old, kept): (Vec<RatsnestLine>, Vec<RatsnestLine>) =
+            lines.iter().cloned().partition(|l| nets.contains(&l.net));
+        for &(i, net) in &changed {
+            work.pads[i].net = net;
+        }
+        let new = work.unrouted_of(Some(&nets));
+        for &(i, _) in &changed {
+            work.pads[i].net = copper.pads[i].net;
+        }
+        let after = Routability {
+            unrouted: before.unrouted - old.len() + new.len(),
+            crossings: before.crossings
+                - crossings(&old, &kept, false)
+                - crossings(&old, &old, true)
+                + crossings(&new, &kept, false)
+                + crossings(&new, &new, true),
+            length: before.length - length(&old) + length(&new),
+        };
+        let better = after.crossings < before.crossings
+            || (after.crossings == before.crossings && after.length < before.length - 0.5);
+        if better {
+            out.push(Suggestion {
+                text: describe(drawing, &swap),
+                swap,
+                before,
+                after,
+                pads: changed
+                    .iter()
+                    .map(|&(i, _)| copper.pads[i].center)
+                    .collect(),
+            });
+        }
+    };
+
+    let groups: Vec<Uuid> = {
+        let mut seen = HashSet::new();
+        drawing
+            .pages
+            .iter()
+            .flat_map(|p| p.parts.iter())
+            .filter(|p| p.info.is_some())
+            .map(group_id)
+            .filter(|g| seen.insert(*g))
+            .collect()
+    };
+    let pads_of = |group: Uuid, n: i32| pads.get(&(group, n)).cloned().unwrap_or_default();
+    for &group in &groups {
+        for set in swap_sets(drawing, group) {
+            for (x, &a) in set.iter().enumerate() {
+                for &b in &set[x + 1..] {
+                    let moves = vec![(pads_of(group, a), pads_of(group, b))];
+                    try_swap(Swap::Pins { group, a, b }, moves);
+                }
+            }
+        }
+        let units = members(drawing, group);
+        for (x, ua) in units.iter().enumerate() {
+            for ub in &units[x + 1..] {
+                let Some(pairs) = gate_pairs(ua, ub) else {
+                    continue;
+                };
+                let moves = pairs
+                    .iter()
+                    .map(|&(a, b)| (pads_of(group, a), pads_of(group, b)))
+                    .collect();
+                try_swap(Swap::Gates { a: ua.id, b: ub.id }, moves);
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        a.after
+            .crossings
+            .cmp(&b.after.crossings)
+            .then(a.after.length.total_cmp(&b.after.length))
+    });
+    out
+}

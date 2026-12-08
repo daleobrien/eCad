@@ -14,6 +14,7 @@ mod tests;
 
 pub use bundles::Bundle;
 pub use congestion::Congestion;
+pub(crate) use crossings::crossing;
 
 use uuid::Uuid;
 

@@ -376,6 +376,10 @@ pub(crate) enum EditTarget {
     VariantValue {
         group: Uuid,
     },
+    /// Physical part `group`'s swappable pins, in its Pin swaps card.
+    PinSwaps {
+        group: Uuid,
+    },
     /// The name of setting `setting` of block `block`, in its Block card.
     BlockSetting {
         block: Uuid,

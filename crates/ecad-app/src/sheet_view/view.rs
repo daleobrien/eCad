@@ -81,6 +81,7 @@ impl Render for SheetView {
         // The variant chosen: parts it leaves off, and its values.
         let unfitted = ecad_core::variants::unfitted(&drawing);
         let variant_values = ecad_core::variants::values(&drawing);
+        let swapped = ecad_core::swaps::shown(&drawing);
         let unfitted_placements: HashSet<Uuid> = drawing
             .board_page_index()
             .and_then(|i| drawing.pages[i].board.as_ref())
@@ -303,6 +304,7 @@ impl Render for SheetView {
                                 folded: &folded,
                                 unfitted: &unfitted,
                                 values: &variant_values,
+                                swapped: &swapped,
                             };
                             // An endless board covers the whole view: no sheet.
                             let endless = endless.then(|| {

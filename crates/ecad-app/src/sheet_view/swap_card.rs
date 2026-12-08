@@ -1,0 +1,214 @@
+//! Pin and gate swaps (P6) in the panels: the Connections card's **Swaps**
+//! lists the swaps that would leave the board's connections crossing less
+//! (or shorter), each made with one click as one undo; a part's **Pin
+//! swaps** card says which of its pins can trade places; and **Swaps to
+//! review** lists the swaps made, whose pins show on the sheet until
+//! they're marked reviewed. See [`ecad_core::swaps`].
+
+use std::rc::Rc;
+
+use super::cards::card;
+use super::rules_panel::quiet;
+use super::segmented::{action_button, action_button_at};
+use super::*;
+use ecad_core::swaps::{self, Suggestion, Swap};
+
+/// Suggestions listed.
+const SHOWN: usize = 5;
+
+impl SheetView {
+    /// The swaps the board suggests now (worked out once per change).
+    fn swap_suggestions(&self) -> Rc<Vec<Suggestion>> {
+        let derived = self.derived();
+        let mut cached = derived.swaps.borrow_mut();
+        cached
+            .get_or_insert_with(|| {
+                Rc::new(match derived.copper.as_ref() {
+                    Some(copper) => swaps::suggest(&self.drawing, copper),
+                    None => Vec::new(),
+                })
+            })
+            .clone()
+    }
+
+    /// The Connections card's Swaps, when there are any worth making.
+    pub(crate) fn swaps_section(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let found = self.swap_suggestions();
+        if found.is_empty() {
+            return None;
+        }
+        let mut out = div().flex().flex_col().gap(px(3.0)).pt(px(4.0)).child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Swaps"),
+        );
+        for (i, suggestion) in found.iter().take(SHOWN).enumerate() {
+            let swap = suggestion.swap.clone();
+            out = out.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .child(div().text_sm().child(suggestion.text.clone()))
+                            .child(quiet(suggestion.gain())),
+                    )
+                    .child(action_button_at(
+                        cx,
+                        "swap",
+                        i,
+                        "Swap",
+                        false,
+                        move |this, cx| this.make_swap(&swap, cx),
+                    )),
+            );
+        }
+        if found.len() > SHOWN {
+            out = out.child(quiet(format!("{} more", found.len() - SHOWN)));
+        }
+        Some(out)
+    }
+
+    /// A part's Pin swaps card: its swappable pins, typed as "1 2; 5 6 7".
+    pub(crate) fn part_swaps_card(&self, part: &Part, cx: &mut Context<Self>) -> Option<Div> {
+        part.info.as_ref()?;
+        let drawing = &self.drawing;
+        let group = ecad_core::units::group_id(part);
+        let own = swaps::has_own_sets(drawing, group);
+        let sets = swaps::swap_sets(drawing, group);
+        let target = EditTarget::PinSwaps { group };
+        let note = if own {
+            "Sets of pins that can trade places on the board, apart by \";\"."
+        } else if !sets.is_empty() {
+            "Its two ends trade places anyway."
+        } else {
+            "Pins that can trade places on the board, e.g. \"1 2; 5-8\"."
+        };
+        let gates: Vec<String> = ecad_core::units::members(drawing, group)
+            .into_iter()
+            .filter(|other| swaps::gate_pairs(part, other).is_some())
+            .filter_map(|other| other.unit.as_ref())
+            .map(|u| {
+                if u.name.is_empty() {
+                    ecad_core::model::unit_letter(u.number)
+                } else {
+                    u.name.clone()
+                }
+            })
+            .collect();
+        Some(
+            card()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Pin swaps"),
+                )
+                .child(self.edit_box(
+                    "pin-swaps",
+                    target,
+                    swaps::format_sets(&part.info.as_ref()?.swaps),
+                    cx,
+                    move |this, cx| this.start_pin_swaps_edit(group, cx),
+                ))
+                .child(quiet(note.into()))
+                .children((!gates.is_empty()).then(|| {
+                    quiet(format!(
+                        "Trades places with unit {} (the same pins).",
+                        gates.join(", ")
+                    ))
+                })),
+        )
+    }
+
+    /// The Swaps to review card, when any swaps are waiting.
+    pub(crate) fn swapped_card(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let notes = &self.drawing.swapped;
+        if notes.is_empty() {
+            return None;
+        }
+        let mut out = card()
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Swaps to review"),
+            )
+            .child(quiet(
+                "Their pins are marked on the sheet until reviewed.".into(),
+            ));
+        for (i, note) in notes.iter().enumerate() {
+            out = out.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().flex_1().text_sm().child(note.text.clone()))
+                    .child(action_button_at(
+                        cx,
+                        "swap-reviewed",
+                        i,
+                        "Reviewed",
+                        false,
+                        move |this, cx| this.swaps_reviewed(Some(i), cx),
+                    )),
+            );
+        }
+        if notes.len() > 1 {
+            out = out.child(action_button(
+                cx,
+                "swaps-all-reviewed",
+                "All Reviewed",
+                false,
+                |this, cx| this.swaps_reviewed(None, cx),
+            ));
+        }
+        Some(out)
+    }
+
+    fn make_swap(&mut self, swap: &Swap, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
+        self.push_undo();
+        if !swaps::apply(Arc::make_mut(&mut self.drawing), swap) {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    fn swaps_reviewed(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
+        self.push_undo();
+        if !swaps::reviewed(Arc::make_mut(&mut self.drawing), index) {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    fn start_pin_swaps_edit(&mut self, group: Uuid, cx: &mut Context<Self>) {
+        let own = ecad_core::units::members(&self.drawing, group)
+            .into_iter()
+            .filter_map(|p| p.info.as_ref())
+            .map(|i| swaps::format_sets(&i.swaps))
+            .find(|s| !s.is_empty())
+            .unwrap_or_default();
+        self.drag = Drag::Idle;
+        self.editing = Some(EditState {
+            target: EditTarget::PinSwaps { group },
+            buffer: TextEdit::new(own),
+        });
+        cx.notify();
+    }
+
+    /// Write typed swappable pins. Returns whether anything changed.
+    pub(crate) fn commit_pin_swaps(&mut self, group: Uuid, text: &str) -> bool {
+        let Some(sets) = swaps::parse_sets(text) else {
+            return false;
+        };
+        swaps::set_sets(Arc::make_mut(&mut self.drawing), group, sets)
+    }
+}

@@ -81,6 +81,7 @@ mod sheet_panel;
 mod sheet_tabs;
 mod state;
 mod suggesting;
+mod swap_card;
 mod tidy_panel;
 mod toolbar;
 mod tooltips;

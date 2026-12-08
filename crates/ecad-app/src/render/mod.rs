@@ -176,6 +176,9 @@ pub struct PageContext<'a> {
     pub unfitted: &'a HashSet<Uuid>,
     /// Values the variant chosen gives parts, shown in their value labels.
     pub values: &'a HashMap<Uuid, String>,
+    /// Pins swapped and not yet reviewed, by part: their numbers, or
+    /// `None` for all its pins (see [`ecad_core::swaps::shown`]).
+    pub swapped: &'a HashMap<Uuid, Option<HashSet<i32>>>,
 }
 
 pub fn paint_page(
@@ -227,6 +230,21 @@ pub fn paint_page(
         };
         let unfitted = context.unfitted.contains(&part.id);
         let variant_value = context.values.get(&part.id);
+        // Swapped pins, marked until reviewed.
+        if let Some(pins) = context.swapped.get(&part.id) {
+            for item in &part.items {
+                let marked = item.kind == PrimitiveKind::Pin
+                    && pins.as_ref().is_none_or(|p| p.contains(&item.number));
+                if let (true, Some(&at)) = (marked, item.points.first()) {
+                    fill_circle(
+                        view.sp(at),
+                        view.len(4.0),
+                        crate::settings::canvas::SWAPPED,
+                        window,
+                    );
+                }
+            }
+        }
         for (index, item) in part.items.iter().enumerate() {
             if item.is_hidden() {
                 continue;

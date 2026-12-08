@@ -73,10 +73,10 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 6: reuse and feedback
 
-- [ ] **S6:** blocks (with their layout), parametric blocks, hierarchy you
+- [x] **S6:** blocks (with their layout), parametric blocks, hierarchy you
   fold or open, variants.
 - [ ] **P6:** pin and gate swaps updating the schematic, placement nudges,
-  candidates to compare.
+  candidates to compare. (Swaps done.)
 
 ## Stage 7: as wanted
 

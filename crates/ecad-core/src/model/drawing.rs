@@ -362,6 +362,10 @@ pub struct Drawing {
     /// The variant chosen, by name; `None` for the design as drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<String>,
+    /// Pin and gate swaps made, shown on the sheet until reviewed (see
+    /// [`crate::swaps`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub swapped: Vec<crate::swaps::Swapped>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -388,6 +392,7 @@ impl Default for Drawing {
             blocks: Vec::new(),
             variants: Vec::new(),
             variant: None,
+            swapped: Vec::new(),
             extra: Default::default(),
         }
     }

@@ -63,6 +63,7 @@ pub mod segment_drag;
 pub mod shape_edit;
 pub mod suggest;
 pub mod svg;
+pub mod swaps;
 pub mod teardrop;
 #[cfg(test)]
 mod test_copper;

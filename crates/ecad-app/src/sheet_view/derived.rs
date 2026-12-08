@@ -30,6 +30,9 @@ pub(crate) struct Derived {
     pub(crate) connections: Connections,
     /// Its teardrops, when the board has them on.
     pub(crate) teardrops: Vec<ecad_core::teardrop::Teardrop>,
+    /// The pin and gate swaps the board suggests, worked out when first
+    /// asked for (see `swap_card`).
+    pub(crate) swaps: RefCell<Option<Rc<Vec<ecad_core::swaps::Suggestion>>>>,
 }
 
 /// The last [`Derived`], and what it was made from.
@@ -118,5 +121,6 @@ fn work_out(
         copper,
         connections,
         teardrops,
+        swaps: RefCell::new(None),
     }
 }

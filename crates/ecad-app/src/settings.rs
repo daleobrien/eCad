@@ -172,6 +172,13 @@ pub(crate) mod canvas {
         b: 0.20,
         a: 1.0,
     };
+    /// Pins swapped (on the sheet), until reviewed.
+    pub(crate) const SWAPPED: Rgba = Rgba {
+        r: 0.95,
+        g: 0.55,
+        b: 0.10,
+        a: 0.45,
+    };
     pub(crate) const ISSUE_WARNING: Rgba = Rgba {
         r: 0.95,
         g: 0.55,

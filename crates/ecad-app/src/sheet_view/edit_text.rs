@@ -129,6 +129,7 @@ impl SheetView {
                 self.commit_variant_text(target, buffer.trim())
             }
             EditTarget::PinNet { part, item, .. } => self.commit_pin_net(part, item, buffer.trim()),
+            EditTarget::PinSwaps { group } => self.commit_pin_swaps(group, buffer.trim()),
         };
         if !changed {
             self.undo.pop();

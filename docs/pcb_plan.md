@@ -237,11 +237,19 @@ The main way of working once Phase 4 is in.
 
 ## Phase 6: routing that reaches back into the schematic
 
-- [ ] **Pin and part swaps:** pins marked swappable in the schematic (a
+- [x] **Pin and part swaps:** pins marked swappable in the schematic (a
   resistor's two ends, an MCU's GPIOs, a connector's spare pins, gates in a
   package) can be swapped by the engine to untangle crossings. Each swap is
   offered as a suggestion, and accepting it updates the schematic live, as
   one undo.
+  *`PartInfo.swaps` (sets of pin numbers; a plain two-pin R, C or L
+  swaps anyway) and gates found from units with the same pin names
+  (`ecad-core::swaps`). `suggest` tries each swap of pads nothing is on
+  yet and keeps those leaving fewer ratsnest crossings, or as few and
+  half a millimetre shorter; the Connections card lists them. `apply`
+  renumbers the schematic's pins (a gate swap trades unit numbers too) and
+  notes it in `Drawing.swapped`. Swaps are judged on the ratsnest, not by
+  routing.*
 - [ ] **Placement nudges:** suggested small moves or rotations of parts
   that cut crossings or vias, shown as ghosts.
 - [ ] **Candidates:** for a region or the whole board, the engine produces

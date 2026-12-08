@@ -576,6 +576,29 @@ and placement list follow the variant chosen: parts it leaves off are left
 out, and its values are used. Each change is one undo, and the variants
 and the one chosen are saved with the drawing.
 
+## Pin and gate swaps
+
+Pins that do the same job (an MCU's GPIOs, a connector's spare pins) can
+trade places so the board's connections cross less. Pick a part and type
+its swappable pins in its **Pin swaps** card: sets apart by `;`, pins by
+spaces, a run as `5-8` (`1 2; 5-8`). A two-pin resistor, capacitor or
+inductor needs none: its ends trade anyway (unless they're named `+` and
+`−`, or `A` and `K`). The units of a multi-unit part whose pins have the
+same names (the gates of a quad op amp) trade places too.
+
+With nothing picked on the board, the Connections card lists under
+**Swaps** each swap that would leave fewer connections crossing, or as
+few but shorter, and by how much. **Swap** makes it: the schematic's pins
+are renumbered (a gate swap trades the two units), the wiring stays where
+it is, and the board's connections follow, as one undo. Only pads with
+nothing on them yet are moved: a pad with a track, via or pour stays as
+it is.
+
+Each swap made is marked on the sheet (an orange dot on its pins) and
+listed in **Swaps to review**, with nothing selected on the sheet or the
+board, until you press **Reviewed** (or **All Reviewed**). A swapped part
+redrawn from the library keeps its swap.
+
 ## Numbering parts
 
 **Tools ▸ Annotate Parts…** opens a preview in the Details panel before

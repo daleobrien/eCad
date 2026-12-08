@@ -67,10 +67,12 @@ current version.
 | Drawing | 15 | Blocks' `settings` and `chosen`. |
 | Drawing | 16 | Blocks' `folded`. |
 | Drawing | 17 | `variants` and `variant`. |
+| Drawing | 18 | `swapped`; parts' `swaps` (in `info`). |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
 | Part | 4 | Facts of kind `load`. |
+| Part | 5 | `swaps` (in `info`). |
 | Footprint | 1 | Pads' `cuts`. |
 
 **Adding** a field that has a default, and is left out of the file while it
@@ -134,6 +136,7 @@ file.
 | `blocks` | The drawing's blocks, placed as copies: each has an `id`, a `name`, its `parts` (as drawn when it was made or last updated, each with an id of its own) and, if it was made from parts on the board, a `layout`: `placements` (each `part` one of the block's parts), `tracks` and `vias`, in board millimetres as laid. A block may have `settings`, each `{"name": "Output", "choices": [{"name": "5 V", "values": {"<block part id>": "4k7"}}]}` (every choice giving a value to the same parts), and `chosen`, by copy id then setting name, the choice each copy has made (a setting a copy hasn't chosen takes its first choice); both left out when empty. `folded` lists the copies shown folded, as one box (left out when none). Missing means none. |
 | `variants` | Versions of the design: each `{"name": "Lite", "parts": {"<part>": {"fitted": false}, "<part>": {"value": "4k7"}}}`, by physical part (a part's id, or the `group` its units share), what it changes: `fitted` (left out when fitted) and a `value` of its own (left out for the part's own). Missing means none. |
 | `variant` | The name of the variant chosen; missing for the design as drawn. The BOM and placement files follow it. |
+| `swapped` | Pin and gate swaps made and not yet reviewed, each `{"parts": ["<part>", …], "pins": [1, 2], "text": "R3: pins 1 and 2 swapped"}`: the placed parts it changed and the pin numbers to mark on them (`pins` left out for all their pins, a gate swap). Missing means none. |
 | `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`, and `style`, how the new router draws them (`"diagonal"`, 45°, if missing, or `"anyAngle"`). Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
 | `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width`, `clearance` and `style` replacing the base's (missing keeps them). Written only when there are some. |
 
@@ -162,7 +165,7 @@ or a symbol is a part of several.
 | Key | Meaning |
 | --- | ------- |
 | `items` | The drawing primitives, in sheet coordinates. |
-| `info` | A component's details; missing for plain drawing. `index` is missing until the part is numbered (shown as `R?`). `fields` are any extra name and value pairs; an `LCSC` field goes into the manufacturing BOM. `ports` are its interfaces, each `{"name": "I2C1", "kind": "I2C", "pins": [{"role": "SDA", "pin": 3}, …]}`: the kind is a built-in one (`I2C`, `SPI`, `UART`, `USB`, `CAN`, `JTAG`, `SWD`) or any other name, and each pin is by number; left out when there are none. `facts` are what its datasheet says matters around it, each with a `kind`, its `pins` (by number) and the `source` it comes from (left out if none): `{"kind": "decoupling", "farads": 1e-7, "within": 2.0}` (a capacitor to ground on each pin, `within` millimetres of it, optional), `{"kind": "load", "farads": 1.2e-11}` (a crystal's load capacitor to ground on each pin), `{"kind": "pull_up", "ohms": 10000.0}` and `pull_down` (`ohms` optional), `{"kind": "rated", "min": -0.3, "max": 3.6}` (volts; `min` optional) and `{"kind": "supply", "min": 1.8, "max": 3.6}`; left out when there are none. |
+| `info` | A component's details; missing for plain drawing. `index` is missing until the part is numbered (shown as `R?`). `fields` are any extra name and value pairs; an `LCSC` field goes into the manufacturing BOM. `ports` are its interfaces, each `{"name": "I2C1", "kind": "I2C", "pins": [{"role": "SDA", "pin": 3}, …]}`: the kind is a built-in one (`I2C`, `SPI`, `UART`, `USB`, `CAN`, `JTAG`, `SWD`) or any other name, and each pin is by number; left out when there are none. `facts` are what its datasheet says matters around it, each with a `kind`, its `pins` (by number) and the `source` it comes from (left out if none): `{"kind": "decoupling", "farads": 1e-7, "within": 2.0}` (a capacitor to ground on each pin, `within` millimetres of it, optional), `{"kind": "load", "farads": 1.2e-11}` (a crystal's load capacitor to ground on each pin), `{"kind": "pull_up", "ohms": 10000.0}` and `pull_down` (`ohms` optional), `{"kind": "rated", "min": -0.3, "max": 3.6}` (volts; `min` optional) and `{"kind": "supply", "min": 1.8, "max": 3.6}`; left out when there are none. `swaps` are sets of its pins that can trade places on the board, each a list of pin numbers: `[[1, 2], [5, 6, 7]]`; left out when there are none. |
 | `link` | For a copy of a library part: the library file (relative to the library folder), where the copy sits (its library origin's place, turn and mirroring), and a fingerprint of the library file it was drawn from. |
 | `exploded_from` | For a piece of an exploded part: what it came from, so it can be put back. |
 | `unit` | For a placed unit of a multi-unit part: the `group` shared by the physical part's units, this unit's 1-based `number`, the `count` of units, and its `name` (`A`, `B`…). Units share one reference and footprint; each is drawn and placed on its own. Missing for an ordinary part. |

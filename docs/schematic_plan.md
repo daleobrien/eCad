@@ -216,8 +216,11 @@ variants.
   *`Drawing.variants` (per physical part: `fitted`, `value`) and
   `Drawing.variant`; `ecad-core::variants`. `Bom::rows` and the
   manufacturing BOM and positions follow it.*
-- [ ] **Pin and gate swaps** suggested by the PCB router update the
+- [x] **Pin and gate swaps** suggested by the PCB router update the
   schematic live, as one undo, and show as a highlight until reviewed.
+  *`ecad-core::swaps` (see P6); swapped pins are marked on the sheet
+  from `Drawing.swapped` until reviewed in the Swaps to review card, and
+  a part redrawn from the library keeps its swaps (`keep_swaps`).*
 
 ## Phase 7: checks as a conversation
 

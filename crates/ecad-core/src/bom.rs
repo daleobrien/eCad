@@ -25,7 +25,8 @@ impl BomRow {
 pub struct Bom;
 
 impl Bom {
-    /// Group the drawing's components by (part, value, footprint), across pages.
+    /// Group the drawing's components by (part, value, footprint), across
+    /// pages: those fitted in the variant chosen, with its values.
     pub fn rows(drawing: &Drawing) -> Vec<BomRow> {
         let mut groups: BTreeMap<(String, String, String), Vec<String>> = BTreeMap::new();
         // The units of a multi-unit part are one component: one reference.
@@ -38,9 +39,13 @@ impl Bom {
                 if !seen.insert(group_id(part)) {
                     continue;
                 }
+                // The variant chosen says what's fitted, and its values.
+                if !crate::variants::fitted(drawing, part) {
+                    continue;
+                }
                 let key = (
                     info.name.clone(),
-                    info.value.clone(),
+                    crate::variants::value(drawing, part),
                     info.footprint.clone(),
                 );
                 groups.entry(key).or_default().push(info.reference());

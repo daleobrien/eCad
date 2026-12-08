@@ -172,6 +172,10 @@ pub struct PageContext<'a> {
     /// Copies of blocks shown folded: their boxes are drawn instead of
     /// their parts.
     pub folded: &'a [ecad_core::blocks::Folded],
+    /// Parts not fitted in the variant chosen, drawn faded.
+    pub unfitted: &'a HashSet<Uuid>,
+    /// Values the variant chosen gives parts, shown in their value labels.
+    pub values: &'a HashMap<Uuid, String>,
 }
 
 pub fn paint_page(
@@ -221,10 +225,24 @@ pub fn paint_page(
         } else {
             None
         };
+        let unfitted = context.unfitted.contains(&part.id);
+        let variant_value = context.values.get(&part.id);
         for (index, item) in part.items.iter().enumerate() {
             if item.is_hidden() {
                 continue;
             }
+            // The variant's value in the value label.
+            let shown;
+            let item = match variant_value {
+                Some(value) if item.field == Some(ecad_core::LabelField::Value) => {
+                    shown = Primitive {
+                        text: value.clone(),
+                        ..item.clone()
+                    };
+                    &shown
+                }
+                _ => item,
+            };
             let here = ItemRef {
                 part: part.id,
                 item: index,
@@ -246,6 +264,12 @@ pub fn paint_page(
                 to_gpui(item.color)
             };
             let (color, extra) = emphasis.unwrap_or((ink, 0.0));
+            // Not fitted in the variant chosen: faded.
+            let color = if unfitted {
+                crate::render::footprint::faded(color, 0.3)
+            } else {
+                color
+            };
             let off_page =
                 item.kind == PrimitiveKind::NetLabel && context.off_page.contains(item.text.trim());
             if let Some(path) = context.hops.get(&here) {
@@ -323,6 +347,8 @@ pub struct BoardOverlay<'a> {
     pub pours: &'a [ecad_core::pour::Fill],
     /// Teardrops where tracks meet pads and vias.
     pub teardrops: &'a [ecad_core::teardrop::Teardrop],
+    /// Placements of parts not fitted in the variant chosen, drawn faded.
+    pub unfitted: &'a HashSet<Uuid>,
     pub pour_strength: f32,
     /// A pour's outline being drawn, or the picked pour's.
     pub pour_outline: Option<PourOutline<'a>>,

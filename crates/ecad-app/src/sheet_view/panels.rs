@@ -79,6 +79,7 @@ impl SheetView {
         } else {
             None
         };
+        let footprint_shown = footprint.as_ref().map(|_| ());
         if let Some(footprint) = footprint {
             content = content.child(footprint);
         } else if selected.is_empty() {
@@ -119,6 +120,22 @@ impl SheetView {
         if !selected.is_empty() {
             if let Some(block) = self.block_card(cx) {
                 content = content.child(block);
+            }
+        }
+        // Variants: the sheet's, or the picked part's in the one chosen.
+        if self.edited_part().is_none() && footprint_shown.is_none() {
+            if selected.is_empty() {
+                content = content.child(self.variants_card(cx));
+            } else if selected.len() == 1 {
+                let part = self
+                    .drawing
+                    .pages
+                    .get(self.page_index)
+                    .and_then(|page| page.parts.iter().find(|p| p.id == selected[0]))
+                    .cloned();
+                if let Some(card) = part.and_then(|part| self.part_variant_card(&part, cx)) {
+                    content = content.child(card);
+                }
             }
         }
         inspector_frame(content)

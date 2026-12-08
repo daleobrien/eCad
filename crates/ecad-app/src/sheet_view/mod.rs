@@ -88,6 +88,7 @@ mod topo_preview;
 mod track_drag;
 mod track_routing;
 mod types;
+mod variant_card;
 mod via_tool;
 mod view;
 

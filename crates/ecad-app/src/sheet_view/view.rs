@@ -78,6 +78,21 @@ impl Render for SheetView {
         let drawing = self.drawing.clone();
         let page_index = self.page_index;
         let folded = self.folded_here();
+        // The variant chosen: parts it leaves off, and its values.
+        let unfitted = ecad_core::variants::unfitted(&drawing);
+        let variant_values = ecad_core::variants::values(&drawing);
+        let unfitted_placements: HashSet<Uuid> = drawing
+            .board_page_index()
+            .and_then(|i| drawing.pages[i].board.as_ref())
+            .map(|board| {
+                board
+                    .placements
+                    .iter()
+                    .filter(|p| unfitted.contains(&p.part))
+                    .map(|p| p.id)
+                    .collect()
+            })
+            .unwrap_or_default();
 
         // Load the board's footprints (once; cached), for painting.
         let mut board_refs: crate::render::PartLabels = HashMap::new();
@@ -286,6 +301,8 @@ impl Render for SheetView {
                                 tints: &tints,
                                 chrome,
                                 folded: &folded,
+                                unfitted: &unfitted,
+                                values: &variant_values,
                             };
                             // An endless board covers the whole view: no sheet.
                             let endless = endless.then(|| {
@@ -335,6 +352,7 @@ impl Render for SheetView {
                                     sketch_brush,
                                     pours: &pour_fills,
                                     teardrops: &teardrops,
+                                    unfitted: &unfitted_placements,
                                     pour_strength,
                                     stitching: stitching
                                         .as_ref()

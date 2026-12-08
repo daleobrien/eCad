@@ -62,6 +62,8 @@ impl SheetView {
             EditTarget::Waiver | EditTarget::Pour { .. } => None,
             // Typed into the Block card.
             EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. } => None,
+            // Typed into the Variants cards.
+            EditTarget::VariantName | EditTarget::VariantValue { .. } => None,
             // Typed into a part's Datasheet card.
             EditTarget::Facts { .. } => None,
             // Typed at a pin's end, or in its Pins card.

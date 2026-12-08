@@ -210,9 +210,12 @@ variants.
   copy's own parts (name, references, a port per net label name), so it's
   always in step. Folding is only a view: the parts stay, so ports join by
   name rather than by a wire to the stub. Exports show copies open.*
-- [ ] **Variants:** each part can be fitted or not, or take a different
+- [x] **Variants:** each part can be fitted or not, or take a different
   value, per variant. Unfitted parts show faded on the sheet and board; the
   BOM and placement files follow the variant chosen.
+  *`Drawing.variants` (per physical part: `fitted`, `value`) and
+  `Drawing.variant`; `ecad-core::variants`. `Bom::rows` and the
+  manufacturing BOM and positions follow it.*
 - [ ] **Pin and gate swaps** suggested by the PCB router update the
   schematic live, as one undo, and show as a highlight until reviewed.
 

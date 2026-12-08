@@ -369,6 +369,13 @@ pub(crate) enum EditTarget {
     /// Why a Design Check problem is fine, waiving it (which problem is
     /// `SheetView::waiving`).
     Waiver,
+    /// The chosen variant's name, in the sheet's Variants card.
+    VariantName,
+    /// Physical part `group`'s value in the chosen variant, in its Variant
+    /// card.
+    VariantValue {
+        group: Uuid,
+    },
     /// The name of setting `setting` of block `block`, in its Block card.
     BlockSetting {
         block: Uuid,

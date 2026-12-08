@@ -237,17 +237,20 @@ pub fn manufacturing(
     let mut positions = vec!["Designator,Mid X,Mid Y,Layer,Rotation".to_string()];
     let mut bom: BTreeMap<String, BomLine> = BTreeMap::new();
     for placement in &placements {
-        let Some(info) = drawing
-            .placement_part(placement)
-            .and_then(|part| part.info.as_ref())
-        else {
+        let Some(part) = drawing.placement_part(placement) else {
             continue;
         };
+        let Some(info) = part.info.as_ref() else {
+            continue;
+        };
+        // The variant chosen says what's fitted, and its values.
+        let fitted = crate::variants::fitted(drawing, part);
+        let value = crate::variants::value(drawing, part);
         let attributes = footprints
             .get(&placement.footprint)
             .map(|f| f.attributes.clone())
             .unwrap_or_default();
-        let unfitted = attributes.board_only || attributes.not_fitted;
+        let unfitted = attributes.board_only || attributes.not_fitted || !fitted;
         let mut degrees = (placement.rotation * 180.0 / PI) % 360.0;
         if degrees < 0.0 {
             degrees += 360.0;
@@ -272,10 +275,10 @@ pub fn manufacturing(
         if unfitted || attributes.exclude_from_bom {
             continue;
         }
-        let comment = if info.value.is_empty() {
+        let comment = if value.is_empty() {
             info.name.clone()
         } else {
-            info.value.clone()
+            value
         };
         let lcsc = info
             .fields

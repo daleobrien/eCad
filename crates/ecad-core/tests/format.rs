@@ -265,6 +265,19 @@ fn revision_sixteen_keeps_which_copies_are_folded() {
 }
 
 #[test]
+fn revision_seventeen_keeps_variants_and_the_one_chosen() {
+    use ecad_core::variants;
+    let drawing = round_trips("drawing-v2-r17.json");
+    assert_eq!(drawing.variants.len(), 2);
+    assert_eq!(drawing.variant.as_deref(), Some("Lite"));
+    let parts = &drawing.pages[0].parts;
+    // U1's units are one part: off in Lite. R2 takes 4k7.
+    assert!(!variants::fitted(&drawing, &parts[0]));
+    assert_eq!(variants::value(&drawing, parts.last().unwrap()), "4k7");
+    assert!(variants::fitted(&drawing, parts.last().unwrap()));
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

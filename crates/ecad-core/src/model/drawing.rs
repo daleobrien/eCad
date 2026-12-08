@@ -355,6 +355,13 @@ pub struct Drawing {
     /// The drawing's blocks, placed as copies (see [`crate::blocks`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocks: Vec<crate::model::Block>,
+    /// Versions of the design fitting different parts (see
+    /// [`crate::variants`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<crate::variants::Variant>,
+    /// The variant chosen, by name; `None` for the design as drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -379,6 +386,8 @@ impl Default for Drawing {
             net_colours: Default::default(),
             waivers: Vec::new(),
             blocks: Vec::new(),
+            variants: Vec::new(),
+            variant: None,
             extra: Default::default(),
         }
     }

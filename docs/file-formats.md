@@ -66,6 +66,7 @@ current version.
 | Drawing | 14 | `blocks`; parts' `block`. An older app keeps them but doesn't update copies. |
 | Drawing | 15 | Blocks' `settings` and `chosen`. |
 | Drawing | 16 | Blocks' `folded`. |
+| Drawing | 17 | `variants` and `variant`. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -131,6 +132,8 @@ file.
 | `net_colours` | `"byClass"` or `"byRail"` to draw nets in colours on screen; missing means ink. |
 | `waivers` | Design Check problems accepted on purpose: `key` names the problem (its rule and what it's about, such as `"unconnected:U1-2"`) and `reason` says why it's fine. Missing means none. |
 | `blocks` | The drawing's blocks, placed as copies: each has an `id`, a `name`, its `parts` (as drawn when it was made or last updated, each with an id of its own) and, if it was made from parts on the board, a `layout`: `placements` (each `part` one of the block's parts), `tracks` and `vias`, in board millimetres as laid. A block may have `settings`, each `{"name": "Output", "choices": [{"name": "5 V", "values": {"<block part id>": "4k7"}}]}` (every choice giving a value to the same parts), and `chosen`, by copy id then setting name, the choice each copy has made (a setting a copy hasn't chosen takes its first choice); both left out when empty. `folded` lists the copies shown folded, as one box (left out when none). Missing means none. |
+| `variants` | Versions of the design: each `{"name": "Lite", "parts": {"<part>": {"fitted": false}, "<part>": {"value": "4k7"}}}`, by physical part (a part's id, or the `group` its units share), what it changes: `fitted` (left out when fitted) and a `value` of its own (left out for the part's own). Missing means none. |
+| `variant` | The name of the variant chosen; missing for the design as drawn. The BOM and placement files follow it. |
 | `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`, and `style`, how the new router draws them (`"diagonal"`, 45°, if missing, or `"anyAngle"`). Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
 | `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width`, `clearance` and `style` replacing the base's (missing keeps them). Written only when there are some. |
 

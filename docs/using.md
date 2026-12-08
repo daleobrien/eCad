@@ -556,6 +556,26 @@ net: leave a block's own nets unnamed, and name only the ones it shares
 (supplies, inputs and outputs). A copy that's been turned or mirrored is
 put back the way the block is drawn when it's updated.
 
+## Variants
+
+Variants are versions of one design that fit different parts, or give some
+a different value: a cheaper board without the USB port, a 5 V build. With
+nothing selected, the sheet's **Variants** card adds them (**Add
+Variant**), chooses the one shown (or **As drawn**, the design itself),
+renames the one chosen (click its name) and removes it.
+
+While a variant is chosen, picking a part shows an **In** *variant* card:
+**Fitted** or **Not fitted**, and a **Value** of its own in that variant
+(clear it, or type its own value, to take its own again). The units of a
+multi-unit part go together. Parts not fitted show faded on the sheet and
+board, and value labels show the variant's values. A variant changes
+nothing else: every part stays wired and placed.
+
+The BOM (**File ▸ Export ▸ BOM (CSV)**) and the manufacturing files' bill of materials
+and placement list follow the variant chosen: parts it leaves off are left
+out, and its values are used. Each change is one undo, and the variants
+and the one chosen are saved with the drawing.
+
 ## Numbering parts
 
 **Tools ▸ Annotate Parts…** opens a preview in the Details panel before

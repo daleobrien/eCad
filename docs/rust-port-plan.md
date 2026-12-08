@@ -1215,3 +1215,17 @@ original Swift sources have been removed from the repository.
   drag, and a double-click opens it; the Block card gains Fold / Open.
   Folding is only how it's shown: the netlist is unchanged.
   `tests/blocks.rs`: the box, its ports and place, nets unchanged.
+- **2026-12-08 (S6: variants):** `Drawing.variants` (`Variant`: a name
+  and, by physical part, a `VariantPart` with `fitted` and `value`, kept
+  only when it changes something) and `Drawing.variant` (the one chosen;
+  `None` as drawn); drawing revision 17, fixture `drawing-v2-r17.json`.
+  `ecad-core::variants`: `active`, `fitted`, `value`, `unfitted`,
+  `values`, `choose`, `add`, `rename`, `remove`, `set_fitted`,
+  `set_value` (its own value, or empty, takes its own). `Bom::rows` and
+  the manufacturing BOM and positions leave unfitted parts out and use
+  the variant's values. The sheet fades unfitted parts and shows
+  variant values in value labels; the board fades their pads and leaves
+  out their drawing. Details gain the sheet's Variants card and a part's
+  In *variant* card. `tests/variants.rs`: BOM, assembly files, and a
+  variant keeping only what it changes. S6's blocks, parametric blocks,
+  hierarchy and variants are done; pin and gate swaps come with P6.

@@ -285,7 +285,14 @@ pub fn paint_board(
         } else if overlay.hover == Some(placement.id) {
             stroke_rect_model(view, halo, 1.0, pick_color(0.65), window);
         }
-        draw_footprint_graphics(footprint, placement, bs, overlay.shown, view, window);
+        // Not fitted in the variant chosen: its pads faded, its drawing
+        // left out, a faint box round it.
+        let unfitted = overlay.unfitted.contains(&placement.id);
+        if unfitted {
+            stroke_rect_model(view, halo, 1.0, pick_color(0.3), window);
+        } else {
+            draw_footprint_graphics(footprint, placement, bs, overlay.shown, view, window);
+        }
         for pad in &footprint.pads {
             if pad.unplated {
                 if let Some(drill) = pad.drill.filter(|_| holes) {
@@ -301,6 +308,7 @@ pub fn paint_board(
             else {
                 continue;
             };
+            let alpha = if unfitted { alpha * 0.25 } else { alpha };
             let color = faded(
                 pad_color(
                     pad.on_bottom(placement),

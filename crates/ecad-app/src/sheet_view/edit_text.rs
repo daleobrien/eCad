@@ -125,6 +125,9 @@ impl SheetView {
             target @ (EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. }) => {
                 self.commit_block_text(target, buffer.trim())
             }
+            target @ (EditTarget::VariantName | EditTarget::VariantValue { .. }) => {
+                self.commit_variant_text(target, buffer.trim())
+            }
             EditTarget::PinNet { part, item, .. } => self.commit_pin_net(part, item, buffer.trim()),
         };
         if !changed {

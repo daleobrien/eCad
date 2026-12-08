@@ -291,7 +291,13 @@ The main way of working once Phase 4 is in.
   width a pad radius past its edge, left out where it would come too near
   other copper. Worked out from the copper when the board's `teardrops` is
   on: drawn, exported, kept clear of by pours; never saved as copper.*
-- [ ] **Blind and buried vias** on boards with four or more layers.
+- [x] **Blind and buried vias** on boards with four or more layers.
+  *`Via.span`: the two layers it joins (none for through). It's on those
+  layers only for connectivity, the copper index (so spacing and the
+  router's map), pours, teardrops and Gerber copper, and drilled from a
+  file per span. Set per via in its details (**From**, **To**); Design
+  Check flags one that doesn't fit the board (`ViaSpan`). The router
+  still places through vias.*
 - [ ] **Return paths:** warn when a high-speed track crosses a split in the
   plane beneath it.
 

@@ -49,6 +49,36 @@ impl SheetView {
             }
             None => {
                 content = content.child(heading("Via")).child(self.net_row(id));
+                // Blind and buried vias, on a board with inner layers.
+                let via = board.vias.iter().find(|v| v.id == id);
+                if let Some(via) = via.filter(|_| board.layer_count >= 4) {
+                    let (top, bottom) = via.ends(board.layer_count);
+                    content = content.child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(palette::TEXT_QUIET))
+                            .child(via.kind().name()),
+                    );
+                    for (end, key, label, at) in
+                        [(0, "via-from", "From", top), (1, "via-to", "To", bottom)]
+                    {
+                        let layers = chooser(
+                            cx,
+                            key,
+                            layer_choices(&board.layers()),
+                            at,
+                            move |this, layer, cx| this.set_via_end(id, end, layer, cx),
+                        );
+                        content = content.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(div().w(px(90.0)).text_sm().child(label))
+                                .child(layers),
+                        );
+                    }
+                }
                 CopperField::VIA.to_vec()
             }
         };
@@ -185,6 +215,29 @@ impl SheetView {
     }
 
     /// Move track `id` to copper `layer`.
+    /// Move via `id`'s top end (`end` 0) or bottom end (1) to `layer`.
+    fn set_via_end(&mut self, id: Uuid, end: usize, layer: CopperLayer, cx: &mut Context<Self>) {
+        let Some(board) = self.board_ref() else {
+            return;
+        };
+        let count = board.layer_count;
+        let Some(mut via) = board.vias.iter().find(|v| v.id == id).cloned() else {
+            return;
+        };
+        let before = via.span;
+        if !via.set_end(end, layer, count) || via.span == before {
+            return;
+        }
+        self.push_undo();
+        if let Some(v) = self
+            .board_mut()
+            .and_then(|board| board.vias.iter_mut().find(|v| v.id == id))
+        {
+            v.span = via.span;
+        }
+        cx.notify();
+    }
+
     pub(crate) fn set_track_layer(&mut self, id: Uuid, layer: CopperLayer, cx: &mut Context<Self>) {
         let unchanged = self
             .board_ref()

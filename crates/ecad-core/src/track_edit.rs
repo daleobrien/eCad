@@ -158,6 +158,7 @@ impl Board {
             at,
             diameter,
             drill,
+            span: None,
         };
         let id = via.id;
         self.vias.push(via);

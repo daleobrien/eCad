@@ -102,6 +102,7 @@ pub fn lay(
             at,
             diameter: via.0,
             drill: via.1,
+            span: None,
         })
         .collect();
     let route = LaidRoute {

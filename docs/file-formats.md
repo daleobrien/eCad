@@ -62,6 +62,7 @@ current version.
 | Drawing | 10 | Nets' `pair_gap`. |
 | Drawing | 11 | Nets' `min_length`. |
 | Drawing | 12 | The board's `teardrops`. |
+| Drawing | 13 | Vias' `span` (blind and buried vias). An older app takes them as through vias. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -241,7 +242,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `outline` | The board's shape, a polygon's corners in order. |
 | `placements` | One per physical part on the board: its `part` id (one unit of a multi-unit part), the `group` shared by that part's units, `footprint` name, where the footprint's origin sits (`offset`), its turn, and its `side` (`"bottom"`, or missing for the top). A multi-unit part has one placement, not one per unit. A footprint on the bottom is mirrored left to right before it is turned. |
 | `tracks` | Copper tracks: a layer, a width and the corners. |
-| `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. |
+| `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. A blind or buried via has a `span`, the two layers it joins (`["top", "inner1"]`), joining those between too; missing for one through the whole board. |
 | `routes` | Routes the new router laid, so they can follow their parts: each with its `id`, `style`, track `width`, `from` and `to` points (with `from_pad` and `to_pad`, `{"placement": …, "pad": 0}`, when on a pad), its `legs` (one per layer, each a `layer` and the `wraps` it bends round in order: `{"around": {"kind": "pad", "placement": …, "pad": 1}, "offset": [0.8, 0]}`, or `"via"`/`"track"` with an `id`, or `"board"` for a fixed point), the ids of its `tracks` and `vias`, and a `fingerprint` of that copper as laid. A route whose copper no longer matches its fingerprint was changed by hand and is just tracks. Written only when there are some. |
 | `zones` | Copper pours, each on one `layer` and joined to one `net`. Optional: `outline` (board millimetres; missing fills the whole board), `priority` (higher fills first; missing follows the net's kind), `gap` (a wider gap to other nets, mm), `spoke` (thermal spoke width, mm; 0.3 if missing) and `keep_islands` (`true` keeps fill that reaches none of its net). The fill itself isn't saved: it's worked out from these. |
 | `track_width`, `clearance` | The Signal class's track width and gap; other classes and nets work theirs out from these (see `nets`). |

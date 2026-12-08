@@ -309,6 +309,7 @@ fn through_a_via(pour: CopperLayer) -> (Drawing, [Uuid; 3]) {
         at: middle,
         diameter: 0.6,
         drill: 0.3,
+        span: None,
     });
     board.zones.push(Zone::new(&net, pour));
     (drawing, ids)

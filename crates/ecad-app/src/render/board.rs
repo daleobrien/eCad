@@ -386,6 +386,25 @@ pub fn paint_board(
             },
             window,
         );
+        // A blind or buried via: rings in its two end layers' colours.
+        if via.kind() != ecad_core::board::ViaKind::Through {
+            let (top, bottom) = via.ends(board.layer_count);
+            let ring = (r * 0.18).clamp(1.0, 2.5);
+            stroke_circle(
+                view.sp(center),
+                r - ring / 2.0,
+                ring,
+                faded(layer_color(top), alpha),
+                window,
+            );
+            stroke_circle(
+                view.sp(center),
+                r - ring * 1.5,
+                ring,
+                faded(layer_color(bottom), alpha),
+                window,
+            );
+        }
         if !holes {
             continue;
         }

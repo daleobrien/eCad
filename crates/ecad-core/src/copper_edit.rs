@@ -162,6 +162,7 @@ mod tests {
             at: Pt::new(10.0, 5.0),
             diameter: 0.6,
             drill: 0.3,
+            span: None,
         };
         let track = Track::new(
             CopperLayer::Top,

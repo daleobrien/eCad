@@ -112,7 +112,8 @@ fn landing(router: &Router, layer: CopperLayer, end: Pt, net: Option<usize>) -> 
         .iter()
         .enumerate()
         .find(|(v, via)| {
-            via.at.distance(end) <= via.diameter / 2.0
+            via.on(layer)
+                && via.at.distance(end) <= via.diameter / 2.0
                 && nets.get(&copper.group[base + v]).copied() == net
         })
         .map(|(_, via)| (via.at, via.diameter / 2.0))

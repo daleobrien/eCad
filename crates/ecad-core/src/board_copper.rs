@@ -255,10 +255,11 @@ impl BoardCopper {
                 }
             }
             for (v, via) in copper.vias.iter().enumerate() {
-                if track
-                    .points
-                    .iter()
-                    .any(|pt| pt.distance(via.at) <= via.diameter / 2.0)
+                if via.on(track.layer)
+                    && track
+                        .points
+                        .iter()
+                        .any(|pt| pt.distance(via.at) <= via.diameter / 2.0)
                 {
                     join(&mut parent, track_base + t, via_base + v);
                 }
@@ -266,7 +267,7 @@ impl BoardCopper {
         }
         for (v, via) in copper.vias.iter().enumerate() {
             for (p, pad) in copper.pads.iter().enumerate() {
-                if pad.contains(via.at) {
+                if pad.layers & via.layers() != 0 && pad.contains(via.at) {
                     join(&mut parent, via_base + v, p);
                 }
             }
@@ -346,7 +347,7 @@ impl BoardCopper {
             .vias
             .iter()
             .enumerate()
-            .filter(|(_, via)| inside(via.at))
+            .filter(|(_, via)| via.on(layer) && inside(via.at))
             .map(|(v, _)| base + v);
         pads.chain(tracks).chain(vias).collect()
     }

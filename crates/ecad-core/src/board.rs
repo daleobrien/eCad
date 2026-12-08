@@ -198,6 +198,125 @@ pub struct Via {
     pub diameter: f64,
     #[serde(default = "default_via_drill")]
     pub drill: f64,
+    /// The two layers a blind or buried via joins (it joins those between
+    /// too); `None` for one through the whole board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<[CopperLayer; 2]>,
+}
+
+impl Via {
+    /// The copper layers it's on, as a bitmask by [`CopperLayer::depth`]:
+    /// every one for a through via.
+    pub fn layers(&self) -> u32 {
+        let Some([a, b]) = self.span else {
+            return u32::MAX;
+        };
+        let (top, bottom) = (a.depth().min(b.depth()), a.depth().max(b.depth()));
+        (top..=bottom).fold(0, |mask, depth| mask | (1 << depth))
+    }
+
+    /// Whether it's on `layer`.
+    pub fn on(&self, layer: CopperLayer) -> bool {
+        self.layers() & (1 << layer.depth()) != 0
+    }
+
+    /// Whether it reaches neither face (buried), or only one (blind).
+    pub fn kind(&self) -> ViaKind {
+        let outer = |l: CopperLayer| matches!(l, CopperLayer::Top | CopperLayer::Bottom);
+        match self.span {
+            None => ViaKind::Through,
+            Some([a, b]) if outer(a) && outer(b) && a != b => ViaKind::Through,
+            Some([a, b]) if outer(a) || outer(b) => ViaKind::Blind,
+            Some(_) => ViaKind::Buried,
+        }
+    }
+
+    /// Its two end layers on a board of `count` layers, top first.
+    pub fn ends(&self, count: u32) -> (CopperLayer, CopperLayer) {
+        let stack = CopperLayer::stack(count);
+        let first = stack.first().copied().unwrap_or(CopperLayer::Top);
+        let last = stack.last().copied().unwrap_or(CopperLayer::Bottom);
+        match self.span {
+            None => (first, last),
+            Some([a, b]) if a.depth() <= b.depth() => (a, b),
+            Some([a, b]) => (b, a),
+        }
+    }
+
+    /// Move its top end (`end` 0) or bottom end (1) to `layer`, on a board
+    /// of `count` layers; ends that meet the two faces make it a through
+    /// via again. Whether the ends stay apart (else nothing changes).
+    pub fn set_end(&mut self, end: usize, layer: CopperLayer, count: u32) -> bool {
+        let (mut top, mut bottom) = self.ends(count);
+        if end == 0 {
+            top = layer;
+        } else {
+            bottom = layer;
+        }
+        if top == bottom {
+            return false;
+        }
+        let (top, bottom) = if top.depth() <= bottom.depth() {
+            (top, bottom)
+        } else {
+            (bottom, top)
+        };
+        let stack = CopperLayer::stack(count);
+        let through = stack.first() == Some(&top) && stack.last() == Some(&bottom);
+        self.span = (!through).then_some([top, bottom]);
+        true
+    }
+
+    /// Whether its span makes sense on a board of `count` layers: both ends
+    /// on the board and apart.
+    pub fn fits(&self, count: u32) -> bool {
+        let Some([a, b]) = self.span else {
+            return true;
+        };
+        let stack = CopperLayer::stack(count);
+        a != b && stack.contains(&a) && stack.contains(&b)
+    }
+}
+
+impl Board {
+    /// Design Check's problems with the board's vias: a blind or buried
+    /// one between layers it doesn't have.
+    pub fn via_problems(&self) -> Vec<crate::board_copper::Problem> {
+        self.vias
+            .iter()
+            .filter(|via| !via.fits(self.layer_count))
+            .map(|via| crate::board_copper::Problem {
+                error: true,
+                message: format!(
+                    "A via joins layers this {}-layer board doesn't have",
+                    self.layer_count
+                ),
+                at: via.at,
+                rule: crate::checks::Rule::ViaSpan,
+                fix: None,
+                key: crate::checks::Rule::ViaSpan.key(via.id),
+            })
+            .collect()
+    }
+}
+
+/// Through the board, from one face to an inner layer, or between inner
+/// layers only.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ViaKind {
+    Through,
+    Blind,
+    Buried,
+}
+
+impl ViaKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            ViaKind::Through => "Through",
+            ViaKind::Blind => "Blind",
+            ViaKind::Buried => "Buried",
+        }
+    }
 }
 
 fn default_via_diameter() -> f64 {
@@ -626,6 +745,41 @@ impl Drawing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blind_or_buried_via_is_on_the_layers_it_spans() {
+        let via = |span| Via {
+            id: Uuid::nil(),
+            at: Pt::ORIGIN,
+            diameter: 0.4,
+            drill: 0.2,
+            span,
+        };
+        let through = via(None);
+        assert_eq!(through.kind(), ViaKind::Through);
+        assert!(through.on(CopperLayer::Inner(2)) && through.on(CopperLayer::Bottom));
+        let blind = via(Some([CopperLayer::Inner(1), CopperLayer::Top]));
+        assert_eq!(blind.kind(), ViaKind::Blind);
+        assert!(blind.on(CopperLayer::Top) && blind.on(CopperLayer::Inner(1)));
+        assert!(!blind.on(CopperLayer::Inner(2)) && !blind.on(CopperLayer::Bottom));
+        assert_eq!(blind.ends(4), (CopperLayer::Top, CopperLayer::Inner(1)));
+        let buried = via(Some([CopperLayer::Inner(1), CopperLayer::Inner(2)]));
+        assert_eq!(buried.kind(), ViaKind::Buried);
+        assert!(!buried.on(CopperLayer::Top) && !buried.on(CopperLayer::Bottom));
+        // On a board without those layers it doesn't fit.
+        assert!(buried.fits(4) && !buried.fits(2));
+
+        // Moving its ends: to the two faces makes it a through via again;
+        // ends that meet change nothing.
+        let mut v = via(None);
+        assert!(v.set_end(1, CopperLayer::Inner(1), 4));
+        assert_eq!(v.span, Some([CopperLayer::Top, CopperLayer::Inner(1)]));
+        assert!(!v.set_end(0, CopperLayer::Inner(1), 4));
+        assert!(v.set_end(0, CopperLayer::Bottom, 4));
+        assert_eq!(v.span, Some([CopperLayer::Inner(1), CopperLayer::Bottom]));
+        assert!(v.set_end(0, CopperLayer::Top, 4));
+        assert_eq!(v.span, None);
+    }
 
     #[test]
     fn a_footprint_set_on_either_side_reaches_both() {

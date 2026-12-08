@@ -711,6 +711,16 @@ the same control: a grey strip with the chosen option raised in white.
   takes the net of the copper it lands on, and is the size the fab's rules
   allow (0.6 mm with a 0.3 mm hole, or their least if bigger). **Esc** or
   **Via** again puts the tool away; each via is its own undo.
+- **Blind and buried vias.** On a board of four or more layers, a selected
+  via's details show what kind it is and the layers it goes **From** and
+  **To**. Set one end to an inner layer for a blind via (from a face to an
+  inner layer) or both for a buried one (between inner layers only); set
+  them back to the top and bottom for a through via. It joins only the
+  layers it spans, so other copper may pass over or under it on the rest,
+  and it's drawn with rings in its two end layers' colours. The Gerbers
+  flash it on those layers only and drill it from a file of its own for
+  each span (`name-L1-L2.drl`), noted for the fab. Design Check flags one
+  between layers the board no longer has.
 - **Routing knows its net.** A route started on a pad, track or via takes up
   that copper's net and the net's width. A dashed line points from the
   cursor to the nearest pad of the net not yet joined. Each step keeps the

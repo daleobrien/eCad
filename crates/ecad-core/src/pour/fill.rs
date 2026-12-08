@@ -89,7 +89,7 @@ pub(super) fn fill_zone(
     let base = base + copper.tracks.len();
     for (v, via) in copper.vias.iter().enumerate() {
         let other = net_at(base + v);
-        if ours(other) {
+        if ours(other) || !via.on(layer) {
             continue;
         }
         let gap = gap_to(other).max(limits.fab.via_gap);

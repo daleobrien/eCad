@@ -210,6 +210,21 @@ fn revision_twelve_keeps_teardrops_on() {
 }
 
 #[test]
+fn revision_thirteen_keeps_a_blind_vias_span() {
+    use ecad_core::board::ViaKind;
+    use ecad_core::CopperLayer;
+    let drawing = round_trips("drawing-v2-r13.json");
+    let page = drawing.board_page_index().unwrap();
+    let vias = &drawing.pages[page].board.as_ref().unwrap().vias;
+    assert_eq!(vias[0].span, None);
+    assert_eq!(
+        vias[1].span,
+        Some([CopperLayer::Top, CopperLayer::Inner(1)])
+    );
+    assert_eq!(vias[1].kind(), ViaKind::Blind);
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

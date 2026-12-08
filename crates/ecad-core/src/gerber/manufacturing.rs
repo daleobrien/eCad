@@ -63,7 +63,7 @@ pub fn manufacturing(
                 g.line(&track.points, track.width);
             }
         }
-        for via in &copper.vias {
+        for via in copper.vias.iter().filter(|via| via.on(layer)) {
             g.circle(via.at, via.diameter);
         }
         for drop in drops.iter().filter(|d| d.layer == layer) {
@@ -186,13 +186,36 @@ pub fn manufacturing(
             holes.entry(size(d)).or_default().push(run);
         }
     }
+    // Blind and buried vias are drilled from layer to layer, each span a
+    // file of its own, its layers numbered from 1 at the top.
+    let stack = CopperLayer::stack(board.layer_count);
+    let number = |layer: CopperLayer| stack.iter().position(|l| *l == layer).map_or(0, |i| i + 1);
+    let mut spans: BTreeMap<(usize, usize), Holes> = BTreeMap::new();
     for via in &copper.vias {
-        plated
+        let holes = match via.kind() {
+            crate::board::ViaKind::Through => &mut plated,
+            _ => {
+                let (a, b) = via.ends(board.layer_count);
+                spans.entry((number(a), number(b))).or_default()
+            }
+        };
+        holes
             .entry(size(via.drill))
             .or_default()
             .push((via.at, via.at));
     }
     files.push((format!("{name}.drl"), excellon("plated holes", &plated)));
+    for ((a, b), holes) in &spans {
+        let count: usize = holes.values().map(Vec::len).sum();
+        files.push((
+            format!("{name}-L{a}-L{b}.drl"),
+            excellon(&format!("vias from layer {a} to layer {b}"), holes),
+        ));
+        notes.push(format!(
+            "{count} blind or buried via{} from layer {a} to layer {b}, drilled from {name}-L{a}-L{b}.drl.",
+            if count == 1 { "" } else { "s" }
+        ));
+    }
     if !bare.is_empty() {
         files.push((
             format!("{name}-NPTH.drl"),
@@ -451,6 +474,9 @@ pub(crate) fn sample_cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, steps: usize) -> Vec<
         })
         .collect()
 }
+
+/// Holes by diameter in microns, each as its two ends.
+type Holes = BTreeMap<i64, Vec<(Pt, Pt)>>;
 
 /// An Excellon drill file for `holes`: by diameter in microns, each hole's
 /// two ends (the same point for a round hole; a slot is routed between them).

@@ -1147,3 +1147,17 @@ original Swift sources have been removed from the repository.
   gain **Teardrops** On/Off (one undo). `tests/teardrops.rs`: two on a real
   drawing, in the Gerbers, and a pour that keeps its gap (it failed, 0.07 mm,
   without the pour change).
+- **2026-12-08 (P8: blind and buried vias):** `Via.span` (drawing
+  revision 13, fixture `drawing-v2-r13.json`): the two layers a blind or
+  buried via joins, `None` for through. `Via::layers` (a mask by depth),
+  `on`, `kind` (`ViaKind`), `ends`, `fits`, `set_end`. Connectivity joins
+  a via only to tracks and pads on its layers; the copper index files it
+  on its layers, so spacing and the router's map see it there only; pours
+  and teardrops skip it elsewhere; Gerber copper flashes it on its layers
+  and each span gets a drill file (`name-La-Lb.drl`) and a note. Design
+  Check's `ViaSpan` flags one between layers the board doesn't have. The
+  via details on a 4+ layer board gain **From** and **To**; the board
+  draws blind and buried vias with rings in their end layers' colours.
+  `tests/blind_vias.rs`: joins, no false clash with a track under it,
+  flashed and drilled on its span, flagged on a two-layer board. The
+  router still places only through vias.

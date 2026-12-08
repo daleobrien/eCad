@@ -88,8 +88,9 @@ impl Shape {
             centre: via.at,
             radius: via.diameter / 2.0,
         };
-        // A via goes through every layer.
-        Self::new(Item::Via(index), u32::MAX, outline, (group, net))
+        // A through via is on every layer; a blind or buried one on those
+        // it spans.
+        Self::new(Item::Via(index), via.layers(), outline, (group, net))
     }
 
     fn new(

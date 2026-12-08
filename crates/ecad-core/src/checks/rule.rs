@@ -30,6 +30,7 @@ pub enum Rule {
     TrackOffBoard,
     MissingFootprint,
     CourtyardOverlap,
+    ViaSpan,
     TooLong,
     TooShort,
     PairSkew,
@@ -64,6 +65,7 @@ impl Rule {
             Self::TrackOffBoard => "track-off-board",
             Self::MissingFootprint => "missing-footprint",
             Self::CourtyardOverlap => "courtyard",
+            Self::ViaSpan => "via-span",
             Self::TooLong => "too-long",
             Self::TooShort => "too-short",
             Self::PairSkew => "pair-skew",
@@ -143,6 +145,10 @@ impl Rule {
             Self::CourtyardOverlap => {
                 "Two parts' keep-out areas overlap: they may not fit, or be hard \
                  to assemble."
+            }
+            Self::ViaSpan => {
+                "A blind or buried via between layers the board doesn't have \
+                 (after its layer count went down, say): it joins nothing."
             }
             Self::TooLong => {
                 "Routed longer than the schematic's length limit for the net: \

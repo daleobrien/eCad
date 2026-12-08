@@ -152,6 +152,7 @@ impl SheetView {
                     at,
                     diameter,
                     drill,
+                    span: None,
                 }));
         }
         cx.notify();

@@ -20,6 +20,7 @@ impl SheetView {
             display_name,
             path,
             dirty: false,
+            save_text: false,
             autosave_scheduled: false,
             focus: cx.focus_handle(),
             selection: HashSet::new(),

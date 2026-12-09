@@ -29,7 +29,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `grouping.rs`, `shape_edit.rs`, `line_style.rs`, `text_layout.rs`
 - `board.rs`, `board_copper.rs`, `footprints.rs` — PCB model, connectivity/DRC
 - `gerber/`, `svg.rs`, `bom.rs` — exports; `kicad/` — KiCad import
-- `design_check.rs`, `fsutil.rs` (atomic write), `gzip.rs`
+- `design_check.rs`, `fsutil.rs` (atomic write), `gzip.rs`, `text_form.rs`
+  (the drawing as stable, diff-friendly text, S8)
 - `blocks.rs` — blocks (S6): make from parts, place copies, update every
   copy from one, unlink (`model/block.rs` holds `Block`, `BlockMember`)
 - `variants.rs` — variants (S6): parts fitted or not, values per variant;

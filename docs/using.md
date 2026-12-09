@@ -656,6 +656,15 @@ the app are refused with a message. The saved body also carries the view (page,
 zoom and pan, open panels, folded library folders, selection); a drawing without
 it opens with sensible defaults.
 
+To keep a drawing under version control (git), use **File ▸ Save as Text
+(for Version Control)**: it's saved, and from then on autosaved, as
+readable JSON rather than compressed, in a fixed order with one setting
+per line and each point on one line, so a diff shows just what changed
+(moving a part changes its offset's line). It opens like any drawing and
+is saved as text again; **File ▸ Save Compressed** goes back. The view
+(zoom, pan, selection) is saved too, so those few lines change as you
+look around.
+
 ## Exports
 
 Under **File ▸ Export**:

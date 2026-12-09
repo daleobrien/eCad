@@ -6,7 +6,7 @@ impl SheetView {
             return;
         };
         self.sync_view_state();
-        match ecad_core::document::save_drawing(self.drawing.as_ref(), &path) {
+        match ecad_core::document::save_drawing_as(self.drawing.as_ref(), &path, self.save_text) {
             Ok(()) => self.dirty = false,
             Err(error) => eprintln!("autosave failed: {error:#}"),
         }
@@ -43,7 +43,7 @@ impl SheetView {
         // Routes still settling after a move go in first.
         self.settle_now();
         self.sync_view_state();
-        match ecad_core::document::save_drawing(self.drawing.as_ref(), path) {
+        match ecad_core::document::save_drawing_as(self.drawing.as_ref(), path, self.save_text) {
             Ok(()) => {
                 self.path = Some(path.to_path_buf());
                 self.display_name = path
@@ -77,6 +77,19 @@ impl SheetView {
             cx.notify();
         } else {
             self.save_as(cx);
+        }
+    }
+
+    /// Save in the text form (for version control), or compressed, from
+    /// now on: straight away if the drawing has a file, else asking where.
+    pub(crate) fn save_in_form(&mut self, text: bool, cx: &mut Context<Self>) {
+        self.save_text = text;
+        match self.path.clone() {
+            Some(path) => {
+                self.write_to(&path);
+                cx.notify();
+            }
+            None => self.save_as(cx),
         }
     }
 
@@ -483,6 +496,8 @@ impl SheetView {
                     eprintln!("{}: {note}", path.display());
                 }
                 self.drawing = Arc::new(drawing);
+                // Saved again the way it was.
+                self.save_text = ecad_core::document::is_text_file(path);
                 self.path = Some(path.to_path_buf());
                 self.display_name = path
                     .file_stem()

@@ -30,6 +30,8 @@ gpui::actions!(
         Open,
         Save,
         SaveAs,
+        SaveAsText,
+        SaveCompressed,
         ExportBom,
         ExportNetlist,
         ExportSvg,
@@ -83,6 +85,12 @@ fn main() {
             });
             cx.on_action(|_: &SaveAs, cx| {
                 with_sheet(cx, |view, _window, cx| view.save_as(cx));
+            });
+            cx.on_action(|_: &SaveAsText, cx| {
+                with_sheet(cx, |view, _window, cx| view.save_in_form(true, cx));
+            });
+            cx.on_action(|_: &SaveCompressed, cx| {
+                with_sheet(cx, |view, _window, cx| view.save_in_form(false, cx));
             });
             cx.on_action(|_: &ExportBom, cx| {
                 with_sheet(cx, |view, _window, cx| view.export_bom(cx));
@@ -335,6 +343,8 @@ fn menus() -> Vec<Menu> {
                 open_recent_menu(),
                 MenuItem::action("Save", Save),
                 MenuItem::action("Save As…", SaveAs),
+                MenuItem::action("Save as Text (for Version Control)", SaveAsText),
+                MenuItem::action("Save Compressed", SaveCompressed),
                 MenuItem::separator(),
                 MenuItem::submenu(Menu {
                     name: "Export".into(),

@@ -254,6 +254,38 @@ pub fn save_drawing(drawing: &Drawing, path: impl AsRef<Path>) -> Result<()> {
     Ok(())
 }
 
+/// The drawing in its text form ([`crate::text_form`]): the same envelope
+/// and body, as readable, stable-ordered JSON, not compressed.
+pub fn write_drawing_text(drawing: &Drawing) -> Result<Vec<u8>> {
+    let envelope = serde_json::json!({
+        "format": FORMAT_DRAWING,
+        "version": DRAWING_VERSION,
+        "revision": DRAWING_REVISION,
+        "body": serde_json::to_value(drawing)?,
+    });
+    Ok(crate::text_form::to_text(&envelope).into_bytes())
+}
+
+/// Save the drawing, as text ([`write_drawing_text`]) or compressed.
+pub fn save_drawing_as(drawing: &Drawing, path: impl AsRef<Path>, text: bool) -> Result<()> {
+    let bytes = if text {
+        write_drawing_text(drawing)?
+    } else {
+        write_drawing(drawing)?
+    };
+    fsutil::write_atomic(path, bytes)?;
+    Ok(())
+}
+
+/// Whether the file at `path` is in the text form (not compressed).
+pub fn is_text_file(path: impl AsRef<Path>) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 2];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok_and(|()| !gzip::is_gzip(&head))
+}
+
 // MARK: - Parts
 
 pub fn read_part(bytes: &[u8]) -> Result<Part> {

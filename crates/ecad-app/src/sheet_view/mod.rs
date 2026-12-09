@@ -140,6 +140,9 @@ pub struct SheetView {
     path: Option<PathBuf>,
     /// Changes not yet saved to disk (drives autosave).
     dirty: bool,
+    /// Whether the drawing is saved in the text form (for version
+    /// control) rather than compressed.
+    save_text: bool,
     autosave_scheduled: bool,
     focus: FocusHandle,
 

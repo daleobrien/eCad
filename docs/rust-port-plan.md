@@ -1272,3 +1272,13 @@ original Swift sources have been removed from the repository.
   moved by arrow keys, isn't nudged, and a Suggest fix won't move it; the
   footprint's details (one or several) choose Free or Locked.
   `tests/candidates.rs`, `tests/nudges.rs`. P6 is done.
+- **2026-12-09 (S8: text form):** `ecad-core::text_form::to_text` writes
+  an envelope as stable JSON (envelope keys first, other keys sorted, two
+  spaces in, lists of up to eight plain values within 72 characters on
+  one line); `document::write_drawing_text`, `save_drawing_as(.., text)`
+  and `is_text_file`. Reading needed nothing: uncompressed files were
+  read already. The app keeps `save_text` per drawing (set from the file
+  on open; autosave, Save, Save As and library-edit saves follow it) and
+  File gains Save as Text (for Version Control) and Save Compressed.
+  `tests/format.rs`: the text reads back the same and is byte-stable;
+  a saved text file is known as one.

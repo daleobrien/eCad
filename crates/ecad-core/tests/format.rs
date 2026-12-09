@@ -418,3 +418,41 @@ fn the_view_keeps_how_the_board_is_shown_and_the_open_cards() {
     assert_eq!(older.cards, Cards::default());
     assert!(older.cards.connections && older.cards.layer_groups_folded.is_none());
 }
+
+#[test]
+fn the_text_form_reads_back_the_same_and_is_stable() {
+    use ecad_core::document::write_drawing_text;
+    let drawing = read_drawing(&fixture("drawing-v2-r19.json")).unwrap();
+    let text = write_drawing_text(&drawing).unwrap();
+    // Readable text, the envelope first.
+    let shown = String::from_utf8(text.clone()).unwrap();
+    assert!(
+        shown.starts_with("{\n  \"format\": \"ecad.drawing\",\n  \"version\": "),
+        "{}",
+        &shown[..80]
+    );
+    assert_eq!(inspect(&text).unwrap().revision, DRAWING_REVISION);
+    // Points on one line each.
+    assert!(
+        shown.contains("\"offset\": [10.0, 5.0]"),
+        "points not inline"
+    );
+    // The same drawing back, and the same text again.
+    let back = read_drawing(&text).unwrap();
+    assert_eq!(back, drawing);
+    assert_eq!(write_drawing_text(&back).unwrap(), text);
+}
+
+#[test]
+fn a_saved_text_file_is_known_as_one() {
+    use ecad_core::document::{is_text_file, save_drawing_as};
+    let drawing = read_drawing(&fixture("drawing-v2-r19.json")).unwrap();
+    let dir = std::env::temp_dir().join(format!("ecad-text-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("a.ecad");
+    save_drawing_as(&drawing, &path, true).unwrap();
+    assert!(is_text_file(&path));
+    save_drawing_as(&drawing, &path, false).unwrap();
+    assert!(!is_text_file(&path));
+    std::fs::remove_dir_all(&dir).ok();
+}

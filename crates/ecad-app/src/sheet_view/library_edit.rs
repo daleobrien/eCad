@@ -303,9 +303,12 @@ impl SheetView {
                     edit.redo.clear();
                     // Saved straight away, so quitting mid-edit keeps it.
                     edit.dirty = match &edit.path {
-                        Some(path) => {
-                            ecad_core::document::save_drawing(edit.drawing.as_ref(), path).is_err()
-                        }
+                        Some(path) => ecad_core::document::save_drawing_as(
+                            edit.drawing.as_ref(),
+                            path,
+                            self.save_text,
+                        )
+                        .is_err(),
                         None => true,
                     };
                 }

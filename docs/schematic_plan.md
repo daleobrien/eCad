@@ -236,8 +236,13 @@ variants.
 
 ## Phase 8: version control and change
 
-- [ ] **A text form of the drawing:** an option to save as readable,
+- [x] **A text form of the drawing:** an option to save as readable,
   stable-ordered text (diff-friendly), alongside the compressed format.
+  *`document::write_drawing_text` / `save_drawing_as` and `text_form`:
+  the same envelope, uncompressed, keys in a fixed order, short lists of
+  plain values on one line. File ▸ Save as Text switches a drawing to it
+  (and Save Compressed back); a drawing opened from text saves as text.
+  The saved view still changes as you look around.*
 - [ ] **Visual diff:** compare the drawing with another version (a file, or
   a git commit) and see added, removed and changed parts and nets marked on
   the sheet, with a list to step through.

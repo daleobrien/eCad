@@ -68,6 +68,7 @@ pub mod swaps;
 pub mod teardrop;
 #[cfg(test)]
 mod test_copper;
+pub mod text_form;
 pub mod text_layout;
 pub mod tidy_sheet;
 pub mod topo;

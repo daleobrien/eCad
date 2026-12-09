@@ -37,6 +37,14 @@ key inside it (the Swift app's files carried `"version": 1`), or is taken as
 current. **Tools ▸ Upgrade Files…** re-saves every file in the library at the
 current version.
 
+**The text form** (drawings, for version control) is the same envelope
+and body, not compressed, written as JSON in a fixed order: the
+envelope's `format`, `version`, `revision` and `body` first, every other
+object's keys sorted, one per line and indented two spaces; a list of up
+to eight plain values (a point, pin numbers) on one line. Writing the
+same drawing twice gives the same bytes. It's read as any uncompressed
+file is (`document::write_drawing_text`, `text_form`).
+
 ### Versions
 
 | Version | Change |

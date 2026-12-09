@@ -196,7 +196,7 @@ impl SheetView {
         self.push_undo();
         if let Some(board) = self.board_mut() {
             for placement in &mut board.placements {
-                if ids.contains(&placement.id) {
+                if ids.contains(&placement.id) && !placement.locked {
                     placement.rotation = (placement.rotation + std::f64::consts::FRAC_PI_2)
                         .rem_euclid(std::f64::consts::TAU);
                 }
@@ -216,7 +216,7 @@ impl SheetView {
         self.push_undo();
         if let Some(board) = self.board_mut() {
             for placement in &mut board.placements {
-                if ids.contains(&placement.id) {
+                if ids.contains(&placement.id) && !placement.locked {
                     placement.offset += d;
                 }
             }

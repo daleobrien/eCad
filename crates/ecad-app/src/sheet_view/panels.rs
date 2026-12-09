@@ -241,6 +241,25 @@ impl SheetView {
                         .child(div().w(px(90.0)).text_sm().child("Side"))
                         .child(side),
                 );
+                let lock = chooser(
+                    cx,
+                    "placement-lock",
+                    vec![
+                        Choice::text("Free", false),
+                        Choice::text("Locked", true)
+                            .tip("Kept where it is: not dragged, turned or nudged"),
+                    ],
+                    placement.locked,
+                    move |this, locked, cx| this.set_placements_locked(&[id], locked, cx),
+                );
+                content = content.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(div().w(px(90.0)).text_sm().child("Position"))
+                        .child(lock),
+                );
                 content =
                     content.child(self.footprint_row(placement.part, &placement.footprint, cx));
                 if let Some(row) = self.notch_row(&placement.footprint, cx) {

@@ -358,7 +358,12 @@ showing the design check:
 - **PCB** — shown when you click on the board. Clicking the board itself shows
   its settings (scale, width, height, layers); clicking a footprint, track or
   via shows only that item's details (a footprint's side, rotation and
-  position, or the via or track below).
+  position, or the via or track below). A footprint's **Position** is
+  **Free** or **Locked**: a locked one stays where it is when dragged,
+  turned or moved with the arrow keys (with others selected, they move
+  and it stays), placement nudges never suggest moving it, and a
+  suggested fix won't move it. Typing its X, Y or rotation still moves
+  it. Several footprints can be locked or freed together.
 
 The **Check Connections** button, in a group of its own in the toolbar, swaps
 the panel for the design check's problems (see below) until you press it again.
@@ -972,12 +977,23 @@ the same control: a grey strip with the chosen option raised in white.
   **Nudges** small moves or turns of parts that would leave fewer
   connections crossing, or as few and a millimetre or more shorter ("Turn
   R1 180°", "Move C3 2 mm left"), one per part, best first. Each part
-  nothing is routed to yet is tried turned a quarter or half turn where it
+  nothing is routed to yet, and not locked, is tried turned a quarter or half turn where it
   is, and moved 1 or 2 mm each way, staying on the board, clear of other
   parts' courtyards on its face, and clear of other nets' tracks and vias.
   Click a nudge to see it as a ghost (the part's pads where they'd go, and
   their connections); **Move** makes it, as one undo. Pin and gate swaps
   are listed the same way under **Swaps** (see Pin and gate swaps).
+- **Candidates.** **Compare** in the Connections card routes the same
+  connections Suggest would (the selected footprints', or all) up to three
+  ways: **Shortest first** (short hops take the direct ways), **Longest
+  first** (long runs get the open space) and, on two or more layers,
+  **Bottom first** (tracks steered onto the bottom). Ways that lay the
+  same copper show once. Each lists how many it routed, their length,
+  their vias, and how much room its copper has to spare at its closest
+  to another net (shown when under a millimetre), with which is best at
+  what. Click one to see it as ghosts; **Accept all** lays it, as with
+  Suggest. **Stop** keeps the ways finished; changing the board drops
+  them.
 - **Sketch a path.** **Sketch** in the Connections card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the

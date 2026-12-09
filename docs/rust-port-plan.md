@@ -1257,3 +1257,18 @@ original Swift sources have been removed from the repository.
   it. The Connections card lists Nudges: clicking one ghosts it on the
   board (pads where they'd go, its connections), Move makes it as one
   undo. `tests/nudges.rs`. Candidates to compare are next.
+- **2026-12-09 (P6: candidates; locked placements):**
+  `suggest::candidates_each` routes the connections asked for up to three
+  ways (shortest first, longest first, and on two or more layers steered
+  onto the bottom by a board-wide `LayerPaint`), drops ways laying the
+  same copper, and scores each `Candidate` on routed count, length, vias
+  and margin (its copper's least room beyond the gap to other nets, kept
+  when under 1 mm); `each` reports progress and can stop, `done` hands
+  each over as scored. `suggest_steered` and `plan_connection_along` take
+  a `Steer`. The Connections card's Compare runs it in the background;
+  clicking a candidate shows it as Suggest's ghosts, laid with Accept all.
+  `BoardPlacement.locked` (drawing revision 19, fixture
+  `drawing-v2-r19.json`): a locked footprint isn't dragged, turned or
+  moved by arrow keys, isn't nudged, and a Suggest fix won't move it; the
+  footprint's details (one or several) choose Free or Locked.
+  `tests/candidates.rs`, `tests/nudges.rs`. P6 is done.

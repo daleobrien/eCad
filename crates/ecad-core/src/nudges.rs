@@ -2,8 +2,8 @@
 //! the board's connections crossing less, or shorter, suggested to be
 //! shown as ghosts and made with a click.
 //!
-//! Each part whose pads nothing is routed to yet (no track or via on them)
-//! is tried turned a quarter or half turn where it is, and moved 1 or 2 mm
+//! Each part whose pads nothing is routed to yet (no track or via on them),
+//! and that isn't locked where it is, is tried turned a quarter or half turn where it is, and moved 1 or 2 mm
 //! each way. A try must stay on the board, keep clear of the other parts'
 //! courtyards on its face, and keep its pads clear of other nets' tracks
 //! and vias. Each is scored on the ratsnest, as swaps are
@@ -180,7 +180,7 @@ pub fn suggest(
 
     let mut work = copper.clone();
     let mut out: Vec<Nudge> = Vec::new();
-    for placement in &board.placements {
+    for placement in board.placements.iter().filter(|p| !p.locked) {
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
         };

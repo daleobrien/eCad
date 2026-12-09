@@ -11,6 +11,7 @@ mod board_layers;
 mod board_multi;
 mod board_route;
 mod bus_view;
+mod candidates_card;
 mod cards;
 mod caret;
 mod check_panel;
@@ -281,6 +282,8 @@ pub struct SheetView {
     reflow: reflow_live::ReflowState,
     /// Suggested routes, shown as ghosts until accepted or dismissed.
     suggesting: Option<suggesting::Suggesting>,
+    /// Ways of routing to compare (P6 candidates), while shown.
+    candidates: Option<candidates_card::Candidates>,
     /// The routing job running away from the screen, if any.
     routing_job: Option<routing_job::RoutingJob>,
     /// How many routing jobs have been started, to tell them apart.

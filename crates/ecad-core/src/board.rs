@@ -356,6 +356,10 @@ pub struct BoardPlacement {
     /// Which side of the board it sits on; nil is the top.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<CopperLayer>,
+    /// Kept where it is: dragging, arrow keys and turning leave it, and
+    /// placement nudges don't suggest moving it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -372,6 +376,7 @@ impl Default for BoardPlacement {
             offset: Pt::ORIGIN,
             rotation: 0.0,
             side: None,
+            locked: false,
             extra: Default::default(),
         }
     }

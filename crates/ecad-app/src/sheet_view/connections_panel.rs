@@ -111,6 +111,7 @@ impl SheetView {
             .children(self.swaps_section(cx))
             .children(self.nudges_section(cx))
             .child(self.suggest_section(cx))
+            .children(self.candidates_section(cx))
             .children(self.lay_note.clone().map(quiet))
             .child(shown)
     }

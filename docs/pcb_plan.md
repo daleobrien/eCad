@@ -259,9 +259,17 @@ The main way of working once Phase 4 is in.
   shared with swaps); each part's best that leaves fewer crossings, or as
   few and 1 mm shorter, is listed in the Connections card, shown as a
   ghost when picked. Vias aren't counted: they come with routing.*
-- [ ] **Candidates:** for a region or the whole board, the engine produces
+- [x] **Candidates:** for a region or the whole board, the engine produces
   two or three distinct results (different layer use, different order) to
   compare side by side, scored on length, vias, and rule margins.
+  *`suggest::candidates_each`: the connections Suggest would route
+  (selected footprints' or all), laid shortest first, longest first and,
+  on two or more layers, steered onto the bottom (a `LayerPaint` over the
+  board, through `suggest_steered`); ways laying the same copper are
+  dropped. Each is scored on routed count, length, vias and its least
+  room beyond the gap to other nets. The Connections card's **Compare**
+  lists them; one is shown at a time as Suggest's ghosts rather than side
+  by side, and laid with Accept all.*
 
 ## Phase 7: copper pours that are always right
 

@@ -249,7 +249,7 @@ impl SheetView {
                     let ids = self.board_selection.clone();
                     if let Some(board) = self.board_mut() {
                         for placement in &mut board.placements {
-                            if ids.contains(&placement.id) {
+                            if ids.contains(&placement.id) && !placement.locked {
                                 placement.offset += delta;
                             }
                         }

@@ -17,6 +17,29 @@ fn degrees(radians: f64) -> String {
 
 impl SheetView {
     /// Put all of footprints `ids` on the bottom (or the top), as one undo.
+    /// Lock the placements `ids` where they are, or free them.
+    pub(crate) fn set_placements_locked(
+        &mut self,
+        ids: &[Uuid],
+        locked: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.push_undo();
+        let mut changed = false;
+        if let Some(board) = self.board_mut() {
+            for p in board.placements.iter_mut().filter(|p| ids.contains(&p.id)) {
+                if p.locked != locked {
+                    p.locked = locked;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn set_placements_side(
         &mut self,
         ids: &[Uuid],
@@ -138,6 +161,28 @@ impl SheetView {
                 },
             ));
 
+        let locked = shared(placements.iter().map(|(p, _)| p.locked));
+        let lock_ids = ids.clone();
+        let lock_row = div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(super::panels::field_label("Position"))
+            .child(chooser(
+                cx,
+                "placements-lock",
+                vec![
+                    Choice::text("Free", Some(false)),
+                    Choice::text("Locked", Some(true))
+                        .tip("Kept where they are: not dragged, turned or nudged"),
+                ],
+                locked,
+                move |this, locked, cx| {
+                    if let Some(locked) = locked {
+                        this.set_placements_locked(&lock_ids, locked, cx);
+                    }
+                },
+            ));
         let rotation = shared(placements.iter().map(|(p, _)| degrees(p.rotation)));
         let footprint = shared(placements.iter().map(|(p, _)| p.footprint.clone()));
         let part_ids: Vec<Uuid> = placements.iter().map(|(p, _)| p.part).collect();
@@ -148,6 +193,7 @@ impl SheetView {
                 .gap(px(3.0))
                 .child(div().font_weight(FontWeight::BOLD).child(title))
                 .child(side_row)
+                .child(lock_row)
                 .child(self.placements_rotation_row(rotation, cx))
                 .child(self.footprint_row_for(part_ids, footprint.as_deref(), None, cx))
                 .child(self.arrange_section(true, cx)),

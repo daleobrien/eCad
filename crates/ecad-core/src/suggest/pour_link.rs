@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use super::{plan_route, put, Request, Setup, Why};
+use super::{put, Request, Setup, Why};
 use crate::band::Style;
 use crate::board::{CopperLayer, Via};
 use crate::board_copper::{layer_bit, BoardCopper};
@@ -21,6 +21,7 @@ use crate::netlist::Netlist;
 use crate::pour::{fill_board, piece_contains, Fill};
 use crate::route::Router;
 use crate::rules::{guessed_base, net_style};
+use crate::topo::Steer;
 use crate::topo::{Map, Plan, VIA_COST};
 
 /// How far from a pad's edge a stub reaches for its pour, millimetres.
@@ -86,7 +87,26 @@ pub fn plan_connection(
     pours: &mut Pours,
     request: Request,
 ) -> Result<Laying, Why> {
-    let direct = plan_route(drawing, footprints, netlist, request);
+    plan_connection_along(
+        drawing,
+        footprints,
+        netlist,
+        pours,
+        request,
+        Steer::default(),
+    )
+}
+
+/// [`plan_connection`], its track steered by `steer`.
+pub fn plan_connection_along(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    pours: &mut Pours,
+    request: Request,
+    steer: Steer<'_>,
+) -> Result<Laying, Why> {
+    let direct = super::plan_along(drawing, footprints, netlist, request, steer);
     let has_pours = drawing
         .board_page_index()
         .and_then(|page| drawing.pages[page].board.as_ref())

@@ -230,3 +230,16 @@ fn a_nudge_stays_on_the_board() {
         assert!(nudge.placement.offset.x <= 39.0, "{}", nudge.text);
     }
 }
+
+#[test]
+fn a_locked_part_isnt_nudged() {
+    let (mut drawing, footprints) = apart(false);
+    drawing.pages[1].board.as_mut().unwrap().placements[0].locked = true;
+    let found = suggest(&drawing, &footprints);
+    assert!(!found.iter().any(|n| n.text.contains("R1")), "{found:?}");
+    // J1 isn't locked: it's moved towards R1 instead.
+    assert!(
+        found.iter().any(|n| n.text == "Move J1 2 mm left"),
+        "{found:?}"
+    );
+}

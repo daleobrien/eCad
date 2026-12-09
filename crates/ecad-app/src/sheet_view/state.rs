@@ -98,6 +98,7 @@ impl SheetView {
             lay_note: None,
             reflow: Default::default(),
             suggesting: None,
+            candidates: None,
             routing_job: None,
             routing_jobs: 0,
             sketch: None,

@@ -125,6 +125,8 @@ impl SheetView {
         if let Some(job) = self.routing_job.take() {
             job.progress.stop.store(true, Ordering::Relaxed);
         }
+        // Candidates coming in stop where they are.
+        self.candidates_stopped();
         // Suggestions coming in stop where they are.
         if let Some(s) = self.suggesting.as_mut() {
             s.stopped();

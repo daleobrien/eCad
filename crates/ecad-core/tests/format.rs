@@ -290,6 +290,15 @@ fn swappable_pins_and_swaps_to_review_load_at_revision_eighteen() {
 }
 
 #[test]
+fn a_locked_placement_loads_at_revision_nineteen() {
+    let drawing = round_trips("drawing-v2-r19.json");
+    let board = drawing.pages[0].board.as_ref().unwrap();
+    let placement = board.placements.last().unwrap();
+    assert!(placement.locked);
+    assert_eq!(placement.footprint, "R_0805");
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();

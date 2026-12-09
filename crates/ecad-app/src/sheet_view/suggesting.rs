@@ -41,7 +41,7 @@ pub(crate) struct Suggesting {
 
 impl Suggesting {
     /// Shown, like `list`, with nothing coming in.
-    fn settled(
+    pub(crate) fn settled(
         list: Vec<Suggestion>,
         made_from: Weak<Drawing>,
         stroke: Option<Vec<Pt>>,
@@ -369,12 +369,26 @@ impl SheetView {
     /// Try `fix`: move its footprint (its routes following) and suggest
     /// again, along the same stroke if they were sketched.
     fn try_fix(&mut self, fix: &MoveFix, cx: &mut Context<Self>) {
+        let locked = self
+            .board_ref()
+            .and_then(|b| b.placements.iter().find(|p| p.id == fix.placement))
+            .is_some_and(|p| p.locked);
+        if locked {
+            self.lay_note =
+                Some("That footprint is locked: free it in its Placement to move it.".into());
+            cx.notify();
+            return;
+        }
         let stroke = self.suggesting.as_ref().and_then(|s| s.stroke.clone());
         self.push_undo();
         if let Some(page) = self.drawing.board_page_index() {
             let drawing = Arc::make_mut(&mut self.drawing);
             if let Some(board) = drawing.pages[page].board.as_mut() {
-                if let Some(p) = board.placements.iter_mut().find(|p| p.id == fix.placement) {
+                if let Some(p) = board
+                    .placements
+                    .iter_mut()
+                    .find(|p| p.id == fix.placement && !p.locked)
+                {
                     p.offset += fix.by;
                 }
             }
@@ -405,6 +419,13 @@ impl SheetView {
                     "Suggest",
                     false,
                     |this, cx| this.start_suggest(cx),
+                ))
+                .child(action_button(
+                    cx,
+                    "compare",
+                    "Compare",
+                    false,
+                    |this, cx| this.start_candidates(cx),
                 ))
                 .child(action_button(
                     cx,

@@ -4,6 +4,7 @@
 //! where there's one ("A track needs 0.65 mm between U3 pad 2 and U3 pad 3;
 //! there's 0.40 mm", "Move J1 0.3 mm right").
 
+mod candidates;
 mod nudge;
 mod paint;
 pub mod pair;
@@ -14,9 +15,10 @@ mod sketch;
 mod tests;
 mod why;
 
+pub use candidates::{candidates_each, Candidate};
 pub use nudge::{nudge, nudge_with};
 pub use paint::{paint_layer, paint_with, Painted};
-pub use pour_link::{cost, plan_connection, Pours};
+pub use pour_link::{cost, plan_connection, plan_connection_along, Pours};
 pub use reroute::{reroute, Reroute};
 pub use sketch::{picked, sketch, sketch_each};
 pub use why::diagnose;
@@ -262,6 +264,17 @@ pub fn suggest_each(
     wanted: &[(End, End)],
     each: &mut dyn FnMut(Suggestion) -> bool,
 ) {
+    suggest_steered(drawing, footprints, wanted, Steer::default(), each);
+}
+
+/// [`suggest_each`], each track steered by `steer`.
+pub fn suggest_steered(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    steer: Steer<'_>,
+    each: &mut dyn FnMut(Suggestion) -> bool,
+) {
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
     let mut pours = Pours::default();
@@ -276,7 +289,8 @@ pub fn suggest_each(
             to_layers: None,
             width: None,
         };
-        let result = plan_connection(&drawing, footprints, &netlist, &mut pours, request);
+        let result =
+            plan_connection_along(&drawing, footprints, &netlist, &mut pours, request, steer);
         if let Ok(laying) = &result {
             pours.put(&mut drawing, laying);
         }

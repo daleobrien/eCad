@@ -1282,3 +1282,15 @@ original Swift sources have been removed from the repository.
   File gains Save as Text (for Version Control) and Save Compressed.
   `tests/format.rs`: the text reads back the same and is byte-stable;
   a saved text file is known as one.
+- **2026-12-09 (S8: visual diff):** `ecad_core::diff::compare(old, new)`
+  lists `PartDiff`s (matched by id; reference, value, part, footprint,
+  details, sheet, moved or redrawn, judged by the drawing shifted by its
+  bounds' move) and `NetDiff`s (matched by name when named, else by most
+  pins shared, pins named "R1.2"; joined, left, renamed, added, removed),
+  with `summary` and `text`. `versions(path, n)` and `read_at_commit`
+  shell out to git. App: `compare_card.rs` (File ▸ Compare With…, the
+  Changes card: versions, Another File…, the list, Previous/Next, going
+  to a change), `render::ChangeMarks` in `PageContext` (boxes, removed
+  parts drawn faintly), changed nets through the tints. The diff is
+  cached per drawing and redone after edits (3.5 ms on 36Keys).
+  `tests/diff.rs`, including a git round trip.

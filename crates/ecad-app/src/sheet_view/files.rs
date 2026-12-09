@@ -550,6 +550,7 @@ impl SheetView {
         self.view_synced = None;
         self.page_views.clear();
         self.fit_undo = None;
+        self.compare = None;
         // Routing for the drawing that was open stops.
         self.dismiss_suggestions();
         self.stop_routing();

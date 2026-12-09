@@ -81,6 +81,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 ## Stage 7: as wanted
 
 - [ ] **S8:** a text form of the drawing, visual diff, history timeline.
+  (Text form and visual diff done.)
 - [ ] **S9:** live values and calculators on the sheet.
 - [ ] **P9:** DFM checks, cost and lead-time hints.
 

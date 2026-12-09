@@ -41,6 +41,7 @@ pub(crate) use self::text_svg::Face;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
 pub(crate) use self::topo::*;
+use ecad_core::Extent;
 
 use crate::settings::{board as board_colors, canvas, palette, ui};
 use ecad_core::line_style::{bezier_points, dash};
@@ -179,6 +180,16 @@ pub struct PageContext<'a> {
     /// Pins swapped and not yet reviewed, by part: their numbers, or
     /// `None` for all its pins (see [`ecad_core::swaps::shown`]).
     pub swapped: &'a HashMap<Uuid, Option<HashSet<i32>>>,
+    /// Changes marked while comparing with another version.
+    pub changes: &'a ChangeMarks,
+}
+
+/// Parts marked by a visual diff: boxed in a colour, or (removed) drawn
+/// faintly where they were.
+#[derive(Default)]
+pub struct ChangeMarks {
+    pub parts: HashMap<Uuid, Rgba>,
+    pub removed: Vec<ecad_core::Part>,
 }
 
 pub fn paint_page(
@@ -214,9 +225,24 @@ pub fn paint_page(
             draw_primitive_bolder(item, color, extra, false, view, window, cx);
         }
     }
+    // Removed parts, faintly where they were.
+    for part in &context.changes.removed {
+        let faint = Rgba {
+            a: 0.35,
+            ..crate::settings::canvas::DIFF_REMOVED
+        };
+        for item in part.items.iter().filter(|i| !i.is_hidden()) {
+            draw_primitive(item, faint, view, window, cx);
+        }
+        let r = part.bounds().inset(-3.0);
+        stroke_rect_model(view, r, 1.5, crate::settings::canvas::DIFF_REMOVED, window);
+    }
     for part in &page.parts {
         if hidden.contains(&part.id) {
             continue;
+        }
+        if let Some(&colour) = context.changes.parts.get(&part.id) {
+            stroke_rect_model(view, part.bounds().inset(-3.0), 1.5, colour, window);
         }
         // Selected parts are drawn blue and bolder, hovered ones a lighter
         // blue and a little bolder, instead of being boxed.

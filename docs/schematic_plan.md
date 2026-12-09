@@ -243,9 +243,16 @@ variants.
   plain values on one line. File ▸ Save as Text switches a drawing to it
   (and Save Compressed back); a drawing opened from text saves as text.
   The saved view still changes as you look around.*
-- [ ] **Visual diff:** compare the drawing with another version (a file, or
+- [x] **Visual diff:** compare the drawing with another version (a file, or
   a git commit) and see added, removed and changed parts and nets marked on
   the sheet, with a list to step through.
+  *`ecad_core::diff`: parts matched by id (reference, value, part,
+  footprint, details, sheet, moved or redrawn), nets by name when named
+  else by the pins they share most (pins joined, left, renamed, added,
+  removed); `versions` and `read_at_commit` run `git log` / `git show`.
+  File ▸ Compare With… opens the Changes card; marks are boxes round
+  parts, removed parts drawn faintly, nets' wires tinted. Board changes
+  aren't compared yet.*
 - [ ] **History timeline:** a scrubber over the undo history (and saved
   versions) to see the design at any earlier point, and branch from it.
 

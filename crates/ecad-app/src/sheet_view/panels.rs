@@ -68,6 +68,10 @@ impl SheetView {
         if let Some(pins) = self.pin_table_card(cx) {
             return inspector_frame(content.child(pins));
         }
+        // Comparing with another version: the changes first.
+        if let Some(changes) = self.compare_card(cx) {
+            content = content.child(changes);
+        }
         let mut selected: Vec<Uuid> = self.selection.iter().copied().collect();
         // Editing a library part or footprint never shows the sheet: a part's
         // own details stand in for it, and a footprint's summary.

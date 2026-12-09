@@ -213,7 +213,10 @@ impl Render for SheetView {
         let page_count = drawing.pages.len();
         let off_page = drawing.off_page_nets();
         let netlist = &derived.netlist;
-        let tints = net_tint_colours(&drawing, netlist);
+        let mut tints = net_tint_colours(&drawing, netlist);
+        // Comparing: changed parts and nets marked.
+        let (changes, changed_nets) = self.change_marks(page_index);
+        tints.extend(changed_nets);
         let junctions = netlist
             .junctions
             .get(&page_index)
@@ -307,6 +310,7 @@ impl Render for SheetView {
                                 unfitted: &unfitted,
                                 values: &variant_values,
                                 swapped: &swapped,
+                                changes: &changes,
                             };
                             // An endless board covers the whole view: no sheet.
                             let endless = endless.then(|| {

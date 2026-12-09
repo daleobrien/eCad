@@ -172,6 +172,25 @@ pub(crate) mod canvas {
         b: 0.20,
         a: 1.0,
     };
+    /// Visual diff: parts and nets added, removed, changed.
+    pub(crate) const DIFF_ADDED: Rgba = Rgba {
+        r: 0.15,
+        g: 0.65,
+        b: 0.25,
+        a: 1.0,
+    };
+    pub(crate) const DIFF_REMOVED: Rgba = Rgba {
+        r: 0.85,
+        g: 0.20,
+        b: 0.20,
+        a: 1.0,
+    };
+    pub(crate) const DIFF_CHANGED: Rgba = Rgba {
+        r: 0.95,
+        g: 0.55,
+        b: 0.10,
+        a: 1.0,
+    };
     /// Pins swapped (on the sheet), until reviewed.
     pub(crate) const SWAPPED: Rgba = Rgba {
         r: 0.95,

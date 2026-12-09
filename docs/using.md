@@ -665,6 +665,24 @@ is saved as text again; **File ▸ Save Compressed** goes back. The view
 (zoom, pan, selection) is saved too, so those few lines change as you
 look around.
 
+**File ▸ Compare With…** shows what changed since another version. The
+**Changes** card at the top of the Details panel lists the last commits
+that changed the drawing's file (when it's in a git repository; either
+form, compressed or text, works) and **Another File…**. Choose one to
+compare the drawing as it is now with it:
+
+- Parts added, removed or changed are listed by sheet and reference, with
+  what changed ("R1: value 10k → 4k7, moved", "U2: redrawn", "sheet Power
+  → Main"); nets with the pins that joined or left them ("VIN: R2.1 left"),
+  added, removed or renamed. Parts are matched by their identity, so a part
+  renumbered reads as changed, not removed and added.
+- On the sheet, changed parts are boxed in amber and added ones in green;
+  a removed part is drawn faintly in red where it was; changed nets' wires
+  and labels turn amber, added ones green.
+- Click a change, or **Previous** / **Next**, to go to it (its sheet,
+  centred, the part selected). The list follows your edits; **Done**
+  closes it.
+
 ## Exports
 
 Under **File ▸ Export**:

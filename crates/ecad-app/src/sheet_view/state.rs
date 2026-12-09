@@ -100,6 +100,7 @@ impl SheetView {
             reflow: Default::default(),
             suggesting: None,
             candidates: None,
+            compare: None,
             routing_job: None,
             routing_jobs: 0,
             sketch: None,

@@ -19,6 +19,7 @@ pub mod copper_edit;
 pub mod copper_index;
 pub mod courtyard;
 pub mod design_check;
+pub mod diff;
 pub mod document;
 pub mod draft;
 pub mod draft_edit;

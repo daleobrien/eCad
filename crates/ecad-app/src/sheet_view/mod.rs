@@ -17,6 +17,7 @@ mod caret;
 mod check_panel;
 mod check_status;
 mod commands;
+mod compare_card;
 mod connections_panel;
 mod copper_panel;
 mod derived;
@@ -287,6 +288,8 @@ pub struct SheetView {
     suggesting: Option<suggesting::Suggesting>,
     /// Ways of routing to compare (P6 candidates), while shown.
     candidates: Option<candidates_card::Candidates>,
+    /// Comparing with another version (S8 visual diff), while open.
+    compare: Option<compare_card::Compare>,
     /// The routing job running away from the screen, if any.
     routing_job: Option<routing_job::RoutingJob>,
     /// How many routing jobs have been started, to tell them apart.

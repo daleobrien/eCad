@@ -200,6 +200,7 @@ impl SheetView {
                 None => content
                     .child(div().font_weight(FontWeight::BOLD).child("Board"))
                     .child(self.board_settings(&board, cx))
+                    .children(self.cost_card())
                     .child(self.connections_card(cx))
                     .children(self.swapped_card(cx))
                     .child(self.pours_card(&board, cx))

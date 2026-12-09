@@ -782,6 +782,16 @@ by side (inner layers by number); with more it becomes **‹ layer ›** buttons
 **L** still steps through the layers, and a via swaps to the layer at the same
 depth from the other side.
 
+The board's **Cost and lead time** card gives a rough idea of what the
+board as it stands costs to make and how many days it takes, relative to
+a basic board (two layers, up to 100 × 100 mm, ordinary drills and
+tracks, 1 oz copper: ×1.0, 2–3 days). It lists what raises it (more
+layers, a bigger board, drills under 0.3 mm, tracks under 0.127 mm, blind
+or buried vias, thicker copper), what two layers more would be, and, from
+four layers, two fewer if it still routes. The Connections card repeats
+the line while you route ("To make: ×2.5 · 3–4 days · 6 layers ×4.5 ·
+4–6 days"). It isn't a quote: check the fab's prices before ordering.
+
 Every choice in eCad — the layer chooser, a track's layer, a footprint's
 side, line style, fill, net symbol, a part's labels and pin names and the
 layer count — uses

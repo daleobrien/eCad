@@ -20,6 +20,7 @@ mod commands;
 mod compare_card;
 mod connections_panel;
 mod copper_panel;
+mod cost_card;
 mod derived;
 mod draft;
 mod draft_panel;

@@ -105,6 +105,7 @@ impl SheetView {
                 .child(quiet("with the new router".into()))
         });
         card.child(self.routability_strip(routability))
+            .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
             .children(route_all)
             .children(self.lengths_section(cx))

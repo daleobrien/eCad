@@ -18,6 +18,7 @@ pub mod checks;
 pub mod connections;
 pub mod copper_edit;
 pub mod copper_index;
+pub mod cost;
 pub mod courtyard;
 pub mod dc;
 pub mod design_check;

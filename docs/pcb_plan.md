@@ -341,9 +341,17 @@ The main way of working once Phase 4 is in.
   tracks, pads and vias nearer the outline than `FabLimits::edge`. The
   references eCad draws on the silkscreen aren't checked; T-junctions
   (a track ending mid-way along another) aren't counted as acid traps.*
-- [ ] **Cost and lead-time hints** for the board as it stands (layer count,
+- [x] **Cost and lead-time hints** for the board as it stands (layer count,
   smallest via, board size), so the trade-off of adding a layer is visible
   while routing.
+  *`ecad_core::cost`: `Features::of` (layers, outline size, smallest
+  plated drill of vias and pads, finest track, blind/buried vias, copper
+  weight), `estimate` (relative cost from layer factors ×0.9…×7 and more,
+  area past 100 × 100 mm, drills under 0.3/0.2 mm, tracks under 0.127 mm,
+  blind vias ×2, thick copper ×1.4; making days by layers plus extras),
+  `Hints` (now, two layers more, two fewer). The board's Cost and lead
+  time card and a line in the Connections card. A rough guide in the
+  shape of prototype price lists, not a fab's actual prices.*
 
 ## Conventions challenged, in short
 

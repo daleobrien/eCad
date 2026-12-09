@@ -1341,3 +1341,12 @@ original Swift sources have been removed from the repository.
   that face (through-hole on both), grouped per footprint and owner (36Keys:
   one warning for U1's 32 pads, rather than 32). Slivers: a fill piece's
   2·area/perimeter under the fab's track minimum. `tests/dfm.rs`.
+- **2026-12-10 (P9: cost and lead-time hints):** `ecad_core::cost`:
+  `Features::of(board, pad drills)`, `estimate` (cost relative to a basic
+  2-layer 100 × 100 mm board, with the reasons, and making days) and
+  `Hints` (now, two layers more, two fewer from four). The factors are
+  constants shaped like prototype-fab price lists, not any fab's prices.
+  App: `cost_card.rs` (the board's Cost and lead time card, and the
+  Connections card's "To make" line). 36Keys: 4 layers, ×2.5, 3–4 days;
+  6 layers would be 1.8 times that. `tests/cost.rs`. P9 is done, and with
+  it every stage of the roadmap (S9's optional ngspice run aside).

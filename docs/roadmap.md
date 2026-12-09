@@ -83,7 +83,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **S8:** a text form of the drawing, visual diff, history timeline.
 - [x] **S9:** live values and calculators on the sheet. (The optional
   ngspice run is left for if it's wanted.)
-- [ ] **P9:** DFM checks, cost and lead-time hints.
+- [x] **P9:** DFM checks, cost and lead-time hints.
 
 ## Keeping this page current
 

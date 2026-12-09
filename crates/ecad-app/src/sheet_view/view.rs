@@ -184,6 +184,8 @@ impl Render for SheetView {
         let reflowing = self.reflow_ghosts(cx);
         // Suggested routes, as ghosts.
         let suggested = self.suggestions_shown();
+        // A suggested placement nudge picked to see.
+        let placement_ghost = self.placement_ghost();
         // A stroke being sketched to route along.
         let sketch_stroke = self.sketch_shown().to_vec();
         let sketch_brush = self.brush_shown();
@@ -350,6 +352,13 @@ impl Render for SheetView {
                                     }),
                                     reflowing: reflowing.as_slice(),
                                     suggested: suggested.as_slice(),
+                                    nudge: placement_ghost.as_ref().map(
+                                        |(placement, footprint, lines)| crate::render::NudgeGhost {
+                                            placement,
+                                            footprint,
+                                            lines,
+                                        },
+                                    ),
                                     sketch: sketch_stroke.as_slice(),
                                     sketch_brush,
                                     pours: &pour_fills,

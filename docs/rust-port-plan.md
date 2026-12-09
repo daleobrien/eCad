@@ -1245,3 +1245,15 @@ original Swift sources have been removed from the repository.
   as text; Swaps to review (sheet and board details) lists swaps made
   with Reviewed, and the sheet marks their pins. `tests/swaps.rs`. S6 is
   done; P6's placement nudges and candidates are next.
+- **2026-12-09 (P6: placement nudges):** `ecad-core::nudges`: `suggest`
+  tries each part with nothing routed to it turned ±90° or 180° in place
+  and moved 1 or 2 mm each of eight ways; a try must keep its keep-out
+  on the board and off other parts' on its face, and its pads clear of
+  other nets' tracks and vias. Tries are scored on the ratsnest by the
+  new `connections::Score` (only the changed nets worked out again; swaps
+  use it too), and each part's best leaving fewer crossings, or as few
+  and 1 mm shorter, is a `Nudge` (the moved placement, its text, the
+  routability before and after, its new ratsnest lines); `apply` makes
+  it. The Connections card lists Nudges: clicking one ghosts it on the
+  board (pads where they'd go, its connections), Move makes it as one
+  undo. `tests/nudges.rs`. Candidates to compare are next.

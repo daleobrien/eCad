@@ -335,6 +335,14 @@ pub enum TitleCell {
 const TITLE_BLOCK_W: f64 = canvas::TITLE_BLOCK_W;
 const TITLE_BLOCK_H: f64 = canvas::TITLE_BLOCK_H;
 
+/// A placement nudge shown as a ghost: the footprint where it would go and
+/// the connections it would leave (board millimetres).
+pub struct NudgeGhost<'a> {
+    pub placement: &'a ecad_core::BoardPlacement,
+    pub footprint: &'a ecad_core::footprint::Footprint,
+    pub lines: &'a [(Pt, Pt)],
+}
+
 /// The PCB box on the sheet: area panel, board shape, footprints, tracks, vias.
 /// Extra board state drawn on top: selection, hover and the routing preview.
 pub struct BoardOverlay<'a> {
@@ -356,6 +364,8 @@ pub struct BoardOverlay<'a> {
     /// Suggested routes: ghosts for those found, a red ring and the reason
     /// where one got stuck.
     pub suggested: &'a [ecad_core::suggest::Suggestion],
+    /// A suggested placement nudge, as a ghost.
+    pub nudge: Option<NudgeGhost<'a>>,
     /// A stroke being sketched to route along, board millimetres.
     pub sketch: &'a [Pt],
     /// When the stroke is a paint brush: the layer it paints and how far

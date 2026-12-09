@@ -109,6 +109,7 @@ impl SheetView {
             .children(route_all)
             .children(self.lengths_section(cx))
             .children(self.swaps_section(cx))
+            .children(self.nudges_section(cx))
             .child(self.suggest_section(cx))
             .children(self.lay_note.clone().map(quiet))
             .child(shown)

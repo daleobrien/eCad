@@ -968,6 +968,16 @@ the same control: a grey strip with the chosen option raised in white.
   when the two are on different footprints, a fix to click ("Move J1
   0.3 mm right"), which moves it (its routes following) and suggests
   again.
+- **Placement nudges.** While placing, the Connections card lists under
+  **Nudges** small moves or turns of parts that would leave fewer
+  connections crossing, or as few and a millimetre or more shorter ("Turn
+  R1 180°", "Move C3 2 mm left"), one per part, best first. Each part
+  nothing is routed to yet is tried turned a quarter or half turn where it
+  is, and moved 1 or 2 mm each way, staying on the board, clear of other
+  parts' courtyards on its face, and clear of other nets' tracks and vias.
+  Click a nudge to see it as a ghost (the part's pads where they'd go, and
+  their connections); **Move** makes it, as one undo. Pin and gate swaps
+  are listed the same way under **Swaps** (see Pin and gate swaps).
 - **Sketch a path.** **Sketch** in the Connections card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the

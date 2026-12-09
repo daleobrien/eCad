@@ -33,6 +33,9 @@ pub(crate) struct Derived {
     /// The pin and gate swaps the board suggests, worked out when first
     /// asked for (see `swap_card`).
     pub(crate) swaps: RefCell<Option<Rc<Vec<ecad_core::swaps::Suggestion>>>>,
+    /// The placement nudges the board suggests, worked out when first
+    /// asked for (see `nudge_card`).
+    pub(crate) nudges: RefCell<Option<Rc<Vec<ecad_core::nudges::Nudge>>>>,
 }
 
 /// The last [`Derived`], and what it was made from.
@@ -122,5 +125,6 @@ fn work_out(
         connections,
         teardrops,
         swaps: RefCell::new(None),
+        nudges: RefCell::new(None),
     }
 }

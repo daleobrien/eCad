@@ -250,8 +250,15 @@ The main way of working once Phase 4 is in.
   renumbers the schematic's pins (a gate swap trades unit numbers too) and
   notes it in `Drawing.swapped`. Swaps are judged on the ratsnest, not by
   routing.*
-- [ ] **Placement nudges:** suggested small moves or rotations of parts
+- [x] **Placement nudges:** suggested small moves or rotations of parts
   that cut crossings or vias, shown as ghosts.
+  *`ecad-core::nudges`: each part with nothing routed to it is tried
+  turned (±90°, 180°) and moved 1 or 2 mm each of eight ways, kept on the
+  board, clear of other parts' keep-outs on its face and of other nets'
+  tracks and vias, and scored on the ratsnest (`connections::Score`,
+  shared with swaps); each part's best that leaves fewer crossings, or as
+  few and 1 mm shorter, is listed in the Connections card, shown as a
+  ghost when picked. Vias aren't counted: they come with routing.*
 - [ ] **Candidates:** for a region or the whole board, the engine produces
   two or three distinct results (different layer use, different order) to
   compare side by side, scored on length, vias, and rule margins.

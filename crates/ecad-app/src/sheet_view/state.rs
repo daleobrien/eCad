@@ -90,6 +90,7 @@ impl SheetView {
             stitch_pitch: 5.0,
             stitch_preview: None,
             connections_open: true,
+            nudge_shown: None,
             connections_all: false,
             bundle_ratsnest: true,
             show_congestion: false,

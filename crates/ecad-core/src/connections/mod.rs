@@ -9,12 +9,13 @@
 mod bundles;
 mod congestion;
 mod crossings;
+mod score;
 #[cfg(test)]
 mod tests;
 
 pub use bundles::Bundle;
 pub use congestion::Congestion;
-pub(crate) use crossings::crossing;
+pub(crate) use score::Score;
 
 use uuid::Uuid;
 

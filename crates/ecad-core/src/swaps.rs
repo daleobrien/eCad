@@ -22,8 +22,8 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::board_copper::{BoardCopper, RatsnestLine};
-use crate::connections::{crossing, Routability};
+use crate::board_copper::BoardCopper;
+use crate::connections::{Routability, Score};
 use crate::geometry::Pt;
 use crate::model::{Drawing, Part, PrimitiveKind};
 use crate::units::group_id;
@@ -460,33 +460,6 @@ pub fn shown(drawing: &Drawing) -> HashMap<Uuid, Option<HashSet<i32>>> {
     out
 }
 
-/// How many of `a` cross lines of `b` on other nets (each pair once when
-/// `a` and `b` are the same lines).
-fn crossings(a: &[RatsnestLine], b: &[RatsnestLine], same: bool) -> usize {
-    let mut n = 0;
-    for (i, x) in a.iter().enumerate() {
-        let others = if same { &b[i + 1..] } else { b };
-        n += others
-            .iter()
-            .filter(|y| x.net != y.net && crossing(x.from, x.to, y.from, y.to).is_some())
-            .count();
-    }
-    n
-}
-
-fn length(lines: &[RatsnestLine]) -> f64 {
-    lines.iter().map(|l| l.from.distance(l.to)).sum()
-}
-
-/// How routable `lines` are.
-fn routability(lines: &[RatsnestLine]) -> Routability {
-    Routability {
-        unrouted: lines.len(),
-        crossings: crossings(lines, lines, true),
-        length: length(lines),
-    }
-}
-
 /// The swaps worth making on the board in `copper`: each that leaves fewer
 /// connections crossing, or as few but shorter by half a millimetre or
 /// more, best first.
@@ -508,8 +481,8 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
         pads.entry((group, pad.number)).or_default().push(i);
     }
 
-    let lines = copper.unrouted();
-    let before = routability(&lines);
+    let score = Score::new(copper);
+    let before = score.before;
     let mut work = copper.clone();
     let mut out = Vec::new();
     // Try moving each pad in `moves` to the net of its partner; keep the
@@ -537,27 +510,14 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
             .flat_map(|&(i, net)| [net, copper.pads[i].net])
             .flatten()
             .collect();
-        let (old, kept): (Vec<RatsnestLine>, Vec<RatsnestLine>) =
-            lines.iter().cloned().partition(|l| nets.contains(&l.net));
         for &(i, net) in &changed {
             work.pads[i].net = net;
         }
-        let new = work.unrouted_of(Some(&nets));
+        let (after, _) = score.after(&work, &nets);
         for &(i, _) in &changed {
             work.pads[i].net = copper.pads[i].net;
         }
-        let after = Routability {
-            unrouted: before.unrouted - old.len() + new.len(),
-            crossings: before.crossings
-                - crossings(&old, &kept, false)
-                - crossings(&old, &old, true)
-                + crossings(&new, &kept, false)
-                + crossings(&new, &new, true),
-            length: before.length - length(&old) + length(&new),
-        };
-        let better = after.crossings < before.crossings
-            || (after.crossings == before.crossings && after.length < before.length - 0.5);
-        if better {
+        if score.better(after, 0.5) {
             out.push(Suggestion {
                 text: describe(drawing, &swap),
                 swap,

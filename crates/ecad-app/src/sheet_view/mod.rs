@@ -49,6 +49,7 @@ mod net_class_menu;
 mod net_edit;
 mod net_rail;
 mod no_connect;
+mod nudge_card;
 mod nudge_drag;
 mod pad_notch;
 mod pad_select;
@@ -263,6 +264,8 @@ pub struct SheetView {
     stitch_preview: Option<(Uuid, Vec<Pt>)>,
     /// Whether the board's details show the Connections card open.
     connections_open: bool,
+    /// The placement whose suggested nudge shows as a ghost.
+    nudge_shown: Option<Uuid>,
     /// Whether the Connections card lists every row, not just the first.
     connections_all: bool,
     /// Whether the ratsnest draws connections between two footprints as one

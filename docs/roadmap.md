@@ -76,7 +76,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **S6:** blocks (with their layout), parametric blocks, hierarchy you
   fold or open, variants.
 - [ ] **P6:** pin and gate swaps updating the schematic, placement nudges,
-  candidates to compare. (Swaps done.)
+  candidates to compare. (Swaps and nudges done.)
 
 ## Stage 7: as wanted
 

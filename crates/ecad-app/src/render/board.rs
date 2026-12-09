@@ -428,6 +428,9 @@ pub fn paint_board(
     // Routes following a dragged footprint, and suggested routes, as ghosts.
     paint_reflow(view, bs, overlay.reflowing, window);
     paint_suggestions(view, bs, overlay.suggested, window, cx);
+    if let Some(ghost) = &overlay.nudge {
+        paint_nudge(view, bs, ghost, window);
+    }
     paint_sketch(view, bs, overlay.sketch, overlay.sketch_brush, window);
     // The new router's ghost, under the track being routed.
     if let Some(topo) = &overlay.topo {
@@ -532,6 +535,20 @@ pub(crate) fn pad_alpha(
         CopperLayer::Top
     };
     shown.alpha(BoardLayer::Copper(layer))
+}
+
+/// A suggested nudge: the footprint's pads where it would go, and its
+/// connections from there.
+fn paint_nudge(view: &View, bs: BoardToSheet<'_>, ghost: &NudgeGhost<'_>, window: &mut Window) {
+    let ink = canvas::GHOST_LINE;
+    let fill = Rgba { a: 0.35, ..ink };
+    let on_board = |p: Pt| bs.pt(ghost.placement.world(p));
+    for pad in &ghost.footprint.pads {
+        fill_pad(pad, &on_board, bs.scale(), fill, view, window);
+    }
+    for &(a, b) in ghost.lines {
+        stroke_poly(&[bs.pt(a), bs.pt(b)], false, 1.5, ink, view, window);
+    }
 }
 
 #[cfg(test)]

@@ -1,11 +1,16 @@
 //! Live values (S9) on the sheet: hovering a wire or net label shows its
 //! net's DC voltage, and hovering a part its current and its pins'
-//! voltages ([`ecad_core::dc`]), in the same tip as a bus's.
+//! voltages ([`ecad_core::dc`]), in the same tip as a bus's. Calculators
+//! ([`ecad_core::calc`]): a part in a divider, RC filter or with an LED
+//! shows the circuit's figures in its tip and in a **Calculator** card in
+//! its details.
 
 use std::rc::Rc;
 
+use super::cards::card;
 use super::*;
 use crate::render::BusTip;
+use ecad_core::calc::Calc;
 use ecad_core::dc::Values;
 use ecad_core::knowledge::show_value;
 use ecad_core::netlist::ItemRef;
@@ -41,15 +46,58 @@ impl SheetView {
             .clone()
     }
 
+    /// The calculators for the circuits the part with unit `id` is in.
+    pub(crate) fn calcs_for(&self, id: Uuid) -> Vec<Calc> {
+        let values = self.dc_values();
+        let derived = self.derived();
+        let mut cached = derived.calcs.borrow_mut();
+        let all = cached
+            .get_or_insert_with(|| {
+                Rc::new(ecad_core::calc::calculators(
+                    &self.drawing,
+                    &derived.netlist,
+                    &values,
+                ))
+            })
+            .clone();
+        all.iter()
+            .filter(|c| c.parts.contains(&id))
+            .cloned()
+            .collect()
+    }
+
+    /// A selected part's Calculator card, when it's in a circuit known.
+    pub(crate) fn calculator_card(&self, id: Uuid) -> Option<Div> {
+        let calcs = self.calcs_for(id);
+        if calcs.is_empty() {
+            return None;
+        }
+        let mut out = card().child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Calculator"),
+        );
+        for calc in calcs {
+            out = out.child(div().pt(px(2.0)).text_sm().child(calc.title));
+            for line in calc.lines {
+                out = out.child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(palette::TEXT_QUIET))
+                        .child(line),
+                );
+            }
+        }
+        Some(out)
+    }
+
     /// The tip for hovered `id`: its net's voltage, or the part's current
     /// and pin voltages. `None` when there's nothing to say.
     pub(crate) fn value_tip(&self, id: Uuid) -> Option<BusTip> {
         let page = self.drawing.pages.get(self.page_index)?;
         let part = page.parts.iter().find(|part| part.id == id)?;
         let values = self.dc_values();
-        if values.volts.is_empty() {
-            return None;
-        }
         let derived = self.derived();
         let netlist = &derived.netlist;
         let bounds = part.bounds();
@@ -91,7 +139,8 @@ impl SheetView {
                     })
                     .collect();
                 let current = values.amps.get(&id).copied();
-                if pins.is_empty() && current.is_none() {
+                let calcs = self.calcs_for(id);
+                if pins.is_empty() && current.is_none() && calcs.is_empty() {
                     return None;
                 }
                 let mut head = info.reference();
@@ -111,6 +160,10 @@ impl SheetView {
                     .collect();
                 for chunk in shown.chunks(3) {
                     lines.push(chunk.join(" · "));
+                }
+                for calc in calcs {
+                    lines.push(format!("{}:", calc.title));
+                    lines.extend(calc.lines.into_iter().map(|l| format!("  {l}")));
                 }
             }
         }

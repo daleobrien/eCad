@@ -145,6 +145,9 @@ impl SheetView {
                     .and_then(|page| page.parts.iter().find(|p| p.id == selected[0]))
                     .cloned();
                 if let Some(part) = part {
+                    if let Some(card) = self.calculator_card(part.id) {
+                        content = content.child(card);
+                    }
                     if let Some(card) = self.part_variant_card(&part, cx) {
                         content = content.child(card);
                     }

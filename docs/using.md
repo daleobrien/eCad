@@ -618,6 +618,22 @@ Nets that nothing ties to a held voltage show nothing. Anything else (ICs,
 MOSFETs, regulators) is left out, so the values suit simple circuits:
 dividers, LED resistors, transistor bias.
 
+**Calculators.** A part in a small circuit eCad recognises shows the
+circuit's figures in a **Calculator** card in its details, and in its
+hover tip, worked out from the values as you change them:
+
+- **Divider** (a net joined by just two resistors, one to ground or both
+  to known voltages): its ratio, the voltage out unloaded, its source
+  resistance, and with a capacitor from the middle to ground or a rail,
+  the cut-off that makes.
+- **RC low-pass** (one resistor into a net, capacitors from it to ground
+  or a rail) and **RC high-pass** (one capacitor in, a resistor to ground
+  or a rail): the cut-off, 1 / (2πRC), and the time constant.
+- **LED resistor** (an LED and one resistor alone on the net between
+  them): the LED's current from the voltages either side, the power in the
+  resistor, and the resistor for 2, 5, 10 and 20 mA, or that there isn't
+  enough voltage to light it.
+
 ## Pin and gate swaps
 
 Pins that do the same job (an MCU's GPIOs, a connector's spare pins) can

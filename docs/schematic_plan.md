@@ -273,8 +273,14 @@ variants.
   states guessed and settled; nodal analysis by Gaussian elimination
   (up to 400 nets). Shown in the hover tip (`live_values.rs`), cached in
   `Derived`. MOSFETs, regulators and ICs aren't modelled.*
-- [ ] **Calculators on parts:** an RC filter shows its cut-off, a divider
+- [x] **Calculators on parts:** an RC filter shows its cut-off, a divider
   its ratio, an LED resistor its current, updating as values change.
+  *`ecad_core::calc::calculators`: dividers (ratio, output, source
+  resistance, a capacitor's cut-off), RC low- and high-pass (cut-off, time
+  constant), LED resistors (current, dissipation, resistor for usual
+  currents), recognised by the parts alone on a net, values from the
+  variant chosen and voltages from `dc`. Shown in the part's Calculator
+  card and hover tip.*
 - [ ] Later, if wanted, a full SPICE run (ngspice) on a selected block.
 
 ## Conventions challenged, in short

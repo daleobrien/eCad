@@ -57,7 +57,7 @@ pub struct Values {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Element {
+pub(crate) enum Element {
     Resistor {
         a: usize,
         b: usize,
@@ -87,10 +87,29 @@ enum State {
 
 /// One physical part: its info, its units' ids, and its pins' nets by
 /// (number, upper-cased name).
-struct Physical<'a> {
-    info: &'a PartInfo,
-    units: Vec<Uuid>,
-    pins: Vec<(i32, String, usize)>,
+pub(crate) struct Physical<'a> {
+    pub(crate) info: &'a PartInfo,
+    pub(crate) units: Vec<Uuid>,
+    pub(crate) pins: Vec<(i32, String, usize)>,
+}
+
+/// The physical parts the variant chosen fits, each with its value there.
+pub(crate) fn fitted<'a>(drawing: &'a Drawing, netlist: &Netlist) -> Vec<(Physical<'a>, String)> {
+    let unfitted = crate::variants::unfitted(drawing);
+    let values = crate::variants::values(drawing);
+    physical_parts(drawing, netlist)
+        .into_iter()
+        .filter(|part| !part.units.iter().any(|id| unfitted.contains(id)))
+        .map(|part| {
+            let value = part
+                .units
+                .iter()
+                .find_map(|id| values.get(id))
+                .cloned()
+                .unwrap_or_else(|| part.info.value.clone());
+            (part, value)
+        })
+        .collect()
 }
 
 fn physical_parts<'a>(drawing: &'a Drawing, netlist: &Netlist) -> Vec<Physical<'a>> {
@@ -129,7 +148,7 @@ fn part_pins(part: &Part, netlist: &Netlist) -> Vec<(i32, String, usize)> {
 
 impl Physical<'_> {
     /// The net of the pin named one of `names`, else numbered `number`.
-    fn pin(&self, names: &[&str], number: Option<i32>) -> Option<usize> {
+    pub(crate) fn pin(&self, names: &[&str], number: Option<i32>) -> Option<usize> {
         self.pins
             .iter()
             .find(|(_, name, _)| names.contains(&name.as_str()))
@@ -150,13 +169,13 @@ impl Physical<'_> {
     }
 
     /// Its name, value and description, upper-cased, to look in.
-    fn says(&self, value: &str) -> String {
+    pub(crate) fn says(&self, value: &str) -> String {
         format!("{} {} {}", self.info.name, value, self.info.description).to_uppercase()
     }
 }
 
 /// The element a part is, if it is one: its value from the variant chosen.
-fn element(part: &Physical, value: &str) -> Option<Element> {
+pub(crate) fn element(part: &Physical, value: &str) -> Option<Element> {
     let prefix = part.info.prefix.trim().to_uppercase();
     match prefix.as_str() {
         "R" => {
@@ -250,20 +269,9 @@ pub fn solve(drawing: &Drawing, netlist: &Netlist) -> Values {
     if held.is_empty() {
         return Values::default();
     }
-    let unfitted = crate::variants::unfitted(drawing);
-    let values = crate::variants::values(drawing);
     let mut elements: Vec<(Vec<Uuid>, Element)> = Vec::new();
-    for part in physical_parts(drawing, netlist) {
-        if part.units.iter().any(|id| unfitted.contains(id)) {
-            continue;
-        }
-        let value = part
-            .units
-            .iter()
-            .find_map(|id| values.get(id))
-            .map(String::as_str)
-            .unwrap_or(&part.info.value);
-        if let Some(element) = element(&part, value) {
+    for (part, value) in fitted(drawing, netlist) {
+        if let Some(element) = element(&part, &value) {
             elements.push((part.units.clone(), element));
         }
     }

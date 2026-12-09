@@ -42,7 +42,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `nudges.rs` — placement nudges (P6): small moves or turns of parts that
   leave fewer ratsnest crossings, scored by `connections::Score`
 - `dc.rs` — live values (S9): a DC operating point (net volts, part
-  currents) from resistors, diodes and LEDs, bipolar transistors
+  currents) from resistors, diodes and LEDs, bipolar transistors;
+  `calc.rs` — calculators (dividers, RC filters, LED resistors)
 - `bus.rs` — buses: members from a bus's name, entries, for checks and hover
 - `knowledge.rs` — what parts' datasheets say (`PartInfo.facts`): needs
   (decoupling, pull-ups), ratings, supply ranges; read from one-line text,
@@ -104,7 +105,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `check_status.rs` (Design Check), `connections_panel.rs`, `route_plan.rs`
   (Route tool session), `topo_preview.rs` (New router ghost), `route_lay.rs`
   (Tab, Route buttons), `reflow_live.rs` (routes following dragged parts),
-  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `track_routing.rs` (a track's or pad's net and routing buttons), `routing_job.rs` (routing runs in the background: progress, Stop), `via_tool.rs` (placing vias by hand), `pad_notch.rs` (notching a footprint's pads clear of its holes), `bus_view.rs` (a hovered bus's members), `interface_card.rs` (a part's Interfaces card), `knowledge_card.rs` (a part's Datasheet card), `block_card.rs` (the selection's Block card), `variant_card.rs` (the Variants cards), `swap_card.rs` (Swaps in the Connections card, a part's Pin swaps, Swaps to review), `nudge_card.rs` (the Connections card's placement Nudges and their ghost), `candidates_card.rs` (Compare: candidates to choose between), `compare_card.rs` (File ▸ Compare With…: the Changes card and marks), `timeline_card.rs` (Edit ▸ History…: the undo timeline, branches, saved versions), `live_values.rs` (hover tips with DC volts and currents), `lengths_view.rs` (the Connections card's Lengths), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
+  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `track_routing.rs` (a track's or pad's net and routing buttons), `routing_job.rs` (routing runs in the background: progress, Stop), `via_tool.rs` (placing vias by hand), `pad_notch.rs` (notching a footprint's pads clear of its holes), `bus_view.rs` (a hovered bus's members), `interface_card.rs` (a part's Interfaces card), `knowledge_card.rs` (a part's Datasheet card), `block_card.rs` (the selection's Block card), `variant_card.rs` (the Variants cards), `swap_card.rs` (Swaps in the Connections card, a part's Pin swaps, Swaps to review), `nudge_card.rs` (the Connections card's placement Nudges and their ghost), `candidates_card.rs` (Compare: candidates to choose between), `compare_card.rs` (File ▸ Compare With…: the Changes card and marks), `timeline_card.rs` (Edit ▸ History…: the undo timeline, branches, saved versions), `live_values.rs` (hover tips with DC volts and currents, the Calculator card), `lengths_view.rs` (the Connections card's Lengths), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
 - `sheet_view/` schematic helpers: `pin_wire.rs`, `pin_net.rs`,
   `tidy_panel.rs`, `annotate_panel.rs`, `arrange_panel.rs`
 - `render/` — painting: `primitives.rs`, `labels.rs` (text), `board.rs`,

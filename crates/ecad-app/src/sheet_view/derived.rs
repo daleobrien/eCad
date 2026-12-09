@@ -39,6 +39,8 @@ pub(crate) struct Derived {
     /// The schematic's DC operating point, worked out when first asked for
     /// (see `live_values`).
     pub(crate) dc: RefCell<Option<Rc<ecad_core::dc::Values>>>,
+    /// The calculators the schematic's circuits make (see `live_values`).
+    pub(crate) calcs: RefCell<Option<Rc<Vec<ecad_core::calc::Calc>>>>,
 }
 
 /// The last [`Derived`], and what it was made from.
@@ -130,5 +132,6 @@ fn work_out(
         swaps: RefCell::new(None),
         nudges: RefCell::new(None),
         dc: RefCell::new(None),
+        calcs: RefCell::new(None),
     }
 }

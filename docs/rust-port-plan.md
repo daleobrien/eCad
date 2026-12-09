@@ -1318,3 +1318,15 @@ original Swift sources have been removed from the repository.
   in the hover tip (the bus tip's), `Derived.dc` caches it.
   `tests/dc.rs`: divider, LED, a reversed diode, NPN saturated and
   active, PNP high side, a capacitor-only net, a Vf field.
+- **2026-12-10 (S9: calculators):** `ecad_core::calc::calculators(drawing,
+  netlist, values) -> Vec<Calc>` (parts, title, lines), built on
+  `dc::fitted` (physical parts and their variant value, now shared with
+  `solve`) and `dc::element`: per unheld net, two resistors make a
+  divider (bottom one to ground or the lower voltage; held capacitors
+  give its cut-off with R1∥R2), one resistor and held capacitors a
+  low-pass, one capacitor and a resistor to a held net a high-pass, one
+  resistor and an LED an LED resistor (either side). App:
+  `calculator_card` in a selected part's details and the lines in its
+  hover tip (`live_values.rs`), `Derived.calcs` cached. `tests/calc.rs`.
+  S9's live values and calculators are done; the optional ngspice run is
+  left.

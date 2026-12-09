@@ -86,6 +86,7 @@ mod state;
 mod suggesting;
 mod swap_card;
 mod tidy_panel;
+mod timeline_card;
 mod toolbar;
 mod tooltips;
 mod topo_preview;
@@ -290,6 +291,10 @@ pub struct SheetView {
     candidates: Option<candidates_card::Candidates>,
     /// Comparing with another version (S8 visual diff), while open.
     compare: Option<compare_card::Compare>,
+    /// The History card (S8 timeline), while open.
+    timeline: Option<timeline_card::Timeline>,
+    /// Later steps left behind by editing from an earlier one.
+    branches: timeline_card::Branches,
     /// The routing job running away from the screen, if any.
     routing_job: Option<routing_job::RoutingJob>,
     /// How many routing jobs have been started, to tell them apart.

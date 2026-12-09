@@ -2,6 +2,16 @@ use super::*;
 
 impl SheetView {
     pub(crate) fn push_undo(&mut self) {
+        // Editing from an earlier step: the later ones are kept as a
+        // branch to return to (the History card).
+        if let Some(tip) = self.redo.first() {
+            self.branches.keep(super::timeline_card::Branch {
+                from: self.undo.len(),
+                steps: self.redo.len(),
+                tip: Arc::new(tip.clone()),
+                when: std::time::Instant::now(),
+            });
+        }
         self.undo.push((*self.drawing).clone());
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);

@@ -551,6 +551,8 @@ impl SheetView {
         self.page_views.clear();
         self.fit_undo = None;
         self.compare = None;
+        self.timeline = None;
+        self.branches = Default::default();
         // Routing for the drawing that was open stops.
         self.dismiss_suggestions();
         self.stop_routing();

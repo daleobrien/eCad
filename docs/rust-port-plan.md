@@ -1294,3 +1294,14 @@ original Swift sources have been removed from the repository.
   parts drawn faintly), changed nets through the tints. The diff is
   cached per drawing and redone after edits (3.5 ms on 36Keys).
   `tests/diff.rs`, including a git round trip.
+- **2026-12-09 (S8: history timeline):** `timeline_card.rs`: Edit ▸
+  History… opens the History card, a scrubber over the undo stack (one
+  mark per step; `go_to_step` undoes or redoes to it), the shown step's
+  change described by `diff::compare` against the step before (cached
+  per drawing), Oldest/Earlier/Later/Latest. `push_undo` now keeps a
+  non-empty redo stack's last state as a `Branch` (from, steps, tip,
+  when; `Branches` keeps five), so editing from an earlier step branches
+  without losing the later ones; Return brings a branch's tip back as a
+  step. Saved versions: the file's commits (`diff::versions`), Open
+  reads one (`read_at_commit`) as a step, keeping the current view.
+  Unit test for `Branches`. S8 is done.

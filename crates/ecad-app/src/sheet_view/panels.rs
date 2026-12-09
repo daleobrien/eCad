@@ -68,6 +68,10 @@ impl SheetView {
         if let Some(pins) = self.pin_table_card(cx) {
             return inspector_frame(content.child(pins));
         }
+        // The history timeline, while open.
+        if let Some(history) = self.timeline_card(cx) {
+            content = content.child(history);
+        }
         // Comparing with another version: the changes first.
         if let Some(changes) = self.compare_card(cx) {
             content = content.child(changes);

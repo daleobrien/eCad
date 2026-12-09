@@ -101,6 +101,8 @@ impl SheetView {
             suggesting: None,
             candidates: None,
             compare: None,
+            timeline: None,
+            branches: Default::default(),
             routing_job: None,
             routing_jobs: 0,
             sketch: None,

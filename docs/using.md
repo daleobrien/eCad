@@ -147,6 +147,17 @@ footprint and one line in the BOM.
   sidebar (see below): saving that redraws its copies.
 - **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
   **⌘Z** / **⇧⌘Z** undo and redo.
+- **Edit ▸ History…** opens the **History** card at the top of the Details
+  panel: a scrubber with a mark per step of the undo history (up to 200),
+  oldest at the left. Click a mark, or **Oldest**, **Earlier**, **Later**
+  and **Latest**, to see the design as it was then; what that step changed
+  is described underneath ("R1: moved"). Editing from an earlier step
+  branches off: the later steps are kept as a **branch** (the last five),
+  listed with where they left from, and **Return** brings a branch's last
+  step back as a new step. When the drawing's file is in git, its recent
+  commits are listed as **Saved versions**; **Open** brings one in as a
+  step to carry on from (⌘Z goes back). History lasts while the drawing is
+  open.
 
 ## Drawing
 

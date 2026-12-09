@@ -253,8 +253,14 @@ variants.
   File ▸ Compare With… opens the Changes card; marks are boxes round
   parts, removed parts drawn faintly, nets' wires tinted. Board changes
   aren't compared yet.*
-- [ ] **History timeline:** a scrubber over the undo history (and saved
+- [x] **History timeline:** a scrubber over the undo history (and saved
   versions) to see the design at any earlier point, and branch from it.
+  *Edit ▸ History… (`timeline_card.rs`): a mark per undo step, stepping
+  by undo/redo, each step's change told by `diff::compare` with the step
+  before. Editing from an earlier step keeps the dropped later steps as
+  a branch (`push_undo` keeps the redo stack's last state; five kept),
+  returned to as a new step. Saved versions are the file's git commits,
+  opened as a step. History isn't saved with the drawing.*
 
 ## Phase 9: quick electrical sense
 

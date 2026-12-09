@@ -33,6 +33,7 @@ gpui::actions!(
         SaveAsText,
         SaveCompressed,
         CompareVersions,
+        ShowHistory,
         ExportBom,
         ExportNetlist,
         ExportSvg,
@@ -89,6 +90,9 @@ fn main() {
             });
             cx.on_action(|_: &SaveAsText, cx| {
                 with_sheet(cx, |view, _window, cx| view.save_in_form(true, cx));
+            });
+            cx.on_action(|_: &ShowHistory, cx| {
+                with_sheet(cx, |view, _window, cx| view.open_history(cx));
             });
             cx.on_action(|_: &CompareVersions, cx| {
                 with_sheet(cx, |view, _window, cx| view.open_compare(cx));
@@ -374,6 +378,7 @@ fn menus() -> Vec<Menu> {
             items: vec![
                 MenuItem::action("Undo", Undo),
                 MenuItem::action("Redo", Redo),
+                MenuItem::action("History…", ShowHistory),
                 MenuItem::separator(),
                 MenuItem::action("Find…", Find),
                 MenuItem::action("Find and Replace…", FindReplace),

@@ -331,8 +331,16 @@ The main way of working once Phase 4 is in.
 
 ## Phase 9: manufacturing feedback
 
-- [ ] **DFM checks** from the fab profile: acid traps, slivers, silkscreen on
+- [x] **DFM checks** from the fab profile: acid traps, slivers, silkscreen on
   pads, copper too near the edge.
+  *`ecad_core::dfm::problems`, in Design Check as warnings (rules
+  AcidTrap, Sliver, SilkOnPad, NearEdge): track ends and bends meeting
+  under 90° on a layer; pour pieces whose 2·area/perimeter is under the
+  fab's narrowest track; footprint silk lines (placed as the Gerbers place
+  them) over pads on their face, one problem per footprint and pad owner;
+  tracks, pads and vias nearer the outline than `FabLimits::edge`. The
+  references eCad draws on the silkscreen aren't checked; T-junctions
+  (a track ending mid-way along another) aren't counted as acid traps.*
 - [ ] **Cost and lead-time hints** for the board as it stands (layer count,
   smallest via, board size), so the trade-off of adding a layer is visible
   while routing.

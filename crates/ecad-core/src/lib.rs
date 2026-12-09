@@ -21,6 +21,7 @@ pub mod copper_index;
 pub mod courtyard;
 pub mod dc;
 pub mod design_check;
+pub mod dfm;
 pub mod diff;
 pub mod document;
 pub mod draft;

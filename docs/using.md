@@ -395,6 +395,19 @@ error), duplicate or missing references, loose wire ends — and, when the page 
 PCB, the board rules: copper of different nets too close, nets still to route,
 parts or tracks off the board, and parts whose courtyards overlap.
 
+It also warns of things the fab can make, but badly (judged by the board's
+fab profile):
+
+- **Acid traps:** two pieces of track on one layer meeting at less than a
+  right angle, where etchant pools in the wedge.
+- **Slivers:** a piece of a pour thinner than the fab's narrowest track.
+- **Silkscreen on pads:** a footprint's silkscreen running over pads on its
+  face, its own or another part's (one warning per part whose pads it
+  crosses, listing them).
+- **Copper near the edge:** a track, pad or via closer to the board's
+  outline than the fab's edge clearance (0.2 mm at JLCPCB, 0.25 mm at
+  PCBWay, or the board's own for a custom fab).
+
 Design Check also runs **as you work**. The light at the right of the
 toolbar says how things stand ("All good", "7 to route · 1 error · 2
 warnings"): green, amber with warnings or connections left, red with errors.

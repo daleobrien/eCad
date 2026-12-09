@@ -1,0 +1,276 @@
+//! Manufacturing checks (P9): acid traps, slivers, silkscreen on pads,
+//! copper near the board's edge.
+
+use std::collections::HashMap;
+
+use ecad_core::checks::Rule;
+use ecad_core::footprint::{Footprint, FootprintGraphic, FootprintLayer, Pad};
+use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
+use ecad_core::pour::Fill;
+use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Pt, Track, Via};
+use uuid::Uuid;
+
+/// A board with R1's footprint (one 1.2 mm pad, and `silk` as its
+/// silkscreen) at `at`, and `tracks` and `vias`.
+fn drawing(
+    at: Pt,
+    silk: Vec<Pt>,
+    tracks: Vec<Track>,
+    vias: Vec<Via>,
+) -> (Drawing, HashMap<String, Footprint>) {
+    let mut pin = Primitive::new(PrimitiveKind::Pin, vec![Pt::ORIGIN]);
+    pin.number = 1;
+    let r1 = Part::new(
+        vec![pin],
+        Some(PartInfo {
+            prefix: "R".into(),
+            index: Some(1),
+            footprint: "ONE".into(),
+            ..PartInfo::default()
+        }),
+    );
+    let placement = BoardPlacement {
+        id: Uuid::new_v4(),
+        part: r1.id,
+        footprint: "ONE".into(),
+        offset: at,
+        ..BoardPlacement::default()
+    };
+    let mut d = Drawing::new_drawing();
+    d.pages[0].parts = vec![r1];
+    d.pages.push(Page {
+        board: Some(Board {
+            placements: vec![placement],
+            tracks,
+            vias,
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    let mut graphics = Vec::new();
+    if !silk.is_empty() {
+        let mut line = Primitive::new(PrimitiveKind::Line, silk);
+        line.line_width = 0.15;
+        graphics.push(FootprintGraphic {
+            layer: FootprintLayer::Silk,
+            back: false,
+            item: line,
+        });
+    }
+    let one = Footprint {
+        name: "ONE".into(),
+        pads: vec![Pad {
+            number: 1,
+            center: Pt::ORIGIN,
+            size: Size::new(1.2, 1.2),
+            ..Pad::default()
+        }],
+        graphics,
+        ..Footprint::default()
+    };
+    (d, HashMap::from([("ONE".to_string(), one)]))
+}
+
+fn board(d: &Drawing) -> &Board {
+    d.pages[d.board_page_index().unwrap()]
+        .board
+        .as_ref()
+        .unwrap()
+}
+
+/// The board's corner nearest the origin, and its far corner.
+fn corners(d: &Drawing) -> (Pt, Pt) {
+    let o = &board(d).outline;
+    let min = Pt::new(
+        o.iter().map(|p| p.x).fold(f64::MAX, f64::min),
+        o.iter().map(|p| p.y).fold(f64::MAX, f64::min),
+    );
+    let max = Pt::new(
+        o.iter().map(|p| p.x).fold(f64::MIN, f64::max),
+        o.iter().map(|p| p.y).fold(f64::MIN, f64::max),
+    );
+    (min, max)
+}
+
+fn found(
+    d: &Drawing,
+    f: &HashMap<String, Footprint>,
+    fills: Option<&[Fill]>,
+) -> Vec<(Rule, String)> {
+    let copper = BoardCopper::new(d, f);
+    ecad_core::dfm::problems(board(d), &copper, f, fills)
+        .into_iter()
+        .map(|p| (p.rule, p.message))
+        .collect()
+}
+
+fn of(rule: Rule, all: &[(Rule, String)]) -> Vec<String> {
+    all.iter()
+        .filter(|p| p.0 == rule)
+        .map(|p| p.1.clone())
+        .collect()
+}
+
+/// A board with its part in the middle and nothing else, to place things on.
+fn middle() -> Pt {
+    let (d, _) = drawing(Pt::ORIGIN, vec![], vec![], vec![]);
+    let (a, b) = corners(&d);
+    Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
+}
+
+#[test]
+fn tracks_meeting_sharply_are_an_acid_trap() {
+    let m = middle();
+    let p = |x: f64, y: f64| Pt::new(m.x + x, m.y + y);
+    let sharp = vec![
+        Track::new(CopperLayer::Top, 0.25, vec![p(5.0, 5.0), p(15.0, 5.0)]),
+        Track::new(CopperLayer::Top, 0.25, vec![p(15.0, 5.0), p(7.0, 9.0)]),
+    ];
+    let (d, f) = drawing(m, vec![], sharp, vec![]);
+    let traps = of(Rule::AcidTrap, &found(&d, &f, None));
+    assert_eq!(traps, ["Tracks on the top layer meet at 27°, an acid trap"]);
+
+    // A right angle, a 135° bend and tracks on different layers pass.
+    let fine = vec![
+        Track::new(
+            CopperLayer::Top,
+            0.25,
+            vec![p(5.0, 5.0), p(15.0, 5.0), p(15.0, 12.0)],
+        ),
+        Track::new(
+            CopperLayer::Top,
+            0.25,
+            vec![p(5.0, -5.0), p(10.0, -5.0), p(14.0, -1.0)],
+        ),
+        Track::new(CopperLayer::Bottom, 0.25, vec![p(15.0, 5.0), p(7.0, 9.0)]),
+    ];
+    let (d, f) = drawing(m, vec![], fine, vec![]);
+    assert!(of(Rule::AcidTrap, &found(&d, &f, None)).is_empty());
+}
+
+#[test]
+fn a_bend_doubling_sharply_in_one_track_is_a_trap() {
+    let m = middle();
+    let p = |x: f64, y: f64| Pt::new(m.x + x, m.y + y);
+    let track = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![p(5.0, 5.0), p(15.0, 5.0), p(5.0, 8.0)],
+    );
+    let (d, f) = drawing(m, vec![], vec![track], vec![]);
+    assert_eq!(of(Rule::AcidTrap, &found(&d, &f, None)).len(), 1);
+}
+
+#[test]
+fn copper_near_the_edge_is_found() {
+    let (min, max) = {
+        let (d, _) = drawing(Pt::ORIGIN, vec![], vec![], vec![]);
+        corners(&d)
+    };
+    let m = Pt::new((min.x + max.x) / 2.0, (min.y + max.y) / 2.0);
+    // A track 0.1 mm in from the left edge, a via 0.3 mm in from the
+    // bottom (its copper 0.05 mm from it), and the part's pad 0.7 mm in
+    // (its edge 0.1 mm from it).
+    let track = Track::new(
+        CopperLayer::Top,
+        0.2,
+        vec![
+            Pt::new(min.x + 0.2, m.y - 5.0),
+            Pt::new(min.x + 0.2, m.y + 5.0),
+        ],
+    );
+    let via = Via {
+        id: Uuid::new_v4(),
+        at: Pt::new(m.x, min.y + 0.3),
+        diameter: 0.5,
+        drill: 0.25,
+        span: None,
+    };
+    let (d, f) = drawing(Pt::new(max.x - 0.7, m.y), vec![], vec![track], vec![via]);
+    let near = of(Rule::NearEdge, &found(&d, &f, None));
+    assert_eq!(near.len(), 3, "{near:?}");
+    assert!(
+        near.iter().any(|m| m.starts_with("A top track is 0.10 mm")),
+        "{near:?}"
+    );
+    assert!(
+        near.iter().any(|m| m.starts_with("A via is 0.05 mm")),
+        "{near:?}"
+    );
+    assert!(
+        near.iter().any(|m| m.starts_with("R1 pad 1 is 0.10 mm")),
+        "{near:?}"
+    );
+
+    // Well inside: nothing.
+    let (d, f) = drawing(m, vec![], vec![], vec![]);
+    assert!(of(Rule::NearEdge, &found(&d, &f, None)).is_empty());
+}
+
+#[test]
+fn silkscreen_over_a_pad_is_found() {
+    let m = middle();
+    let (d, f) = drawing(
+        m,
+        vec![Pt::new(-2.0, 0.0), Pt::new(2.0, 0.0)],
+        vec![],
+        vec![],
+    );
+    assert_eq!(
+        of(Rule::SilkOnPad, &found(&d, &f, None)),
+        ["R1's silkscreen runs over its pad 1"]
+    );
+    // Clear of the pad: nothing.
+    let (d, f) = drawing(
+        m,
+        vec![Pt::new(-2.0, 1.5), Pt::new(2.0, 1.5)],
+        vec![],
+        vec![],
+    );
+    assert!(of(Rule::SilkOnPad, &found(&d, &f, None)).is_empty());
+}
+
+#[test]
+fn a_thin_piece_of_pour_is_a_sliver() {
+    let m = middle();
+    let (d, f) = drawing(m, vec![], vec![], vec![]);
+    let rect = |w: f64, h: f64| {
+        vec![vec![
+            Pt::new(0.0, 0.0),
+            Pt::new(w, 0.0),
+            Pt::new(w, h),
+            Pt::new(0.0, h),
+        ]]
+    };
+    let fill = Fill {
+        zone: Uuid::new_v4(),
+        layer: CopperLayer::Top,
+        net: None,
+        priority: 0,
+        shapes: vec![rect(10.0, 0.05), rect(5.0, 5.0)],
+        islands: 0,
+        area: 25.5,
+    };
+    let slivers = of(Rule::Sliver, &found(&d, &f, Some(&[fill])));
+    assert_eq!(slivers.len(), 1, "{slivers:?}");
+    assert!(
+        slivers[0].starts_with("A sliver of top pour about 0.05 mm wide"),
+        "{slivers:?}"
+    );
+}
+
+#[test]
+fn design_check_lists_them() {
+    let m = middle();
+    let (d, f) = drawing(
+        m,
+        vec![Pt::new(-2.0, 0.0), Pt::new(2.0, 0.0)],
+        vec![],
+        vec![],
+    );
+    let report = ecad_core::checks::run(&d, &f, None);
+    assert!(report
+        .open
+        .iter()
+        .any(|i| i.rule == Rule::SilkOnPad && !i.is_error()));
+}

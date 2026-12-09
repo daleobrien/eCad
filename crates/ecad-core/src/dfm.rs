@@ -1,0 +1,392 @@
+//! Manufacturing checks (P9, DFM): things a fab can make, but badly, judged
+//! by the board's fab profile ([`crate::rules::FabLimits`]). Each is a
+//! warning in Design Check:
+//!
+//! - **Acid trap:** two pieces of track on one layer meeting at less than a
+//!   right angle. Etchant pools in the narrow wedge and eats it away.
+//! - **Sliver:** a piece of a pour thinner than the fab's narrowest track
+//!   (judged by twice its area over its perimeter, its width when long and
+//!   thin): it may peel off or not etch at all.
+//! - **Silkscreen on a pad:** a footprint's silkscreen line over a pad on
+//!   its face (its own or another part's): the fab clips it, or it gets in
+//!   the way of the solder.
+//! - **Copper near the edge:** a track, pad or via closer to the board's
+//!   outline than the fab's edge clearance: routing the edge can cut it.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::board::Board;
+use crate::board_copper::{BoardCopper, PadSite, Problem};
+use crate::checks::Rule;
+use crate::footprint::{Footprint, FootprintLayer};
+use crate::geometry::{Geometry, Pt};
+use crate::gerber::styled_polylines;
+use crate::pour::Fill;
+
+/// Angles this much short of a right angle still pass.
+const ANGLE_SLACK: f64 = 0.5;
+
+/// The board's manufacturing problems.
+pub fn problems(
+    board: &Board,
+    copper: &BoardCopper,
+    footprints: &HashMap<String, Footprint>,
+    fills: Option<&[Fill]>,
+) -> Vec<Problem> {
+    let limits = board.limits();
+    let mut out = acid_traps(copper);
+    out.extend(near_edge(board, copper, limits.edge));
+    out.extend(silk_on_pads(board, copper, footprints));
+    if let Some(fills) = fills {
+        out.extend(slivers(fills, limits.track));
+    }
+    out
+}
+
+/// The angle in degrees between the directions from `at` to `a` and to `b`.
+fn angle(at: Pt, a: Pt, b: Pt) -> Option<f64> {
+    let (u, v) = (
+        Pt::new(a.x - at.x, a.y - at.y),
+        Pt::new(b.x - at.x, b.y - at.y),
+    );
+    let (lu, lv) = (u.x.hypot(u.y), v.x.hypot(v.y));
+    if lu < 1e-9 || lv < 1e-9 {
+        return None;
+    }
+    let cos = ((u.x * v.x + u.y * v.y) / (lu * lv)).clamp(-1.0, 1.0);
+    Some(cos.acos().to_degrees())
+}
+
+/// A layer as a number, top first.
+fn rank(layer: crate::board::CopperLayer) -> u8 {
+    use crate::board::CopperLayer;
+    match layer {
+        CopperLayer::Top => 0,
+        CopperLayer::Inner(n) => n.saturating_add(1),
+        CopperLayer::Bottom => u8::MAX,
+    }
+}
+
+/// A point rounded to a micron, to find tracks meeting there.
+fn spot(p: Pt) -> (i64, i64) {
+    ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64)
+}
+
+/// Where tracks meet: the point, and each track there with the point its
+/// copper heads off to.
+type Joint = (Pt, Vec<(usize, Pt)>);
+
+fn acid_traps(copper: &BoardCopper) -> Vec<Problem> {
+    // Each joint: the track ends and bends there, as (track, the point the
+    // copper heads off to).
+    let mut joints: HashMap<(u8, (i64, i64)), Joint> = HashMap::new();
+    for (i, track) in copper.tracks.iter().enumerate() {
+        let layer = rank(track.layer);
+        let pts = &track.points;
+        for (k, &p) in pts.iter().enumerate() {
+            let entry = joints
+                .entry((layer, spot(p)))
+                .or_insert_with(|| (p, Vec::new()));
+            if k > 0 {
+                entry.1.push((i, pts[k - 1]));
+            }
+            if k + 1 < pts.len() {
+                entry.1.push((i, pts[k + 1]));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut keys: Vec<_> = joints.keys().copied().collect();
+    keys.sort_unstable();
+    for key in keys {
+        let (at, arms) = &joints[&key];
+        let sharpest = arms
+            .iter()
+            .enumerate()
+            .flat_map(|(x, a)| arms[x + 1..].iter().map(move |b| (a, b)))
+            .filter_map(|(a, b)| Some((angle(*at, a.1, b.1)?, a.0)))
+            // Doubling back along itself isn't a wedge.
+            .filter(|&(deg, _)| deg > 1.0)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((deg, track)) = sharpest else {
+            continue;
+        };
+        if deg >= 90.0 - ANGLE_SLACK {
+            continue;
+        }
+        let t = &copper.tracks[track];
+        out.push(Problem {
+            error: false,
+            message: format!(
+                "Tracks on the {} layer meet at {deg:.0}°, an acid trap",
+                t.layer.title().to_lowercase()
+            ),
+            at: *at,
+            rule: Rule::AcidTrap,
+            fix: None,
+            key: Rule::AcidTrap.key(format!("{}:{}:{}", key.0, key.1 .0, key.1 .1)),
+        });
+    }
+    out
+}
+
+/// The outline's edges.
+fn edges(outline: &[Pt]) -> Vec<(Pt, Pt)> {
+    (0..outline.len())
+        .map(|i| (outline[i], outline[(i + 1) % outline.len()]))
+        .filter(|(a, b)| a.distance(*b) > 1e-9)
+        .collect()
+}
+
+/// The point on `a`–`b` nearest `p`.
+fn nearest_on(p: Pt, a: Pt, b: Pt) -> Pt {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len = dx * dx + dy * dy;
+    if len < 1e-18 {
+        return a;
+    }
+    let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / len).clamp(0.0, 1.0);
+    Pt::new(a.x + t * dx, a.y + t * dy)
+}
+
+fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<Problem> {
+    let edges = edges(&board.outline);
+    if edges.is_empty() || least <= 0.0 {
+        return Vec::new();
+    }
+    let inside = |p: Pt| crate::board_copper::polygon_contains(&board.outline, p);
+    let mm = |d: f64| format!("{:.2} mm", d.max(0.0));
+    let mut out = Vec::new();
+    for track in &copper.tracks {
+        // Off the board altogether is its own problem.
+        if !track.points.iter().all(|p| inside(*p)) {
+            continue;
+        }
+        let closest = track
+            .points
+            .windows(2)
+            .flat_map(|s| edges.iter().map(move |e| (s, e)))
+            .map(|(s, e)| {
+                let d = crate::board_copper::segment_distance(s[0], s[1], e.0, e.1);
+                (d - track.width / 2.0, s, e)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((gap, s, e)) = closest.filter(|c| c.0 < least - 1e-6) {
+            let mid = Pt::new((s[0].x + s[1].x) / 2.0, (s[0].y + s[1].y) / 2.0);
+            let at = nearest_on(nearest_on(mid, e.0, e.1), s[0], s[1]);
+            out.push(Problem {
+                error: false,
+                message: format!(
+                    "A {} track is {} from the board's edge (the fab wants {})",
+                    track.layer.title().to_lowercase(),
+                    mm(gap),
+                    mm(least)
+                ),
+                at,
+                rule: Rule::NearEdge,
+                fix: None,
+                key: Rule::NearEdge.key(track.id),
+            });
+        }
+    }
+    let mut flagged: HashSet<(uuid::Uuid, usize)> = HashSet::new();
+    for pad in &copper.pads {
+        if pad.unplated || !inside(pad.center) {
+            continue;
+        }
+        let closest = edges
+            .iter()
+            .map(|e| (pad.distance_to_segment(e.0, e.1), e))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((gap, e)) = closest.filter(|c| c.0 < least - 1e-6) {
+            if !flagged.insert((pad.placement, pad.index)) {
+                continue;
+            }
+            out.push(Problem {
+                error: false,
+                message: format!(
+                    "{} pad {} is {} from the board's edge (the fab wants {})",
+                    pad.reference,
+                    pad.number,
+                    mm(gap),
+                    mm(least)
+                ),
+                at: nearest_on(pad.center, e.0, e.1),
+                rule: Rule::NearEdge,
+                fix: None,
+                key: Rule::NearEdge.key(format!("{}:{}", pad.placement, pad.index)),
+            });
+        }
+    }
+    for via in &copper.vias {
+        if !inside(via.at) {
+            continue;
+        }
+        let closest = edges
+            .iter()
+            .map(|e| {
+                (
+                    Geometry::distance_to_segment(via.at, e.0, e.1) - via.diameter / 2.0,
+                    e,
+                )
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((gap, e)) = closest.filter(|c| c.0 < least - 1e-6) {
+            out.push(Problem {
+                error: false,
+                message: format!(
+                    "A via is {} from the board's edge (the fab wants {})",
+                    mm(gap),
+                    mm(least)
+                ),
+                at: nearest_on(via.at, e.0, e.1),
+                rule: Rule::NearEdge,
+                fix: None,
+                key: Rule::NearEdge.key(via.id),
+            });
+        }
+    }
+    out
+}
+
+/// Whether `pad` has copper on the board's bottom face (`bottom`) or top.
+fn pad_on(pad: &PadSite, bottom: bool) -> bool {
+    if pad.unplated {
+        return false;
+    }
+    pad.drill.is_some() || pad.bottom == bottom
+}
+
+fn silk_on_pads(
+    board: &Board,
+    copper: &BoardCopper,
+    footprints: &HashMap<String, Footprint>,
+) -> Vec<Problem> {
+    let mut out = Vec::new();
+    for placement in &board.placements {
+        let Some(footprint) = footprints.get(&placement.footprint) else {
+            continue;
+        };
+        let own = copper
+            .pads
+            .iter()
+            .find(|p| p.placement == placement.id)
+            .map(|p| p.reference.clone())
+            .unwrap_or_else(|| placement.footprint.clone());
+        // The pads crossed, by whose they are: one problem for each part.
+        let mut crossed: HashSet<usize> = HashSet::new();
+        for graphic in footprint
+            .graphics
+            .iter()
+            .filter(|g| g.layer == FootprintLayer::Silk)
+        {
+            let bottom = placement.is_bottom() != graphic.back;
+            let half = graphic.item.line_width / 2.0;
+            for run in styled_polylines(&graphic.item, 24) {
+                let pts: Vec<Pt> = run.iter().map(|p| placement.world(*p)).collect();
+                for s in pts.windows(2) {
+                    for (i, pad) in copper.pads.iter().enumerate() {
+                        if !crossed.contains(&i)
+                            && pad_on(pad, bottom)
+                            && pad.distance_to_segment(s[0], s[1]) < half - 1e-6
+                        {
+                            crossed.insert(i);
+                        }
+                    }
+                }
+            }
+        }
+        let mut by_owner: Vec<(uuid::Uuid, Vec<&PadSite>)> = Vec::new();
+        let mut crossed: Vec<usize> = crossed.into_iter().collect();
+        crossed.sort_unstable();
+        for i in crossed {
+            let pad = &copper.pads[i];
+            match by_owner.iter_mut().find(|(o, _)| *o == pad.placement) {
+                Some((_, pads)) => pads.push(pad),
+                None => by_owner.push((pad.placement, vec![pad])),
+            }
+        }
+        for (owner, mut pads) in by_owner {
+            pads.sort_by_key(|p| p.number);
+            let numbers: Vec<String> = pads.iter().map(|p| p.number.to_string()).collect();
+            let shown = if numbers.len() > 6 {
+                format!("{}…", numbers[..6].join(", "))
+            } else {
+                numbers.join(", ")
+            };
+            let whose = match (owner == placement.id, pads.len()) {
+                (true, 1) => format!("its pad {shown}"),
+                (true, n) => format!("{n} of its pads: {shown}"),
+                (false, 1) => format!("{} pad {shown}", pads[0].reference),
+                (false, n) => format!("{n} of {}'s pads: {shown}", pads[0].reference),
+            };
+            out.push(Problem {
+                error: false,
+                message: format!("{own}'s silkscreen runs over {whose}"),
+                at: pads[0].center,
+                rule: Rule::SilkOnPad,
+                fix: None,
+                key: Rule::SilkOnPad.key(format!("{}:{owner}", placement.id)),
+            });
+        }
+    }
+    out
+}
+
+/// A ring's area (shoelace, signed) and perimeter.
+fn ring(points: &[Pt]) -> (f64, f64) {
+    let n = points.len();
+    let mut area = 0.0;
+    let mut perimeter = 0.0;
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        area += a.x * b.y - b.x * a.y;
+        perimeter += a.distance(b);
+    }
+    (area / 2.0, perimeter)
+}
+
+fn slivers(fills: &[Fill], least: f64) -> Vec<Problem> {
+    let mut out = Vec::new();
+    for fill in fills {
+        for shape in &fill.shapes {
+            let Some(outline) = shape.first() else {
+                continue;
+            };
+            let mut area = ring(outline).0.abs();
+            let mut perimeter = 0.0;
+            for (k, r) in shape.iter().enumerate() {
+                let (a, p) = ring(r);
+                if k > 0 {
+                    area -= a.abs();
+                }
+                perimeter += p;
+            }
+            if perimeter <= 0.0 || area <= 0.0 {
+                continue;
+            }
+            let width = 2.0 * area / perimeter;
+            if width >= least {
+                continue;
+            }
+            let (sx, sy) = outline
+                .iter()
+                .fold((0.0, 0.0), |(x, y), p| (x + p.x, y + p.y));
+            let at = Pt::new(sx / outline.len() as f64, sy / outline.len() as f64);
+            out.push(Problem {
+                error: false,
+                message: format!(
+                    "A sliver of {} pour about {:.2} mm wide (the fab's narrowest is {:.2} mm)",
+                    fill.layer.title().to_lowercase(),
+                    width,
+                    least
+                ),
+                at,
+                rule: Rule::Sliver,
+                fix: None,
+                key: Rule::Sliver.key(format!("{}:{}:{}", fill.zone, spot(at).0, spot(at).1)),
+            });
+        }
+    }
+    out
+}

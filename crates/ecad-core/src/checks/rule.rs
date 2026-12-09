@@ -35,6 +35,11 @@ pub enum Rule {
     TooShort,
     PairSkew,
     ReturnPath,
+    // Manufacturing (DFM).
+    AcidTrap,
+    Sliver,
+    SilkOnPad,
+    NearEdge,
 }
 
 impl Rule {
@@ -71,6 +76,10 @@ impl Rule {
             Self::TooShort => "too-short",
             Self::PairSkew => "pair-skew",
             Self::ReturnPath => "return-path",
+            Self::AcidTrap => "acid-trap",
+            Self::Sliver => "sliver",
+            Self::SilkOnPad => "silk-on-pad",
+            Self::NearEdge => "near-edge",
         }
     }
 
@@ -168,6 +177,22 @@ impl Rule {
                 "A fast signal's current returns in the plane right beneath its \
                  track. Crossing a split in the plane, or running off it, sends \
                  that current the long way round: the signal rings and radiates."
+            }
+            Self::AcidTrap => {
+                "Tracks meeting at a sharp angle leave a narrow wedge where \
+                 etchant pools and eats into the copper."
+            }
+            Self::Sliver => {
+                "A piece of pour thinner than the fab's narrowest track may \
+                 not etch cleanly, or peel off and short something."
+            }
+            Self::SilkOnPad => {
+                "Silkscreen over a pad is clipped by the fab, or gets in the \
+                 way of the solder."
+            }
+            Self::NearEdge => {
+                "Copper closer to the board's edge than the fab allows may be \
+                 cut or exposed when the board is routed out."
             }
         }
     }

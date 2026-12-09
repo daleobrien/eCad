@@ -29,6 +29,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `grouping.rs`, `shape_edit.rs`, `line_style.rs`, `text_layout.rs`
 - `board.rs`, `board_copper.rs`, `footprints.rs` — PCB model, connectivity/DRC
 - `gerber/`, `svg.rs`, `bom.rs` — exports; `kicad/` — KiCad import
+- `dfm.rs` — manufacturing checks (P9): acid traps, slivers, silkscreen
+  on pads, copper near the edge
 - `design_check.rs`, `fsutil.rs` (atomic write), `gzip.rs`, `text_form.rs`
   (the drawing as stable, diff-friendly text, S8), `diff.rs` (visual diff:
   parts and nets changed since another version, a file or git commit)

@@ -1330,3 +1330,14 @@ original Swift sources have been removed from the repository.
   hover tip (`live_values.rs`), `Derived.calcs` cached. `tests/calc.rs`.
   S9's live values and calculators are done; the optional ngspice run is
   left.
+- **2026-12-10 (P9: DFM checks):** `ecad_core::dfm::problems(board,
+  copper, footprints, fills)` with four new `Rule`s (acid-trap, sliver,
+  silk-on-pad, near-edge), all warnings, run from `checks::board_problems`.
+  Acid traps: track points joined per layer (to a micron), the sharpest
+  pair of arms under 89.5°. Near edge: segment, pad-edge and via distances
+  to the outline's edges against `FabLimits::edge` (which nothing checked
+  before), skipping copper already off the board. Silk on pads: footprint
+  silk through `gerber::styled_polylines` and `placement.world`, pads on
+  that face (through-hole on both), grouped per footprint and owner (36Keys:
+  one warning for U1's 32 pads, rather than 32). Slivers: a fill piece's
+  2·area/perimeter under the fab's track minimum. `tests/dfm.rs`.

@@ -36,6 +36,9 @@ pub(crate) struct Derived {
     /// The placement nudges the board suggests, worked out when first
     /// asked for (see `nudge_card`).
     pub(crate) nudges: RefCell<Option<Rc<Vec<ecad_core::nudges::Nudge>>>>,
+    /// The schematic's DC operating point, worked out when first asked for
+    /// (see `live_values`).
+    pub(crate) dc: RefCell<Option<Rc<ecad_core::dc::Values>>>,
 }
 
 /// The last [`Derived`], and what it was made from.
@@ -126,5 +129,6 @@ fn work_out(
         teardrops,
         swaps: RefCell::new(None),
         nudges: RefCell::new(None),
+        dc: RefCell::new(None),
     }
 }

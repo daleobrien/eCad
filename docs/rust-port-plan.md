@@ -1305,3 +1305,16 @@ original Swift sources have been removed from the repository.
   step. Saved versions: the file's commits (`diff::versions`), Open
   reads one (`read_at_commit`) as a step, keeping the current view.
   Unit test for `Branches`. S8 is done.
+- **2026-12-10 (S9: live values):** `ecad_core::dc::solve(drawing,
+  netlist) -> Values` (volts per net, amps per unit id, held nets,
+  unsettled): held nets from ground styles or names and
+  `rails::voltage_in_name`; elements from physical parts (R by value, L
+  and FB as 1 mΩ, D/LED forward drop with Vf field, NPN/PNP BJTs by
+  B/C/E pin names with hFE field), following the variant chosen; nets
+  not reached through elements from a held one are left out. States
+  (off/on/saturated) are iterated to a fixed point (40 rounds), each
+  round a dense nodal solve with a 1e-12 S leak to keep it regular. App:
+  `live_values.rs` shows a net's volts or a part's current and pin volts
+  in the hover tip (the bus tip's), `Derived.dc` caches it.
+  `tests/dc.rs`: divider, LED, a reversed diode, NPN saturated and
+  active, PNP high side, a capacitor-only net, a Vf field.

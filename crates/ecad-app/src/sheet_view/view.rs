@@ -242,7 +242,9 @@ impl Render for SheetView {
             wire,
             wire_cursor,
             wire_bus: self.laying(PrimitiveKind::Bus),
-            bus_tip: self.hover.and_then(|id| self.bus_tip(id)),
+            bus_tip: self
+                .hover
+                .and_then(|id| self.bus_tip(id).or_else(|| self.value_tip(id))),
             edit,
             issues: issue_marks,
             net: net_items,

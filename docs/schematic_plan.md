@@ -264,9 +264,15 @@ variants.
 
 ## Phase 9: quick electrical sense
 
-- [ ] **Live values on the sheet:** for simple circuits, the voltage on
+- [x] **Live values on the sheet:** for simple circuits, the voltage on
   each net and the current in each part from a DC operating point (dividers,
   LED resistors, transistor bias), shown on hover.
+  *`ecad_core::dc::solve`: nets held by ground symbols/names and voltages
+  in power nets' names; resistors, L/FB as wires, diodes/LEDs as a drop
+  (Vf field), BJTs (B/C/E pins, hFE field) with off/active/saturated
+  states guessed and settled; nodal analysis by Gaussian elimination
+  (up to 400 nets). Shown in the hover tip (`live_values.rs`), cached in
+  `Derived`. MOSFETs, regulators and ICs aren't modelled.*
 - [ ] **Calculators on parts:** an RC filter shows its cut-off, a divider
   its ratio, an LED resistor its current, updating as values change.
 - [ ] Later, if wanted, a full SPICE run (ngspice) on a selected block.

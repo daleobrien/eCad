@@ -45,6 +45,7 @@ mod library_folder;
 mod library_rows;
 mod library_search;
 mod live_check;
+mod live_values;
 mod multi_details;
 mod net_card;
 mod net_class_menu;

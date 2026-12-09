@@ -592,6 +592,32 @@ and placement list follow the variant chosen: parts it leaves off are left
 out, and its values are used. Each change is one undo, and the variants
 and the one chosen are saved with the drawing.
 
+## Live values
+
+Hover a wire or net label to see its net's DC voltage ("MID · 2.50 V
+(worked out)"), or a part to see the current through it and its pins'
+voltages ("R1 · 0.25 mA, 2.50 V across"; "Q1 · 4.8 mA" with B, C and E).
+The values are a DC operating point worked out from the schematic as you
+edit:
+
+- Ground symbols, and nets called GND, AGND, VSS, 0V and the like, are
+  0 V; a power net with a voltage in its name (+3V3, 5V, VCC_1V8, -12V) is
+  held at that.
+- Resistors (R) count by their value; inductors and ferrite beads (L, FB)
+  as wires; capacitors as open.
+- Diodes and LEDs (D, LED) drop 0.7 V (an LED 2 V, or the part's **Vf**
+  field) forwards and carry nothing backwards; the anode and cathode are
+  their pins named A and K, else pins 2 and 1.
+- Bipolar transistors (Q with pins named B, C and E; PNP when the name or
+  value says so) drop 0.65 V base to emitter, carry hFE (the **hFE** field,
+  else 100) times the base current at the collector, and 0.2 V across when
+  saturated.
+- A variant's values, and the parts it leaves off, are followed.
+
+Nets that nothing ties to a held voltage show nothing. Anything else (ICs,
+MOSFETs, regulators) is left out, so the values suit simple circuits:
+dividers, LED resistors, transistor bias.
+
 ## Pin and gate swaps
 
 Pins that do the same job (an MCU's GPIOs, a connector's spare pins) can

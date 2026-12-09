@@ -18,6 +18,7 @@ pub mod connections;
 pub mod copper_edit;
 pub mod copper_index;
 pub mod courtyard;
+pub mod dc;
 pub mod design_check;
 pub mod diff;
 pub mod document;

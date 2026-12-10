@@ -213,6 +213,10 @@ pub fn suggest(
                     continue;
                 }
             }
+            // Clear of keep-outs that keep parts out.
+            if crate::keepout::keeps_parts_from(&board.keepouts, area, moved.is_bottom()) {
+                continue;
+            }
             // Clear of the other parts on its face.
             if areas.iter().any(|(id, bottom, other)| {
                 *id != placement.id && *bottom == placement.is_bottom() && overlap(area, *other)

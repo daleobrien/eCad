@@ -114,7 +114,9 @@ impl SheetView {
             ToolbarItem::Group => ItemState::enabled_if(self.selection.len() > 1),
             ToolbarItem::Explode => ItemState::enabled_if(selected),
             ToolbarItem::Route => ItemState::active_if(self.routing),
-            ToolbarItem::Pour => ItemState::active_if(self.pour_drawing.is_some()),
+            ToolbarItem::Pour => {
+                ItemState::active_if(self.pour_drawing.is_some() && !self.keepout_drawing)
+            }
             // While routing, drops a via at the last corner; otherwise the
             // Via tool, to drop vias by hand.
             ToolbarItem::Via if self.routing => {

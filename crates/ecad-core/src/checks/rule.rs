@@ -40,6 +40,8 @@ pub enum Rule {
     Sliver,
     SilkOnPad,
     NearEdge,
+    /// Something inside a keep-out area that keeps it out.
+    InKeepout,
 }
 
 impl Rule {
@@ -80,6 +82,7 @@ impl Rule {
             Self::Sliver => "sliver",
             Self::SilkOnPad => "silk-on-pad",
             Self::NearEdge => "near-edge",
+            Self::InKeepout => "in-keep-out",
         }
     }
 
@@ -193,6 +196,10 @@ impl Rule {
             Self::NearEdge => {
                 "Copper closer to the board's edge than the fab allows may be \
                  cut or exposed when the board is routed out."
+            }
+            Self::InKeepout => {
+                "A keep-out marks where this must not go: under an antenna, \
+                 round a hole or where something mounts."
             }
         }
     }

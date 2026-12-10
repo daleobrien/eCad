@@ -143,6 +143,9 @@ pub struct BoardCopper {
     pub zone_nets: Vec<Option<usize>>,
     /// Connected group of each pad, track and via (pads, then tracks, then vias).
     pub group: Vec<usize>,
+    /// The board's keep-outs that keep tracks or vias out: obstacles to
+    /// routing (see [`crate::copper_index::Item::Keepout`]).
+    pub keepouts: Vec<crate::keepout::Keepout>,
 }
 
 impl BoardCopper {
@@ -164,6 +167,7 @@ impl BoardCopper {
             vias: Vec::new(),
             zone_nets: Vec::new(),
             group: Vec::new(),
+            keepouts: Vec::new(),
         };
         let Some(index) = drawing.board_page_index() else {
             return copper;
@@ -171,6 +175,12 @@ impl BoardCopper {
         let Some(board) = drawing.pages[index].board.as_ref() else {
             return copper;
         };
+        copper.keepouts = board
+            .keepouts
+            .iter()
+            .filter(|k| k.is_area() && (k.tracks || k.vias))
+            .cloned()
+            .collect();
 
         let netlist = Netlist::new(drawing);
         let mut net_of_pin: HashMap<Uuid, HashMap<i32, usize>> = HashMap::new();

@@ -38,6 +38,7 @@ pub mod grouping;
 pub mod gzip;
 pub mod hops;
 pub mod interface;
+pub mod keepout;
 pub mod kicad;
 pub mod knowledge;
 pub mod label_place;
@@ -95,6 +96,7 @@ pub use footprint::{
 };
 pub use geometry::{Geometry, Pt, Rect};
 pub use grouping::{explode, group};
+pub use keepout::Keepout;
 pub use layer_view::{BoardLayer, LayerGroup, LayerMode, LayerView};
 pub use line_style::LineStyle;
 pub use model::{

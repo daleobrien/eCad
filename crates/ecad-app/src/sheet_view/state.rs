@@ -88,6 +88,8 @@ impl SheetView {
             notch_note: None,
             via_cursor: None,
             picked_pour: None,
+            keepout_drawing: false,
+            picked_keepout: None,
             stitch_pitch: 5.0,
             stitch_preview: None,
             connections_open: true,

@@ -107,6 +107,12 @@ pub(super) fn fill_zone(
             others.push(capsule(drop.outline[i], drop.outline[(i + 1) % n], gap));
         }
     }
+    // Keep-outs that keep pours out, on its layer.
+    for keepout in &board.keepouts {
+        if keepout.pours && keepout.is_area() && keepout.on(layer) {
+            others.push(polygon(&keepout.outline));
+        }
+    }
     for higher in above {
         let outline = outline_of(higher, board);
         others.push(polygon(outline));

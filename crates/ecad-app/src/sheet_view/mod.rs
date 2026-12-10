@@ -37,6 +37,7 @@ mod help;
 mod history;
 mod input;
 mod interface_card;
+mod keepout_tool;
 mod knowledge_card;
 mod layers_panel;
 mod lengths_view;
@@ -266,6 +267,10 @@ pub struct SheetView {
     via_cursor: Option<Pt>,
     /// The pour picked on the board, whose settings show.
     picked_pour: Option<Uuid>,
+    /// Whether the outline being drawn (in `pour_drawing`) is a keep-out's.
+    keepout_drawing: bool,
+    /// The keep-out picked on the board, whose settings show.
+    picked_keepout: Option<Uuid>,
     /// The spacing for stitching vias, millimetres.
     stitch_pitch: f64,
     /// Stitching vias suggested for a pour, not yet added.

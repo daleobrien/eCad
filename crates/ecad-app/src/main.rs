@@ -45,6 +45,7 @@ gpui::actions!(
         PartFromPinTable,
         Route,
         AddPour,
+        DrawKeepout,
         Upgrade,
         Undo,
         Redo,
@@ -132,6 +133,9 @@ fn main() {
             });
             cx.on_action(|_: &AddPour, cx| {
                 with_sheet(cx, |view, _window, cx| view.add_pour(cx));
+            });
+            cx.on_action(|_: &DrawKeepout, cx| {
+                with_sheet(cx, |view, _window, cx| view.toggle_keepout_tool(cx));
             });
             cx.on_action(|_: &Upgrade, cx| {
                 with_sheet(cx, |view, _window, cx| view.upgrade_library_files(cx));
@@ -393,6 +397,7 @@ fn menus() -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Route Tracks", Route),
                 MenuItem::action("Add Copper Pour", AddPour),
+                MenuItem::action("Draw Keep-out Area", DrawKeepout),
                 MenuItem::separator(),
                 MenuItem::action("Upgrade Files…", Upgrade),
                 MenuItem::separator(),

@@ -299,6 +299,25 @@ fn a_locked_placement_loads_at_revision_nineteen() {
 }
 
 #[test]
+fn keep_outs_load_at_revision_twenty() {
+    use ecad_core::CopperLayer;
+    let drawing = round_trips("drawing-v2-r20.json");
+    let board = drawing.pages[0].board.as_ref().unwrap();
+    let [antenna, hole] = board.keepouts.as_slice() else {
+        panic!("{:?}", board.keepouts);
+    };
+    assert_eq!(antenna.name, "Antenna");
+    assert_eq!(antenna.layer, None);
+    assert!(antenna.tracks && antenna.vias && antenna.pours && !antenna.parts);
+    assert_eq!(antenna.outline.len(), 4);
+    assert_eq!(hole.layer, Some(CopperLayer::Bottom));
+    assert!(!hole.tracks && hole.vias && !hole.pours && hole.parts);
+    // An older board has none.
+    let older = read_drawing(&fixture("drawing-v2-r19.json")).unwrap();
+    assert!(older.pages[0].board.as_ref().unwrap().keepouts.is_empty());
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();
@@ -422,7 +441,7 @@ fn the_view_keeps_how_the_board_is_shown_and_the_open_cards() {
 #[test]
 fn the_text_form_reads_back_the_same_and_is_stable() {
     use ecad_core::document::write_drawing_text;
-    let drawing = read_drawing(&fixture("drawing-v2-r19.json")).unwrap();
+    let drawing = read_drawing(&fixture("drawing-v2-r20.json")).unwrap();
     let text = write_drawing_text(&drawing).unwrap();
     // Readable text, the envelope first.
     let shown = String::from_utf8(text.clone()).unwrap();
@@ -446,7 +465,7 @@ fn the_text_form_reads_back_the_same_and_is_stable() {
 #[test]
 fn a_saved_text_file_is_known_as_one() {
     use ecad_core::document::{is_text_file, save_drawing_as};
-    let drawing = read_drawing(&fixture("drawing-v2-r19.json")).unwrap();
+    let drawing = read_drawing(&fixture("drawing-v2-r20.json")).unwrap();
     let dir = std::env::temp_dir().join(format!("ecad-text-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("a.ecad");

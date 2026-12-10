@@ -393,7 +393,8 @@ rules — unconnected or single-pin nets, outputs fighting, unsupplied power,
 ground pins on a net with no ground symbol (a warning) or on a power net (an
 error), duplicate or missing references, loose wire ends — and, when the page has a
 PCB, the board rules: copper of different nets too close, nets still to route,
-parts or tracks off the board, and parts whose courtyards overlap.
+parts or tracks off the board, parts whose courtyards overlap, and
+anything inside a keep-out area that it keeps out.
 
 It also warns of things the fab can make, but badly (judged by the board's
 fab profile):
@@ -991,6 +992,23 @@ the same control: a grey strip with the chosen option raised in white.
   suggestion. **Show** at the top of the card sets how strongly
   pours are filled on screen: **Solid**, **See-through** (the default) or
   **Faint**; each fill also has a thin edge, so even a faint pour reads.
+- **Keep-out areas** mark where things must not go: under an antenna,
+  round a mounting hole, where a connector or heatsink sits. **Tools ▸
+  Draw Keep-out Area** draws one the way the Pour tool draws a pour (click
+  its corners, then the first again or double-click; **Esc** stops). It
+  shows hatched in red. A new one is on every layer and keeps everything
+  out; click inside one (where nothing else is) to pick it, and its
+  **Keep-out** card sets its **Name**, its **Layer** (**All**, or one copper
+  layer: for parts, the top or bottom layer means parts on that side), and
+  for each of **Tracks**, **Vias**, **Pours** and **Parts** whether it
+  **Keeps out** or **Allows** them; drag its corners to reshape it, and the
+  bin takes it away. The routers (Route, Suggest, Re-route, Sketch) go
+  round one that keeps tracks out and put no via in one that keeps vias
+  out; pours fill round one that keeps pours out; placement nudges don't
+  move a part into one that keeps parts out. Anything inside one that it
+  keeps out (a track, a via, a part's courtyard) is a Design Check error,
+  so a track you draw by hand through one, or a part dragged into one, is
+  caught.
 - The board's **Connections** card (click the board itself) shows how
   routable the placement is: connections still **to route**, how many
   **crossings**, and their total straight-line **length** in millimetres.

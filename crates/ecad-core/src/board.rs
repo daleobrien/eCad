@@ -408,6 +408,10 @@ pub struct Board {
     pub track_width: f64,
     pub clearance: f64,
     pub zones: Vec<Zone>,
+    /// Areas tracks, vias, pours or parts must keep out of (see
+    /// [`crate::keepout`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub keepouts: Vec<crate::keepout::Keepout>,
     /// Pads and drawing for a new footprint, loose on the board (see
     /// [`crate::draft`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -457,6 +461,7 @@ impl Default for Board {
             track_width: 0.25,
             clearance: 0.2,
             zones: Vec::new(),
+            keepouts: Vec::new(),
             drafts: Vec::new(),
             layer_count: 2,
             thickness: 1.6,

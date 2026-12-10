@@ -68,6 +68,9 @@ pub struct Router {
     names: Vec<String>,
 }
 
+/// The room a track leaves a keep-out, millimetres.
+const KEEPOUT_ROOM: f64 = 0.01;
+
 impl Router {
     /// A router over the board in `drawing`, if it has one.
     pub fn new(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Option<Self> {
@@ -279,6 +282,9 @@ impl Router {
                 gap.max(self.limits.fab.hole_track)
             }
             Item::Via(_) => gap.max(self.limits.fab.via_gap),
+            // A track may run up to a keep-out's edge (a hair's room, so
+            // that touching it counts as a clash).
+            Item::Keepout(_) => KEEPOUT_ROOM,
             _ => gap,
         }
     }
@@ -307,6 +313,7 @@ impl Router {
             }
             Item::Track { .. } => "a track".to_string(),
             Item::Via(_) => "a via".to_string(),
+            Item::Keepout(k) => return self.copper.keepouts[k].title(),
         };
         let on = shape
             .net

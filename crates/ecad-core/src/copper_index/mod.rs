@@ -71,6 +71,13 @@ impl CopperIndex {
             let i = base + v;
             index.add(Shape::via(v, via, copper.group[i], net_of(i)), reach);
         }
+        for (k, keepout) in copper.keepouts.iter().enumerate() {
+            // Only those keeping tracks out are in the way of tracks; vias
+            // check every keep-out themselves.
+            if keepout.is_area() && keepout.tracks {
+                index.add(Shape::keepout(k, keepout), reach);
+            }
+        }
         index
     }
 

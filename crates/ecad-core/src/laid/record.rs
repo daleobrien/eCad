@@ -219,6 +219,7 @@ pub(super) fn anchor_at(
                 let first = track.points.first().copied().unwrap_or(q);
                 (Anchor::Track { id: track.id }, first)
             }
+            Item::Keepout(_) => (Anchor::Board, Pt::ORIGIN),
         },
         _ => (Anchor::Board, Pt::ORIGIN),
     }

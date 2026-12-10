@@ -155,6 +155,10 @@ shapes).
 - [ ] **Free-space map:** a constrained Delaunay triangulation of each
   layer, with pads, keep-outs and the board edge as obstacles, and via sites
   linking layers. It's updated incrementally as things move.
+  *Keep-outs (`ecad_core::keepout`, Board `keepouts`, r20) are obstacles
+  in it now: through the copper index as `Item::Keepout`, so the click
+  router and Suggest see them too; via sites check them in `via_fits`.
+  Still rebuilt rather than updated incrementally.*
 - [x] **Routes as topology:** a route is a sequence of "passes this side of
   that" steps and layer changes. Copper is made from it by the rubber-band
   step: the shortest path in that class that keeps every clearance.

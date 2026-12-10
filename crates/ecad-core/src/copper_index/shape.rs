@@ -17,10 +17,14 @@ pub enum Item {
         piece: usize,
     },
     Via(usize),
+    /// A keep-out that keeps tracks or vias out, by index into
+    /// [`crate::BoardCopper::keepouts`]: no copper of its own, in the way
+    /// of every net.
+    Keepout(usize),
 }
 
 /// Its outline.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Outline {
     /// A straight piece, `half` its width either side of `a`–`b`.
     Piece {
@@ -33,6 +37,8 @@ enum Outline {
         radius: f64,
     },
     Corners([Pt; 4]),
+    /// A keep-out's polygon.
+    Area(Vec<Pt>),
 }
 
 /// A piece of copper.
@@ -83,6 +89,17 @@ impl Shape {
         Self::new(item, layers, Outline::Piece { a, b, half }, joined)
     }
 
+    /// Keep-out `index`, in the way of every net on its layers.
+    pub(super) fn keepout(index: usize, keepout: &crate::keepout::Keepout) -> Self {
+        let outline = Outline::Area(keepout.outline.clone());
+        Self::new(
+            Item::Keepout(index),
+            keepout.layer_bits(),
+            outline,
+            (usize::MAX, None),
+        )
+    }
+
     pub(super) fn via(index: usize, via: &Via, group: usize, net: Option<usize>) -> Self {
         let outline = Outline::Round {
             centre: via.at,
@@ -99,12 +116,19 @@ impl Shape {
         outline: Outline,
         (group, net): (usize, Option<usize>),
     ) -> Self {
-        let bounds = match outline {
-            Outline::Piece { a, b, half } => Rect::from_corners(a, b).inset(half),
-            Outline::Round { centre, radius } => Rect::from_corners(centre, centre).inset(radius),
+        let bounds = match &outline {
+            Outline::Piece { a, b, half } => Rect::from_corners(*a, *b).inset(*half),
+            Outline::Round { centre, radius } => {
+                Rect::from_corners(*centre, *centre).inset(*radius)
+            }
             Outline::Corners(corners) => corners[1..]
                 .iter()
                 .fold(Rect::from_corners(corners[0], corners[0]), |r, p| {
+                    r.union(Rect::from_corners(*p, *p))
+                }),
+            Outline::Area(points) => points[1..]
+                .iter()
+                .fold(Rect::from_corners(points[0], points[0]), |r, p| {
                     r.union(Rect::from_corners(*p, *p))
                 }),
         };
@@ -126,17 +150,26 @@ impl Shape {
 
     /// How far its edge is from the segment `a`–`b` (0 when they meet).
     pub fn distance_to_segment(&self, a: Pt, b: Pt) -> f64 {
-        match self.outline {
-            Outline::Piece { a: c, b: d, half } => (segment_distance(a, b, c, d) - half).max(0.0),
+        match &self.outline {
+            Outline::Piece { a: c, b: d, half } => (segment_distance(a, b, *c, *d) - half).max(0.0),
             Outline::Round { centre, radius } => {
-                (Geometry::distance_to_segment(centre, a, b) - radius).max(0.0)
+                (Geometry::distance_to_segment(*centre, a, b) - radius).max(0.0)
             }
             Outline::Corners(corners) => {
-                if polygon_contains(&corners, a) || polygon_contains(&corners, b) {
+                if polygon_contains(corners, a) || polygon_contains(corners, b) {
                     return 0.0;
                 }
                 (0..4)
                     .map(|i| segment_distance(a, b, corners[i], corners[(i + 1) % 4]))
+                    .fold(f64::MAX, f64::min)
+            }
+            Outline::Area(points) => {
+                if polygon_contains(points, a) || polygon_contains(points, b) {
+                    return 0.0;
+                }
+                let n = points.len();
+                (0..n)
+                    .map(|i| segment_distance(a, b, points[i], points[(i + 1) % n]))
                     .fold(f64::MAX, f64::min)
             }
         }

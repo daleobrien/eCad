@@ -77,6 +77,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing | 17 | `variants` and `variant`. |
 | Drawing | 18 | `swapped`; parts' `swaps` (in `info`). |
 | Drawing | 19 | Placements' `locked`. |
+| Drawing | 20 | Boards' `keepouts`. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -265,6 +266,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. A blind or buried via has a `span`, the two layers it joins (`["top", "inner1"]`), joining those between too; missing for one through the whole board. |
 | `routes` | Routes the new router laid, so they can follow their parts: each with its `id`, `style`, track `width`, `from` and `to` points (with `from_pad` and `to_pad`, `{"placement": …, "pad": 0}`, when on a pad), its `legs` (one per layer, each a `layer` and the `wraps` it bends round in order: `{"around": {"kind": "pad", "placement": …, "pad": 1}, "offset": [0.8, 0]}`, or `"via"`/`"track"` with an `id`, or `"board"` for a fixed point), the ids of its `tracks` and `vias`, and a `fingerprint` of that copper as laid. A route whose copper no longer matches its fingerprint was changed by hand and is just tracks. Written only when there are some. |
 | `zones` | Copper pours, each on one `layer` and joined to one `net`. Optional: `outline` (board millimetres; missing fills the whole board), `priority` (higher fills first; missing follows the net's kind), `gap` (a wider gap to other nets, mm), `spoke` (thermal spoke width, mm; 0.3 if missing) and `keep_islands` (`true` keeps fill that reaches none of its net). The fill itself isn't saved: it's worked out from these. |
+| `keepouts` | Keep-out areas (missing when there are none): each an `outline` (board millimetres, at least three corners), an optional `name`, an optional `layer` (missing for every layer; for parts, `"top"` or `"bottom"` means parts on that side) and whether it keeps out `tracks`, `vias`, `pours` and `parts` (each `true` or `false`; `true` if missing). |
 | `track_width`, `clearance` | The Signal class's track width and gap; other classes and nets work theirs out from these (see `nets`). |
 | `fab` | Who makes the board, for its minimums: `"jlcpcb"` (default), `"pcbway"` or `"custom"`. JLCPCB's depend on `layer_count` and `copper_weight`. |
 | `fab_limits` | The minimums for a `"custom"` fab, in mm: narrowest `track`, least `gap`, smallest plated `drill` and `via_diameter`, least `ring` round a plated hole, `hole_gap`, `pad_gap`, `via_gap` (via to track), `hole_track` (plated hole to track) and `edge` (copper to a routed edge). |

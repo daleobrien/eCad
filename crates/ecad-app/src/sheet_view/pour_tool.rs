@@ -14,6 +14,7 @@ const CLOSE_PIXELS: f64 = 8.0;
 impl SheetView {
     /// Start or stop drawing a pour.
     pub(crate) fn toggle_pour_tool(&mut self, cx: &mut Context<Self>) {
+        self.keepout_drawing = false;
         if self.pour_drawing.take().is_none() {
             if self.routing {
                 self.toggle_routing(cx);
@@ -22,6 +23,7 @@ impl SheetView {
             self.placing_via = false;
             self.board_selection.clear();
             self.picked_pour = None;
+            self.picked_keepout = None;
             self.pour_drawing = Some(Vec::new());
         }
         self.pour_cursor = None;
@@ -66,7 +68,10 @@ impl SheetView {
     pub(crate) fn pour_escape(&mut self, cx: &mut Context<Self>) {
         match self.pour_drawing.as_mut() {
             Some(points) if !points.is_empty() => points.clear(),
-            _ => self.pour_drawing = None,
+            _ => {
+                self.pour_drawing = None;
+                self.keepout_drawing = false;
+            }
         }
         self.pour_cursor = None;
         cx.notify();
@@ -84,6 +89,10 @@ impl SheetView {
     fn finish_pour(&mut self, outline: Vec<Pt>, cx: &mut Context<Self>) {
         self.pour_drawing = None;
         self.pour_cursor = None;
+        if self.keepout_drawing {
+            self.finish_keepout(outline, cx);
+            return;
+        }
         let mut zone = Zone::new(&self.likely_pour_net(), self.route_layer);
         zone.outline = outline;
         let id = zone.id;
@@ -110,12 +119,16 @@ impl SheetView {
     }
 
     /// The corner of the picked pour's own outline at `bp`, if any.
+    /// (Or of the picked keep-out's.)
     pub(crate) fn pour_corner_at(&self, bp: Pt) -> Option<(Uuid, usize)> {
-        let id = self.picked_pour?;
         let board = self.board_ref()?;
-        let zone = board.zones.iter().find(|z| z.id == id)?;
+        let (id, outline) = match (self.picked_keepout, self.picked_pour) {
+            (Some(id), _) => (id, &board.keepouts.iter().find(|k| k.id == id)?.outline),
+            (None, Some(id)) => (id, &board.zones.iter().find(|z| z.id == id)?.outline),
+            (None, None) => return None,
+        };
         let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
-        zone.outline
+        outline
             .iter()
             .enumerate()
             .map(|(i, p)| (i, p.distance(bp)))
@@ -125,14 +138,21 @@ impl SheetView {
     }
 
     /// Move corner `index` of pour `zone` to `to`.
+    /// (Or of keep-out `zone`.)
     pub(crate) fn move_pour_corner(&mut self, zone: Uuid, index: usize, to: Pt) {
-        if let Some(z) = self
-            .board_mut()
-            .and_then(|board| board.zones.iter_mut().find(|z| z.id == zone))
-        {
-            if let Some(corner) = z.outline.get_mut(index) {
-                *corner = to;
-            }
+        let Some(board) = self.board_mut() else {
+            return;
+        };
+        let outline = match board.zones.iter_mut().find(|z| z.id == zone) {
+            Some(z) => Some(&mut z.outline),
+            None => board
+                .keepouts
+                .iter_mut()
+                .find(|k| k.id == zone)
+                .map(|k| &mut k.outline),
+        };
+        if let Some(corner) = outline.and_then(|o| o.get_mut(index)) {
+            *corner = to;
         }
     }
 
@@ -163,6 +183,11 @@ impl SheetView {
     pub(crate) fn pour_outline_shown(&self) -> Option<(Vec<Pt>, bool, bool)> {
         if let Some(points) = &self.pour_drawing {
             return Some((points.clone(), false, true));
+        }
+        if let Some(id) = self.picked_keepout {
+            let board = self.board_ref()?;
+            let keepout = board.keepouts.iter().find(|k| k.id == id)?;
+            return Some((keepout.outline.clone(), true, true));
         }
         let id = self.picked_pour?;
         let board = self.board_ref()?;

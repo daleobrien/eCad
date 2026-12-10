@@ -10,6 +10,7 @@ use std::collections::{BinaryHeap, HashMap};
 use super::{Face, Leg, Map, Plan, Steer, SEARCH_LIMIT, VIA_COST};
 use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, polygon_contains};
+use crate::copper_index::Item;
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::route::Router;
 
@@ -369,6 +370,9 @@ impl Map {
         }) {
             return false;
         }
+        if !crate::keepout::via_clear(&router.copper().keepouts, p, r) {
+            return false;
+        }
         let reach = r + limits.widest_gap();
         let index = router.index();
         index
@@ -376,6 +380,7 @@ impl Map {
             .into_iter()
             .map(|s| &index.shapes[s])
             .filter(|shape| !self.start.owns(shape))
+            .filter(|shape| !matches!(shape.item, Item::Keepout(_)))
             .all(|shape| {
                 let needs = router.needs(self.start, shape).max(limits.fab.via_gap);
                 shape.distance_to_segment(p, p) >= needs + r - 1e-6

@@ -16,6 +16,7 @@ mod icons;
 mod icons_actions;
 mod icons_net;
 mod icons_pin;
+mod keepout;
 mod labels;
 mod pour;
 mod primitives;
@@ -32,6 +33,7 @@ pub(crate) use self::draft::*;
 pub(crate) use self::footprint::*;
 pub(crate) use self::icons::*;
 pub(crate) use self::icons_net::*;
+pub(crate) use self::keepout::*;
 pub(crate) use self::labels::*;
 pub(crate) use self::pour::*;
 pub(crate) use self::primitives::*;
@@ -406,6 +408,8 @@ pub struct BoardOverlay<'a> {
     pub pour_strength: f32,
     /// A pour's outline being drawn, or the picked pour's.
     pub pour_outline: Option<PourOutline<'a>>,
+    /// The keep-out picked, drawn bolder.
+    pub picked_keepout: Option<Uuid>,
     /// Stitching vias suggested for the picked pour, and their size.
     pub stitching: Option<(&'a [Pt], f64)>,
     /// Connections still to route, drawn as the ratsnest.

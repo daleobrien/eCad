@@ -188,7 +188,10 @@ impl SheetView {
             content = content.child(self.routability_strip(self.routability()));
         }
         let pour = (picked == 0)
-            .then(|| self.picked_pour_details(&board, cx))
+            .then(|| {
+                self.picked_keepout_details(&board, cx)
+                    .or_else(|| self.picked_pour_details(&board, cx))
+            })
             .flatten();
         if let Some(pour) = pour {
             // A pour picked on the board shows its settings.

@@ -59,7 +59,7 @@ impl SheetView {
             | EditTarget::PartField { .. }
             | EditTarget::PinCurrent { .. } => None,
             // Typed into the Check tab, and the Pours card.
-            EditTarget::Waiver | EditTarget::Pour { .. } => None,
+            EditTarget::Waiver | EditTarget::Pour { .. } | EditTarget::KeepoutName(_) => None,
             // Typed into the Block card.
             EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. } => None,
             // Typed into the Variants cards.

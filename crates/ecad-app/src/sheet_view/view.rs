@@ -191,6 +191,7 @@ impl Render for SheetView {
         let sketch_brush = self.brush_shown();
         let pour_strength = self.pour_shade.strength(pours_updating);
         let pour_outline = self.pour_outline_shown();
+        let picked_keepout = self.picked_keepout;
         let pour_cursor = self.pour_cursor;
         // Vias to show: stitching suggested, or the Via tool's next one.
         let stitching = self.stitch_shown().or_else(|| self.via_shown());
@@ -374,6 +375,7 @@ impl Render for SheetView {
                                     stitching: stitching
                                         .as_ref()
                                         .map(|(points, diameter)| (points.as_slice(), *diameter)),
+                                    picked_keepout,
                                     pour_outline: pour_outline.as_ref().map(
                                         |(points, closed, handles)| crate::render::PourOutline {
                                             points,

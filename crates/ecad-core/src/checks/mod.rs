@@ -236,6 +236,7 @@ fn board_problems(
     problems.extend(crate::courtyard::overlaps(board, footprints, reference));
     problems.extend(board.via_problems());
     problems.extend(crate::dfm::problems(board, &copper, footprints, fills));
+    problems.extend(crate::keepout::problems(board, &copper, footprints));
     problems.extend(crate::lengths::problems(&crate::lengths::lengths(
         drawing, &netlist, &copper,
     )));

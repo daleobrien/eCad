@@ -1350,3 +1350,20 @@ original Swift sources have been removed from the repository.
   Connections card's "To make" line). 36Keys: 4 layers, ×2.5, 3–4 days;
   6 layers would be 1.8 times that. `tests/cost.rs`. P9 is done, and with
   it every stage of the roadmap (S9's optional ngspice run aside).
+- **2026-12-10 (Keep-out areas):** `ecad_core::keepout::Keepout` (outline,
+  name, layer or all, and whether it keeps out tracks, vias, pours, parts),
+  saved as the board's `keepouts` (drawing revision 20, fixture
+  `drawing-v2-r20.json`). `BoardCopper.keepouts` carries those keeping
+  tracks or vias out; the copper index files the track ones as
+  `Item::Keepout` (a polygon `Outline::Area`), so the click router's
+  clashes, the topo map's obstacles (the area plus a strip a track's half
+  width), Suggest and Re-route all go round them; `needs` gives them
+  0.01 mm so touching is a clash. `via_fits` checks every keep-out keeping
+  vias out. Pours subtract those keeping pours out on their layer; nudges
+  skip moves into ones keeping parts out on that side. Design Check:
+  `Rule::InKeepout`, an error per track, via or part courtyard inside.
+  App: Tools ▸ Draw Keep-out Area (the Pour tool's drawing, finishing as a
+  keep-out), hatched red outlines (`render/keepout.rs`), click inside to
+  pick, the Keep-out card (`keepout_tool.rs`: name, layer, four Keep
+  out/Allow rows, bin), corner drags through the pour corner drag.
+  `tests/keepouts.rs`, `tests/format.rs`.

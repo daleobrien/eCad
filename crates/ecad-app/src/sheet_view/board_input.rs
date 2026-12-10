@@ -61,6 +61,7 @@ impl SheetView {
             return;
         }
         self.picked_pour = None;
+        self.picked_keepout = None;
 
         if let Some(index) = self.board_corner_at(bp).filter(|_| outline_was_selected) {
             self.outline_selected = true;
@@ -384,7 +385,10 @@ impl SheetView {
         if let BoardDrag::Band { origin, current } = self.board_drag {
             if origin.distance(current) < 1e-6 && self.board_selection.is_empty() {
                 self.picked_pour = self.pour_at(origin);
-                if self.picked_pour.is_some() {
+                if self.picked_pour.is_none() {
+                    self.picked_keepout = self.keepout_at(origin);
+                }
+                if self.picked_pour.is_some() || self.picked_keepout.is_some() {
                     self.show_inspector_tab(RightTab::Board);
                 }
             }

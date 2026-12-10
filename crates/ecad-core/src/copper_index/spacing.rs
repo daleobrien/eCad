@@ -19,8 +19,9 @@ pub(crate) fn too_close(copper: &BoardCopper, limits: &NetLimits) -> Vec<Problem
                 piece_too_close(copper, limits, &index, shape, (track, piece), &mut found);
             }
             Item::Pad(pad) => pad_too_close(copper, limits, &index, shape, pad, &mut found),
-            // A via is measured from the tracks and pads round it.
-            Item::Via(_) => {}
+            // A via is measured from the tracks and pads round it; a
+            // keep-out has its own rule (see `crate::keepout`).
+            Item::Via(_) | Item::Keepout(_) => {}
         }
     }
     found
@@ -105,7 +106,7 @@ fn piece_too_close(
                     });
                 }
             }
-            Item::Track { .. } => {}
+            Item::Track { .. } | Item::Keepout(_) => {}
             Item::Via(v) => {
                 let via = &copper.vias[v];
                 let gap = Geometry::distance_to_segment(via.at, a, b)

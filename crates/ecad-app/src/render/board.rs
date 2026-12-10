@@ -420,6 +420,9 @@ pub fn paint_board(
         fill_circle(view.sp(center), d, board_colors::VIA_HOLE, window);
     }
 
+    // Keep-out areas, hatched.
+    paint_keepouts(view, bs, &board.keepouts, overlay.picked_keepout, window);
+
     // The ratsnest: connections still to route.
     if overlay.shown.shows(BoardLayer::Ratsnest) {
         paint_ratsnest(view, bs, &overlay.ratsnest, window, cx);

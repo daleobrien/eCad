@@ -159,6 +159,15 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
             continue;
         }
         let grow = router.needs(room.start, shape) + room.half;
+        // A keep-out: the area itself, and a strip round it a track's
+        // half width wide.
+        if let Item::Keepout(k) = shape.item {
+            let outline = &copper.keepouts[k].outline;
+            let n = outline.len();
+            out.push(polygon(outline));
+            out.extend((0..n).map(|i| capsule(outline[i], outline[(i + 1) % n], grow)));
+            continue;
+        }
         out.push(match shape.item {
             Item::Pad(p) if copper.pads[p].unplated => {
                 let pad = &copper.pads[p];
@@ -184,6 +193,7 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
                 let via = &copper.vias[v];
                 circle(via.at, via.diameter / 2.0 + grow)
             }
+            Item::Keepout(_) => continue,
         });
     }
     out

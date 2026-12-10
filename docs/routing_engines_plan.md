@@ -1,0 +1,449 @@
+# Routing engines plan (R): pluggable routers
+
+Make the board router pluggable, so other ways of routing can be tried,
+compared side by side, and kept or dropped without touching the tools that
+use them (Route, Tab, Suggest, Sketch, Paint, Nudge, Re-route, Compare).
+
+This plan covers two things only:
+
+- **A: an engine trait and registry.** A named engine the app can pick.
+- **B: swappable stages.** The built-in engines are assembled from smaller
+  parts (finding a way, shaping it into copper, choosing the order of many
+  connections), so a new algorithm replaces one stage, not the whole router.
+
+New algorithms (grid maze, PathFinder, push and shove, MCTS with A\*) come
+later; see [Later: algorithms this must make room for](#later-algorithms-this-must-make-room-for).
+One deliberately small grid engine is built here (R4), only to prove the
+seams and serve as a template.
+
+Phases are **R1–R7**. Each is one commit-sized step that leaves
+`make check` passing and behaviour unchanged unless the step says otherwise.
+
+## How routing works now
+
+Every board-routing tool funnels into one function:
+
+```
+suggest::route_along(router, setup, style_of, request, steer) -> Result<Laying, Why>
+  1. map    = topo::Map::new(router, start, half, via_diameter, outline, stack)
+  2. plan   = map.search_along(router, from, to, steer)      // A* over triangles → topo::Plan
+             .map_err(|no| suggest::diagnose(router, start, half, no))
+  3. laying = laid::lay(router, &map, &plan, (style, width), ends, via)
+             // pulls each leg tight (band), puts vias, records a LaidRoute
+```
+
+Callers (all in `crates/ecad-core/src/suggest/`):
+
+| Function | File | Reaches `route_along` via |
+|---|---|---|
+| `plan_route` | `mod.rs` | `plan_along` |
+| `route_with` (tests) | `mod.rs` | directly |
+| `plan_connection_along` | `pour_link.rs` | `plan_along` (and a pour path) |
+| `suggest_steered` / `suggest_each` | `mod.rs` | `plan_connection_along` |
+| `candidates_each` | `candidates.rs` | `suggest_steered`, three orders |
+| `sketch_each` | `sketch.rs` | `plan_along` |
+| `nudge_with`, `paint_with` | `nudge.rs`, `paint.rs` | `relay` → `route_along` |
+| `route_pair` / `lead` | `pair.rs` | `plan_along`, `route_along` |
+| `reroute` | `reroute.rs` | `plan_connection` (no steer) |
+
+App call sites (`crates/ecad-app/src/sheet_view/`):
+
+- `route_lay.rs`: `plan_route` (Route tool, line ~65) and `plan_connection` (Tab, line ~173)
+- `suggesting.rs`: `suggest_each`, `sketch_each` (~213)
+- `candidates_card.rs`: `candidates_each` (~51)
+- `track_routing.rs`: `reroute` (~83)
+- `nudge_drag.rs`, `guide.rs` (paint), `lengths_view.rs` (`pair`)
+
+All of them run inside `SheetView::run_routing` (`routing_job.rs`) on a
+background thread, so whatever the app hands the core must be `Send`.
+
+Two facts make this easy to open up:
+
+1. **`Steer` is already threaded through every one of those functions.**
+   It's `#[derive(Copy, Clone, Debug, Default)]` in `topo/guide.rs`.
+   Carrying the chosen engine on it reaches every tool with no signature
+   changes.
+2. **Everything laid goes through `laid::lay` from a `topo::Plan`.** The
+   `LaidRoute` record it writes is what re-flow (`laid/board.rs`,
+   `reflow_one`) uses when parts move. As long as every engine ends in a
+   `Plan` laid by `lay`, re-flow, pinning and fingerprints keep working for
+   free. **Rule for every engine in this plan: produce a `topo::Plan`.**
+   An engine that finds a polyline its own way turns it into a `Plan` with
+   `thread` (R3).
+
+## Design
+
+New module `crates/ecad-core/src/engine/`:
+
+```
+engine/
+  mod.rs       // RouteEngine trait (A), Job, registry, DEFAULT
+  stage.rs     // Finder, Shaper, Sequencer traits (B), Staged engine
+  topo.rs      // TopoFinder (today's A*), BandShaper (today's lay)
+  order.rs     // ShortestFirst, LongestFirst, BottomFirst sequencers
+  thread.rs    // polyline → topo::Plan (R3)
+  grid.rs      // GridFinder, the example engine (R4)
+  tests.rs
+```
+
+### A: the engine
+
+```rust
+/// What an engine routes with: the board's copper and rules, its setup,
+/// and the style each net's tracks are laid in.
+pub struct Job<'a> {
+    pub router: &'a Router,
+    pub setup: &'a Setup,
+    pub style_of: &'a dyn Fn(usize) -> Style,
+}
+
+/// A way of routing. One connection at a time; engines that route many
+/// together override `route_many` (later: PathFinder, MCTS).
+pub trait RouteEngine: Sync + Send {
+    /// Stable id, kebab-case: "topo", "grid". Kept in settings, never in files.
+    fn id(&self) -> &'static str;
+    /// Shown in the chooser: "Topological", "Grid (example)".
+    fn name(&self) -> &'static str;
+    /// One line for the tooltip.
+    fn about(&self) -> &'static str;
+    /// What it honours (a tool whose need isn't met falls back to DEFAULT
+    /// and says so).
+    fn can(&self) -> Can { Can::default() }
+    /// The route `request` asks for, or why there's none.
+    fn route(&self, job: &Job, request: Request, steer: Steer<'_>) -> Result<Laying, Why>;
+}
+
+#[derive(Copy, Clone, Debug, Default)]
+pub struct Can {
+    pub steer: bool,   // honours Steer.guide and Steer.paint (Sketch, Paint, Nudge)
+    pub vias: bool,    // changes layer
+}
+
+/// Every engine, in chooser order; the first is the default.
+pub fn engines() -> &'static [&'static dyn RouteEngine];
+pub fn by_id(id: &str) -> &'static dyn RouteEngine;   // unknown id → default
+pub fn default_engine() -> &'static dyn RouteEngine;
+```
+
+Registry: a `static ENGINES: [&dyn RouteEngine; N]` of unit-struct engines.
+Adding an engine = a new file + one line in that array. No dynamic loading.
+
+`Steer` gains one field (in `topo/guide.rs`):
+
+```rust
+pub struct Steer<'a> {
+    pub guide: Option<&'a Guide>,
+    pub paint: Option<&'a LayerPaint>,
+    /// The engine to route with; `None` is the default engine.
+    pub engine: Option<&'static dyn RouteEngine>,
+}
+```
+
+`&'static dyn RouteEngine` is `Copy`, so `Steer` stays `Copy`. It is not
+`Debug` or `Default`-derivable as-is: make `RouteEngine` require
+`std::fmt::Debug` (unit structs derive it) or write `Debug` for `Steer` by
+hand printing the engine's `id()`. `Default` still works (`None`).
+Struct literals of `Steer { guide, paint }` elsewhere
+(e.g. `candidates.rs`) need `..Default::default()` or the new field.
+
+### B: the stages
+
+```rust
+/// Finds a way from one end to the other: a corridor of legs, vias between.
+pub trait Finder: Sync + Send {
+    fn find(&self, job: &Job, map: &Map, from: (Pt, u32), to: (Pt, u32), steer: Steer<'_>)
+        -> Result<Plan, NoWay>;
+}
+
+/// Turns a found way into copper on the board.
+pub trait Shaper: Sync + Send {
+    fn shape(&self, job: &Job, map: &Map, plan: &Plan, style_width: (Style, f64),
+             ends: Ends) -> Laying;
+}
+
+/// Chooses the order many connections are routed in, and how each is steered.
+pub trait Sequencer: Sync + Send {
+    fn name(&self) -> &'static str;               // "Shortest first"
+    fn applies(&self, layers: usize) -> bool { true }  // "Bottom first" needs 2+
+    fn order(&self, board: &Board, wanted: &[(End, End)]) -> Vec<(End, End)>;
+    /// A layer to steer every track onto, if any ("Bottom first"); the
+    /// caller holds it and builds the `Steer`.
+    fn paint(&self, board: &Board) -> Option<LayerPaint> { None }
+}
+
+/// An engine made of stages: the map is always topo::Map.
+pub struct Staged {
+    pub id: &'static str, pub name: &'static str, pub about: &'static str,
+    pub can: Can,
+    pub finder: &'static dyn Finder,
+    pub shaper: &'static dyn Shaper,
+}
+impl RouteEngine for Staged { /* body of today's route_along, using finder and shaper */ }
+```
+
+The map stays `topo::Map` for every staged engine in this plan. It is
+what `lay`, `diagnose` and re-flow understand. A finder that wants its own
+representation (a grid) builds it internally and hands back a `Plan` via
+`thread`.
+
+`Sequencer::paint` returns an owned `LayerPaint` because `Steer` only
+borrows one: "Bottom first" builds a paint covering the whole board, the
+caller keeps it alive and builds the `Steer` from it.
+
+## Phases
+
+Conventions for every phase (read before starting):
+
+- Run checks with the repo's nightly: `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"; make check`.
+  Homebrew's stable cargo shadows it otherwise and clippy flags files you
+  didn't touch.
+- `make check` = `cargo fmt`, `clippy -D warnings`, all tests. It must pass
+  at the end of each phase.
+- Don't commit unless the user asks. Never push.
+- Gortex hooks block `grep`/`cat` on indexed symbol names; use the Gortex
+  MCP tools, or add `\b` to the pattern.
+- Comments and docs in the project's plain style: say what a thing is for,
+  in short sentences, millimetres for distances.
+- No saved-format change anywhere in this plan (engine choice is an app
+  setting), so no `DRAWING_REVISION` bump and no fixture.
+- At the end of each phase, add a dated entry to `docs/rust-port-plan.md`'s
+  progress log and tick the phase below with a short italic note of what
+  was actually done.
+
+### R1: the engine trait, today's router as the only engine
+
+- [ ] Create `engine/mod.rs` with `Job`, `RouteEngine`, `Can`, `engines()`,
+  `by_id`, `default_engine`. Add `pub mod engine;` to `lib.rs`.
+- [ ] Create `engine/topo.rs` with `pub struct Topological;` implementing
+  `RouteEngine` (`id` "topo", `name` "Topological", `about` "Finds a way
+  through the free space between copper, then pulls it tight",
+  `can` steer + vias). Its `route` is the **body of today's `route_along`
+  moved verbatim** (layers at the ends, start, width, `Map::new`,
+  `search_along`, `diagnose`, `lay`).
+  `pad_ref` and `layers_at` are private in `suggest/mod.rs`; make them
+  `pub(crate)`.
+- [ ] Add `engine` to `Steer` as above; fix `Debug` and every struct literal.
+- [ ] `suggest::route_along` becomes:
+  ```rust
+  let job = Job { router, setup, style_of: &style_of };
+  steer.engine.unwrap_or_else(engine::default_engine).route(&job, request, steer)
+  ```
+  Keep its signature, so no caller changes.
+- [ ] Tests (`crates/ecad-core/src/engine/tests.rs`, `#[cfg(test)] mod tests;`):
+  - `the_registry_starts_with_the_topological_engine`: `engines()[0].id() == "topo"`, `by_id("nope").id() == "topo"`.
+  - `ids_are_unique`.
+  - `naming_the_default_engine_routes_the_same_as_naming_none`: build a
+    board with `test_copper.rs` helpers (see `suggest/tests.rs`
+    `a_clear_board_gives_a_route_to_lay` for the pattern), route once with
+    `Steer::default()` and once with `engine: Some(by_id("topo"))`; the
+    `Laying`s' tracks are equal.
+- [ ] Done when: every existing test passes unchanged (especially
+  `suggest/tests.rs`, `laid/tests.rs`, `tests/keepouts.rs`) and `make check`
+  is clean.
+
+### R2: stages, and today's router rebuilt from them
+
+- [ ] `engine/stage.rs`: `Finder`, `Shaper`, `Sequencer`, `Staged` as in
+  the design.
+- [ ] `engine/topo.rs`: `pub struct TopoFinder;` (calls
+  `map.search_along`) and `pub struct BandShaper;` (calls `laid::lay`
+  with `job.setup.via`). Replace the `Topological` unit struct with
+  `pub static TOPOLOGICAL: Staged = Staged { id: "topo", …, finder: &TopoFinder, shaper: &BandShaper }`.
+  `Staged::route` does: ends' layers, start, net, width, map, `finder.find`,
+  `diagnose` on error, `shaper.shape`.
+- [ ] `engine/order.rs`: move the three ways out of `suggest/candidates.rs`
+  (`ways`, and the `match name` block in `candidates_each`) into
+  `ShortestFirst`, `LongestFirst`, `BottomFirst` sequencers, plus
+  `pub fn sequencers() -> &'static [&'static dyn Sequencer]`.
+  `candidates_each` loops over `sequencers()` filtered by `applies(layers)`
+  instead of `ways(...)`. Candidate names must stay exactly
+  "Shortest first", "Longest first", "Bottom first".
+- [ ] Tests:
+  - `a_staged_engine_uses_its_finder`: a test-only `Finder` that always
+    returns `Err(NoWay { reason: "test finder".into(), near: None })`,
+    wrapped in a test `Staged`; routing gives `Why.reason == "test finder"`.
+  - `the_sequencers_order_by_length`: `ShortestFirst` and `LongestFirst`
+    on three made-up `(End, End)` pairs.
+  - `bottom_first_only_on_two_or_more_layers`.
+- [ ] Done when: all existing candidates tests pass with the same names and
+  results, and `make check` is clean.
+
+### R3: threading a polyline into a plan
+
+So a finder that works on its own representation can still hand back a
+`Plan` that `lay` and re-flow understand.
+
+- [ ] `engine/thread.rs`:
+  ```rust
+  /// The corridor on `map` that follows `line` (board millimetres, on the
+  /// layers given at each end), found by the topological search held
+  /// within `slack` of it; or why there's none.
+  pub fn thread(job: &Job, map: &Map, line: &[Pt], from: (Pt, u32), to: (Pt, u32), slack: f64)
+      -> Result<Plan, NoWay>
+  ```
+  Implement with `map.search_along(job.router, from, to, Steer::guided(&Guide::new(line.to_vec(), slack)))`.
+  Use `slack` around 0.05 mm by default (`pub const THREAD_SLACK: f64`).
+  `Guide` is in `topo/guide.rs`; `Guide::factor` caps the cost, so the
+  search can still leave the line where the line is blocked. That's
+  intended: the result is always a legal corridor.
+- [ ] Tests:
+  - `a_line_round_the_left_of_a_pad_threads_round_the_left`: a board with
+    one obstacle between two pads (copy the setup from
+    `a_guide_picks_which_side_of_a_wall_the_route_passes` in
+    `suggest/tests.rs`). Thread a 3-point line passing left; the laid
+    track's middle point is left of the obstacle. Do the same for the right.
+  - `a_straight_line_on_a_clear_board_threads_straight`.
+
+### R4: an example engine, "Grid (example)"
+
+A deliberately simple second engine. It proves the seams end to end and is
+the template for later algorithms. It isn't meant to be good.
+
+- [ ] `engine/grid.rs`: `pub struct GridFinder;` implementing `Finder`:
+  - One layer only: the first layer set in both `from.1` and `to.1`
+    (bitmasks, `crate::board::layer_bit`). If they share none, return
+    `NoWay { reason: "The grid engine routes on one layer".into(), near: None }`.
+  - A square grid over the board outline's bounds, pitch
+    `GRID_PITCH = 0.25` mm, capped at 400×400 cells (coarsen the pitch to
+    fit). Snap `from`/`to` to their nearest cells.
+  - Octile A\* (8 neighbours, diagonal cost √2, octile-distance heuristic).
+    An edge between two cells is open when
+    `job.router.step(start, layer, half, a, b)` says the whole segment
+    fits. Read `Router::step` and its `Step` type in `route/mod.rs` to see
+    how a blocked step is reported. Get `start` and `half` the same way
+    `Staged::route` does; pass them in through the `Job` or the `Map`
+    (`Map` has `start()` and `half()` accessors used by `lay`).
+  - First and last segments: from the exact `from` point to its cell and
+    from the last cell to `to`.
+  - Simplify the cell path (drop points that are collinear with their
+    neighbours), then `thread(...)` it into a `Plan`.
+  - A node limit (`GRID_SEARCH_LIMIT = 200_000`); past it,
+    `NoWay { reason: "No way found on the grid", near: Some((last_best, layer)) }`.
+- [ ] `pub static GRID: Staged = Staged { id: "grid", name: "Grid (example)",
+  about: "Searches a 0.25 mm grid on one layer, then follows that path",
+  can: Can { steer: false, vias: false }, finder: &GridFinder, shaper: &BandShaper }`.
+  Register it second in `engines()`.
+- [ ] Tests:
+  - `the_grid_engine_routes_a_clear_board`.
+  - `the_grid_engine_goes_round_an_obstacle` and the result passes Design
+    Check: no `Rule` spacing problems from `checks::board_problems` after
+    `suggest::put`.
+  - `the_grid_engine_says_why_with_no_shared_layer`.
+  - `the_grid_engine_respects_keep_outs`: copy the setup in
+    `tests/keepouts.rs` that checks the router goes round a keep-out.
+
+### R5: choosing the engine in the app
+
+- [ ] `SheetView` state (`sheet_view/mod.rs`, `state.rs`):
+  `route_engine: &'static str`, initialised from the app settings if a
+  settings store exists for such things (look for how other per-user
+  choices are kept; if there is none, a field defaulting to `"topo"` is
+  enough; don't save it into the drawing).
+- [ ] A helper `fn steer_engine(&self) -> Option<&'static dyn RouteEngine>`
+  returning `Some(engine::by_id(self.route_engine))`.
+- [ ] Pass the engine at every app call site listed in
+  [How routing works now](#how-routing-works-now). The core functions that
+  take no `Steer` today need one way in:
+  - `plan_route` → add `plan_route_with(drawing, footprints, netlist, request, steer)`
+    (or make `plan_along` public) and call it from `route_lay.rs`.
+  - `plan_connection` → call `plan_connection_along` with the steer.
+  - `suggest_each` → call `suggest_steered`.
+  - `sketch_each`, `nudge_with`, `paint_with`, `reroute`, `pair`: they
+    build their own `Steer`; add the engine to it. Where a function takes no
+    steer at all, add an `engine: Option<&'static dyn RouteEngine>`
+    parameter and set `steer.engine` inside.
+  Capture the engine (`&'static`, so `Send`) into each `run_routing`
+  closure.
+- [ ] Tools that need what the engine can't do fall back to the default
+  engine and say so in their status line: Sketch, Paint and Nudge need
+  `can.steer`; when it's false they use `default_engine()` and say
+  "Sketch uses the Topological engine". Keep the wording in that style.
+- [ ] The chooser: in the right panel where routing is set up (find where
+  `route_layer` is chosen; `board_route.rs` and `layers_panel.rs` use it),
+  add an **Engine** row with `chooser`/`Choice` (see `keepout_tool.rs`'s
+  Layer chooser for the pattern), one choice per `engines()`, tooltip
+  `about()`. Changing it clears any ghost from the Route tool and
+  Suggest (`topo_preview.rs`, `suggesting.rs` state).
+- [ ] Add a "Routing Engine" submenu to the Tools menu (`main.rs`) only if
+  the panel row can't be reached while routing; otherwise skip it.
+- [ ] Check by hand: run the app, open a sample board, route one
+  connection with each engine, Suggest a few, Sketch with Grid chosen
+  (falls back, says so). Report what was seen.
+
+### R6: comparing engines
+
+- [ ] `candidates_each` gains `engines: &[&'static dyn RouteEngine]`.
+  A way is an `(engine, sequencer)` pair. With one engine, ways and names
+  are as today. With more, each name is
+  `"{engine.name()} · {sequencer.name()}"` and the order is engine first,
+  then sequencer.
+- [ ] To keep runs short, with more than one engine only `ShortestFirst`
+  runs for engines other than the first. Say so in the doc comment.
+- [ ] `same_copper` dedupe keeps working across engines (two engines laying
+  the same copper show once).
+- [ ] App: the Compare card (`candidates_card.rs`) gets an
+  **Engines** toggle row: "This engine" / "All engines". Default
+  "This engine".
+- [ ] Tests: `comparing_two_engines_names_each_way_by_engine`, and
+  `one_engine_keeps_todays_names`.
+
+### R7: docs
+
+- [ ] `docs/using.md`: a short "Routing engines" section: what the chooser
+  does, that Compare can run every engine, that Sketch/Paint/Nudge use the
+  Topological engine when the chosen one can't be steered, and that the
+  Grid engine is an example.
+- [ ] `docs/pcb_plan.md`: a line under Phase 5 or after Phase 9 pointing
+  here.
+- [ ] `docs/roadmap.md`: a "Stage 8: routing engines" with R1–R7 as one
+  item, ticked.
+- [ ] `CLAUDE.md` folder map: `engine/` under `ecad-core/src` (trait,
+  stages, registry, `thread`, the example grid engine).
+- [ ] `docs/rust-port-plan.md`: dated progress entry.
+
+## How to add an engine (the template R4 leaves behind)
+
+1. New file `engine/<name>.rs`.
+2. If it finds a way between two points: implement `Finder`, return a
+   `Plan` (use `thread` if you found a polyline), and declare
+   `pub static <NAME>: Staged = Staged { … shaper: &BandShaper }`.
+3. If it routes many connections together: implement `RouteEngine`
+   directly (and, once it exists, `route_many`).
+4. Add it to `ENGINES` in `engine/mod.rs`.
+5. Tests in `engine/tests.rs`: a clear board, round an obstacle, Design
+   Check clean, keep-outs respected, a reason when it fails.
+
+## Later: algorithms this must make room for
+
+Not built in this plan. Listed so R1–R7 don't close doors.
+
+- **Grid maze, done properly**: multi-layer with via cost, finer pitch
+  near pads. A `Finder`.
+- **PathFinder (negotiated congestion)**: routes all connections, then
+  rips up and re-routes with costs rising where copper is over-used. Needs
+  a `route_many(&self, job, wanted, each)` on `RouteEngine` with a default
+  that loops `route` like `suggest_steered` does. Add that method when this
+  engine is built, not before.
+- **Push and shove**: moves existing tracks aside. It edits copper other
+  than the route being laid, so it doesn't fit `Laying` as it stands
+  (`Laying.more` holds extra records but not moves of existing tracks).
+  It needs its own result type; out of scope for these traits.
+- **MCTS with A\***: Monte Carlo Tree Search over the decisions of a
+  many-connection run (which connection next, which layer, which side of
+  an obstacle via a `Guide`), with A\* (`TopoFinder` or a grid finder)
+  routing each connection inside a rollout, scored like `candidates::score`
+  (routed count first, then length, vias, margin). It fits as either a
+  `Sequencer` that explores orders, or a whole-board engine via
+  `route_many`. What it will need, so keep these possible:
+  - **Cheap trial routing.** `suggest_steered` clones the whole `Drawing`
+    and calls `pours.put` after each route. Rollouts need something
+    lighter: adding a laid route's copper to the `Router`'s copper index
+    and taking it out again. Don't make that harder (e.g. don't hide
+    `Router::from_parts` or `CopperIndex` behind the engine).
+  - **A time budget and Stop.** The `each` callback that `candidates_each`
+    and `suggest_each` take already lets the app stop a run; keep passing
+    it through.
+  - **Deterministic runs.** A seeded RNG (seed in the `Job` or the engine)
+    so a run can be repeated and tested.
+  - **Scoring in one place.** `candidates::score` is private; make it
+    `pub(crate)` when MCTS needs it.

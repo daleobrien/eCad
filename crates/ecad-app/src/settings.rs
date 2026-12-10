@@ -279,10 +279,12 @@ pub(crate) mod board {
         b: 1.0,
         a: 0.9,
     };
+    /// The board's colour on screen: a light grey with a touch of green
+    /// (#aab0a0), so copper, pads and keep-outs stand out on it.
     pub(crate) const SOLDER_MASK: Rgba = Rgba {
-        r: 0.34,
-        g: 0.44,
-        b: 0.54,
+        r: 0.667,
+        g: 0.690,
+        b: 0.627,
         a: 1.0,
     };
     pub(crate) const GOLD: Rgba = Rgba {
@@ -340,7 +342,7 @@ pub(crate) mod board {
         r: 1.0,
         g: 1.0,
         b: 1.0,
-        a: 0.22,
+        a: 0.45,
     };
     pub(crate) const MISSING_AMBER: Rgba = Rgba {
         r: 0.98,

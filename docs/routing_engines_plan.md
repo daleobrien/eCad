@@ -192,6 +192,21 @@ caller keeps it alive and builds the `Steer` from it.
 
 ## Phases
 
+### Recommended model per phase
+
+| Phase | Model | Why |
+|---|---|---|
+| R1 | Sonnet | Moves one function body verbatim and adds a field to `Steer`. The work is mechanical, and the existing tests catch any slip. |
+| R2 | Sonnet | Splits code into traits and moves the Compare orders. The steps are fully specified, and candidate names and results must stay the same. |
+| R3 | Sonnet | One small function built on an existing search, plus two tests copied from existing ones. |
+| R4 | Sonnet; Opus if stuck | Grid A\* is standard work. The risky part is reading `Router::step` correctly so the grid respects spacing and keep-outs. If the Design Check or keep-out tests still fail after two attempts, switch to Opus. |
+| R5 | Opus | Changes cut across about ten app files and several core signatures. It also involves GPUI closures that must be `Send`, the fallback rules and a hand check in the running app. This phase needs the most judgement. |
+| R6 | Sonnet | A loop over (engine, order) pairs and one toggle row, following the existing Compare card. |
+| R7 | Haiku | Docs only, with the content set out in the phase. |
+
+Run each phase in a fresh session started from this file. Tell the session
+which phase to do, and have it stop when that phase's checks pass.
+
 Conventions for every phase (read before starting):
 
 - Run checks with the repo's nightly: `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"; make check`.
@@ -211,6 +226,8 @@ Conventions for every phase (read before starting):
   was actually done.
 
 ### R1: the engine trait, today's router as the only engine
+
+*Recommended model: Sonnet.*
 
 - [ ] Create `engine/mod.rs` with `Job`, `RouteEngine`, `Can`, `engines()`,
   `by_id`, `default_engine`. Add `pub mod engine;` to `lib.rs`.
@@ -243,6 +260,8 @@ Conventions for every phase (read before starting):
 
 ### R2: stages, and today's router rebuilt from them
 
+*Recommended model: Sonnet.*
+
 - [ ] `engine/stage.rs`: `Finder`, `Shaper`, `Sequencer`, `Staged` as in
   the design.
 - [ ] `engine/topo.rs`: `pub struct TopoFinder;` (calls
@@ -270,6 +289,8 @@ Conventions for every phase (read before starting):
 
 ### R3: threading a polyline into a plan
 
+*Recommended model: Sonnet.*
+
 So a finder that works on its own representation can still hand back a
 `Plan` that `lay` and re-flow understand.
 
@@ -295,6 +316,8 @@ So a finder that works on its own representation can still hand back a
   - `a_straight_line_on_a_clear_board_threads_straight`.
 
 ### R4: an example engine, "Grid (example)"
+
+*Recommended model: Sonnet (Opus if the spacing tests won't pass).*
 
 A deliberately simple second engine. It proves the seams end to end and is
 the template for later algorithms. It isn't meant to be good.
@@ -334,6 +357,8 @@ the template for later algorithms. It isn't meant to be good.
 
 ### R5: choosing the engine in the app
 
+*Recommended model: Opus.*
+
 - [ ] `SheetView` state (`sheet_view/mod.rs`, `state.rs`):
   `route_engine: &'static str`, initialised from the app settings if a
   settings store exists for such things (look for how other per-user
@@ -372,6 +397,8 @@ the template for later algorithms. It isn't meant to be good.
 
 ### R6: comparing engines
 
+*Recommended model: Sonnet.*
+
 - [ ] `candidates_each` gains `engines: &[&'static dyn RouteEngine]`.
   A way is an `(engine, sequencer)` pair. With one engine, ways and names
   are as today. With more, each name is
@@ -388,6 +415,8 @@ the template for later algorithms. It isn't meant to be good.
   `one_engine_keeps_todays_names`.
 
 ### R7: docs
+
+*Recommended model: Haiku.*
 
 - [ ] `docs/using.md`: a short "Routing engines" section: what the chooser
   does, that Compare can run every engine, that Sketch/Paint/Nudge use the

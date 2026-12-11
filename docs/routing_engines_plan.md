@@ -295,10 +295,12 @@ Conventions for every phase (read before starting):
 
 *Recommended model: Sonnet.*
 
+*Done 2026-12-11: as planned. `Staged::route`'s set-up (layers, start, net, width, map) moved into a `pub(crate) Ready::new` in `engine/stage.rs`, which the tests share; behaviour is unchanged.*
+
 So a finder that works on its own representation can still hand back a
 `Plan` that `lay` and re-flow understand.
 
-- [ ] `engine/thread.rs`:
+- [x] `engine/thread.rs`:
   ```rust
   /// The corridor on `map` that follows `line` (board millimetres, on the
   /// layers given at each end), found by the topological search held
@@ -311,7 +313,7 @@ So a finder that works on its own representation can still hand back a
   `Guide` is in `topo/guide.rs`; `Guide::factor` caps the cost, so the
   search can still leave the line where the line is blocked. That's
   intended: the result is always a legal corridor.
-- [ ] Tests:
+- [x] Tests:
   - `a_line_round_the_left_of_a_pad_threads_round_the_left`: a board with
     one obstacle between two pads (copy the setup from
     `a_guide_picks_which_side_of_a_wall_the_route_passes` in

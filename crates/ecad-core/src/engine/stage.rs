@@ -10,6 +10,7 @@ use crate::board_copper::layer_bit;
 use crate::connections::End;
 use crate::geometry::Pt;
 use crate::laid::{Ends, Laying};
+use crate::route::Start;
 use crate::suggest::{diagnose, layers_at, pad_ref, Request, Why};
 use crate::topo::{LayerPaint, Map, NoWay, Plan, Steer};
 
@@ -101,7 +102,49 @@ impl RouteEngine for Staged {
     }
 
     fn route(&self, job: &Job, request: Request, steer: Steer<'_>) -> Result<Laying, Why> {
-        let (router, setup, style_of) = (job.router, job.setup, job.style_of);
+        let Ready {
+            start,
+            net,
+            width,
+            half,
+            map,
+            from,
+            to,
+        } = Ready::new(job, request)?;
+        let router = job.router;
+        let copper = router.copper();
+        let plan = self
+            .finder
+            .find(job, &map, from, to, steer)
+            .map_err(|no| diagnose(router, start, half, no))?;
+        let ends = Ends {
+            from: request.from,
+            from_pad: pad_ref(copper, request.from),
+            to: request.to,
+            to_pad: pad_ref(copper, request.to),
+        };
+        let style = (job.style_of)(net);
+        Ok(self.shaper.shape(job, &map, &plan, (style, width), ends))
+    }
+}
+
+/// What a request works out to before a finder runs: where it starts, its
+/// net and track width, and the map of free space to find a way across.
+pub(crate) struct Ready {
+    pub start: Start,
+    pub net: usize,
+    pub width: f64,
+    pub half: f64,
+    pub map: Map,
+    /// Each end: a point and the layers it is on, as a bitmask.
+    pub from: (Pt, u32),
+    pub to: (Pt, u32),
+}
+
+impl Ready {
+    /// Works out `request` on `job`'s board, or why it can't start.
+    pub(crate) fn new(job: &Job, request: Request) -> Result<Self, Why> {
+        let (router, setup) = (job.router, job.setup);
         let copper = router.copper();
         let from_layers = request
             .from_layers
@@ -132,19 +175,14 @@ impl RouteEngine for Staged {
             &setup.outline,
             &setup.stack,
         );
-        let (from, to) = ((request.from, from_layers), (request.to, to_layers));
-        let plan = self
-            .finder
-            .find(job, &map, from, to, steer)
-            .map_err(|no| diagnose(router, start, half, no))?;
-        let ends = Ends {
-            from: request.from,
-            from_pad: pad_ref(copper, request.from),
-            to: request.to,
-            to_pad: pad_ref(copper, request.to),
-        };
-        Ok(self
-            .shaper
-            .shape(job, &map, &plan, (style_of(net), width), ends))
+        Ok(Self {
+            start,
+            net,
+            width,
+            half,
+            map,
+            from: (request.from, from_layers),
+            to: (request.to, to_layers),
+        })
     }
 }

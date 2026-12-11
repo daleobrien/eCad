@@ -1385,3 +1385,9 @@ original Swift sources have been removed from the repository.
   loops over them (names, order and results as before; `BottomFirst`
   builds the whole-board bottom paint). No behaviour or file format
   change. Tests in `engine/tests.rs`.
+- **2026-12-11 (R3, routing engines):** new `engine/thread.rs`:
+  `thread` turns a polyline into a `topo::Plan` (the topological search
+  held within `THREAD_SLACK` of the line; it can leave the line where it
+  is blocked), so any engine's way can be laid and re-flowed. `Staged::route`'s
+  set-up is now `stage::Ready::new`, shared with the tests. No behaviour
+  or file format change. Tests in `engine/tests.rs`.

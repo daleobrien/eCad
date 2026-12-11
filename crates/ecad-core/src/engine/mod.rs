@@ -1,4 +1,4 @@
-//! Routing engines (R1, R2): ways of routing a connection on the board, named
+//! Routing engines (R1 to R3): ways of routing a connection on the board, named
 //! so the app can pick one. Every board tool reaches the chosen engine
 //! through [`crate::suggest::route_along`], carried on its
 //! [`Steer`](crate::topo::Steer).
@@ -7,10 +7,12 @@ mod order;
 mod stage;
 #[cfg(test)]
 mod tests;
+mod thread;
 mod topo;
 
 pub use order::{sequencers, BottomFirst, LongestFirst, ShortestFirst};
 pub use stage::{Finder, Sequencer, Shaper, Staged};
+pub use thread::{thread, THREAD_SLACK};
 pub use topo::{BandShaper, TopoFinder, TOPOLOGICAL};
 
 use std::fmt::Debug;

@@ -2,7 +2,8 @@
 
 One order for the work in [`schematic_plan.md`](schematic_plan.md) (S) and
 [`pcb_plan.md`](pcb_plan.md) (P), and the routing engines in
-[`routing_engines_plan.md`](routing_engines_plan.md) (R). S and P depend on each other, so
+[`routing_engines_plan.md`](routing_engines_plan.md) (R), and the window's
+layout in [`ui_plan.md`](ui_plan.md) (U). S and P depend on each other, so
 working through either from top to bottom would stall; this order follows the
 dependencies and reaches a usable board early.
 
@@ -93,6 +94,14 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   today's router as the Topological engine; a Grid (example) engine as a
   template; the Engine row to choose one in the app; Compare engines to try
   each one side by side. (See [`routing_engines_plan.md`](routing_engines_plan.md).)
+
+## Stage 9: the window
+
+- [ ] **U1–U8:** focus (schematic or board) decides what's offered;
+  activities in a left panel that tear off into floating palettes and park
+  when focus doesn't suit them; Properties shows only the selection; Cmd-K
+  for every action; a mini-toolbar by the selection. (See
+  [`ui_plan.md`](ui_plan.md).)
 
 ## Keeping this page current
 

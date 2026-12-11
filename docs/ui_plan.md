@@ -1,0 +1,379 @@
+# UI plan (U): focus, activities, palettes
+
+The window has grown by adding cards to the right panel: one Board tab now
+holds Layers, Cost, Connections (Engine, Compare, Route all, Suggest,
+Sketch, Bundle, ...), Pours and more, so it scrolls a lot and some rows no
+longer fit. The toolbar holds schematic and PCB tools side by side, and the
+menus keep growing.
+
+This plan splits the UI by role:
+
+- **Focus** (schematic or board) decides which tools, activities and
+  commands are offered. The schematic and the PCB share one sheet, so
+  focus comes from what was clicked or selected, not from a mode switch.
+- **Activities (left)**, "what am I doing": Library, Layers, Route, Check,
+  Pours, ... One at a time in the left panel, each with the full height.
+- **Floating palettes**: any activity can be torn off the panel and float
+  over the canvas, rolled up, docked again, or parked while focus doesn't
+  suit it.
+- **Properties (right)**, "what is this": only the selection, short.
+- **Cmd-K** reaches every action; a **mini-toolbar** next to the selection
+  holds its two or three likeliest actions.
+
+Phases are **U1–U8**. Each is one commit-sized step that leaves
+`make check` passing and the app usable. Each says which model should run
+it.
+
+## Wireframes
+
+Key: activity bar `Li` Library, `La` Layers, `Ro` Route, `Ck` Check, `Po`
+Pours and keep-outs, `Va` Variants and BOM, `Co` Cost, `Hi` History.
+`>` marks the open activity; lower case is greyed out (doesn't suit the
+focus). `::` is a palette's grip, `[^]` tears it off, `[-]` rolls it up,
+`[x]` closes it. Plain ASCII only, so the frames line up in any font.
+
+```
+1. Board focus, everything docked
++-----------------------------------------------------------------------+
+| Undo Redo | Track Via Pour Keepout | Top v |(Board: Top)| 22 left     |
++---+-------------------+-----------------------------+-----------------+
+| Li| :: ROUTE  [-][^]  |                             | PROPERTIES      |
+| La| Engine: Topo v    |                             | Track  sw13     |
+|>Ro| [Route all]       |     +----------------+      | Width  0.25 v   |
+| Ck| [Suggest][Sketch] |     | Re-route Width |      | Layer  Top v    |
+| Po| -- to route 22 -- |     +----------------+      | [Re-route]      |
+| Va| sw13  86mm    [>] |      ========o              |                 |
+| Co| sw17  62mm    [>] |                             | > Laid route    |
+| Hi| sw16  34mm    [>] |                             | > Net class     |
++---+-------------------+-----------------------------+-----------------+
+
+2. Board focus, Route and Layers torn off as floating palettes
++-----------------------------------------------------------------------+
+| Undo Redo | Track Via Pour Keepout | Top v |(Board: Top)| 22 left     |
++---+-------------------------------------------------+-----------------+
+| Li|                                                 | PROPERTIES      |
+| La|  +-:: ROUTE ---[-][x]+   +-:: LAYERS ---[x]+    | Track  sw13     |
+|>Ro|  | Engine: Topo v    |   | o Top     [eye] |    | Width  0.25 v   |
+| Ck|  | [Route all]       |   | o Bottom  [eye] |    | Layer  Top v    |
+| Po|  | sw13  86mm   [>]  |   +-----------------+    | [Re-route]      |
+| Va|  | sw17  62mm   [>]  |                          |                 |
+| Co|  +-------------------+     ========o            |                 |
+| Hi|                                                 |                 |
++---+-------------------------------------------------+-----------------+
+
+3. Schematic focus: board palettes step aside
++-----------------------------------------------------------------------+
+| Undo Redo | Wire Net Label Bus Part |  (Schematic)  | 4 errors        |
++---+-------------------+-----------------------------+-----------------+
+|>Li| :: LIBRARY  [^]   |        [Route] [Layers]     | PROPERTIES      |
+| la| Search...         |        ^ parked tabs        | Part   U1       |
+| ro| > Connectors      |                             | Value  RP2040   |
+| Ck| > MCUs            |   +--U1-----+               | Footpr QFN56 v  |
+| po|   RP2040          |   |         |               | [Show on board] |
+| Va|   ATmega328       |   +---------+               |                 |
+| Co| > Passives        |                             | > Datasheet     |
+| Hi|                   |                             | > Pin swaps     |
++---+-------------------+-----------------------------+-----------------+
+
+4. Cmd-K: every action, filtered by focus
++---------------------------------------------------------------------+
+|            +------------------------------------------+             |
+|            | > rou                                    |             |
+|            |------------------------------------------|             |
+|            | Route all            Route    Board      |             |
+|            | Re-route selection   Route    Cmd-R      |             |
+|            | Show Route palette   Palette             |             |
+|            | Rough layout         Tools    (schematic)|             |
+|            +------------------------------------------+             |
++---------------------------------------------------------------------+
+
+5. A palette and its states
+   expanded                 rolled up            parked tab
+  +-:: ROUTE ---[-][^][x]+  +-:: ROUTE --[+]+    [Route 22]
+  | ...                  |  +---------------+
+  +----------------------+
+```
+
+## Design
+
+### Focus
+
+```rust
+// crates/ecad-app/src/focus.rs (pure, tested)
+pub(crate) enum Focus { Schematic, Board }
+```
+
+- Today `SheetView::toolbar_context` (`sheet_view/commands.rs`) and
+  `clicked_tab` (`sheet_view/panels.rs`) each work out "on the board" from
+  `routing`, `pour_drawing`, `placing_via`, `draft_tool`,
+  `board_selection` and `in_pcb`. U1 moves that into one
+  `SheetView::focus()` and makes both use it, so `ToolbarContext` follows
+  `Focus` (`Pcb` = `Board`).
+- Focus changes three things together: the toolbar's tools (the existing
+  per-context layouts), which activities are live, and what Cmd-K lists
+  first.
+- A chip in the toolbar shows it: `(Board: Top)` with the active layer, or
+  `(Schematic)`. Clicking it toggles focus by hand (sets `in_pcb`, clears
+  the other side's selection only if it must).
+- With no board in the drawing, focus is always `Schematic` and the chip
+  is hidden.
+
+### Activities
+
+An activity is a named panel with a body that renders like today's cards.
+
+```rust
+// crates/ecad-app/src/activity.rs (pure, tested)
+pub(crate) enum Activity {
+    Library, Layers, Route, Check, Pours, Tidy,
+    Variants, Cost, Changes, Calculators, History,
+}
+impl Activity {
+    pub fn id(self) -> &'static str;          // "route", saved in layouts
+    pub fn name(self) -> &'static str;        // "Route"
+    pub fn short(self) -> &'static str;       // "Ro", activity bar label
+    pub fn suits(self, focus: Focus) -> bool; // live for this focus
+}
+pub(crate) const ALL: &[Activity] = ...;      // activity bar order
+```
+
+Where today's cards go (the rest of each card's code stays where it is;
+only its caller moves):
+
+| Activity | Cards today | Suits |
+|---|---|---|
+| Library | the left library panel | both |
+| Layers | board settings, layer list, `board_settings` | Board |
+| Route | `connections_card` (Engine, Compare, Route all, Suggest, Sketch, Bundle, Congestion, New router, Swaps, Nudges, Lengths) | Board |
+| Check | the Check tab (`check_panel`), `rules_card`, waivers | both |
+| Pours | `pours_card`, keep-out card | Board |
+| Tidy | `tidy_card`, `annotate_card`, arrange | Schematic |
+| Variants | `variants_card`, BOM | both |
+| Cost | `cost_card`, DFM | Board |
+| Changes | `compare_card` (File > Compare With...) | both |
+| Calculators | `calculator_card` | both |
+| History | `timeline_card` | both |
+
+The activity bar shows a badge where one helps: Check's error count,
+Route's connections left, Changes' count. The status pill stays, smaller.
+
+### Properties
+
+The right panel shows only the selection: part details, pin table,
+`net_card`, footprint and notch rows, `part_swaps_card`,
+`part_variant_card`, `block_card`, `replace_card`, interfaces, datasheet,
+a track's routing buttons, a keep-out's or pour's fields.
+
+- Key fields first; the rest in folded groups (`fold_heading`) whose open
+  state is remembered per group.
+- Nothing selected: a summary of the sheet (and the board, if there is
+  one): size, layers, counts, with links to the activities that edit them.
+- A part selected in one view gets "Show on board" / "Show in schematic".
+- `RightTab` (Details/Check/Board) goes away: Check and Board become
+  activities.
+
+### Palettes
+
+Any activity can be in one of four places:
+
+| State | Where | How it gets there |
+|---|---|---|
+| Docked | the left panel (one at a time) | clicking it in the activity bar |
+| Floating | over the canvas, at a saved position and size | `[^]`, or dragging its header off the panel |
+| Rolled up | floating, title bar only | `[-]`; `[+]` opens it again |
+| Parked | a small tab at the canvas's top edge | automatic when focus stops suiting it; clicking the tab brings it back for now |
+
+- Dropping a floating palette on the left panel docks it again; `[x]`
+  closes it (it stays in the activity bar).
+- Palettes float **inside the main window** (an overlay above the canvas,
+  below menus and dialogs). Separate OS windows for a second screen are
+  later, not in this plan.
+- A palette is kept on screen when the window shrinks (clamped, never lost
+  off an edge).
+- Several palettes may float at once; clicking one raises it.
+
+The layout is the user's, never saved in a drawing. It's kept per focus in
+the [state folder](../crates/ecad-app/src/paths.rs), the same way
+`engine.txt` and `toolbar-<context>.txt` are:
+`workspace-schematic.txt` and `workspace-board.txt`, one line per
+activity that isn't plain docked, e.g.
+
+```
+docked route
+float layers 820 140 220 180
+rolled check 40 400 260 300
+```
+
+A missing or unreadable file means the default (everything docked, the
+left panel on Library).
+
+### Cmd-K
+
+A command palette over the canvas: type to filter, arrows and Return to
+run, Escape to close.
+
+- Its list is a registry of commands: every menu action, every activity
+  ("Show Route palette"), and the buttons of the activities that matter
+  (Route all, Suggest, Run Design Check, Add pour, ...).
+- Each command has a name, a group, an optional shortcut, and which focus
+  it suits. Ones that suit the focus come first; ones that don't run
+  anyway if picked, switching focus first.
+- Fuzzy match on name and group; the last few commands run are listed
+  first on an empty query.
+- Menus shrink to eCad, File, Edit, View, Help. Export moves under File,
+  Tools' items become commands (and stay reachable from their activities).
+
+### Mini-toolbar
+
+A small row of two or three buttons floating just above the selection,
+kept clear of it and on screen. What it holds follows the selection:
+
+| Selection | Buttons |
+|---|---|
+| A laid track | Re-route, Width, Delete |
+| A pad or ratsnest line | Route, Tab |
+| A part on the board | Rotate, Flip, Show in schematic |
+| A part in the schematic | Rotate, Replace, Show on board |
+| A wire | Net name, Delete |
+
+It hides while dragging and while a tool is active. It shows even when
+Properties has the same buttons, because it is closer to the pointer. A
+View menu item turns it off.
+
+## Phases
+
+### U1: one focus
+
+*Recommended model: Sonnet.*
+
+- [ ] Add `crates/ecad-app/src/focus.rs` with `Focus` and a pure
+  `fn focus_from(state: FocusInputs) -> Focus` taking the six flags and
+  whether there's a board; `SheetView::focus()` builds the inputs.
+- [ ] `toolbar_context` and `clicked_tab` use `focus()`; no behaviour
+  change.
+- [ ] The focus chip in the toolbar (right of the layer picker): text as
+  above, click toggles; hidden with no board.
+- [ ] Tests: each flag alone gives `Board`; none gives `Schematic`; no
+  board always gives `Schematic`.
+- [ ] Check by hand: click the schematic then the board; the chip and the
+  toolbar follow, and the chip toggles back.
+
+### U2: Properties, selection only
+
+*Recommended model: Opus* (deciding, card by card, what is property and
+what is activity takes judgement; keep every control reachable).
+
+- [ ] Split `inspector_panel` and `board_panel` (`sheet_view/panels.rs`)
+  into `properties_panel` (selection cards as listed above) and per-
+  activity bodies `fn activity_body(&mut self, a: Activity, cx) ->
+  AnyElement`, each calling today's card functions unchanged.
+- [ ] Until U3 lands, the old tabs stay: Details shows `properties_panel`;
+  Board shows the board activities' bodies stacked as now.
+- [ ] Nothing selected: the summary.
+- [ ] Folded groups remember open/closed per group (in memory is enough).
+- [ ] Tests: none for rendering; keep every existing test passing.
+- [ ] Check by hand: select a part, a track, a pour, nothing; every
+  control that was there is still reachable.
+
+### U3: the activity bar and left panel
+
+*Recommended model: Sonnet.*
+
+- [ ] `crates/ecad-app/src/activity.rs` as in the design, with tests:
+  ids unique, every activity in `ALL`, `suits` as in the table.
+- [ ] A narrow activity bar at the window's left edge; the left panel
+  shows the chosen activity's body under its title row (`:: NAME [-][^]`,
+  the buttons inert until U4).
+- [ ] The library moves into the Library activity; `show_library` becomes
+  "left panel shown".
+- [ ] Activities that don't suit the focus are greyed in the bar; choosing
+  one switches focus.
+- [ ] Badges: Check errors, Route connections left.
+- [ ] `RightTab` and the right panel's tabs are removed; every
+  `show_inspector_tab(RightTab::Board | Check)` call opens the matching
+  activity instead (`sheet_view/board_input.rs`, `check_panel.rs`,
+  `check_status.rs`, `block_card.rs`, `annotate_panel.rs`,
+  `arrange_panel.rs`, `commands.rs`).
+- [ ] Check by hand: every activity opens and works; clicking a Design
+  Check error still shows it; the status pill opens Check.
+
+### U4: floating palettes
+
+*Recommended model: Opus* (drag, drop and layering in GPUI).
+
+- [ ] A pure `crates/ecad-app/src/palettes.rs`: `Place { Docked,
+  Floating(Rect), Rolled(Rect), Parked }`, `Palettes` (a place per
+  activity, the front-to-back order) with `tear_off`, `dock`, `roll`,
+  `close`, `raise`, `drop_at(point, panel_rect)`, `clamp(window)`, and
+  `to_text` / `from_text` in the format above. Tests for each, including a
+  round trip and a bad line ignored.
+- [ ] Render floating and rolled palettes as an overlay above the canvas:
+  header with grip and buttons, body = `activity_body`, a resize corner.
+- [ ] Dragging the header moves it; dropping over the left panel docks it.
+  `[^]` floats a docked one beside the panel.
+- [ ] Canvas input ignores clicks that land on a palette.
+- [ ] Check by hand: tear off Route and Layers, route from the floating
+  Route palette, roll it up, dock it again, shrink the window.
+
+### U5: parking and remembered layouts
+
+*Recommended model: Sonnet.*
+
+- [ ] `Palettes::apply_focus(focus)`: floating palettes that don't suit
+  park; parked ones that do come back to where they were. Tests.
+- [ ] Parked tabs along the canvas's top edge; clicking one shows the
+  palette until focus changes again.
+- [ ] Load and save `workspace-<focus>.txt` (on change, like `engine.txt`);
+  switching focus switches layout.
+- [ ] Check by hand: float Route, click into the schematic (it parks),
+  back to the board (it returns where it was); quit and reopen (kept).
+
+### U6: Cmd-K
+
+*Recommended model: Sonnet.*
+
+- [ ] A pure `crates/ecad-app/src/commands_index.rs`: `Command { id, name,
+  group, shortcut, suits }`, the registry, and `fn matches(query, focus,
+  recent) -> Vec<&Command>` (fuzzy, focus first, recent on empty). Tests.
+- [ ] Fill it from the menu actions in `main.rs` (`menus()`), the
+  activities, and the activity buttons listed in the design; each runs
+  what its button or menu item runs now.
+- [ ] The palette overlay, Cmd-K to open; keys as in the design.
+- [ ] Trim the menus to eCad, File (with Export), Edit, View, Help; every
+  removed item must be a command. Update key bindings that pointed at
+  removed menus only if they break.
+- [ ] Check by hand: run Route all, Run Design Check, Show Layers palette
+  from Cmd-K, in each focus.
+
+### U7: the mini-toolbar
+
+*Recommended model: Sonnet.*
+
+- [ ] A pure `fn mini_actions(selection summary) -> Vec<MiniAction>` per
+  the table; tests.
+- [ ] Draw it above the selection's bounds in screen space, clamped to the
+  canvas, hidden while dragging or with a tool active.
+- [ ] A View menu item (and command) to turn it off, remembered in the
+  state folder.
+- [ ] Check by hand: select each kind in the table; the buttons work.
+
+### U8: docs
+
+*Recommended model: Haiku.*
+
+- [ ] `docs/using.md`: rewrite the window tour (focus, activities,
+  palettes, Properties, Cmd-K, mini-toolbar); move each card's text under
+  its activity. Keep the existing per-feature paragraphs.
+- [ ] `docs/roadmap.md`: tick Stage 9.
+- [ ] `CLAUDE.md`: `focus.rs`, `activity.rs`, `palettes.rs`,
+  `commands_index.rs` in the `ecad-app/src` map; panels' new roles.
+- [ ] A progress log entry in `docs/rust-port-plan.md` per phase (each
+  phase adds its own; U8 checks they're there).
+
+## Later
+
+- Palettes as separate OS windows (a second screen).
+- User-made activities: pin any card into a custom palette.
+- A bottom dock for wide tables (Check results, Compare candidates) if the
+  left panel proves too narrow for them.
+- Customisable activity bar order, like the toolbar's.

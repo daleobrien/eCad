@@ -3,6 +3,7 @@
 //! side the stroke does; how near is the guide's slack.
 
 use crate::board::CopperLayer;
+use crate::engine::RouteEngine;
 use crate::geometry::{Geometry, Pt};
 
 /// How hard a guide pulls: each millimetre of track this many times more
@@ -138,6 +139,8 @@ impl LayerPaint {
 pub struct Steer<'a> {
     pub guide: Option<&'a Guide>,
     pub paint: Option<&'a LayerPaint>,
+    /// The engine to route with; `None` is the default engine.
+    pub engine: Option<&'static dyn RouteEngine>,
 }
 
 impl<'a> Steer<'a> {
@@ -146,6 +149,7 @@ impl<'a> Steer<'a> {
         Self {
             guide: Some(guide),
             paint: None,
+            engine: None,
         }
     }
 

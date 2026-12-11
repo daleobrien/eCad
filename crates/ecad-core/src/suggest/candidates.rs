@@ -122,6 +122,7 @@ pub fn candidates_each(
                 Steer {
                     guide: None,
                     paint: Some(&bottom),
+                    engine: None,
                 }
             }
             _ => {

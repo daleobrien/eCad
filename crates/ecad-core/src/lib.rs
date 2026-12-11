@@ -27,6 +27,7 @@ pub mod diff;
 pub mod document;
 pub mod draft;
 pub mod draft_edit;
+pub mod engine;
 pub mod follow;
 pub mod footprint;
 pub mod footprint_check;

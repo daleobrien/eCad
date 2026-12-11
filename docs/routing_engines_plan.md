@@ -229,9 +229,11 @@ Conventions for every phase (read before starting):
 
 *Recommended model: Sonnet.*
 
-- [ ] Create `engine/mod.rs` with `Job`, `RouteEngine`, `Can`, `engines()`,
+*Done 2026-12-11: `engine/mod.rs` and `engine/topo.rs` as planned; `RouteEngine` requires `Debug`, so `Steer` still derives `Debug`. `Why::plain` became `pub(crate)` too, for the moved body. The three tests pass, and so does every existing test unchanged.*
+
+- [x] Create `engine/mod.rs` with `Job`, `RouteEngine`, `Can`, `engines()`,
   `by_id`, `default_engine`. Add `pub mod engine;` to `lib.rs`.
-- [ ] Create `engine/topo.rs` with `pub struct Topological;` implementing
+- [x] Create `engine/topo.rs` with `pub struct Topological;` implementing
   `RouteEngine` (`id` "topo", `name` "Topological", `about` "Finds a way
   through the free space between copper, then pulls it tight",
   `can` steer + vias). Its `route` is the **body of today's `route_along`
@@ -239,14 +241,14 @@ Conventions for every phase (read before starting):
   `search_along`, `diagnose`, `lay`).
   `pad_ref` and `layers_at` are private in `suggest/mod.rs`; make them
   `pub(crate)`.
-- [ ] Add `engine` to `Steer` as above; fix `Debug` and every struct literal.
-- [ ] `suggest::route_along` becomes:
+- [x] Add `engine` to `Steer` as above; fix `Debug` and every struct literal.
+- [x] `suggest::route_along` becomes:
   ```rust
   let job = Job { router, setup, style_of: &style_of };
   steer.engine.unwrap_or_else(engine::default_engine).route(&job, request, steer)
   ```
   Keep its signature, so no caller changes.
-- [ ] Tests (`crates/ecad-core/src/engine/tests.rs`, `#[cfg(test)] mod tests;`):
+- [x] Tests (`crates/ecad-core/src/engine/tests.rs`, `#[cfg(test)] mod tests;`):
   - `the_registry_starts_with_the_topological_engine`: `engines()[0].id() == "topo"`, `by_id("nope").id() == "topo"`.
   - `ids_are_unique`.
   - `naming_the_default_engine_routes_the_same_as_naming_none`: build a
@@ -254,7 +256,7 @@ Conventions for every phase (read before starting):
     `a_clear_board_gives_a_route_to_lay` for the pattern), route once with
     `Steer::default()` and once with `engine: Some(by_id("topo"))`; the
     `Laying`s' tracks are equal.
-- [ ] Done when: every existing test passes unchanged (especially
+- [x] Done when: every existing test passes unchanged (especially
   `suggest/tests.rs`, `laid/tests.rs`, `tests/keepouts.rs`) and `make check`
   is clean.
 

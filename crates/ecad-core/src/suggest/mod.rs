@@ -31,14 +31,15 @@ use crate::band::Style;
 use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, BoardCopper};
 use crate::connections::End;
+use crate::engine::{self, Job};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
-use crate::laid::{lay, Ends, Laying, PadRef};
+use crate::laid::{Laying, PadRef};
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::route::Router;
 use crate::rules::{guessed_base, net_style};
-use crate::topo::{Map, Steer};
+use crate::topo::Steer;
 
 /// The vias the new router adds (diameter and drill, millimetres), unless
 /// the fab's least are bigger.
@@ -54,7 +55,7 @@ pub struct Why {
 }
 
 impl Why {
-    fn plain(reason: &str) -> Self {
+    pub(crate) fn plain(reason: &str) -> Self {
         Self {
             reason: reason.to_string(),
             at: None,
@@ -104,7 +105,7 @@ pub struct Suggestion {
 }
 
 /// The pad centred at `at`, as a reference that moves with its footprint.
-fn pad_ref(copper: &BoardCopper, at: Pt) -> Option<PadRef> {
+pub(crate) fn pad_ref(copper: &BoardCopper, at: Pt) -> Option<PadRef> {
     copper
         .pads
         .iter()
@@ -116,7 +117,7 @@ fn pad_ref(copper: &BoardCopper, at: Pt) -> Option<PadRef> {
 }
 
 /// The copper layers of the pad centred at `at` (a bitmask), or the top.
-fn layers_at(copper: &BoardCopper, at: Pt) -> u32 {
+pub(crate) fn layers_at(copper: &BoardCopper, at: Pt) -> u32 {
     copper
         .pads
         .iter()
@@ -144,54 +145,15 @@ pub fn route_along(
     request: Request,
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
-    let copper = router.copper();
-    let from_layers = request
-        .from_layers
-        .unwrap_or_else(|| layers_at(copper, request.from));
-    let to_layers = request
-        .to_layers
-        .unwrap_or_else(|| layers_at(copper, request.to));
-    let layer = setup
-        .stack
-        .iter()
-        .copied()
-        .find(|layer| from_layers & layer_bit(*layer) != 0)
-        .unwrap_or(CopperLayer::Top);
-    let start = router.start_at(request.from, layer);
-    let net = start
-        .net
-        .ok_or_else(|| Why::plain("The route doesn't start on a net"))?;
-    let width = request
-        .width
-        .or_else(|| router.limits().width(Some(net)))
-        .unwrap_or(setup.track_width);
-    let half = width / 2.0;
-    let map = Map::new(
+    let job = Job {
         router,
-        start,
-        half,
-        setup.via.0,
-        &setup.outline,
-        &setup.stack,
-    );
-    let (from, to) = ((request.from, from_layers), (request.to, to_layers));
-    let plan = map
-        .search_along(router, from, to, steer)
-        .map_err(|no| diagnose(router, start, half, no))?;
-    let ends = Ends {
-        from: request.from,
-        from_pad: pad_ref(copper, request.from),
-        to: request.to,
-        to_pad: pad_ref(copper, request.to),
+        setup,
+        style_of: &style_of,
     };
-    Ok(lay(
-        router,
-        &map,
-        &plan,
-        (style_of(net), width),
-        ends,
-        setup.via,
-    ))
+    steer
+        .engine
+        .unwrap_or_else(engine::default_engine)
+        .route(&job, request, steer)
 }
 
 /// The board's setup in `drawing`, if it has a board.

@@ -1,0 +1,74 @@
+//! Routing engines (R1): ways of routing a connection on the board, named
+//! so the app can pick one. Every board tool reaches the chosen engine
+//! through [`crate::suggest::route_along`], carried on its
+//! [`Steer`](crate::topo::Steer).
+
+#[cfg(test)]
+mod tests;
+mod topo;
+
+pub use topo::Topological;
+
+use std::fmt::Debug;
+
+use crate::band::Style;
+use crate::laid::Laying;
+use crate::route::Router;
+use crate::suggest::{Request, Setup, Why};
+use crate::topo::Steer;
+
+/// What an engine routes with: the board's copper and rules, its setup,
+/// and the style each net's tracks are laid in.
+pub struct Job<'a> {
+    pub router: &'a Router,
+    pub setup: &'a Setup,
+    pub style_of: &'a dyn Fn(usize) -> Style,
+}
+
+/// A way of routing, one connection at a time.
+pub trait RouteEngine: Sync + Send + Debug {
+    /// Stable id, kebab-case: "topo". Kept in settings, never in files.
+    fn id(&self) -> &'static str;
+    /// Shown in the chooser: "Topological".
+    fn name(&self) -> &'static str;
+    /// One line for the tooltip.
+    fn about(&self) -> &'static str;
+    /// What it honours. A tool whose need isn't met uses the default
+    /// engine instead.
+    fn can(&self) -> Can {
+        Can::default()
+    }
+    /// The route `request` asks for, or why there's none.
+    fn route(&self, job: &Job, request: Request, steer: Steer<'_>) -> Result<Laying, Why>;
+}
+
+/// What an engine honours.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Can {
+    /// It keeps to a guide and a painted layer (Sketch, Paint, Nudge).
+    pub steer: bool,
+    /// It changes layer with vias.
+    pub vias: bool,
+}
+
+/// Every engine, in chooser order; the first is the default.
+static ENGINES: [&dyn RouteEngine; 1] = [&Topological];
+
+/// Every engine, in chooser order; the first is the default.
+pub fn engines() -> &'static [&'static dyn RouteEngine] {
+    &ENGINES
+}
+
+/// The engine with id `id`, or the default for one not known.
+pub fn by_id(id: &str) -> &'static dyn RouteEngine {
+    engines()
+        .iter()
+        .copied()
+        .find(|engine| engine.id() == id)
+        .unwrap_or_else(default_engine)
+}
+
+/// The engine used when none is named.
+pub fn default_engine() -> &'static dyn RouteEngine {
+    ENGINES[0]
+}

@@ -1367,3 +1367,11 @@ original Swift sources have been removed from the repository.
   pick, the Keep-out card (`keepout_tool.rs`: name, layer, four Keep
   out/Allow rows, bin), corner drags through the pour corner drag.
   `tests/keepouts.rs`, `tests/format.rs`.
+- **2026-12-11 (R1, routing engines):** board routing goes through a
+  named engine. New `ecad-core/src/engine/`: `Job`, the `RouteEngine`
+  trait, `Can`, and the registry (`engines()`, `by_id`, `default_engine`).
+  Today's router is the only engine, `Topological` (id "topo",
+  `engine/topo.rs`), its `route` the old body of `suggest::route_along`.
+  `Steer` carries `engine` (`None` is the default), and `route_along`
+  hands off to it with its signature unchanged. No behaviour or file
+  format change. Tests in `engine/tests.rs`.

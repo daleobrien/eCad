@@ -50,6 +50,7 @@ pub fn paint_with(
     let steer = Steer {
         guide: Some(&guide),
         paint: Some(paint),
+        engine: None,
     };
     relay(router, setup, route, steer)
 }

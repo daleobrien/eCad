@@ -401,9 +401,15 @@ the template for later algorithms. It isn't meant to be good.
   Suggest (`topo_preview.rs`, `suggesting.rs` state).
 - [x] Add a "Routing Engine" submenu to the Tools menu (`main.rs`) only if
   the panel row can't be reached while routing; otherwise skip it.
-- [ ] Check by hand: run the app, open a sample board, route one
+- [x] Check by hand: run the app, open a sample board, route one
   connection with each engine, Suggest a few, Sketch with Grid chosen
   (falls back, says so). Report what was seen.
+  *Done 2026-12-11 on a copy of the 36Keys board: Topological re-routed
+  sw13 (U2.10 → SW13.2, top to bottom by vias); Grid refused it with "The
+  grid engine routes on one layer". Suggest gave 1 of 14 with Topological
+  and 0 of 14 with Grid, each in its own words. With Grid chosen, Sketch
+  said "Sketch uses the Topological engine." Switching the engine updated
+  Route all's caption and cleared the old status note.*
 
 ### R6: comparing engines
 

@@ -325,10 +325,12 @@ So a finder that works on its own representation can still hand back a
 
 *Recommended model: Sonnet (Opus if the spacing tests won't pass).*
 
+*Done 2026-12-11: as planned. `Router::step` is open for a grid edge only when it returns `Clear` with the straight way `[b]` (a detour it finds round copper counts as closed). Spacing and keep-out tests are in `tests/grid_engine.rs`; the `CLAUDE.md` map entry is left for R7.*
+
 A deliberately simple second engine. It proves the seams end to end and is
 the template for later algorithms. It isn't meant to be good.
 
-- [ ] `engine/grid.rs`: `pub struct GridFinder;` implementing `Finder`:
+- [x] `engine/grid.rs`: `pub struct GridFinder;` implementing `Finder`:
   - One layer only: the first layer set in both `from.1` and `to.1`
     (bitmasks, `crate::board::layer_bit`). If they share none, return
     `NoWay { reason: "The grid engine routes on one layer".into(), near: None }`.
@@ -348,11 +350,11 @@ the template for later algorithms. It isn't meant to be good.
     neighbours), then `thread(...)` it into a `Plan`.
   - A node limit (`GRID_SEARCH_LIMIT = 200_000`); past it,
     `NoWay { reason: "No way found on the grid", near: Some((last_best, layer)) }`.
-- [ ] `pub static GRID: Staged = Staged { id: "grid", name: "Grid (example)",
+- [x] `pub static GRID: Staged = Staged { id: "grid", name: "Grid (example)",
   about: "Searches a 0.25 mm grid on one layer, then follows that path",
   can: Can { steer: false, vias: false }, finder: &GridFinder, shaper: &BandShaper }`.
   Register it second in `engines()`.
-- [ ] Tests:
+- [x] Tests:
   - `the_grid_engine_routes_a_clear_board`.
   - `the_grid_engine_goes_round_an_obstacle` and the result passes Design
     Check: no `Rule` spacing problems from `checks::board_problems` after
@@ -417,7 +419,7 @@ the template for later algorithms. It isn't meant to be good.
 - [ ] App: the Compare card (`candidates_card.rs`) gets an
   **Engines** toggle row: "This engine" / "All engines". Default
   "This engine".
-- [ ] Tests: `comparing_two_engines_names_each_way_by_engine`, and
+- [x] Tests: `comparing_two_engines_names_each_way_by_engine`, and
   `one_engine_keeps_todays_names`.
 
 ### R7: docs

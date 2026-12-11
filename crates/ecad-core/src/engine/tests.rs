@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use super::stage::Ready;
 use super::*;
 use crate::board::{Board, CopperLayer};
+use crate::board_copper::layer_bit;
 use crate::connections::End;
 use crate::geometry::Pt;
 use crate::laid::Ends;
@@ -274,4 +275,115 @@ fn a_straight_line_on_a_clear_board_threads_straight() {
     let points = &tracks[0];
     let length: f64 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
     assert!((length - 20.0).abs() < 1e-6, "{length}");
+}
+
+/// The setup of the thread tests' board, on `stack`.
+fn grid_setup(stack: Vec<CopperLayer>) -> Setup {
+    Setup {
+        outline: vec![
+            Pt::new(-5.0, -6.0),
+            Pt::new(25.0, -6.0),
+            Pt::new(25.0, 6.0),
+            Pt::new(-5.0, 6.0),
+        ],
+        stack,
+        track_width: 0.2,
+        via: (0.6, 0.3),
+    }
+}
+
+fn grid_steer() -> Steer<'static> {
+    Steer {
+        engine: Some(&GRID),
+        ..Steer::default()
+    }
+}
+
+/// The request from the first GND pad to the second.
+fn across() -> Request {
+    Request {
+        from: Pt::ORIGIN,
+        from_layers: None,
+        to: Pt::new(20.0, 0.0),
+        to_layers: None,
+        width: Some(0.2),
+    }
+}
+
+#[test]
+fn the_grid_engine_routes_a_clear_board() {
+    let setup = grid_setup(vec![CopperLayer::Top]);
+    let laying = route_along(
+        &thread_router(false),
+        &setup,
+        |_| Style::Diagonal,
+        across(),
+        grid_steer(),
+    )
+    .unwrap();
+    assert!(laying.vias.is_empty());
+    let points: Vec<Pt> = laying
+        .tracks
+        .iter()
+        .flat_map(|t| t.points.clone())
+        .collect();
+    assert_eq!(points.first().copied(), Some(Pt::ORIGIN));
+    assert_eq!(points.last().copied(), Some(Pt::new(20.0, 0.0)));
+    let length: f64 = laying
+        .tracks
+        .iter()
+        .flat_map(|t| t.points.windows(2))
+        .map(|w| w[0].distance(w[1]))
+        .sum();
+    assert!((length - 20.0).abs() < 1e-6, "{length}");
+}
+
+#[test]
+fn the_grid_engine_goes_round_an_obstacle() {
+    let setup = grid_setup(vec![CopperLayer::Top]);
+    let router = thread_router(true);
+    let laying = route_along(&router, &setup, |_| Style::Diagonal, across(), grid_steer()).unwrap();
+    assert!(!laying.tracks.is_empty());
+    let wall = [-1.0, 0.0, 1.0].map(|y| Pt::new(10.0, y));
+    for track in &laying.tracks {
+        for w in track.points.windows(2) {
+            for pad in wall {
+                let d = crate::geometry::Geometry::distance_to_segment(pad, w[0], w[1]);
+                assert!(d > 0.2, "{d} from a pad: {:?}", track.points);
+            }
+        }
+    }
+    let (hi, lo) = thread_swing(
+        &laying
+            .tracks
+            .iter()
+            .map(|t| t.points.clone())
+            .collect::<Vec<_>>(),
+    );
+    assert!(hi > 1.0 || lo < -1.0, "{hi} {lo}");
+}
+
+#[test]
+fn the_grid_engine_says_why_with_no_shared_layer() {
+    let setup = grid_setup(vec![CopperLayer::Top, CopperLayer::Bottom]);
+    let request = Request {
+        from_layers: Some(layer_bit(CopperLayer::Top)),
+        to_layers: Some(layer_bit(CopperLayer::Bottom)),
+        ..across()
+    };
+    let why = route_along(
+        &thread_router(false),
+        &setup,
+        |_| Style::Diagonal,
+        request,
+        grid_steer(),
+    )
+    .unwrap_err();
+    assert_eq!(why.reason, "The grid engine routes on one layer");
+}
+
+#[test]
+fn the_grid_engine_is_registered_second() {
+    assert_eq!(engines()[1].id(), "grid");
+    assert!(!by_id("grid").can().steer && !by_id("grid").can().vias);
 }

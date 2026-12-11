@@ -1391,3 +1391,10 @@ original Swift sources have been removed from the repository.
   is blocked), so any engine's way can be laid and re-flowed. `Staged::route`'s
   set-up is now `stage::Ready::new`, shared with the tests. No behaviour
   or file format change. Tests in `engine/tests.rs`.
+- **2026-12-11 (R4, routing engines):** new `engine/grid.rs`: the example
+  engine `GRID` ("Grid (example)", id "grid"), second in the registry. Its
+  `GridFinder` runs octile A* on a 0.25 mm grid on one layer (an edge is
+  open when `Router::step` says the straight segment is clear), then
+  threads the simplified path with `thread`. No vias, no steering. No
+  behaviour of the default engine or file format change. Tests in
+  `engine/tests.rs` and `tests/grid_engine.rs` (spacing, keep-outs).

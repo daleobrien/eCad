@@ -1,8 +1,9 @@
-//! Routing engines (R1 to R3): ways of routing a connection on the board, named
+//! Routing engines (R1 to R4): ways of routing a connection on the board, named
 //! so the app can pick one. Every board tool reaches the chosen engine
 //! through [`crate::suggest::route_along`], carried on its
 //! [`Steer`](crate::topo::Steer).
 
+mod grid;
 mod order;
 mod stage;
 #[cfg(test)]
@@ -10,6 +11,7 @@ mod tests;
 mod thread;
 mod topo;
 
+pub use grid::{GridFinder, GRID, GRID_PITCH, GRID_SEARCH_LIMIT};
 pub use order::{sequencers, BottomFirst, LongestFirst, ShortestFirst};
 pub use stage::{Finder, Sequencer, Shaper, Staged};
 pub use thread::{thread, THREAD_SLACK};
@@ -58,7 +60,7 @@ pub struct Can {
 }
 
 /// Every engine, in chooser order; the first is the default.
-static ENGINES: [&dyn RouteEngine; 1] = [&TOPOLOGICAL];
+static ENGINES: [&dyn RouteEngine; 2] = [&TOPOLOGICAL, &GRID];
 
 /// Every engine, in chooser order; the first is the default.
 pub fn engines() -> &'static [&'static dyn RouteEngine] {

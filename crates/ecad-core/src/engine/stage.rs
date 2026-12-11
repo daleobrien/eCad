@@ -101,6 +101,10 @@ impl RouteEngine for Staged {
         self.can
     }
 
+    fn finder(&self) -> Option<&'static dyn Finder> {
+        Some(self.finder)
+    }
+
     fn route(&self, job: &Job, request: Request, steer: Steer<'_>) -> Result<Laying, Why> {
         let Ready {
             start,

@@ -15,12 +15,12 @@ mod sketch;
 mod tests;
 mod why;
 
-pub use candidates::{candidates_each, Candidate};
-pub use nudge::{nudge, nudge_with};
-pub use paint::{paint_layer, paint_with, Painted};
+pub use candidates::{candidates_each, candidates_using, Candidate};
+pub use nudge::{nudge, nudge_using, nudge_with};
+pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, plan_connection_along, Pours};
-pub use reroute::{reroute, Reroute};
-pub use sketch::{picked, sketch, sketch_each};
+pub use reroute::{reroute, reroute_using, Reroute};
+pub use sketch::{picked, sketch, sketch_each, sketch_using};
 pub use why::diagnose;
 
 use std::collections::HashMap;
@@ -157,7 +157,7 @@ pub fn route_along(
 }
 
 /// The board's setup in `drawing`, if it has a board.
-pub(super) fn setup(drawing: &Drawing) -> Option<Setup> {
+pub fn setup(drawing: &Drawing) -> Option<Setup> {
     let page = drawing.board_page_index()?;
     let board = drawing.pages[page].board.as_ref()?;
     let limits = board.limits();
@@ -177,12 +177,12 @@ pub fn plan_route(
     netlist: &Netlist,
     request: Request,
 ) -> Result<Laying, Why> {
-    plan_along(drawing, footprints, netlist, request, Steer::default())
+    plan_route_with(drawing, footprints, netlist, request, Steer::default())
 }
 
 /// The route `request` asks for as [`plan_route`] finds it, steered by
-/// `steer`.
-fn plan_along(
+/// `steer` (and routed by its engine).
+pub fn plan_route_with(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     netlist: &Netlist,

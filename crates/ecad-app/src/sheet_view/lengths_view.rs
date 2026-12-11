@@ -154,6 +154,8 @@ impl SheetView {
         }
         let drawing = self.drawing.clone();
         let footprints = derived.footprints.clone();
+        // The partner follows the first track, steered along it.
+        let (engine, note) = self.steering_engine("Pair routing");
         self.lay_note = None;
         self.run_routing(
             "Routing pair",
@@ -161,7 +163,7 @@ impl SheetView {
             move |progress| {
                 let mut layings = Vec::new();
                 let mut failed = Vec::new();
-                pair::route_pairs_each(&drawing, &footprints, &pairs, &mut |s| {
+                pair::route_pairs_using(&drawing, &footprints, &pairs, Some(engine), &mut |s| {
                     match s.result {
                         Ok(laying) => layings.push(laying),
                         Err(why) => failed.push(format!(
@@ -176,7 +178,10 @@ impl SheetView {
                 });
                 (layings, failed)
             },
-            |view, (layings, failed): (Vec<ecad_core::laid::Laying>, Vec<String>), current, cx| {
+            move |view,
+                  (layings, failed): (Vec<ecad_core::laid::Laying>, Vec<String>),
+                  current,
+                  cx| {
                 if !current {
                     view.lay_note =
                         Some("The board changed while routing, so nothing was laid.".into());
@@ -189,14 +194,15 @@ impl SheetView {
                         view.put_laying(laying);
                     }
                 }
-                view.lay_note = Some(match failed.first() {
+                let said = match failed.first() {
                     None => format!("Routed the pair: {} tracks.", layings.len()),
                     Some(first) => format!(
                         "Routed {} of the pair's {}. {first}",
                         layings.len(),
                         layings.len() + failed.len()
                     ),
-                });
+                };
+                view.lay_note = Some(super::guide::with_note(said, note));
                 cx.notify();
             },
             cx,

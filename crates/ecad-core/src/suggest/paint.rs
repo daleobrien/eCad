@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use super::nudge::{centre_line, relay, SLACK};
 use super::{setup, Setup, Why};
 use crate::board::Track;
+use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::laid::{LaidRoute, Laying, Reflowed};
 use crate::model::Drawing;
@@ -46,11 +47,23 @@ pub fn paint_with(
     tracks: &[Track],
     paint: &LayerPaint,
 ) -> Result<Laying, Why> {
+    paint_using(router, setup, route, tracks, paint, None)
+}
+
+/// [`paint_with`], laid by `engine` (`None` is the default engine).
+fn paint_using(
+    router: &Router,
+    setup: &Setup,
+    route: &LaidRoute,
+    tracks: &[Track],
+    paint: &LayerPaint,
+    engine: Option<&'static dyn RouteEngine>,
+) -> Result<Laying, Why> {
     let guide = Guide::new(centre_line(route, tracks), SLACK);
     let steer = Steer {
         guide: Some(&guide),
         paint: Some(paint),
-        engine: None,
+        engine,
     };
     relay(router, setup, route, steer)
 }
@@ -63,6 +76,17 @@ pub fn paint_layer(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     paint: &LayerPaint,
+) -> Painted {
+    paint_layer_using(drawing, footprints, paint, None)
+}
+
+/// [`paint_layer`], each route laid by `engine` (`None` is the default
+/// engine).
+pub fn paint_layer_using(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    paint: &LayerPaint,
+    engine: Option<&'static dyn RouteEngine>,
 ) -> Painted {
     let mut out = Painted::default();
     let Some(setup) = setup(drawing) else {
@@ -88,7 +112,7 @@ pub fn paint_layer(
         let Some(board) = drawing.pages[page].board.as_ref() else {
             break;
         };
-        match paint_with(&router, &setup, &route, &board.tracks, paint) {
+        match paint_using(&router, &setup, &route, &board.tracks, paint, engine) {
             Ok(laying) => {
                 let relaid = Reflowed {
                     old: route,

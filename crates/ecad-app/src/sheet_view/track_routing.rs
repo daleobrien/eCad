@@ -9,7 +9,7 @@
 
 use super::segmented::action_button;
 use super::*;
-use ecad_core::suggest::{reroute, Reroute};
+use ecad_core::suggest::{reroute_using, Reroute};
 use ecad_core::{Board, PadSite};
 
 impl SheetView {
@@ -76,11 +76,12 @@ impl SheetView {
             .iter()
             .flat_map(|re| re.tracks.iter().chain(&re.vias).copied())
             .collect();
+        let engine = self.route_engine();
         self.run_routing(
             "Re-routing",
             count,
             move |progress| {
-                reroute(&drawing, &footprints, &list, &mut || {
+                reroute_using(&drawing, &footprints, &list, Some(engine), &mut || {
                     progress.step();
                     !progress.stopped()
                 })

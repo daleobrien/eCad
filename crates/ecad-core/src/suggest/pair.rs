@@ -11,9 +11,10 @@
 
 use std::collections::HashMap;
 
-use super::{plan_along, put, route_along, setup, Request, Setup, Suggestion, Why};
+use super::{plan_route_with, put, route_along, setup, Request, Setup, Suggestion, Why};
 use crate::band::Style;
 use crate::connections::{Connection, End};
+use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::laid::Laying;
@@ -149,6 +150,18 @@ pub fn route_pairs_each(
     pairs: &[(Ends, Ends)],
     each: &mut dyn FnMut(Suggestion) -> bool,
 ) {
+    route_pairs_using(drawing, footprints, pairs, None, each);
+}
+
+/// [`route_pairs_each`], each route laid by `engine` (`None` is the
+/// default engine).
+pub fn route_pairs_using(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    pairs: &[(Ends, Ends)],
+    engine: Option<&'static dyn RouteEngine>,
+    each: &mut dyn FnMut(Suggestion) -> bool,
+) {
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
     for (first, second) in pairs {
@@ -157,7 +170,7 @@ pub fn route_pairs_each(
             footprints,
             &netlist,
             (first, second),
-            Steer::default(),
+            Steer::default().with_engine(engine),
             each,
         );
         if !go_on {
@@ -210,7 +223,7 @@ pub(super) fn route_pair(
         None => match lead_with(second, first) {
             Some(laying) => (Ok(laying), second, first),
             None => (
-                plan_along(drawing, footprints, netlist, request(first), steer),
+                plan_route_with(drawing, footprints, netlist, request(first), steer),
                 first,
                 second,
             ),
@@ -227,8 +240,11 @@ pub(super) fn route_pair(
     }) {
         return false;
     }
-    let steer = guide.as_ref().map(Steer::guided).unwrap_or(steer);
-    let followed = plan_along(drawing, footprints, netlist, request(second), steer);
+    let steer = guide
+        .as_ref()
+        .map(|g| Steer::guided(g).with_engine(steer.engine))
+        .unwrap_or(steer);
+    let followed = plan_route_with(drawing, footprints, netlist, request(second), steer);
     if let Ok(laying) = &followed {
         put(drawing, laying);
     }

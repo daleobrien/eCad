@@ -13,7 +13,7 @@
 use std::sync::Weak;
 
 use super::*;
-use ecad_core::suggest::{paint_layer, picked};
+use ecad_core::suggest::{paint_layer_using, picked};
 use ecad_core::topo::LayerPaint;
 
 /// A stroke armed or being drawn, board millimetres.
@@ -44,9 +44,12 @@ impl SheetView {
                 ..Sketch::default()
             });
             self.dismiss_suggestions();
-            self.lay_note = Some(format!(
-                "Brush over routes to put them on the {} layer there.",
-                layer.title().to_lowercase()
+            self.lay_note = Some(with_note(
+                format!(
+                    "Brush over routes to put them on the {} layer there.",
+                    layer.title().to_lowercase()
+                ),
+                self.steering_engine("Paint").1,
             ));
         }
         cx.notify();
@@ -60,7 +63,10 @@ impl SheetView {
         };
         if self.sketch.is_some() {
             self.dismiss_suggestions();
-            self.lay_note = Some("Drag across the connections to route along the stroke.".into());
+            self.lay_note = Some(with_note(
+                "Drag across the connections to route along the stroke.".into(),
+                self.steering_engine("Sketch").1,
+            ));
         } else {
             self.lay_note = None;
         }
@@ -131,11 +137,14 @@ impl SheetView {
         let loaded = self.derived().footprints.clone();
         let made_from: Weak<Drawing> = Arc::downgrade(&self.drawing);
         let layer = paint.layer;
+        // Painting steers each route onto the layer, so it needs an engine
+        // that can be steered.
+        let (engine, note) = self.steering_engine("Paint");
         self.lay_note = Some("Painting…".into());
         cx.notify();
         let task = cx
             .background_executor()
-            .spawn(async move { paint_layer(&drawing, &loaded, &paint) });
+            .spawn(async move { paint_layer_using(&drawing, &loaded, &paint, Some(engine)) });
         cx.spawn(async move |this, cx| {
             let painted = task.await;
             cx.update(|app| {
@@ -145,7 +154,7 @@ impl SheetView {
                         .is_some_and(|d| Arc::ptr_eq(&d, &view.drawing));
                     let moved = painted.relaid.len();
                     let failed = painted.failed.len();
-                    view.lay_note = Some(if !current {
+                    let said = if !current {
                         "The board changed while painting; brush again.".into()
                     } else if moved + failed == 0 {
                         "No routes there on another layer.".into()
@@ -158,7 +167,8 @@ impl SheetView {
                                 painted.failed[0].reason
                             ),
                         }
-                    });
+                    };
+                    view.lay_note = Some(with_note(said, note));
                     if current && moved > 0 {
                         view.push_undo();
                         if let Some(board) = view.board_mut() {
@@ -198,5 +208,13 @@ impl SheetView {
     /// The brush's layer and reach, while painting.
     pub(crate) fn brush_shown(&self) -> Option<(CopperLayer, f64)> {
         self.sketch.as_ref().and_then(|s| s.brush)
+    }
+}
+
+/// `said`, then `note` (which engine a tool used) if there is one.
+pub(crate) fn with_note(said: String, note: Option<String>) -> String {
+    match note {
+        Some(note) => format!("{said} {note}"),
+        None => said,
     }
 }

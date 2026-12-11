@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use super::{put, suggest_steered, Suggestion};
 use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
-use crate::engine::sequencers;
+use crate::engine::{sequencers, RouteEngine};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
@@ -74,6 +74,19 @@ pub fn candidates_each(
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
+    candidates_using(drawing, footprints, wanted, None, each, done)
+}
+
+/// [`candidates_each`], every way routed by `engine` (`None` is the
+/// default engine).
+pub fn candidates_using(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    engine: Option<&'static dyn RouteEngine>,
+    each: &mut dyn FnMut() -> bool,
+    done: &mut dyn FnMut(&Candidate),
+) -> Vec<Candidate> {
     let Some(page) = drawing.board_page_index() else {
         return Vec::new();
     };
@@ -87,7 +100,8 @@ pub fn candidates_each(
         let paint = sequencer.paint(board);
         let steer = Steer {
             paint: paint.as_ref(),
-            ..Steer::default()
+            guide: None,
+            engine,
         };
         let mut found = Vec::new();
         let mut stopped = false;

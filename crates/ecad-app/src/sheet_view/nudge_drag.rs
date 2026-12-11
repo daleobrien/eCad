@@ -10,7 +10,7 @@ use std::sync::Weak;
 
 use super::*;
 use ecad_core::laid::Reflowed;
-use ecad_core::suggest::nudge;
+use ecad_core::suggest::nudge_using;
 
 /// The ghost of the route being dragged, and where it was worked out for.
 #[derive(Default)]
@@ -112,9 +112,10 @@ impl SheetView {
         let loaded = self.derived().footprints.clone();
         let made_for = (Arc::downgrade(&self.drawing), at);
         self.nudge.running = true;
+        let engine = self.steering_engine("Nudge").0;
         let task = cx
             .background_executor()
-            .spawn(async move { nudge(&drawing, &loaded, route, grab, at) });
+            .spawn(async move { nudge_using(&drawing, &loaded, route, grab, at, Some(engine)) });
         cx.spawn(async move |this, cx| {
             let found = task.await;
             cx.update(|app| {
@@ -162,15 +163,19 @@ impl SheetView {
         }
         let drawing = self.drawing.clone();
         let loaded = self.derived().footprints.clone();
+        let engine = self.steering_engine("Nudge").0;
         self.run_routing(
             "Re-routing",
             1,
-            move |_| nudge(&drawing, &loaded, route, grab, at),
+            move |_| nudge_using(&drawing, &loaded, route, grab, at, Some(engine)),
             |view, found, current, cx| {
                 if current {
                     match found {
                         Ok(relaid) => view.lay_nudge(&relaid),
-                        Err(why) => view.lay_note = Some(why.reason),
+                        Err(why) => {
+                            let note = view.steering_engine("Nudge").1;
+                            view.lay_note = Some(super::guide::with_note(why.reason, note));
+                        }
                     }
                 }
                 cx.notify();
@@ -188,6 +193,8 @@ impl SheetView {
         }
         self.dirty = true;
         self.board_selection.clear();
-        self.lay_note = None;
+        // Nudging steers the route, so it says when it can't use the
+        // engine chosen.
+        self.lay_note = self.steering_engine("Nudge").1;
     }
 }

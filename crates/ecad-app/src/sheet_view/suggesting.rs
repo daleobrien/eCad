@@ -19,7 +19,8 @@ use super::segmented::action_button;
 use super::*;
 use ecad_core::connections::{Connections, End};
 use ecad_core::suggest::Reroute;
-use ecad_core::suggest::{sketch_each, suggest_each, MoveFix, Suggestion};
+use ecad_core::suggest::{sketch_using, suggest_steered, MoveFix, Suggestion};
+use ecad_core::topo::Steer;
 use ecad_core::BoardCopper;
 
 /// Suggestions shown, and what they were worked out from.
@@ -198,6 +199,14 @@ impl SheetView {
         // suggestions it was handing over.
         let sink = found.clone();
         let along = stroke.clone();
+        // Sketching steers each route along the stroke, so it needs an
+        // engine that can be steered.
+        let (engine, note) = if stroke.is_some() {
+            self.steering_engine("Sketch")
+        } else {
+            (self.route_engine(), None)
+        };
+        self.lay_note = note;
         self.run_routing(
             label,
             total,
@@ -210,8 +219,13 @@ impl SheetView {
                     !progress.stopped()
                 };
                 match &along {
-                    Some(stroke) => sketch_each(&drawing, &loaded, &wanted, stroke, &mut each),
-                    None => suggest_each(&drawing, &loaded, &wanted, &mut each),
+                    Some(stroke) => {
+                        sketch_using(&drawing, &loaded, &wanted, stroke, Some(engine), &mut each)
+                    }
+                    None => {
+                        let steer = Steer::default().with_engine(Some(engine));
+                        suggest_steered(&drawing, &loaded, &wanted, steer, &mut each)
+                    }
                 }
             },
             |view, (), _current, cx| {

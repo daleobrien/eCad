@@ -1398,3 +1398,19 @@ original Swift sources have been removed from the repository.
   threads the simplified path with `thread`. No vias, no steering. No
   behaviour of the default engine or file format change. Tests in
   `engine/tests.rs` and `tests/grid_engine.rs` (spacing, keep-outs).
+- **2026-12-11 (R5, routing engines):** the engine is chosen in the app.
+  The Connections card has an **Engine** row (one choice per engine, its
+  `about` as the tooltip; `sheet_view/engine_row.rs`); the choice is kept
+  in `engine.txt` in the state folder (`route_engine.rs`), never in the
+  drawing. Every board-routing tool routes with it: Tab
+  (`plan_route_with`), Route all (`plan_connection_along`), Suggest
+  (`suggest_steered`), Sketch (`sketch_using`), Compare
+  (`candidates_using`, every way with the one engine), Re-route
+  (`reroute_using`), Nudge (`nudge_using`), Paint (`paint_layer_using`)
+  and pairs (`pair::route_pairs_using`); the old entry points are kept and
+  use the default. Sketch, Paint, Nudge and pairs need an engine that can
+  be steered (`engine::steerable`); with one that can't they use the
+  Topological engine and say so ("Sketch uses the Topological engine.").
+  Changing engine puts suggestions and candidates away. No file format
+  change. Tests in `tests/engine_choice.rs`, `engine/tests.rs` and
+  `route_engine.rs`.

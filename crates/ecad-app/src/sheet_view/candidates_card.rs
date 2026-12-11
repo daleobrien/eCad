@@ -13,7 +13,7 @@ use super::rules_panel::quiet;
 use super::segmented::action_button;
 use super::suggesting::Suggesting;
 use super::*;
-use ecad_core::suggest::{candidates_each, Candidate};
+use ecad_core::suggest::{candidates_using, Candidate};
 
 /// The candidates worked out, and what from.
 pub(crate) struct Candidates {
@@ -44,14 +44,16 @@ impl SheetView {
         let found: Arc<Mutex<Vec<Candidate>>> = Arc::default();
         let sink = found.clone();
         let total = wanted.len() * 3;
+        let engine = self.route_engine();
         self.run_routing(
             "Comparing",
             total,
             move |progress| {
-                candidates_each(
+                candidates_using(
                     &drawing,
                     &loaded,
                     &wanted,
+                    Some(engine),
                     &mut || {
                         progress.step();
                         !progress.stopped()

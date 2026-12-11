@@ -129,6 +129,7 @@ impl SheetView {
             board_drag: BoardDrag::Idle,
             routing: false,
             route_layer: CopperLayer::Top,
+            route_engine: crate::route_engine::chosen(),
             route_pending: Vec::new(),
             route_session: None,
             route_cursor: None,

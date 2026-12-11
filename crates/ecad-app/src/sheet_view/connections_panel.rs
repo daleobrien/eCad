@@ -102,11 +102,15 @@ impl SheetView {
                     false,
                     move |this, cx| this.route_connections(all.clone(), cx),
                 ))
-                .child(quiet("with the new router".into()))
+                .child(quiet(format!(
+                    "with the {} engine",
+                    self.route_engine().name()
+                )))
         });
         card.child(self.routability_strip(routability))
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
+            .child(self.engine_row(cx))
             .children(route_all)
             .children(self.lengths_section(cx))
             .children(self.swaps_section(cx))

@@ -9,9 +9,10 @@
 
 use std::collections::HashMap;
 
-use super::{plan_along, put, Request, Suggestion};
+use super::{plan_route_with, put, Request, Suggestion};
 use crate::board::CopperLayer;
 use crate::connections::End;
+use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
@@ -62,6 +63,19 @@ pub fn sketch_each(
     stroke: &[Pt],
     each: &mut dyn FnMut(Suggestion) -> bool,
 ) {
+    sketch_using(drawing, footprints, wanted, stroke, None, each);
+}
+
+/// [`sketch_each`], each route laid by `engine` (`None` is the default
+/// engine).
+pub fn sketch_using(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    stroke: &[Pt],
+    engine: Option<&'static dyn RouteEngine>,
+    each: &mut dyn FnMut(Suggestion) -> bool,
+) {
     let netlist = Netlist::new(drawing);
     let ordered = in_order(wanted, stroke);
     let partners = partners(drawing, footprints, &netlist, &ordered);
@@ -84,7 +98,7 @@ pub fn sketch_each(
                 footprints,
                 &netlist,
                 (&ordered[k], &ordered[p]),
-                Steer::guided(&guide),
+                Steer::guided(&guide).with_engine(engine),
                 each,
             );
             if !go_on {
@@ -99,12 +113,12 @@ pub fn sketch_each(
             to_layers: None,
             width: None,
         };
-        let result = plan_along(
+        let result = plan_route_with(
             &drawing,
             footprints,
             &netlist,
             request,
-            Steer::guided(&guide),
+            Steer::guided(&guide).with_engine(engine),
         );
         if let Ok(laying) = &result {
             put(&mut drawing, laying);

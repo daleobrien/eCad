@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use super::{route_along, setup, Request, Setup, Why};
 use crate::board::Track;
+use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
 use crate::laid::{LaidRoute, Laying, Reflowed};
@@ -81,8 +82,26 @@ pub fn nudge_with(
     grab: Pt,
     through: Pt,
 ) -> Result<Laying, Why> {
+    nudged(router, setup, route, tracks, grab, through, None)
+}
+
+/// [`nudge_with`], laid by `engine` (`None` is the default engine).
+fn nudged(
+    router: &Router,
+    setup: &Setup,
+    route: &LaidRoute,
+    tracks: &[Track],
+    grab: Pt,
+    through: Pt,
+    engine: Option<&'static dyn RouteEngine>,
+) -> Result<Laying, Why> {
     let guide = Guide::new(bent(&centre_line(route, tracks), grab, through), SLACK);
-    relay(router, setup, route, Steer::guided(&guide))
+    relay(
+        router,
+        setup,
+        route,
+        Steer::guided(&guide).with_engine(engine),
+    )
 }
 
 /// `route` laid again from end to end as `steer` steers it, keeping its
@@ -115,6 +134,18 @@ pub fn nudge(
     grab: Pt,
     through: Pt,
 ) -> Result<Reflowed, Why> {
+    nudge_using(drawing, footprints, id, grab, through, None)
+}
+
+/// [`nudge`], the route laid by `engine` (`None` is the default engine).
+pub fn nudge_using(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    id: Uuid,
+    grab: Pt,
+    through: Pt,
+    engine: Option<&'static dyn RouteEngine>,
+) -> Result<Reflowed, Why> {
     let board = drawing
         .board_page_index()
         .and_then(|page| drawing.pages[page].board.as_ref())
@@ -126,7 +157,7 @@ pub fn nudge(
         .ok_or_else(|| Why::plain("That track was changed by hand, so it no longer re-routes"))?;
     let setup = setup(drawing).ok_or_else(|| Why::plain("There's no board"))?;
     let router = Router::new(drawing, footprints).ok_or_else(|| Why::plain("There's no board"))?;
-    let laying = nudge_with(&router, &setup, route, &board.tracks, grab, through)?;
+    let laying = nudged(&router, &setup, route, &board.tracks, grab, through, engine)?;
     Ok(Reflowed {
         old: route.clone(),
         laying,

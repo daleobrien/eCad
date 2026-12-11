@@ -1,4 +1,4 @@
-//! Routing engines (R1 to R4): ways of routing a connection on the board, named
+//! Routing engines (R1 to R5): ways of routing a connection on the board, named
 //! so the app can pick one. Every board tool reaches the chosen engine
 //! through [`crate::suggest::route_along`], carried on its
 //! [`Steer`](crate::topo::Steer).
@@ -48,6 +48,11 @@ pub trait RouteEngine: Sync + Send + Debug {
     }
     /// The route `request` asks for, or why there's none.
     fn route(&self, job: &Job, request: Request, steer: Steer<'_>) -> Result<Laying, Why>;
+    /// How it finds a way, for the Route tool's ghost to show; none for an
+    /// engine not built from stages.
+    fn finder(&self) -> Option<&'static dyn Finder> {
+        None
+    }
 }
 
 /// What an engine honours.
@@ -79,4 +84,15 @@ pub fn by_id(id: &str) -> &'static dyn RouteEngine {
 /// The engine used when none is named.
 pub fn default_engine() -> &'static dyn RouteEngine {
     ENGINES[0]
+}
+
+/// `engine` for a tool that steers its routes (Sketch, Paint, Nudge, and a
+/// pair's partner following its first track): the engine itself if it can
+/// be steered, else the default engine.
+pub fn steerable(engine: &'static dyn RouteEngine) -> &'static dyn RouteEngine {
+    if engine.can().steer {
+        engine
+    } else {
+        default_engine()
+    }
 }

@@ -106,7 +106,7 @@ pub fn plan_connection_along(
     request: Request,
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
-    let direct = super::plan_along(drawing, footprints, netlist, request, steer);
+    let direct = super::plan_route_with(drawing, footprints, netlist, request, steer);
     let has_pours = drawing
         .board_page_index()
         .and_then(|page| drawing.pages[page].board.as_ref())

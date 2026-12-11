@@ -1149,14 +1149,14 @@ the same control: a grey strip with the chosen option raised in white.
   found afresh, and if there's no way at all its old tracks stay. Tracks
   you drew yourself don't move.
 - **New router** (also under the Connections card) shows the new router's
-  ghost. While you route, it ghosts what the new
-  engine would do from your last corner to the pad the dashed guide points
-  at: the free space it searched on the current layer as faint triangles
+  ghost. While you route, it ghosts what the routing engine chosen in the
+  Connections card's Engine row would do from your last corner to the pad
+  the dashed guide points at: the free space it searched on the current layer as faint triangles
   (the board less every other net's copper, grown by the gap each needs
   plus half the track), its shortest path through them as a thin line, the
   same path in 45° pieces as a faint track, rings where it would add vias
   to pass under something on the other layer, and a note by the pad with
-  its length and vias (or why it found no way). It adds nothing to the
+  the engine's name, the length and vias (or why it found no way). It adds nothing to the
   board; it's there to compare with the route you draw.
 - The **Board** panel edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.

@@ -1,0 +1,298 @@
+//! The engine chosen in the app (R5) reaches every board-routing tool:
+//! each `_with` / `_using` entry point routes with the engine it's given.
+
+use std::collections::HashMap;
+
+use ecad_core::board_copper::BoardCopper;
+use ecad_core::connections::End;
+use ecad_core::engine::{BandShaper, Can, Finder, Job, Staged, GRID};
+use ecad_core::footprint::{Footprint, Pad};
+use ecad_core::laid::Laying;
+use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
+use ecad_core::suggest::{
+    candidates_using, nudge_using, paint_layer_using, pair, plan_connection_along, plan_route,
+    plan_route_with, put, reroute_using, sketch_using, suggest_steered, Pours, Request, Reroute,
+    Suggestion,
+};
+use ecad_core::topo::{LayerPaint, Map, NoWay, Plan, Steer};
+use ecad_core::{Board, BoardPlacement, CopperLayer, Netlist, Pt};
+use uuid::Uuid;
+
+const WIDTH: f64 = 0.25;
+const PAD_A: Pt = Pt { x: 10.0, y: 25.0 };
+const PAD_B: Pt = Pt { x: 30.0, y: 25.0 };
+
+/// A finder that never finds a way, so a route laid by its engine fails
+/// with a reason no other engine gives.
+struct NoFinder;
+
+impl Finder for NoFinder {
+    fn find(
+        &self,
+        _job: &Job,
+        _map: &Map,
+        _from: (Pt, u32),
+        _to: (Pt, u32),
+        _steer: Steer<'_>,
+    ) -> Result<Plan, NoWay> {
+        Err(NoWay {
+            reason: "test finder".into(),
+            near: None,
+        })
+    }
+}
+
+static TEST: Staged = Staged {
+    id: "test",
+    name: "Test",
+    about: "Never finds a way",
+    can: Can {
+        steer: true,
+        vias: true,
+    },
+    finder: &NoFinder,
+    shaper: &BandShaper,
+};
+
+fn pin(number: i32, at: Pt) -> Primitive {
+    let mut pin = Primitive::new(PrimitiveKind::Pin, vec![at]);
+    pin.number = number;
+    pin.radius = 10.0;
+    pin
+}
+
+fn part(index: i32, pins: Vec<Primitive>) -> Part {
+    let info = PartInfo {
+        prefix: "R".into(),
+        index: Some(index),
+        footprint: "PAD".into(),
+        ..PartInfo::default()
+    };
+    Part::new(pins, Some(info))
+}
+
+fn placement(part: &Part, at: Pt) -> BoardPlacement {
+    BoardPlacement {
+        id: Uuid::new_v4(),
+        part: part.id,
+        footprint: "PAD".into(),
+        offset: at,
+        ..BoardPlacement::default()
+    }
+}
+
+/// R1 pin 1 wired to R2 pin 1, their pads 20 mm apart on a clear
+/// two-layer board.
+fn board() -> (Drawing, HashMap<String, Footprint>) {
+    let r1 = part(1, vec![pin(1, Pt::new(0.0, 0.0))]);
+    let r2 = part(2, vec![pin(1, Pt::new(50.0, 0.0))]);
+    let wire = Part::new(
+        vec![Primitive::new(
+            PrimitiveKind::Wire,
+            vec![Pt::new(0.0, 0.0), Pt::new(50.0, 0.0)],
+        )],
+        None,
+    );
+    let placements = vec![placement(&r1, PAD_A), placement(&r2, PAD_B)];
+    let mut drawing = Drawing::new_drawing();
+    drawing.pages[0].parts = vec![r1, r2, wire];
+    drawing.pages.push(Page {
+        board: Some(Board {
+            placements,
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    let pad = Footprint {
+        name: "PAD".into(),
+        pads: vec![Pad {
+            number: 1,
+            center: Pt::ORIGIN,
+            size: Size::new(1.5, 1.5),
+            ..Pad::default()
+        }],
+        ..Footprint::default()
+    };
+    (drawing, HashMap::from([("PAD".to_string(), pad)]))
+}
+
+fn board_of(drawing: &Drawing) -> &Board {
+    let page = drawing.board_page_index().unwrap();
+    drawing.pages[page].board.as_ref().unwrap()
+}
+
+fn request() -> Request {
+    Request {
+        from: PAD_A,
+        from_layers: None,
+        to: PAD_B,
+        to_layers: None,
+        width: Some(WIDTH),
+    }
+}
+
+fn end(reference: &str, at: Pt) -> End {
+    End {
+        placement: Uuid::nil(),
+        pad: 0,
+        reference: reference.into(),
+        number: 1,
+        at,
+    }
+}
+
+fn wanted() -> Vec<(End, End)> {
+    vec![(end("R1", PAD_A), end("R2", PAD_B))]
+}
+
+fn test_engine() -> Steer<'static> {
+    Steer::default().with_engine(Some(&TEST))
+}
+
+/// The board with the connection laid by the default engine, and the
+/// laid route's id.
+fn laid() -> (Drawing, HashMap<String, Footprint>, Laying) {
+    let (mut drawing, footprints) = board();
+    let netlist = Netlist::new(&drawing);
+    let laying = plan_route(&drawing, &footprints, &netlist, request()).unwrap();
+    put(&mut drawing, &laying);
+    (drawing, footprints, laying)
+}
+
+fn reasons(found: &[Suggestion]) -> Vec<String> {
+    found
+        .iter()
+        .map(|s| match &s.result {
+            Ok(_) => "routed".to_string(),
+            Err(why) => why.reason.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn the_grid_engine_routes_on_one_layer_where_the_default_routes() {
+    let (drawing, footprints) = board();
+    let netlist = Netlist::new(&drawing);
+    assert!(plan_route(&drawing, &footprints, &netlist, request()).is_ok());
+    let steer = Steer::default().with_engine(Some(&GRID));
+    let laying = plan_route_with(&drawing, &footprints, &netlist, request(), steer).unwrap();
+    assert!(!laying.tracks.is_empty());
+    assert!(laying.vias.is_empty());
+    let layer = laying.tracks[0].layer;
+    assert!(laying.tracks.iter().all(|t| t.layer == layer));
+}
+
+#[test]
+fn planning_a_route_or_connection_uses_the_engine_given() {
+    let (drawing, footprints) = board();
+    let netlist = Netlist::new(&drawing);
+    let why =
+        plan_route_with(&drawing, &footprints, &netlist, request(), test_engine()).unwrap_err();
+    assert_eq!(why.reason, "test finder");
+    let mut pours = Pours::default();
+    let why = plan_connection_along(
+        &drawing,
+        &footprints,
+        &netlist,
+        &mut pours,
+        request(),
+        test_engine(),
+    )
+    .unwrap_err();
+    assert_eq!(why.reason, "test finder");
+}
+
+#[test]
+fn suggesting_and_sketching_use_the_engine_given() {
+    let (drawing, footprints) = board();
+    let mut found = Vec::new();
+    suggest_steered(&drawing, &footprints, &wanted(), test_engine(), &mut |s| {
+        found.push(s);
+        true
+    });
+    assert_eq!(reasons(&found), ["test finder"]);
+    let stroke = [Pt::new(20.0, 20.0), Pt::new(20.0, 30.0)];
+    let mut found = Vec::new();
+    sketch_using(
+        &drawing,
+        &footprints,
+        &wanted(),
+        &stroke,
+        Some(&TEST),
+        &mut |s| {
+            found.push(s);
+            true
+        },
+    );
+    assert_eq!(reasons(&found), ["test finder"]);
+}
+
+#[test]
+fn comparing_routes_every_way_with_the_engine_given() {
+    let (drawing, footprints) = board();
+    let found = candidates_using(
+        &drawing,
+        &footprints,
+        &wanted(),
+        Some(&TEST),
+        &mut || true,
+        &mut |_| {},
+    );
+    assert!(!found.is_empty());
+    for candidate in &found {
+        assert_eq!(reasons(&candidate.suggestions), ["test finder"]);
+    }
+}
+
+#[test]
+fn pairs_use_the_engine_given() {
+    let (drawing, footprints) = board();
+    let pairs = vec![(
+        (end("R1", PAD_A), end("R2", PAD_B)),
+        (end("R1", PAD_A), end("R2", PAD_B)),
+    )];
+    let mut found = Vec::new();
+    pair::route_pairs_using(&drawing, &footprints, &pairs, Some(&TEST), &mut |s| {
+        found.push(s);
+        true
+    });
+    assert_eq!(reasons(&found)[0], "test finder");
+}
+
+#[test]
+fn re_routing_uses_the_engine_given() {
+    let (drawing, footprints, laying) = laid();
+    let board = board_of(&drawing);
+    let copper = BoardCopper::new(&drawing, &footprints);
+    let re = Reroute::of(board, &copper, laying.tracks[0].id).unwrap();
+    let why = reroute_using(&drawing, &footprints, &[re], Some(&TEST), &mut || true).unwrap_err();
+    assert_eq!(why, "test finder");
+}
+
+#[test]
+fn nudging_and_painting_use_the_engine_given() {
+    let (drawing, footprints, laying) = laid();
+    let why = nudge_using(
+        &drawing,
+        &footprints,
+        laying.route.id,
+        Pt::new(20.0, 25.0),
+        Pt::new(20.0, 28.0),
+        Some(&TEST),
+    )
+    .unwrap_err();
+    assert_eq!(why.reason, "test finder");
+    let other = match laying.tracks[0].layer {
+        CopperLayer::Top => CopperLayer::Bottom,
+        _ => CopperLayer::Top,
+    };
+    let paint = LayerPaint {
+        stroke: vec![Pt::new(15.0, 25.0), Pt::new(25.0, 25.0)],
+        radius: 2.0,
+        layer: other,
+    };
+    let painted = paint_layer_using(&drawing, &footprints, &paint, Some(&TEST));
+    assert!(painted.relaid.is_empty());
+    let failed: Vec<&str> = painted.failed.iter().map(|w| w.reason.as_str()).collect();
+    assert_eq!(failed, ["test finder"]);
+}

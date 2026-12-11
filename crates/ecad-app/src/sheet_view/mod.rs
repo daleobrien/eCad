@@ -27,6 +27,7 @@ mod draft_panel;
 mod edit;
 mod edit_overlay;
 mod edit_text;
+mod engine_row;
 mod files;
 mod find;
 mod follow;
@@ -349,6 +350,8 @@ pub struct SheetView {
     /// Routing tracks: pending corners and cursor in board millimetres.
     routing: bool,
     route_layer: CopperLayer,
+    /// The id of the routing engine chosen in the Connections card.
+    route_engine: &'static str,
     route_pending: Vec<Pt>,
     /// The route going: what it started on and the copper then.
     route_session: Option<route_plan::RouteSession>,

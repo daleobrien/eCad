@@ -11,13 +11,15 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use super::{joined, plan_connection, Pours, Request};
+use super::{joined, plan_connection_along, Pours, Request};
 use crate::board::{Board, CopperLayer, Track};
 use crate::board_copper::BoardCopper;
+use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
+use crate::topo::Steer;
 
 /// The most pieces a hand-drawn run is followed through.
 const MOST: usize = 256;
@@ -200,6 +202,18 @@ pub fn reroute(
     list: &[Reroute],
     step: &mut dyn FnMut() -> bool,
 ) -> Result<Drawing, String> {
+    reroute_using(drawing, footprints, list, None, step)
+}
+
+/// [`reroute`], each laid by `engine` (`None` is the default engine).
+pub fn reroute_using(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    list: &[Reroute],
+    engine: Option<&'static dyn RouteEngine>,
+    step: &mut dyn FnMut() -> bool,
+) -> Result<Drawing, String> {
+    let steer = Steer::default().with_engine(engine);
     let page = drawing
         .board_page_index()
         .ok_or_else(|| "There's no board".to_string())?;
@@ -218,8 +232,9 @@ pub fn reroute(
                 to_layers: None,
                 width: Some(re.width),
             };
-            let laying = plan_connection(&without, footprints, &netlist, &mut pours, request)
-                .map_err(|why| why.reason)?;
+            let laying =
+                plan_connection_along(&without, footprints, &netlist, &mut pours, request, steer)
+                    .map_err(|why| why.reason)?;
             pours.put(&mut without, &laying);
         }
         if !step() {

@@ -153,6 +153,11 @@ impl<'a> Steer<'a> {
         }
     }
 
+    /// The same, routed by `engine` (`None` is the default engine).
+    pub fn with_engine(self, engine: Option<&'static dyn RouteEngine>) -> Self {
+        Self { engine, ..self }
+    }
+
     /// What a millimetre of track at `p` on `layer` costs.
     pub fn factor(&self, p: Pt, layer: CopperLayer) -> f64 {
         let near = self.guide.map_or(1.0, |g| g.factor(p));

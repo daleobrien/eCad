@@ -367,14 +367,16 @@ the template for later algorithms. It isn't meant to be good.
 
 *Recommended model: Opus.*
 
-- [ ] `SheetView` state (`sheet_view/mod.rs`, `state.rs`):
+*Done 2026-12-11: the **Engine** row is in the Connections card (`sheet_view/engine_row.rs`), the choice kept in `engine.txt` in the app's state folder (`route_engine.rs`). `SheetView::route_engine()` returns the engine itself rather than an `Option`. Core: `plan_route_with` (the old private `plan_along`, made public), `Steer::with_engine`, `engine::steerable`, and `_using` variants taking `engine: Option<&'static dyn RouteEngine>`: `sketch_using`, `candidates_using`, `reroute_using`, `nudge_using`, `paint_layer_using`, `pair::route_pairs_using`; a pair's partner now keeps the engine when steered along its first track. Pairs, like Sketch, Paint and Nudge, fall back to the default engine when the chosen one can't steer (the partner is steered along the first track); vias aren't required. The Route tool's "New router" ghost asks the chosen engine's finder too (`RouteEngine::finder`, which a `Staged` engine gives; an engine without stages falls back to the topological one), and its note names the engine. Tests in `tests/engine_choice.rs`; the hand check only launched the app and closed it.*
+
+- [x] `SheetView` state (`sheet_view/mod.rs`, `state.rs`):
   `route_engine: &'static str`, initialised from the app settings if a
   settings store exists for such things (look for how other per-user
   choices are kept; if there is none, a field defaulting to `"topo"` is
   enough; don't save it into the drawing).
-- [ ] A helper `fn steer_engine(&self) -> Option<&'static dyn RouteEngine>`
+- [x] A helper `fn steer_engine(&self) -> Option<&'static dyn RouteEngine>`
   returning `Some(engine::by_id(self.route_engine))`.
-- [ ] Pass the engine at every app call site listed in
+- [x] Pass the engine at every app call site listed in
   [How routing works now](#how-routing-works-now). The core functions that
   take no `Steer` today need one way in:
   - `plan_route` → add `plan_route_with(drawing, footprints, netlist, request, steer)`
@@ -387,17 +389,17 @@ the template for later algorithms. It isn't meant to be good.
     parameter and set `steer.engine` inside.
   Capture the engine (`&'static`, so `Send`) into each `run_routing`
   closure.
-- [ ] Tools that need what the engine can't do fall back to the default
+- [x] Tools that need what the engine can't do fall back to the default
   engine and say so in their status line: Sketch, Paint and Nudge need
   `can.steer`; when it's false they use `default_engine()` and say
   "Sketch uses the Topological engine". Keep the wording in that style.
-- [ ] The chooser: in the right panel where routing is set up (find where
+- [x] The chooser: in the right panel where routing is set up (find where
   `route_layer` is chosen; `board_route.rs` and `layers_panel.rs` use it),
   add an **Engine** row with `chooser`/`Choice` (see `keepout_tool.rs`'s
   Layer chooser for the pattern), one choice per `engines()`, tooltip
   `about()`. Changing it clears any ghost from the Route tool and
   Suggest (`topo_preview.rs`, `suggesting.rs` state).
-- [ ] Add a "Routing Engine" submenu to the Tools menu (`main.rs`) only if
+- [x] Add a "Routing Engine" submenu to the Tools menu (`main.rs`) only if
   the panel row can't be reached while routing; otherwise skip it.
 - [ ] Check by hand: run the app, open a sample board, route one
   connection with each engine, Suggest a few, Sketch with Grid chosen

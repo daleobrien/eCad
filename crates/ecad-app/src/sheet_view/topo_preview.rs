@@ -1,17 +1,19 @@
 //! The new router's ghost while routing (the P4 spike). With Connections ▸
-//! New router on, a route in progress also shows what the topological
-//! engine ([`ecad_core::topo`], [`ecad_core::band`]) would do from its last
-//! corner to the pad it's heading for: the free space it searched on the
-//! route's layer, its any-angle path, its 45° path and any vias. Nothing
-//! is added to the board; it's there to compare with the route you draw.
+//! New router on, a route in progress also shows what the chosen routing
+//! engine ([`ecad_core::engine`]) would do from its last corner to the pad
+//! it's heading for: the free space on the route's layer, its any-angle
+//! path, its 45° path and any vias. Nothing is added to the board; it's
+//! there to compare with the route you draw.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::*;
 use ecad_core::band::{band, Banded, Style};
+use ecad_core::engine::{Job, RouteEngine, TOPOLOGICAL};
 use ecad_core::route::Router;
-use ecad_core::topo::Map;
+use ecad_core::suggest::Setup;
+use ecad_core::topo::{Map, Steer};
 
 /// The size of vias the ghost uses, millimetres (as the Route tool's).
 const VIA: f64 = 0.6;
@@ -24,6 +26,8 @@ pub(crate) struct TopoGhost {
     pub(crate) found: Result<(Banded, Banded), String>,
     /// The pad it's heading for.
     pub(crate) to: Pt,
+    /// The name of the engine that found it: "Topological".
+    pub(crate) engine: &'static str,
 }
 
 impl TopoGhost {
@@ -41,9 +45,9 @@ impl TopoGhost {
                     .first()
                     .map(|p| format!(" · {p}"))
                     .unwrap_or_default();
-                format!("New router: {:.1} mm{vias}{warning}", diagonal.length)
+                format!("{}: {:.1} mm{vias}{warning}", self.engine, diagonal.length)
             }
-            Err(why) => format!("New router: {why}"),
+            Err(why) => format!("{}: {why}", self.engine),
         }
     }
 }
@@ -53,7 +57,7 @@ impl TopoGhost {
 /// for.
 pub(crate) struct TopoCache {
     map: Option<Arc<Map>>,
-    key: Option<(Pt, Pt, CopperLayer)>,
+    key: Option<(Pt, Pt, CopperLayer, &'static str)>,
     ghost: Option<Rc<TopoGhost>>,
 }
 
@@ -84,10 +88,18 @@ impl SheetView {
         }
         let cache = cell.as_mut()?;
         let map = cache.map.clone()?;
-        let key = (from, to, layer);
+        let engine = self.route_engine();
+        let key = (from, to, layer, engine.id());
         if cache.key != Some(key) {
+            let setup = ecad_core::suggest::setup(&self.drawing)?;
             cache.key = Some(key);
-            cache.ghost = Some(Rc::new(ghost(&map, router, layer, from, to)));
+            cache.ghost = Some(Rc::new(ghost(
+                (&map, router, &setup),
+                engine,
+                layer,
+                from,
+                to,
+            )));
         }
         cache.ghost.clone()
     }
@@ -132,8 +144,15 @@ impl SheetView {
     }
 }
 
-/// The new router's way from `from` on `layer` to the pad at `to`.
-fn ghost(map: &Map, router: &Router, layer: CopperLayer, from: Pt, to: Pt) -> TopoGhost {
+/// `engine`'s way from `from` on `layer` to the pad at `to`, found by its
+/// finder (the topological one's, for an engine without stages).
+fn ghost(
+    (map, router, setup): (&Map, &Router, &Setup),
+    engine: &'static dyn RouteEngine,
+    layer: CopperLayer,
+    from: Pt,
+    to: Pt,
+) -> TopoGhost {
     let triangles = map.layer(layer).map(|s| s.triangles()).unwrap_or_default();
     let on = 1u32 << layer.depth();
     let to_layers = router
@@ -142,8 +161,17 @@ fn ghost(map: &Map, router: &Router, layer: CopperLayer, from: Pt, to: Pt) -> To
         .iter()
         .find(|pad| pad.center.distance(to) < 1e-6)
         .map_or(on, |pad| pad.layers);
-    let found = map
-        .search(router, from, on, to, to_layers)
+    let (finder, name) = match engine.finder() {
+        Some(finder) => (finder, engine.name()),
+        None => (TOPOLOGICAL.finder, TOPOLOGICAL.name),
+    };
+    let job = Job {
+        router,
+        setup,
+        style_of: &|_| Style::default(),
+    };
+    let found = finder
+        .find(&job, map, (from, on), (to, to_layers), Steer::default())
         .map_err(String::from)
         .map(|plan| {
             let start = map.start();
@@ -157,5 +185,6 @@ fn ghost(map: &Map, router: &Router, layer: CopperLayer, from: Pt, to: Pt) -> To
         triangles,
         found,
         to,
+        engine: name,
     }
 }

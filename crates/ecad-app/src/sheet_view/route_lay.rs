@@ -8,8 +8,10 @@
 use super::routing_job::Progress;
 use super::*;
 use ecad_core::connections::End;
+use ecad_core::engine::RouteEngine;
 use ecad_core::laid::Laying;
-use ecad_core::suggest::{joined, plan_connection, plan_route, put, Pours, Request};
+use ecad_core::suggest::{joined, plan_connection_along, plan_route_with, put, Pours, Request};
+use ecad_core::topo::Steer;
 use ecad_core::{BoardCopper, Netlist};
 
 /// The copper layers (a bitmask) of the pad centred at `at`, or `layer`.
@@ -57,12 +59,13 @@ impl SheetView {
         // where it was when it comes back.
         let drawing = self.drawing.clone();
         let footprints = derived.footprints.clone();
+        let steer = Steer::default().with_engine(Some(self.route_engine()));
         self.run_routing(
             "Routing",
             1,
             move |_| {
                 let netlist = Netlist::new(&drawing);
-                plan_route(&drawing, &footprints, &netlist, request)
+                plan_route_with(&drawing, &footprints, &netlist, request, steer)
             },
             move |view, found, current, cx| {
                 if !current || !view.routing || view.route_pending.last() != Some(&from) {
@@ -106,11 +109,12 @@ impl SheetView {
         }
         let drawing = self.drawing.clone();
         let footprints = derived.footprints.clone();
+        let engine = self.route_engine();
         self.lay_note = None;
         self.run_routing(
             "Routing",
             wanted.len(),
-            move |progress| lay_all(&drawing, &footprints, &wanted, progress),
+            move |progress| lay_all(&drawing, &footprints, &wanted, engine, progress),
             |view, (layings, failed), current, cx| {
                 if !current {
                     view.lay_note =
@@ -144,15 +148,17 @@ impl SheetView {
     }
 }
 
-/// `wanted` laid in turn on a copy of the board in `drawing`, each round
-/// the ones before, skipping any an earlier one already joined: the
-/// routes, and why any couldn't be. Stops early if told to.
+/// `wanted` laid in turn by `engine` on a copy of the board in `drawing`,
+/// each round the ones before, skipping any an earlier one already joined:
+/// the routes, and why any couldn't be. Stops early if told to.
 fn lay_all(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     wanted: &[(End, End)],
+    engine: &'static dyn RouteEngine,
     progress: &Progress,
 ) -> (Vec<Laying>, Vec<String>) {
+    let steer = Steer::default().with_engine(Some(engine));
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
     let mut layings = Vec::new();
@@ -170,7 +176,8 @@ fn lay_all(
                 to_layers: None,
                 width: None,
             };
-            match plan_connection(&drawing, footprints, &netlist, &mut pours, request) {
+            match plan_connection_along(&drawing, footprints, &netlist, &mut pours, request, steer)
+            {
                 Ok(laying) => {
                     pours.put(&mut drawing, &laying);
                     layings.push(laying);

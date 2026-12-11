@@ -387,3 +387,16 @@ fn the_grid_engine_is_registered_second() {
     assert_eq!(engines()[1].id(), "grid");
     assert!(!by_id("grid").can().steer && !by_id("grid").can().vias);
 }
+
+#[test]
+fn staged_engines_show_their_finder_for_previews() {
+    assert!(TOPOLOGICAL.finder().is_some());
+    assert!(GRID.finder().is_some());
+}
+
+#[test]
+fn steering_tools_use_the_default_with_an_engine_that_cannot_steer() {
+    assert_eq!(steerable(&TOPOLOGICAL).id(), "topo");
+    assert_eq!(steerable(&GRID).id(), "topo");
+    assert_eq!(steerable(&TEST).id(), "topo");
+}

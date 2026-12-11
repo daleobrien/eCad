@@ -388,6 +388,10 @@ and the engine also gets a few benchmark boards (with route completion, via
 count and length tracked over time). Each phase gets a progress-log entry
 and an update to `using.md`.
 
+Routing engines are pluggable: the router is a `RouteEngine` behind one
+registry, and a new algorithm is a file under `engine/` plus one line in the
+registry. See [`routing_engines_plan.md`](routing_engines_plan.md) (R).
+
 **Open decisions:**
 
 - Whether tracks store their net. The plan keeps working nets out from the

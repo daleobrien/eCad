@@ -1425,3 +1425,8 @@ original Swift sources have been removed from the repository.
   The Connections card has a **Compare engines** row ("This engine" /
   "All engines", `sheet_view/engine_row.rs`); changing it stops and clears
   candidates. No file format change. Tests in `tests/engine_choice.rs`.
+- **2026-12-11 (R7, routing engines):** docs only. `using.md` describes the
+  Engine row, the Grid example, the Topological fallback for Sketch, Paint,
+  Nudge and pairs, and Compare engines. `pcb_plan.md` points to
+  `routing_engines_plan.md`; `roadmap.md` has Stage 8; `CLAUDE.md` maps
+  `engine/`. No code change.

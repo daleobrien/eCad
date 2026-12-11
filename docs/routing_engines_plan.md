@@ -437,17 +437,19 @@ the template for later algorithms. It isn't meant to be good.
 
 *Recommended model: Haiku.*
 
-- [ ] `docs/using.md`: a short "Routing engines" section: what the chooser
+*Done 2026-12-11: docs only, no code. `using.md` has the "Routing engines" bullets after New router (the guide has no sub-headings in the PCB part, so these are bold-lead bullets). The `pcb_plan.md` pointer is a paragraph under "Suggested order and testing". `roadmap.md` has Stage 8 with R1–R7 ticked, and names this plan in its opening. `CLAUDE.md` has the `engine/` entry and the plan in the `docs/` line. The progress-log entry is in `rust-port-plan.md`.*
+
+- [x] `docs/using.md`: a short "Routing engines" section: what the chooser
   does, that Compare can run every engine, that Sketch/Paint/Nudge use the
   Topological engine when the chosen one can't be steered, and that the
   Grid engine is an example.
-- [ ] `docs/pcb_plan.md`: a line under Phase 5 or after Phase 9 pointing
-  here.
-- [ ] `docs/roadmap.md`: a "Stage 8: routing engines" with R1–R7 as one
+- [x] `docs/pcb_plan.md`: a line under Phase 5 or after Phase 9 pointing
+  here. (Placed under "Suggested order and testing" instead.)
+- [x] `docs/roadmap.md`: a "Stage 8: routing engines" with R1–R7 as one
   item, ticked.
-- [ ] `CLAUDE.md` folder map: `engine/` under `ecad-core/src` (trait,
+- [x] `CLAUDE.md` folder map: `engine/` under `ecad-core/src` (trait,
   stages, registry, `thread`, the example grid engine).
-- [ ] `docs/rust-port-plan.md`: dated progress entry.
+- [x] `docs/rust-port-plan.md`: dated progress entry.
 
 ## How to add an engine (the template R4 leaves behind)
 

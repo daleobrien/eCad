@@ -1,7 +1,8 @@
 # Roadmap
 
 One order for the work in [`schematic_plan.md`](schematic_plan.md) (S) and
-[`pcb_plan.md`](pcb_plan.md) (P). The two plans depend on each other, so
+[`pcb_plan.md`](pcb_plan.md) (P), and the routing engines in
+[`routing_engines_plan.md`](routing_engines_plan.md) (R). S and P depend on each other, so
 working through either from top to bottom would stall; this order follows the
 dependencies and reaches a usable board early.
 
@@ -84,6 +85,14 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **S9:** live values and calculators on the sheet. (The optional
   ngspice run is left for if it's wanted.)
 - [x] **P9:** DFM checks, cost and lead-time hints.
+
+## Stage 8: routing engines
+
+- [x] **R1–R7:** pluggable routing engines. A `RouteEngine` trait built from
+  stages (finding a way, shaping it into copper, ordering connections);
+  today's router as the Topological engine; a Grid (example) engine as a
+  template; the Engine row to choose one in the app; Compare engines to try
+  each one side by side. (See [`routing_engines_plan.md`](routing_engines_plan.md).)
 
 ## Keeping this page current
 

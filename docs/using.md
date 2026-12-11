@@ -1158,6 +1158,24 @@ the same control: a grey strip with the chosen option raised in white.
   to pass under something on the other layer, and a note by the pad with
   the engine's name, the length and vias (or why it found no way). It adds nothing to the
   board; it's there to compare with the route you draw.
+- **Routing engines.** The **Engine** row in the Connections card chooses
+  how the router finds its way. **Topological** (the default) finds a way
+  through the free space between copper and pulls it tight; it can follow a
+  sketch and use vias. **Grid (example)** searches a 0.25 mm grid on one
+  layer. It's a simple example of how an engine is built, not meant to route
+  better, and it can't follow a sketch or use vias. Every routing tool uses
+  the chosen engine. The choice is remembered for next time in the app, not
+  saved with the drawing. A connection that's cheaper through a copper pour
+  still joins through the pour, whichever engine is chosen.
+- Sketch, Paint, Nudge and pair routing need an engine that can follow a
+  sketch. With Grid chosen they use Topological instead, and their status
+  line says so ("Sketch uses the Topological engine").
+- **Compare engines**, under the Engine row, sets what Compare tries.
+  **This engine** (the default) runs the chosen engine with each order.
+  **All engines** runs it with every order, and each other engine with
+  Shortest first only. Each way is named by engine and order, such as
+  "Grid (example) · Shortest first". Ways that lay the same copper show once,
+  so an engine that finds the same route as another adds nothing.
 - The **Board** panel edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.
 - **Pads clear of holes.** When a footprint's bare holes come within one

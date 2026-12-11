@@ -111,6 +111,7 @@ impl SheetView {
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
             .child(self.engine_row(cx))
+            .child(self.compare_engines_row(cx))
             .children(route_all)
             .children(self.lengths_section(cx))
             .children(self.swaps_section(cx))

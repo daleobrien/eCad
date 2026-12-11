@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use super::{put, suggest_steered, Suggestion};
 use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
-use crate::engine::{sequencers, RouteEngine};
+use crate::engine::{default_engine, sequencers, RouteEngine};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
@@ -87,6 +87,26 @@ pub fn candidates_using(
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
+    let engines: Vec<&'static dyn RouteEngine> = vec![engine.unwrap_or_else(default_engine)];
+    candidates_among(drawing, footprints, wanted, &engines, each, done)
+}
+
+/// [`candidates_each`], routed by each of `engines`. A way is an engine
+/// and a sequencer, tried engine first. With one engine the ways and
+/// their names are as in [`candidates_using`]. With more, the first engine
+/// runs every sequencer that applies, but each other engine runs only
+/// "Shortest first", to keep the run short, and every name is
+/// "{engine} · {sequencer}". A sequencer that steers (Bottom first) is
+/// skipped for an engine that can't be steered. Ways that lay the same
+/// copper show once, whichever engine laid it, the first kept.
+pub fn candidates_among(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    engines: &[&'static dyn RouteEngine],
+    each: &mut dyn FnMut() -> bool,
+    done: &mut dyn FnMut(&Candidate),
+) -> Vec<Candidate> {
     let Some(page) = drawing.board_page_index() else {
         return Vec::new();
     };
@@ -95,28 +115,43 @@ pub fn candidates_using(
     };
     let mut out: Vec<Candidate> = Vec::new();
     let layers = board.layer_count.max(1) as usize;
-    for sequencer in sequencers().iter().filter(|s| s.applies(layers)) {
-        let order = sequencer.order(board, wanted);
-        let paint = sequencer.paint(board);
-        let steer = Steer {
-            paint: paint.as_ref(),
-            guide: None,
-            engine,
-        };
-        let mut found = Vec::new();
-        let mut stopped = false;
-        suggest_steered(drawing, footprints, &order, steer, &mut |s| {
-            found.push(s);
-            stopped = !each();
-            !stopped
-        });
-        if stopped && found.len() < order.len() {
-            break;
-        }
-        let candidate = score(drawing, footprints, sequencer.name(), found);
-        if !out.iter().any(|c| same_copper(c, &candidate)) {
-            done(&candidate);
-            out.push(candidate);
+    let several = engines.len() > 1;
+    for (e, engine) in engines.iter().enumerate() {
+        for (s, sequencer) in sequencers().iter().enumerate() {
+            // Past the first engine, only the first sequencer (shortest first).
+            if !sequencer.applies(layers) || (e > 0 && s > 0) {
+                continue;
+            }
+            let order = sequencer.order(board, wanted);
+            let paint = sequencer.paint(board);
+            if paint.is_some() && !engine.can().steer {
+                continue;
+            }
+            let steer = Steer {
+                paint: paint.as_ref(),
+                guide: None,
+                engine: Some(*engine),
+            };
+            let mut found = Vec::new();
+            let mut stopped = false;
+            suggest_steered(drawing, footprints, &order, steer, &mut |s| {
+                found.push(s);
+                stopped = !each();
+                !stopped
+            });
+            if stopped && found.len() < order.len() {
+                return out;
+            }
+            let name = if several {
+                format!("{} \u{b7} {}", engine.name(), sequencer.name())
+            } else {
+                sequencer.name().to_string()
+            };
+            let candidate = score(drawing, footprints, &name, found);
+            if !out.iter().any(|c| same_copper(c, &candidate)) {
+                done(&candidate);
+                out.push(candidate);
+            }
         }
     }
     out

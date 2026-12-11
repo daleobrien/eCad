@@ -130,6 +130,7 @@ impl SheetView {
             routing: false,
             route_layer: CopperLayer::Top,
             route_engine: crate::route_engine::chosen(),
+            compare_all_engines: false,
             route_pending: Vec::new(),
             route_session: None,
             route_cursor: None,

@@ -409,20 +409,29 @@ the template for later algorithms. It isn't meant to be good.
 
 *Recommended model: Sonnet.*
 
-- [ ] `candidates_each` gains `engines: &[&'static dyn RouteEngine]`.
+- [x] `candidates_each` gains `engines: &[&'static dyn RouteEngine]`.
   A way is an `(engine, sequencer)` pair. With one engine, ways and names
   are as today. With more, each name is
   `"{engine.name()} · {sequencer.name()}"` and the order is engine first,
   then sequencer.
-- [ ] To keep runs short, with more than one engine only `ShortestFirst`
+- [x] To keep runs short, with more than one engine only `ShortestFirst`
   runs for engines other than the first. Say so in the doc comment.
-- [ ] `same_copper` dedupe keeps working across engines (two engines laying
+- [x] `same_copper` dedupe keeps working across engines (two engines laying
   the same copper show once).
-- [ ] App: the Compare card (`candidates_card.rs`) gets an
+- [x] App: the Compare card (`candidates_card.rs`) gets an
   **Engines** toggle row: "This engine" / "All engines". Default
   "This engine".
 - [x] Tests: `comparing_two_engines_names_each_way_by_engine`, and
   `one_engine_keeps_todays_names`.
+
+  *Done: `candidates_among(drawing, footprints, wanted, engines, each, done)`
+  in `suggest/candidates.rs`; `candidates_using` and `candidates_each` are
+  thin wrappers. A steered way (Bottom first) is skipped for an engine
+  that can't steer. In the app a **Compare engines** row ("This engine" /
+  "All engines", `compare_all_engines` on `SheetView`, not kept) sits
+  under the Engine row, so it can be set before Compare runs. Tests use a
+  wide-track wrapper engine for different copper, because Grid lays the
+  same copper as Topological on every small board tried.*
 
 ### R7: docs
 

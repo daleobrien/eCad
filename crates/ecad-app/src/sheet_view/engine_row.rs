@@ -48,6 +48,61 @@ impl SheetView {
         cx.notify();
     }
 
+    /// The engines Compare tries: the one chosen only, or every engine with
+    /// the chosen one first.
+    pub(crate) fn compare_engines(&self) -> Vec<&'static dyn RouteEngine> {
+        let chosen = self.route_engine();
+        if !self.compare_all_engines {
+            return vec![chosen];
+        }
+        let mut all = vec![chosen];
+        all.extend(
+            engine::engines()
+                .iter()
+                .copied()
+                .filter(|e| e.id() != chosen.id()),
+        );
+        all
+    }
+
+    /// Compare with `all` engines or only the one chosen. Candidates worked
+    /// out the other way are stopped and cleared.
+    fn choose_compare_engines(&mut self, all: bool, cx: &mut Context<Self>) {
+        if all == self.compare_all_engines {
+            return;
+        }
+        self.compare_all_engines = all;
+        if self.candidates.is_some() {
+            self.stop_routing();
+            self.candidates = None;
+            self.dismiss_suggestions();
+        }
+        cx.notify();
+    }
+
+    /// The Connections card's Compare row: which engines Compare tries.
+    pub(crate) fn compare_engines_row(&self, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::text("This engine", false)
+                .tip("Compare the ways of routing with the engine chosen"),
+            Choice::text("All engines", true)
+                .tip("Also compare each other engine's shortest-first way, named by engine"),
+        ];
+        let pick = chooser(
+            cx,
+            "compare-engines",
+            choices,
+            self.compare_all_engines,
+            |this, all, cx| this.choose_compare_engines(all, cx),
+        );
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(quiet("Compare engines".into()))
+            .child(pick)
+    }
+
     /// The Connections card's Engine row: one choice per engine, its
     /// `about` as the tooltip.
     pub(crate) fn engine_row(&self, cx: &mut Context<Self>) -> Div {

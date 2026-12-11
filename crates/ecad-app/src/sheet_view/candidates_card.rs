@@ -1,6 +1,6 @@
 //! Candidates (P6) in the Connections card: **Compare** routes the
 //! connections Suggest would (the selected footprints', or all) two or
-//! three ways on a background thread ([`ecad_core::suggest::candidates_each`]),
+//! three ways on a background thread ([`ecad_core::suggest::candidates_among`]),
 //! and lists each with how it scores: how many it routed, their length,
 //! vias, and room to spare at its closest to another net. Click one to see
 //! it as ghosts on the board, then **Accept all** lays it as Suggest's
@@ -13,7 +13,7 @@ use super::rules_panel::quiet;
 use super::segmented::action_button;
 use super::suggesting::Suggesting;
 use super::*;
-use ecad_core::suggest::{candidates_using, Candidate};
+use ecad_core::suggest::{candidates_among, Candidate};
 
 /// The candidates worked out, and what from.
 pub(crate) struct Candidates {
@@ -43,17 +43,17 @@ impl SheetView {
         let drawing = self.drawing.clone();
         let found: Arc<Mutex<Vec<Candidate>>> = Arc::default();
         let sink = found.clone();
-        let total = wanted.len() * 3;
-        let engine = self.route_engine();
+        let engines = self.compare_engines();
+        let total = wanted.len() * (3 + engines.len() - 1);
         self.run_routing(
             "Comparing",
             total,
             move |progress| {
-                candidates_using(
+                candidates_among(
                     &drawing,
                     &loaded,
                     &wanted,
-                    Some(engine),
+                    &engines,
                     &mut || {
                         progress.step();
                         !progress.stopped()

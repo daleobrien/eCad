@@ -15,7 +15,7 @@ mod sketch;
 mod tests;
 mod why;
 
-pub use candidates::{candidates_each, candidates_using, Candidate};
+pub use candidates::{candidates_among, candidates_each, candidates_using, Candidate};
 pub use nudge::{nudge, nudge_using, nudge_with};
 pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, plan_connection_along, Pours};

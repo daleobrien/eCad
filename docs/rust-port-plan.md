@@ -1414,3 +1414,14 @@ original Swift sources have been removed from the repository.
   Changing engine puts suggestions and candidates away. No file format
   change. Tests in `tests/engine_choice.rs`, `engine/tests.rs` and
   `route_engine.rs`.
+- **2026-12-11 (R6, routing engines):** Compare can try every engine.
+  `candidates_among` (`suggest/candidates.rs`) takes a list of engines; a
+  way is an (engine, sequencer) pair, engine first. With one engine the
+  ways and names are as before. With more, the first engine runs every
+  sequencer that applies, each other engine only Shortest first (to keep
+  runs short), and names read "Engine · Sequencer". A steered way is
+  skipped for an engine that can't steer. Ways laying the same copper show
+  once across engines. `candidates_using` and `candidates_each` wrap it.
+  The Connections card has a **Compare engines** row ("This engine" /
+  "All engines", `sheet_view/engine_row.rs`); changing it stops and clears
+  candidates. No file format change. Tests in `tests/engine_choice.rs`.

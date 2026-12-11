@@ -5,14 +5,16 @@ use std::collections::HashMap;
 
 use ecad_core::board_copper::BoardCopper;
 use ecad_core::connections::End;
-use ecad_core::engine::{BandShaper, Can, Finder, Job, Staged, GRID};
+use ecad_core::engine::{
+    sequencers, BandShaper, Can, Finder, Job, RouteEngine, Staged, GRID, TOPOLOGICAL,
+};
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::laid::Laying;
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
 use ecad_core::suggest::{
-    candidates_using, nudge_using, paint_layer_using, pair, plan_connection_along, plan_route,
-    plan_route_with, put, reroute_using, sketch_using, suggest_steered, Pours, Request, Reroute,
-    Suggestion,
+    candidates_among, candidates_using, nudge_using, paint_layer_using, pair,
+    plan_connection_along, plan_route, plan_route_with, put, reroute_using, sketch_using,
+    suggest_steered, Pours, Request, Reroute, Suggestion,
 };
 use ecad_core::topo::{LayerPaint, Map, NoWay, Plan, Steer};
 use ecad_core::{Board, BoardPlacement, CopperLayer, Netlist, Pt};
@@ -295,4 +297,170 @@ fn nudging_and_painting_use_the_engine_given() {
     assert!(painted.relaid.is_empty());
     let failed: Vec<&str> = painted.failed.iter().map(|w| w.reason.as_str()).collect();
     assert_eq!(failed, ["test finder"]);
+}
+
+fn names(found: &[ecad_core::suggest::Candidate]) -> Vec<&str> {
+    found.iter().map(|c| c.name.as_str()).collect()
+}
+
+#[test]
+fn one_engine_keeps_todays_names() {
+    let (drawing, footprints) = board();
+    let found = candidates_among(
+        &drawing,
+        &footprints,
+        &wanted(),
+        &[&TOPOLOGICAL],
+        &mut || true,
+        &mut |_| {},
+    );
+    assert!(!found.is_empty());
+    let known: Vec<&str> = sequencers().iter().map(|s| s.name()).collect();
+    for name in names(&found) {
+        assert!(known.contains(&name), "{name}");
+    }
+}
+
+/// [`board`] with an unconnected pad 2 mm off the straight way.
+fn board_with_a_block() -> (Drawing, HashMap<String, Footprint>) {
+    let (mut drawing, footprints) = board();
+    let r3 = part(3, vec![pin(1, Pt::new(0.0, 200.0))]);
+    let at = placement(&r3, Pt::new(20.0, 27.0));
+    drawing.pages[0].parts.push(r3);
+    let page = drawing.board_page_index().unwrap();
+    let board = drawing.pages[page].board.as_mut().unwrap();
+    board.placements.push(at);
+    (drawing, footprints)
+}
+
+/// Routes as Topological does, but with wide tracks, so it goes round
+/// what Topological goes between: different copper.
+#[derive(Debug)]
+struct Wide;
+
+impl RouteEngine for Wide {
+    fn id(&self) -> &'static str {
+        "lower"
+    }
+    fn name(&self) -> &'static str {
+        "Wide"
+    }
+    fn about(&self) -> &'static str {
+        "Routes with wide tracks"
+    }
+    fn can(&self) -> Can {
+        TOPOLOGICAL.can()
+    }
+    fn route(
+        &self,
+        job: &Job,
+        request: Request,
+        steer: Steer<'_>,
+    ) -> Result<Laying, ecad_core::suggest::Why> {
+        let request = Request {
+            width: Some(3.0),
+            ..request
+        };
+        TOPOLOGICAL.route(job, request, steer)
+    }
+}
+
+static WIDE: Wide = Wide;
+
+#[test]
+fn comparing_two_engines_names_each_way_by_engine() {
+    let (drawing, footprints) = board_with_a_block();
+    let engines: [&'static dyn RouteEngine; 2] = [&TOPOLOGICAL, &WIDE];
+    let found = candidates_among(
+        &drawing,
+        &footprints,
+        &wanted(),
+        &engines,
+        &mut || true,
+        &mut |_| {},
+    );
+    let names = names(&found);
+    assert!(names.iter().all(|n| n.contains(" \u{b7} ")), "{names:?}");
+    assert!(names[0].starts_with("Topological \u{b7} "), "{names:?}");
+    assert!(names.contains(&"Wide \u{b7} Shortest first"), "{names:?}");
+    // Other engines run only Shortest first.
+    assert!(!names.iter().any(|n| n.starts_with("Wide \u{b7} Bottom")));
+    assert!(!names.iter().any(|n| n.starts_with("Wide \u{b7} Longest")));
+}
+
+#[test]
+fn the_grid_engine_runs_only_shortest_first_and_never_steers() {
+    let (drawing, footprints) = board();
+    let engines: [&'static dyn RouteEngine; 2] = [&WIDE, &GRID];
+    let found = candidates_among(
+        &drawing,
+        &footprints,
+        &wanted(),
+        &engines,
+        &mut || true,
+        &mut |_| {},
+    );
+    let names = names(&found);
+    assert!(names
+        .iter()
+        .all(|n| !n.starts_with("Grid (example) \u{b7} Bottom")));
+    assert!(names
+        .iter()
+        .all(|n| !n.starts_with("Grid (example) \u{b7} Longest")));
+    // Alone, the grid engine skips the steered way instead of using another engine.
+    let alone = candidates_among(
+        &drawing,
+        &footprints,
+        &wanted(),
+        &[&GRID],
+        &mut || true,
+        &mut |_| {},
+    );
+    assert!(alone.iter().all(|c| c.name != "Bottom first"));
+}
+
+/// Routes as Topological does, under another name.
+#[derive(Debug)]
+struct Twin;
+
+impl RouteEngine for Twin {
+    fn id(&self) -> &'static str {
+        "twin"
+    }
+    fn name(&self) -> &'static str {
+        "Twin"
+    }
+    fn about(&self) -> &'static str {
+        "Lays the same copper as Topological"
+    }
+    fn can(&self) -> Can {
+        TOPOLOGICAL.can()
+    }
+    fn route(
+        &self,
+        job: &Job,
+        request: Request,
+        steer: Steer<'_>,
+    ) -> Result<Laying, ecad_core::suggest::Why> {
+        TOPOLOGICAL.route(job, request, steer)
+    }
+}
+
+static TWIN: Twin = Twin;
+
+#[test]
+fn ways_laying_the_same_copper_across_engines_show_once() {
+    let (drawing, footprints) = board();
+    let engines: [&'static dyn RouteEngine; 2] = [&TOPOLOGICAL, &TWIN];
+    let found = candidates_among(
+        &drawing,
+        &footprints,
+        &wanted(),
+        &engines,
+        &mut || true,
+        &mut |_| {},
+    );
+    let names = names(&found);
+    assert!(!names.iter().any(|n| n.starts_with("Twin")), "{names:?}");
+    assert!(!found.is_empty());
 }

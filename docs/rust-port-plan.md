@@ -1375,3 +1375,13 @@ original Swift sources have been removed from the repository.
   `Steer` carries `engine` (`None` is the default), and `route_along`
   hands off to it with its signature unchanged. No behaviour or file
   format change. Tests in `engine/tests.rs`.
+- **2026-12-11 (R2, routing engines):** the built-in router is rebuilt
+  from stages. New `engine/stage.rs`: the `Finder`, `Shaper` and
+  `Sequencer` traits and the `Staged` engine (the old `route` body, with
+  `finder.find` and `shaper.shape`). `engine/topo.rs` has `TopoFinder`,
+  `BandShaper` and `pub static TOPOLOGICAL: Staged` in place of the
+  `Topological` struct. New `engine/order.rs`: `ShortestFirst`,
+  `LongestFirst`, `BottomFirst` and `sequencers()`; `candidates_each`
+  loops over them (names, order and results as before; `BottomFirst`
+  builds the whole-board bottom paint). No behaviour or file format
+  change. Tests in `engine/tests.rs`.

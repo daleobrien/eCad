@@ -264,29 +264,31 @@ Conventions for every phase (read before starting):
 
 *Recommended model: Sonnet.*
 
-- [ ] `engine/stage.rs`: `Finder`, `Shaper`, `Sequencer`, `Staged` as in
+*Done 2026-12-11: as planned. `Staged` derives `Debug` through small `Debug` impls on `dyn Finder` and `dyn Shaper`; the sequencers take `&Board` and `Sequencer::paint` returns an owned `LayerPaint`. Candidate names, order and results are unchanged, and every existing test passes.*
+
+- [x] `engine/stage.rs`: `Finder`, `Shaper`, `Sequencer`, `Staged` as in
   the design.
-- [ ] `engine/topo.rs`: `pub struct TopoFinder;` (calls
+- [x] `engine/topo.rs`: `pub struct TopoFinder;` (calls
   `map.search_along`) and `pub struct BandShaper;` (calls `laid::lay`
   with `job.setup.via`). Replace the `Topological` unit struct with
   `pub static TOPOLOGICAL: Staged = Staged { id: "topo", …, finder: &TopoFinder, shaper: &BandShaper }`.
   `Staged::route` does: ends' layers, start, net, width, map, `finder.find`,
   `diagnose` on error, `shaper.shape`.
-- [ ] `engine/order.rs`: move the three ways out of `suggest/candidates.rs`
+- [x] `engine/order.rs`: move the three ways out of `suggest/candidates.rs`
   (`ways`, and the `match name` block in `candidates_each`) into
   `ShortestFirst`, `LongestFirst`, `BottomFirst` sequencers, plus
   `pub fn sequencers() -> &'static [&'static dyn Sequencer]`.
   `candidates_each` loops over `sequencers()` filtered by `applies(layers)`
   instead of `ways(...)`. Candidate names must stay exactly
   "Shortest first", "Longest first", "Bottom first".
-- [ ] Tests:
+- [x] Tests:
   - `a_staged_engine_uses_its_finder`: a test-only `Finder` that always
     returns `Err(NoWay { reason: "test finder".into(), near: None })`,
     wrapped in a test `Staged`; routing gives `Why.reason == "test finder"`.
   - `the_sequencers_order_by_length`: `ShortestFirst` and `LongestFirst`
     on three made-up `(End, End)` pairs.
   - `bottom_first_only_on_two_or_more_layers`.
-- [ ] Done when: all existing candidates tests pass with the same names and
+- [x] Done when: all existing candidates tests pass with the same names and
   results, and `make check` is clean.
 
 ### R3: threading a polyline into a plan

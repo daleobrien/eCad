@@ -16,15 +16,15 @@
 use std::collections::HashMap;
 
 use super::{put, suggest_steered, Suggestion};
-use crate::board::CopperLayer;
 use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
+use crate::engine::sequencers;
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::rules::NetLimits;
-use crate::topo::{LayerPaint, Steer};
+use crate::topo::Steer;
 
 /// One way of routing the connections asked for, and how it scores.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,15 +62,6 @@ impl Candidate {
     }
 }
 
-/// The ways to try on a board with `layers` copper layers.
-fn ways(layers: usize) -> Vec<&'static str> {
-    let mut out = vec!["Shortest first", "Longest first"];
-    if layers >= 2 {
-        out.push("Bottom first");
-    }
-    out
-}
-
 /// `wanted` routed each way on the board in `drawing`, each scored; ways
 /// that lay the same copper as one before are left out. `each` hears of
 /// every suggestion as it's found, and stops the work when it says not
@@ -89,46 +80,14 @@ pub fn candidates_each(
     let Some(board) = drawing.pages[page].board.as_ref() else {
         return Vec::new();
     };
-    // Covering the whole board, for steering onto the bottom.
-    let bounds = board
-        .outline
-        .iter()
-        .fold(None::<(Pt, Pt)>, |b, p| {
-            Some(match b {
-                None => (*p, *p),
-                Some((lo, hi)) => (
-                    Pt::new(lo.x.min(p.x), lo.y.min(p.y)),
-                    Pt::new(hi.x.max(p.x), hi.y.max(p.y)),
-                ),
-            })
-        })
-        .unwrap_or((Pt::ORIGIN, Pt::ORIGIN));
-    let bottom = LayerPaint {
-        stroke: vec![bounds.0, bounds.1],
-        radius: bounds.0.distance(bounds.1) + 1.0,
-        layer: CopperLayer::Bottom,
-    };
-    let length = |(a, b): &(End, End)| a.at.distance(b.at);
     let mut out: Vec<Candidate> = Vec::new();
-    for name in ways(board.layer_count.max(1) as usize) {
-        let mut order = wanted.to_vec();
-        let steer = match name {
-            "Longest first" => {
-                order.sort_by(|a, b| length(b).total_cmp(&length(a)));
-                Steer::default()
-            }
-            "Bottom first" => {
-                order.sort_by(|a, b| length(a).total_cmp(&length(b)));
-                Steer {
-                    guide: None,
-                    paint: Some(&bottom),
-                    engine: None,
-                }
-            }
-            _ => {
-                order.sort_by(|a, b| length(a).total_cmp(&length(b)));
-                Steer::default()
-            }
+    let layers = board.layer_count.max(1) as usize;
+    for sequencer in sequencers().iter().filter(|s| s.applies(layers)) {
+        let order = sequencer.order(board, wanted);
+        let paint = sequencer.paint(board);
+        let steer = Steer {
+            paint: paint.as_ref(),
+            ..Steer::default()
         };
         let mut found = Vec::new();
         let mut stopped = false;
@@ -140,7 +99,7 @@ pub fn candidates_each(
         if stopped && found.len() < order.len() {
             break;
         }
-        let candidate = score(drawing, footprints, name, found);
+        let candidate = score(drawing, footprints, sequencer.name(), found);
         if !out.iter().any(|c| same_copper(c, &candidate)) {
             done(&candidate);
             out.push(candidate);

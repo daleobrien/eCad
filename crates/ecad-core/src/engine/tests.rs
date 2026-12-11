@@ -1,11 +1,13 @@
 use std::collections::HashSet;
 
 use super::*;
-use crate::board::CopperLayer;
+use crate::board::{Board, CopperLayer};
+use crate::connections::End;
 use crate::geometry::Pt;
 use crate::rules::{FabLimits, NetLimits};
 use crate::suggest::route_along;
 use crate::test_copper::{copper, pad};
+use crate::topo::{Map, NoWay, Plan};
 
 #[test]
 fn the_registry_starts_with_the_topological_engine() {
@@ -67,4 +69,118 @@ fn naming_the_default_engine_routes_the_same_as_naming_none() {
             .collect::<Vec<_>>()
     };
     assert_eq!(shape(&plain), shape(&topo));
+}
+
+/// A finder that never finds a way.
+struct NoFinder;
+
+impl Finder for NoFinder {
+    fn find(
+        &self,
+        _job: &Job,
+        _map: &Map,
+        _from: (Pt, u32),
+        _to: (Pt, u32),
+        _steer: Steer<'_>,
+    ) -> Result<Plan, NoWay> {
+        Err(NoWay {
+            reason: "test finder".into(),
+            near: None,
+        })
+    }
+}
+
+static TEST: Staged = Staged {
+    id: "test",
+    name: "Test",
+    about: "Never finds a way",
+    can: Can {
+        steer: false,
+        vias: false,
+    },
+    finder: &NoFinder,
+    shaper: &BandShaper,
+};
+
+#[test]
+fn a_staged_engine_uses_its_finder() {
+    let pads = vec![pad("R1", 0.0, 0.0, 0), pad("R3", 20.0, 0.0, 0)];
+    let router = Router::from_parts(
+        copper(pads, Vec::new(), Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into()],
+    );
+    let setup = Setup {
+        outline: vec![
+            Pt::new(-5.0, -5.0),
+            Pt::new(25.0, -5.0),
+            Pt::new(25.0, 5.0),
+            Pt::new(-5.0, 5.0),
+        ],
+        stack: vec![CopperLayer::Top],
+        track_width: 0.2,
+        via: (0.6, 0.3),
+    };
+    let request = Request {
+        from: Pt::ORIGIN,
+        from_layers: None,
+        to: Pt::new(20.0, 0.0),
+        to_layers: None,
+        width: Some(0.2),
+    };
+    let steer = Steer {
+        engine: Some(&TEST),
+        ..Steer::default()
+    };
+    let why = route_along(&router, &setup, |_| Style::Diagonal, request, steer).unwrap_err();
+    assert_eq!(why.reason, "test finder");
+}
+
+fn end(x: f64, y: f64) -> End {
+    End {
+        placement: uuid::Uuid::nil(),
+        pad: 0,
+        reference: "R".into(),
+        number: 1,
+        at: Pt::new(x, y),
+    }
+}
+
+/// Three connections, 10, 30 and 20 mm long.
+fn lengths() -> Vec<(End, End)> {
+    vec![
+        (end(0.0, 0.0), end(10.0, 0.0)),
+        (end(0.0, 1.0), end(30.0, 1.0)),
+        (end(0.0, 2.0), end(20.0, 2.0)),
+    ]
+}
+
+fn spans(order: &[(End, End)]) -> Vec<f64> {
+    order.iter().map(|(a, b)| a.at.distance(b.at)).collect()
+}
+
+#[test]
+fn the_sequencers_order_by_length() {
+    let board = Board::default();
+    let wanted = lengths();
+    assert_eq!(
+        spans(&ShortestFirst.order(&board, &wanted)),
+        [10.0, 20.0, 30.0]
+    );
+    assert_eq!(
+        spans(&LongestFirst.order(&board, &wanted)),
+        [30.0, 20.0, 10.0]
+    );
+}
+
+#[test]
+fn bottom_first_only_on_two_or_more_layers() {
+    assert!(!BottomFirst.applies(1));
+    assert!(BottomFirst.applies(2));
+    assert!(ShortestFirst.applies(1) && LongestFirst.applies(1));
+    let names: Vec<_> = sequencers().iter().map(|s| s.name()).collect();
+    assert_eq!(names, ["Shortest first", "Longest first", "Bottom first"]);
+    let paint = BottomFirst.paint(&Board::default()).unwrap();
+    assert_eq!(paint.layer, CopperLayer::Bottom);
+    assert!(ShortestFirst.paint(&Board::default()).is_none());
 }

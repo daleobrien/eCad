@@ -557,9 +557,13 @@ impl SheetView {
         self.oy = oy;
     }
 
-    /// Keep the drawing's saved view in step with the live view, marking the
-    /// drawing dirty when the view has changed so autosave writes it out.
-    pub(crate) fn sync_view_state(&mut self) {
+    /// Each frame: mark the drawing dirty when the view has moved, so
+    /// autosave writes it out. The view goes into the drawing only when it's
+    /// saved ([`sync_view_state`](Self::sync_view_state)): writing it here
+    /// would give the drawing a new identity every time the view changed,
+    /// and everything worked out from it (connections, pours, Check) would
+    /// be worked out again for nothing.
+    pub(crate) fn note_view(&mut self) {
         // A drawing without a saved view starts with the library's categories
         // folded, so the sidebar opens tidy rather than fully expanded.
         if self.library_default_collapsed {
@@ -577,13 +581,24 @@ impl SheetView {
             .view
             .as_ref()
             .is_some_and(|stored| stored.similar(&state));
-        if !stored_matches {
-            Arc::make_mut(&mut self.drawing).view = Some(state.clone());
-            if moved {
-                self.dirty = true;
-            }
+        if moved && !stored_matches {
+            self.dirty = true;
         }
         self.view_synced = Some(state);
+    }
+
+    /// Put the live view into the drawing, just before it's saved.
+    pub(crate) fn sync_view_state(&mut self) {
+        self.note_view();
+        let state = self.capture_view();
+        let stored_matches = self
+            .drawing
+            .view
+            .as_ref()
+            .is_some_and(|stored| stored.similar(&state));
+        if !stored_matches {
+            Arc::make_mut(&mut self.drawing).view = Some(state);
+        }
     }
 
     /// Fold the library's top-level folders, for a drawing that has no saved

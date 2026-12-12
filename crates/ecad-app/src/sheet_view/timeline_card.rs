@@ -127,7 +127,7 @@ impl SheetView {
         match diff::read_at_commit(&path, &version.rev) {
             Ok(mut drawing) => {
                 // Keep looking where we are.
-                drawing.view = self.drawing.view.clone();
+                drawing.view = Some(self.capture_view());
                 self.push_undo();
                 self.drawing = Arc::new(drawing);
                 self.after_history();

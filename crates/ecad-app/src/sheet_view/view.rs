@@ -36,7 +36,7 @@ impl Render for SheetView {
             self.oy = top + (avail_h - sh * zoom) / 2.0;
         }
         self.apply_restore_centre();
-        self.sync_view_state();
+        self.note_view();
         self.maybe_schedule_autosave(cx);
         let view = self.view();
 

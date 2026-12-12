@@ -2,6 +2,7 @@
 
 use super::draft::DraftTool;
 use super::*;
+use crate::focus::{focus_from, Focus, FocusInputs};
 use crate::toolbar::{ToolbarContext, ToolbarItem};
 
 /// How a toolbar item should look right now.
@@ -34,20 +35,55 @@ impl ItemState {
 }
 
 impl SheetView {
-    /// The PCB layout while routing, while something on the board is selected
-    /// or after clicking into the board; the schematic layout otherwise.
+    /// What the editor is working on: the board while routing, while
+    /// something on the board is selected or after clicking into the board;
+    /// the schematic otherwise, and always when there is no board.
+    pub(crate) fn focus(&self) -> Focus {
+        focus_from(FocusInputs {
+            has_board: self.board_ref().is_some(),
+            routing: self.routing,
+            drawing_pour: self.pour_drawing.is_some(),
+            placing_via: self.placing_via,
+            draft_tool: self.draft_tool.is_some(),
+            board_selected: !self.board_selection.is_empty(),
+            in_pcb: self.in_pcb,
+        })
+    }
+
+    /// The PCB layout when the focus is the board; the schematic layout
+    /// otherwise.
     pub(crate) fn toolbar_context(&self) -> ToolbarContext {
-        let on_board = self.routing
-            || self.pour_drawing.is_some()
-            || self.placing_via
-            || self.draft_tool.is_some()
-            || !self.board_selection.is_empty()
-            || self.in_pcb;
-        if on_board && self.board_ref().is_some() {
-            ToolbarContext::Pcb
-        } else {
-            ToolbarContext::Schematic
+        match self.focus() {
+            Focus::Board => ToolbarContext::Pcb,
+            Focus::Schematic => ToolbarContext::Schematic,
         }
+    }
+
+    /// The focus chip's click: hand the focus to the other side. To the
+    /// board it sets `in_pcb`. To the schematic it puts away whatever holds
+    /// the board (routing, pour, via and footprint tools, the selection).
+    pub(crate) fn toggle_focus(&mut self, cx: &mut Context<Self>) {
+        match self.focus() {
+            Focus::Schematic => self.in_pcb = true,
+            Focus::Board => {
+                self.routing = false;
+                self.route_pending.clear();
+                self.route_cursor = None;
+                self.placing_via = false;
+                self.via_cursor = None;
+                self.pour_drawing = None;
+                self.pour_cursor = None;
+                self.keepout_drawing = false;
+                self.draft_tool = None;
+                self.draft_points.clear();
+                self.board_selection.clear();
+                self.board_pad = None;
+                self.net_pick = None;
+                self.board_drag = BoardDrag::Idle;
+                self.in_pcb = false;
+            }
+        }
+        cx.notify();
     }
 
     /// Whether `item` shows in the toolbar. While a library part or

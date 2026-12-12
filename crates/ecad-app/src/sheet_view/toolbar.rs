@@ -5,6 +5,7 @@
 use super::help::help_tip;
 use super::segmented::{chooser, layer_choices};
 use super::*;
+use crate::focus::chip_text;
 use crate::settings::ui::{
     TOOLBAR_BUTTON_H, TOOLBAR_BUTTON_W, TOOLBAR_ICON_SIZE, TOOLBAR_PILL_HEIGHT, TOOLBAR_WIDTHS,
 };
@@ -110,6 +111,7 @@ impl SheetView {
             .flex_none()
             .items_center()
             .gap(px(10.0))
+            .children(self.focus_chip(cx))
             .children(self.routing_status(cx))
             .child(self.check_status(cx));
         row.child(right).into_any_element()
@@ -311,6 +313,35 @@ impl SheetView {
             deferred(grid).with_priority(1).into_any_element()
         });
         self.popup_control(ToolbarItem::Colour, face, popup, cx)
+    }
+
+    /// The focus chip: `(Board: Top)` or `(Schematic)`. Click to switch by
+    /// hand. Hidden when the drawing has no board.
+    fn focus_chip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.board_ref()?;
+        let text = chip_text(self.focus(), self.active_layer());
+        Some(
+            div()
+                .id("focus-chip")
+                .h(px(TOOLBAR_BUTTON_H))
+                .px(px(8.0))
+                .rounded(px(8.0))
+                .flex()
+                .items_center()
+                .text_size(px(13.0))
+                .text_color(rgb(INK))
+                .hover(|style| style.bg(rgb(HOVER_BG)))
+                .tooltip(help_tip(
+                    "Focus",
+                    "What the toolbar works on: the schematic or the board. Click to switch.",
+                ))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _ev: &MouseDownEvent, _window, cx| this.toggle_focus(cx)),
+                )
+                .child(text)
+                .into_any_element(),
+        )
     }
 
     /// The copper layer new tracks go on, in the shared chooser: side by side

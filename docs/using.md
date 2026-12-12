@@ -21,6 +21,11 @@ something on the board selected, or have just clicked in the board.
   tracks, the footprint pad and drawing tools, **Rotate**, **Other Side**,
   **Delete** tracks and vias, **Layers** (`layers`) and **PCB Settings**.
 
+At the right end, a **focus chip** shows which layout you have: `(Board: Top)`
+with the active layer, or `(Schematic)`. Click it to switch by hand; going back
+to the schematic puts away routing, the pour, via and footprint tools and the
+board selection. It is hidden when the drawing has no board.
+
 Buttons grey out when they don't apply. Rest the pointer on a button for its
 name and a line on what it does; the same goes for the layers in the Layers
 panel, the pin types and the fields of a part's details. A layout can be changed by listing

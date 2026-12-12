@@ -1430,3 +1430,11 @@ original Swift sources have been removed from the repository.
   Nudge and pairs, and Compare engines. `pcb_plan.md` points to
   `routing_engines_plan.md`; `roadmap.md` has Stage 8; `CLAUDE.md` maps
   `engine/`. No code change.
+- **2026-12-12 (U1, UI plan):** one focus. `focus.rs` has `Focus`
+  (`Schematic`, `Board`) and the pure `focus_from(FocusInputs)`: any of
+  routing, pour drawing, via placing, a footprint tool, a board selection or
+  `in_pcb` gives `Board`, when the drawing has a board. `SheetView::focus()`
+  builds the inputs and `toolbar_context` follows it (no behaviour change;
+  `clicked_tab` is unchanged). A focus chip at the toolbar's right end shows
+  `(Board: Top)` or `(Schematic)` and toggles by hand (`toggle_focus`);
+  hidden with no board. No file format change. Tests in `focus.rs`.

@@ -246,14 +246,16 @@ View menu item turns it off.
 
 *Recommended model: Sonnet.*
 
-- [ ] Add `crates/ecad-app/src/focus.rs` with `Focus` and a pure
+*Done 2026-12-12: `focus.rs` as planned. `clicked_tab` is left alone: it looks at `in_pcb` only, so using `focus()` would change what it returns with no board. The chip sits at the right end, before the routing status, because the layer picker is only in the PCB layout and the chip shows in both. Clicking to Schematic puts away routing, pour, via and footprint tools and the board selection, as Escape would.*
+
+- [x] Add `crates/ecad-app/src/focus.rs` with `Focus` and a pure
   `fn focus_from(state: FocusInputs) -> Focus` taking the six flags and
   whether there's a board; `SheetView::focus()` builds the inputs.
-- [ ] `toolbar_context` and `clicked_tab` use `focus()`; no behaviour
+- [x] `toolbar_context` and `clicked_tab` use `focus()`; no behaviour
   change.
-- [ ] The focus chip in the toolbar (right of the layer picker): text as
+- [x] The focus chip in the toolbar (right of the layer picker): text as
   above, click toggles; hidden with no board.
-- [ ] Tests: each flag alone gives `Board`; none gives `Schematic`; no
+- [x] Tests: each flag alone gives `Board`; none gives `Schematic`; no
   board always gives `Schematic`.
 - [ ] Check by hand: click the schematic then the board; the chip and the
   toolbar follow, and the chip toggles back.

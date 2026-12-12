@@ -93,6 +93,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 ## ecad-app/src
 
 - `main.rs` — actions, menus, key bindings, window
+- `focus.rs` — one focus (schematic or board) from the flags that decide it; the toolbar's focus chip text
 - `settings.rs` — project-wide colours and drawing settings (`palette`,
   `canvas`, `board`, `ui`)
 - `sheet_view/` — the editor: `mod.rs` (`SheetView` state and module list),

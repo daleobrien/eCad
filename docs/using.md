@@ -341,8 +341,10 @@ showing the design check:
   rectangle's position and size, a circle's centre and radius), width, text,
   pin number, length and angle, each editable by clicking it, plus its line
   style, colour and fill. With nothing selected (click the bare sheet, or
-  double-click it to open the panel) it shows the sheet: its page and size,
-  and the title block fields, editable here or in place on the sheet.
+  double-click it to open the panel) it shows the sheet: a line counting
+  its parts and the drawing's nets (and the board's size, layers, tracks and
+  vias, if there is one), its page and size, and the title block fields,
+  editable here or in place on the sheet.
 - **Several parts** — select more than one (shift- or ⌘-click, or drag a
   box) to see their details together, headed with how many and their
   references ("5 parts · R1–R5"). Each field shows the value they share, or
@@ -372,7 +374,7 @@ showing the design check:
   library sidebar, and **Arrange**, as above, which starts at a 19.05 mm
   pitch for key switches. Tracks don't follow footprints that move.
 - **PCB** — shown when you click on the board. Clicking the board itself shows
-  its settings (scale, width, height, layers); clicking a footprint, track or
+  the same counts, then its settings (scale, width, height, layers); clicking a footprint, track or
   via shows only that item's details (a footprint's side, rotation and
   position, or the via or track below). A footprint's **Position** is
   **Free** or **Locked**: a locked one stays where it is when dragged,

@@ -1,5 +1,9 @@
+use super::library_edit::EditKind;
+use super::rules_panel::quiet;
 use super::segmented::{chooser, Choice};
 use super::*;
+use crate::activity::Activity;
+use crate::focus::Focus;
 
 /// The width of the labels before the fields in the details panels: room for
 /// "Manufacturer" on one line.
@@ -47,34 +51,109 @@ impl SheetView {
             .is_some_and(|part| part.info.is_some())
     }
 
+    /// The Details tab: the schematic selection's Properties, with the
+    /// schematic's activities (History, Changes, Variants, Calculators)
+    /// around them where they were before the split, until the activity
+    /// bar (U3) gives them a place of their own.
     pub(crate) fn inspector_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_right || self.right_tab != RightTab::Details {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
-        // Annotate's preview stands in for the details while it's open.
-        if let Some(annotate) = self.annotate_card(cx) {
-            return inspector_frame(content.child(annotate));
-        }
-        // And Tidy Sheet's.
-        if let Some(tidy) = self.tidy_card(cx) {
+        // Annotate's or Tidy Sheet's preview stands in for the details while
+        // it's open.
+        if let Some(tidy) = self.activity_card(Activity::Tidy, cx) {
             return inspector_frame(content.child(tidy));
         }
-        // And Find and Replace's.
-        if let Some(replace) = self.replace_card(cx) {
-            return inspector_frame(content.child(replace));
+        // So do Find and Replace and a new part's pin table, in Properties.
+        let taken_over = self.replacing.is_some() || self.pin_table.is_some();
+        if !taken_over {
+            // The history timeline, then the changes while comparing.
+            content = content
+                .children(self.activity_card(Activity::History, cx))
+                .children(self.activity_card(Activity::Changes, cx));
         }
-        // And a new part's from a pin table.
-        if let Some(pins) = self.pin_table_card(cx) {
-            return inspector_frame(content.child(pins));
+        content = content.child(self.properties_panel(Focus::Schematic, cx));
+        let sheet_itself = self.edited_part().is_none() && !self.editing_footprint();
+        if !taken_over && sheet_itself {
+            match self.selection.len() {
+                // The sheet's variants, and swaps to review (also in Route).
+                0 => {
+                    content = content
+                        .children(self.activity_card(Activity::Variants, cx))
+                        .children(self.swapped_card(cx));
+                }
+                1 => content = content.children(self.activity_card(Activity::Calculators, cx)),
+                _ => {}
+            }
         }
-        // The history timeline, while open.
-        if let Some(history) = self.timeline_card(cx) {
-            content = content.child(history);
+        inspector_frame(content)
+    }
+
+    /// Properties: what the selection on the `side` given is, and nothing
+    /// about what's being done with it. Nothing selected shows a summary
+    /// and the sheet's or the board's own settings.
+    pub(crate) fn properties_panel(&mut self, side: Focus, cx: &mut Context<Self>) -> AnyElement {
+        match side {
+            Focus::Schematic => self.schematic_properties(cx),
+            Focus::Board => match self.board_ref().cloned() {
+                Some(board) => self.board_properties(&board, cx),
+                None => div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.0))
+                    .child(div().font_weight(FontWeight::BOLD).child("Board"))
+                    .child(div().text_sm().child("No PCB on this page.")),
+            },
         }
-        // Comparing with another version: the changes first.
-        if let Some(changes) = self.compare_card(cx) {
-            content = content.child(changes);
+        .into_any_element()
+    }
+
+    /// Whether a footprint from the library is being edited.
+    fn editing_footprint(&self) -> bool {
+        matches!(
+            self.library_edit.as_ref().map(|e| &e.kind),
+            Some(EditKind::Footprint { .. })
+        )
+    }
+
+    /// The counts heading Properties when nothing is selected: the sheet's
+    /// parts and the drawing's nets, and the board's size, layers, tracks
+    /// and vias if there is one.
+    fn selection_summary(&self) -> Div {
+        let count = |n: usize, one: &str, many: &str| match n {
+            1 => format!("1 {one}"),
+            n => format!("{n} {many}"),
+        };
+        let parts = self.drawing.pages.get(self.page_index).map_or(0, |page| {
+            page.parts.iter().filter(|p| p.info.is_some()).count()
+        });
+        let nets = self.derived().netlist.nets.len();
+        let mut out = div().flex().flex_col().child(quiet(format!(
+            "{} on this sheet, {}",
+            count(parts, "part", "parts"),
+            count(nets, "net", "nets")
+        )));
+        if let Some(board) = self.board_ref() {
+            let size = board.outline_bounds();
+            out = out.child(quiet(format!(
+                "Board {:.1} × {:.1} mm, {}, {}, {}",
+                size.w,
+                size.h,
+                count(board.layers().len(), "layer", "layers"),
+                count(board.tracks.len(), "track", "tracks"),
+                count(board.vias.len(), "via", "vias")
+            )));
+        }
+        out
+    }
+
+    /// The schematic selection's cards.
+    fn schematic_properties(&mut self, cx: &mut Context<Self>) -> Div {
+        let mut content = div().flex().flex_col().gap(px(3.0));
+        // Find and Replace, or a new part from a pin table, while open.
+        if let Some(card) = self.replace_card(cx).or_else(|| self.pin_table_card(cx)) {
+            return content.child(card);
         }
         let mut selected: Vec<Uuid> = self.selection.iter().copied().collect();
         // Editing a library part or footprint never shows the sheet: a part's
@@ -87,12 +166,12 @@ impl SheetView {
         } else {
             None
         };
-        let footprint_shown = footprint.as_ref().map(|_| ());
         if let Some(footprint) = footprint {
             content = content.child(footprint);
         } else if selected.is_empty() {
             content = content
                 .child(div().font_weight(FontWeight::BOLD).child("Sheet Details"))
+                .child(self.selection_summary())
                 .child(self.sheet_details(cx));
         } else if !self.titled_by_part(&selected) {
             content = content.child(div().font_weight(FontWeight::BOLD).child("Part Details"));
@@ -130,52 +209,72 @@ impl SheetView {
                 content = content.child(block);
             }
         }
-        // Variants: the sheet's, or the picked part's in the one chosen.
-        if self.edited_part().is_none() && footprint_shown.is_none() {
-            if selected.is_empty() {
-                content = content.child(self.variants_card(cx));
-                if let Some(card) = self.swapped_card(cx) {
+        // The picked part's variant and pin swaps.
+        if self.edited_part().is_none() && selected.len() == 1 {
+            let part = self
+                .drawing
+                .pages
+                .get(self.page_index)
+                .and_then(|page| page.parts.iter().find(|p| p.id == selected[0]))
+                .cloned();
+            if let Some(part) = part {
+                if let Some(card) = self.part_variant_card(&part, cx) {
                     content = content.child(card);
                 }
-            } else if selected.len() == 1 {
-                let part = self
-                    .drawing
-                    .pages
-                    .get(self.page_index)
-                    .and_then(|page| page.parts.iter().find(|p| p.id == selected[0]))
-                    .cloned();
-                if let Some(part) = part {
-                    if let Some(card) = self.calculator_card(part.id) {
-                        content = content.child(card);
-                    }
-                    if let Some(card) = self.part_variant_card(&part, cx) {
-                        content = content.child(card);
-                    }
-                    if let Some(card) = self.part_swaps_card(&part, cx) {
-                        content = content.child(card);
-                    }
+                if let Some(card) = self.part_swaps_card(&part, cx) {
+                    content = content.child(card);
                 }
             }
         }
-        inspector_frame(content)
+        content
     }
 
+    /// The Board tab: what's picked on the board, or with nothing picked
+    /// the board's activities stacked as they were before the split
+    /// (Layers' settings, Cost, Route, Pours, Check's rules).
     pub(crate) fn board_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.show_right || self.right_tab != RightTab::Board {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
+        content = content.child(self.properties_panel(Focus::Board, cx));
+        if self.board_itself_picked() {
+            for a in [
+                Activity::Layers,
+                Activity::Cost,
+                Activity::Route,
+                Activity::Pours,
+                Activity::Check,
+            ] {
+                content = content.children(self.activity_card(a, cx));
+            }
+        }
+        self.board_panel_frame(content, cx)
+    }
 
-        let Some(board) = self.board_ref().cloned() else {
-            content = content
-                .child(div().font_weight(FontWeight::BOLD).child("Board"))
-                .child(div().text_sm().child("No PCB on this page."));
-            return self.board_panel_frame(content, cx);
+    /// Whether nothing on the board is picked, so its own settings show:
+    /// no footprint, track, via, pour or keep-out, and no footprint being
+    /// edited.
+    fn board_itself_picked(&self) -> bool {
+        let Some(board) = self.board_ref() else {
+            return false;
         };
+        self.board_selection.is_empty()
+            && !self
+                .picked_keepout
+                .is_some_and(|id| board.keepouts.iter().any(|k| k.id == id))
+            && !self
+                .picked_pour
+                .is_some_and(|id| board.zones.iter().any(|z| z.id == id))
+            && !self.editing_footprint()
+    }
 
-        // Something on the board selected shows just its details; the board's
-        // own settings show when the board itself is clicked.
+    /// The board selection's cards, or the board's summary with nothing
+    /// picked.
+    fn board_properties(&mut self, board: &ecad_core::Board, cx: &mut Context<Self>) -> Div {
+        let mut content = div().flex().flex_col().gap(px(3.0));
         let picked = self.board_selection.len();
+        // The footprint tool in hand's settings.
         if let Some(tool) = self.draft_tool_details(cx) {
             content = content.child(tool);
         }
@@ -189,25 +288,18 @@ impl SheetView {
         }
         let pour = (picked == 0)
             .then(|| {
-                self.picked_keepout_details(&board, cx)
-                    .or_else(|| self.picked_pour_details(&board, cx))
+                self.picked_keepout_details(board, cx)
+                    .or_else(|| self.picked_pour_details(board, cx))
             })
             .flatten();
         if let Some(pour) = pour {
-            // A pour picked on the board shows its settings.
+            // A pour or keep-out picked on the board shows its settings.
             content = content.child(pour);
         } else if picked == 0 {
             // A footprint being edited has no board settings to change.
             content = match self.footprint_edit_details() {
                 Some(footprint) => content.child(footprint),
-                None => content
-                    .child(div().font_weight(FontWeight::BOLD).child("Board"))
-                    .child(self.board_settings(&board, cx))
-                    .children(self.cost_card())
-                    .child(self.connections_card(cx))
-                    .children(self.swapped_card(cx))
-                    .child(self.pours_card(&board, cx))
-                    .child(self.rules_card(&board, cx)),
+                None => content.child(self.selection_summary()),
             };
         } else if picked > 1 {
             // Several footprints get details of their own; tracks and vias
@@ -368,17 +460,16 @@ impl SheetView {
             }
         }
 
-        if let Some(section) = self.copper_details(&board, cx) {
+        if let Some(section) = self.copper_details(board, cx) {
             content = content.child(section);
         }
-        if let Some(section) = self.draft_details(&board, cx) {
+        if let Some(section) = self.draft_details(board, cx) {
             content = content.child(section);
         }
         if let Some(line) = self.drafts_hint() {
             content = content.child(line);
         }
-
-        self.board_panel_frame(content, cx)
+        content
     }
 
     /// The PCB panel around `content`: the Layers card pinned at its top,
@@ -413,7 +504,7 @@ impl SheetView {
     }
 
     /// The board's own settings: scale, size, copper layers and its make-up.
-    fn board_settings(&self, board: &ecad_core::Board, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn board_settings(&self, board: &ecad_core::Board, cx: &mut Context<Self>) -> Div {
         let mut content = div().flex().flex_col().gap(px(3.0));
         let bounds = board.outline_bounds();
         let fields = [

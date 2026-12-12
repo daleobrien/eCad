@@ -94,13 +94,14 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 - `main.rs` — actions, menus, key bindings, window
 - `focus.rs` — one focus (schematic or board) from the flags that decide it; the toolbar's focus chip text
+- `activity.rs` — activities (Library, Layers, Route, Check, …): ids, names, activity bar labels, the focus each suits
 - `settings.rs` — project-wide colours and drawing settings (`palette`,
   `canvas`, `board`, `ui`)
 - `sheet_view/` — the editor: `mod.rs` (`SheetView` state and module list),
   `state.rs` (construction, view state), `types.rs` (drags, edit targets),
   `view.rs` (render), `input.rs` (mouse/keys), `edit.rs` (selection, clipboard,
   ink, wires), `edit_text.rs` (in-place field editing), `cards.rs` (shared
-  inspector widgets), `panels.rs` / `shape_panel.rs` / `sheet_panel.rs` (right
+  inspector widgets), `panels.rs` (Details and Board tabs; `properties_panel`, the selection only), `activities.rs` (`activity_body`: each activity's cards), `shape_panel.rs` / `sheet_panel.rs` (right
   panel), `sheet_tabs.rs` (sheet tabs), `toolbar.rs` + `commands.rs` (toolbar
   UI/actions), `board.rs` (PCB selection/fields), `board_input.rs` (PCB mouse),
   `board_route.rs` (routing), `follow.rs` (drag wiring), `files.rs`

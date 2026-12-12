@@ -265,15 +265,17 @@ View menu item turns it off.
 *Recommended model: Opus* (deciding, card by card, what is property and
 what is activity takes judgement; keep every control reachable).
 
-- [ ] Split `inspector_panel` and `board_panel` (`sheet_view/panels.rs`)
+*Done 2026-12-12: `activity.rs` (the enum, `id`, `name`, `short`, `suits`, `ALL`, tests) came forward from U3. `properties_panel(side: Focus, cx)` takes the side, so the Details tab keeps the schematic's selection and the Board tab the board's whatever the focus; U3 passes `focus()`. `activity_body` wraps `activity_card`, which gives `None` where an activity has nothing now, so the old tabs stack only what was there. Properties: part details, several parts' details (with Arrange folded at their foot: it acts on the selection, so it stays there), shape and group details, `net_card`, `block_card`, `part_variant_card`, `part_swaps_card`, footprint and notch rows, placement fields, pad details and routing, track and via details, a picked pour's or keep-out's card, drafts and the footprint tool's settings, the routability strip while footprints are picked, Find and Replace and the pin table (both take the panel over, as before), and with nothing picked the sheet's details or a footprint being edited. Activities: Layers = Board heading + `board_settings` (+ the Layers card in `activity_body`; the Board tab still pins it on top), Cost = `cost_card`, Route = `connections_card` + `swapped_card`, Pours = `pours_card`, Check = `rules_card` (the Check tab stays as is: it needs the report worked out while rendering), Tidy = `annotate_card` else `tidy_card` (still taking Details over while open), Variants = `variants_card`, Changes = `compare_card`, History = `timeline_card`, Calculators = `calculator_card` for the one selected part (it's per part: mixed, kept in the activity), Library = a line pointing at the left panel. Details keeps History and Changes above the properties and Variants, Swaps to review and Calculator below, as before; the one visible move is the Calculator card, now after the part's Variant and Pin swaps cards rather than before. Nothing selected adds a quiet summary (parts on the sheet, nets; board size, layers, tracks, vias) under Sheet Details and at the top of the Board tab. Folded groups already remember open or closed per group (a flag each, kept in the view state), so nothing new was needed.*
+
+- [x] Split `inspector_panel` and `board_panel` (`sheet_view/panels.rs`)
   into `properties_panel` (selection cards as listed above) and per-
   activity bodies `fn activity_body(&mut self, a: Activity, cx) ->
   AnyElement`, each calling today's card functions unchanged.
-- [ ] Until U3 lands, the old tabs stay: Details shows `properties_panel`;
+- [x] Until U3 lands, the old tabs stay: Details shows `properties_panel`;
   Board shows the board activities' bodies stacked as now.
-- [ ] Nothing selected: the summary.
-- [ ] Folded groups remember open/closed per group (in memory is enough).
-- [ ] Tests: none for rendering; keep every existing test passing.
+- [x] Nothing selected: the summary.
+- [x] Folded groups remember open/closed per group (in memory is enough).
+- [x] Tests: none for rendering; keep every existing test passing.
 - [ ] Check by hand: select a part, a track, a pour, nothing; every
   control that was there is still reachable.
 

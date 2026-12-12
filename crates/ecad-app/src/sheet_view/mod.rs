@@ -1,6 +1,7 @@
 //! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
 //! control points, in-place text editing, clipboard, undo and saving.
 
+mod activities;
 mod annotate_panel;
 mod arrange_panel;
 mod auto_place;

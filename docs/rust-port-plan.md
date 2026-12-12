@@ -1438,3 +1438,14 @@ original Swift sources have been removed from the repository.
   `clicked_tab` is unchanged). A focus chip at the toolbar's right end shows
   `(Board: Top)` or `(Schematic)` and toggles by hand (`toggle_focus`);
   hidden with no board. No file format change. Tests in `focus.rs`.
+- **2026-12-12 (U2, UI plan):** Properties, selection only. `activity.rs`
+  (from U3) has `Activity`, `id`, `name`, `short`, `suits(Focus)` and `ALL`,
+  tested. `sheet_view/panels.rs` splits the right panel: `properties_panel`
+  (the schematic's or the board's selection) and `sheet_view/activities.rs`
+  `activity_body` / `activity_card` calling today's cards unchanged. The
+  Details tab shows Properties with History, Changes, Variants and
+  Calculator around it as before; the Board tab Properties then, with
+  nothing picked, Layers, Cost, Route, Pours and Check's rules stacked as
+  before. Nothing selected adds a summary of counts (parts, nets; board
+  size, layers, tracks, vias). The Calculator card now follows the part's
+  Variant and Pin swaps cards. No file format change.

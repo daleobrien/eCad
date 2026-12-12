@@ -6,6 +6,7 @@
 //! cargo run -p ecad-app -- drawing.ecad
 //! ```
 
+mod activity;
 mod focus;
 mod library_location;
 mod paths;

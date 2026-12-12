@@ -28,8 +28,7 @@ impl SheetView {
         self.replacing = None;
         self.pin_table = None;
         self.tidying = Some(Which::default());
-        self.show_right = true;
-        self.right_tab = RightTab::Details;
+        self.open_activity(Activity::Tidy);
         cx.notify();
     }
 

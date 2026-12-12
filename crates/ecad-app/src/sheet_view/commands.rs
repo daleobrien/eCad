@@ -122,7 +122,7 @@ impl SheetView {
     pub(crate) fn item_state(&self, item: ToolbarItem) -> ItemState {
         let selected = !self.selection.is_empty();
         match item {
-            ToolbarItem::ToggleLibrary => ItemState::active_if(self.show_library),
+            ToolbarItem::ToggleLibrary => ItemState::active_if(self.show_left),
             ToolbarItem::ToggleInspector => ItemState::active_if(self.show_right),
             ToolbarItem::Select => ItemState::active_if(
                 !self.wire_mode
@@ -165,13 +165,13 @@ impl SheetView {
                 ItemState::enabled_if(copper > 0)
             }
             ToolbarItem::BoardSettings => {
-                ItemState::active_if(self.show_right && self.right_tab == RightTab::Board)
+                ItemState::active_if(self.show_left && self.activity == Activity::Layers)
             }
             ToolbarItem::Layers => ItemState::active_if(
-                self.show_right && self.right_tab == RightTab::Board && self.layers_open,
+                self.show_left && self.activity == Activity::Layers && self.layers_open,
             ),
             ToolbarItem::Check => {
-                ItemState::active_if(self.show_right && self.right_tab == RightTab::Check)
+                ItemState::active_if(self.show_left && self.activity == Activity::Check)
             }
             ToolbarItem::ViewFromBelow => ItemState::active_if(self.board_from_below),
             ToolbarItem::DraftPad(kind) => {
@@ -218,7 +218,7 @@ impl SheetView {
         }
         match item {
             ToolbarItem::ToggleLibrary => {
-                self.show_library = !self.show_library;
+                self.show_left = !self.show_left;
                 self.fits = true;
             }
             ToolbarItem::ToggleInspector => {
@@ -279,23 +279,20 @@ impl SheetView {
             ToolbarItem::OtherSide => self.flip_board_selection(cx),
             ToolbarItem::DeleteCopper => self.delete_board_selection(cx),
             ToolbarItem::BoardSettings => {
-                if self.show_right && self.right_tab == RightTab::Board {
-                    self.show_right = false;
+                if self.show_left && self.activity == Activity::Layers {
+                    self.show_left = false;
                 } else {
-                    self.show_right = true;
-                    self.right_tab = RightTab::Board;
+                    self.open_activity(Activity::Layers);
                 }
                 self.fits = true;
             }
-            // Opening or closing the panel leaves the view's zoom and
-            // position as they were.
-            // The PCB panel, with its Layers card opened, or folded again.
+            // The Layers activity, with its Layers card opened, or folded
+            // again.
             ToolbarItem::Layers => {
-                if self.show_right && self.right_tab == RightTab::Board && self.layers_open {
+                if self.show_left && self.activity == Activity::Layers && self.layers_open {
                     self.layers_open = false;
                 } else {
-                    self.show_right = true;
-                    self.right_tab = RightTab::Board;
+                    self.open_activity(Activity::Layers);
                     self.layers_open = true;
                 }
             }
@@ -309,10 +306,10 @@ impl SheetView {
             ToolbarItem::SaveFootprint => self.save_footprint(cx),
             ToolbarItem::SavePart => self.save_selection_as_part(cx),
             ToolbarItem::Check => {
-                if self.show_right && self.right_tab == RightTab::Check {
-                    self.right_tab = self.clicked_tab();
+                if self.show_left && self.activity == Activity::Check {
+                    self.show_left = false;
                 } else {
-                    self.show_inspector_tab(RightTab::Check);
+                    self.open_activity(Activity::Check);
                 }
                 self.fits = true;
             }

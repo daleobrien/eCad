@@ -91,8 +91,7 @@ impl SheetView {
             cache: RefCell::new(None),
             at: None,
         });
-        self.show_right = true;
-        self.right_tab = RightTab::Details;
+        self.open_activity(Activity::Changes);
         cx.notify();
     }
 

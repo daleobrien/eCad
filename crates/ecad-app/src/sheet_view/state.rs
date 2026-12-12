@@ -33,9 +33,9 @@ impl SheetView {
             ink_color: RGBA::INK,
             ink_width: 0.5,
             ink_style: LineStyle::Solid,
-            show_library: false,
+            show_left: false,
             show_right: true,
-            right_tab: RightTab::Details,
+            activity: Activity::Library,
             library: None,
             library_footprints: Vec::new(),
             library_tab: LibraryTab::default(),
@@ -176,10 +176,10 @@ impl SheetView {
     /// window's edges and the area the sheet is drawn in, allowing for the
     /// toolbar, the page tabs and any open panels.
     pub(crate) fn sheet_insets(&self) -> (f32, f32, f32, f32) {
-        let left = if self.show_library {
-            LIBRARY_WIDTH
+        let left = if self.show_left {
+            ACTIVITY_BAR_WIDTH + LIBRARY_WIDTH
         } else {
-            24.0
+            ACTIVITY_BAR_WIDTH + 24.0
         };
         let right = if self.show_right {
             INSPECTOR_WIDTH
@@ -360,7 +360,7 @@ impl SheetView {
         if let Some(slot) = pages.get_mut(self.page_index) {
             *slot = shown;
         }
-        let (show_library, library_tab) = self.library_to_save();
+        let (show_library, library_tab, activity) = self.library_to_save();
         ViewState {
             page: self.page_index,
             centre: shown.centre,
@@ -368,7 +368,7 @@ impl SheetView {
             pages,
             show_library,
             show_inspector: self.show_right,
-            inspector_tab: self.right_tab.into(),
+            inspector_tab: activity.saved_tab(),
             library_list: library_tab.into(),
             library_collapsed,
             selection,
@@ -485,10 +485,10 @@ impl SheetView {
             .map(|index| state.page_view(index))
             .collect();
         self.footprint_choice = None;
-        self.show_library = state.show_library;
+        self.show_left = state.show_library;
         self.library_tab = state.library_list.into();
         self.show_right = state.show_inspector;
-        self.right_tab = state.inspector_tab.into();
+        self.activity = Activity::from_saved(state.inspector_tab);
         self.library_collapsed = state.library_collapsed.iter().cloned().collect();
         self.layers.hidden = match &state.hidden_layers {
             Some(hidden) => hidden.iter().copied().collect(),

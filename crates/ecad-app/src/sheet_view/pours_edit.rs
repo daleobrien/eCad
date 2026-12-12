@@ -20,7 +20,7 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.zones.push(Zone::new(&net, layer));
         }
-        self.show_inspector_tab(RightTab::Board);
+        self.open_activity(Activity::Pours);
         self.board_selection.clear();
         self.pours_open = true;
         cx.notify();

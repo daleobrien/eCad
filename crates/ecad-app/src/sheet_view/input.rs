@@ -7,7 +7,7 @@ impl SheetView {
         if y < TOP_CHROME || y > self.viewport_h - BOTTOM_CHROME {
             return true;
         }
-        if self.show_library && x < LIBRARY_WIDTH {
+        if x < ACTIVITY_BAR_WIDTH || (self.show_left && x < ACTIVITY_BAR_WIDTH + LIBRARY_WIDTH) {
             return true;
         }
         if self.show_right && x > self.viewport_w - INSPECTOR_WIDTH {
@@ -63,12 +63,8 @@ impl SheetView {
 
         if ev.button == MouseButton::Left {
             self.in_pcb = self.board_contains(p);
-            // The inspector follows the click: the PCB's details for the
-            // board, the selection's (or the sheet's) for the rest. A design
-            // check stays up until it is put away.
-            if self.right_tab != RightTab::Check {
-                self.right_tab = self.clicked_tab();
-            }
+            // Properties follow the click: the board's for the board, the
+            // selection's (or the sheet's) for the rest.
             if self.in_pcb {
                 if self.routing {
                     self.route_click(p, ev, cx);
@@ -120,7 +116,7 @@ impl SheetView {
                         Some(id) => self.selection = HashSet::from([id]),
                         None => self.selection.clear(),
                     }
-                    self.show_inspector_tab(RightTab::Details);
+                    self.show_properties();
                     // A free pin end: type the net to join it to.
                     if let Some((part, item)) = self.free_pin_at(p) {
                         self.start_pin_net(part, item, true, cx);
@@ -154,7 +150,7 @@ impl SheetView {
                     // A part's name, value or other label drags on its own.
                     if let Some((part, item, origin)) = self.hit_label(p) {
                         self.selection = HashSet::from([part]);
-                        self.show_inspector_tab(RightTab::Details);
+                        self.show_properties();
                         self.drag = Drag::Label {
                             part,
                             item,
@@ -187,7 +183,7 @@ impl SheetView {
                         }
                         // Clicking a part shows its details, even over a
                         // design check or with the panel put away.
-                        self.show_inspector_tab(RightTab::Details);
+                        self.show_properties();
                         let reference = self.selection_reference(&self.selection);
                         self.drag = Drag::Move {
                             start: p,

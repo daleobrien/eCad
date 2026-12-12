@@ -197,7 +197,7 @@ impl Render for SheetView {
         let stitching = self.stitch_shown().or_else(|| self.via_shown());
         // Design Check runs as you work; its marks show while its tab is open.
         let report = self.check_report();
-        let checking = self.show_right && self.right_tab == RightTab::Check;
+        let checking = self.show_left && self.activity == Activity::Check;
         let issue_marks: Vec<(Pt, bool)> = report
             .open
             .iter()
@@ -427,10 +427,9 @@ impl Render for SheetView {
                 .size_full(),
             );
 
-        let library_panel = self.library_panel(cx);
-        let inspector_panel = self.inspector_panel(cx);
-        let check_panel = self.check_panel(cx, &report);
-        let board_panel = self.board_panel(cx);
+        let activity_bar = self.activity_bar(cx);
+        let left_panel = self.left_panel(cx);
+        let right_panel = self.right_panel(cx);
         let pin_net_names = self.pin_net_suggestions(cx);
 
         div()
@@ -445,10 +444,9 @@ impl Render for SheetView {
             .child(canvas_area)
             .child(pin_net_names)
             .child(toolbar)
-            .child(library_panel)
-            .child(inspector_panel)
-            .child(check_panel)
-            .child(board_panel)
+            .child(activity_bar)
+            .child(left_panel)
+            .child(right_panel)
             .child(tab_bar)
     }
 }

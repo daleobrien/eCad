@@ -1,6 +1,6 @@
 //! The status light at the right of the toolbar: Design Check's findings in
 //! a few words ("All good", "7 to route · 2 warnings"), green, amber or red,
-//! kept up to date as you work. Clicking it opens the Check tab.
+//! kept up to date as you work. Clicking it opens the Check activity.
 
 use super::*;
 
@@ -39,7 +39,7 @@ impl SheetView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                    this.show_inspector_tab(RightTab::Check);
+                    this.open_activity(Activity::Check);
                     cx.notify();
                 }),
             )

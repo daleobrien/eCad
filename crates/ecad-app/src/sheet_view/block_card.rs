@@ -384,7 +384,7 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) {
         self.selection = folded.parts.iter().copied().collect();
-        self.show_inspector_tab(RightTab::Details);
+        self.show_properties();
         if clicks >= 2 {
             self.push_undo();
             let drawing = Arc::make_mut(&mut self.drawing);

@@ -5,6 +5,7 @@
 //! window. See docs/ui_plan.md.
 
 use crate::focus::Focus;
+use ecad_core::InspectorTab;
 
 /// One activity.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -23,7 +24,6 @@ pub(crate) enum Activity {
 }
 
 /// Every activity, in the activity bar's order.
-#[allow(dead_code)] // the activity bar (U3) lists them
 pub(crate) const ALL: &[Activity] = &[
     Activity::Library,
     Activity::Layers,
@@ -38,9 +38,9 @@ pub(crate) const ALL: &[Activity] = &[
     Activity::History,
 ];
 
-#[allow(dead_code)] // the activity bar and saved layouts (U3, U5) use these
 impl Activity {
     /// The id kept in saved layouts.
+    #[allow(dead_code)] // saved layouts (U5) use it
     pub(crate) fn id(self) -> &'static str {
         match self {
             Activity::Library => "library",
@@ -91,6 +91,28 @@ impl Activity {
         }
     }
 
+    /// The activity a drawing's saved panel tab opens on. Details and the
+    /// title block (and anything unknown) open on the Library.
+    pub(crate) fn from_saved(tab: InspectorTab) -> Activity {
+        match tab {
+            InspectorTab::Check => Activity::Check,
+            InspectorTab::Board | InspectorTab::Layers => Activity::Layers,
+            InspectorTab::Details | InspectorTab::Title => Activity::Library,
+        }
+    }
+
+    /// The panel tab to save for this activity: the drawing's file format
+    /// keeps the old tab names, so the activity is folded onto the nearest.
+    pub(crate) fn saved_tab(self) -> InspectorTab {
+        match self {
+            Activity::Check => InspectorTab::Check,
+            Activity::Layers | Activity::Route | Activity::Pours | Activity::Cost => {
+                InspectorTab::Board
+            }
+            _ => InspectorTab::Details,
+        }
+    }
+
     /// Whether it's live for `focus`; the rest are greyed out.
     pub(crate) fn suits(self, focus: Focus) -> bool {
         match self {
@@ -105,6 +127,42 @@ impl Activity {
             | Activity::Calculators
             | Activity::History => true,
         }
+    }
+}
+
+/// What clicking an activity's button in the bar does.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BarClick {
+    /// The chosen one again: hide or show the left panel.
+    TogglePanel,
+    /// Show it, keeping the focus.
+    Open,
+    /// Show it, handing the focus to this side first.
+    OpenOn(Focus),
+}
+
+/// The side to hand the focus to before opening `a`, if it doesn't suit
+/// `focus`. Without a board its activities just open, to say there is no
+/// PCB, so there's no switch.
+pub(crate) fn switch_for(a: Activity, focus: Focus, has_board: bool) -> Option<Focus> {
+    if a.suits(focus) || (a.suits(Focus::Board) && !has_board) {
+        None
+    } else if a.suits(Focus::Board) {
+        Some(Focus::Board)
+    } else {
+        Some(Focus::Schematic)
+    }
+}
+
+/// What a click on `a` in the bar does, given the activity chosen, the
+/// focus and whether the drawing has a board.
+pub(crate) fn bar_click(a: Activity, chosen: Activity, focus: Focus, has_board: bool) -> BarClick {
+    if a == chosen {
+        return BarClick::TogglePanel;
+    }
+    match switch_for(a, focus, has_board) {
+        None => BarClick::Open,
+        Some(side) => BarClick::OpenOn(side),
     }
 }
 
@@ -166,5 +224,54 @@ mod tests {
         for a in ALL {
             assert_eq!(a.name().to_lowercase(), a.id());
         }
+    }
+
+    #[test]
+    fn saved_tabs_map_to_activities_and_back() {
+        assert_eq!(
+            Activity::from_saved(InspectorTab::Details),
+            Activity::Library
+        );
+        assert_eq!(Activity::from_saved(InspectorTab::Title), Activity::Library);
+        assert_eq!(Activity::from_saved(InspectorTab::Check), Activity::Check);
+        assert_eq!(Activity::from_saved(InspectorTab::Board), Activity::Layers);
+        assert_eq!(Activity::from_saved(InspectorTab::Layers), Activity::Layers);
+        assert_eq!(Activity::Check.saved_tab(), InspectorTab::Check);
+        assert_eq!(Activity::Route.saved_tab(), InspectorTab::Board);
+        assert_eq!(Activity::Tidy.saved_tab(), InspectorTab::Details);
+        for a in ALL {
+            // Whatever is saved opens on something that suits the same tab.
+            assert_eq!(
+                Activity::from_saved(a.saved_tab()).saved_tab(),
+                a.saved_tab()
+            );
+        }
+    }
+
+    #[test]
+    fn bar_clicks_follow_focus_and_board() {
+        use BarClick::*;
+        let click = |a, chosen, focus, board| bar_click(a, chosen, focus, board);
+        assert_eq!(
+            click(Activity::Library, Activity::Library, Focus::Board, true),
+            TogglePanel
+        );
+        assert_eq!(
+            click(Activity::Check, Activity::Library, Focus::Board, true),
+            Open
+        );
+        assert_eq!(
+            click(Activity::Route, Activity::Library, Focus::Schematic, true),
+            OpenOn(Focus::Board)
+        );
+        assert_eq!(
+            click(Activity::Tidy, Activity::Route, Focus::Board, true),
+            OpenOn(Focus::Schematic)
+        );
+        // No board: its activities open to say so, without a switch.
+        assert_eq!(
+            click(Activity::Route, Activity::Library, Focus::Schematic, false),
+            Open
+        );
     }
 }

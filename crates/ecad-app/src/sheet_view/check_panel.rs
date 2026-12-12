@@ -1,23 +1,24 @@
-//! The Check tab: Design Check's problems, worst first, each with why it
-//! matters and links to show it, fix it (where there's an obvious fix) and
-//! waive it with a reason. Connections still to route are one line that
-//! opens the board's Connections card. Waived problems fold away at the
+//! The Check activity's list: Design Check's problems, worst first, each
+//! with why it matters and links to show it, fix it (where there's an
+//! obvious fix) and waive it with a reason. Connections still to route are
+//! one line that opens the Route activity. Waived problems fold away at the
 //! bottom with their reasons. See [`ecad_core::checks`] and `live_check`.
 
 use super::rules_panel::quiet;
 use super::*;
+use crate::activity::Activity;
 use ecad_core::checks::{Issue, Report};
 
 impl SheetView {
-    pub(crate) fn check_panel(&mut self, cx: &mut Context<Self>, report: &Report) -> AnyElement {
-        if !self.show_right || self.right_tab != RightTab::Check {
-            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        }
+    /// The list: the status, connections to route, the problems and the
+    /// waived ones. Part of the Check activity's body.
+    pub(crate) fn check_content(&mut self, cx: &mut Context<Self>) -> Div {
+        let report = self.check_report();
+        let report = &*report;
         let mut content = div()
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .p(px(8.0))
             .child(div().font_weight(FontWeight::BOLD).child("Check Design"))
             .child(div().text_sm().child(report.status()));
         if report.unrouted > 0 {
@@ -29,7 +30,7 @@ impl SheetView {
                 link("check-connections", "Show connections").on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                        this.show_inspector_tab(RightTab::Board);
+                        this.show_activity(Activity::Route, cx);
                         this.board_selection.clear();
                         this.connections_open = true;
                         cx.notify();
@@ -43,20 +44,7 @@ impl SheetView {
         if !report.waived.is_empty() {
             content = content.child(self.waived_rows(report, cx));
         }
-        div()
-            .id("ecad-check")
-            .absolute()
-            .top(px(INSPECTOR_TOP))
-            .bottom(px(34.0))
-            .right(px(0.0))
-            .w(px(INSPECTOR_WIDTH))
-            .bg(rgb(palette::PANEL_BG))
-            .border_1()
-            .border_color(rgb(palette::BORDER))
-            .overflow_y_scroll()
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(content)
-            .into_any_element()
+        content
     }
 
     /// A problem: what's wrong, why it matters, then Show, its fix and

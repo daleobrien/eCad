@@ -35,8 +35,7 @@ impl SheetView {
         self.annotating = None;
         self.pin_table = None;
         self.replacing = Some(ReplaceSettings::default());
-        self.show_right = true;
-        self.right_tab = RightTab::Details;
+        self.show_properties();
         self.start_replace_edit(ReplaceText::Find, cx);
         self.caret_on = true;
         self.update_caret_blink(cx);

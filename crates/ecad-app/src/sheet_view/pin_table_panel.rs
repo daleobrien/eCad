@@ -22,8 +22,7 @@ impl SheetView {
         self.annotating = None;
         self.replacing = None;
         self.pin_table = Some(clipboard_table(cx));
-        self.show_right = true;
-        self.right_tab = RightTab::Details;
+        self.show_properties();
         cx.notify();
     }
 

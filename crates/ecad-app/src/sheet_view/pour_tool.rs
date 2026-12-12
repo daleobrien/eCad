@@ -101,7 +101,7 @@ impl SheetView {
             board.zones.push(zone);
         }
         self.picked_pour = Some(id);
-        self.show_inspector_tab(RightTab::Board);
+        self.show_properties();
         cx.notify();
     }
 

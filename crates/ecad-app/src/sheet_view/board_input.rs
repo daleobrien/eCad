@@ -85,7 +85,7 @@ impl SheetView {
                     self.board_selection.clear();
                     self.board_selection.insert(id);
                 }
-                self.show_inspector_tab(RightTab::Board);
+                self.show_properties();
                 let reference = self
                     .board_ref()
                     .and_then(|board| board.drafts.iter().find(|d| d.id == id))
@@ -129,7 +129,7 @@ impl SheetView {
                     self.board_selection.insert(id);
                 }
                 // Clicking a footprint shows its placement's details.
-                self.show_inspector_tab(RightTab::Board);
+                self.show_properties();
             }
             let reference = self
                 .board_ref()
@@ -160,7 +160,7 @@ impl SheetView {
                 self.board_selection.clear();
                 self.board_selection.insert(id);
                 // Its details: its net, and ways to route it.
-                self.show_inspector_tab(RightTab::Board);
+                self.show_properties();
             }
             self.board_drag = BoardDrag::Idle;
             cx.notify();
@@ -389,7 +389,7 @@ impl SheetView {
                     self.picked_keepout = self.keepout_at(origin);
                 }
                 if self.picked_pour.is_some() || self.picked_keepout.is_some() {
-                    self.show_inspector_tab(RightTab::Board);
+                    self.show_properties();
                 }
             }
         }

@@ -1449,3 +1449,13 @@ original Swift sources have been removed from the repository.
   before. Nothing selected adds a summary of counts (parts, nets; board
   size, layers, tracks, vias). The Calculator card now follows the part's
   Variant and Pin swaps cards. No file format change.
+- **2026-12-12 (U3, UI plan):** the activity bar and left panel.
+  `sheet_view/activity_bar.rs` draws the bar (buttons per `Activity`,
+  badges for Check errors and connections to route, greyed where the focus
+  doesn't suit) and the left panel with its title row; `activity::bar_click`
+  and `switch_for` hold the pure click rules, and `from_saved` / `saved_tab`
+  fold the activity onto the saved `inspector_tab` (no file format change).
+  The library is the Library activity, Design Check's list the Check
+  activity; `RightTab` and the right panel's tabs are gone, the right panel
+  being Properties only. Every `show_inspector_tab` caller now shows
+  Properties or opens an activity. Tests in `activity.rs`.

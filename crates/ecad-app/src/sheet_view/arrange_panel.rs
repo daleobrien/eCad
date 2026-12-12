@@ -14,6 +14,7 @@
 use super::caret::{edit_text, FieldSpot};
 use super::segmented::{action_button, chooser, Choice};
 use super::*;
+use crate::focus::Focus;
 use crate::render::{paint_drawn, BoardToSheet, Drawn, Ghost, Look, SOLDER_MASK};
 use crate::toolbar::format_width;
 use ecad_core::arrange::{arrange, place_cmp, reference_cmp, Fill, Layout, Spacing};
@@ -582,9 +583,9 @@ impl SheetView {
         if !self.show_right {
             return None;
         }
-        let board = match self.right_tab {
-            RightTab::Details if self.arrange.open && self.selected_parts().len() >= 2 => false,
-            RightTab::Board if self.board_arrange.open && self.board_selection.len() >= 2 => true,
+        let board = match self.focus() {
+            Focus::Schematic if self.arrange.open && self.selected_parts().len() >= 2 => false,
+            Focus::Board if self.board_arrange.open && self.board_selection.len() >= 2 => true,
             _ => return None,
         };
         let ghosts = self

@@ -80,7 +80,7 @@ impl SheetView {
         }
         self.picked_pour = None;
         self.picked_keepout = Some(id);
-        self.show_inspector_tab(RightTab::Board);
+        self.show_properties();
         cx.notify();
     }
 

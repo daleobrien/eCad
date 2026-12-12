@@ -1,7 +1,5 @@
 //! Each activity's body (see [`crate::activity`]): today's workflow cards,
-//! called unchanged. Until the activity bar lands (U3) the old tabs stack
-//! these: the Board tab the board's, Details the schematic's below the
-//! selection's Properties.
+//! called unchanged. The left panel shows the chosen one.
 
 use super::rules_panel::quiet;
 use super::*;
@@ -10,8 +8,22 @@ use crate::activity::Activity;
 impl SheetView {
     /// What activity `a` shows, or a quiet line saying where it is when
     /// there's nothing to show now.
-    #[allow(dead_code)] // the left panel and palettes (U3, U4) show these
     pub(crate) fn activity_body(&mut self, a: Activity, cx: &mut Context<Self>) -> AnyElement {
+        match a {
+            Activity::Library => return self.library_body(cx),
+            // Design Check's list, then the rules (a board's).
+            Activity::Check => {
+                let list = self.check_content(cx);
+                return div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.0))
+                    .child(list)
+                    .children(self.activity_card(a, cx))
+                    .into_any_element();
+            }
+            _ => {}
+        }
         let mut body = div().flex().flex_col().gap(px(3.0));
         // The Layers card is pinned above the Board tab today; the activity
         // holds it with the board's settings.
@@ -25,14 +37,12 @@ impl SheetView {
         .into_any_element()
     }
 
-    /// The cards of activity `a`, if it has any to show now. The old tabs
-    /// stack these, showing nothing where an activity has nothing.
+    /// The cards of activity `a`, if it has any to show now.
     pub(crate) fn activity_card(&self, a: Activity, cx: &mut Context<Self>) -> Option<AnyElement> {
         let board = self.board_ref();
         let card = match a {
-            // The library has its own panel on the left, and Check its own
-            // tab (it needs the report worked out while rendering): only
-            // the rules card is here.
+            // The library and Check's list are drawn by `activity_body`:
+            // only the rules card is here.
             Activity::Library => return None,
             Activity::Check => self.rules_card(board?, cx),
             Activity::Layers => div()
@@ -76,8 +86,7 @@ impl SheetView {
 /// What an activity with nothing to show says.
 fn activity_empty(a: Activity) -> &'static str {
     match a {
-        Activity::Library => "The library is in the panel on the left.",
-        Activity::Check => "No board on this page: Design Check is in the Check tab.",
+        Activity::Library | Activity::Check => "",
         Activity::Layers | Activity::Route | Activity::Pours => "No PCB on this page.",
         Activity::Cost => "No cost hints for this board.",
         Activity::Tidy => "Tools ▸ Tidy Sheet… or Annotate Parts… opens here.",

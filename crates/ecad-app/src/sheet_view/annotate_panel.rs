@@ -18,8 +18,7 @@ impl SheetView {
         self.pin_table = None;
         self.tidying = None;
         self.annotating = Some(AnnotateMode::FillGaps);
-        self.show_right = true;
-        self.right_tab = RightTab::Details;
+        self.open_activity(Activity::Tidy);
         cx.notify();
     }
 

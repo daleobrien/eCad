@@ -6,7 +6,7 @@ use crate::text_edit::TextEdit;
 use ecad_core::copper_edit::CopperField;
 use ecad_core::draft_edit::DraftField;
 use ecad_core::shape_edit::ShapeField;
-use ecad_core::{InspectorTab, Pt, TitleBlock};
+use ecad_core::{Pt, TitleBlock};
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -230,38 +230,6 @@ impl PlacementField {
             PlacementField::Rotation => "Rotation",
             PlacementField::X => "X",
             PlacementField::Y => "Y",
-        }
-    }
-}
-
-/// Which tab the right panel shows.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum RightTab {
-    Details,
-    Check,
-    Board,
-}
-
-impl From<RightTab> for InspectorTab {
-    fn from(tab: RightTab) -> Self {
-        match tab {
-            RightTab::Details => InspectorTab::Details,
-            RightTab::Check => InspectorTab::Check,
-            RightTab::Board => InspectorTab::Board,
-        }
-    }
-}
-
-impl From<InspectorTab> for RightTab {
-    fn from(tab: InspectorTab) -> Self {
-        match tab {
-            InspectorTab::Details => RightTab::Details,
-            InspectorTab::Check => RightTab::Check,
-            // The title block now lives in the sheet's details.
-            InspectorTab::Title => RightTab::Details,
-            InspectorTab::Board => RightTab::Board,
-            // Layers are now a card in the PCB panel.
-            InspectorTab::Layers => RightTab::Board,
         }
     }
 }

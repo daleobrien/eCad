@@ -2,6 +2,7 @@
 //! control points, in-place text editing, clipboard, undo and saving.
 
 mod activities;
+mod activity_bar;
 mod annotate_panel;
 mod arrange_panel;
 mod auto_place;
@@ -111,8 +112,9 @@ use self::toolbar::ToolbarPopup;
 pub(crate) use self::tooltips::{IconTooltip, TextTooltip};
 pub(crate) use self::types::{
     BoardDrag, BoardField, ClassField, Drag, EditState, EditTarget, FabField, InspectorField,
-    NetField, PlacementField, PourField, ReplaceText, RightTab, TitleField, TrackPiece,
+    NetField, PlacementField, PourField, ReplaceText, TitleField, TrackPiece,
 };
+use crate::activity::Activity;
 use crate::settings::{palette, ui};
 use crate::text_edit::TextEdit;
 use ecad_core::shape_edit::ShapeField;
@@ -136,8 +138,8 @@ use crate::render::{
 };
 
 use ui::{
-    BOTTOM_CHROME, INSPECTOR_TOP, INSPECTOR_WIDTH, LIBRARY_WIDTH, MAX_ZOOM, MIN_ZOOM, PICK_PIXELS,
-    TOOLBAR_HEIGHT, TOP_CHROME, UNDO_LIMIT,
+    ACTIVITY_BAR_WIDTH, BOTTOM_CHROME, INSPECTOR_TOP, INSPECTOR_WIDTH, LIBRARY_WIDTH, MAX_ZOOM,
+    MIN_ZOOM, PICK_PIXELS, TOOLBAR_HEIGHT, TOP_CHROME, UNDO_LIMIT,
 };
 
 pub struct SheetView {
@@ -163,9 +165,11 @@ pub struct SheetView {
     ink_color: RGBA,
     ink_width: f64,
     ink_style: LineStyle,
-    show_library: bool,
+    /// Whether the left panel (the chosen activity) is shown.
+    show_left: bool,
     show_right: bool,
-    right_tab: RightTab,
+    /// The activity the left panel shows.
+    activity: Activity,
     library: Option<Vec<LibraryEntry>>,
     /// The names of the library's footprints, read with `library`.
     library_footprints: Vec<String>,

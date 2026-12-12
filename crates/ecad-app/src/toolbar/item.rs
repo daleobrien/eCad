@@ -204,8 +204,8 @@ impl ToolbarItem {
     /// The tooltip and palette label.
     pub(crate) fn label(self) -> &'static str {
         match self {
-            ToolbarItem::ToggleLibrary => "Library",
-            ToolbarItem::ToggleInspector => "Inspector",
+            ToolbarItem::ToggleLibrary => "Left Panel",
+            ToolbarItem::ToggleInspector => "Properties",
             ToolbarItem::Place(kind) => Icon::for_kind(kind).label(),
             ToolbarItem::Rotate => "Rotate",
             ToolbarItem::Flip => "Flip",

@@ -100,10 +100,10 @@ impl SheetView {
     /// Open the search box (showing the library if it's hidden) and type into
     /// it, or close it if it's open.
     pub(crate) fn toggle_library_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.library_search.is_some() && self.show_library {
+        if self.library_search.is_some() && self.show_left && self.activity == Activity::Library {
             self.library_search = None;
         } else {
-            self.show_library = true;
+            self.open_activity(Activity::Library);
             self.commit_edit(cx);
             self.library_search = Some(LibrarySearch {
                 edit: TextEdit::default(),

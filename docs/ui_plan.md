@@ -283,17 +283,19 @@ what is activity takes judgement; keep every control reachable).
 
 *Recommended model: Sonnet.*
 
-- [ ] `crates/ecad-app/src/activity.rs` as in the design, with tests:
+*Done 2026-12-12: `activity_bar.rs` draws the bar (36 px, two-letter buttons with tooltips, the chosen one lit, greyed when the focus doesn't suit, badges: Check's errors, Route's connections to route) and the left panel (`:: NAME [–][↑]`, the two buttons drawn but inert with "coming" tooltips, body scrolling; the library keeps its own header and scrolling rows). `show_library` is now `show_left`; the bar's pure click logic is `activity::bar_click` / `switch_for`. The library is `library_body` (Library activity), Check's list `check_content` plus the rules card (Check activity); `RightTab`, `show_inspector_tab`, `clicked_tab`, `inspector_panel`, `board_panel` and its Layers pin are gone, the right panel is `properties_panel(focus())`. Call sites: clicks, drags and tools on the board and sheet (board_input, draft, pour_tool, keepout_tool, nudge_drag, input, block_card, Find and Replace, pin table) show Properties; Add Pour, Tidy Sheet, Annotate, Compare With, History, the status pill and the toolbar's Layers, PCB Settings and Check buttons open Pours, Tidy, Changes, History, Check and Layers; the Check list's "Show connections" opens Route (switching focus). Arrange's ghosts follow the focus. Deviations: the saved view state keeps its old `inspector_tab` field (no format change): Check saves as Check, Layers/Route/Pours/Cost as Board, the rest as Details; loading maps Check to Check, Board/Layers to Layers and Details/Title to Library, and `show_inspector` is still Properties. Layers' card no longer pins above the board's other cards. "Swaps to review" for the schematic is only in Route (board focus); Variants and Calculators are in their activities, not under the sheet's details. The toolbar's Library and Inspector buttons are now "Left Panel" and "Properties".*
+
+- [x] `crates/ecad-app/src/activity.rs` as in the design, with tests:
   ids unique, every activity in `ALL`, `suits` as in the table.
-- [ ] A narrow activity bar at the window's left edge; the left panel
+- [x] A narrow activity bar at the window's left edge; the left panel
   shows the chosen activity's body under its title row (`:: NAME [-][^]`,
   the buttons inert until U4).
-- [ ] The library moves into the Library activity; `show_library` becomes
+- [x] The library moves into the Library activity; `show_library` becomes
   "left panel shown".
-- [ ] Activities that don't suit the focus are greyed in the bar; choosing
+- [x] Activities that don't suit the focus are greyed in the bar; choosing
   one switches focus.
-- [ ] Badges: Check errors, Route connections left.
-- [ ] `RightTab` and the right panel's tabs are removed; every
+- [x] Badges: Check errors, Route connections left.
+- [x] `RightTab` and the right panel's tabs are removed; every
   `show_inspector_tab(RightTab::Board | Check)` call opens the matching
   activity instead (`sheet_view/board_input.rs`, `check_panel.rs`,
   `check_status.rs`, `block_card.rs`, `annotate_panel.rs`,

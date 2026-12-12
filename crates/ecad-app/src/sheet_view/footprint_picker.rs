@@ -43,6 +43,7 @@ pub(crate) struct FootprintChoice {
     /// The sidebar as it was, put back afterwards.
     was_shown: bool,
     was_tab: LibraryTab,
+    was_activity: Activity,
 }
 
 /// The footprint drawing's size in the Footprint row, in window pixels.
@@ -212,11 +213,12 @@ impl SheetView {
             .unwrap_or_default();
         let current = current.map(str::to_string);
         let pick_from = current.clone().unwrap_or(first);
-        let (was_shown, was_tab) = match self.footprint_choice.take() {
-            Some(choice) => (choice.was_shown, choice.was_tab),
-            None => (self.show_library, self.library_tab),
+        let (was_shown, was_tab, was_activity) = match self.footprint_choice.take() {
+            Some(choice) => (choice.was_shown, choice.was_tab, choice.was_activity),
+            None => (self.show_left, self.library_tab, self.activity),
         };
-        self.show_library = true;
+        self.show_left = true;
+        self.activity = Activity::Library;
         self.library_tab = LibraryTab::Footprints;
         self.library_search = None;
         self.ensure_library();
@@ -233,6 +235,7 @@ impl SheetView {
             picked,
             was_shown,
             was_tab,
+            was_activity,
         });
         self.reveal_picked(true);
         self.update_caret_blink(cx);
@@ -313,17 +316,18 @@ impl SheetView {
 
     /// Whether the library sidebar is open, and on which list, as it is to
     /// be saved with the drawing: as it was before choosing a footprint.
-    pub(crate) fn library_to_save(&self) -> (bool, LibraryTab) {
+    pub(crate) fn library_to_save(&self) -> (bool, LibraryTab, Activity) {
         match self.footprint_choice.as_ref() {
-            Some(choice) => (choice.was_shown, choice.was_tab),
-            None => (self.show_library, self.library_tab),
+            Some(choice) => (choice.was_shown, choice.was_tab, choice.was_activity),
+            None => (self.show_left, self.library_tab, self.activity),
         }
     }
 
     /// Stop choosing, putting the sidebar back as it was.
     pub(crate) fn end_footprint_choice(&mut self) {
         if let Some(choice) = self.footprint_choice.take() {
-            self.show_library = choice.was_shown;
+            self.show_left = choice.was_shown;
+            self.activity = choice.was_activity;
             self.library_tab = choice.was_tab;
             self.library_search = None;
         }

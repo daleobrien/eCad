@@ -66,7 +66,7 @@ impl SheetView {
                 self.toggle_routing(cx);
             }
             // The tool's settings show in the PCB's details.
-            self.show_inspector_tab(RightTab::Board);
+            self.show_properties();
         }
         self.draft_tool = tool;
         self.draft_points.clear();

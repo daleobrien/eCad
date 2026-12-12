@@ -12,7 +12,7 @@ One row along the top, as in the Swift app. There are two layouts: the
 **schematic** toolbar, and the **PCB** toolbar, shown while you route, have
 something on the board selected, or have just clicked in the board.
 
-- Schematic: the library and inspector toggles at either end; the place tools
+- Schematic: the left-panel and Properties toggles at either end; the place tools
   (text, line, rectangle, circles, arcs, curve, pin, **wire**, net label) and
   **Not Connected** (`no-connect`);
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
@@ -315,10 +315,31 @@ before).
 
 ## Panels
 
-The right-hand panel (the inspector button at the toolbar's right end) shows
-the details of whatever you last clicked. Clicking a part, on the sheet or a
-footprint on the board, opens the panel on its details if it was closed or
-showing the design check:
+The window has three parts besides the canvas.
+
+- The **activity bar** down the left edge has a button for each activity,
+  labelled with two letters (hover for the name): **Li**brary, **La**yers,
+  **Ro**ute, **Ck** (Check), **Po**urs, **Ti**dy, **Va**riants, **Co**st,
+  **Ch**anges, **Ca**lculators and **Hi**story. The chosen one is lit;
+  click it again to hide or show the left panel. Activities that don't suit
+  what you're working on (Route on the schematic, Tidy on the board) are
+  greyed: choosing one hands the focus over to that side. With no board in
+  the drawing, the board's activities open to say "No PCB on this page."
+  Check shows its error count on its button and Route the connections still
+  to route.
+- The **left panel** shows the chosen activity under a title row
+  (`:: ROUTE`; its roll-up and float buttons come later). The library is the
+  Library activity; Design Check's list, the board's settings and Layers,
+  routing, pours, tidy and annotate, variants, cost, the changes and history
+  cards and the calculators each have theirs. The toolbar's left-panel button
+  hides and shows it.
+- The **Properties** panel on the right (the button at the toolbar's right
+  end) shows the details of whatever you last clicked, on the side the
+  focus is on. Clicking a part, on the sheet or a footprint on the board,
+  opens it if it was closed. The tabs it once had are gone: Check and the
+  board's cards are activities now.
+
+Properties:
 
 - **Part or item** — a part's details are a stack of cards. The first has
   its reference (bold) and value, each in a rounded box: click to type in
@@ -419,7 +440,7 @@ fab profile):
 Design Check also runs **as you work**. The light at the right of the
 toolbar says how things stand ("All good", "7 to route · 1 error · 2
 warnings"): green, amber with warnings or connections left, red with errors.
-Click it for the **Check** tab, which lists the problems worst first. Each
+Click it for the **Check** activity, which lists the problems worst first. Each
 says why it matters, then:
 
 - **Show** jumps to it (clicking the problem does too).

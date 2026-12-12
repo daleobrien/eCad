@@ -10,10 +10,11 @@ impl ToolbarItem {
     pub(crate) fn help(self) -> &'static str {
         match self {
             ToolbarItem::ToggleLibrary => {
-                "Show or hide the library: its parts to drag onto the sheet, and its footprints."
+                "Show or hide the left panel: the activity chosen in the bar beside it (the library, \
+                 Route, Check ...)."
             }
             ToolbarItem::ToggleInspector => {
-                "Show or hide the details of what's selected, or of the sheet."
+                "Show or hide Properties: the details of what's selected, or of the sheet."
             }
             ToolbarItem::Select => "Pick, move and edit things. Esc gets you back here.",
             ToolbarItem::Pan => "Drag anywhere to move the view.",

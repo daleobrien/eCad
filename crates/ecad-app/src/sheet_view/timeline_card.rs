@@ -82,8 +82,7 @@ impl SheetView {
             versions,
             told: RefCell::new(None),
         });
-        self.show_right = true;
-        self.right_tab = RightTab::Details;
+        self.open_activity(Activity::History);
         cx.notify();
     }
 

@@ -122,10 +122,9 @@ impl SheetView {
         }
     }
 
-    pub(crate) fn library_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_library {
-            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        }
+    /// The Library activity's body: the parts and footprints, with their
+    /// search box and the library's folder, filling the left panel.
+    pub(crate) fn library_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.ensure_library();
         let tab = self.library_tab;
         let tree = self.library_tree(tab);
@@ -206,17 +205,10 @@ impl SheetView {
             .child(rows);
         div()
             .id("ecad-library")
-            .absolute()
-            .top(px(TOOLBAR_HEIGHT))
-            .bottom(px(34.0))
-            .left(px(0.0))
-            .w(px(LIBRARY_WIDTH))
-            .bg(rgb(palette::PANEL_BG))
-            .border_1()
-            .border_color(rgb(palette::BORDER))
+            .flex_1()
+            .min_h(px(0.0))
             .flex()
             .flex_col()
-            .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
             .child(header)
             .child(
                 div()

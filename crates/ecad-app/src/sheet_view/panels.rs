@@ -1,8 +1,6 @@
-use super::library_edit::EditKind;
 use super::rules_panel::quiet;
 use super::segmented::{chooser, Choice};
 use super::*;
-use crate::activity::Activity;
 use crate::focus::Focus;
 
 /// The width of the labels before the fields in the details panels: room for
@@ -21,23 +19,6 @@ pub(crate) fn field_label(label: impl Into<SharedString>) -> Div {
 }
 
 impl SheetView {
-    /// Open the inspector (if it is closed) on `tab`. The sheet keeps its
-    /// zoom and position rather than refitting, so nothing jumps.
-    pub(crate) fn show_inspector_tab(&mut self, tab: RightTab) {
-        self.show_right = true;
-        self.right_tab = tab;
-    }
-
-    /// What the inspector shows after a click: the PCB's details when the
-    /// click was on the board, otherwise the details of the selection.
-    pub(crate) fn clicked_tab(&self) -> RightTab {
-        if self.in_pcb {
-            RightTab::Board
-        } else {
-            RightTab::Details
-        }
-    }
-
     /// Whether `selected` is one part with details, whose reference and
     /// value head the panel in place of "Part Details".
     fn titled_by_part(&self, selected: &[Uuid]) -> bool {
@@ -51,42 +32,18 @@ impl SheetView {
             .is_some_and(|part| part.info.is_some())
     }
 
-    /// The Details tab: the schematic selection's Properties, with the
-    /// schematic's activities (History, Changes, Variants, Calculators)
-    /// around them where they were before the split, until the activity
-    /// bar (U3) gives them a place of their own.
-    pub(crate) fn inspector_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_right || self.right_tab != RightTab::Details {
+    /// The right panel: Properties, for the side the focus is on.
+    pub(crate) fn right_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if !self.show_right {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
-        let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
-        // Annotate's or Tidy Sheet's preview stands in for the details while
-        // it's open.
-        if let Some(tidy) = self.activity_card(Activity::Tidy, cx) {
-            return inspector_frame(content.child(tidy));
-        }
-        // So do Find and Replace and a new part's pin table, in Properties.
-        let taken_over = self.replacing.is_some() || self.pin_table.is_some();
-        if !taken_over {
-            // The history timeline, then the changes while comparing.
-            content = content
-                .children(self.activity_card(Activity::History, cx))
-                .children(self.activity_card(Activity::Changes, cx));
-        }
-        content = content.child(self.properties_panel(Focus::Schematic, cx));
-        let sheet_itself = self.edited_part().is_none() && !self.editing_footprint();
-        if !taken_over && sheet_itself {
-            match self.selection.len() {
-                // The sheet's variants, and swaps to review (also in Route).
-                0 => {
-                    content = content
-                        .children(self.activity_card(Activity::Variants, cx))
-                        .children(self.swapped_card(cx));
-                }
-                1 => content = content.children(self.activity_card(Activity::Calculators, cx)),
-                _ => {}
-            }
-        }
+        let side = self.focus();
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap(px(3.0))
+            .p(px(8.0))
+            .child(self.properties_panel(side, cx));
         inspector_frame(content)
     }
 
@@ -107,14 +64,6 @@ impl SheetView {
             },
         }
         .into_any_element()
-    }
-
-    /// Whether a footprint from the library is being edited.
-    fn editing_footprint(&self) -> bool {
-        matches!(
-            self.library_edit.as_ref().map(|e| &e.kind),
-            Some(EditKind::Footprint { .. })
-        )
     }
 
     /// The counts heading Properties when nothing is selected: the sheet's
@@ -227,46 +176,6 @@ impl SheetView {
             }
         }
         content
-    }
-
-    /// The Board tab: what's picked on the board, or with nothing picked
-    /// the board's activities stacked as they were before the split
-    /// (Layers' settings, Cost, Route, Pours, Check's rules).
-    pub(crate) fn board_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_right || self.right_tab != RightTab::Board {
-            return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        }
-        let mut content = div().flex().flex_col().gap(px(3.0)).p(px(8.0));
-        content = content.child(self.properties_panel(Focus::Board, cx));
-        if self.board_itself_picked() {
-            for a in [
-                Activity::Layers,
-                Activity::Cost,
-                Activity::Route,
-                Activity::Pours,
-                Activity::Check,
-            ] {
-                content = content.children(self.activity_card(a, cx));
-            }
-        }
-        self.board_panel_frame(content, cx)
-    }
-
-    /// Whether nothing on the board is picked, so its own settings show:
-    /// no footprint, track, via, pour or keep-out, and no footprint being
-    /// edited.
-    fn board_itself_picked(&self) -> bool {
-        let Some(board) = self.board_ref() else {
-            return false;
-        };
-        self.board_selection.is_empty()
-            && !self
-                .picked_keepout
-                .is_some_and(|id| board.keepouts.iter().any(|k| k.id == id))
-            && !self
-                .picked_pour
-                .is_some_and(|id| board.zones.iter().any(|z| z.id == id))
-            && !self.editing_footprint()
     }
 
     /// The board selection's cards, or the board's summary with nothing
@@ -472,37 +381,6 @@ impl SheetView {
         content
     }
 
-    /// The PCB panel around `content`: the Layers card pinned at its top,
-    /// and `content` scrolling below it.
-    fn board_panel_frame(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
-        let layers = self
-            .layers_card(cx)
-            .map(|card| div().flex_none().px(px(8.0)).pt(px(8.0)).child(card));
-        div()
-            .id("ecad-board")
-            .absolute()
-            .top(px(INSPECTOR_TOP))
-            .bottom(px(34.0))
-            .right(px(0.0))
-            .w(px(INSPECTOR_WIDTH))
-            .bg(rgb(palette::PANEL_BG))
-            .border_1()
-            .border_color(rgb(palette::BORDER))
-            .flex()
-            .flex_col()
-            .on_mouse_down(MouseButton::Left, |_e, _w, _c| {})
-            .children(layers)
-            .child(
-                div()
-                    .id("ecad-board-details")
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_y_scroll()
-                    .child(content),
-            )
-            .into_any_element()
-    }
-
     /// The board's own settings: scale, size, copper layers and its make-up.
     pub(crate) fn board_settings(&self, board: &ecad_core::Board, cx: &mut Context<Self>) -> Div {
         let mut content = div().flex().flex_col().gap(px(3.0));
@@ -597,7 +475,7 @@ impl SheetView {
     }
 }
 
-/// The Details panel down the right, holding `content`.
+/// The Properties panel down the right, holding `content`.
 fn inspector_frame(content: Div) -> AnyElement {
     div()
         .id("ecad-inspector")

@@ -58,7 +58,7 @@ impl SheetView {
         };
         self.board_selection.clear();
         self.board_selection.insert(track);
-        self.show_inspector_tab(RightTab::Board);
+        self.show_properties();
         self.nudge = NudgeState::default();
         self.board_drag = BoardDrag::Nudge {
             route,

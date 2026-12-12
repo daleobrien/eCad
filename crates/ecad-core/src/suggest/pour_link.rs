@@ -164,13 +164,10 @@ fn through_pour(
 ) -> Option<(f64, Laying)> {
     let setup = super::setup(drawing)?;
     let copper = BoardCopper::with_fills(drawing, footprints, Some(fills));
-    let pad_at = |at: Pt| {
-        copper
-            .pads
-            .iter()
-            .position(|pad| pad.center.distance(at) < 1e-6)
+    let (a, b) = match super::end_pads(&copper, request.from, request.to) {
+        (Some(a), Some(b)) => (a, b),
+        _ => return None,
     };
-    let (a, b) = (pad_at(request.from)?, pad_at(request.to)?);
     let net = copper.pads[a].net?;
     let pieces: Vec<Piece> = fills
         .iter()

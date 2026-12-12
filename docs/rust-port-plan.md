@@ -1534,3 +1534,13 @@ original Swift sources have been removed from the repository.
   Advanced fold, the view toggles on a Show row. Cmd-K: "Route all or
   selected" and "Fix faulty routes" replace Route all and Compare
   routings. No drawing file format change.
+- **2026-12-12 (R9 fix):** pads stacked on both faces. A footprint on
+  each face can centre pads of different nets at one spot (a reversible
+  controller module: U1 underneath, U2 on top). The router found a
+  connection's end pads by their centre alone, so it could take the far
+  face's pad on another net and report the end "too close to another
+  net's copper": on 36Keys nothing routed. `suggest::end_pads` now takes
+  the pair on one net from the pads at each end; the stages' layers and
+  pad references, `joined` and joining through a pour use it. On 36Keys
+  Topological routes 11 of the 14 connections still needing a track (the
+  rest are joined by pours). No drawing file format change.

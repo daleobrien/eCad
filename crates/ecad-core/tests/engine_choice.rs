@@ -420,6 +420,49 @@ fn best_of_all_runs_every_engine_every_way_and_ranks_them() {
 }
 
 #[test]
+fn a_pad_under_the_end_on_the_far_face_is_not_taken_for_it() {
+    let (mut drawing, footprints) = board();
+    // R3 sits under R2, on the bottom, on a net of its own (wired to R4):
+    // two pads centred at one spot, on different nets and faces.
+    let r3 = part(3, vec![pin(1, Pt::new(0.0, 20.0))]);
+    let r4 = part(4, vec![pin(1, Pt::new(50.0, 20.0))]);
+    let wire = Part::new(
+        vec![Primitive::new(
+            PrimitiveKind::Wire,
+            vec![Pt::new(0.0, 20.0), Pt::new(50.0, 20.0)],
+        )],
+        None,
+    );
+    let under = BoardPlacement {
+        side: Some(CopperLayer::Bottom),
+        ..placement(&r3, PAD_B)
+    };
+    let apart = placement(&r4, Pt::new(30.0, 10.0));
+    drawing.pages[0].parts.extend([r3, r4, wire]);
+    let page = drawing.board_page_index().unwrap();
+    let board = drawing.pages[page].board.as_mut().unwrap();
+    let r2 = board.placements[1].id;
+    // Filed first, where a lookup by the point alone finds it.
+    board.placements.insert(0, under);
+    board.placements.push(apart);
+    let mut found = Vec::new();
+    suggest_steered(
+        &drawing,
+        &footprints,
+        &wanted(),
+        Steer::default(),
+        &mut |s| {
+            found.push(s);
+            true
+        },
+    );
+    let laying = found[0].result.as_ref().expect("routes to R2's pad");
+    let route = laying.records().next().unwrap();
+    assert_eq!(route.to_pad.as_ref().map(|p| p.placement), Some(r2));
+    assert!(laying.tracks.iter().all(|t| t.layer == CopperLayer::Top));
+}
+
+#[test]
 fn ways_that_find_nothing_are_kept_apart_and_rank_last() {
     let (drawing, footprints) = board();
     let board = drawing.pages[drawing.board_page_index().unwrap()]

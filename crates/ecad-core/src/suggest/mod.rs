@@ -110,25 +110,50 @@ pub struct Suggestion {
     pub result: Result<Laying, Why>,
 }
 
-/// The pad centred at `at`, as a reference that moves with its footprint.
-pub(crate) fn pad_ref(copper: &BoardCopper, at: Pt) -> Option<PadRef> {
+/// The pads centred at `at`: usually one, but footprints on both faces
+/// can put a pad on each at one spot.
+fn pads_at(copper: &BoardCopper, at: Pt) -> impl Iterator<Item = usize> + '_ {
     copper
         .pads
         .iter()
-        .find(|pad| pad.center.distance(at) < 1e-6)
-        .map(|pad| PadRef {
-            placement: pad.placement,
-            pad: pad.index,
+        .enumerate()
+        .filter(move |(_, pad)| pad.center.distance(at) < 1e-6)
+        .map(|(i, _)| i)
+}
+
+/// The pads a connection from `a` to `b` joins: of the pads centred at
+/// each, a pair on one net when there is one (footprints on both faces can
+/// stack pads of different nets at one spot), else the first at each.
+pub(crate) fn end_pads(copper: &BoardCopper, a: Pt, b: Pt) -> (Option<usize>, Option<usize>) {
+    for i in pads_at(copper, a) {
+        let Some(net) = copper.pads[i].net else {
+            continue;
+        };
+        if let Some(j) = pads_at(copper, b).find(|&j| copper.pads[j].net == Some(net)) {
+            return (Some(i), Some(j));
+        }
+    }
+    (pads_at(copper, a).next(), pads_at(copper, b).next())
+}
+
+/// The pad centred at `at` on any of `layers` (a bitmask), as a reference
+/// that moves with its footprint.
+pub(crate) fn pad_ref(copper: &BoardCopper, at: Pt, layers: u32) -> Option<PadRef> {
+    pads_at(copper, at)
+        .find(|&i| copper.pads[i].layers & layers != 0)
+        .map(|i| PadRef {
+            placement: copper.pads[i].placement,
+            pad: copper.pads[i].index,
         })
 }
 
-/// The copper layers of the pad centred at `at` (a bitmask), or the top.
-pub(crate) fn layers_at(copper: &BoardCopper, at: Pt) -> u32 {
-    copper
-        .pads
-        .iter()
-        .find(|pad| pad.center.distance(at) < 1e-6)
-        .map_or(layer_bit(CopperLayer::Top), |pad| pad.layers)
+/// The copper layers (a bitmask) of the pads a connection from `a` to `b`
+/// joins (see [`end_pads`]); the top for an end that isn't a pad.
+pub(crate) fn end_layers(copper: &BoardCopper, a: Pt, b: Pt) -> (u32, u32) {
+    let (x, y) = end_pads(copper, a, b);
+    let layers =
+        |p: Option<usize>| p.map_or(layer_bit(CopperLayer::Top), |p| copper.pads[p].layers);
+    (layers(x), layers(y))
 }
 
 /// The route `request` asks for, round the copper `router` knows, styled by
@@ -284,14 +309,10 @@ pub fn joined(
 ) -> bool {
     let fills = pours.of(drawing, footprints);
     let copper = BoardCopper::with_fills(drawing, footprints, Some(fills));
-    let group = |at: Pt| {
-        copper
-            .pads
-            .iter()
-            .position(|pad| pad.center.distance(at) < 1e-6)
-            .map(|i| copper.group[i])
-    };
-    matches!((group(a), group(b)), (Some(x), Some(y)) if x == y)
+    match end_pads(&copper, a, b) {
+        (Some(x), Some(y)) => copper.group[x] == copper.group[y],
+        _ => false,
+    }
 }
 
 /// Put `laying` on the board in `drawing`.

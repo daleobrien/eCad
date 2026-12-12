@@ -11,7 +11,7 @@ use crate::connections::End;
 use crate::geometry::Pt;
 use crate::laid::{Ends, Laying};
 use crate::route::Start;
-use crate::suggest::{diagnose, layers_at, pad_ref, Request, Why};
+use crate::suggest::{diagnose, end_layers, pad_ref, Request, Why};
 use crate::topo::{LayerPaint, Map, NoWay, Plan, Steer};
 
 /// Finds a way from one end to the other: a corridor of legs, with vias
@@ -123,9 +123,9 @@ impl RouteEngine for Staged {
             .map_err(|no| diagnose(router, start, half, no))?;
         let ends = Ends {
             from: request.from,
-            from_pad: pad_ref(copper, request.from),
+            from_pad: pad_ref(copper, request.from, from.1),
             to: request.to,
-            to_pad: pad_ref(copper, request.to),
+            to_pad: pad_ref(copper, request.to, to.1),
         };
         let style = (job.style_of)(net);
         Ok(self.shaper.shape(job, &map, &plan, (style, width), ends))
@@ -150,12 +150,9 @@ impl Ready {
     pub(crate) fn new(job: &Job, request: Request) -> Result<Self, Why> {
         let (router, setup) = (job.router, job.setup);
         let copper = router.copper();
-        let from_layers = request
-            .from_layers
-            .unwrap_or_else(|| layers_at(copper, request.from));
-        let to_layers = request
-            .to_layers
-            .unwrap_or_else(|| layers_at(copper, request.to));
+        let (pad_from, pad_to) = end_layers(copper, request.from, request.to);
+        let from_layers = request.from_layers.unwrap_or(pad_from);
+        let to_layers = request.to_layers.unwrap_or(pad_to);
         let layer = setup
             .stack
             .iter()

@@ -1,7 +1,7 @@
 # Using eCad
 
 The sheet is the schematic editor; a PCB, when a page has one, sits on the sheet
-as a tinted board panel. Library parts come from the sidebar and get the next
+as a tinted board panel. Library parts come from the Library activity and get the next
 free reference (U1, U2, R1…).
 
 eCad reopens the drawing you used last (or the file named on the command line).
@@ -9,8 +9,7 @@ eCad reopens the drawing you used last (or the file named on the command line).
 ## The toolbar
 
 One row along the top, as in the Swift app. There are two layouts: the
-**schematic** toolbar, and the **PCB** toolbar, shown while you route, have
-something on the board selected, or have just clicked in the board.
+**schematic** toolbar, and the **PCB** toolbar, shown when the focus is on the board (see the focus chip below).
 
 - Schematic: the left-panel and Properties toggles at either end; the place tools
   (text, line, rectangle, circles, arcs, curve, pin, **wire**, net label) and
@@ -26,9 +25,10 @@ with the active layer, or `(Schematic)`. Click it to switch by hand; going back
 to the schematic puts away routing, the pour, via and footprint tools and the
 board selection. It is hidden when the drawing has no board.
 
+Focus is **Board** while you route, draw a pour, place a via, use a footprint tool, have a board item selected or have last clicked the board; otherwise it is **Schematic**. You switch it by clicking the chip, by choosing an activity that suits the other side (one that doesn't suit is greyed in the activity bar), or by running a Cmd-K command for the other side. Activities and palettes follow the focus (see Panels and activities below).
+
 Buttons grey out when they don't apply. Rest the pointer on a button for its
-name and a line on what it does; the same goes for the layers in the Layers
-panel, the pin types and the fields of a part's details. A layout can be changed by listing
+name and a line on what it does; the same goes for the layers in the Layers activity, the pin types and the fields of a part's details. A layout can be changed by listing
 item names, one per line (`space` and `flexible-space` too), in
 `toolbar-schematic.txt` or `toolbar-pcb.txt` in eCad's state folder; a
 Customise Toolbar sheet is planned.
@@ -56,7 +56,7 @@ Customise Toolbar sheet is planned.
 
 ## The library
 
-The sidebar (the **Library** button at the toolbar's left end) has a switch
+The **Library** activity in the left panel (its **Li** button in the activity bar) has a switch
 at the top between **Parts** and **Footprints**, each with its count, which
 stays in view as the list scrolls. The magnifier beside it (or **⌥⌘F**) opens
 a search box: the list shows only the items whose names hold every word
@@ -82,7 +82,7 @@ its number of units. Dragging it places one unit at a time — A, B, C… — an
 the units share one reference (`U1A`, `U1B`…) and one footprint. Once every
 unit is placed, the next drag starts the next reference. Units move, wire and
 edit on their own; the reference, value and footprint are shared, so changing
-one unit changes them all, in the Details panel or by double-clicking a
+one unit changes them all, in Properties or by double-clicking a
 label on the sheet (a unit's reference label edits the shared reference,
 without its letter). On the PCB the units are one component: one
 footprint and one line in the BOM.
@@ -110,14 +110,14 @@ footprint and one line in the BOM.
   into its primitives, which remember the part, so grouping all of them again
   restores it (reference, details and library link).
 - **Making a part:** select some drawing (lines, shapes, pins, text) and
-  **Group** it; the Details panel then offers **Make Part**, which gives the
+  **Group** it; Properties then offers **Make Part**, which gives the
   group a reference (the next free U), value, footprint and the other details,
   all editable there.
 - **Save Part…** in the schematic toolbar (the same button as the PCB's Save
   Footprint…) saves the selection to the library as a new `.ecadpart`: it
   groups the selection if it's more than one part, gives it a part's details
   if it has none, and asks where to save it (starting in the library folder).
-  Saved inside the library, it appears in the sidebar, and the part on the
+  Saved inside the library, it appears in the Library activity, and the part on the
   sheet becomes a copy of it. The saved part sits on its first pin (or first
   point), on the grid, and has no number of its own.
 - **Pin types:** a lone pin's details, and the **Pins** list in a part's
@@ -128,8 +128,8 @@ footprint and one line in the BOM.
   KiCad power inputs named like a ground (GND, AGND, VSS…) come in as Ground.
 - **Pin tables:** copy a table of pins from a datasheet or a spreadsheet —
   a row each with the pin's number, name and (if given) type, split by tabs,
-  commas or spaces, with or without a row of headings — then run **New Part from
-  Pin Table** from the command palette (**⌘K**). The Details panel lists the pins it found (types
+  commas or spaces, with or without a row of headings — then run **File ▸ New Part from
+  Pin Table…** (or **⌘K**). Properties lists the pins it found (types
   it guessed from the names, such as GND or VCC, are lighter) and any lines it
   couldn't read; **Paste** reads the clipboard again, and **Place** puts the
   new part, a box with power and inputs down the left and outputs down the
@@ -147,13 +147,11 @@ footprint and one line in the BOM.
   of a library part when the library part is updated. (A saved toolbar layout
   needs `no-connect` added to it.)
 - **One part at a time:** changing a part's details, pin types or footprint
-  in the Details panel changes only that part, never the library or other
-  copies of it. To change the library's part, edit it from the library
-  sidebar (see below): saving that redraws its copies.
+  in Properties changes only that part, never the library or other
+  copies of it. To change the library's part, edit it from the Library activity (see below): saving that redraws its copies.
 - **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
   **⌘Z** / **⇧⌘Z** undo and redo.
-- **Edit ▸ History…** opens the **History** card at the top of the Details
-  panel: a scrubber with a mark per step of the undo history (up to 200),
+- **Edit ▸ History…** opens the **History** activity in the left panel: a scrubber with a mark per step of the undo history (up to 200),
   oldest at the left. Click a mark, or **Oldest**, **Earlier**, **Later**
   and **Latest**, to see the design as it was then; what that step changed
   is described underneath ("R1: moved"). Editing from an earlier step
@@ -210,7 +208,7 @@ a pin already on a net renames that net.
   on another page too, its labels turn into **flags** — a tag pointing at the
   wire, sized to a 5 mm step so a column of them lines up. Power and ground
   symbols are unchanged. To change a label into a symbol (or back), select it
-  and pick one under **Symbol** in the Details panel (hover for its name);
+  and pick one under **Symbol** in Properties (hover for its name);
   the net name stays the same. Every symbol hangs off the same side of the
   label, so switching never flips it — rotate the label to point it up.
 - Wires connect where a corner or end lands on a pin, wire or net label; plain
@@ -313,9 +311,10 @@ typing replaces the selection), and **Backspace** and **Delete** remove the
 selection or the character before or after the caret (**⌥Backspace** the word
 before).
 
-## Panels
+## Panels and activities
 
-The window has three parts besides the canvas.
+
+The window has these parts besides the canvas and the toolbar.
 
 - The **activity bar** down the left edge has a button for each activity,
   labelled with two letters (hover for the name): **Li**brary, **La**yers,
@@ -328,11 +327,19 @@ The window has three parts besides the canvas.
   Check shows its error count on its button and Route the connections still
   to route.
 - The **left panel** shows the chosen activity under a title row
-  (`:: ROUTE  [–][↑]`). The library is the Library activity; Design Check's
-  list, the board's settings and Layers, routing, pours, tidy and annotate,
-  variants, cost, the changes and history cards and the calculators each
-  have theirs. The toolbar's left-panel button, or the title row's **–**,
-  hides it.
+  (`:: ROUTE  [–][↑]`). Each activity has its own body; the list below says what each holds. The toolbar's left-panel button, or the title row's **–**, hides it.
+- **Activities.** Each activity's body holds these cards; the section named is where its features are described:
+  - **Library**: the parts and footprints list (The library).
+  - **Layers**: the board's settings and the Layers card (The PCB).
+  - **Route**: the Connections card (Engine, Compare, Route all, Suggest, Sketch, Bundle, Congestion, New router, Swaps, Nudges, Lengths) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
+  - **Pours**: the Pours card (The PCB).
+  - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
+  - **Variants**: the Variants card and the BOM (Variants).
+  - **Cost**: the Cost and lead time card (The PCB).
+  - **Changes**: the Changes card from File ▸ Compare With… (Files and autosave).
+  - **Calculators**: the Calculator card for the one selected part (Live values).
+  - **History**: the History card from Edit ▸ History… (Selecting and moving).
 - **Command palette (⌘K):** **View ▸ Command Palette…**, or ⌘K, opens a box
   over the canvas. Type to filter: letters in order are enough (`rta` finds
   Route all), and the name's start, a word's start and the menu or activity
@@ -344,8 +351,7 @@ The window has three parts besides the canvas.
   first; one for the other side says "other side" and switches the focus
   before it runs. With nothing typed, the last eight you ran come first
   (kept in `recent-commands.txt` in the state folder). The menus are eCad,
-  File (Export and Import are submenus), Edit and View: the old **Tools**
-  menu is gone. The three KiCad imports moved to **File ▸ Import**, New
+  File (Export and Import are submenus), Edit and View: there is no **Tools** menu. The three KiCad imports moved to **File ▸ Import**, New
   Part from Pin Table… and Upgrade Files… to **File**, and Annotate Parts…
   and Tidy Sheet…, Route Tracks, Add Copper Pour and Draw Keep-out Area to
   **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
@@ -427,8 +433,7 @@ Properties:
   *Mixed* when they differ; type into one and press **Enter** to set it for
   all of them (one ⌘Z undoes it), and a field you don't touch stays as it was
   for each. The index isn't offered, since they'd all get the same
-  reference. **Footprint** chooses one for all of them in the library
-  sidebar. A label shown by only some of them is shown off; clicking it shows
+  reference. **Footprint** chooses one for all of them in the Library activity. A label shown by only some of them is shown off; clicking it shows
   it on all of them, and again hides it on all.
   - **Arrange**, folded away at the foot, lays them out: a **Row**, a
     **Column** or a **Grid** so many **Across** (typed below), filling each
@@ -447,7 +452,7 @@ Properties:
   together ("4 footprints · SW1–SW4"): their **Side** (neither raised when
   they differ; pick one for all), their **Rotation** (or *Mixed*; type a
   number of degrees for all), their **Footprint**, chosen for all in the
-  library sidebar, and **Arrange**, as above, which starts at a 19.05 mm
+  Library activity, and **Arrange**, as above, which starts at a 19.05 mm
   pitch for key switches. Tracks don't follow footprints that move.
 - **PCB** — shown when you click on the board. Clicking the board itself shows
   the same counts, then its settings (scale, width, height, layers); clicking a footprint, track or
@@ -459,14 +464,13 @@ Properties:
   suggested fix won't move it. Typing its X, Y or rotation still moves
   it. Several footprints can be locked or freed together.
 
-The **Check Connections** button, in a group of its own in the toolbar, swaps
-the panel for the design check's problems (see below) until you press it again.
+The **Check Connections** button, in a group of its own in the toolbar, opens the **Check** activity in the left panel, which lists the design check's problems (see below).
 
 ## Title block
 
 Every page has a title block in its bottom-right corner: title, page name,
 revision, date, author/company and "n of m". Click a cell to edit it in place,
-or in the Details panel with nothing selected. An empty title stays empty.
+or in Properties with nothing selected. An empty title stays empty.
 
 ## Checking a design
 
@@ -509,13 +513,12 @@ says why it matters, then:
   saved in the drawing, so a review sees it rather than it vanishing. *Take
   the waiver off* puts it back. A waiver needs a reason.
 
-Connections still to route are one line, with *Show connections* opening
-the board's Connections card. While you drag, the list and light hold still
+Connections still to route are one line, with *Show connections* opening the Connections card in the **Route** activity. While you drag, the list and light hold still
 and catch up when you let go.
 
 ## Net properties and rules
 
-Select a wire or net label to see its **net card** in the Details panel: the
+Select a wire or net label to see its **net card** in Properties: the
 net's name (click to rename it; its labels change with it), its **Class**
 (Signal, Power, Ground, Clock, High-speed, or one of your own), the most
 **Current** it carries and **Voltage** on it, its routing **Priority**, the
@@ -565,7 +568,7 @@ nets teal (signals stay in ink); **Rail** gives each power rail a colour of
 its own. A key under the choice says which colour is which. Selected and
 highlighted nets still show their usual colours, and exports stay in ink.
 
-On the PCB, the board's details have a **Rules** card:
+On the PCB, the **Check** activity's **Rules** card:
 
 - **Fab:** JLCPCB, PCBWay or Custom. JLCPCB's minimums follow the board's
   layers and copper weight (0.1 mm tracks on two layers in 1 oz, 0.09 mm on
@@ -593,7 +596,7 @@ tracks under the fab's minimum an error.
 
 ## Tidying a sheet
 
-**Edit ▸ Tidy Sheet…** opens a card in the details saying what tidying
+**Edit ▸ Tidy Sheet…** opens the **Tidy** activity saying what tidying
 this sheet would change, and shows it on the sheet as faint ghosts before
 anything moves:
 
@@ -672,8 +675,7 @@ put back the way the block is drawn when it's updated.
 ## Variants
 
 Variants are versions of one design that fit different parts, or give some
-a different value: a cheaper board without the USB port, a 5 V build. With
-nothing selected, the sheet's **Variants** card adds them (**Add
+a different value: a cheaper board without the USB port, a 5 V build. With nothing selected, the **Variants** activity's card adds them (**Add
 Variant**), chooses the one shown (or **As drawn**, the design itself),
 renames the one chosen (click its name) and removes it.
 
@@ -756,7 +758,7 @@ redrawn from the library keeps its swap.
 
 ## Numbering parts
 
-**Edit ▸ Annotate Parts…** opens a preview in the Details panel before
+**Edit ▸ Annotate Parts…** opens a preview in the **Tidy** activity before
 anything changes. **Fill gaps** numbers only the parts with none (R?), each
 the lowest number free for its prefix; **Renumber all** numbers every part
 afresh, sheet by sheet, in rows from the top and left to right along each
@@ -772,7 +774,7 @@ are numbered once, together.
 unit of a multi-unit part) or to a net by name
 (switches page, selects it and centres it).
 
-**Edit ▸ Find and Replace…** (**⇧⌘F**) opens a card in the Details panel:
+**Edit ▸ Find and Replace…** (**⇧⌘F**) opens a card in Properties:
 type what to find and what to put in its place, and choose where to look —
 part **Values**, **References** and **Nets** (net labels, on every sheet) —
 and whether to **Match case** or only match the **Whole field**. The list
@@ -815,8 +817,7 @@ is saved as text again; **File ▸ Save Compressed** goes back. The view
 (zoom, pan, selection) is saved too, so those few lines change as you
 look around.
 
-**File ▸ Compare With…** shows what changed since another version. The
-**Changes** card at the top of the Details panel lists the last commits
+**File ▸ Compare With…** shows what changed since another version. The **Changes** activity (its card in the left panel) lists the last commits
 that changed the drawing's file (when it's in a git repository; either
 form, compressed or text, works) and **Another File…**. Choose one to
 compare the drawing as it is now with it:
@@ -866,7 +867,7 @@ by side (inner layers by number); with more it becomes **‹ layer ›** buttons
 **L** still steps through the layers, and a via swaps to the layer at the same
 depth from the other side.
 
-The board's **Cost and lead time** card gives a rough idea of what the
+The **Cost** activity's **Cost and lead time** card gives a rough idea of what the
 board as it stands costs to make and how many days it takes, relative to
 a basic board (two layers, up to 100 × 100 mm, ordinary drills and
 tracks, 1 oz copper: ×1.0, 2–3 days). It lists what raises it (more
@@ -892,9 +893,8 @@ the same control: a grey strip with the chosen option raised in white.
   reference sits where the footprint puts it (in the middle if it doesn't
   say). Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
   layers) are off until you show them in the Layers card (below).
-- **Layers** is a card pinned at the top of the PCB panel; the **Layers**
-  button beside PCB Settings in the PCB toolbar opens the panel with it
-  unfolded (or folds it again). Folded, it names the layer you're working on
+- **Layers** is an activity (its **La** button in the activity bar); the **Layers**
+  button beside PCB Settings in the PCB toolbar opens it in the left panel, unfolded (or folds it again). Folded, it names the layer you're working on
   and has a coloured dot for each layer that shows (a hidden layer has none);
   click a dot to work on that layer. Unfolded it lists
   the board's layers in four groups — **Front** (top copper, then the front's
@@ -1092,7 +1092,7 @@ the same control: a grey strip with the chosen option raised in white.
   keeps out (a track, a via, a part's courtyard) is a Design Check error,
   so a track you draw by hand through one, or a part dragged into one, is
   caught.
-- The board's **Connections** card (click the board itself) shows how
+- The **Connections** card in the **Route** activity (click the board itself) shows how
   routable the placement is: connections still **to route**, how many
   **crossings**, and their total straight-line **length** in millimetres.
   After moving a footprint each shows what the move changed (green ▼ better,
@@ -1259,11 +1259,10 @@ the same control: a grey strip with the chosen option raised in white.
   Shortest first only. Each way is named by engine and order, such as
   "Grid (example) · Shortest first". Ways that lay the same copper show once,
   so an engine that finds the same route as another adds nothing.
-- The **Board** panel edits the selected footprint's side (Top/Bottom),
+- Properties edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.
 - **Pads clear of holes.** When a footprint's bare holes come within one
-  of its copper pads (a reversible hot-swap socket's do), the **Board**
-  panel says so, with **Notch pads clear of holes**: each such pad gets a
+  of its copper pads (a reversible hot-swap socket's do), Properties says so, with **Notch pads clear of holes**: each such pad gets a
   round notch cut out round the hole, the hole's radius plus the fab's
   least gap from a hole to copper (**Hole to track**, 0.28 mm by default).
   The footprint is saved to the library, so every placement of it is
@@ -1306,11 +1305,11 @@ when you're done.
 **Edit…** opens a library part or footprint in a sheet of its own, in place
 of your drawing:
 
-- **A part:** the pencil on its row in the library sidebar. The part opens on
+- **A part:** the pencil on its row in the Library activity. The part opens on
   a sheet with all the schematic tools and its details in the panel. Anything drawn beside it joins it when
   it's saved. A multi-unit part opens with its units side by side, and saves
   back as one part.
-- **A footprint:** the pencil on its row in the sidebar's Footprints list. The
+- **A footprint:** the pencil on its row in the Library activity's Footprints list. The
   footprint opens as loose pads and drawing on an endless board — solder mask
   filling the whole view, with no sheet or board edge — with the PCB's
   footprint tools. Zoom to Fit with nothing picked shows the footprint's area,
@@ -1348,6 +1347,7 @@ Under **File ▸ Import** (or ⌘K):
 
 | Key | Action |
 | --- | ------ |
+| ⌘K | Command palette |
 | ⌘N | New window |
 | ⌘O / ⌘S / ⇧⌘S | Open / Save / Save As |
 | ⌘Z / ⇧⌘Z | Undo / Redo |

@@ -383,13 +383,15 @@ what is activity takes judgement; keep every control reachable).
 
 *Recommended model: Haiku.*
 
-- [ ] `docs/using.md`: rewrite the window tour (focus, activities,
+*Done 2026-12-12: `using.md` rewritten for the window: the focus chip and how focus is decided, the activities and the cards each holds (under Panels and activities), floating and parked palettes, Properties, Cmd-K and the mini-toolbar. Stale names (right panel, Details, sidebar, Tools menu) changed; the feature paragraphs are kept in their sections. Stage 9 ticked in `roadmap.md`. `CLAUDE.md` already listed the new files and panels' role, so it is unchanged. U1–U7 each had a progress entry; U8 adds its own.*
+
+- [x] `docs/using.md`: rewrite the window tour (focus, activities,
   palettes, Properties, Cmd-K, mini-toolbar); move each card's text under
   its activity. Keep the existing per-feature paragraphs.
-- [ ] `docs/roadmap.md`: tick Stage 9.
-- [ ] `CLAUDE.md`: `focus.rs`, `activity.rs`, `palettes.rs`,
+- [x] `docs/roadmap.md`: tick Stage 9.
+- [x] `CLAUDE.md`: `focus.rs`, `activity.rs`, `palettes.rs`,
   `commands_index.rs` in the `ecad-app/src` map; panels' new roles.
-- [ ] A progress log entry in `docs/rust-port-plan.md` per phase (each
+- [x] A progress log entry in `docs/rust-port-plan.md` per phase (each
   phase adds its own; U8 checks they're there).
 
 ## Later

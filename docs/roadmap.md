@@ -97,7 +97,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 9: the window
 
-- [ ] **U1–U8:** focus (schematic or board) decides what's offered;
+- [x] **U1–U8:** focus (schematic or board) decides what's offered;
   activities in a left panel that tear off into floating palettes and park
   when focus doesn't suit them; Properties shows only the selection; Cmd-K
   for every action; a mini-toolbar by the selection. (See

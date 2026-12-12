@@ -1505,3 +1505,9 @@ original Swift sources have been removed from the repository.
   Mini-toolbar and a Cmd-K command turn it off. `board_selection_bounds`,
   `selection_bounds` and `reroute_track` became `pub(crate)`. No drawing
   file format change.
+- **2026-12-12 (U8, UI plan):** docs only. `using.md` describes the window as it
+  is: the focus chip and how focus is decided and switched, the activity bar
+  and each activity's cards, floating and parked palettes, Properties (selection
+  only), Cmd-K and the mini-toolbar. Stale names (right panel, Details, sidebar,
+  Tools menu) now name the activity or Properties. `roadmap.md` ticks Stage 9.
+  `CLAUDE.md` needed no change: its map already lists the new files. No code change.

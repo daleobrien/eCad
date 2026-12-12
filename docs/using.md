@@ -502,7 +502,9 @@ warnings"): green, amber with warnings or connections left, red with errors.
 Click it for the **Check** activity, which lists the problems worst first. Each
 says why it matters, then:
 
-- **Show** jumps to it (clicking the problem does too).
+- **Show** jumps to it (clicking the problem does too). A problem on the
+  board also moves the focus to the board and zooms in on the few
+  millimetres round it (a closer view is kept).
 - A **fix**, where there's an obvious one: *Mark not connected* for a pin
   wired to nothing, *Remove ✕* for a pin marked not connected but wired,
   *Add ground symbol* for ground pins with none, *Annotate* for parts with

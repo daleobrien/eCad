@@ -79,6 +79,40 @@ impl SheetView {
             Place::Board { .. } => None,
         };
         self.reveal(place.page(), point, part, cx);
+        if let Place::Board { page, at } = place {
+            self.zoom_on_board_issue(*page, *at, point);
+        }
+    }
+
+    /// A problem on the board: the focus goes to the board, and the view
+    /// zooms in on the patch of board round it (never out: a closer view
+    /// is kept, just centred).
+    fn zoom_on_board_issue(&mut self, page: usize, at: Pt, point: Pt) {
+        /// How much board, in board millimetres, the view shows round it.
+        const SPAN: f64 = 12.0;
+        self.in_pcb = true;
+        // Board millimetres to sheet millimetres (the board's drawing scale).
+        let scale = self
+            .drawing
+            .pages
+            .get(page)
+            .and_then(|p| p.board.as_ref())
+            .map(|board| {
+                let along = Pt::new(at.x + 1.0, at.y);
+                let to = crate::render::board_to_sheet(board, self.board_from_below, along);
+                (to.x - point.x).hypot(to.y - point.y)
+            })
+            .filter(|s| *s > 0.0)
+            .unwrap_or(1.0);
+        let span = SPAN * scale;
+        let area =
+            ecad_core::geometry::Rect::new(point.x - span / 2.0, point.y - span / 2.0, span, span);
+        let (zoom, ox, oy) = (self.zoom, self.ox, self.oy);
+        self.fill_view_with(area);
+        if self.zoom < zoom {
+            // Already closer than that: keep the zoom, centred as before.
+            (self.zoom, self.ox, self.oy) = (zoom, ox, oy);
+        }
     }
 
     /// Show problem `key` at `place`; a fix that adds parts is shown there

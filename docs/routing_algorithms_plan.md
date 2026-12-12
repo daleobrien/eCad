@@ -50,16 +50,17 @@ that. Where one model does both, one session in plan mode is enough.
 | R10 Maze | Opus 5.5, high | Sonnet 5.5, high; Opus 5.5 if the spacing or via tests still fail after two tries | A grid A\* is standard work, and the old grid engine was built this way. The risks are the blocked cells taken from the copper index and joining layers with vias. |
 | R11 Rip-up and retry | Opus 5.5, high | Opus 5.5, high | What to take up, when to stop and which result to keep are judgement calls that keep coming up while coding. A bad rule loops or makes things worse. |
 | R12 Cheap trial routing | Opus 5.5, high | Opus 5.5, high | Touches `Router` and `CopperIndex`, which every engine uses. Copper added and taken away must leave the index exactly as it was. |
-| R13 PathFinder | Opus 5.5, xhigh | Opus 5.5, high | Tuning the present, history and base costs decides whether it settles at all; that takes repeated measuring. |
+| R13 PathFinder | Opus 5.5, high | Opus 5.5, high | Tuning the present, history and base costs decides whether it settles at all; that takes repeated measuring. |
 | R14 Bus routing | none | Sonnet 5.5, medium | Mostly reuses Sketch (`suggest::sketch` routes a bundle along a stroke); the new part, a stroke from the bundle's trunk, is small. |
-| R15 MCTS with A\* | Opus 5.5, xhigh | Opus 5.5, xhigh | A research-grade search whose design shifts as it's measured: rollouts, a seeded RNG, a time budget and scoring have to fit the existing Stop and progress. |
-| R16 Push and shove | Opus 5.5, xhigh | Opus 5.5, high | The largest step: a new result type that moves other copper, undo, click routing and Design Check all change. |
+| R15 MCTS with A\* | Opus 5.5, high | Opus 5.5, high | A research-grade search whose design shifts as it's measured: rollouts, a seeded RNG, a time budget and scoring have to fit the existing Stop and progress. |
+| R16 Push and shove | Opus 5.5, high | Opus 5.5, high | The largest step: a new result type that moves other copper, undo, click routing and Design Check all change. |
 | Docs, any step | none | Haiku 5.5, low | When the code is done and only `using.md`, the progress log and the `CLAUDE.md` map are left. |
 
 In short: Opus 5.5 for anything that changes shared routing code or needs
 tuning by experiment; Sonnet 5.5 for code the design already pins down;
-Haiku 5.5 for docs. If a step's tests still fail after two tries, raise the
-effort before changing the design.
+Haiku 5.5 for docs. Every step starts at the effort shown. Raise it (to
+xhigh for Opus) only when a step gets stuck: tests still failing after two
+tries, or PathFinder not settling. Do that before changing the design.
 
 ## Conventions for every step
 

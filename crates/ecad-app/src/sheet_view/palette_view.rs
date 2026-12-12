@@ -63,11 +63,21 @@ impl SheetView {
         if self.workspace_focus == Some(focus) {
             return;
         }
-        if let Some(old) = self.workspace_focus {
-            workspace::save(old, &self.palettes);
-        }
-        if let Some(layout) = workspace::load(focus) {
-            self.palettes = layout;
+        match self.workspace_focus {
+            // A focus change: keep the side being left, then bring in what
+            // belongs only to the new side from its layout last time.
+            Some(old) => {
+                workspace::save(old, &self.palettes);
+                if let Some(layout) = workspace::load(focus) {
+                    self.palettes = self.palettes.entering(&layout, old, focus);
+                }
+            }
+            // Starting up: the starting focus's layout, as it was left.
+            None => {
+                if let Some(layout) = workspace::load(focus) {
+                    self.palettes = layout;
+                }
+            }
         }
         self.palettes.apply_focus(focus);
         self.workspace_focus = Some(focus);

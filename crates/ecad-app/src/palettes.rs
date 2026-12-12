@@ -262,6 +262,23 @@ impl Palettes {
         }
     }
 
+    /// The layout on moving from focus `from` to `to`, given the one kept
+    /// for `to` last time: activities that belong only to `to`'s side take
+    /// their places from `saved`; the rest stay as they are now, so a
+    /// palette for both sides doesn't jump and the side being left parks
+    /// (once [`apply_focus`](Self::apply_focus) runs) rather than vanishing.
+    pub(crate) fn entering(&self, saved: &Palettes, from: Focus, to: Focus) -> Palettes {
+        let from_saved = |a: Activity| a.suits(to) && !a.suits(from);
+        let mut order: Vec<(Activity, Place)> = self
+            .order
+            .iter()
+            .copied()
+            .filter(|(a, _)| !from_saved(*a))
+            .collect();
+        order.extend(saved.order.iter().copied().filter(|(a, _)| from_saved(*a)));
+        Palettes { order }
+    }
+
     /// Bring a parked `a` over the canvas for now (what clicking its tab
     /// does), in front and rolled down. It parks again at the next focus
     /// change that doesn't suit it.
@@ -371,7 +388,7 @@ impl Palettes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Activity::{Check, Layers, Route};
+    use Activity::{Check, Layers, Route, Tidy};
 
     const PANEL: Rect = Rect::new(36.0, 40.0, 300.0, 600.0);
 
@@ -575,6 +592,27 @@ mod tests {
         assert_eq!(palettes.place(Route), Place::Floating(route));
         assert_eq!(palettes.place(Layers), Place::Rolled(layers));
         assert!(palettes.parked().is_empty());
+    }
+
+    #[test]
+    fn entering_a_focus_parks_the_other_side_and_keeps_shared_ones() {
+        // On the board: Route and Check float.
+        let mut now = Palettes::default();
+        now.float_at(Route, (500.0, 100.0));
+        now.float_at(Check, (200.0, 100.0));
+        // The schematic's layout last time: Tidy floating, Check docked.
+        let mut saved = Palettes::default();
+        saved.float_at(Tidy, (50.0, 60.0));
+        let mut next = now.entering(&saved, Focus::Board, Focus::Schematic);
+        next.apply_focus(Focus::Schematic);
+        // Route parks (a tab), Check stays where it was, Tidy comes back.
+        assert_eq!(next.parked(), vec![Route]);
+        assert!(next.is_floating(Check));
+        assert!(next.is_floating(Tidy));
+        // With nothing kept for the schematic, Route still parks.
+        let mut bare = now.entering(&Palettes::default(), Focus::Board, Focus::Schematic);
+        bare.apply_focus(Focus::Schematic);
+        assert_eq!(bare.parked(), vec![Route]);
     }
 
     #[test]

@@ -316,6 +316,20 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
 The Code session builds exactly this; if something here can't work, stop
 and say what and why.*
 
+*Done 2026-12-13, as written. The first fixture is a pocket in a corner of
+a one-layer board, walled by rows of net-less pads with a gap at its
+corner that fits one track: a short connection crosses the gap outside the
+pocket (it can go round the walls' ends), a long one leaves the pocket by
+it. The gap needed widening once (the side row starts at y 31.7, not
+31.3) before the long connection could route at all. On 36Keys (20
+connections to route, pours' fills counted) the best way routes 10 with
+rip-up and 10 without: every rip-up twin laid the same copper as its plain
+way, so none shows. Route took 3.8 s before and 9.5 s at first (release):
+each twin routed its first pass again before trying. Fixed the same day:
+the loop is a `Pass` (`Pass::first`, `Pass::retry`), and in Best of all
+the plain way is the first pass and its twin carries on from it, so each
+way is routed once; Route now takes 5.6 s, the rest being the tries.*
+
 ### What changed from the first sketch
 
 The sketch made rip-up a `Sequencer` wrapping another. It can't be one: a

@@ -15,11 +15,15 @@
 //! the same copper are shown once.
 //!
 //! [`candidates_every`] runs every engine with every order, for Compare's
-//! **Best of all**; [`best_first`] puts candidates best first.
+//! **Best of all**, and each way that leaves something unrouted again with
+//! rip-up ("… · Rip-up", [`super::suggest_rip_up`]), carrying on from the
+//! plain way rather than routing it again; [`best_first`] puts
+//! candidates best first.
 
 use std::collections::HashMap;
 
 use super::cost::{bends, ranked, Cost, Figures};
+use super::rip_up::Pass;
 use super::{put, suggest_steered, Suggestion};
 use crate::board::Board;
 use crate::board_copper::{segment_distance, BoardCopper};
@@ -194,13 +198,14 @@ pub fn candidates_every(
 }
 
 /// How many ways [`candidates_among`] (or with `every`,
-/// [`candidates_every`]) tries with `engines` on a board of `layers`.
+/// [`candidates_every`]) tries with `engines` on a board of `layers`. With
+/// `every`, each way has a rip-up twin, so counts twice.
 pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bool) -> usize {
     let mut n = 0;
     for (e, engine) in engines.iter().enumerate() {
         for (s, sequencer) in sequencers().iter().enumerate() {
             if tries(board, *engine, *sequencer, e, s, every) {
-                n += 1;
+                n += if every { 2 } else { 1 };
             }
         }
     }
@@ -235,6 +240,7 @@ fn ways(
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
+    let netlist = crate::netlist::Netlist::new(drawing);
     let Some(page) = drawing.board_page_index() else {
         return Vec::new();
     };
@@ -255,29 +261,69 @@ fn ways(
                 guide: None,
                 engine: Some(*engine),
             };
-            let mut found = Vec::new();
-            let mut stopped = false;
-            suggest_steered(drawing, footprints, &order, steer, &mut |s| {
-                found.push(s);
-                stopped = !each();
-                !stopped
-            });
-            if stopped && found.len() < order.len() {
-                return out;
-            }
             let name = if several {
                 format!("{} \u{b7} {}", engine.name(), sequencer.name())
             } else {
                 sequencer.name().to_string()
             };
-            let candidate = score(drawing, footprints, &name, found);
-            if !out.iter().any(|c| same_copper(c, &candidate)) {
-                done(&candidate);
-                out.push(candidate);
+            if !every {
+                let mut found = Vec::new();
+                let mut stopped = false;
+                suggest_steered(drawing, footprints, &order, steer, &mut |s| {
+                    found.push(s);
+                    stopped = !each();
+                    !stopped
+                });
+                if stopped && found.len() < order.len() {
+                    return out;
+                }
+                keep(&mut out, done, score(drawing, footprints, &name, found));
+                continue;
+            }
+            // Best of all: the plain way, then its rip-up twin carrying on
+            // from it, so the connections are routed once for both. The
+            // twin counts as many steps as there are connections, for the
+            // progress (see `ways_tried`).
+            let Some(mut pass) = Pass::first(drawing, footprints, &netlist, &order, steer, each)
+            else {
+                return out;
+            };
+            keep(
+                &mut out,
+                done,
+                score(drawing, footprints, &name, pass.suggestions()),
+            );
+            let made = if pass.left_unrouted() {
+                let Some(made) = pass.retry(each) else {
+                    return out;
+                };
+                let name = format!("{name} \u{b7} Rip-up");
+                keep(
+                    &mut out,
+                    done,
+                    score(drawing, footprints, &name, pass.into_suggestions()),
+                );
+                made
+            } else {
+                0
+            };
+            for _ in made..order.len() {
+                if !each() {
+                    return out;
+                }
             }
         }
     }
     out
+}
+
+/// Add `candidate` to `out` (and say so with `done`) unless one there lays
+/// the same copper.
+fn keep(out: &mut Vec<Candidate>, done: &mut dyn FnMut(&Candidate), candidate: Candidate) {
+    if !out.iter().any(|c| same_copper(c, &candidate)) {
+        done(&candidate);
+        out.push(candidate);
+    }
 }
 
 /// Whether `a` and `b` lay the same copper.

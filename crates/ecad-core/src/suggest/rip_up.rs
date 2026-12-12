@@ -1,0 +1,313 @@
+//! Rip-up and retry (R11): a second way of routing connections in turn.
+//! A connection that fails takes up the routes laid earlier in the same
+//! run that are in its way, is routed first, and they are laid again
+//! after it. That's kept only when every one of them routes again, so it
+//! never makes the board worse and never loops. Copper already on the
+//! board is never taken up.
+
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
+
+use super::{end_pads, joined, plan_connection_along, Pours, Request, Suggestion, Why};
+use crate::board_copper::BoardCopper;
+use crate::connections::End;
+use crate::footprint::Footprint;
+use crate::geometry::{Geometry, Pt};
+use crate::laid::Laying;
+use crate::model::Drawing;
+use crate::netlist::Netlist;
+use crate::topo::Steer;
+
+/// How far from where a connection got stuck a route is taken to be in
+/// its way, millimetres (the same reach `diagnose` looks in).
+pub const RIP_REACH: f64 = 3.0;
+/// The most routes taken up for one try.
+pub const RIP_AT_ONCE: usize = 3;
+/// How many times one connection is retried.
+pub const RIP_RETRIES: usize = 2;
+/// The most routes taken up in one run, all tries together.
+pub const RIP_MOST: usize = 50;
+
+/// `wanted` routed in order as [`super::suggest_steered`] does, except that
+/// a connection that fails takes up the routes this run laid in its way,
+/// is routed first, and they are laid again after it; that's kept only
+/// when all of them route again. The results in `wanted`'s order (none
+/// for a connection the board already joins), or `None` when `go_on`
+/// stopped it.
+pub fn suggest_rip_up(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    steer: Steer<'_>,
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<Vec<Suggestion>> {
+    let netlist = Netlist::new(drawing);
+    let mut pass = Pass::first(drawing, footprints, &netlist, wanted, steer, go_on)?;
+    pass.retry(go_on)?;
+    Some(pass.into_suggestions())
+}
+
+/// A run of routing `wanted` in turn: its working board, and for each
+/// connection whether the board already joined it, its laying, or why
+/// it failed. [`Pass::first`] is the plain way (as `suggest_steered`);
+/// [`Pass::retry`] carries on from it with rip-up, so Best of all routes
+/// each way once for both.
+pub(crate) struct Pass<'a> {
+    run: Run<'a>,
+    nets: Vec<Option<usize>>,
+    skipped: Vec<bool>,
+    laid: Vec<Option<Laying>>,
+    failed: Vec<Option<Why>>,
+    /// The connections laid, in the order they were laid.
+    order: Vec<usize>,
+}
+
+impl<'a> Pass<'a> {
+    /// Route `wanted` in turn on a copy of `drawing`, as
+    /// [`super::suggest_steered`] does, calling `go_on` after each
+    /// connection it routes; `None` when that stopped it.
+    pub(crate) fn first(
+        drawing: &Drawing,
+        footprints: &'a HashMap<String, Footprint>,
+        netlist: &'a Netlist,
+        wanted: &'a [(End, End)],
+        steer: Steer<'a>,
+        go_on: &mut dyn FnMut() -> bool,
+    ) -> Option<Self> {
+        let copper = BoardCopper::new(drawing, footprints);
+        let n = wanted.len();
+        let mut pass = Pass {
+            run: Run {
+                drawing: drawing.clone(),
+                footprints,
+                netlist,
+                pours: Pours::default(),
+                steer,
+                wanted,
+            },
+            nets: wanted.iter().map(|w| net_of(&copper, w)).collect(),
+            skipped: vec![false; n],
+            laid: vec![None; n],
+            failed: vec![None; n],
+            order: Vec::new(),
+        };
+        for (i, (from, to)) in wanted.iter().enumerate() {
+            let run = &mut pass.run;
+            if joined(&run.drawing, footprints, &mut run.pours, from.at, to.at) {
+                pass.skipped[i] = true;
+                continue;
+            }
+            match run.route(i) {
+                Ok(laying) => {
+                    pass.laid[i] = Some(laying);
+                    pass.order.push(i);
+                }
+                Err(why) => pass.failed[i] = Some(why),
+            }
+            if !go_on() {
+                return None;
+            }
+        }
+        Some(pass)
+    }
+
+    /// Whether any connection failed.
+    pub(crate) fn left_unrouted(&self) -> bool {
+        self.failed.iter().any(Option::is_some)
+    }
+
+    /// Retry each connection that failed, taking up what this run laid in
+    /// its way, kept only when all of it routes again. `go_on` is called
+    /// after each try; `None` when that stopped it. How many tries.
+    pub(crate) fn retry(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<usize> {
+        let n = self.failed.len();
+        let mut tries = vec![0; n];
+        let (mut taken, mut made) = (0, 0);
+        for i in 0..n {
+            while self.failed[i].is_some() && tries[i] < RIP_RETRIES && taken < RIP_MOST {
+                let Some(at) = self.failed[i].as_ref().and_then(|w| w.at) else {
+                    break;
+                };
+                let blockers = in_the_way(at, i, &self.nets, &self.laid);
+                if blockers.is_empty() {
+                    break;
+                }
+                // Take them up in the order they were laid.
+                let up: Vec<usize> = self
+                    .order
+                    .iter()
+                    .copied()
+                    .filter(|j| blockers.contains(j))
+                    .collect();
+                let kept_drawing = self.run.drawing.clone();
+                let kept_laid = self.laid.clone();
+                for &j in &up {
+                    if let Some(laying) = self.laid[j].take() {
+                        take_away(&mut self.run.drawing, &laying);
+                    }
+                }
+                self.run.pours = Pours::default();
+                let mut all = true;
+                match self.run.route(i) {
+                    Ok(laying) => self.laid[i] = Some(laying),
+                    Err(why) => {
+                        all = false;
+                        if why.at.is_some() {
+                            self.failed[i] = Some(why);
+                        }
+                    }
+                }
+                if all {
+                    for &j in &up {
+                        match self.run.route(j) {
+                            Ok(laying) => self.laid[j] = Some(laying),
+                            Err(_) => {
+                                all = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if all {
+                    self.failed[i] = None;
+                    self.order.retain(|j| !up.contains(j));
+                    self.order.push(i);
+                    self.order.extend(up.iter().copied());
+                } else {
+                    self.run.drawing = kept_drawing;
+                    self.laid = kept_laid;
+                }
+                self.run.pours = Pours::default();
+                tries[i] += 1;
+                taken += up.len();
+                made += 1;
+                if !go_on() {
+                    return None;
+                }
+            }
+        }
+        Some(made)
+    }
+
+    /// The results so far, one for each connection the board didn't
+    /// already join, in `wanted`'s order.
+    pub(crate) fn suggestions(&self) -> Vec<Suggestion> {
+        self.run
+            .wanted
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !self.skipped[*i])
+            .map(|(i, (from, to))| Suggestion {
+                from: from.clone(),
+                to: to.clone(),
+                result: match (&self.laid[i], &self.failed[i]) {
+                    (Some(laying), _) => Ok(laying.clone()),
+                    (None, Some(why)) => Err(why.clone()),
+                    (None, None) => Err(Why::plain("No way found")),
+                },
+            })
+            .collect()
+    }
+
+    /// [`Pass::suggestions`], taking them.
+    pub(crate) fn into_suggestions(self) -> Vec<Suggestion> {
+        self.suggestions()
+    }
+}
+
+/// The working board of a run and what routing on it needs.
+struct Run<'a> {
+    drawing: Drawing,
+    footprints: &'a HashMap<String, Footprint>,
+    netlist: &'a Netlist,
+    pours: Pours,
+    steer: Steer<'a>,
+    wanted: &'a [(End, End)],
+}
+
+impl Run<'_> {
+    /// Route connection `i` round what's on the working board, and put it
+    /// there if it's found.
+    fn route(&mut self, i: usize) -> Result<Laying, Why> {
+        let (from, to) = &self.wanted[i];
+        let request = Request {
+            from: from.at,
+            from_layers: None,
+            to: to.at,
+            to_layers: None,
+            width: None,
+        };
+        let result = plan_connection_along(
+            &self.drawing,
+            self.footprints,
+            self.netlist,
+            &mut self.pours,
+            request,
+            self.steer,
+        );
+        if let Ok(laying) = &result {
+            self.pours.put(&mut self.drawing, laying);
+        }
+        result
+    }
+}
+
+/// The net of the pad at a connection's `from`.
+fn net_of(copper: &BoardCopper, (from, to): &(End, End)) -> Option<usize> {
+    copper
+        .pads
+        .iter()
+        .find(|p| p.placement == from.placement && p.index == from.pad)
+        .and_then(|p| p.net)
+        .or_else(|| {
+            end_pads(copper, from.at, to.at)
+                .0
+                .and_then(|p| copper.pads[p].net)
+        })
+}
+
+/// The routes in `laid` (not `i`'s own, none of its net) with copper
+/// within [`RIP_REACH`] of `at` on any layer, nearest first, at most
+/// [`RIP_AT_ONCE`].
+fn in_the_way(at: Pt, i: usize, nets: &[Option<usize>], laid: &[Option<Laying>]) -> Vec<usize> {
+    let mut near: Vec<(f64, usize)> = laid
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != i && (nets[i].is_none() || nets[*j] != nets[i]))
+        .filter_map(|(j, l)| l.as_ref().map(|l| (distance(at, l), j)))
+        .filter(|(d, _)| *d <= RIP_REACH)
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.into_iter().take(RIP_AT_ONCE).map(|(_, j)| j).collect()
+}
+
+/// How far `laying`'s copper comes to `at`, from its edges, millimetres.
+fn distance(at: Pt, laying: &Laying) -> f64 {
+    let tracks = laying.tracks.iter().flat_map(|t| {
+        t.points
+            .windows(2)
+            .map(move |w| Geometry::distance_to_segment(at, w[0], w[1]) - t.width / 2.0)
+    });
+    let vias = laying
+        .vias
+        .iter()
+        .map(|v| at.distance(v.at) - v.diameter / 2.0);
+    tracks.chain(vias).fold(f64::INFINITY, f64::min)
+}
+
+/// Take `laying`'s copper and route records off the board in `drawing`,
+/// as [`super::Reroute::take_away`] does.
+fn take_away(drawing: &mut Drawing, laying: &Laying) {
+    let Some(page) = drawing.board_page_index() else {
+        return;
+    };
+    let tracks: HashSet<Uuid> = laying.tracks.iter().map(|t| t.id).collect();
+    let vias: HashSet<Uuid> = laying.vias.iter().map(|v| v.id).collect();
+    let routes: HashSet<Uuid> = laying.records().map(|r| r.id).collect();
+    if let Some(board) = drawing.pages[page].board.as_mut() {
+        board.tracks.retain(|t| !tracks.contains(&t.id));
+        board.vias.retain(|v| !vias.contains(&v.id));
+        board.routes.retain(|r| !routes.contains(&r.id));
+    }
+}

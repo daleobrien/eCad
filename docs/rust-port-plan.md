@@ -1607,3 +1607,21 @@ original Swift sources have been removed from the repository.
   kept only when all route; 2 tries a connection, 50 routes a run. Best of
   all gets a " · Rip-up" twin of each way that left something unrouted.
   Copper already on the board is never taken up.
+- **2026-12-13 (R11):** rip-up and retry. `suggest/rip_up.rs` has
+  `suggest_rip_up` and `RIP_REACH` (3 mm), `RIP_AT_ONCE` (3),
+  `RIP_RETRIES` (2) and `RIP_MOST` (50): the connections routed in order,
+  then each that failed takes up the routes this run laid nearest where
+  it got stuck (none of its net), routes first, and they're laid again in
+  the order they were laid; kept only when all route, else the board goes
+  back as it was. Copper already on the board is never taken up. In
+  `candidates.rs`, `ways` adds a " · Rip-up" twin after each way of Best
+  of all that left something unrouted (counting its steps when it
+  doesn't), and `ways_tried(_, _, true)` counts each way twice. Tests in
+  `tests/rip_up.rs`; the existing way counts still hold. On 36Keys (20
+  connections to route) the best way routes 10 with and without rip-up,
+  every twin laying its plain way's copper; Route took 3.8 s and then
+  9.5 s (release), as each twin routed its first pass again. So the loop
+  became a `Pass` (`first`, `retry`, `suggestions`): Best of all's plain
+  way is the first pass and its twin carries on from it, and Route takes
+  5.6 s. Compare still routes with `suggest_steered`. No drawing file
+  format change.

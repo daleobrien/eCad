@@ -85,7 +85,9 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   stroke, a `topo::Guide`), `nudge` (lay a route again through a point), `paint` (routes onto a
   brushed layer), `pour_link` (joining through a pour: stubs, vias, via in pad;
   `plan_connection`), `reroute` (Re-route: a laid route or hand-drawn
-  pad-to-pad run laid again)
+  pad-to-pad run laid again), `rip_up` (rip-up and retry: a connection
+  that failed takes up the run's routes in its way, kept only when all
+  route again; Best of all's " · Rip-up" ways)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias
 - Schematic helpers: `wire_route/` (laying wires), `pin_net.rs` (connect by
   name), `tidy_sheet.rs`, `label_place.rs`, `annotate.rs`, `arrange.rs`

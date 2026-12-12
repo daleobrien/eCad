@@ -116,7 +116,9 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 - [x] **R10:** Maze, the grid engine done properly: every layer, vias, a
   fine grid round each connection. Replaces Grid (example).
-- [ ] **R11:** rip-up and retry.
+- [x] **R11:** rip-up and retry: a connection left unrouted takes up the
+  routes laid before it in the same run, routes first, and they're laid
+  again; kept only when all of them route. Best of all's " · Rip-up" ways.
 - [ ] **R12:** cheap trial routing (copper added and taken away without
   copying the drawing; the free-space map updated, not rebuilt).
 - [ ] **R13:** PathFinder (negotiated congestion).

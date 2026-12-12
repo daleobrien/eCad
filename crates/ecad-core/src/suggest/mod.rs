@@ -11,6 +11,7 @@ mod paint;
 pub mod pair;
 mod pour_link;
 mod reroute;
+mod rip_up;
 mod sketch;
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,7 @@ pub use reroute::{
     for_issues, reroute, reroute_each, reroute_using, widen_where_clear, widenings, PourEnd,
     Reroute,
 };
+pub use rip_up::{suggest_rip_up, RIP_AT_ONCE, RIP_MOST, RIP_REACH, RIP_RETRIES};
 pub use sketch::{picked, sketch, sketch_each, sketch_using};
 pub use why::diagnose;
 

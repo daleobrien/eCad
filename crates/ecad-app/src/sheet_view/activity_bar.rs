@@ -13,8 +13,13 @@ const BUTTON_W: f32 = 28.0;
 const BUTTON_H: f32 = 26.0;
 
 impl SheetView {
-    /// Show activity `a` in the left panel, whatever the focus.
+    /// Show activity `a` in the left panel, whatever the focus; if it
+    /// floats, raise its palette (rolled down) instead.
     pub(crate) fn open_activity(&mut self, a: Activity) {
+        if self.palettes.is_floating(a) {
+            self.palettes.show(a);
+            return;
+        }
         self.activity = a;
         self.show_left = true;
     }
@@ -38,6 +43,12 @@ impl SheetView {
     /// A click on `a`'s button in the bar.
     fn choose_activity(&mut self, a: Activity, cx: &mut Context<Self>) {
         let has_board = self.board_ref().is_some();
+        // A floating one is raised, handing the focus over if need be.
+        if self.palettes.is_floating(a) {
+            self.show_activity(a, cx);
+            cx.notify();
+            return;
+        }
         match bar_click(a, self.activity, self.focus(), has_board) {
             BarClick::TogglePanel => {
                 self.show_left = !self.show_left;
@@ -75,13 +86,15 @@ impl SheetView {
         for &a in ALL {
             // A board's activities with no board still open, to say so.
             let live = a.suits(focus) || (a.suits(Focus::Board) && !has_board);
-            let lit = self.show_left && self.activity == a;
+            let lit = self.left_shown() && self.activity == a;
+            // A floating one is outlined: open, but not in the panel.
+            let floating = self.palettes.is_floating(a);
             let badge = match a {
                 Activity::Check => report.errors(),
                 Activity::Route => report.unrouted,
                 _ => 0,
             };
-            let ink = if lit {
+            let ink = if lit || floating {
                 palette::ACCENT
             } else if live {
                 palette::TEXT_QUIET
@@ -121,6 +134,9 @@ impl SheetView {
                         this.choose_activity(a, cx)
                     }),
                 );
+            if floating {
+                button = button.border_1().border_color(rgb(palette::ACCENT));
+            }
             if lit {
                 button = button.bg(rgb(palette::ACTIVE_BG));
             } else {
@@ -136,7 +152,7 @@ impl SheetView {
 
     /// The left panel: the chosen activity's title row, and its body.
     pub(crate) fn left_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_left {
+        if !self.left_shown() {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let a = self.activity;
@@ -155,6 +171,7 @@ impl SheetView {
                 .child(body)
                 .into_any_element()
         };
+        let title = self.panel_title_row(a, cx);
         div()
             .id("ecad-left-panel")
             .absolute()
@@ -168,7 +185,7 @@ impl SheetView {
             .flex()
             .flex_col()
             .on_mouse_down(MouseButton::Left, |_ev, _window, _cx| {})
-            .child(title_row(a))
+            .child(title)
             .child(body)
             .into_any_element()
     }
@@ -208,43 +225,4 @@ fn badge_dot(n: usize, alarming: bool) -> Div {
         .items_center()
         .justify_center()
         .child(text)
-}
-
-/// `:: NAME [-][^]`: the buttons are drawn, but do nothing until palettes
-/// can roll up and float (U4).
-fn title_row(a: Activity) -> Div {
-    let inert = |id: &'static str, label: &'static str, tip: &'static str| {
-        div()
-            .id(id)
-            .flex_none()
-            .w(px(20.0))
-            .h(px(18.0))
-            .rounded(px(4.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_xs()
-            .text_color(rgb(palette::BORDER))
-            .child(label)
-            .tooltip(move |_window, cx| cx.new(|_cx| TextTooltip { text: tip.into() }).into())
-    };
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(px(4.0))
-        .px(px(8.0))
-        .h(px(26.0))
-        .border_b_1()
-        .border_color(rgb(palette::BORDER_PANEL))
-        .child(
-            div()
-                .flex_1()
-                .text_xs()
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(palette::TEXT_QUIET))
-                .child(format!(":: {}", a.name().to_uppercase())),
-        )
-        .child(inert("activity-roll", "–", "Roll up (coming)"))
-        .child(inert("activity-float", "↑", "Float (coming)"))
 }

@@ -14,6 +14,7 @@ impl Render for SheetView {
         let vh: f32 = vp.height.into();
         self.viewport_w = vw;
         self.viewport_h = vh;
+        self.clamp_palettes();
 
         let sheet = self.drawing.sheet_size;
         self.sheet_h = sheet.1 as f32;
@@ -197,7 +198,7 @@ impl Render for SheetView {
         let stitching = self.stitch_shown().or_else(|| self.via_shown());
         // Design Check runs as you work; its marks show while its tab is open.
         let report = self.check_report();
-        let checking = self.show_left && self.activity == Activity::Check;
+        let checking = self.activity_open(Activity::Check);
         let issue_marks: Vec<(Pt, bool)> = report
             .open
             .iter()
@@ -431,6 +432,9 @@ impl Render for SheetView {
         let left_panel = self.left_panel(cx);
         let right_panel = self.right_panel(cx);
         let pin_net_names = self.pin_net_suggestions(cx);
+        // Floating palettes go over the panels; menus and popups are
+        // deferred, so they still draw above.
+        let palettes = self.palettes_overlay(cx);
 
         div()
             .size_full()
@@ -448,6 +452,7 @@ impl Render for SheetView {
             .child(left_panel)
             .child(right_panel)
             .child(tab_bar)
+            .child(palettes)
     }
 }
 

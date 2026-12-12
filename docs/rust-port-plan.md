@@ -1459,3 +1459,17 @@ original Swift sources have been removed from the repository.
   activity; `RightTab` and the right panel's tabs are gone, the right panel
   being Properties only. Every `show_inspector_tab` caller now shows
   Properties or opens an activity. Tests in `activity.rs`.
+- **2026-12-12 (U4, UI plan):** floating palettes. `palettes.rs` (pure,
+  tested) keeps each activity's `Place` (`Docked`, `Floating`, `Rolled`,
+  `Parked`, the last three with a rect) and the front-to-back order:
+  `tear_off`, `float_at`, `dock`, `close`, `roll`, `raise`, `show`,
+  `move_to`, `resize` (with a minimum), `drop_at`, `clamp`, `hit`, and
+  `to_text` / `from_text` (not yet saved: U5). `sheet_view/palette_view.rs`
+  draws them over the canvas after the panels (popups are deferred, so stay
+  above) with a header `:: NAME [–][↓][×]`, the activity's body and a
+  resize corner; header and corner drags put a `PaletteDrag` in the view
+  and a full-window sheet takes the pointer until release. The left
+  panel's title row works: `–` hides the panel, `↑` floats beside it,
+  dragging it past the panel's edge tears off. Palettes occlude the canvas
+  and `in_chrome` counts them; a canvas drag running over one still gets
+  its moves and release. No file format change.

@@ -314,17 +314,19 @@ what is activity takes judgement; keep every control reachable).
 
 *Recommended model: Opus* (drag, drop and layering in GPUI).
 
-- [ ] A pure `crates/ecad-app/src/palettes.rs`: `Place { Docked,
+*Done 2026-12-12: `palettes.rs` as planned, with its own small `Rect` (window pixels) and `Parked(Rect)` keeping the rect it will come back to (the text form writes `parked route x y w h`); besides the listed operations it has `float_at` (tearing off at the pointer), `show` (raise and unroll), `move_to`, `resize` (no smaller than 180 × 100), `hit` and `back_to_front`. `to_text` writes only the activities not docked, front first; `from_text` accepts `docked <id>` and skips unknown activities, bad numbers and repeats. `sheet_view/palette_view.rs` draws the palettes as the window's last child, so above the panels, toolbar and sheet tabs, while menus and popups (deferred) stay above them. A palette's header is `:: NAME [–][↓][×]` (`+` when rolled up); its body is `activity_body` (Library's `library_body`), scrolling, with a resize corner. While a header, corner or the docked title row is dragged, a sheet over the whole window takes the pointer; release over the activity bar or left panel (even while the panel is hidden) docks the palette and shows it there. Decisions: when the panel's activity floats, the panel goes away (`left_shown()` is `show_left` and the chosen activity docked; insets and hit-testing use it); the toolbar's left-panel button then opens the first docked activity. In the docked title row `–` hides the panel, since a docked panel has nothing to roll up to. A floating activity's bar button is outlined in the accent colour; clicking it, or anything that opens that activity (`open_activity`: the status pill, Add Pour, the footprint picker...), raises and unrolls the palette instead of docking it. Closing docks it without showing it. Palettes `occlude` the canvas, and `in_chrome` counts them too; a canvas drag that runs over a palette still gets its moves and release (the palette passes them on). They are clamped on every render, so a shrinking window keeps each title bar reachable (60 px of it inside, never above the toolbar). Hiding or showing the panel refits the view, as the panel button always has; tearing off and docking don't, and also end a fitted view (`hold_view`), so the drawing stays still on screen rather than refitting into the new space.*
+
+- [x] A pure `crates/ecad-app/src/palettes.rs`: `Place { Docked,
   Floating(Rect), Rolled(Rect), Parked }`, `Palettes` (a place per
   activity, the front-to-back order) with `tear_off`, `dock`, `roll`,
   `close`, `raise`, `drop_at(point, panel_rect)`, `clamp(window)`, and
   `to_text` / `from_text` in the format above. Tests for each, including a
   round trip and a bad line ignored.
-- [ ] Render floating and rolled palettes as an overlay above the canvas:
+- [x] Render floating and rolled palettes as an overlay above the canvas:
   header with grip and buttons, body = `activity_body`, a resize corner.
-- [ ] Dragging the header moves it; dropping over the left panel docks it.
+- [x] Dragging the header moves it; dropping over the left panel docks it.
   `[^]` floats a docked one beside the panel.
-- [ ] Canvas input ignores clicks that land on a palette.
+- [x] Canvas input ignores clicks that land on a palette.
 - [ ] Check by hand: tear off Route and Layers, route from the floating
   Route palette, roll it up, dock it again, shrink the window.
 

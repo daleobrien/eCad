@@ -61,6 +61,7 @@ mod nudge_card;
 mod nudge_drag;
 mod pad_notch;
 mod pad_select;
+mod palette_view;
 mod panels;
 mod part_details;
 mod part_fields;
@@ -112,7 +113,7 @@ use self::toolbar::ToolbarPopup;
 pub(crate) use self::tooltips::{IconTooltip, TextTooltip};
 pub(crate) use self::types::{
     BoardDrag, BoardField, ClassField, Drag, EditState, EditTarget, FabField, InspectorField,
-    NetField, PlacementField, PourField, ReplaceText, TitleField, TrackPiece,
+    NetField, PaletteDrag, PlacementField, PourField, ReplaceText, TitleField, TrackPiece,
 };
 use crate::activity::Activity;
 use crate::settings::{palette, ui};
@@ -168,8 +169,12 @@ pub struct SheetView {
     /// Whether the left panel (the chosen activity) is shown.
     show_left: bool,
     show_right: bool,
-    /// The activity the left panel shows.
+    /// The activity the left panel shows (when it's docked).
     activity: Activity,
+    /// Where each activity is: docked, or floating over the canvas.
+    palettes: crate::palettes::Palettes,
+    /// A palette being moved, resized or torn off the left panel.
+    palette_drag: Option<PaletteDrag>,
     library: Option<Vec<LibraryEntry>>,
     /// The names of the library's footprints, read with `library`.
     library_footprints: Vec<String>,

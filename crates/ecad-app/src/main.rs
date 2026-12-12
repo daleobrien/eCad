@@ -9,6 +9,7 @@
 mod activity;
 mod focus;
 mod library_location;
+mod palettes;
 mod paths;
 mod recent;
 mod render;

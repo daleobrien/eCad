@@ -37,6 +37,8 @@ impl SheetView {
             show_left: false,
             show_right: true,
             activity: Activity::Library,
+            palettes: crate::palettes::Palettes::default(),
+            palette_drag: None,
             library: None,
             library_footprints: Vec::new(),
             library_tab: LibraryTab::default(),
@@ -177,7 +179,7 @@ impl SheetView {
     /// window's edges and the area the sheet is drawn in, allowing for the
     /// toolbar, the page tabs and any open panels.
     pub(crate) fn sheet_insets(&self) -> (f32, f32, f32, f32) {
-        let left = if self.show_left {
+        let left = if self.left_shown() {
             ACTIVITY_BAR_WIDTH + LEFT_PANEL_WIDTH
         } else {
             ACTIVITY_BAR_WIDTH + 24.0

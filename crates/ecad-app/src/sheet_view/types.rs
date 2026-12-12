@@ -10,6 +10,29 @@ use ecad_core::{Pt, TitleBlock};
 use std::collections::HashSet;
 use uuid::Uuid;
 
+/// A palette being dragged (see `palette_view.rs`). Points are window
+/// pixels.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PaletteDrag {
+    /// The docked panel's title row, torn off once the pointer leaves the
+    /// panel; `grab` is the pointer's offset in the title row.
+    TearOff {
+        activity: crate::activity::Activity,
+        grab: (f32, f32),
+    },
+    /// A floating palette's header; `grab` as above.
+    Move {
+        activity: crate::activity::Activity,
+        grab: (f32, f32),
+    },
+    /// A palette's resize corner, from `start` with the size it had then.
+    Resize {
+        activity: crate::activity::Activity,
+        start: (f32, f32),
+        size: (f32, f32),
+    },
+}
+
 pub(crate) enum Drag {
     Idle,
     /// A wire being dragged out of the pin end at `from`, laid round the

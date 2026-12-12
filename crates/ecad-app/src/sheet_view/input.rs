@@ -7,7 +7,12 @@ impl SheetView {
         if y < TOP_CHROME || y > self.viewport_h - BOTTOM_CHROME {
             return true;
         }
-        if x < ACTIVITY_BAR_WIDTH || (self.show_left && x < ACTIVITY_BAR_WIDTH + LEFT_PANEL_WIDTH) {
+        if x < ACTIVITY_BAR_WIDTH
+            || (self.left_shown() && x < ACTIVITY_BAR_WIDTH + LEFT_PANEL_WIDTH)
+        {
+            return true;
+        }
+        if self.over_palette(x, y) {
             return true;
         }
         if self.show_right && x > self.viewport_w - INSPECTOR_WIDTH {

@@ -122,7 +122,7 @@ impl SheetView {
     pub(crate) fn item_state(&self, item: ToolbarItem) -> ItemState {
         let selected = !self.selection.is_empty();
         match item {
-            ToolbarItem::ToggleLibrary => ItemState::active_if(self.show_left),
+            ToolbarItem::ToggleLibrary => ItemState::active_if(self.left_shown()),
             ToolbarItem::ToggleInspector => ItemState::active_if(self.show_right),
             ToolbarItem::Select => ItemState::active_if(
                 !self.wire_mode
@@ -165,14 +165,12 @@ impl SheetView {
                 ItemState::enabled_if(copper > 0)
             }
             ToolbarItem::BoardSettings => {
-                ItemState::active_if(self.show_left && self.activity == Activity::Layers)
+                ItemState::active_if(self.activity_open(Activity::Layers))
             }
-            ToolbarItem::Layers => ItemState::active_if(
-                self.show_left && self.activity == Activity::Layers && self.layers_open,
-            ),
-            ToolbarItem::Check => {
-                ItemState::active_if(self.show_left && self.activity == Activity::Check)
+            ToolbarItem::Layers => {
+                ItemState::active_if(self.activity_open(Activity::Layers) && self.layers_open)
             }
+            ToolbarItem::Check => ItemState::active_if(self.activity_open(Activity::Check)),
             ToolbarItem::ViewFromBelow => ItemState::active_if(self.board_from_below),
             ToolbarItem::DraftPad(kind) => {
                 ItemState::active_if(self.draft_tool == Some(DraftTool::Pad(kind)))
@@ -217,10 +215,7 @@ impl SheetView {
             self.toolbar_popup = None;
         }
         match item {
-            ToolbarItem::ToggleLibrary => {
-                self.show_left = !self.show_left;
-                self.fits = true;
-            }
+            ToolbarItem::ToggleLibrary => self.toggle_left(),
             ToolbarItem::ToggleInspector => {
                 self.show_right = !self.show_right;
                 self.fits = true;
@@ -279,7 +274,7 @@ impl SheetView {
             ToolbarItem::OtherSide => self.flip_board_selection(cx),
             ToolbarItem::DeleteCopper => self.delete_board_selection(cx),
             ToolbarItem::BoardSettings => {
-                if self.show_left && self.activity == Activity::Layers {
+                if self.left_shown() && self.activity == Activity::Layers {
                     self.show_left = false;
                 } else {
                     self.open_activity(Activity::Layers);
@@ -289,7 +284,7 @@ impl SheetView {
             // The Layers activity, with its Layers card opened, or folded
             // again.
             ToolbarItem::Layers => {
-                if self.show_left && self.activity == Activity::Layers && self.layers_open {
+                if self.activity_open(Activity::Layers) && self.layers_open {
                     self.layers_open = false;
                 } else {
                     self.open_activity(Activity::Layers);
@@ -306,7 +301,7 @@ impl SheetView {
             ToolbarItem::SaveFootprint => self.save_footprint(cx),
             ToolbarItem::SavePart => self.save_selection_as_part(cx),
             ToolbarItem::Check => {
-                if self.show_left && self.activity == Activity::Check {
+                if self.left_shown() && self.activity == Activity::Check {
                     self.show_left = false;
                 } else {
                     self.open_activity(Activity::Check);

@@ -328,11 +328,24 @@ The window has three parts besides the canvas.
   Check shows its error count on its button and Route the connections still
   to route.
 - The **left panel** shows the chosen activity under a title row
-  (`:: ROUTE`; its roll-up and float buttons come later). The library is the
-  Library activity; Design Check's list, the board's settings and Layers,
-  routing, pours, tidy and annotate, variants, cost, the changes and history
-  cards and the calculators each have theirs. The toolbar's left-panel button
-  hides and shows it.
+  (`:: ROUTE  [–][↑]`). The library is the Library activity; Design Check's
+  list, the board's settings and Layers, routing, pours, tidy and annotate,
+  variants, cost, the changes and history cards and the calculators each
+  have theirs. The toolbar's left-panel button, or the title row's **–**,
+  hides it.
+- **Floating palettes**: any activity can float over the canvas, several
+  at once. Click **↑** in the left panel's title row to float its activity
+  beside the panel, or drag the title row out past the panel's right edge
+  to tear it off where you let go; the panel goes away while its activity
+  floats (the left-panel button brings it back with another activity). A
+  palette's header reads `:: ROUTE  [–][↓][×]`: drag the header to move it,
+  drag the corner at its bottom right to resize it, **–** rolls it up to
+  its header (**+** rolls it down again), **↓** docks it back in the left
+  panel, and **×** closes it. Dropping a palette on the left panel or the
+  activity bar docks it too. Clicking a palette brings it to the front; a
+  floating activity's button in the activity bar is outlined, and clicking
+  it brings the palette forward, rolled down. Palettes stay within reach
+  when the window shrinks. Their places aren't kept between launches yet.
 - The **Properties** panel on the right (the button at the toolbar's right
   end) shows the details of whatever you last clicked, on the side the
   focus is on. Clicking a part, on the sheet or a footprint on the board,

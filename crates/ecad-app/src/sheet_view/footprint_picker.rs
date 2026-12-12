@@ -217,8 +217,7 @@ impl SheetView {
             Some(choice) => (choice.was_shown, choice.was_tab, choice.was_activity),
             None => (self.show_left, self.library_tab, self.activity),
         };
-        self.show_left = true;
-        self.activity = Activity::Library;
+        self.open_activity(Activity::Library);
         self.library_tab = LibraryTab::Footprints;
         self.library_search = None;
         self.ensure_library();

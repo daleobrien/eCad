@@ -496,6 +496,7 @@ fn a_route_that_cant_be_laid_again_keeps_its_copper() {
         width: 0.25,
         tracks: vec![id],
         vias: Vec::new(),
+        pour: None,
         route: None,
     };
     let (mut after, kept) =
@@ -528,6 +529,7 @@ fn narrow_tracks_not_laid_again_are_widened_once_each() {
         width: 0.5,
         tracks: vec![laid],
         vias: Vec::new(),
+        pour: None,
         route: None,
     };
     let fixes = widenings(&issues, &[relaying]);
@@ -577,4 +579,93 @@ fn a_track_is_widened_only_where_it_stays_clear() {
         (1, 0)
     );
     assert_eq!(width_of(&roomy), 0.3);
+}
+
+// Re-route: runs from a pad into a pour.
+
+/// The board's copper with its pours filled, as the app sees it.
+fn filled_copper(drawing: &Drawing) -> BoardCopper {
+    let fp = footprints();
+    let fills = fill_board(drawing, &fp);
+    BoardCopper::with_fills(drawing, &fp, Some(&fills))
+}
+
+/// Run track `id`'s route again on `drawing`.
+fn reroute_track(drawing: &Drawing, id: Uuid) -> Drawing {
+    let b = board_of(&mut drawing.clone()).clone();
+    let re = Reroute::of(&b, &filled_copper(drawing), id).expect("a route to lay again");
+    assert!(re.pour.is_some(), "it runs into the pour: {re:?}");
+    rerouted(drawing, &re)
+}
+
+/// The length of track on `drawing`'s board.
+fn track_length(drawing: &Drawing) -> f64 {
+    board_of(&mut drawing.clone())
+        .tracks
+        .iter()
+        .flat_map(|t| t.points.windows(2))
+        .map(|w| w[0].distance(w[1]))
+        .sum()
+}
+
+#[test]
+fn a_long_stub_into_the_pour_is_laid_again_short() {
+    let stub_end = Pt::new(25.0, 20.0);
+    let stub = Track::new(CopperLayer::Top, 0.25, vec![A, stub_end]);
+    let id = stub.id;
+    let mut drawing = board(&[(SMD, A), (THT, B)], true, vec![stub]);
+    board_of(&mut drawing).vias.push(Via {
+        id: Uuid::new_v4(),
+        at: stub_end,
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+    });
+    assert!(pads_joined(&drawing, A, B));
+    let after = reroute_track(&drawing, id);
+    let board = board_of(&mut after.clone()).clone();
+    assert!(board.tracks.iter().all(|t| t.id != id), "the old stub went");
+    assert!(
+        track_length(&after) < 4.0,
+        "a short stub: {:.1} mm",
+        track_length(&after)
+    );
+    assert!(pads_joined(&after, A, B));
+}
+
+#[test]
+fn a_stub_that_is_already_the_cheapest_way_is_kept() {
+    let mut drawing = board(&[(SMD, A), (THT, B)], true, Vec::new());
+    let laying = plan(&drawing, A, B);
+    let board = board_of(&mut drawing);
+    board.tracks.extend(laying.tracks.iter().cloned());
+    board.vias.extend(laying.vias.iter().cloned());
+    let ids: Vec<Uuid> = board.tracks.iter().map(|t| t.id).collect();
+    let after = reroute_track(&drawing, ids[0]);
+    let kept: Vec<Uuid> = board_of(&mut after.clone())
+        .tracks
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(kept, ids);
+    assert!(pads_joined(&after, A, B));
+}
+
+#[test]
+fn a_stub_the_pour_makes_needless_is_taken_away() {
+    let stub = Track::new(CopperLayer::Bottom, 0.25, vec![A, Pt::new(20.0, 20.0)]);
+    let id = stub.id;
+    let drawing = board(&[(THT, A), (THT, B)], true, vec![stub]);
+    let after = reroute_track(&drawing, id);
+    assert!(board_of(&mut after.clone()).tracks.is_empty());
+    assert!(pads_joined(&after, A, B));
+}
+
+#[test]
+fn a_stub_that_joins_nothing_is_not_laid_again() {
+    let stub = Track::new(CopperLayer::Top, 0.25, vec![A, Pt::new(25.0, 20.0)]);
+    let id = stub.id;
+    let drawing = board(&[(SMD, A), (SMD, B)], false, vec![stub]);
+    let b = board_of(&mut drawing.clone()).clone();
+    assert_eq!(Reroute::of(&b, &filled_copper(&drawing), id), None);
 }

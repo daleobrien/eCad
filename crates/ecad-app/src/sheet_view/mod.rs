@@ -302,6 +302,9 @@ pub struct SheetView {
     nudge_shown: Option<Uuid>,
     /// Whether the Connections card lists every row, not just the first.
     connections_all: bool,
+    /// The Connections card's bundles opened to list their connections, by
+    /// their two footprints' placements.
+    open_bundles: Vec<[Uuid; 2]>,
     /// Whether the ratsnest draws connections between two footprints as one
     /// line.
     bundle_ratsnest: bool,

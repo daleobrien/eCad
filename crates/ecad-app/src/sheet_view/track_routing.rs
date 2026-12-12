@@ -43,7 +43,8 @@ impl SheetView {
 
     /// Where track `id`'s route runs from and to, its width, and the copper
     /// to take away to lay it again: the route the new router laid, or the
-    /// hand-drawn run of tracks and vias from pad to pad it's part of.
+    /// hand-drawn run of tracks and vias from pad to pad, or from a pad
+    /// into a pour, it's part of.
     pub(crate) fn reroutable(&self, board: &Board, id: Uuid) -> Option<Reroute> {
         let derived = self.derived();
         Reroute::of(board, derived.copper.as_ref()?, id)
@@ -90,6 +91,9 @@ impl SheetView {
                 view.lay_note = Some(match (found, current) {
                     (_, false) => "The board changed while re-routing, so nothing changed.".into(),
                     (Err(why), true) => why,
+                    (Ok(relaid), true) if same_copper(&view.drawing, &relaid) => {
+                        "Already the cheapest way, so nothing changed.".into()
+                    }
                     (Ok(relaid), true) => {
                         view.push_undo();
                         view.drawing = Arc::new(relaid);
@@ -289,4 +293,19 @@ impl SheetView {
         }
         section
     }
+}
+
+/// Whether `a` and `b` have the same tracks and vias on their boards.
+fn same_copper(a: &Drawing, b: &Drawing) -> bool {
+    let copper = |d: &Drawing| {
+        d.board_page_index()
+            .and_then(|page| d.pages[page].board.as_ref())
+            .map(|board| {
+                let mut ids: Vec<Uuid> = board.tracks.iter().map(|t| t.id).collect();
+                ids.extend(board.vias.iter().map(|v| v.id));
+                ids.sort_unstable();
+                ids
+            })
+    };
+    copper(a) == copper(b)
 }

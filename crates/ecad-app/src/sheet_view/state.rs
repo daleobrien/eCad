@@ -102,6 +102,7 @@ impl SheetView {
             connections_open: true,
             nudge_shown: None,
             connections_all: false,
+            open_bundles: Vec::new(),
             bundle_ratsnest: true,
             show_congestion: false,
             show_topo: false,

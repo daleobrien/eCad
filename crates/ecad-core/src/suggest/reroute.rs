@@ -6,13 +6,20 @@
 //! them, say), nothing is laid in its place. Otherwise it goes the cheapest
 //! way [`plan_connection`] finds: a track across, or short stubs and vias
 //! to a pour.
+//!
+//! A run can also go from a pad into a pour of its net and stop there (a
+//! stub, perhaps with a via at its end). Laid again, it joins the pad to a
+//! pad that pour joins, the cheapest way: nothing when the pour now
+//! reaches the pad itself, else a stub, a stub and a via, or a via in the
+//! pad. The new way is kept only when it costs less than the old.
 
 use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use super::{joined, plan_connection_along, Pours, Request};
+use super::{joined, plan_connection_along, Pours, Request, Why};
 use crate::board::{Board, CopperLayer, Track};
+use crate::board_copper::polygon_contains;
 use crate::board_copper::BoardCopper;
 use crate::checks::{Fix, Issue};
 use crate::engine::RouteEngine;
@@ -20,7 +27,8 @@ use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
-use crate::topo::Steer;
+use crate::pour::{outline_of, piece_contains};
+use crate::topo::{Steer, VIA_COST};
 
 /// The most pieces a hand-drawn run is followed through.
 const MOST: usize = 256;
@@ -37,15 +45,36 @@ pub struct Reroute {
     /// The copper to take away first.
     pub tracks: Vec<Uuid>,
     pub vias: Vec<Uuid>,
+    /// When it runs from the pad at `from` into a pour and stops there
+    /// (`to` is where), rather than to another pad.
+    pub pour: Option<PourEnd>,
     /// The route record to take away, if the new router laid it.
     pub route: Option<Uuid>,
 }
 
+/// Where a run from a pad stops in a pour.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PourEnd {
+    /// The layers its last piece is on: its track's, or each a via is on.
+    pub layers: Vec<CopperLayer>,
+    /// What it costs as it is: its length, and a via's cost for each via.
+    pub cost: f64,
+}
+
+/// Where following a run stopped.
+enum Stop {
+    /// At a pad (its centre).
+    Pad(Pt),
+    /// Short of a pad, at a track's end or a via, on these layers.
+    Loose(Pt, Vec<CopperLayer>),
+}
+
 impl Reroute {
-    /// Track `id`'s route on `board` (whose copper is `copper`): the route
-    /// the new router laid, if it's as laid; else the hand-drawn run of
-    /// tracks and vias it's part of, when that runs from one pad to
-    /// another.
+    /// Track `id`'s route on `board` (whose copper, pours filled, is
+    /// `copper`): the route the new router laid, if it's as laid; else the
+    /// hand-drawn run of tracks and vias it's part of, when that runs from
+    /// one pad to another, or from a pad into copper that joins it to
+    /// another pad (a pour).
     pub fn of(board: &Board, copper: &BoardCopper, id: Uuid) -> Option<Reroute> {
         let track = board.tracks.iter().find(|t| t.id == id)?;
         if let Some(route) = board
@@ -59,6 +88,7 @@ impl Reroute {
                 width: route.width,
                 tracks: route.tracks.clone(),
                 vias: route.vias.clone(),
+                pour: None,
                 route: Some(route.id),
             });
         }
@@ -70,14 +100,24 @@ impl Reroute {
         };
         let first = *track.points.first()?;
         let last = *track.points.last()?;
-        let from = run.follow(track, first)?;
-        let to = run.follow(track, last)?;
+        let (from, to, pour) = match (run.follow(track, first)?, run.follow(track, last)?) {
+            (Stop::Pad(a), Stop::Pad(b)) => (a, b, None),
+            (Stop::Pad(a), Stop::Loose(b, layers)) | (Stop::Loose(b, layers), Stop::Pad(a)) => {
+                if !run.in_pour(a, b, &layers) || !run.joins_another_pad(id, a) {
+                    return None;
+                }
+                let cost = run.cost();
+                (a, b, Some(PourEnd { layers, cost }))
+            }
+            _ => return None,
+        };
         (from.distance(to) > 1e-6).then_some(Reroute {
             from,
             to,
             width: track.width,
             tracks: run.tracks,
             vias: run.vias,
+            pour,
             route: None,
         })
     }
@@ -125,13 +165,14 @@ struct Run<'a> {
 }
 
 impl<'a> Run<'a> {
-    /// Follow the run on from `track`'s end `at` to the pad it ends on (its
-    /// centre); `None` if it branches, stops short of a pad or loops.
-    fn follow(&mut self, track: &'a Track, at: Pt) -> Option<Pt> {
+    /// Follow the run on from `track`'s end `at` to where it stops: the
+    /// pad it ends on, or a track's end or via short of one; `None` if it
+    /// branches or loops.
+    fn follow(&mut self, track: &'a Track, at: Pt) -> Option<Stop> {
         let (mut track, mut at) = (track, at);
         for _ in 0..MOST {
             if let Some(pad) = self.pad_at(at, track.layer) {
-                return Some(pad);
+                return Some(Stop::Pad(pad));
             }
             let next = match self.via_at(at) {
                 Some(via) => {
@@ -141,18 +182,34 @@ impl<'a> Run<'a> {
                     self.vias.push(via.id);
                     // A via in a pad ends the run there.
                     if let Some(pad) = self.pad_on_any(via.at) {
-                        return Some(pad);
+                        return Some(Stop::Pad(pad));
                     }
-                    self.only(|t| {
+                    let next = self.only(|t| {
                         t.id != track.id
                             && ends(t).any(|p| p.distance(via.at) <= via.diameter / 2.0)
-                    })?
+                    })?;
+                    match next {
+                        Some(next) => next,
+                        None => {
+                            let layers = self.board.layers();
+                            let on = layers.into_iter().filter(|l| via.on(*l)).collect();
+                            return Some(Stop::Loose(via.at, on));
+                        }
+                    }
                 }
-                None => self.only(|t| {
-                    t.id != track.id
-                        && t.layer == track.layer
-                        && ends(t).any(|p| p.distance(at) < MEET)
-                })?,
+                None => {
+                    let next = self.only(|t| {
+                        t.id != track.id
+                            && t.layer == track.layer
+                            && ends(t).any(|p| p.distance(at) < MEET)
+                    })?;
+                    match next {
+                        Some(next) => next,
+                        // Ending on another track's middle is a branch.
+                        None if self.lands_on_track(track, at) => return None,
+                        None => return Some(Stop::Loose(at, vec![track.layer])),
+                    }
+                }
             };
             if self.tracks.contains(&next.id) {
                 return None;
@@ -166,12 +223,74 @@ impl<'a> Run<'a> {
         None
     }
 
-    /// The one track `meets` picks out, if there's exactly one.
-    fn only(&self, meets: impl Fn(&Track) -> bool) -> Option<&'a Track> {
+    /// The track `meets` picks out: `Some(None)` when it picks none,
+    /// `None` when it picks more than one.
+    fn only(&self, meets: impl Fn(&Track) -> bool) -> Option<Option<&'a Track>> {
         let board: &'a Board = self.board;
         let mut found = board.tracks.iter().filter(|t| meets(t));
-        let first = found.next()?;
-        found.next().is_none().then_some(first)
+        let Some(first) = found.next() else {
+            return Some(None);
+        };
+        found.next().is_none().then_some(Some(first))
+    }
+
+    /// Whether `at`, an end of `track`, lands on another track on its
+    /// layer.
+    fn lands_on_track(&self, track: &Track, at: Pt) -> bool {
+        self.board
+            .tracks
+            .iter()
+            .any(|t| t.id != track.id && t.layer == track.layer && Netlist::is_on(at, &t.points))
+    }
+
+    /// Whether `at` is inside a pour of the net of the pad at `pad`, on
+    /// one of `layers`.
+    fn in_pour(&self, pad: Pt, at: Pt, layers: &[CopperLayer]) -> bool {
+        let copper = self.copper;
+        let Some(net) = copper
+            .pads
+            .iter()
+            .filter(|p| p.center.distance(pad) < 1e-6)
+            .find_map(|p| p.net)
+        else {
+            return false;
+        };
+        self.board
+            .zones
+            .iter()
+            .zip(&copper.zone_nets)
+            .any(|(zone, n)| {
+                *n == Some(net)
+                    && layers.contains(&zone.layer)
+                    && polygon_contains(outline_of(zone, self.board), at)
+            })
+    }
+
+    /// Whether track `id`'s copper joins a pad besides the one at `pad`.
+    fn joins_another_pad(&self, id: Uuid, pad: Pt) -> bool {
+        let copper = self.copper;
+        let Some(t) = copper.tracks.iter().position(|t| t.id == id) else {
+            return false;
+        };
+        let group = copper.group[copper.track_base() + t];
+        copper
+            .pads
+            .iter()
+            .enumerate()
+            .any(|(i, p)| copper.group[i] == group && p.center.distance(pad) > 1e-6)
+    }
+
+    /// What the run costs: its length, and a via's cost for each via.
+    fn cost(&self) -> f64 {
+        let length: f64 = self
+            .board
+            .tracks
+            .iter()
+            .filter(|t| self.tracks.contains(&t.id))
+            .flat_map(|t| t.points.windows(2))
+            .map(|w| w[0].distance(w[1]))
+            .sum();
+        length + VIA_COST * self.vias.len() as f64
     }
 
     fn via_at(&self, at: Pt) -> Option<&'a crate::board::Via> {
@@ -242,18 +361,11 @@ pub fn reroute_using(
     let netlist = Netlist::new(&without);
     let mut pours = Pours::default();
     for re in list {
-        if !joined(&without, footprints, &mut pours, re.from, re.to) {
-            let request = Request {
-                from: re.from,
-                from_layers: None,
-                to: re.to,
-                to_layers: None,
-                width: Some(re.width),
-            };
-            let laying =
-                plan_connection_along(&without, footprints, &netlist, &mut pours, request, steer)
-                    .map_err(|why| why.reason)?;
-            pours.put(&mut without, &laying);
+        let keep = relay(&mut without, footprints, &netlist, &mut pours, re, steer)
+            .map_err(|why| why.reason)?;
+        if keep {
+            re.put_back(drawing, &mut without, page);
+            pours = Pours::default();
         }
         if !step() {
             return Err(String::new());
@@ -262,9 +374,95 @@ pub fn reroute_using(
     Ok(without)
 }
 
+/// Lay `re` again on `now` (its old copper already taken away): nothing
+/// when the board joins its ends without it, else the cheapest way. A run
+/// into a pour joins its pad to the nearest pad that pour joins, and is
+/// laid only when that costs less than it did: `true` says to keep the old
+/// copper (put it back).
+fn relay(
+    now: &mut Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    pours: &mut Pours,
+    re: &Reroute,
+    steer: Steer<'_>,
+) -> Result<bool, Why> {
+    let to = match &re.pour {
+        None => re.to,
+        Some(end) => pour_pad(now, footprints, pours, re.from, re.to, &end.layers)
+            .ok_or_else(|| Why::plain("The pour it runs into joins no other pad"))?,
+    };
+    if joined(now, footprints, pours, re.from, to) {
+        return Ok(false);
+    }
+    let request = Request {
+        from: re.from,
+        from_layers: None,
+        to,
+        to_layers: None,
+        width: Some(re.width),
+    };
+    let laying = plan_connection_along(now, footprints, netlist, pours, request, steer)?;
+    if let Some(end) = &re.pour {
+        if super::cost(&laying) >= end.cost - 1e-6 {
+            return Ok(true);
+        }
+    }
+    pours.put(now, &laying);
+    Ok(false)
+}
+
+/// The pad nearest `from` (other than the one there) that the piece of
+/// its net's pour holding `at`, on one of `layers`, joins: one it covers,
+/// or one joined to copper it covers (a pour keeps back from its pads,
+/// so it often joins them through a track or via). Its centre.
+fn pour_pad(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    pours: &mut Pours,
+    from: Pt,
+    at: Pt,
+    layers: &[CopperLayer],
+) -> Option<Pt> {
+    let fills = pours.of(drawing, footprints);
+    let copper = BoardCopper::with_fills(drawing, footprints, Some(fills));
+    let net = copper
+        .pads
+        .iter()
+        .filter(|p| p.center.distance(from) < 1e-6)
+        .find_map(|p| p.net)?;
+    let mut best: Option<Pt> = None;
+    for fill in fills
+        .iter()
+        .filter(|f| f.net == Some(net) && layers.contains(&f.layer))
+    {
+        for piece in fill.shapes.iter().filter(|piece| piece_contains(piece, at)) {
+            let groups: Vec<usize> = copper
+                .touching(piece, fill.layer)
+                .into_iter()
+                .map(|i| copper.group[i])
+                .collect();
+            let pads = copper
+                .pads
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| groups.contains(&copper.group[*i]))
+                .map(|(_, pad)| pad.center)
+                .filter(|c| c.distance(from) > 1e-6);
+            for c in pads {
+                if best.is_none_or(|b| c.distance(from) < b.distance(from)) {
+                    best = Some(c);
+                }
+            }
+        }
+    }
+    best
+}
+
 /// The routes to lay again to put `issues` right: the route of each track
 /// a problem names (see [`Reroute::of`]), once each, at least as wide as a
-/// problem asks. A track that isn't part of a pad-to-pad run is left out.
+/// problem asks. A track that isn't part of a run from a pad to another
+/// pad or into a pour is left out.
 pub fn for_issues(board: &Board, copper: &BoardCopper, issues: &[Issue]) -> Vec<Reroute> {
     let mut out: Vec<Reroute> = Vec::new();
     for issue in issues {
@@ -365,22 +563,17 @@ pub fn reroute_each(
     let mut pours = Pours::default();
     let mut kept = Vec::new();
     for (i, re) in list.iter().enumerate() {
-        if !joined(&now, footprints, &mut pours, re.from, re.to) {
-            let request = Request {
-                from: re.from,
-                from_layers: None,
-                to: re.to,
-                to_layers: None,
-                width: Some(re.width),
-            };
-            match plan_connection_along(&now, footprints, &netlist, &mut pours, request, steer) {
-                Ok(laying) => pours.put(&mut now, &laying),
-                Err(why) => {
-                    re.put_back(drawing, &mut now, page);
-                    // The board changed under the fills.
-                    pours = Pours::default();
-                    kept.push((i, why.reason));
-                }
+        match relay(&mut now, footprints, &netlist, &mut pours, re, steer) {
+            Ok(false) => {}
+            Ok(true) => {
+                re.put_back(drawing, &mut now, page);
+                pours = Pours::default();
+            }
+            Err(why) => {
+                re.put_back(drawing, &mut now, page);
+                // The board changed under the fills.
+                pours = Pours::default();
+                kept.push((i, why.reason));
             }
         }
         if !step() {

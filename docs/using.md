@@ -970,7 +970,11 @@ the same control: a grey strip with the chosen option raised in white.
   away first: if the pads are then joined anyway (by a pour round them),
   nothing goes in its place; otherwise it takes the shortest way, which on
   a net with a pour can be a via by the pad off the pour rather than
-  tracks across. **Suggest**, **Sketch** and **Paint layer** are there too, and with
+  tracks across. A stub from a pad into a pour (a track, perhaps with a
+  via at its end) can be re-routed too: it's laid again only when there's
+  a cheaper way into the pour (a shorter stub, a via beside the pad or in
+  it), and taken away when the pour now reaches the pad itself; when it's
+  already the cheapest way the note says nothing changed. **Suggest**, **Sketch** and **Paint layer** are there too, and with
   a track or via selected they work on its net's connections. Suggest also
   lays the selected tracks' routes again: it works them out as if the old
   tracks weren't there, and accepting the new way takes the old track away.
@@ -1100,8 +1104,11 @@ the same control: a grey strip with the chosen option raised in white.
   After moving a footprint each shows what the move changed (green ▼ better,
   red ▲ worse); while footprints are selected the numbers show above their
   details, so they change as you drag. Below are the bundles, then the
-  connections in none, each with its net and pads. Click one to light its
-  net and look at it; double-click to start routing from its first pad.
+  connections in none, each with its net and pads. "To route" counts
+  connections, so a bundle row stands for several: it says how many
+  ("U1 ⇄ U2 5 connections") and its ▸ opens it to list each one, set in
+  beneath it (▾ closes it). Click one to light its net and look at it;
+  double-click to start routing from its first pad.
   **Bundle** switches bundling off; **Congestion** shades the squares many
   connections pass through, darker the more. These, the New router ghost
   and the Pours card's Show are saved with the drawing, as are which cards

@@ -1544,3 +1544,25 @@ original Swift sources have been removed from the repository.
   pad references, `joined` and joining through a pour use it. On 36Keys
   Topological routes 11 of the 14 connections still needing a track (the
   rest are joined by pours). No drawing file format change.
+- **2026-12-13 (R9 follow-up):** the Connections list said "12 to route"
+  over 4 rows, because a bundle row stands for every connection between
+  two parts. A bundle row now says how many connections it holds ("5
+  connections") with the nets after it, and its ▸ opens it to list each
+  connection beneath it, each one pickable on its own (`open_bundles`, by
+  the bundle's two placements; not saved). `connection_rows` now builds
+  rows with `bundle_row`, `loose_row` and `pick_row`. No drawing file
+  format change.
+- **2026-12-13 (R9 follow-up):** Re-route takes stubs into a pour. A
+  hand-drawn run from a pad that stops short of another pad (a track's
+  end, or a via) inside a pour of its pad's net on the layer it ends on,
+  which joins it to another pad, is now one `Reroute::of` finds, with a
+  `PourEnd` (the layers it ends on, its cost). A run that stops anywhere
+  else (unfinished hand routing, a T onto another track) is left alone.
+  Laid again, it joins its pad to the nearest pad that piece of pour
+  joins: nothing when the pour now reaches the pad, else the cheapest way
+  `plan_connection` finds; the old copper is put back unless the new way
+  costs less. Fix faulty lays such stubs again too. The app's note says
+  when nothing changed. On 36Keys the two such stubs (GND, into the
+  bottom pour that already reaches their pads) are taken away, with no
+  connection lost. Tests in `tests/pour_link.rs`. No drawing file
+  format change.

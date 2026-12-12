@@ -220,15 +220,13 @@ impl SheetView {
             .child(tile("Length", format!("{:.0}", now.length), length))
     }
 
-    /// Bundles first, then the connections in none.
+    /// Bundles first, then the connections in none. A bundle's row says how
+    /// many connections it holds; its arrow opens it to list each one.
     fn connection_rows(&self, connections: &Connections, cx: &mut Context<Self>) -> Div {
         let mut rows = div().flex().flex_col().gap(px(1.0));
         if connections.list.is_empty() {
             return rows.child(quiet("Nothing left to route.".into()));
         }
-        let derived = self.derived();
-        let nets = &derived.netlist.nets;
-        let name = |net: usize| nets.get(net).map_or_else(|| "?".into(), |n| n.name.clone());
         let all: Vec<Row> = (0..connections.bundles.len())
             .map(Row::Bundle)
             .chain(connections.loose().into_iter().map(Row::Loose))
@@ -239,90 +237,23 @@ impl SheetView {
             all.len().min(ROWS_AT_FIRST)
         };
         for (index, row) in all.iter().take(shown).enumerate() {
-            let members: Vec<usize> = match *row {
-                Row::Bundle(b) => connections.bundles[b].members.clone(),
-                Row::Loose(c) => vec![c],
-            };
-            let keys: Vec<Picked> = members
-                .iter()
-                .filter_map(|&m| connections.list.get(m))
-                .map(picked)
-                .collect();
-            let is_picked =
-                !keys.is_empty() && keys.iter().all(|k| self.picked_connections.contains(k));
-            let (left, right, first, middle) = match *row {
+            match *row {
                 Row::Bundle(b) => {
                     let bundle = &connections.bundles[b];
-                    let nets = bundle.nets(&connections.list);
-                    let mut named: Vec<String> =
-                        nets.iter().take(NETS_SHOWN).map(|&n| name(n)).collect();
-                    if nets.len() > NETS_SHOWN {
-                        named.push("…".into());
+                    let open = self.open_bundles.contains(&bundle.ends);
+                    rows = rows.child(self.bundle_row(index, connections, b, open, cx));
+                    if open {
+                        for &m in &bundle.members {
+                            let id = ElementId::from(("bundle-member", m));
+                            rows = rows.child(self.loose_row(id, connections, m, true, cx));
+                        }
                     }
-                    let left = div()
-                        .flex()
-                        .gap(px(4.0))
-                        .child(format!(
-                            "{} ⇄ {}",
-                            bundle.references[0], bundle.references[1]
-                        ))
-                        .child(quiet("bundle".into()));
-                    let right = format!("{} · {}", bundle.count(), named.join(", "));
-                    let first = connections.list[bundle.members[0]].from.clone();
-                    (left, right, first, bundle.middle())
                 }
                 Row::Loose(c) => {
-                    let connection = &connections.list[c];
-                    let left = div()
-                        .flex()
-                        .min_w(px(0.0))
-                        .gap(px(4.0))
-                        .child(div().truncate().child(name(connection.net)))
-                        .child(quiet(format!(
-                            "{} → {}",
-                            connection.from.label(),
-                            connection.to.label()
-                        )));
-                    let right = format!("{:.1} mm", connection.length());
-                    (left, right, connection.from.clone(), connection.midpoint())
+                    let id = ElementId::from(("connection", index));
+                    rows = rows.child(self.loose_row(id, connections, c, false, cx));
                 }
-            };
-            let mut row_div = div()
-                .id(("connection", index))
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .px(px(3.0))
-                .rounded(px(4.0))
-                .text_sm()
-                .cursor_pointer()
-                .hover(|s| s.bg(rgb(palette::HOVER_BG_PALE)))
-                .child(div().flex_1().min_w(px(0.0)).truncate().child(left))
-                .child(
-                    div()
-                        .flex_none()
-                        .max_w(px(110.0))
-                        .truncate()
-                        .text_xs()
-                        .text_color(rgb(palette::TEXT_QUIET))
-                        .child(right),
-                )
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
-                        if ev.click_count >= 2 {
-                            this.show_connection(&first, middle, true, cx);
-                            return;
-                        }
-                        let adding = ev.modifiers.shift || ev.modifiers.secondary();
-                        this.pick_connections(&keys, adding);
-                        this.show_connection(&first, middle, false, cx);
-                    }),
-                );
-            if is_picked {
-                row_div = row_div.bg(rgb(palette::ACTIVE_BG));
             }
-            rows = rows.child(row_div);
         }
         let hidden = all.len() - shown;
         let toggle = if self.connections_all && all.len() > ROWS_AT_FIRST {
@@ -345,6 +276,178 @@ impl SheetView {
                     }),
                 )
         }))
+    }
+
+    /// Net `net`'s name, "?" when there's none.
+    fn net_name(&self, net: usize) -> String {
+        self.derived()
+            .netlist
+            .nets
+            .get(net)
+            .map_or_else(|| "?".into(), |n| n.name.clone())
+    }
+
+    /// Bundle `b`'s row: its arrow (▸ closed, ▾ open), the two parts, how
+    /// many connections, and the first nets' names.
+    fn bundle_row(
+        &self,
+        index: usize,
+        connections: &Connections,
+        b: usize,
+        open: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let bundle = &connections.bundles[b];
+        let nets = bundle.nets(&connections.list);
+        let mut named: Vec<String> = nets
+            .iter()
+            .take(NETS_SHOWN)
+            .map(|&n| self.net_name(n))
+            .collect();
+        if nets.len() > NETS_SHOWN {
+            named.push("…".into());
+        }
+        let ends = bundle.ends;
+        let arrow = div()
+            .id(("bundle-open", index))
+            .flex_none()
+            .w(px(10.0))
+            .text_color(rgb(palette::TEXT_QUIET))
+            .child(if open { "▾" } else { "▸" })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    if let Some(i) = this.open_bundles.iter().position(|e| *e == ends) {
+                        this.open_bundles.remove(i);
+                    } else {
+                        this.open_bundles.push(ends);
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            );
+        let count = match bundle.count() {
+            1 => "1 connection".to_string(),
+            n => format!("{n} connections"),
+        };
+        let left = div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(arrow)
+            .child(format!(
+                "{} ⇄ {}",
+                bundle.references[0], bundle.references[1]
+            ))
+            .child(quiet(count));
+        let first = connections.list[bundle.members[0]].from.clone();
+        self.pick_row(
+            ("connection", index).into(),
+            left,
+            named.join(", "),
+            &bundle.members,
+            connections,
+            (first, bundle.middle()),
+            false,
+            cx,
+        )
+    }
+
+    /// Connection `c`'s row: its net, its two pads and its length; set in
+    /// under its bundle when `inner`.
+    fn loose_row(
+        &self,
+        id: ElementId,
+        connections: &Connections,
+        c: usize,
+        inner: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let connection = &connections.list[c];
+        let left = div()
+            .flex()
+            .min_w(px(0.0))
+            .gap(px(4.0))
+            .child(div().truncate().child(self.net_name(connection.net)))
+            .child(quiet(format!(
+                "{} → {}",
+                connection.from.label(),
+                connection.to.label()
+            )));
+        let right = format!("{:.1} mm", connection.length());
+        self.pick_row(
+            id,
+            left,
+            right,
+            &[c],
+            connections,
+            (connection.from.clone(), connection.midpoint()),
+            inner,
+            cx,
+        )
+    }
+
+    /// A row that picks `members` (indices into the list) when clicked
+    /// (Shift or Cmd for more) and starts routing from `look.0` when
+    /// double-clicked; `look.1` is where the board looks.
+    #[allow(clippy::too_many_arguments)]
+    fn pick_row(
+        &self,
+        id: ElementId,
+        left: Div,
+        right: String,
+        members: &[usize],
+        connections: &Connections,
+        look: (End, Pt),
+        inner: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let keys: Vec<Picked> = members
+            .iter()
+            .filter_map(|&m| connections.list.get(m))
+            .map(picked)
+            .collect();
+        let is_picked =
+            !keys.is_empty() && keys.iter().all(|k| self.picked_connections.contains(k));
+        let (first, middle) = look;
+        let row = div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(3.0))
+            .when(inner, |d| d.pl(px(17.0)))
+            .rounded(px(4.0))
+            .text_sm()
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(palette::HOVER_BG_PALE)))
+            .child(div().flex_1().min_w(px(0.0)).truncate().child(left))
+            .child(
+                div()
+                    .flex_none()
+                    .max_w(px(110.0))
+                    .truncate()
+                    .text_xs()
+                    .text_color(rgb(palette::TEXT_QUIET))
+                    .child(right),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                    if ev.click_count >= 2 {
+                        this.show_connection(&first, middle, true, cx);
+                        return;
+                    }
+                    let adding = ev.modifiers.shift || ev.modifiers.secondary();
+                    this.pick_connections(&keys, adding);
+                    this.show_connection(&first, middle, false, cx);
+                }),
+            );
+        if is_picked {
+            row.bg(rgb(palette::ACTIVE_BG))
+        } else {
+            row
+        }
     }
 
     /// Start routing a track from `at` (board millimetres), going to the

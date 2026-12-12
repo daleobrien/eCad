@@ -1576,3 +1576,12 @@ original Swift sources have been removed from the repository.
   free-space map rather than rebuilding it) moves to R12. `roadmap.md` has
   Stage 10; `schematic_plan.md` and `CLAUDE.md` no longer point to the
   removed plans.
+- **2026-12-13 (R10 design):** docs only. The R10 section of
+  `routing_algorithms_plan.md` now says exactly how to build Maze, which
+  replaces Grid (example): a search area 5 mm round the ends then the
+  whole board, 0.1 mm cells (coarser only past about 1,000,000 per layer),
+  blocked cells per layer from the `CopperIndex`, A\* over (cell, layer)
+  with vias where `Map::via_fits` allows, `thread_layers` and
+  `Map::search_on_along` to turn the way into a `Plan`, its reasons,
+  limits, registry id `"maze"` (a kept `"grid"` reads as it), tests by
+  name and how to measure it on 36Keys. The Code session comes next.

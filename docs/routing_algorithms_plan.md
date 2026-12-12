@@ -86,45 +86,217 @@ tries, or PathFinder not settling. Do that before changing the design.
 
 ## R10: Maze, the grid engine done properly
 
-Replaces Grid (example). New file `engine/maze.rs`; `engine/grid.rs` goes.
+Replaces Grid (example). An A\* search over (cell, layer) on a 0.1 mm grid,
+cells blocked from the `CopperIndex`, vias where `Map::via_fits` says one
+fits. Designed 2026-12-13; everything below is decided, so build it as
+written.
 
-- [ ] **Search area:** a box round the connection's two ends, with a 5 mm
-  margin, clipped to the board. If no way is found, try again once with
-  the whole board.
-- [ ] **Pitch:** 0.1 mm, coarsened only to keep within about 1,000,000 cells
-  per layer. Snap each end to its nearest free cell; the first and last
-  pieces run from the exact pad centre to that cell, as Grid does now.
-- [ ] **Blocked cells, once per layer:** mark every cell within clearance +
-  half the track width of other nets' copper, keep-outs and the board
-  edge, from the `CopperIndex` the `Router` holds. After that, a step is a
-  bitmap lookup and not a call to `Router::step`. Cells on the
-  connection's own net are open.
-- [ ] **Layers and vias:** A\* over (cell, layer). Moving between layers at a
-  cell is a via, allowed where `Map::via_fits` says one fits (read it in
-  `topo/search.rs`) and costing `topo::VIA_COST`. The ends start and stop
-  on their pads' layers (`from.1` and `to.1`, bitmasks).
-- [ ] **Costs:** octile distance; a bend costs 0.2 mm; an optional
-  preferred direction per layer (across on the top, down on the bottom,
-  alternating inside) adds 20 % to steps against it. Off by default.
-  Measure it on 36Keys before turning it on.
-- [ ] **Threading:** `engine::thread` takes one layer's polyline. Add
-  `thread_layers(job, map, &[(Pt, CopperLayer)], from, to, slack)`, which
-  threads each layer's run and joins them with vias, or extend `thread` to
-  take layers. Keep `thread` for one layer as it is.
-- [ ] **Limits:** stop after `MAZE_SEARCH_LIMIT = 2_000_000` cells; then
-  `NoWay { reason: "No way found on the grid", near: Some((best cell, layer)) }`
-  so `diagnose` can explain it.
-- [ ] **Registry:** `pub static MAZE: Staged` with id `"maze"`, name
-  `"Maze"`, about "Searches a fine grid on every layer, vias included", and
-  `can: Can { steer: false, vias: true }`. It takes Grid's place in
-  `ENGINES`. `route_engine.rs` reads a kept `"grid"` as `"maze"`.
-- [ ] **Tests** (`tests/maze_engine.rs`, carried over from
-  `tests/grid_engine.rs`): a clear board; round an obstacle with Design
-  Check clean; keep-outs respected; **a connection that must change layer
-  takes a via**; a reason when there's no way; and the search area grows
-  when the box round the ends is blocked.
-- [ ] **Measure:** on 36Keys, how many of the 14 it routes, and how long
-  Route takes now compared with before.
+**Files.** New `engine/maze.rs`; `engine/grid.rs` goes. `engine/thread.rs`
+gains `Run` and `thread_layers` (`thread` stays as it is). `topo/search.rs`
+gains `Map::search_on_along`, and `search_on` becomes a call to it with
+`Steer::default()`. `OUTER` in `topo/search.rs` becomes `pub(crate)` and
+`topo/mod.rs` adds `pub(crate) use search::OUTER;`. `tests/grid_engine.rs`
+becomes `tests/maze_engine.rs`. In `engine/mod.rs`, `mod maze;` replaces
+`mod grid;`, and:
+
+```rust
+pub use maze::{MazeFinder, MAZE, MAZE_CELLS, MAZE_MARGIN, MAZE_PITCH, MAZE_SEARCH_LIMIT};
+pub use thread::{thread, thread_layers, Run, THREAD_SLACK};
+static ENGINES: [&dyn RouteEngine; 2] = [&TOPOLOGICAL, &MAZE];
+```
+
+Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
+`tests/engine_choice.rs` (names "Grid (example) · …" become "Maze · …") and
+`ecad-app/src/route_engine.rs`.
+
+**Constants** in `engine/maze.rs`:
+
+| Name | Value | What |
+|---|---|---|
+| `pub const MAZE_PITCH: f64` | `0.1` | the finest pitch, mm |
+| `pub const MAZE_CELLS: usize` | `1_000_000` | about the most cells per layer |
+| `pub const MAZE_MARGIN: f64` | `5.0` | the margin round the two ends, mm |
+| `pub const MAZE_SEARCH_LIMIT: usize` | `2_000_000` | the most states looked at in one try, all layers |
+| `const BEND_COST: f64` | `0.2` | mm added at each change of direction, any angle |
+| `const AGAINST: f64` | `1.2` | a straight step against the layer's preferred direction; a diagonal step costs half as much more (1.1) |
+
+- [ ] **Search area.** `pub(crate) struct Window { origin: Pt, pitch: f64,
+  nx: usize, ny: usize }` and
+  `pub(crate) fn round(a: Pt, b: Pt, outline: &[Pt], margin: Option<f64>) -> Option<Window>`:
+  with `Some(m)`, the box round `a` and `b` grown by `m` and clipped to the
+  outline's bounding box; with `None`, the whole bounding box; `None` if
+  the outline is empty or has no extent. Grid's helpers carry over: `at`,
+  `index`, `snap`, `near` (the 3 × 3 cells, nearest first), `octile`.
+  The finder tries `Some(MAZE_MARGIN)` first. If that finds no way and its
+  window is smaller than the whole box, it tries once more with `None`.
+  A start or end too close to other copper is returned at once, without
+  the second try.
+- [ ] **Pitch.** `MAZE_PITCH.max((w * h / MAZE_CELLS as f64).sqrt())`;
+  `nx = (w / pitch).ceil() as usize + 1`, `ny` likewise. A 5 mm box is
+  always at 0.1 mm; only a large whole-board try is coarser.
+- [ ] **Blocked cells, once per layer per try.**
+  `pub(crate) fn blocked(job: &Job, map: &Map, window: &Window, layer: CopperLayer) -> Vec<bool>`
+  (true is blocked), with `half = map.half()` and `start = map.start()`:
+  1. The board: every cell starts blocked; for each row, the outline's
+     crossings at the row's centre (even-odd) open the cells whose centres
+     are inside.
+  2. The board edge: cells whose centre is nearer than
+     `limits.fab.edge + half` to an outline edge are blocked (test only the
+     cells in the edge's bounding box grown by that).
+  3. Copper: for each shape in
+     `index.near(layer_bit(layer), window_rect.inset(half + limits.widest_gap()))`,
+     skip it if `start.owns(shape)` (the connection's own net is open);
+     else with `grow = router.needs(start, shape) + half`, block each cell
+     whose centre `c` is inside `shape.bounds.inset(grow)` and has
+     `shape.distance_to_segment(c, c) < grow - 1e-6`. Keep-outs need
+     nothing more: their distance is 0 inside and `needs` gives
+     `KEEPOUT_ROOM`, as in `topo::space::obstacles`.
+
+  Only cell centres are tested, with no extra margin: a gap can be misjudged
+  by up to half a pitch. That's accepted, because threading lays the exact
+  copper on the topological map, and a misjudged gap makes threading fail
+  and fall back (below). After this, a step is a lookup and never a call
+  to `Router::step`.
+- [ ] **A\* over (cell, layer).** State `s = layer_index * cells + cell`, in
+  flat vectors: `cost: Vec<f32>` (infinite at first), `parent: Vec<u32>`
+  (`u32::MAX` for none), `closed: Vec<bool>`, `came: Vec<u8>` (the
+  direction it came in by, 0–7; `VIA = 8`; `START = 9`). About 40 MB at
+  4 layers of 1,000,000 cells, dropped after each try. The heap gives the
+  smallest estimate first, and on a tie the larger cost so far.
+  - Starts: on each stack layer in `from.1`, the free cells of
+    `near(snap(from.0))`, costing `from.0.distance(centre) * face(layer)`.
+    None: `NoWay { reason: "The start is too close to another net's copper", near: Some((from.0, the first layer in from.1)) }`.
+  - Goals: the free cells of `near(snap(to.0))` on the layers in `to.1`.
+    None: "The end is too close to another net's copper", likewise.
+  - A step to one of the 8 neighbours: inside the window and free on the
+    layer; a diagonal step also needs both cells beside it free (no corner
+    cutting). It costs `pitch * (1 or √2) * face(layer) * prefer`, plus
+    `BEND_COST` if `came` is a direction (0–7) and differs from this one.
+    `face` is `topo::OUTER` (1.2) on the top or bottom of a board with
+    inner layers, else 1, as in topo.
+  - A via: if the board has more than one layer, `came != VIA`, and
+    `map.via_fits(job.router, centre)` (cached per cell in a `Vec<u8>`:
+    0 not asked, 1 fits, 2 doesn't). It goes to every other layer the cell
+    is free on, for `topo::VIA_COST` more, with `came = VIA`. Vias are
+    through vias, as `via_fits` checks every layer.
+  - Estimate: `octile(cell, goal cell)`, plus `VIA_COST` if the layer isn't
+    in `to.1`. It never overestimates.
+  - The bend is judged from the direction stored per state, not part of
+    the state, so a way can be slightly worse than the best. Accepted.
+- [ ] **Preferred direction.** `pub struct MazeFinder { pub prefer: bool }`;
+  `MAZE` has `prefer: false`. With `prefer`, the top layer (stack index 0)
+  runs across (x), the bottom down (y), and inner layers alternate by stack
+  index (even across, odd down); `prefer` is `AGAINST` for steps against
+  that, 1.1 for diagonal steps, else 1. Measure it on 36Keys; turn it on
+  in `MAZE` only if it routes more there.
+- [ ] **From a path to a `Plan`.** Walk the parents back from the goal to a
+  start. Split the cells into runs where the layer changes (a via is one
+  cell on two layers); the via point is that cell's centre, the last point
+  of one run and the first of the next. Put `from.0` before the first run
+  and `to.0` after the last. Drop points in the middle of straight runs
+  (Grid's `collinear`). In `engine/thread.rs`:
+
+  ```rust
+  /// One layer's piece of a found way: a polyline on `layer` from where it
+  /// starts (an end or a via) to where it stops (a via or an end).
+  #[derive(Clone, Debug, PartialEq)]
+  pub struct Run {
+      pub layer: CopperLayer,
+      pub line: Vec<Pt>,
+  }
+
+  /// The corridor on `map` that follows `runs`, one leg per run, joined by
+  /// a via where one run ends and the next starts; each leg held within
+  /// `slack` of its run, on its run's layer. Or why there's none.
+  pub fn thread_layers(job: &Job, map: &Map, runs: &[Run], slack: f64) -> Result<Plan, NoWay>
+  ```
+
+  Each run: `let guide = Guide::new(run.line.clone(), slack);` then
+  `map.search_on_along(job.router, first, last, run.layer, Steer::guided(&guide))?`;
+  the legs make `Plan { legs }`. No runs, or a run of fewer than 2 points:
+  `NoWay { reason: "Nothing to thread".into(), near: None }`. In
+  `topo/search.rs`:
+
+  ```rust
+  /// A corridor from `from` to `to` on `layer` alone, without vias,
+  /// steered by `steer`.
+  pub fn search_on_along(
+      &self,
+      router: &Router,
+      from: Pt,
+      to: Pt,
+      layer: CopperLayer,
+      steer: Steer<'_>,
+  ) -> Result<Leg, NoWay>
+  ```
+
+  It is `self.find(router, (from, bit), (to, bit), false, steer)` and the
+  last leg popped, as `search_on` does today.
+
+  If `thread_layers` fails, Maze tries once
+  `thread(job, map, &every_point, from, to, THREAD_SLACK)` (the whole way
+  flattened; topo may put vias where it likes) and returns its result.
+- [ ] **Reasons and limits.** "The start is too close to another net's
+  copper" and "The end is too close to another net's copper" (as topo
+  says them); "No way found on the grid" when the search runs out of cells
+  or passes `MAZE_SEARCH_LIMIT`, with `near` the looked-at state whose
+  centre is nearest `to.0`, and its layer, so `diagnose` can name the
+  bottleneck; "The board has no outline" when `Window::round` gives none.
+- [ ] **Registry.**
+
+  ```rust
+  /// Searches a fine grid on every layer, then follows that path.
+  pub static MAZE: Staged = Staged {
+      id: "maze",
+      name: "Maze",
+      about: "Searches a fine grid on every layer, vias included",
+      can: Can { steer: false, vias: true },
+      finder: &MazeFinder { prefer: false },
+      shaper: &BandShaper,
+  };
+  ```
+
+  It takes Grid's place in `ENGINES`. `route_engine::id_in` reads a first
+  line of `"grid"` as `"maze"` before `by_id`, which stays as it is. Maze
+  can't be steered, so Route runs it Shortest first and Longest first, not
+  Bottom first.
+- [ ] **Tests.** In `tests/maze_engine.rs`, built on `grid_engine.rs`'s
+  board (pads at (10, 25) and (30, 25), outline 0–40 × 10–40):
+
+  | Test | Checks |
+  |---|---|
+  | `maze_routes_a_clear_board` | a route, no vias, shorter than 1.2 × the straight line |
+  | `maze_goes_round_an_obstacle_with_no_spacing_problems` | from Grid's test: swings round, no `TooClose` |
+  | `maze_respects_keep_outs` | from Grid's test: no `InKeepout` |
+  | `maze_takes_a_via_to_change_layer` | stack `[Top, Bottom]`, R2 placed with `side: Some(CopperLayer::Bottom)` so its pad is on the bottom alone: exactly one via, tracks on both layers, no `TooClose` |
+  | `maze_says_why_when_there_is_no_way` | one layer, a keep-out the board's full height between the pads: `route_along` is `Err` |
+  | `maze_grows_its_search_to_the_whole_board` | a keep-out wall x 19–21 from y 10 to 35 blocks the 5 mm box (y 20–30); the route found passes y > 30 |
+
+  In `engine/tests.rs`:
+
+  | Test | Checks |
+  |---|---|
+  | `maze_blocked_cells_follow_clearance_plus_half_width` | a cell centre `needs + half − 0.05` from another net's pad is blocked, at `+ 0.05` it's open; cells on the route's own pad are open |
+  | `maze_no_way_names_the_grid_and_where` | `MazeFinder.find` gives "No way found on the grid" with `near` set |
+  | `thread_layers_joins_runs_with_vias` | runs on Top then Bottom meeting at p give 2 legs and `plan.vias() == [p]` |
+
+  Existing tests change with it: `engines()[1].id() == "maze"`,
+  `by_id("maze").can().vias`, `steerable(&MAZE).id() == "topo"`, and in
+  `route_engine.rs`, `id_in("grid\n") == "maze"`.
+- [ ] **Measure** with a throwaway ignored test, `tests/maze_36keys.rs`,
+  deleted after. Load `document::read_drawing(&fs::read("/Users/dale/Documents/36Keys.ecad")?)`
+  and each placement's footprint with
+  `footprints::find(Path::new("../../Library"), name)`; the wanted
+  connections are `Connections::new(&copper).list` (as `derived.rs` builds
+  them), the 14 that still need a track. **Before deleting `grid.rs`**,
+  time `candidates_every(.., &[&TOPOLOGICAL, &GRID], ..)` (Route today).
+  After: time `candidates_every(.., &[&TOPOLOGICAL, &MAZE], ..)`, and count
+  what Maze alone routes (`candidates_using(.., Some(&MAZE), ..)`, each
+  way) with `prefer` off and on. Run it with
+  `cargo test -p ecad-core --test maze_36keys -- --ignored --nocapture`.
+  Put the counts and seconds in the progress log and this step's note.
+- [ ] **Docs.** `using.md`'s Grid (example) line (about line 1287) describes
+  Maze; `engine/maze.rs` in the `CLAUDE.md` map, `grid.rs` out.
 
 ## R11: Rip-up and retry
 
@@ -234,8 +406,9 @@ A `Sequencer` that wraps another and keeps going when a connection fails.
 
 1. New file `engine/<name>.rs`.
 2. If it finds a way between two points: implement `Finder`, return a
-   `Plan` (use `thread`, or `thread_layers` after R10, if you found a
-   polyline), and declare
+   `Plan` (use `thread` for a polyline on one layer, or
+   `thread_layers(job, map, &runs, slack)` for one that changes layer), and
+   declare
    `pub static <NAME>: Staged = Staged { …, shaper: &BandShaper }`.
 3. If it routes many connections together: implement `RouteEngine`
    directly, with `route_many` (after R13).

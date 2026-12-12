@@ -173,6 +173,10 @@ pub struct SheetView {
     activity: Activity,
     /// Where each activity is: docked, or floating over the canvas.
     palettes: crate::palettes::Palettes,
+    /// The focus the palettes' layout was last worked out for (none before
+    /// the first render), and the layout as last kept in the state folder.
+    workspace_focus: Option<crate::focus::Focus>,
+    workspace_kept: crate::palettes::Palettes,
     /// A palette being moved, resized or torn off the left panel.
     palette_drag: Option<PaletteDrag>,
     library: Option<Vec<LibraryEntry>>,

@@ -334,11 +334,13 @@ what is activity takes judgement; keep every control reachable).
 
 *Recommended model: Sonnet.*
 
-- [ ] `Palettes::apply_focus(focus)`: floating palettes that don't suit
+*Done 2026-12-12: `Place::Parked` is now `Parked { rect, rolled }`, so a rolled-up palette comes back rolled up; the text form is `parked <id> x y w h` and `parked-rolled <id> x y w h` (the U4 `parked` line still reads). `Palettes::apply_focus` parks floating and rolled palettes whose activity doesn't suit the focus and returns parked ones that do; `unpark` (a tab click) makes one Floating again, raised and rolled down, without touching the focus, and the next `apply_focus` that doesn't suit it parks it again. Docked activities never park: the left panel's activity stays as it is even if it doesn't suit the new focus. The view keeps `workspace_focus` (none before the first render) and `workspace_kept` (the layout as last written); each render `sync_workspace` compares `focus()` with it. On a change it writes the layout to the old focus's file, reads the new focus's file if there is one (it already holds the other side's palettes parked), then runs `apply_focus` anyway so a file that disagrees is put right; with no file the current palettes just park or return. The first render reads the starting focus's file. `keep_workspace` runs after `clamp_palettes` and writes the current focus's file whenever the layout differs from the last one written, but never while a palette is being dragged, so a move or resize writes once, at its end; tear-off, roll, dock, close, raise, tab click and clamping all go through it. `workspace.rs` mirrors `route_engine.rs` (`load` gives `None` for a missing or unreadable file, `save` ignores failures). Tabs are drawn by `palette_view.rs` in a row just below the toolbar after the activity bar and left panel (dashed outline, name and Check/Route badge count); `over_palette`, so `in_chrome`, counts them, and they occlude the canvas. A parked activity's bar button has a dashed dim outline; clicking it, or anything that opens the activity (`open_activity`), unparks it (the bar click also hands the focus over, as for a floating one). Loaded layouts are clamped by the existing per-render clamp. `Activity::id` and the palettes' U5 dead_code allows are gone.*
+
+- [x] `Palettes::apply_focus(focus)`: floating palettes that don't suit
   park; parked ones that do come back to where they were. Tests.
-- [ ] Parked tabs along the canvas's top edge; clicking one shows the
+- [x] Parked tabs along the canvas's top edge; clicking one shows the
   palette until focus changes again.
-- [ ] Load and save `workspace-<focus>.txt` (on change, like `engine.txt`);
+- [x] Load and save `workspace-<focus>.txt` (on change, like `engine.txt`);
   switching focus switches layout.
 - [ ] Check by hand: float Route, click into the schematic (it parks),
   back to the board (it returns where it was); quit and reopen (kept).

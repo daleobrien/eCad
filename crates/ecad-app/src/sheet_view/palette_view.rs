@@ -5,12 +5,17 @@
 //! palette is dragged a sheet over the whole window takes the pointer, so
 //! the canvas never sees the drag.
 
+use super::activity_bar::badge_dot;
 use super::*;
 use crate::activity::{Activity, ALL};
 use crate::palettes::{self, Place};
+use crate::workspace;
 
 /// The resize corner's size.
 const GRIP: f32 = 14.0;
+/// A parked tab's height, and the gap around the row.
+const TAB_H: f32 = 22.0;
+const TAB_GAP: f32 = 6.0;
 
 impl SheetView {
     /// Whether the left panel is showing: put out, with a docked activity.
@@ -39,9 +44,128 @@ impl SheetView {
         self.fits = true;
     }
 
-    /// Whether a window point is over a floating palette.
+    /// Whether a window point is over a floating palette or a parked tab.
     pub(crate) fn over_palette(&self, x: f32, y: f32) -> bool {
         self.palettes.hit(x, y).is_some()
+            || self
+                .parked_tab_rects()
+                .iter()
+                .any(|(_, r)| r.contains(x, y))
+    }
+
+    /// The layout follows the focus: when it changes, the old focus's
+    /// layout is kept and the new one's read (if it has one; else the
+    /// palettes that don't suit park). Docked activities don't park: the
+    /// left panel's stays as it is. The first call reads the starting
+    /// focus's layout.
+    pub(crate) fn sync_workspace(&mut self) {
+        let focus = self.focus();
+        if self.workspace_focus == Some(focus) {
+            return;
+        }
+        if let Some(old) = self.workspace_focus {
+            workspace::save(old, &self.palettes);
+        }
+        if let Some(layout) = workspace::load(focus) {
+            self.palettes = layout;
+        }
+        self.palettes.apply_focus(focus);
+        self.workspace_focus = Some(focus);
+        self.workspace_kept = self.palettes.clone();
+        workspace::save(focus, &self.palettes);
+    }
+
+    /// Keep the layout when it has changed, but not while a palette is
+    /// being dragged: it is written once, when the drag ends.
+    pub(crate) fn keep_workspace(&mut self) {
+        let Some(focus) = self.workspace_focus else {
+            return;
+        };
+        if self.palette_drag.is_none() && self.palettes != self.workspace_kept {
+            workspace::save(focus, &self.palettes);
+            self.workspace_kept = self.palettes.clone();
+        }
+    }
+
+    /// Where each parked palette's tab is: a row along the canvas's top
+    /// edge, after the activity bar and the left panel.
+    fn parked_tab_rects(&self) -> Vec<(Activity, palettes::Rect)> {
+        let mut x = ACTIVITY_BAR_WIDTH
+            + if self.left_shown() {
+                LEFT_PANEL_WIDTH
+            } else {
+                0.0
+            };
+        x += TAB_GAP;
+        self.palettes
+            .parked()
+            .into_iter()
+            .map(|a| {
+                // Room for the name and a count.
+                let w = a.name().chars().count() as f32 * 7.0 + 32.0;
+                let rect = palettes::Rect::new(x, TOOLBAR_HEIGHT + TAB_GAP, w, TAB_H);
+                x += w + TAB_GAP;
+                (a, rect)
+            })
+            .collect()
+    }
+
+    /// The row of parked tabs: clicking one shows its palette for now.
+    fn parked_tabs(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let tabs = self.parked_tab_rects();
+        if tabs.is_empty() {
+            return Vec::new();
+        }
+        let report = self.check_report();
+        tabs.into_iter()
+            .map(|(a, r)| {
+                let badge = match a {
+                    Activity::Check => report.errors(),
+                    Activity::Route => report.unrouted,
+                    _ => 0,
+                };
+                let tip = format!("Show {} (parked: it belongs to the other side)", a.name());
+                let mut tab = div()
+                    .id(("palette-tab", a as usize))
+                    .absolute()
+                    .left(px(r.x))
+                    .top(px(r.y))
+                    .w(px(r.w))
+                    .h(px(r.h))
+                    .px(px(6.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(4.0))
+                    .bg(rgb(palette::PANEL_BG))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(palette::BORDER))
+                    .rounded(px(4.0))
+                    .text_xs()
+                    .text_color(rgb(palette::TEXT_QUIET))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgb(palette::HOVER_BG)))
+                    .occlude()
+                    .tooltip(move |_window, cx| {
+                        let text = tip.clone();
+                        cx.new(move |_cx| TextTooltip { text: text.into() }).into()
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                            cx.stop_propagation();
+                            this.palettes.unpark(a);
+                            cx.notify();
+                        }),
+                    )
+                    .child(a.name());
+                if badge > 0 {
+                    tab = tab.child(badge_dot(badge, a == Activity::Check));
+                }
+                tab.into_any_element()
+            })
+            .collect()
     }
 
     /// The left panel's frame (whether shown or not): palettes float
@@ -139,6 +263,9 @@ impl SheetView {
     /// pointer while one is dragged.
     pub(crate) fn palettes_overlay(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let mut layer = div().absolute().top(px(0.0)).left(px(0.0)).size_full();
+        for tab in self.parked_tabs(cx) {
+            layer = layer.child(tab);
+        }
         for (a, place) in self.palettes.back_to_front() {
             layer = layer.child(self.palette(a, place, cx));
         }

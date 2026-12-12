@@ -1473,3 +1473,15 @@ original Swift sources have been removed from the repository.
   dragging it past the panel's edge tears off. Palettes occlude the canvas
   and `in_chrome` counts them; a canvas drag running over one still gets
   its moves and release. No file format change.
+- **2026-12-12 (U5, UI plan):** parking and remembered layouts.
+  `Place::Parked` keeps its rect and whether it was rolled up
+  (`parked` / `parked-rolled` lines); `Palettes::apply_focus` parks floating
+  palettes the focus doesn't suit and returns parked ones that do, `unpark`
+  serves a tab click. Docked activities don't park. `palette_view.rs` draws
+  a dashed tab per parked palette below the toolbar (counted by
+  `over_palette`, so `in_chrome`) and syncs the layout each render: a focus
+  change saves the old focus's layout, loads the new one's
+  (`workspace-schematic.txt` / `workspace-board.txt` in the state folder,
+  `workspace.rs`, written like `engine.txt`) and applies the focus; changes
+  are kept once a drag ends. Tests in `palettes.rs`. No drawing file format
+  change.

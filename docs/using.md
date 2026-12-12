@@ -345,7 +345,18 @@ The window has three parts besides the canvas.
   activity bar docks it too. Clicking a palette brings it to the front; a
   floating activity's button in the activity bar is outlined, and clicking
   it brings the palette forward, rolled down. Palettes stay within reach
-  when the window shrinks. Their places aren't kept between launches yet.
+  when the window shrinks.
+- **Parking and remembered layouts**: when the focus changes, floating
+  palettes that don't suit the new side (Route and Layers on the schematic,
+  Tidy on the board) park: each becomes a small dashed tab, such as
+  `Route 22`, along the canvas's top edge, and its button in the activity
+  bar gets a dashed outline. Click a tab to show the palette for now; it
+  parks again the next time the focus changes to a side it doesn't suit.
+  Going back to the side it suits brings it back where it was, rolled up
+  if it was. The one in the left panel doesn't park. Each side keeps its
+  own layout, remembered between launches (`workspace-schematic.txt` and
+  `workspace-board.txt` in the state folder); a missing file means
+  everything docked.
 - The **Properties** panel on the right (the button at the toolbar's right
   end) shows the details of whatever you last clicked, on the side the
   focus is on. Clicking a part, on the sheet or a footprint on the board,

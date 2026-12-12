@@ -7,9 +7,12 @@
 //! ```text
 //! float layers 820 140 220 180
 //! rolled check 40 400 260 300
+//! parked route 20 60 300 380
+//! parked-rolled tidy 20 60 300 380
 //! ```
 
 use crate::activity::{Activity, ALL};
+use crate::focus::Focus;
 
 /// A palette's frame in window pixels.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -47,10 +50,10 @@ pub(crate) enum Place {
     Floating(Rect),
     /// Over the canvas, title bar only; the rect is kept for unrolling.
     Rolled(Rect),
-    /// Put away while the focus doesn't suit it (U5); the rect is kept
-    /// for when it comes back.
-    #[allow(dead_code)] // parking comes in U5
-    Parked(Rect),
+    /// Put away while the focus doesn't suit it: a tab at the canvas's
+    /// top edge. The rect, and whether it was rolled up, are kept for
+    /// when it comes back.
+    Parked { rect: Rect, rolled: bool },
 }
 
 /// A palette's title bar height: a rolled palette is this tall.
@@ -91,6 +94,17 @@ impl Palettes {
         matches!(self.place(a), Place::Floating(_) | Place::Rolled(_))
     }
 
+    /// Parked: a tab at the canvas's top edge.
+    pub(crate) fn is_parked(&self, a: Activity) -> bool {
+        matches!(self.place(a), Place::Parked { .. })
+    }
+
+    /// The parked activities, in the activity bar's order (so the tabs
+    /// keep their places).
+    pub(crate) fn parked(&self) -> Vec<Activity> {
+        ALL.iter().copied().filter(|&a| self.is_parked(a)).collect()
+    }
+
     /// The palettes over the canvas, back first (the order to draw them).
     pub(crate) fn back_to_front(&self) -> Vec<(Activity, Place)> {
         self.order
@@ -106,7 +120,7 @@ impl Palettes {
         match place {
             Place::Floating(r) => Some(r),
             Place::Rolled(r) => Some(Rect { h: HEADER_H, ..r }),
-            Place::Docked | Place::Parked(_) => None,
+            Place::Docked | Place::Parked { .. } => None,
         }
     }
 
@@ -166,7 +180,7 @@ impl Palettes {
         match self.place(a) {
             Place::Floating(r) => self.set(a, Place::Rolled(r)),
             Place::Rolled(r) => self.set(a, Place::Floating(r)),
-            Place::Docked | Place::Parked(_) => {}
+            Place::Docked | Place::Parked { .. } => {}
         }
     }
 
@@ -224,6 +238,40 @@ impl Palettes {
         }
     }
 
+    /// The focus changed to `focus`: floating and rolled palettes that
+    /// don't suit it park (docked ones stay in the left panel); parked
+    /// ones that do come back where they were, rolled up if they were.
+    pub(crate) fn apply_focus(&mut self, focus: Focus) {
+        for (a, place) in &mut self.order {
+            let suits = a.suits(focus);
+            *place = match *place {
+                Place::Floating(rect) if !suits => Place::Parked {
+                    rect,
+                    rolled: false,
+                },
+                Place::Rolled(rect) if !suits => Place::Parked { rect, rolled: true },
+                Place::Parked { rect, rolled } if suits => {
+                    if rolled {
+                        Place::Rolled(rect)
+                    } else {
+                        Place::Floating(rect)
+                    }
+                }
+                other => other,
+            };
+        }
+    }
+
+    /// Bring a parked `a` over the canvas for now (what clicking its tab
+    /// does), in front and rolled down. It parks again at the next focus
+    /// change that doesn't suit it.
+    pub(crate) fn unpark(&mut self, a: Activity) {
+        if let Place::Parked { rect, .. } = self.place(a) {
+            self.set(a, Place::Floating(rect));
+            self.raise(a);
+        }
+    }
+
     /// Keep every palette's title bar within `window` (enough of it to
     /// grab), so none is lost off an edge when the window shrinks.
     pub(crate) fn clamp(&mut self, window: Rect) {
@@ -247,14 +295,17 @@ impl Palettes {
     }
 
     /// The layout as text: one line per activity not docked, front first.
-    #[allow(dead_code)] // saved from U5
     pub(crate) fn to_text(&self) -> String {
         let mut text = String::new();
         for (a, place) in &self.order {
             let (word, r) = match place {
                 Place::Floating(r) => ("float", r),
                 Place::Rolled(r) => ("rolled", r),
-                Place::Parked(r) => ("parked", r),
+                Place::Parked {
+                    rect,
+                    rolled: false,
+                } => ("parked", rect),
+                Place::Parked { rect, rolled: true } => ("parked-rolled", rect),
                 Place::Docked => continue,
             };
             text.push_str(&format!(
@@ -271,7 +322,6 @@ impl Palettes {
 
     /// Read [`Palettes::to_text`]'s form. Lines it can't read, unknown
     /// activities and repeats are skipped; `docked <id>` is accepted.
-    #[allow(dead_code)] // loaded from U5
     pub(crate) fn from_text(text: &str) -> Palettes {
         let mut palettes = Palettes::default();
         for line in text.lines() {
@@ -303,7 +353,11 @@ impl Palettes {
             let place = match words[0] {
                 "float" => rect().map(Place::Floating),
                 "rolled" => rect().map(Place::Rolled),
-                "parked" => rect().map(Place::Parked),
+                "parked" => rect().map(|rect| Place::Parked {
+                    rect,
+                    rolled: false,
+                }),
+                "parked-rolled" => rect().map(|rect| Place::Parked { rect, rolled: true }),
                 _ => None,
             };
             if let Some(place) = place {
@@ -462,15 +516,108 @@ mod tests {
         palettes.float_at(Check, (40.0, 400.0));
         palettes.resize(Check, (260.0, 300.0));
         palettes.roll(Check);
-        palettes
-            .order
-            .push((Route, Place::Parked(Rect::new(1.0, 2.0, 300.0, 400.0))));
+        palettes.order.push((
+            Route,
+            Place::Parked {
+                rect: Rect::new(1.0, 2.0, 300.0, 400.0),
+                rolled: false,
+            },
+        ));
+        palettes.order.push((
+            Activity::Tidy,
+            Place::Parked {
+                rect: Rect::new(3.0, 4.0, 300.0, 400.0),
+                rolled: true,
+            },
+        ));
         let text = palettes.to_text();
         assert_eq!(
             text,
-            "rolled check 40 400 260 300\nfloat layers 820 140 220 180\nparked route 1 2 300 400\n"
+            "rolled check 40 400 260 300\nfloat layers 820 140 220 180\nparked route 1 2 300 400\nparked-rolled tidy 3 4 300 400\n"
         );
         assert_eq!(Palettes::from_text(&text), palettes);
+    }
+
+    #[test]
+    fn focus_change_parks_and_returns() {
+        let mut palettes = Palettes::default();
+        palettes.float_at(Route, (500.0, 100.0));
+        palettes.float_at(Check, (200.0, 100.0));
+        palettes.float_at(Layers, (300.0, 100.0));
+        palettes.roll(Layers);
+        let Place::Floating(route) = palettes.place(Route) else {
+            panic!("not floating");
+        };
+        let Place::Rolled(layers) = palettes.place(Layers) else {
+            panic!("not rolled");
+        };
+        // Route and Layers suit the board, not the schematic; Check both.
+        palettes.apply_focus(Focus::Schematic);
+        assert_eq!(
+            palettes.place(Route),
+            Place::Parked {
+                rect: route,
+                rolled: false
+            }
+        );
+        assert_eq!(
+            palettes.place(Layers),
+            Place::Parked {
+                rect: layers,
+                rolled: true
+            }
+        );
+        assert!(palettes.is_floating(Check));
+        assert_eq!(palettes.parked(), vec![Layers, Route]);
+        // Parked ones are not there to hit.
+        assert_eq!(palettes.hit(510.0, 110.0), None);
+        palettes.apply_focus(Focus::Board);
+        assert_eq!(palettes.place(Route), Place::Floating(route));
+        assert_eq!(palettes.place(Layers), Place::Rolled(layers));
+        assert!(palettes.parked().is_empty());
+    }
+
+    #[test]
+    fn docked_ones_are_not_parked() {
+        let mut palettes = Palettes::default();
+        palettes.apply_focus(Focus::Schematic);
+        assert!(palettes.is_docked(Route));
+        assert_eq!(palettes.to_text(), "");
+    }
+
+    #[test]
+    fn a_tab_click_shows_it_until_the_next_focus_change() {
+        let mut palettes = Palettes::default();
+        palettes.float_at(Route, (500.0, 100.0));
+        palettes.float_at(Check, (500.0, 100.0));
+        palettes.roll(Route);
+        palettes.apply_focus(Focus::Schematic);
+        assert!(palettes.is_parked(Route));
+        palettes.unpark(Route);
+        let Place::Floating(r) = palettes.place(Route) else {
+            panic!("not floating");
+        };
+        assert_eq!(palettes.hit(r.x + 1.0, r.y + 1.0), Some(Route));
+        // The next focus change that doesn't suit it parks it again.
+        palettes.apply_focus(Focus::Board);
+        assert!(palettes.is_floating(Route));
+        palettes.apply_focus(Focus::Schematic);
+        assert!(palettes.is_parked(Route));
+        // Unparking a docked one does nothing.
+        palettes.unpark(Layers);
+        assert!(palettes.is_docked(Layers));
+    }
+
+    #[test]
+    fn the_older_parked_form_is_read() {
+        let palettes = Palettes::from_text("parked route 1 2 300 400\n");
+        assert_eq!(
+            palettes.place(Route),
+            Place::Parked {
+                rect: Rect::new(1.0, 2.0, 300.0, 400.0),
+                rolled: false
+            }
+        );
     }
 
     #[test]

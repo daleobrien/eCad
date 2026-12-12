@@ -20,6 +20,10 @@ impl SheetView {
             self.palettes.show(a);
             return;
         }
+        if self.palettes.is_parked(a) {
+            self.palettes.unpark(a);
+            return;
+        }
         self.activity = a;
         self.show_left = true;
     }
@@ -44,7 +48,7 @@ impl SheetView {
     fn choose_activity(&mut self, a: Activity, cx: &mut Context<Self>) {
         let has_board = self.board_ref().is_some();
         // A floating one is raised, handing the focus over if need be.
-        if self.palettes.is_floating(a) {
+        if self.palettes.is_floating(a) || self.palettes.is_parked(a) {
             self.show_activity(a, cx);
             cx.notify();
             return;
@@ -136,6 +140,12 @@ impl SheetView {
                 );
             if floating {
                 button = button.border_1().border_color(rgb(palette::ACCENT));
+            } else if self.palettes.is_parked(a) {
+                // Parked: a dashed outline, dim.
+                button = button
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(palette::BORDER));
             }
             if lit {
                 button = button.bg(rgb(palette::ACTIVE_BG));
@@ -202,7 +212,7 @@ fn side_name(a: Activity) -> &'static str {
 
 /// A small count under a bar button's label, so it never covers the
 /// next button.
-fn badge_dot(n: usize, alarming: bool) -> Div {
+pub(super) fn badge_dot(n: usize, alarming: bool) -> Div {
     let fill = if alarming {
         palette::ERROR
     } else {

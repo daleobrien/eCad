@@ -38,6 +38,8 @@ impl SheetView {
             show_right: true,
             activity: Activity::Library,
             palettes: crate::palettes::Palettes::default(),
+            workspace_focus: None,
+            workspace_kept: crate::palettes::Palettes::default(),
             palette_drag: None,
             library: None,
             library_footprints: Vec::new(),

@@ -14,7 +14,9 @@ impl Render for SheetView {
         let vh: f32 = vp.height.into();
         self.viewport_w = vw;
         self.viewport_h = vh;
+        self.sync_workspace();
         self.clamp_palettes();
+        self.keep_workspace();
 
         let sheet = self.drawing.sheet_size;
         self.sheet_h = sheet.1 as f32;

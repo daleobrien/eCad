@@ -18,6 +18,7 @@ mod settings;
 mod sheet_view;
 mod text_edit;
 mod toolbar;
+mod workspace;
 
 use std::path::PathBuf;
 

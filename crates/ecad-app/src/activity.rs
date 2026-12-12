@@ -40,7 +40,6 @@ pub(crate) const ALL: &[Activity] = &[
 
 impl Activity {
     /// The id kept in saved layouts.
-    #[allow(dead_code)] // saved layouts (U5) use it
     pub(crate) fn id(self) -> &'static str {
         match self {
             Activity::Library => "library",

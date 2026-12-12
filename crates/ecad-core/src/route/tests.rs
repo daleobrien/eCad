@@ -143,3 +143,77 @@ fn a_track_on_the_net_counts_as_its_own_copper() {
         "{step:?}"
     );
 }
+
+#[test]
+fn a_laid_route_is_in_the_way_of_the_next() {
+    // A +3V3 via at (10, 5), joined to R2.
+    let via = crate::board::Via {
+        id: uuid::Uuid::new_v4(),
+        at: Pt::new(10.0, 5.0),
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+    };
+    let mut c = copper(
+        vec![
+            pad("R1", 0.0, 0.0, 0),
+            pad("R2", 10.0, 10.0, 1),
+            pad("R3", 20.0, 0.0, 0),
+        ],
+        Vec::new(),
+        vec![via.clone()],
+    );
+    c.group[3] = c.group[1];
+    let limits = NetLimits::uniform(0.2, FabLimits::default());
+    let mut r = Router::from_parts(c, limits, vec!["GND".into(), "+3V3".into()]);
+    // A route from R1: a track to (5, -5) and a via there.
+    let new_track = track(&[(0.0, 0.0), (5.0, 0.0), (5.0, -5.0)]);
+    let new_via = crate::board::Via {
+        id: uuid::Uuid::new_v4(),
+        at: Pt::new(5.0, -5.0),
+        ..via
+    };
+    let route = crate::laid::LaidRoute {
+        id: uuid::Uuid::new_v4(),
+        style: Default::default(),
+        width: 0.2,
+        from: Pt::ORIGIN,
+        from_pad: None,
+        to: Pt::new(5.0, -5.0),
+        to_pad: None,
+        legs: Vec::new(),
+        tracks: vec![new_track.id],
+        vias: vec![new_via.id],
+        fingerprint: 0,
+        extra: Default::default(),
+    };
+    let laying = Laying {
+        tracks: vec![new_track],
+        vias: vec![new_via],
+        route,
+        more: Vec::new(),
+    };
+    r.lay(&laying, 0);
+
+    // Across the new track at x = 2.
+    let (from, to) = (Pt::new(2.0, 3.0), Pt::new(2.0, -3.0));
+    let other = r.start_at(Pt::new(10.0, 10.0), TOP);
+    assert_eq!(other.net, Some(1));
+    let clash = r
+        .in_the_way(other, TOP, HALF, from, &[to], to)
+        .expect("the new track is in the way");
+    assert!(matches!(
+        r.index().shapes[clash.shape].item,
+        Item::Track { track: 0, .. }
+    ));
+    let own = r.start_at(Pt::ORIGIN, TOP);
+    assert_eq!(own.net, Some(0));
+    assert_eq!(r.in_the_way(own, TOP, HALF, from, &[to], to), None);
+    // The old via still has its own net: its group kept its place after
+    // the new track's went in.
+    assert_eq!(r.start_at(Pt::new(10.0, 5.0), TOP).net, Some(1));
+    assert_eq!(
+        r.start_at(Pt::new(5.0, -5.0), CopperLayer::Bottom).net,
+        Some(0)
+    );
+}

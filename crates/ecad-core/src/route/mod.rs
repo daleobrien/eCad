@@ -20,6 +20,7 @@ use crate::board_copper::BoardCopper;
 use crate::copper_index::{Clash, CopperIndex, Item, Shape};
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
+use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::rules::NetLimits;
@@ -60,6 +61,7 @@ pub struct Blocked {
 }
 
 /// The board's copper and rules, for routing on.
+#[derive(Clone)]
 pub struct Router {
     copper: BoardCopper,
     index: CopperIndex,
@@ -97,6 +99,23 @@ impl Router {
             nets,
             names,
         }
+    }
+
+    /// Add `laying`'s copper, a route from pad `pad` (an index into the
+    /// copper's pads), as if the router were made again with it on the
+    /// board: its tracks and vias go after the others, in the pad's group
+    /// (it's the pad's net), and the copper is filed again.
+    pub fn lay(&mut self, laying: &Laying, pad: usize) {
+        let copper = &mut self.copper;
+        let group = copper.group[pad];
+        let at = copper.track_base() + copper.tracks.len();
+        copper
+            .group
+            .splice(at..at, laying.tracks.iter().map(|_| group));
+        copper.group.extend(laying.vias.iter().map(|_| group));
+        copper.tracks.extend(laying.tracks.iter().cloned());
+        copper.vias.extend(laying.vias.iter().cloned());
+        self.index = CopperIndex::new(&self.copper, self.limits.widest_gap());
     }
 
     /// What's at `at` on `layer` (board millimetres): a pad, a track or a
@@ -138,7 +157,8 @@ impl Router {
         }
     }
 
-    /// The copper it routes round, as it was when routing started.
+    /// The copper it routes round, as it was when routing started (and
+    /// with what's been laid since).
     pub fn copper(&self) -> &BoardCopper {
         &self.copper
     }

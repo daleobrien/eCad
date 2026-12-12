@@ -70,7 +70,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `connections/` — connections still to route, bundles, crossings, congestion,
   `score` (a small change scored on the ratsnest)
 - `copper_index/` — copper filed on a grid for spacing checks and routing
-- `route/` — net-aware click routing (`Router`: bends, guide, clash reasons)
+- `route/` — net-aware click routing (`Router`: bends, guide, clash reasons),
+  grown as a run lays routes (`Router::lay`)
 - `topo/` — the new router's map: per-layer free space triangulated with
   `spade`, A* corridor search with vias (`Map`, `Plan`, `NoWay`), steered
   by a `Guide` stroke and `LayerPaint` (`Steer`)

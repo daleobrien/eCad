@@ -106,7 +106,23 @@ pub fn plan_connection_along(
     request: Request,
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
-    let direct = super::plan_route_with(drawing, footprints, netlist, request, steer);
+    let router = Router::new(drawing, footprints).ok_or_else(|| Why::plain("There's no board"))?;
+    plan_connection_in(&router, drawing, footprints, netlist, pours, request, steer)
+}
+
+/// [`plan_connection_along`] round the copper `router` knows (made from
+/// `drawing`, and grown with what a run has laid since), rather than a
+/// router made afresh.
+pub fn plan_connection_in(
+    router: &Router,
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    pours: &mut Pours,
+    request: Request,
+    steer: Steer<'_>,
+) -> Result<Laying, Why> {
+    let direct = super::plan_route_in(router, drawing, netlist, request, steer);
     let has_pours = drawing
         .board_page_index()
         .and_then(|page| drawing.pages[page].board.as_ref())
@@ -115,7 +131,9 @@ pub fn plan_connection_along(
         return direct;
     }
     let fills = pours.of(drawing, footprints);
-    let Some((by_pour, laying)) = through_pour(drawing, footprints, netlist, fills, request) else {
+    let Some((by_pour, laying)) =
+        through_pour(router, drawing, footprints, netlist, fills, request)
+    else {
         return direct;
     };
     match direct {
@@ -156,6 +174,7 @@ struct Reach {
 /// what that costs; `None` if its ends aren't pads, its net has no pour,
 /// or no piece of pour can be reached from both ends.
 fn through_pour(
+    router: &Router,
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     netlist: &Netlist,
@@ -187,7 +206,6 @@ fn through_pour(
     if pieces.is_empty() {
         return None;
     }
-    let router = Router::new(drawing, footprints)?;
     let width = request
         .width
         .or_else(|| router.limits().width(Some(net)))
@@ -198,7 +216,7 @@ fn through_pour(
         .map(|n| net_style(drawing, &n.name, guessed_base(drawing, n)))
         .unwrap_or_default();
     let end = End {
-        router: &router,
+        router,
         copper: &copper,
         setup: &setup,
         style: (style, width),

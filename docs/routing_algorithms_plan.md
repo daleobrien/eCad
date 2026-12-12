@@ -477,6 +477,20 @@ a progress-log entry.
 code). The Code session builds exactly this; if something here can't work,
 stop and say what and why.*
 
+*Done 2026-12-13, as written, with one change: `plan_connection_in` is
+`pub`, not `pub(crate)`, as `tests/suggest_trial.rs` is outside the crate.
+`suggest_steered` and rip-up's `Run` grow the router through one helper,
+`grow`. Every existing test passes unchanged. On 36Keys (20 connections
+to route, pours' fills counted) every way lays the same copper as before
+and the best (Maze · Shortest first) still routes 10. Route took 5.55 s
+before and 5.3 s after (release). Of the 5.2 s left (timed once): the
+pours' fills 2.4 s (85 fills), `Map::new` 1.2 s (95 maps),
+`BoardCopper::with_fills` in `joined` 0.45 s and in `through_pour`
+0.45 s, `Router::new` 0.05 s (35, was one or two per connection),
+`CopperIndex::new` in `lay` 0.01 s (50). `Map::new` is under a quarter,
+so an incremental map isn't worth a step yet; the fills are nearly half,
+so filling the pours less often is the next saving.*
+
 ### What the code does now
 
 Every connection routed in a run (`suggest_steered`, rip-up's `Run::route`)

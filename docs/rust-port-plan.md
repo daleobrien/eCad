@@ -1635,3 +1635,23 @@ original Swift sources have been removed from the repository.
   The free-space `Map` stays rebuilt per route: it depends on the start's
   net and width, so it can't be kept; R12 measures whether an incremental
   one is worth a later step.
+- **2026-12-13 (R12):** cheap trial routing. `Router` is `Clone` and has
+  `lay(laying, pad)`: the laying's tracks and vias appended to its copper
+  in the `from` pad's group (the tracks' groups inserted before the vias'),
+  and the `CopperIndex` filed again. `plan_route_in` and
+  `plan_connection_in` route with a given router (`through_pour` takes it
+  too); `plan_route_with` and `plan_connection_along` make one and call
+  them. `suggest_steered` and rip-up's `Run` build one router a run and
+  grow it after each route (`grow`); rip-up's retry makes it again once a
+  try and puts back a clone when the try fails. Best of all's `clearance`
+  looks nets up in one `net_of_group`. `plan_connection_in` is `pub` (the
+  design said `pub(crate)`) for the new `tests/suggest_trial.rs`, which
+  checks a grown router routes like a new one, with and without a pour;
+  `route/tests.rs` has `a_laid_route_is_in_the_way_of_the_next`. On
+  36Keys every way lays the same copper and the best still routes 10 of
+  20; Route took 5.55 s and now 5.3 s (release). Timed once, of the 5.2 s:
+  the pours' fills 2.4 s, `Map::new` 1.2 s, the fills' `BoardCopper` in
+  `joined` and `through_pour` 0.45 s each, `Router::new` 0.05 s and
+  `CopperIndex::new` in `lay` 0.01 s. `Map::new` is under a quarter, so
+  an incremental map can wait; the fills are nearly half, the next thing
+  to make cheaper. No drawing file format change.

@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::{end_pads, joined, plan_connection_along, Pours, Request, Suggestion, Why};
+use super::{end_pads, grow, joined, plan_connection_in, Pours, Request, Suggestion, Why};
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
 use crate::footprint::Footprint;
@@ -17,6 +17,7 @@ use crate::geometry::{Geometry, Pt};
 use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
+use crate::route::Router;
 use crate::topo::Steer;
 
 /// How far from where a connection got stuck a route is taken to be in
@@ -75,18 +76,23 @@ impl<'a> Pass<'a> {
         steer: Steer<'a>,
         go_on: &mut dyn FnMut() -> bool,
     ) -> Option<Self> {
-        let copper = BoardCopper::new(drawing, footprints);
+        let router = Router::new(drawing, footprints);
         let n = wanted.len();
+        let nets = match &router {
+            Some(router) => wanted.iter().map(|w| net_of(router.copper(), w)).collect(),
+            None => vec![None; n],
+        };
         let mut pass = Pass {
             run: Run {
                 drawing: drawing.clone(),
+                router,
                 footprints,
                 netlist,
                 pours: Pours::default(),
                 steer,
                 wanted,
             },
-            nets: wanted.iter().map(|w| net_of(&copper, w)).collect(),
+            nets,
             skipped: vec![false; n],
             laid: vec![None; n],
             failed: vec![None; n],
@@ -141,12 +147,16 @@ impl<'a> Pass<'a> {
                     .filter(|j| blockers.contains(j))
                     .collect();
                 let kept_drawing = self.run.drawing.clone();
+                let kept_router = self.run.router.clone();
                 let kept_laid = self.laid.clone();
                 for &j in &up {
                     if let Some(laying) = self.laid[j].take() {
                         take_away(&mut self.run.drawing, &laying);
                     }
                 }
+                // Taken up from the middle of the run: the router is made
+                // again, once a try.
+                self.run.router = Router::new(&self.run.drawing, self.run.footprints);
                 self.run.pours = Pours::default();
                 let mut all = true;
                 match self.run.route(i) {
@@ -176,6 +186,7 @@ impl<'a> Pass<'a> {
                     self.order.extend(up.iter().copied());
                 } else {
                     self.run.drawing = kept_drawing;
+                    self.run.router = kept_router;
                     self.laid = kept_laid;
                 }
                 self.run.pours = Pours::default();
@@ -219,6 +230,9 @@ impl<'a> Pass<'a> {
 /// The working board of a run and what routing on it needs.
 struct Run<'a> {
     drawing: Drawing,
+    /// A router over `drawing`, grown as the run lays routes (`None`
+    /// without a board).
+    router: Option<Router>,
     footprints: &'a HashMap<String, Footprint>,
     netlist: &'a Netlist,
     pours: Pours,
@@ -238,16 +252,27 @@ impl Run<'_> {
             to_layers: None,
             width: None,
         };
-        let result = plan_connection_along(
-            &self.drawing,
-            self.footprints,
-            self.netlist,
-            &mut self.pours,
-            request,
-            self.steer,
-        );
+        let result = match &self.router {
+            Some(router) => plan_connection_in(
+                router,
+                &self.drawing,
+                self.footprints,
+                self.netlist,
+                &mut self.pours,
+                request,
+                self.steer,
+            ),
+            None => Err(Why::plain("There's no board")),
+        };
         if let Ok(laying) = &result {
             self.pours.put(&mut self.drawing, laying);
+            grow(
+                &mut self.router,
+                &self.drawing,
+                self.footprints,
+                laying,
+                request,
+            );
         }
         result
     }

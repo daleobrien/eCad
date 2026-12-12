@@ -421,6 +421,12 @@ fn clearance(
     let netlist = Netlist::new(laid);
     let limits = NetLimits::new(laid, &netlist, board);
     let copper = BoardCopper::new(laid, footprints);
+    // Each track's and via's net, looked up once.
+    let nets = copper.net_of_group();
+    let base = copper.track_base();
+    let net_of = |i: usize| nets.get(&copper.group[i]).copied();
+    let net_of_track = |t: usize| net_of(base + t);
+    let net_of_via = |v: usize| net_of(base + copper.tracks.len() + v);
     let new_tracks: std::collections::HashSet<uuid::Uuid> = layings
         .iter()
         .flat_map(|l| l.tracks.iter().map(|t| t.id))
@@ -438,12 +444,12 @@ fn clearance(
         if !new_tracks.contains(&track.id) {
             continue;
         }
-        let net = copper.net_of_track(t);
+        let net = net_of_track(t);
         let half = track.width / 2.0;
         for w in track.points.windows(2) {
             // Other nets' tracks on its layer.
             for (u, other) in copper.tracks.iter().enumerate() {
-                let theirs = copper.net_of_track(u);
+                let theirs = net_of_track(u);
                 if u == t || other.layer != track.layer || theirs == net {
                     continue;
                 }
@@ -462,7 +468,7 @@ fn clearance(
             }
             // Other nets' vias.
             for (v, via) in copper.vias.iter().enumerate() {
-                let theirs = copper.net_of_via(v);
+                let theirs = net_of_via(v);
                 if theirs == net || !via.on(track.layer) {
                     continue;
                 }

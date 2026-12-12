@@ -23,7 +23,7 @@ pub use candidates::{
 };
 pub use nudge::{nudge, nudge_using, nudge_with};
 pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
-pub use pour_link::{cost, plan_connection, plan_connection_along, Pours};
+pub use pour_link::{cost, plan_connection, plan_connection_along, plan_connection_in, Pours};
 pub use reroute::{
     for_issues, reroute, reroute_each, reroute_using, widen_where_clear, widenings, PourEnd,
     Reroute,
@@ -223,8 +223,21 @@ pub fn plan_route_with(
     request: Request,
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
-    let setup = setup(drawing).ok_or_else(|| Why::plain("There's no board"))?;
     let router = Router::new(drawing, footprints).ok_or_else(|| Why::plain("There's no board"))?;
+    plan_route_in(&router, drawing, netlist, request, steer)
+}
+
+/// [`plan_route_with`] round the copper `router` knows (made from
+/// `drawing`, and grown with what a run has laid since), rather than a
+/// router made afresh.
+pub fn plan_route_in(
+    router: &Router,
+    drawing: &Drawing,
+    netlist: &Netlist,
+    request: Request,
+    steer: Steer<'_>,
+) -> Result<Laying, Why> {
+    let setup = setup(drawing).ok_or_else(|| Why::plain("There's no board"))?;
     let style_of = |net: usize| {
         netlist
             .nets
@@ -232,7 +245,7 @@ pub fn plan_route_with(
             .map(|n| net_style(drawing, &n.name, guessed_base(drawing, n)))
             .unwrap_or_default()
     };
-    route_along(&router, &setup, style_of, request, steer)
+    route_along(router, &setup, style_of, request, steer)
 }
 
 /// A suggestion for each of `wanted` (pairs of pads) on the board in
@@ -273,6 +286,7 @@ pub fn suggest_steered(
 ) {
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
+    let mut router = Router::new(&drawing, footprints);
     let mut pours = Pours::default();
     for (from, to) in wanted {
         if joined(&drawing, footprints, &mut pours, from.at, to.at) {
@@ -285,10 +299,15 @@ pub fn suggest_steered(
             to_layers: None,
             width: None,
         };
-        let result =
-            plan_connection_along(&drawing, footprints, &netlist, &mut pours, request, steer);
+        let result = match &router {
+            Some(router) => plan_connection_in(
+                router, &drawing, footprints, &netlist, &mut pours, request, steer,
+            ),
+            None => Err(Why::plain("There's no board")),
+        };
         if let Ok(laying) = &result {
             pours.put(&mut drawing, laying);
+            grow(&mut router, &drawing, footprints, laying, request);
         }
         let go_on = each(Suggestion {
             from: from.clone(),
@@ -298,6 +317,25 @@ pub fn suggest_steered(
         if !go_on {
             return;
         }
+    }
+}
+
+/// Grow `router` with `laying`, the route `request` asked for, just put on
+/// the board in `drawing`; made again from `drawing` if its `from` isn't a
+/// pad (each end of a laying is one, so that shouldn't happen).
+pub(crate) fn grow(
+    router: &mut Option<Router>,
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    laying: &Laying,
+    request: Request,
+) {
+    let Some(grown) = router.as_mut() else {
+        return;
+    };
+    match end_pads(grown.copper(), request.from, request.to).0 {
+        Some(pad) => grown.lay(laying, pad),
+        None => *router = Router::new(drawing, footprints),
     }
 }
 

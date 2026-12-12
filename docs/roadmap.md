@@ -119,8 +119,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **R11:** rip-up and retry: a connection left unrouted takes up the
   routes laid before it in the same run, routes first, and they're laid
   again; kept only when all of them route. Best of all's " · Rip-up" ways.
-- [ ] **R12:** cheap trial routing (copper added and taken away without
-  copying the drawing; the free-space map updated, not rebuilt).
+- [x] **R12:** cheap trial routing: a run builds one router and grows it
+  with each route it lays, rather than making one for every connection.
 - [ ] **R13:** PathFinder (negotiated congestion).
 - [ ] **R14:** bus routing for bundles.
 - [ ] **R15:** MCTS with A\*.

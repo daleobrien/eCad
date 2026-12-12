@@ -1205,9 +1205,16 @@ the same control: a grey strip with the chosen option raised in white.
   **Bottom first** (tracks steered onto the bottom). Ways that lay the
   same copper show once. Each lists how many it routed, their length,
   their vias, and how much room its copper has to spare at its closest
-  to another net (shown when under a millimetre), with which is best at
-  what. Click one to see it as ghosts; **Accept all** lays it, as with
-  Suggest. **Stop** keeps the ways finished; changing the board drops
+  to another net (shown when under a millimetre), then its bends (and
+  sharp ones, turning more than 90°, which trap etchant), its worst
+  detour (a connection's length over its straight distance) and a
+  **score**. Once all are in they're listed best first and the best is
+  marked **Best: overall**. Best means no clashes first, then the most
+  routed, then the lowest score: track length plus 1.5 mm a via, 0.2 mm a
+  bend and 5 mm a sharp bend, over the connections' straight length, with
+  a little for the worst detour and for room to spare. A score of 1.00 is
+  every connection straight with no vias or bends. Click one to see it as
+  ghosts; **Accept all** lays it, as with Suggest. **Stop** keeps the ways finished; changing the board drops
   them.
 - **Sketch a path.** **Sketch** in the Connections card arms a stroke:
   drag a rough line across the connections you want routed, and on
@@ -1270,6 +1277,9 @@ the same control: a grey strip with the chosen option raised in white.
   Shortest first only. Each way is named by engine and order, such as
   "Grid (example) · Shortest first". Ways that lay the same copper show once,
   so an engine that finds the same route as another adds nothing.
+  **Best of all** runs every engine with every order, ranks them as above,
+  and shows the best as ghosts as soon as the run ends, ready for **Accept
+  all**. It takes longest; nothing is laid until you accept.
 - Properties edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.
 - **Pads clear of holes.** When a footprint's bare holes come within one

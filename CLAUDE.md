@@ -66,6 +66,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `checks/` — live Design Check (rules, fixes, waivers in `model/waivers.rs`)
 - `rules/` — net classes, widths/gaps (`NetLimits`), fab minimums, per-class
   routing `class_style`
+- `suggest/cost.rs` — what a candidate costs (clashes, unrouted, then length, vias, bends, detours) for Compare's Best of all
 - `connections/` — connections still to route, bundles, crossings, congestion,
   `score` (a small change scored on the ratsnest)
 - `copper_index/` — copper filed on a grid for spacing checks and routing

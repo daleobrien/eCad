@@ -11,6 +11,17 @@ use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::engine::{self, RouteEngine};
 
+/// What Compare tries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CompareWith {
+    /// The chosen engine with each order.
+    ThisEngine,
+    /// The chosen engine with each order, each other with Shortest first.
+    AllEngines,
+    /// Every engine with every order, ranked, and the best shown.
+    BestOfAll,
+}
+
 impl SheetView {
     /// The engine chosen to route with.
     pub(crate) fn route_engine(&self) -> &'static dyn RouteEngine {
@@ -52,7 +63,7 @@ impl SheetView {
     /// the chosen one first.
     pub(crate) fn compare_engines(&self) -> Vec<&'static dyn RouteEngine> {
         let chosen = self.route_engine();
-        if !self.compare_all_engines {
+        if self.compare_with == CompareWith::ThisEngine {
             return vec![chosen];
         }
         let mut all = vec![chosen];
@@ -65,13 +76,13 @@ impl SheetView {
         all
     }
 
-    /// Compare with `all` engines or only the one chosen. Candidates worked
-    /// out the other way are stopped and cleared.
-    fn choose_compare_engines(&mut self, all: bool, cx: &mut Context<Self>) {
-        if all == self.compare_all_engines {
+    /// Compare `with` from now on. Candidates worked out another way are
+    /// stopped and cleared.
+    fn choose_compare_engines(&mut self, with: CompareWith, cx: &mut Context<Self>) {
+        if with == self.compare_with {
             return;
         }
-        self.compare_all_engines = all;
+        self.compare_with = with;
         if self.candidates.is_some() {
             self.stop_routing();
             self.candidates = None;
@@ -83,17 +94,21 @@ impl SheetView {
     /// The Connections card's Compare row: which engines Compare tries.
     pub(crate) fn compare_engines_row(&self, cx: &mut Context<Self>) -> Div {
         let choices = vec![
-            Choice::text("This engine", false)
+            Choice::text("This engine", CompareWith::ThisEngine)
                 .tip("Compare the ways of routing with the engine chosen"),
-            Choice::text("All engines", true)
+            Choice::text("All engines", CompareWith::AllEngines)
                 .tip("Also compare each other engine's shortest-first way, named by engine"),
+            Choice::text("Best of all", CompareWith::BestOfAll).tip(
+                "Route with every engine every way, rank them (clashes, then unrouted, \
+                 then length, vias, bends and detours) and show the best",
+            ),
         ];
         let pick = chooser(
             cx,
             "compare-engines",
             choices,
-            self.compare_all_engines,
-            |this, all, cx| this.choose_compare_engines(all, cx),
+            self.compare_with,
+            |this, with, cx| this.choose_compare_engines(with, cx),
         );
         div()
             .flex()

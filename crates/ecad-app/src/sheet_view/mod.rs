@@ -374,8 +374,9 @@ pub struct SheetView {
     mini_toolbar_on: bool,
     /// The id of the routing engine chosen in the Connections card.
     route_engine: &'static str,
-    /// Whether Compare tries every engine, not only the one chosen.
-    compare_all_engines: bool,
+    /// What Compare tries: the engine chosen, every engine, or every
+    /// engine every way and the best shown.
+    compare_with: engine_row::CompareWith,
     route_pending: Vec<Pt>,
     /// The route going: what it started on and the copper then.
     route_session: Option<route_plan::RouteSession>,

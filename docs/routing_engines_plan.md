@@ -457,6 +457,34 @@ the template for later algorithms. It isn't meant to be good.
   stages, registry, `thread`, the example grid engine).
 - [x] `docs/rust-port-plan.md`: dated progress entry.
 
+### R8: best of all
+
+*Done 2026-12-12.* Compare picks a winner instead of leaving every
+candidate to be judged by eye.
+
+- [x] `suggest/cost.rs`: `Figures` → `Cost` (gates: clashes, then
+  unrouted; then `quality`, a ratio over the connections' straight length
+  charging vias, bends and sharp bends as track, plus the worst detour,
+  less a little for room to spare). Weights are constants at the top.
+  `bends` counts turns between pieces on one layer, across tracks too.
+- [x] `Candidate` gains `clashes` (copper closer than the rule, from the
+  margin pass), `direct`, `bends`, `sharp`, `worst_detour`; `cost()`,
+  `cost_note()`; `best_first` ranks a list.
+- [x] `candidates_every`: every engine with every sequencer that applies
+  (a steered one only for engines that steer); `ways_tried` counts them
+  for progress.
+- [x] App: the Compare engines row gains **Best of all**
+  (`CompareWith` replaces `compare_all_engines`). Finished lists show best
+  first with **Best: overall**; with Best of all the best is shown as
+  ghosts when the run ends. Nothing is laid without Accept all.
+- [x] Tests: `cost.rs` unit tests (bends, gates, via weight),
+  `the_ways_are_ranked_clean_and_complete_first`,
+  `best_of_all_runs_every_engine_every_way_and_ranks_them`.
+
+Next: rip up the best run's worst nets (unrouted, biggest detours) and
+route them again with the other engines, keeping a change only when the
+cost improves; run the ways on threads at once.
+
 ## How to add an engine (the template R4 leaves behind)
 
 1. New file `engine/<name>.rs`.

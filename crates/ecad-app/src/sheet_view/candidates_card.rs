@@ -2,18 +2,23 @@
 //! connections Suggest would (the selected footprints', or all) two or
 //! three ways on a background thread ([`ecad_core::suggest::candidates_among`]),
 //! and lists each with how it scores: how many it routed, their length,
-//! vias, and room to spare at its closest to another net. Click one to see
-//! it as ghosts on the board, then **Accept all** lays it as Suggest's
-//! suggestions are laid; changing the board drops them.
+//! vias, and room to spare at its closest to another net, then its bends,
+//! worst detour and score ([`ecad_core::suggest::cost`]). Once all are in,
+//! they're listed best first and the best is marked; with **Best of all**
+//! every engine runs every way and the best is shown as soon as the run
+//! ends. Click one to see it as ghosts on the board, then **Accept all**
+//! lays it as Suggest's suggestions are laid; changing the board drops
+//! them.
 
 use std::sync::{Mutex, Weak};
 
 use super::cards::card;
+use super::engine_row::CompareWith;
 use super::rules_panel::quiet;
 use super::segmented::action_button;
 use super::suggesting::Suggesting;
 use super::*;
-use ecad_core::suggest::{candidates_among, Candidate};
+use ecad_core::suggest::{best_first, candidates_among, candidates_every, ways_tried, Candidate};
 
 /// The candidates worked out, and what from.
 pub(crate) struct Candidates {
@@ -44,12 +49,26 @@ impl SheetView {
         let found: Arc<Mutex<Vec<Candidate>>> = Arc::default();
         let sink = found.clone();
         let engines = self.compare_engines();
-        let total = wanted.len() * (3 + engines.len() - 1);
+        let every = self.compare_with == CompareWith::BestOfAll;
+        let ways = drawing
+            .board_page_index()
+            .and_then(|p| drawing.pages[p].board.as_ref())
+            .map_or(1, |board| ways_tried(board, &engines, every));
+        let total = wanted.len() * ways.max(1);
+        let run = if every {
+            candidates_every
+        } else {
+            candidates_among
+        };
         self.run_routing(
-            "Comparing",
+            if every {
+                "Finding the best"
+            } else {
+                "Comparing"
+            },
             total,
             move |progress| {
-                candidates_among(
+                run(
                     &drawing,
                     &loaded,
                     &wanted,
@@ -65,9 +84,12 @@ impl SheetView {
                     },
                 );
             },
-            |view, (), _current, cx| {
+            move |view, (), _current, cx| {
                 if let Some(c) = view.candidates.as_mut() {
                     c.running = false;
+                }
+                if every {
+                    view.show_best_candidate(cx);
                 }
                 cx.notify();
             },
@@ -103,6 +125,16 @@ impl SheetView {
         }
         let list = c.found.lock().ok()?.clone();
         Some((c, list))
+    }
+
+    /// Show the best candidate found, as ghosts to accept.
+    fn show_best_candidate(&mut self, cx: &mut Context<Self>) {
+        let Some((_, list)) = self.candidates_now() else {
+            return;
+        };
+        if let Some(&best) = best_first(&list).first() {
+            self.show_candidate(best, cx);
+        }
     }
 
     /// Show candidate `index` as suggestions (ghosts to accept).
@@ -146,11 +178,25 @@ impl SheetView {
                 "Click one to see it; Accept all lays the one shown.".into(),
             ));
         }
+        // Best first once all are in; as found while still running.
+        let ranked = best_first(&list);
+        let order: Vec<usize> = if c.running {
+            (0..list.len()).collect()
+        } else {
+            ranked.clone()
+        };
+        let overall = (!c.running && list.len() > 1)
+            .then(|| ranked.first().copied())
+            .flatten();
         let fewest_vias = list.iter().map(|c| c.vias).min();
         let shortest = list.iter().map(|c| c.length).min_by(|a, b| a.total_cmp(b));
         let most = list.iter().map(|c| c.routed).max();
-        for (i, candidate) in list.iter().enumerate() {
+        for i in order {
+            let candidate = &list[i];
             let mut best = Vec::new();
+            if overall == Some(i) {
+                best.push("overall");
+            }
             if list.len() > 1 {
                 if Some(candidate.routed) == most
                     && list.iter().any(|o| o.routed != candidate.routed)
@@ -183,6 +229,7 @@ impl SheetView {
                         .child(candidate.name.clone()),
                 )
                 .child(quiet(candidate.summary()))
+                .child(quiet(candidate.cost_note()))
                 .children((!best.is_empty()).then(|| quiet(format!("Best: {}", best.join(", ")))))
                 .on_click(cx.listener(move |this, _, _, cx| this.show_candidate(i, cx)));
             if shown {

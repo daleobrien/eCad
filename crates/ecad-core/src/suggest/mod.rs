@@ -5,6 +5,7 @@
 //! there's 0.40 mm", "Move J1 0.3 mm right").
 
 mod candidates;
+pub mod cost;
 mod nudge;
 mod paint;
 pub mod pair;
@@ -15,7 +16,10 @@ mod sketch;
 mod tests;
 mod why;
 
-pub use candidates::{candidates_among, candidates_each, candidates_using, Candidate};
+pub use candidates::{
+    best_first, candidates_among, candidates_each, candidates_every, candidates_using, ways_tried,
+    Candidate,
+};
 pub use nudge::{nudge, nudge_using, nudge_with};
 pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, plan_connection_along, Pours};

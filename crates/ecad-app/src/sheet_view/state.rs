@@ -138,7 +138,7 @@ impl SheetView {
             route_layer: CopperLayer::Top,
             route_engine: crate::route_engine::chosen(),
             mini_toolbar_on: crate::mini_toolbar::chosen(),
-            compare_all_engines: false,
+            compare_with: engine_row::CompareWith::ThisEngine,
             route_pending: Vec::new(),
             route_session: None,
             route_cursor: None,

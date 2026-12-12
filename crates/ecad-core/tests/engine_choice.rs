@@ -12,9 +12,9 @@ use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::laid::Laying;
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
 use ecad_core::suggest::{
-    candidates_among, candidates_using, nudge_using, paint_layer_using, pair,
-    plan_connection_along, plan_route, plan_route_with, put, reroute_using, sketch_using,
-    suggest_steered, Pours, Request, Reroute, Suggestion,
+    best_first, candidates_among, candidates_every, candidates_using, nudge_using,
+    paint_layer_using, pair, plan_connection_along, plan_route, plan_route_with, put,
+    reroute_using, sketch_using, suggest_steered, Pours, Request, Reroute, Suggestion,
 };
 use ecad_core::topo::{LayerPaint, Map, NoWay, Plan, Steer};
 use ecad_core::{Board, BoardPlacement, CopperLayer, Netlist, Pt};
@@ -386,6 +386,37 @@ fn comparing_two_engines_names_each_way_by_engine() {
     // Other engines run only Shortest first.
     assert!(!names.iter().any(|n| n.starts_with("Wide \u{b7} Bottom")));
     assert!(!names.iter().any(|n| n.starts_with("Wide \u{b7} Longest")));
+}
+
+#[test]
+fn best_of_all_runs_every_engine_every_way_and_ranks_them() {
+    let (drawing, footprints) = board_with_a_block();
+    let engines: [&'static dyn RouteEngine; 2] = [&TOPOLOGICAL, &WIDE];
+    let board = drawing.pages[drawing.board_page_index().unwrap()]
+        .board
+        .clone()
+        .unwrap();
+    let tried = ecad_core::suggest::ways_tried(&board, &engines, true);
+    let mut handed = 0;
+    let found = candidates_every(
+        &drawing,
+        &footprints,
+        &wanted(),
+        &engines,
+        &mut || true,
+        &mut |_| {
+            handed += 1;
+        },
+    );
+    // Ways laying the same copper show once, so at most as many as tried.
+    assert!(handed <= tried && found.len() == handed);
+    assert!(
+        ecad_core::suggest::ways_tried(&board, &engines, false) < tried,
+        "every way tries more"
+    );
+    let order = best_first(&found);
+    let best = &found[order[0]];
+    assert!(found.iter().all(|c| best.cost().compare(&c.cost()).is_le()));
 }
 
 #[test]

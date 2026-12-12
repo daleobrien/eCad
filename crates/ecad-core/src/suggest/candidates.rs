@@ -8,17 +8,23 @@
 //! - **Bottom first** (two or more layers): every track steered onto the
 //!   bottom layer, leaving the top for parts and short hops.
 //!
-//! Each is scored on how many it routed, their length, their vias, and the
-//! closest any of its copper comes to another net's beyond the gap it
-//! needs (its rule margin). Two ways that lay the same copper are shown
-//! once.
+//! Each is scored on how many it routed, their length, their vias, their
+//! bends, the worst detour, and the closest any of its copper comes to
+//! another net's beyond the gap it needs (its rule margin), and given a
+//! [`Cost`] that puts them in order ([`super::cost`]). Two ways that lay
+//! the same copper are shown once.
+//!
+//! [`candidates_every`] runs every engine with every order, for Compare's
+//! **Best of all**; [`best_first`] puts candidates best first.
 
 use std::collections::HashMap;
 
+use super::cost::{bends, ranked, Cost, Figures};
 use super::{put, suggest_steered, Suggestion};
+use crate::board::Board;
 use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
-use crate::engine::{default_engine, sequencers, RouteEngine};
+use crate::engine::{default_engine, sequencers, RouteEngine, Sequencer};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
@@ -41,6 +47,16 @@ pub struct Candidate {
     /// its closest to another net's, millimetres; `None` with no copper
     /// near another net's.
     pub margin: Option<f64>,
+    /// Places its copper comes closer to another net's than allowed.
+    pub clashes: usize,
+    /// Straight-line length of the connections it routed, millimetres.
+    pub direct: f64,
+    /// Bends in its tracks, and of those the sharp ones (turning more than
+    /// 90°).
+    pub bends: usize,
+    pub sharp: usize,
+    /// The largest of its routed connections' length over straight distance.
+    pub worst_detour: f64,
 }
 
 impl Candidate {
@@ -60,6 +76,59 @@ impl Candidate {
         }
         out
     }
+
+    /// Its figures, as [`super::cost`] weighs them.
+    pub fn figures(&self) -> Figures {
+        Figures {
+            clashes: self.clashes,
+            unrouted: self.suggestions.len() - self.routed,
+            length: self.length,
+            direct: self.direct,
+            vias: self.vias,
+            bends: self.bends,
+            sharp: self.sharp,
+            worst_detour: self.worst_detour,
+            margin: self.margin,
+        }
+    }
+
+    /// What it costs: clashes, then unrouted, then quality (lower better).
+    pub fn cost(&self) -> Cost {
+        self.figures().cost()
+    }
+
+    /// How it scores past its summary, e.g. "score 1.24, 6 bends, worst
+    /// detour 1.8×", with any clashes and sharp bends first.
+    pub fn cost_note(&self) -> String {
+        let mut parts = Vec::new();
+        if self.clashes > 0 {
+            parts.push(format!(
+                "{} clash{}",
+                self.clashes,
+                if self.clashes == 1 { "" } else { "es" }
+            ));
+        }
+        parts.push(format!("score {:.2}", self.cost().quality));
+        parts.push(format!(
+            "{} bend{}",
+            self.bends,
+            if self.bends == 1 { "" } else { "s" }
+        ));
+        if self.sharp > 0 {
+            parts.push(format!("{} sharp", self.sharp));
+        }
+        if self.routed > 0 {
+            parts.push(format!("worst detour {:.1}\u{d7}", self.worst_detour));
+        }
+        parts.join(", ")
+    }
+}
+
+/// Indices into `list`, best first by [`Candidate::cost`]; equal costs keep
+/// their order.
+pub fn best_first(list: &[Candidate]) -> Vec<usize> {
+    let costs: Vec<Cost> = list.iter().map(Candidate::cost).collect();
+    ranked(&costs)
 }
 
 /// `wanted` routed each way on the board in `drawing`, each scored; ways
@@ -107,6 +176,65 @@ pub fn candidates_among(
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
+    ways(drawing, footprints, wanted, engines, false, each, done)
+}
+
+/// [`candidates_among`], but every engine runs every sequencer that
+/// applies to it, and every name is "{engine} · {sequencer}" (with one
+/// engine, the sequencer's alone): the most ways, for picking the best.
+pub fn candidates_every(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    engines: &[&'static dyn RouteEngine],
+    each: &mut dyn FnMut() -> bool,
+    done: &mut dyn FnMut(&Candidate),
+) -> Vec<Candidate> {
+    ways(drawing, footprints, wanted, engines, true, each, done)
+}
+
+/// How many ways [`candidates_among`] (or with `every`,
+/// [`candidates_every`]) tries with `engines` on a board of `layers`.
+pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bool) -> usize {
+    let mut n = 0;
+    for (e, engine) in engines.iter().enumerate() {
+        for (s, sequencer) in sequencers().iter().enumerate() {
+            if tries(board, *engine, *sequencer, e, s, every) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// Whether engine `engine` (the `e`th) runs sequencer `sequencer` (the
+/// `s`th).
+fn tries(
+    board: &Board,
+    engine: &dyn RouteEngine,
+    sequencer: &dyn Sequencer,
+    e: usize,
+    s: usize,
+    every: bool,
+) -> bool {
+    // Past the first engine, only the first sequencer (shortest first),
+    // unless every way is wanted. A sequencer that steers needs an engine
+    // that can be steered.
+    sequencer.applies(board.layer_count.max(1) as usize)
+        && (every || e == 0 || s == 0)
+        && (sequencer.paint(board).is_none() || engine.can().steer)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ways(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    engines: &[&'static dyn RouteEngine],
+    every: bool,
+    each: &mut dyn FnMut() -> bool,
+    done: &mut dyn FnMut(&Candidate),
+) -> Vec<Candidate> {
     let Some(page) = drawing.board_page_index() else {
         return Vec::new();
     };
@@ -114,19 +242,14 @@ pub fn candidates_among(
         return Vec::new();
     };
     let mut out: Vec<Candidate> = Vec::new();
-    let layers = board.layer_count.max(1) as usize;
     let several = engines.len() > 1;
     for (e, engine) in engines.iter().enumerate() {
         for (s, sequencer) in sequencers().iter().enumerate() {
-            // Past the first engine, only the first sequencer (shortest first).
-            if !sequencer.applies(layers) || (e > 0 && s > 0) {
+            if !tries(board, *engine, *sequencer, e, s, every) {
                 continue;
             }
             let order = sequencer.order(board, wanted);
             let paint = sequencer.paint(board);
-            if paint.is_some() && !engine.can().steer {
-                continue;
-            }
             let steer = Steer {
                 paint: paint.as_ref(),
                 guide: None,
@@ -198,11 +321,25 @@ fn score(
     let routed = layings.len();
     let length = layings.iter().map(|l| l.length()).sum();
     let vias = layings.iter().map(|l| l.vias.len()).sum();
+    let (mut all_bends, mut sharp, mut direct, mut worst_detour) = (0, 0, 0.0, 1.0_f64);
+    for s in &suggestions {
+        let Ok(laying) = s.result.as_ref() else {
+            continue;
+        };
+        let (b, sh) = bends(&laying.tracks);
+        all_bends += b;
+        sharp += sh;
+        let straight = s.from.at.distance(s.to.at);
+        direct += straight;
+        if straight > 1e-6 {
+            worst_detour = worst_detour.max(laying.length() / straight);
+        }
+    }
     let mut laid = drawing.clone();
     for laying in &layings {
         put(&mut laid, laying);
     }
-    let margin = margin(&laid, footprints, &layings);
+    let (margin, clashes) = clearance(&laid, footprints, &layings);
     Candidate {
         name: name.to_string(),
         suggestions,
@@ -210,19 +347,28 @@ fn score(
         length,
         vias,
         margin,
+        clashes,
+        direct,
+        bends: all_bends,
+        sharp,
+        worst_detour,
     }
 }
 
 /// How much room the new copper in `layings` has beyond the gap it needs
 /// to other nets' copper on the board in `laid` (which has it put), at
-/// its closest.
-fn margin(
+/// its closest, and how many places it comes closer than allowed.
+fn clearance(
     laid: &Drawing,
     footprints: &HashMap<String, Footprint>,
     layings: &[&crate::laid::Laying],
-) -> Option<f64> {
-    let page = laid.board_page_index()?;
-    let board = laid.pages[page].board.as_ref()?;
+) -> (Option<f64>, usize) {
+    let Some(page) = laid.board_page_index() else {
+        return (None, 0);
+    };
+    let Some(board) = laid.pages[page].board.as_ref() else {
+        return (None, 0);
+    };
     let netlist = Netlist::new(laid);
     let limits = NetLimits::new(laid, &netlist, board);
     let copper = BoardCopper::new(laid, footprints);
@@ -231,7 +377,14 @@ fn margin(
         .flat_map(|l| l.tracks.iter().map(|t| t.id))
         .collect();
     let mut least: Option<f64> = None;
-    let mut keep = |room: f64| least = Some(least.map_or(room, |l: f64| l.min(room)));
+    let mut clashes = 0;
+    let mut keep = |room: f64| {
+        // A little slack for rounding in the router's own clearances.
+        if room < -1e-4 {
+            clashes += 1;
+        }
+        least = Some(least.map_or(room, |l: f64| l.min(room)));
+    };
     for (t, track) in copper.tracks.iter().enumerate() {
         if !new_tracks.contains(&track.id) {
             continue;
@@ -270,5 +423,5 @@ fn margin(
         }
     }
     // Only near misses matter: copper far apart has room to spare anyway.
-    least.filter(|m| *m < 1.0)
+    (least.filter(|m| *m < 1.0), clashes)
 }

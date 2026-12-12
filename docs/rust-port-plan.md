@@ -1511,3 +1511,14 @@ original Swift sources have been removed from the repository.
   only), Cmd-K and the mini-toolbar. Stale names (right panel, Details, sidebar,
   Tools menu) now name the activity or Properties. `roadmap.md` ticks Stage 9.
   `CLAUDE.md` needed no change: its map already lists the new files. No code change.
+- **2026-12-12 (R8, routing engines plan):** Best of all.
+  `suggest/cost.rs` (tested): `Figures` → `Cost`, gates first (clashes,
+  then unrouted) and then a quality ratio over the connections' straight
+  length charging vias (1.5 mm), bends (0.2 mm) and sharp bends (5 mm) as
+  track, plus the worst detour, less a little for room to spare; `bends`
+  and `ranked`. `Candidate` gains `clashes`, `direct`, `bends`, `sharp`,
+  `worst_detour`, `cost()`, `cost_note()`; `best_first`,
+  `candidates_every` (every engine, every order) and `ways_tried` are new.
+  The Compare engines row has **Best of all** (`CompareWith` replaces
+  `compare_all_engines`); finished lists show best first and the best is
+  shown as ghosts when Best of all ends. No drawing file format change.

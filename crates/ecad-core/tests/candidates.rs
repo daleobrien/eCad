@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use ecad_core::connections::Connections;
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
-use ecad_core::suggest::candidates_each;
+use ecad_core::suggest::{best_first, candidates_each};
 use ecad_core::{Board, BoardCopper, BoardPlacement, Pt};
 use uuid::Uuid;
 
@@ -164,6 +164,43 @@ fn stopping_keeps_the_ways_done_so_far() {
         &mut |_| {},
     );
     assert_eq!(names(&found), ["Shortest first"]);
+}
+
+#[test]
+fn the_ways_are_ranked_clean_and_complete_first() {
+    let (drawing, footprints) = crossed();
+    let wanted: Vec<_> = Connections::new(&BoardCopper::new(&drawing, &footprints))
+        .list
+        .iter()
+        .map(|c| (c.from.clone(), c.to.clone()))
+        .collect();
+    let found = candidates_each(&drawing, &footprints, &wanted, &mut || true, &mut |_| {});
+    for candidate in &found {
+        assert_eq!(candidate.clashes, 0, "{}", candidate.name);
+        assert!(candidate.direct > 0.0);
+        assert!(candidate.worst_detour >= 1.0);
+        // Routed with 45s at worst: nothing sharp.
+        assert_eq!(candidate.sharp, 0, "{}", candidate.cost_note());
+        assert!(candidate.cost().quality >= 0.9, "{}", candidate.cost_note());
+    }
+    let order = best_first(&found);
+    assert_eq!(order.len(), found.len());
+    let best = &found[order[0]];
+    for candidate in &found {
+        assert!(
+            best.cost().compare(&candidate.cost()).is_le(),
+            "{} beat {}",
+            candidate.name,
+            best.name
+        );
+    }
+    // A way that leaves one unrouted ranks below every complete one.
+    let mut short = found[0].clone();
+    short.routed -= 1;
+    short.length = 0.0;
+    let mut with_short = found.clone();
+    with_short.push(short);
+    assert_eq!(*best_first(&with_short).last().unwrap(), found.len());
 }
 
 fn names(found: &[ecad_core::suggest::Candidate]) -> Vec<&str> {

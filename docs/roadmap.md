@@ -94,6 +94,9 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   today's router as the Topological engine; a Grid (example) engine as a
   template; the Engine row to choose one in the app; Compare engines to try
   each one side by side. (See [`routing_engines_plan.md`](routing_engines_plan.md).)
+- [x] **R8:** Best of all: every engine every way, ranked by a cost
+  (clashes, then unrouted, then length, vias, bends and detours), the best
+  shown to accept.
 
 ## Stage 9: the window
 

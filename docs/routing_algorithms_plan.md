@@ -473,17 +473,141 @@ a progress-log entry.
 
 ## R12: Cheap trial routing
 
-- [ ] Add a laid route's copper to the `Router`'s copper index and take it
-  away again without cloning the `Drawing` (`Router::with_laid` /
-  `without_laid`, or a scoped guard that takes it away when dropped).
-- [ ] Update the free-space map for that copper rather than rebuilding it.
-  This is the one item left from the PCB plan's Phase 4: the map is still
-  rebuilt rather than updated as things move.
-- [ ] `suggest_steered` uses it, so Route gets faster for everyone. Measure
-  Route all on 36Keys before and after.
-- [ ] Tests: adding then taking away leaves the index and map exactly as
-  before; results are the same as before for the existing suggestion
-  tests.
+*Design agreed 2026-12-13 (Opus 5.5, with an Opus sub-agent reading the
+code). The Code session builds exactly this; if something here can't work,
+stop and say what and why.*
+
+### What the code does now
+
+Every connection routed in a run (`suggest_steered`, rip-up's `Run::route`)
+builds a whole new `Router` from the `Drawing`: `Router::new` makes a
+`Netlist`, `NetLimits`, `BoardCopper` (union-find over all copper: each
+track against every pad, track and via, then an O(pads²) same-number pass)
+and a `CopperIndex`. It does it once in `plan_route_with` and again in
+`through_pour` (`pour_link.rs`) when the connection's net has a pour, over
+the same copper (no fills). Then each engine route builds a `topo::Map`
+(`Ready::new`, `engine/stage.rs`), and `End::reaches` one for each pad
+that needs a stub: every shape grown into a contour, one polygon overlay
+and one triangulation per layer. Each connection also fills the pours
+again once a route has been put (`Pours`), and `joined` and `through_pour`
+each build a `BoardCopper` with those fills. Best of all's `score` →
+`clearance` (`candidates.rs`) calls `net_of_track` / `net_of_via` in its
+inner loops, and each of those builds `net_of_group()`, a `HashMap`, again.
+
+### What changed from the first sketch
+
+The sketch said "update the free-space map rather than rebuilding it". A
+`Map` can't be kept between routes: its obstacles leave out the start's
+own copper (`Start::owns`) and are grown by that start's gaps and width
+(`Router::needs` + `half`), so each connection needs its own, and today
+one is built per route anyway. An incremental map would need contours
+kept per net class and an incremental overlay and triangulation: a step
+of its own, worth it only if measuring says so (see Measure). So R12 makes
+the **Router** cheap to grow, and leaves `Map` alone.
+
+Nor is the `CopperIndex` grown shape by shape. New shapes appended to it
+would come after the keep-outs, not where a new Router files them, and
+order matters: `obstacles` (`topo/space.rs`) makes the contours in
+`index.shapes` order for the overlay and triangulation, and `clash` and
+`anchor_at` keep the first of equally near shapes. Filing the index again
+from the grown copper costs far less than the `Map` each route builds
+anyway, and files exactly as a new Router would. Nothing in a run takes
+back one route at a time (rip-up's try keeps a clone), so there's no
+`undo`.
+
+### The Router grows: `route/mod.rs`
+
+- `Router` derives `Clone` (every field's type already does).
+- `pub fn lay(&mut self, laying: &Laying, pad: usize)`, `pad` being the
+  connection's `from` pad (an index into `copper.pads`):
+  - Appends the laying's tracks to `copper.tracks` and its vias to
+    `copper.vias`, in order. `put` adds them to the board the same way, so
+    each has the index it would have in a Router built from the drawing
+    with the laying put (`Item::Track { track, .. }` and `Item::Via(v)`
+    index these vectors).
+  - `copper.group` is one `Vec` over pads, then tracks, then vias
+    (`track_base`, `start_at`, `net_of_via`). So the new tracks' groups are
+    **inserted** at `track_base() + ` the old track count, before the vias',
+    and the new vias' groups pushed at the end. Each is `copper.group[pad]`.
+    Groups aren't merged with the `to` pad's: `Start::owns` also owns by
+    net, every laying is on a net (`Ready::new` refuses a start with none,
+    `through_pour` needs the pad's net), and `nets` (group → net) needs no
+    change since no group is new. A pour laying's stub from the far pad
+    takes the `from` pad's group too: it's the same net. Only
+    `Router::guide` (pads not yet joined) would see the difference, and no
+    run calls it.
+  - Files the index again: `self.index = CopperIndex::new(&self.copper,
+    self.limits.widest_gap())`.
+
+### The loops use one Router: `suggest/mod.rs`, `suggest/pour_link.rs`, `suggest/rip_up.rs`
+
+- `pub fn plan_route_in(router: &Router, drawing: &Drawing, netlist:
+  &Netlist, request: Request, steer: Steer<'_>) -> Result<Laying, Why>`:
+  `plan_route_with` without `Router::new` (it still takes `setup` and
+  `style_of` from the drawing); `plan_route_with` becomes `Router::new`
+  (`Why::plain("There's no board")` when `None`, as now) + `plan_route_in`.
+- `pub(crate) fn plan_connection_in(router: &Router, drawing, footprints,
+  netlist, pours: &mut Pours, request, steer) -> Result<Laying, Why>`: the
+  same split for `plan_connection_along`, and `through_pour` takes the
+  `&Router` rather than building one. `End::reaches` still builds its
+  Maps; the fills' `BoardCopper` is unchanged.
+- `suggest_steered` builds one `Router` after cloning the drawing (with
+  `None`, no board, each connection's result is `Why::plain("There's no
+  board")`, as now) and, after each `pours.put(&mut drawing, laying)`,
+  calls `router.lay(laying, pad)` with `pad` from `end_pads(router.copper(),
+  request.from, request.to).0`. That's always `Some` for a laying, since
+  each `End` is a pad's centre; if it's `None`, build the Router again
+  with `Router::new` rather than guess. The `Drawing` is still updated:
+  the pours, `joined` and the suggestions need it.
+- Rip-up's `Run` holds the Router (an `Option`, as above) beside its
+  drawing, and `Run::route` uses it the same way. `Pass::first` takes
+  `nets` from `router.copper()` rather than its own `BoardCopper::new`
+  (pads don't change). `Pass::retry` takes routes up from the middle of
+  the run: after `take_away` it builds the Router again from the drawing
+  (one `Router::new` per try, not per route), and on a failed try it puts
+  back a clone of the Router kept beside `kept_drawing`.
+- `clearance` builds `net_of_group()` once and looks tracks and vias up
+  in it (`copper.group[copper.track_base() + t]`, and `+ tracks.len() + v`
+  for vias).
+
+### Tests
+
+- `route/tests.rs`: `a_laid_route_is_in_the_way_of_the_next`: a router
+  with a via of another net already in it; `lay` a laying with a track and
+  a via from a pad. `in_the_way` for a start on another net across the new
+  track finds it, and for a start on the pad's net doesn't; `start_at` on
+  the old via still gives its own net (its group kept its place after the
+  new tracks went in).
+- `tests/suggest_trial.rs` (new), on small boards with two connections
+  where the second must go round the first; the layings compared by their
+  copper (tracks' layer, width and points; vias' place and size), since
+  each laying has new ids:
+  - `a_grown_router_plans_like_a_new_one`: `plan_route_in` with a Router
+    grown by the first laying gives the same copper as `plan_route_with`
+    on the drawing with the first put;
+  - `a_grown_router_joins_through_a_pour_like_a_new_one`: the same with
+    `plan_connection_in` / `plan_connection_along` on a net with a pour
+    (as in `tests/pour_link.rs`), the first laying being stubs to it.
+- Every existing test passes unchanged: `candidates.rs`, `rip_up.rs`,
+  `maze_engine.rs`, `pour_link.rs`, `engine_choice.rs`, `src/suggest/tests.rs`
+  and the rest. If one changes, stop and say which and how.
+
+### Measure
+
+On 36Keys, with a throwaway ignored test in release (as R10 and R11 did):
+Route's time before (5.6 s) and after, and what Best of all's best way
+routes (10 of 20 before; it must not change, nor its copper). Also time,
+once, how Route splits between `Router::new`, `CopperIndex::new` (in
+`lay`), `Map::new`, the pours' fills and `joined` after the change. If
+`Map::new` is more than half of what's left, say so in the progress log:
+that's the case for an incremental map, as a later step, not R12. If the
+fills are, say that too.
+
+### Docs
+
+`file-formats.md` doesn't change (nothing saved). The `CLAUDE.md` map:
+`route/` gains "grown as a run lays routes (`Router::lay`)". Tick R12 here
+and in `roadmap.md` Stage 10, and a progress-log entry.
 
 ## R13: PathFinder (negotiated congestion)
 

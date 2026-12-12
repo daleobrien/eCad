@@ -1625,3 +1625,13 @@ original Swift sources have been removed from the repository.
   way is the first pass and its twin carries on from it, and Route takes
   5.6 s. Compare still routes with `suggest_steered`. No drawing file
   format change.
+- **2026-12-13 (R12 design):** docs only. Cheap trial routing is designed
+  in `routing_algorithms_plan.md`: a run builds one `Router` and grows it
+  with each route it lays (`Router::lay`: the copper appended, its groups
+  kept in step, the `CopperIndex` filed again so shapes keep a new
+  Router's order), rather than calling `Router::new` once or twice per
+  connection; `plan_route_in` / `plan_connection_in` take the Router.
+  Rip-up's retry rebuilds it once a try and keeps a clone to put back.
+  The free-space `Map` stays rebuilt per route: it depends on the start's
+  net and width, so it can't be kept; R12 measures whether an incremental
+  one is worth a later step.

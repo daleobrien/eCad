@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::{joined, plan_connection_along, Pours, Request};
 use crate::board::{Board, CopperLayer, Track};
 use crate::board_copper::BoardCopper;
+use crate::checks::{Fix, Issue};
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
@@ -88,6 +89,23 @@ impl Reroute {
             board.vias.retain(|v| !self.vias.contains(&v.id));
             board.routes.retain(|r| Some(r.id) != self.route);
         }
+    }
+
+    /// Put its old copper (and route record) on the board on `page` of
+    /// `to` back as it was in `from`.
+    pub fn put_back(&self, from: &Drawing, to: &mut Drawing, page: usize) {
+        let (Some(old), Some(board)) = (
+            from.pages[page].board.as_ref(),
+            to.pages[page].board.as_mut(),
+        ) else {
+            return;
+        };
+        let tracks = old.tracks.iter().filter(|t| self.tracks.contains(&t.id));
+        board.tracks.extend(tracks.cloned());
+        let vias = old.vias.iter().filter(|v| self.vias.contains(&v.id));
+        board.vias.extend(vias.cloned());
+        let route = old.routes.iter().filter(|r| Some(r.id) == self.route);
+        board.routes.extend(route.cloned());
     }
 
     /// Whether it runs between `a` and `b` (either way round).
@@ -242,4 +260,132 @@ pub fn reroute_using(
         }
     }
     Ok(without)
+}
+
+/// The routes to lay again to put `issues` right: the route of each track
+/// a problem names (see [`Reroute::of`]), once each, at least as wide as a
+/// problem asks. A track that isn't part of a pad-to-pad run is left out.
+pub fn for_issues(board: &Board, copper: &BoardCopper, issues: &[Issue]) -> Vec<Reroute> {
+    let mut out: Vec<Reroute> = Vec::new();
+    for issue in issues {
+        let wider = match issue.fix {
+            Some(Fix::WidenTrack { width, .. }) => width,
+            _ => 0.0,
+        };
+        for id in &issue.tracks {
+            if let Some(re) = out.iter_mut().find(|re| re.tracks.contains(id)) {
+                re.width = re.width.max(wider);
+                continue;
+            }
+            if let Some(mut re) = Reroute::of(board, copper, *id) {
+                re.width = re.width.max(wider);
+                out.push(re);
+            }
+        }
+    }
+    out
+}
+
+/// The tracks to widen where they are to put `issues` right: each a
+/// problem says is too narrow that `list` doesn't lay again (a track in a
+/// branching run, say), widest asked for, once each.
+pub fn widenings(issues: &[Issue], list: &[Reroute]) -> Vec<Fix> {
+    let mut out: Vec<(Uuid, f64)> = Vec::new();
+    for issue in issues {
+        let Some(Fix::WidenTrack { track, width }) = issue.fix else {
+            continue;
+        };
+        if list.iter().any(|re| re.tracks.contains(&track)) {
+            continue;
+        }
+        match out.iter_mut().find(|(id, _)| *id == track) {
+            Some((_, w)) => *w = w.max(width),
+            None => out.push((track, width)),
+        }
+    }
+    out.into_iter()
+        .map(|(track, width)| Fix::WidenTrack { track, width })
+        .collect()
+}
+
+/// Each of `widen` (tracks to widen, from [`widenings`]) made on the board
+/// in `drawing`, unless the wider track would then break a rule it didn't
+/// before (too close to other copper, say): how many were widened, and
+/// how many were left as they were.
+pub fn widen_where_clear(
+    drawing: &mut Drawing,
+    footprints: &HashMap<String, Footprint>,
+    widen: &[Fix],
+) -> (usize, usize) {
+    let errors = |d: &Drawing, track: Uuid| {
+        crate::checks::run(d, footprints, None)
+            .open
+            .iter()
+            .filter(|i| i.is_error() && i.tracks.contains(&track))
+            .count()
+    };
+    let (mut widened, mut left) = (0, 0);
+    for fix in widen {
+        let Fix::WidenTrack { track, .. } = fix else {
+            continue;
+        };
+        let mut tried = drawing.clone();
+        if !fix.apply(&mut tried) {
+            continue;
+        }
+        if errors(&tried, *track) > errors(drawing, *track) {
+            left += 1;
+        } else {
+            *drawing = tried;
+            widened += 1;
+        }
+    }
+    (widened, left)
+}
+
+/// [`reroute_using`], except that one that can't be laid keeps its old
+/// copper and the rest go on: the board as it ends up, and for each one
+/// kept, its place in `list` and why. `None` when `step` stopped it.
+pub fn reroute_each(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    list: &[Reroute],
+    engine: Option<&'static dyn RouteEngine>,
+    step: &mut dyn FnMut() -> bool,
+) -> Option<(Drawing, Vec<(usize, String)>)> {
+    let steer = Steer::default().with_engine(engine);
+    let Some(page) = drawing.board_page_index() else {
+        return Some((drawing.clone(), Vec::new()));
+    };
+    let mut now = drawing.clone();
+    for re in list {
+        re.take_away(&mut now, page);
+    }
+    let netlist = Netlist::new(&now);
+    let mut pours = Pours::default();
+    let mut kept = Vec::new();
+    for (i, re) in list.iter().enumerate() {
+        if !joined(&now, footprints, &mut pours, re.from, re.to) {
+            let request = Request {
+                from: re.from,
+                from_layers: None,
+                to: re.to,
+                to_layers: None,
+                width: Some(re.width),
+            };
+            match plan_connection_along(&now, footprints, &netlist, &mut pours, request, steer) {
+                Ok(laying) => pours.put(&mut now, &laying),
+                Err(why) => {
+                    re.put_back(drawing, &mut now, page);
+                    // The board changed under the fills.
+                    pours = Pours::default();
+                    kept.push((i, why.reason));
+                }
+            }
+        }
+        if !step() {
+            return None;
+        }
+    }
+    Some((now, kept))
 }

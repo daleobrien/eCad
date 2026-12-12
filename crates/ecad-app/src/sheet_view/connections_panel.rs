@@ -89,8 +89,10 @@ impl SheetView {
                 cx.notify();
             },
         );
-        let route_all = (!connections.list.is_empty()).then(|| {
-            let all: Vec<usize> = (0..connections.list.len()).collect();
+        let faulty = self.faulty_routes();
+        let widen = self.faulty_widenings(&faulty).len();
+        let faulty = faulty.len();
+        let route_all = (!connections.list.is_empty() || faulty > 0 || widen > 0).then(|| {
             div()
                 .flex()
                 .flex_wrap()
@@ -101,12 +103,26 @@ impl SheetView {
                     "route-all",
                     "Route all",
                     false,
-                    move |this, cx| this.route_connections(all.clone(), cx),
+                    move |this, cx| this.route_all(cx),
                 ))
-                .child(quiet(format!(
-                    "with the {} engine",
-                    self.route_engine().name()
-                )))
+                .child(quiet({
+                    let plural = |n: usize| if n == 1 { "" } else { "s" };
+                    let mut also = Vec::new();
+                    if faulty > 0 {
+                        also.push(format!(
+                            "laying {faulty} faulty route{} again",
+                            plural(faulty)
+                        ));
+                    }
+                    if widen > 0 {
+                        also.push(format!("widening {widen} narrow track{}", plural(widen)));
+                    }
+                    let engine = format!("with the {} engine", self.route_engine().name());
+                    match also.is_empty() {
+                        true => engine,
+                        false => format!("{engine}, {}", also.join(" and ")),
+                    }
+                }))
         });
         card.child(self.routability_strip(routability))
             .children(self.cost_line())

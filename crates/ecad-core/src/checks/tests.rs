@@ -141,6 +141,7 @@ fn status_says_what_is_left() {
         },
         fix: None,
         key: key.into(),
+        tracks: Vec::new(),
     };
     let mut error = warning("e");
     error.severity = Severity::Error;

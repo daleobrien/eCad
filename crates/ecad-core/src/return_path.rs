@@ -216,6 +216,7 @@ fn problem(
         ),
     };
     Problem {
+        tracks: Vec::new(),
         error: false,
         message,
         at: found.at(),

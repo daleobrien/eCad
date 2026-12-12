@@ -7,10 +7,14 @@
 
 use super::routing_job::Progress;
 use super::*;
+use ecad_core::checks::Fix;
 use ecad_core::connections::End;
 use ecad_core::engine::RouteEngine;
 use ecad_core::laid::Laying;
-use ecad_core::suggest::{joined, plan_connection_along, plan_route_with, put, Pours, Request};
+use ecad_core::suggest::{
+    for_issues, joined, plan_connection_along, plan_route_with, put, reroute_each,
+    widen_where_clear, widenings, Pours, Request, Reroute,
+};
 use ecad_core::topo::Steer;
 use ecad_core::{BoardCopper, Netlist};
 
@@ -128,23 +132,169 @@ impl SheetView {
                         view.put_laying(laying);
                     }
                 }
-                let laid = layings.len();
-                view.lay_note = Some(match failed.first() {
-                    None => format!("Routed {laid}."),
-                    Some(first) => format!(
-                        "Routed {laid} of {}. {first}{}",
-                        laid + failed.len(),
-                        if failed.len() > 1 {
-                            format!(" (and {} more)", failed.len() - 1)
-                        } else {
-                            String::new()
+                view.lay_note = Some(routed_note(layings.len(), &failed));
+                cx.notify();
+            },
+            cx,
+        );
+    }
+
+    /// The routes Route all lays again: tracks Design Check finds fault
+    /// with (too close, too narrow, off the board, in a keep-out), drawn by
+    /// hand or laid by the router, as of the last check.
+    pub(crate) fn faulty_routes(&self) -> Vec<Reroute> {
+        let (Some(report), Some(board)) = (self.last_report(), self.board_ref()) else {
+            return Vec::new();
+        };
+        let derived = self.derived();
+        let Some(copper) = derived.copper.as_ref() else {
+            return Vec::new();
+        };
+        for_issues(board, copper, &report.open)
+    }
+
+    /// The narrow tracks Route all widens where they are: those it doesn't
+    /// lay again (see [`faulty_routes`](Self::faulty_routes)). With no
+    /// `routes`, every narrow track: those in a route that can't be laid
+    /// again are widened instead.
+    pub(crate) fn faulty_widenings(&self, routes: &[Reroute]) -> Vec<Fix> {
+        self.last_report()
+            .map(|report| widenings(&report.open, routes))
+            .unwrap_or_default()
+    }
+
+    /// Route all: widen the narrow tracks it can't lay again, lay again the
+    /// tracks Design Check finds fault with, then route every connection
+    /// still to route, as one undo. A faulty track that can't be laid again
+    /// is kept as it was.
+    pub(crate) fn route_all(&mut self, cx: &mut Context<Self>) {
+        self.check_report();
+        let fix = self.faulty_routes();
+        let widen = self.faulty_widenings(&fix);
+        let every_widen = self.faulty_widenings(&[]);
+        let all: Vec<usize> = (0..self.derived().connections.list.len()).collect();
+        if fix.is_empty() && widen.is_empty() {
+            self.route_connections(all, cx);
+            return;
+        }
+        self.ensure_board_footprints();
+        let derived = self.derived();
+        let wanted: Vec<(End, End)> = derived
+            .connections
+            .list
+            .iter()
+            .map(|c| (c.from.clone(), c.to.clone()))
+            .collect();
+        let drawing = (*self.drawing).clone();
+        let footprints = derived.footprints.clone();
+        let engine = self.route_engine();
+        let taken: Vec<Uuid> = fix
+            .iter()
+            .flat_map(|re| re.tracks.iter().chain(&re.vias).copied())
+            .collect();
+        let count = fix.len();
+        self.lay_note = None;
+        self.run_routing(
+            "Routing",
+            count + wanted.len(),
+            move |progress| {
+                // Widened first, so the routes laid after keep clear of them.
+                let mut drawing = drawing;
+                let (mut widened, mut crowded) =
+                    widen_where_clear(&mut drawing, &footprints, &widen);
+                let (mut fixed, kept) =
+                    reroute_each(&drawing, &footprints, &fix, Some(engine), &mut || {
+                        progress.step();
+                        !progress.stopped()
+                    })?;
+                // A narrow track in a route that couldn't be laid again is
+                // widened where it is instead.
+                let instead: Vec<Fix> = every_widen
+                    .into_iter()
+                    .filter(|w| {
+                        matches!(w, Fix::WidenTrack { track, .. }
+                            if kept.iter().any(|(i, _)| fix[*i].tracks.contains(track)))
+                    })
+                    .collect();
+                let (more, left) = widen_where_clear(&mut fixed, &footprints, &instead);
+                widened += more;
+                crowded += left;
+                let (layings, failed) = lay_all(&fixed, &footprints, &wanted, engine, progress);
+                Some((fixed, (widened, crowded), kept, layings, failed))
+            },
+            move |view, done, current, cx| {
+                view.lay_note = Some(match (done, current) {
+                    (_, false) => "The board changed while routing, so nothing changed.".into(),
+                    (None, true) => "Stopped, so nothing changed.".into(),
+                    (Some((fixed, (widened, crowded), kept, layings, failed)), true) => {
+                        // Nothing widened, laid again or routed: no change, no undo.
+                        if widened > 0 || kept.len() < count || !layings.is_empty() {
+                            view.push_undo();
+                            view.drawing = Arc::new(fixed);
+                            view.dirty = true;
+                            view.board_selection.retain(|id| !taken.contains(id));
+                            for laying in &layings {
+                                view.put_laying(laying);
+                            }
                         }
-                    ),
+                        let mut note = Vec::new();
+                        let plural = |n: usize| if n == 1 { "" } else { "s" };
+                        if widened > 0 {
+                            note.push(format!("Widened {widened} narrow track{}.", plural(widened)));
+                        }
+                        if crowded > 0 {
+                            note.push(format!(
+                                "Left {crowded} narrow track{} as {}: wider would crowd other copper.",
+                                plural(crowded),
+                                if crowded == 1 { "it was" } else { "they were" }
+                            ));
+                        }
+                        if count > 0 {
+                            note.push(relaid_note(count, &kept));
+                        }
+                        note.push(routed_note(layings.len(), &failed));
+                        note.join(" ")
+                    }
                 });
                 cx.notify();
             },
             cx,
         );
+    }
+}
+
+/// What routing `laid` connections, and failing on `failed`, says.
+fn routed_note(laid: usize, failed: &[String]) -> String {
+    match failed.first() {
+        None => format!("Routed {laid}."),
+        Some(first) => format!(
+            "Routed {laid} of {}. {first}{}",
+            laid + failed.len(),
+            if failed.len() > 1 {
+                format!(" (and {} more)", failed.len() - 1)
+            } else {
+                String::new()
+            }
+        ),
+    }
+}
+
+/// What laying `count` faulty routes again says, `kept` being the ones
+/// that couldn't be (where, and why).
+fn relaid_note(count: usize, kept: &[(usize, String)]) -> String {
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
+    match kept.first() {
+        None => format!("Laid {count} faulty route{} again.", plural(count)),
+        Some((_, why)) => format!(
+            "Laid {} of {count} faulty routes again; {} kept as {} ({why}).",
+            count - kept.len(),
+            kept.len(),
+            if kept.len() == 1 {
+                "it was"
+            } else {
+                "they were"
+            },
+        ),
     }
 }
 

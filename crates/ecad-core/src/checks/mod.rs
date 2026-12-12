@@ -61,6 +61,9 @@ pub struct Issue {
     pub fix: Option<Fix>,
     /// Names the problem, for waiving it: its rule and what it's about.
     pub key: String,
+    /// The board tracks it's about, when laying them again could put it
+    /// right (see [`Problem::tracks`]).
+    pub tracks: Vec<Uuid>,
 }
 
 impl Issue {
@@ -82,6 +85,7 @@ impl From<DesignIssue> for Issue {
             },
             fix: issue.fix,
             key: issue.key,
+            tracks: Vec::new(),
         }
     }
 }
@@ -102,6 +106,7 @@ impl Issue {
             },
             fix: problem.fix,
             key: problem.key,
+            tracks: problem.tracks,
         }
     }
 }

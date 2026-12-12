@@ -116,6 +116,7 @@ fn acid_traps(copper: &BoardCopper) -> Vec<Problem> {
         }
         let t = &copper.tracks[track];
         out.push(Problem {
+            tracks: Vec::new(),
             error: false,
             message: format!(
                 "Tracks on the {} layer meet at {deg:.0}°, an acid trap",
@@ -175,6 +176,7 @@ fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<Problem> {
             let mid = Pt::new((s[0].x + s[1].x) / 2.0, (s[0].y + s[1].y) / 2.0);
             let at = nearest_on(nearest_on(mid, e.0, e.1), s[0], s[1]);
             out.push(Problem {
+                tracks: Vec::new(),
                 error: false,
                 message: format!(
                     "A {} track is {} from the board's edge (the fab wants {})",
@@ -203,6 +205,7 @@ fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<Problem> {
                 continue;
             }
             out.push(Problem {
+                tracks: Vec::new(),
                 error: false,
                 message: format!(
                     "{} pad {} is {} from the board's edge (the fab wants {})",
@@ -233,6 +236,7 @@ fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<Problem> {
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((gap, e)) = closest.filter(|c| c.0 < least - 1e-6) {
             out.push(Problem {
+                tracks: Vec::new(),
                 error: false,
                 message: format!(
                     "A via is {} from the board's edge (the fab wants {})",
@@ -321,6 +325,7 @@ fn silk_on_pads(
                 (false, n) => format!("{n} of {}'s pads: {shown}", pads[0].reference),
             };
             out.push(Problem {
+                tracks: Vec::new(),
                 error: false,
                 message: format!("{own}'s silkscreen runs over {whose}"),
                 at: pads[0].center,
@@ -374,6 +379,7 @@ fn slivers(fills: &[Fill], least: f64) -> Vec<Problem> {
                 .fold((0.0, 0.0), |(x, y), p| (x + p.x, y + p.y));
             let at = Pt::new(sx / outline.len() as f64, sy / outline.len() as f64);
             out.push(Problem {
+                tracks: Vec::new(),
                 error: false,
                 message: format!(
                     "A sliver of {} pour about {:.2} mm wide (the fab's narrowest is {:.2} mm)",

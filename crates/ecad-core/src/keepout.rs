@@ -182,7 +182,8 @@ pub fn problems(
 ) -> Vec<Problem> {
     let mut out = Vec::new();
     for keepout in board.keepouts.iter().filter(|k| k.is_area()) {
-        let problem = |message: String, at: Pt, what: String| Problem {
+        let problem = |message: String, at: Pt, what: String, tracks: Vec<Uuid>| Problem {
+            tracks,
             error: true,
             message,
             at,
@@ -206,6 +207,7 @@ pub fn problems(
                         ),
                         Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
                         format!("track:{}", track.id),
+                        vec![track.id],
                     ));
                 }
             }
@@ -221,6 +223,7 @@ pub fn problems(
                         format!("A via is inside {title}"),
                         via.at,
                         format!("via:{}", via.id),
+                        Vec::new(),
                     ));
                 }
             }
@@ -245,6 +248,7 @@ pub fn problems(
                         format!("{name} is inside {title}"),
                         area.center(),
                         format!("part:{}", placement.id),
+                        Vec::new(),
                     ));
                 }
             }

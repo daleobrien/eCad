@@ -219,13 +219,6 @@ impl SheetView {
         }
     }
 
-    /// Route every connection still to route (the Connections card's
-    /// Route all).
-    pub(crate) fn route_all(&mut self, cx: &mut Context<Self>) {
-        let all: Vec<usize> = (0..self.derived().connections.list.len()).collect();
-        self.route_connections(all, cx);
-    }
-
     /// The palette over the window, while it's open: a clear sheet that
     /// closes it when clicked, and the panel on it.
     pub(crate) fn command_palette_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {

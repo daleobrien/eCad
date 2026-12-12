@@ -286,6 +286,7 @@ impl Board {
             .iter()
             .filter(|via| !via.fits(self.layer_count))
             .map(|via| crate::board_copper::Problem {
+                tracks: Vec::new(),
                 error: true,
                 message: format!(
                     "A via joins layers this {}-layer board doesn't have",

@@ -1141,7 +1141,16 @@ the same control: a grey strip with the chosen option raised in white.
   has a **Route** button that lays that connection (or every connection in
   a bundle), and **Route all** lays every connection still to route, each
   round the ones before, as one undo; a line under the list says how many
-  it routed and why any weren't. It changes layer by vias where that's
+  it routed and why any weren't. First it lays again the tracks Design
+  Check finds fault with (too close to other copper, narrower than the
+  net wants, off the board, in a keep-out), whether you drew them or the
+  router laid them, at least as wide as the net wants; the line beside the
+  button says how many. A track that's part of a single run from pad to
+  pad is laid again with the whole run; a narrow one in a branching run
+  (a power net's, say), or in a run that can't be laid again, is widened
+  where it is instead, unless wider would bring it too close to other
+  copper (the note says how many were left). One that can't be laid again stays
+  as it was, and the note says why. It changes layer by vias where that's
   shorter than going round. Its tracks follow the net's width, and its
   style comes from the net's class: each class in the **Rules** card has a
   **45°**/**Any** switch (click to change; bold when set on the class,

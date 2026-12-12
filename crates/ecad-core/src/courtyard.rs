@@ -35,6 +35,7 @@ pub fn overlaps(
                 }
                 reported.push(pair);
                 found.push(Problem {
+                    tracks: Vec::new(),
                     error: false,
                     message: format!(
                         "The courtyards of {} and {} overlap",

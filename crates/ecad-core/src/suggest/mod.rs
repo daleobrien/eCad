@@ -19,7 +19,9 @@ pub use candidates::{candidates_among, candidates_each, candidates_using, Candid
 pub use nudge::{nudge, nudge_using, nudge_with};
 pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, plan_connection_along, Pours};
-pub use reroute::{reroute, reroute_using, Reroute};
+pub use reroute::{
+    for_issues, reroute, reroute_each, reroute_using, widen_where_clear, widenings, Reroute,
+};
 pub use sketch::{picked, sketch, sketch_each, sketch_using};
 pub use why::diagnose;
 

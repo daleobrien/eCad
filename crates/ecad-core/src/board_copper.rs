@@ -122,6 +122,9 @@ pub struct Problem {
     pub fix: Option<Fix>,
     /// Names the problem for waiving it (see [`crate::checks`]).
     pub key: String,
+    /// The tracks it's about, when laying them again could put it right
+    /// (too close, too narrow, off the board, in a keep-out).
+    pub tracks: Vec<Uuid>,
 }
 
 /// A ratsnest line: a connection still to route, in board millimetres.
@@ -465,6 +468,7 @@ impl BoardCopper {
                 .unwrap_or_default();
             if track.width < limits.fab.track - 0.001 {
                 found.push(Problem {
+                    tracks: vec![track.id],
                     error: true,
                     message: format!(
                         "A {} track{on_net} is {} mm wide, under the fab's {} mm",
@@ -482,6 +486,7 @@ impl BoardCopper {
                 });
             } else if track.width < wanted - 0.001 {
                 found.push(Problem {
+                    tracks: vec![track.id],
                     error: false,
                     message: format!(
                         "A {} track{on_net} is {} mm wide; the net's rules want {} mm",
@@ -505,6 +510,7 @@ impl BoardCopper {
 
         for line in self.unrouted() {
             found.push(Problem {
+                tracks: Vec::new(),
                 error: false,
                 message: format!("Net {} still needs a connection routed", net_name(line.net)),
                 at: Pt::new(
@@ -531,6 +537,7 @@ impl BoardCopper {
             if !polygon_contains(outline, pad.center) && !off_board.contains(&pad.placement) {
                 off_board.push(pad.placement);
                 found.push(Problem {
+                    tracks: Vec::new(),
                     error: false,
                     message: format!("{} is not on the board", pad.reference),
                     at: pad.center,
@@ -547,6 +554,7 @@ impl BoardCopper {
                 .find(|q| !polygon_contains(outline, **q))
             {
                 found.push(Problem {
+                    tracks: vec![track.id],
                     error: true,
                     message: format!(
                         "A {} track runs off the board",

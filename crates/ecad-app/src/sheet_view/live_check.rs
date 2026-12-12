@@ -25,6 +25,11 @@ pub(crate) struct Checked {
 }
 
 impl SheetView {
+    /// The last report made, without checking again.
+    pub(crate) fn last_report(&self) -> Option<Rc<Report>> {
+        self.checked.as_ref().map(|c| c.report.clone())
+    }
+
     /// Design Check's report on the drawing as it is now.
     pub(crate) fn check_report(&mut self) -> Rc<Report> {
         let footprints = self.footprints_loaded();

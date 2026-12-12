@@ -24,6 +24,7 @@ pub fn missing_footprints(
         .iter()
         .filter(|p| !footprints.contains_key(&p.footprint))
         .map(|p| Problem {
+            tracks: Vec::new(),
             error: false,
             message: format!(
                 "{}'s footprint \"{}\" isn't in the library",

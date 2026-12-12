@@ -72,6 +72,7 @@ fn piece_too_close(
                 let needs = needs.max(hole);
                 if gap < needs - 0.001 {
                     found.push(Problem {
+                        tracks: vec![track.id],
                         error: true,
                         message: format!(
                             "Too close: a {layer} track and {} are {} mm apart ({} mm needed)",
@@ -93,6 +94,7 @@ fn piece_too_close(
                 let gap = segment_distance(a, b, c, d) - (track.width + other.width) / 2.0;
                 if gap < needs - 0.001 {
                     found.push(Problem {
+                        tracks: vec![track.id, other.id],
                         error: true,
                         message: format!(
                             "Too close: two {layer} tracks are {} mm apart ({} mm needed)",
@@ -115,6 +117,7 @@ fn piece_too_close(
                 let needs = needs.max(limits.fab.via_gap);
                 if gap < needs - 0.001 {
                     found.push(Problem {
+                        tracks: vec![track.id],
                         error: true,
                         message: format!(
                             "Too close: a track and a via are {} mm apart ({} mm needed)",
@@ -157,6 +160,7 @@ fn pad_too_close(
             .max(limits.fab.pad_gap);
         if gap < needs - 0.001 {
             found.push(Problem {
+                tracks: Vec::new(),
                 error: true,
                 message: format!(
                     "Too close: {} and {} are {} mm apart ({} mm needed)",

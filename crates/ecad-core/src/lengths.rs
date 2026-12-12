@@ -194,6 +194,7 @@ pub fn problems(lengths: &[NetLength]) -> Vec<Problem> {
     for net in lengths {
         if let (true, Some(limit), Some(at)) = (net.too_long(), net.limit, net.at) {
             out.push(Problem {
+                tracks: Vec::new(),
                 error: true,
                 message: format!(
                     "{} is routed {} mm long; its limit is {} mm",
@@ -209,6 +210,7 @@ pub fn problems(lengths: &[NetLength]) -> Vec<Problem> {
         }
         if let (true, Some(min), Some(at)) = (net.too_short(), net.min, net.at) {
             out.push(Problem {
+                tracks: Vec::new(),
                 error: false,
                 message: format!(
                     "{} is routed {} mm long; it should be at least {} mm",
@@ -232,6 +234,7 @@ pub fn problems(lengths: &[NetLength]) -> Vec<Problem> {
         let skew = (net.routed - other.routed).abs();
         if skew > SKEW {
             out.push(Problem {
+                tracks: Vec::new(),
                 error: false,
                 message: format!(
                     "{} and {} differ by {} mm ({} and {} mm); a pair should match within {} mm",

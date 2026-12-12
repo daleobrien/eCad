@@ -12,7 +12,10 @@ use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::laid::Laying;
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
 use ecad_core::pour::fill_board;
-use ecad_core::suggest::{plan_connection, reroute, suggest, Pours, Request, Reroute};
+use ecad_core::suggest::{
+    for_issues, plan_connection, reroute, reroute_each, suggest, widen_where_clear, widenings,
+    Pours, Request, Reroute,
+};
 use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Netlist, Pt, Track, Via, Zone};
 use uuid::Uuid;
 
@@ -446,4 +449,132 @@ fn a_via_the_router_puts_on_a_pad_goes_in_its_middle_with_no_track_to_it() {
     let (after, joined) = joins(&drawing, &laying, A, B);
     assert!(joined);
     assert!(too_close(&after).is_empty(), "{:?}", too_close(&after));
+}
+
+// Route all: tracks Design Check finds fault with, laid again.
+
+#[test]
+fn a_faulty_hand_drawn_track_is_laid_again() {
+    // Drawn by hand from A to B round the outside of the board.
+    let detour = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![A, Pt::new(10.0, -5.0), Pt::new(50.0, -5.0), B],
+    );
+    let id = detour.id;
+    let drawing = board(&[(SMD, A), (SMD, B)], false, vec![detour]);
+    let faulty: Vec<_> = checks::run(&drawing, &footprints(), None)
+        .open
+        .into_iter()
+        .filter(|i| !i.tracks.is_empty())
+        .collect();
+    assert!(faulty.iter().any(|i| i.tracks == vec![id]), "{faulty:?}");
+    let b = board_of(&mut drawing.clone()).clone();
+    let list = for_issues(&b, &copper_of(&drawing), &faulty);
+    assert_eq!(list.len(), 1, "{list:?}");
+    let (after, kept) = reroute_each(&drawing, &footprints(), &list, None, &mut || true).unwrap();
+    assert!(kept.is_empty(), "{kept:?}");
+    assert!(pads_joined(&after, A, B));
+    let left: Vec<String> = checks::run(&after, &footprints(), None)
+        .open
+        .into_iter()
+        .filter(|i| !i.tracks.is_empty())
+        .map(|i| i.message)
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn a_route_that_cant_be_laid_again_keeps_its_copper() {
+    let track = Track::new(CopperLayer::Top, 0.25, vec![A, B]);
+    let id = track.id;
+    let drawing = board(&[(SMD, A), (SMD, B)], false, vec![track]);
+    // Its far end off the board: there's no way there.
+    let re = Reroute {
+        from: A,
+        to: Pt::new(200.0, 200.0),
+        width: 0.25,
+        tracks: vec![id],
+        vias: Vec::new(),
+        route: None,
+    };
+    let (mut after, kept) =
+        reroute_each(&drawing, &footprints(), &[re], None, &mut || true).unwrap();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(board_of(&mut after).tracks.iter().any(|t| t.id == id));
+}
+
+#[test]
+fn narrow_tracks_not_laid_again_are_widened_once_each() {
+    use ecad_core::checks::{Fix, Issue, Place, Rule};
+    use ecad_core::Severity;
+    let (laid, narrow) = (Uuid::new_v4(), Uuid::new_v4());
+    let issue = |track: Uuid, width: f64| Issue {
+        severity: Severity::Warning,
+        rule: Rule::NarrowForNet,
+        message: String::new(),
+        place: Place::Board {
+            page: 1,
+            at: Pt::ORIGIN,
+        },
+        fix: Some(Fix::WidenTrack { track, width }),
+        key: String::new(),
+        tracks: vec![track],
+    };
+    let issues = [issue(laid, 0.5), issue(narrow, 0.4), issue(narrow, 0.5)];
+    let relaying = Reroute {
+        from: A,
+        to: B,
+        width: 0.5,
+        tracks: vec![laid],
+        vias: Vec::new(),
+        route: None,
+    };
+    let fixes = widenings(&issues, &[relaying]);
+    assert!(
+        matches!(fixes.as_slice(), [Fix::WidenTrack { track, width }] if *track == narrow && *width == 0.5),
+        "{fixes:?}"
+    );
+}
+
+#[test]
+fn a_track_is_widened_only_where_it_stays_clear() {
+    use ecad_core::checks::Fix;
+    let narrow = Track::new(CopperLayer::Top, 0.25, vec![A, B]);
+    let id = narrow.id;
+    // Copper of no net running beside it, 0.35 mm away.
+    let beside = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![Pt::new(20.0, 20.6), Pt::new(40.0, 20.6)],
+    );
+    let drawing = board(&[(SMD, A), (SMD, B)], false, vec![narrow, beside]);
+    let width_of = |d: &Drawing| {
+        board_of(&mut d.clone())
+            .tracks
+            .iter()
+            .find(|t| t.id == id)
+            .unwrap()
+            .width
+    };
+    let mut crowded = drawing.clone();
+    let wide = Fix::WidenTrack {
+        track: id,
+        width: 1.0,
+    };
+    assert_eq!(
+        widen_where_clear(&mut crowded, &footprints(), &[wide]),
+        (0, 1)
+    );
+    assert_eq!(width_of(&crowded), 0.25);
+    let mut roomy = drawing.clone();
+    let little = Fix::WidenTrack {
+        track: id,
+        width: 0.3,
+    };
+    assert_eq!(
+        widen_where_clear(&mut roomy, &footprints(), &[little]),
+        (1, 0)
+    );
+    assert_eq!(width_of(&roomy), 0.3);
 }

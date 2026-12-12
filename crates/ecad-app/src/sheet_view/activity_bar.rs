@@ -98,9 +98,12 @@ impl SheetView {
                 .relative()
                 .flex_none()
                 .w(px(BUTTON_W))
-                .h(px(BUTTON_H))
+                .min_h(px(BUTTON_H))
+                .py(px(3.0))
                 .rounded(px(6.0))
                 .flex()
+                .flex_col()
+                .gap(px(1.0))
                 .items_center()
                 .justify_center()
                 .text_xs()
@@ -158,7 +161,7 @@ impl SheetView {
             .top(px(TOOLBAR_HEIGHT))
             .bottom(px(BOTTOM_CHROME))
             .left(px(ACTIVITY_BAR_WIDTH))
-            .w(px(LIBRARY_WIDTH))
+            .w(px(LEFT_PANEL_WIDTH))
             .bg(rgb(palette::PANEL_BG))
             .border_1()
             .border_color(rgb(palette::BORDER))
@@ -180,7 +183,8 @@ fn side_name(a: Activity) -> &'static str {
     }
 }
 
-/// A small count on a bar button's corner.
+/// A small count under a bar button's label, so it never covers the
+/// next button.
 fn badge_dot(n: usize, alarming: bool) -> Div {
     let fill = if alarming {
         palette::ERROR
@@ -193,9 +197,6 @@ fn badge_dot(n: usize, alarming: bool) -> Div {
         n.to_string()
     };
     div()
-        .absolute()
-        .top(px(-2.0))
-        .right(px(-3.0))
         .min_w(px(12.0))
         .h(px(12.0))
         .px(px(3.0))

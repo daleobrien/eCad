@@ -208,7 +208,14 @@ impl SheetView {
             // A footprint being edited has no board settings to change.
             content = match self.footprint_edit_details() {
                 Some(footprint) => content.child(footprint),
-                None => content.child(self.selection_summary()),
+                None => content
+                    .child(div().font_weight(FontWeight::BOLD).child("Board"))
+                    .child(self.selection_summary())
+                    .child(quiet(
+                        "Select a footprint, track, via or pour to change it. \
+                         The board's settings are in Layers."
+                            .to_string(),
+                    )),
             };
         } else if picked > 1 {
             // Several footprints get details of their own; tracks and vias

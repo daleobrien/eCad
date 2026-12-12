@@ -70,7 +70,13 @@ impl SheetView {
                     .rounded(px(4.0))
                     .bg(rgb(colour)),
             )
-            .child(div().flex_1().text_sm().child(issue.message.clone()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_sm()
+                    .child(issue.message.clone()),
+            )
             .on_mouse_down(MouseButton::Left, {
                 let (key, fix) = (issue.key.clone(), issue.fix.clone());
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {

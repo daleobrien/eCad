@@ -257,7 +257,7 @@ View menu item turns it off.
   above, click toggles; hidden with no board.
 - [x] Tests: each flag alone gives `Board`; none gives `Schematic`; no
   board always gives `Schematic`.
-- [ ] Check by hand: click the schematic then the board; the chip and the
+- [x] Check by hand: click the schematic then the board; the chip and the
   toolbar follow, and the chip toggles back.
 
 ### U2: Properties, selection only
@@ -276,7 +276,7 @@ what is activity takes judgement; keep every control reachable).
 - [x] Nothing selected: the summary.
 - [x] Folded groups remember open/closed per group (in memory is enough).
 - [x] Tests: none for rendering; keep every existing test passing.
-- [ ] Check by hand: select a part, a track, a pour, nothing; every
+- [x] Check by hand: select a part, a track, a pour, nothing; every
   control that was there is still reachable.
 
 ### U3: the activity bar and left panel
@@ -302,6 +302,13 @@ what is activity takes judgement; keep every control reachable).
   `arrange_panel.rs`, `commands.rs`).
 - [ ] Check by hand: every activity opens and works; clicking a Design
   Check error still shows it; the status pill opens Check.
+  *Checked 2026-12-12 on a copy of the 36Keys board, U1–U3 together. Fixed
+  what it found: the left panel widened to 300 px (`LEFT_PANEL_WIDTH`) with
+  the Route card's rows wrapping and Check's titles wrapping; badges sit
+  under their labels; the toolbar's tools give way so the focus chip and
+  status always show; the board's empty Properties has a heading and a
+  hint; an activity restored on launch brings its focus. Not tried yet: an
+  issue's Show, and the status pill opening Check.*
 
 ### U4: floating palettes
 

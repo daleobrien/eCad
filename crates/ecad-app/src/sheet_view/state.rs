@@ -3,6 +3,7 @@
 //! looks just as it was left.
 
 use super::*;
+use crate::focus::Focus;
 use ecad_core::model::Cards;
 use ecad_core::{BoardLayer, LayerGroup};
 
@@ -177,7 +178,7 @@ impl SheetView {
     /// toolbar, the page tabs and any open panels.
     pub(crate) fn sheet_insets(&self) -> (f32, f32, f32, f32) {
         let left = if self.show_left {
-            ACTIVITY_BAR_WIDTH + LIBRARY_WIDTH
+            ACTIVITY_BAR_WIDTH + LEFT_PANEL_WIDTH
         } else {
             ACTIVITY_BAR_WIDTH + 24.0
         };
@@ -489,6 +490,9 @@ impl SheetView {
         self.library_tab = state.library_list.into();
         self.show_right = state.show_inspector;
         self.activity = Activity::from_saved(state.inspector_tab);
+        // A board's activity comes back with the board's focus, so it isn't
+        // open greyed out.
+        self.in_pcb = !self.activity.suits(Focus::Schematic) && self.board_ref().is_some();
         self.library_collapsed = state.library_collapsed.iter().cloned().collect();
         self.layers.hidden = match &state.hidden_layers {
             Some(hidden) => hidden.iter().copied().collect(),

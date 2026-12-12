@@ -93,6 +93,7 @@ impl SheetView {
             let all: Vec<usize> = (0..connections.list.len()).collect();
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(px(6.0))
                 .child(action_button(

@@ -97,6 +97,7 @@ impl SheetView {
         );
         div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(px(6.0))
             .child(quiet("Compare engines".into()))
@@ -119,6 +120,7 @@ impl SheetView {
         );
         div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(px(6.0))
             .child(quiet("Engine".into()))

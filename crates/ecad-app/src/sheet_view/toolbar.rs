@@ -96,13 +96,23 @@ impl SheetView {
             .border_b_1()
             .border_color(rgb(EDGE))
             .occlude();
+        // The tools give way when the window is narrow, so the focus chip
+        // and the status at the right always show.
+        let mut tools = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .overflow_hidden()
+            .flex()
+            .items_center()
+            .gap(px(8.0));
         for segment in segments {
-            row = match segment {
-                Segment::Group(items) => row.child(self.toolbar_group(&items, cx)),
-                Segment::Gap => row.child(div().w(px(6.0))),
-                Segment::Flexible => row.child(div().flex_1()),
+            tools = match segment {
+                Segment::Group(items) => tools.child(self.toolbar_group(&items, cx)),
+                Segment::Gap => tools.child(div().flex_none().w(px(6.0))),
+                Segment::Flexible => tools.child(div().flex_1()),
             };
         }
+        row = row.child(tools);
         // The routing job going, if any, and Design Check's status light,
         // at the far right.
         let right = div()
@@ -119,7 +129,7 @@ impl SheetView {
 
     /// Neighbouring buttons share a rounded pill; controls stand on their own.
     fn toolbar_group(&self, items: &[ToolbarItem], cx: &mut Context<Self>) -> AnyElement {
-        let mut group = div().flex().items_center().gap(px(6.0));
+        let mut group = div().flex_none().flex().items_center().gap(px(6.0));
         let mut buttons: Vec<AnyElement> = Vec::new();
         for &item in items.iter().filter(|&&item| self.item_shown(item)) {
             match item.icon() {

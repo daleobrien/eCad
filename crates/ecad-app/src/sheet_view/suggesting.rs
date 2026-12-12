@@ -425,6 +425,7 @@ impl SheetView {
         let Some(s) = self.suggesting.as_ref() else {
             return div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(px(6.0))
                 .child(action_button(

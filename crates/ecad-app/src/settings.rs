@@ -375,7 +375,8 @@ pub(crate) mod ui {
     pub(crate) const TOP_CHROME: f32 = TOOLBAR_HEIGHT;
     pub(crate) const INSPECTOR_TOP: f32 = TOOLBAR_HEIGHT;
     pub(crate) const BOTTOM_CHROME: f32 = 34.0;
-    pub(crate) const LIBRARY_WIDTH: f32 = 240.0;
+    /// The left panel's width: wide enough for the workflow cards.
+    pub(crate) const LEFT_PANEL_WIDTH: f32 = 300.0;
     /// The activity bar's width, at the window's left edge.
     pub(crate) const ACTIVITY_BAR_WIDTH: f32 = 36.0;
     pub(crate) const INSPECTOR_WIDTH: f32 = 280.0;

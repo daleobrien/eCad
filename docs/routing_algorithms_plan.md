@@ -312,23 +312,150 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
 
 ## R11: Rip-up and retry
 
-A `Sequencer` that wraps another and keeps going when a connection fails.
+*Design agreed 2026-12-13 (Opus 5.5, with a sub-agent reading the code).
+The Code session builds exactly this; if something here can't work, stop
+and say what and why.*
 
-- [ ] Route in the wrapped order. When a connection fails, find the laid
-  routes in its way: those whose copper is near where `diagnose` says it
-  got stuck (`Why.at`), at most 3.
-- [ ] Take them up, route the failed connection first, then lay the ones
-  taken up again. Keep the result only if more connections are routed, or
-  as many at a lower `suggest::cost`; otherwise put back what was there.
-- [ ] Never take up a route the user pinned (hand-edited routes, see
-  `laid/` fingerprints) or a hand-drawn track.
-- [ ] Limits: each connection is retried at most twice, and a run takes up
-  at most 50 routes in all, so it can't loop.
-- [ ] Shows in Best of all as its own way (for example "Topological ·
-  Shortest first · Rip-up"). `ways_tried` counts it.
-- [ ] Tests: a board where routing in the wrong order blocks a connection
-  is fully routed with rip-up; a pinned route is never taken up; the run
-  stops within its limits.
+### What changed from the first sketch
+
+The sketch made rip-up a `Sequencer` wrapping another. It can't be one: a
+`Sequencer` only returns an order before routing starts
+(`engine/stage.rs`, `order()` and `paint()`), and nothing in it sees a
+connection fail. So rip-up is a second way of running the routing loop,
+beside `suggest_steered`, and every (engine, order) pair gets a rip-up
+twin in Best of all.
+
+It only ever takes up routes **it laid itself in the same run**. Copper
+already on the board (hand-drawn tracks, routes laid earlier, pinned or
+not) is never touched, so there's no need to check fingerprints.
+
+### The loop: `suggest/rip_up.rs`
+
+```rust
+/// How far from where a connection got stuck a route is taken to be in
+/// its way, millimetres (the same reach `diagnose` looks in).
+pub const RIP_REACH: f64 = 3.0;
+/// The most routes taken up for one try.
+pub const RIP_AT_ONCE: usize = 3;
+/// How many times one connection is retried.
+pub const RIP_RETRIES: usize = 2;
+/// The most routes taken up in one run, all tries together.
+pub const RIP_MOST: usize = 50;
+
+/// `wanted` routed in order as [`suggest_steered`] does, except that a
+/// connection that fails takes up the routes this run laid in its way,
+/// is routed first, and they are laid again after it; that's kept only
+/// when all of them route again. The results in `wanted`'s order (none
+/// for a connection the board already joins), or `None` when `go_on`
+/// stopped it.
+pub fn suggest_rip_up(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    steer: Steer<'_>,
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<Vec<Suggestion>>
+```
+
+Exported from `suggest/mod.rs` with the constants.
+
+1. **First pass**, as `suggest_steered`: on a working clone of the
+   drawing, with one `Netlist` and one `Pours`, for each connection in
+   order: skip it if `joined`; else `plan_connection_along`; on `Ok`,
+   `pours.put` it and keep `laid[i] = Some(laying)`; on `Err`, keep
+   `failed[i] = why`. Call `go_on()` after each; `false` returns `None`.
+2. **Retry queue:** the failed connections, in order. For each, while
+   `tries[i] < RIP_RETRIES` and `taken < RIP_MOST`:
+   - No `why.at` (for example `Why::plain`): give up on it.
+   - **In its way:** the routes in `laid` (not `i`'s own, none of `i`'s
+     net) with copper within `RIP_REACH` of `why.at` on any layer, nearest
+     first, at most `RIP_AT_ONCE`. A track's distance is the least
+     `Geometry::distance_to_segment(at, a, b)` over its segments minus
+     half its width; a via's is `at.distance(via.at) - via.diameter / 2`.
+     A connection's net comes from `BoardCopper::new(drawing, footprints)`
+     built once: the net of the pad at its `from` (`placement`, `pad`).
+     None in its way: give up on it.
+   - **Try:** keep a copy of the working drawing and `laid`. Take the
+     routes away (their track and via ids and route records, as
+     `Reroute::take_away` does), route `i`, then each taken route again
+     (from its connection's ends, in the order they were laid). Reset
+     `Pours` after taking away and after putting back.
+   - **Keep** only when `i` and every taken route are laid: update
+     `laid`, clear `failed[i]`. **Otherwise** restore the copy;
+     `failed[i]` keeps the reason from this try if it got further (has an
+     `at`), else the first.
+   - `tries[i] += 1`, `taken += ` the number taken; `go_on()` after each
+     try.
+3. **Results:** one `Suggestion` per connection that wasn't already
+   joined, in `wanted`'s order: `Ok(laid[i])` or `Err(failed[i])`. A
+   route laid again after being taken up has its new laying.
+
+Why "all of them route again" and not "as many at lower cost": it can't
+make the board worse, it can't loop, and the cost comparison is Best of
+all's job anyway (the rip-up way is ranked against the plain one).
+
+### In Best of all: `suggest/candidates.rs`
+
+- In `ways`, after each plain (engine, sequencer) way, when `every` is
+  true:
+  - if the plain way left nothing unrouted, call `each()` once per
+    connection in `order` (keeping progress right) and add nothing;
+  - else run `suggest_rip_up` with the same order and steer, `go_on` being
+    `each`; `None` returns `out` as stopping does now. Score it with
+    `score` and keep it unless `same_copper` matches one already kept.
+- Name: the plain way's name plus `" · Rip-up"` (for example "Topological
+  · Shortest first · Rip-up"; with one engine, "Shortest first · Rip-up").
+- `ways_tried(board, engines, every)`: with `every`, each way that `tries`
+  counts twice. Compare (`every == false`) has no rip-up ways.
+- Progress in `candidates_card.rs` needs no change: it already sizes the
+  bar with `ways_tried`. A rip-up way that runs reports at least as many
+  steps as it has connections; extra steps from tries only slow the bar.
+
+### Tests: `tests/rip_up.rs`
+
+The Code session builds the boards. The one freedom is the coordinates of
+the first fixture: tune them until the plain Shortest first way leaves the
+long connection unrouted.
+
+- `rip_up_routes_what_the_order_blocked`: one copper layer
+  (`layer_count = 1`), a wall of net-less pads with one gap that fits one
+  track. A short connection whose straight way runs through the gap,
+  though it could go round, and a long one that can only pass through it.
+  Plain Shortest first routes 1 of 2; `suggest_rip_up` routes 2 of 2, and
+  the result passes Design Check.
+- `rip_up_never_takes_up_copper_already_on_the_board`: the same wall with
+  a hand-drawn track of another net through the gap. Rip-up leaves that
+  track as it was (same id and points) and the long connection unrouted.
+- `rip_up_puts_back_what_it_took_when_the_try_fails`: a board where taking
+  the blocker up frees the failed connection but the blocker then can't
+  route again; the result equals the first pass's (same copper).
+- `rip_up_gives_up_without_a_place`: a failure whose `Why.at` is `None`
+  (the test finder in `tests/engine_choice.rs` gives one) is reported as
+  in the first pass, with no try.
+- `rip_up_stops_when_asked`: `go_on` returning `false` on its third call
+  gives `None`.
+- `best_of_all_adds_a_rip_up_twin_only_where_something_failed`: on
+  `engine_choice.rs`'s clear `board()`, no " · Rip-up" candidate; on the
+  first fixture, "… · Rip-up" candidates, ranked above their plain twins.
+- `ways_tried_counts_rip_up_ways`: `ways_tried(_, _, true)` is twice
+  `ways_tried(_, _, false)`'s count of pairs tried every way; update the
+  existing assertions that count ways (`tests/candidates.rs`,
+  `tests/engine_choice.rs`) to match.
+
+### Measure
+
+On 36Keys, with the throwaway ignored test (as R10 did): connections
+routed by the best way with and without rip-up, and Route's time. Expect
+little: R10 found the 10 that fail are blocked by pads (U2 pads 2 and 3,
+U1 pad 25), not by routes laid in the same run, and rip-up only takes up
+routes. Report it either way.
+
+### Docs
+
+`using.md`: one sentence where Route's ways are described ("A way that
+leaves connections unrouted is also tried with rip-up: …"). The `CLAUDE.md`
+map: `suggest/rip_up.rs`. Tick R11 here and in `roadmap.md` Stage 10, and
+a progress-log entry.
 
 ## R12: Cheap trial routing
 

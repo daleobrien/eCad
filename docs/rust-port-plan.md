@@ -1599,3 +1599,11 @@ original Swift sources have been removed from the repository.
   `Map::search_on_along` to turn the way into a `Plan`, its reasons,
   limits, registry id `"maze"` (a kept `"grid"` reads as it), tests by
   name and how to measure it on 36Keys. The Code session comes next.
+- **2026-12-13 (R11 design):** docs only. Rip-up and retry is designed in
+  `routing_algorithms_plan.md`. It isn't a `Sequencer` (those only give an
+  order before routing), but a second routing loop, `suggest_rip_up`: a
+  connection that fails takes up at most 3 routes the same run laid
+  within 3 mm of where it got stuck, routes first, and lays them again,
+  kept only when all route; 2 tries a connection, 50 routes a run. Best of
+  all gets a " · Rip-up" twin of each way that left something unrouted.
+  Copper already on the board is never taken up.

@@ -3,7 +3,6 @@ use std::collections::HashSet;
 use super::stage::Ready;
 use super::*;
 use crate::board::{Board, CopperLayer};
-use crate::board_copper::layer_bit;
 use crate::connections::End;
 use crate::geometry::Pt;
 use crate::laid::Ends;
@@ -278,7 +277,7 @@ fn a_straight_line_on_a_clear_board_threads_straight() {
 }
 
 /// The setup of the thread tests' board, on `stack`.
-fn grid_setup(stack: Vec<CopperLayer>) -> Setup {
+fn maze_setup(stack: Vec<CopperLayer>) -> Setup {
     Setup {
         outline: vec![
             Pt::new(-5.0, -6.0),
@@ -292,9 +291,9 @@ fn grid_setup(stack: Vec<CopperLayer>) -> Setup {
     }
 }
 
-fn grid_steer() -> Steer<'static> {
+fn maze_steer() -> Steer<'static> {
     Steer {
-        engine: Some(&GRID),
+        engine: Some(&MAZE),
         ..Steer::default()
     }
 }
@@ -311,14 +310,14 @@ fn across() -> Request {
 }
 
 #[test]
-fn the_grid_engine_routes_a_clear_board() {
-    let setup = grid_setup(vec![CopperLayer::Top]);
+fn the_maze_engine_routes_a_clear_board() {
+    let setup = maze_setup(vec![CopperLayer::Top]);
     let laying = route_along(
         &thread_router(false),
         &setup,
         |_| Style::Diagonal,
         across(),
-        grid_steer(),
+        maze_steer(),
     )
     .unwrap();
     assert!(laying.vias.is_empty());
@@ -339,10 +338,10 @@ fn the_grid_engine_routes_a_clear_board() {
 }
 
 #[test]
-fn the_grid_engine_goes_round_an_obstacle() {
-    let setup = grid_setup(vec![CopperLayer::Top]);
+fn the_maze_engine_goes_round_an_obstacle() {
+    let setup = maze_setup(vec![CopperLayer::Top]);
     let router = thread_router(true);
-    let laying = route_along(&router, &setup, |_| Style::Diagonal, across(), grid_steer()).unwrap();
+    let laying = route_along(&router, &setup, |_| Style::Diagonal, across(), maze_steer()).unwrap();
     assert!(!laying.tracks.is_empty());
     let wall = [-1.0, 0.0, 1.0].map(|y| Pt::new(10.0, y));
     for track in &laying.tracks {
@@ -363,40 +362,126 @@ fn the_grid_engine_goes_round_an_obstacle() {
     assert!(hi > 1.0 || lo < -1.0, "{hi} {lo}");
 }
 
-#[test]
-fn the_grid_engine_says_why_with_no_shared_layer() {
-    let setup = grid_setup(vec![CopperLayer::Top, CopperLayer::Bottom]);
-    let request = Request {
-        from_layers: Some(layer_bit(CopperLayer::Top)),
-        to_layers: Some(layer_bit(CopperLayer::Bottom)),
-        ..across()
+/// The job for `router` on `setup`, the map of the route across, and its
+/// ends; for calling a finder or threading by hand.
+fn ready_across(router: &Router, setup: &Setup) -> Ready {
+    let style = |_| Style::Diagonal;
+    let job = Job {
+        router,
+        setup,
+        style_of: &style,
     };
-    let why = route_along(
-        &thread_router(false),
-        &setup,
-        |_| Style::Diagonal,
-        request,
-        grid_steer(),
-    )
-    .unwrap_err();
-    assert_eq!(why.reason, "The grid engine routes on one layer");
+    Ready::new(&job, across()).unwrap()
 }
 
 #[test]
-fn the_grid_engine_is_registered_second() {
-    assert_eq!(engines()[1].id(), "grid");
-    assert!(!by_id("grid").can().steer && !by_id("grid").can().vias);
+fn maze_blocked_cells_follow_clearance_plus_half_width() {
+    // The +3V3 pad at (10, 0) is 0.5 mm round; the route needs 0.2 mm from
+    // it and is 0.1 mm either side, so a centre nearer than 0.8 is blocked.
+    let router = thread_router(true);
+    let setup = maze_setup(vec![CopperLayer::Top]);
+    let ready = ready_across(&router, &setup);
+    let style = |_| Style::Diagonal;
+    let job = Job {
+        router: &router,
+        setup: &setup,
+        style_of: &style,
+    };
+    // Cells at x = -4.95 + 0.1 i, so one is at 10.75 and one at 10.85.
+    let window = maze::Window::round(
+        Pt::new(0.05, 0.0),
+        Pt::new(20.0, 0.0),
+        &setup.outline,
+        Some(MAZE_MARGIN),
+    )
+    .unwrap();
+    let blocked = maze::blocked(&job, &ready.map, &window, CopperLayer::Top);
+    let cell = |x: f64, y: f64| {
+        let cell = window.snap(Pt::new(x, y));
+        assert!(window.at(cell).distance(Pt::new(x, y)) < 1e-9);
+        blocked[window.index(cell)]
+    };
+    assert!(cell(10.75, 0.0), "0.05 mm inside the gap");
+    assert!(!cell(10.85, 0.0), "0.05 mm outside the gap");
+    // The route's own pad is open.
+    assert!(!cell(0.05, 0.0) && !cell(0.25, 0.0));
+}
+
+#[test]
+fn maze_no_way_names_the_grid_and_where() {
+    // A wall of +3V3 pads the board's full height at x = 10.
+    let mut pads = vec![pad("R1", 0.0, 0.0, 0), pad("R3", 20.0, 0.0, 0)];
+    for (i, y) in (-6..=6).enumerate() {
+        pads.push(pad(&format!("U{i}"), 10.0, f64::from(y), 1));
+    }
+    let router = Router::from_parts(
+        copper(pads, Vec::new(), Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let setup = maze_setup(vec![CopperLayer::Top]);
+    let ready = ready_across(&router, &setup);
+    let style = |_| Style::Diagonal;
+    let job = Job {
+        router: &router,
+        setup: &setup,
+        style_of: &style,
+    };
+    let no = MazeFinder { prefer: false }
+        .find(&job, &ready.map, ready.from, ready.to, Steer::default())
+        .unwrap_err();
+    assert_eq!(no.reason, "No way found on the grid");
+    let (near, layer) = no.near.unwrap();
+    assert_eq!(layer, CopperLayer::Top);
+    assert!(near.x < 10.0, "{near:?}");
+}
+
+#[test]
+fn thread_layers_joins_runs_with_vias() {
+    let router = thread_router(false);
+    let setup = maze_setup(vec![CopperLayer::Top, CopperLayer::Bottom]);
+    let ready = ready_across(&router, &setup);
+    let style = |_| Style::Diagonal;
+    let job = Job {
+        router: &router,
+        setup: &setup,
+        style_of: &style,
+    };
+    let p = Pt::new(10.0, 2.0);
+    let runs = [
+        Run {
+            layer: CopperLayer::Top,
+            line: vec![Pt::ORIGIN, p],
+        },
+        Run {
+            layer: CopperLayer::Bottom,
+            line: vec![p, Pt::new(20.0, 0.0)],
+        },
+    ];
+    let plan = thread_layers(&job, &ready.map, &runs, THREAD_SLACK).unwrap();
+    assert_eq!(plan.legs.len(), 2);
+    assert_eq!(plan.legs[0].layer, CopperLayer::Top);
+    assert_eq!(plan.legs[1].layer, CopperLayer::Bottom);
+    assert_eq!(plan.vias(), [p]);
+    let none = thread_layers(&job, &ready.map, &[], THREAD_SLACK).unwrap_err();
+    assert_eq!(none.reason, "Nothing to thread");
+}
+
+#[test]
+fn the_maze_engine_is_registered_second() {
+    assert_eq!(engines()[1].id(), "maze");
+    assert!(!by_id("maze").can().steer && by_id("maze").can().vias);
 }
 
 #[test]
 fn staged_engines_show_their_finder_for_previews() {
     assert!(TOPOLOGICAL.finder().is_some());
-    assert!(GRID.finder().is_some());
+    assert!(MAZE.finder().is_some());
 }
 
 #[test]
 fn steering_tools_use_the_default_with_an_engine_that_cannot_steer() {
     assert_eq!(steerable(&TOPOLOGICAL).id(), "topo");
-    assert_eq!(steerable(&GRID).id(), "topo");
+    assert_eq!(steerable(&MAZE).id(), "topo");
     assert_eq!(steerable(&TEST).id(), "topo");
 }

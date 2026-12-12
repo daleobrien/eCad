@@ -31,9 +31,10 @@ pub(crate) fn remember(id: &str) {
 }
 
 /// The engine named by the text of `engine.txt` (its first line), as a
-/// known engine's id.
+/// known engine's id. Grid, which Maze replaced, reads as Maze.
 fn id_in(text: &str) -> &'static str {
-    engine::by_id(text.lines().next().unwrap_or_default().trim()).id()
+    let id = text.lines().next().unwrap_or_default().trim();
+    engine::by_id(if id == "grid" { "maze" } else { id }).id()
 }
 
 /// What `tool` (one that steers its routes: Sketch, Paint, Nudge, pairs)
@@ -47,11 +48,12 @@ pub(crate) fn steer_note(tool: &str, chosen: &'static dyn RouteEngine) -> Option
 #[cfg(test)]
 mod tests {
     use super::{id_in, steer_note};
-    use ecad_core::engine::{GRID, TOPOLOGICAL};
+    use ecad_core::engine::{MAZE, TOPOLOGICAL};
 
     #[test]
     fn the_file_names_a_known_engine_or_the_default() {
-        assert_eq!(id_in("grid\n"), "grid");
+        assert_eq!(id_in("grid\n"), "maze");
+        assert_eq!(id_in("maze\n"), "maze");
         assert_eq!(id_in("  topo  \nmore"), "topo");
         assert_eq!(id_in("no-such-engine\n"), "topo");
         assert_eq!(id_in(""), "topo");
@@ -60,7 +62,7 @@ mod tests {
     #[test]
     fn steering_tools_say_when_they_use_the_default() {
         assert_eq!(
-            steer_note("Sketch", &GRID).as_deref(),
+            steer_note("Sketch", &MAZE).as_deref(),
             Some("Sketch uses the Topological engine.")
         );
         assert_eq!(steer_note("Sketch", &TOPOLOGICAL), None);

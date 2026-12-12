@@ -114,7 +114,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 10: routing algorithms
 
-- [ ] **R10:** Maze, the grid engine done properly: every layer, vias, a
+- [x] **R10:** Maze, the grid engine done properly: every layer, vias, a
   fine grid round each connection. Replaces Grid (example).
 - [ ] **R11:** rip-up and retry.
 - [ ] **R12:** cheap trial routing (copper added and taken away without

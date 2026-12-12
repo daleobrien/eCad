@@ -43,7 +43,7 @@ const STEER_SAMPLE: f64 = 0.5;
 /// anyway runs inside, and a long one goes in rather than the long way
 /// round on the outside, leaving the outer layers for the parts' pads. A
 /// short hop between pads on one face stays there.
-const OUTER: f64 = 1.2;
+pub(crate) const OUTER: f64 = 1.2;
 
 /// A triangle on a layer (by its place in [`Map::layers`]).
 type Node = (usize, Face);
@@ -137,8 +137,21 @@ impl Map {
         to: Pt,
         layer: CopperLayer,
     ) -> Result<Leg, NoWay> {
+        self.search_on_along(router, from, to, layer, Steer::default())
+    }
+
+    /// A corridor from `from` to `to` on `layer` alone, without vias,
+    /// steered by `steer`.
+    pub fn search_on_along(
+        &self,
+        router: &Router,
+        from: Pt,
+        to: Pt,
+        layer: CopperLayer,
+        steer: Steer<'_>,
+    ) -> Result<Leg, NoWay> {
         let on = layer_bit(layer);
-        let mut plan = self.find(router, (from, on), (to, on), false, Steer::default())?;
+        let mut plan = self.find(router, (from, on), (to, on), false, steer)?;
         plan.legs.pop().ok_or_else(|| NoWay {
             reason: "No way through".to_string(),
             near: None,

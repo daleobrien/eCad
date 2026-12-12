@@ -1566,6 +1566,20 @@ original Swift sources have been removed from the repository.
   bottom pour that already reaches their pads) are taken away, with no
   connection lost. Tests in `tests/pour_link.rs`. No drawing file
   format change.
+- **2026-12-13 (R10):** Maze replaces Grid (example). `engine/maze.rs`
+  searches (cell, layer) with A* on a 0.1 mm grid 5 mm round the two ends
+  (the whole board if that finds no way), every layer, with through vias
+  where `Map::via_fits` says one fits; cells are blocked once per layer
+  from the copper index (clearance plus half the width, the board's edge,
+  keep-outs). The way found is split into runs by layer and threaded with
+  the new `thread_layers` (each run a `Map::search_on_along` leg, vias
+  where runs meet), falling back to threading the whole way at once.
+  `route_engine::id_in` reads a remembered `grid` as `maze`. Tests in
+  `tests/maze_engine.rs` (was `grid_engine.rs`) and `engine/tests.rs`. On
+  36Keys (20 connections to route, pours' fills counted): Grid routed 0,
+  Maze routes 10, the same as Topological; preferred direction also 10,
+  so it stays off; Route took 3.0 s and now 3.9 s (release). No drawing
+  file format change.
 - **2026-12-13 (plans):** docs only. A new plan,
   `routing_algorithms_plan.md` (R10–R16): Maze (the grid engine done
   properly, replacing Grid (example)), rip-up and retry, cheap trial

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use ecad_core::board_copper::BoardCopper;
 use ecad_core::connections::End;
 use ecad_core::engine::{
-    sequencers, BandShaper, Can, Finder, Job, RouteEngine, Staged, GRID, TOPOLOGICAL,
+    sequencers, BandShaper, Can, Finder, Job, RouteEngine, Staged, MAZE, TOPOLOGICAL,
 };
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::laid::Laying;
@@ -172,11 +172,11 @@ fn reasons(found: &[Suggestion]) -> Vec<String> {
 }
 
 #[test]
-fn the_grid_engine_routes_on_one_layer_where_the_default_routes() {
+fn the_maze_engine_routes_on_one_layer_where_the_default_routes() {
     let (drawing, footprints) = board();
     let netlist = Netlist::new(&drawing);
     assert!(plan_route(&drawing, &footprints, &netlist, request()).is_ok());
-    let steer = Steer::default().with_engine(Some(&GRID));
+    let steer = Steer::default().with_engine(Some(&MAZE));
     let laying = plan_route_with(&drawing, &footprints, &netlist, request(), steer).unwrap();
     assert!(!laying.tracks.is_empty());
     assert!(laying.vias.is_empty());
@@ -495,9 +495,9 @@ fn ways_that_find_nothing_are_kept_apart_and_rank_last() {
 }
 
 #[test]
-fn the_grid_engine_runs_only_shortest_first_and_never_steers() {
+fn the_maze_engine_runs_only_shortest_first_and_never_steers() {
     let (drawing, footprints) = board();
-    let engines: [&'static dyn RouteEngine; 2] = [&WIDE, &GRID];
+    let engines: [&'static dyn RouteEngine; 2] = [&WIDE, &MAZE];
     let found = candidates_among(
         &drawing,
         &footprints,
@@ -507,18 +507,14 @@ fn the_grid_engine_runs_only_shortest_first_and_never_steers() {
         &mut |_| {},
     );
     let names = names(&found);
-    assert!(names
-        .iter()
-        .all(|n| !n.starts_with("Grid (example) \u{b7} Bottom")));
-    assert!(names
-        .iter()
-        .all(|n| !n.starts_with("Grid (example) \u{b7} Longest")));
-    // Alone, the grid engine skips the steered way instead of using another engine.
+    assert!(names.iter().all(|n| !n.starts_with("Maze \u{b7} Bottom")));
+    assert!(names.iter().all(|n| !n.starts_with("Maze \u{b7} Longest")));
+    // Alone, the maze engine skips the steered way instead of using another engine.
     let alone = candidates_among(
         &drawing,
         &footprints,
         &wanted(),
-        &[&GRID],
+        &[&MAZE],
         &mut || true,
         &mut |_| {},
     );

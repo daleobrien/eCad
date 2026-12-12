@@ -1284,13 +1284,14 @@ the same control: a grey strip with the chosen option raised in white.
   Nudge, the mini-toolbar); Route tries every engine, the chosen one
   first, so it wins a tie. **Topological** (the default) finds a way
   through the free space between copper and pulls it tight; it can follow a
-  sketch and use vias. **Grid (example)** searches a 0.25 mm grid on one
-  layer. It's a simple example of how an engine is built, not meant to route
-  better, and it can't follow a sketch or use vias. The choice is remembered for next time in the app, not
+  sketch and use vias. **Maze** searches a fine grid (0.1 mm) round the
+  two ends on every layer, taking a via where one fits, and searches the
+  whole board when the box round the ends is blocked; it then lays the
+  exact copper along the way it found. It can't follow a sketch. The choice is remembered for next time in the app, not
   saved with the drawing. A connection that's cheaper through a copper pour
   still joins through the pour, whichever engine is chosen.
 - Sketch, Paint, Nudge and pair routing need an engine that can follow a
-  sketch. With Grid chosen they use Topological instead, and their status
+  sketch. With Maze chosen they use Topological instead, and their status
   line says so ("Sketch uses the Topological engine").
 - Properties edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.

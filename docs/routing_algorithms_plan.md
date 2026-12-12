@@ -91,6 +91,18 @@ cells blocked from the `CopperIndex`, vias where `Map::via_fits` says one
 fits. Designed 2026-12-13; everything below is decided, so build it as
 written.
 
+*Done 2026-12-13, as written. One fix on the way: opening the board's
+cells row by row must work out the columns directly, as a zero-height box
+lost rows to rounding. The cells are blocked one layer after another, not
+on threads (a `Job` can't be shared between threads). On 36Keys, with the
+pours' fills counted, 20 connections still need a track (not 14: the
+board has changed since the plan was written). Maze routes 10 of them,
+Shortest first or Longest first, as Topological does; Grid routed none.
+Preferred direction also routes 10 (15 vias against 14), so it stays off.
+Route (every engine every way) took 3.0 s with Grid and takes 3.9 s with
+Maze, release build. The ones neither routes are blocked by pads too close
+together, which Route's reasons name.*
+
 **Files.** New `engine/maze.rs`; `engine/grid.rs` goes. `engine/thread.rs`
 gains `Run` and `thread_layers` (`thread` stays as it is). `topo/search.rs`
 gains `Map::search_on_along`, and `search_on` becomes a call to it with
@@ -120,7 +132,7 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
 | `const BEND_COST: f64` | `0.2` | mm added at each change of direction, any angle |
 | `const AGAINST: f64` | `1.2` | a straight step against the layer's preferred direction; a diagonal step costs half as much more (1.1) |
 
-- [ ] **Search area.** `pub(crate) struct Window { origin: Pt, pitch: f64,
+- [x] **Search area.** `pub(crate) struct Window { origin: Pt, pitch: f64,
   nx: usize, ny: usize }` and
   `pub(crate) fn round(a: Pt, b: Pt, outline: &[Pt], margin: Option<f64>) -> Option<Window>`:
   with `Some(m)`, the box round `a` and `b` grown by `m` and clipped to the
@@ -131,10 +143,10 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
   window is smaller than the whole box, it tries once more with `None`.
   A start or end too close to other copper is returned at once, without
   the second try.
-- [ ] **Pitch.** `MAZE_PITCH.max((w * h / MAZE_CELLS as f64).sqrt())`;
+- [x] **Pitch.** `MAZE_PITCH.max((w * h / MAZE_CELLS as f64).sqrt())`;
   `nx = (w / pitch).ceil() as usize + 1`, `ny` likewise. A 5 mm box is
   always at 0.1 mm; only a large whole-board try is coarser.
-- [ ] **Blocked cells, once per layer per try.**
+- [x] **Blocked cells, once per layer per try.**
   `pub(crate) fn blocked(job: &Job, map: &Map, window: &Window, layer: CopperLayer) -> Vec<bool>`
   (true is blocked), with `half = map.half()` and `start = map.start()`:
   1. The board: every cell starts blocked; for each row, the outline's
@@ -157,7 +169,7 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
   copper on the topological map, and a misjudged gap makes threading fail
   and fall back (below). After this, a step is a lookup and never a call
   to `Router::step`.
-- [ ] **A\* over (cell, layer).** State `s = layer_index * cells + cell`, in
+- [x] **A\* over (cell, layer).** State `s = layer_index * cells + cell`, in
   flat vectors: `cost: Vec<f32>` (infinite at first), `parent: Vec<u32>`
   (`u32::MAX` for none), `closed: Vec<bool>`, `came: Vec<u8>` (the
   direction it came in by, 0–7; `VIA = 8`; `START = 9`). About 40 MB at
@@ -183,13 +195,13 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
     in `to.1`. It never overestimates.
   - The bend is judged from the direction stored per state, not part of
     the state, so a way can be slightly worse than the best. Accepted.
-- [ ] **Preferred direction.** `pub struct MazeFinder { pub prefer: bool }`;
+- [x] **Preferred direction.** `pub struct MazeFinder { pub prefer: bool }`;
   `MAZE` has `prefer: false`. With `prefer`, the top layer (stack index 0)
   runs across (x), the bottom down (y), and inner layers alternate by stack
   index (even across, odd down); `prefer` is `AGAINST` for steps against
   that, 1.1 for diagonal steps, else 1. Measure it on 36Keys; turn it on
   in `MAZE` only if it routes more there.
-- [ ] **From a path to a `Plan`.** Walk the parents back from the goal to a
+- [x] **From a path to a `Plan`.** Walk the parents back from the goal to a
   start. Split the cells into runs where the layer changes (a via is one
   cell on two layers); the via point is that cell's centre, the last point
   of one run and the first of the next. Put `from.0` before the first run
@@ -236,13 +248,13 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
   If `thread_layers` fails, Maze tries once
   `thread(job, map, &every_point, from, to, THREAD_SLACK)` (the whole way
   flattened; topo may put vias where it likes) and returns its result.
-- [ ] **Reasons and limits.** "The start is too close to another net's
+- [x] **Reasons and limits.** "The start is too close to another net's
   copper" and "The end is too close to another net's copper" (as topo
   says them); "No way found on the grid" when the search runs out of cells
   or passes `MAZE_SEARCH_LIMIT`, with `near` the looked-at state whose
   centre is nearest `to.0`, and its layer, so `diagnose` can name the
   bottleneck; "The board has no outline" when `Window::round` gives none.
-- [ ] **Registry.**
+- [x] **Registry.**
 
   ```rust
   /// Searches a fine grid on every layer, then follows that path.
@@ -260,7 +272,7 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
   line of `"grid"` as `"maze"` before `by_id`, which stays as it is. Maze
   can't be steered, so Route runs it Shortest first and Longest first, not
   Bottom first.
-- [ ] **Tests.** In `tests/maze_engine.rs`, built on `grid_engine.rs`'s
+- [x] **Tests.** In `tests/maze_engine.rs`, built on `grid_engine.rs`'s
   board (pads at (10, 25) and (30, 25), outline 0–40 × 10–40):
 
   | Test | Checks |
@@ -283,7 +295,7 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
   Existing tests change with it: `engines()[1].id() == "maze"`,
   `by_id("maze").can().vias`, `steerable(&MAZE).id() == "topo"`, and in
   `route_engine.rs`, `id_in("grid\n") == "maze"`.
-- [ ] **Measure** with a throwaway ignored test, `tests/maze_36keys.rs`,
+- [x] **Measure** with a throwaway ignored test, `tests/maze_36keys.rs`,
   deleted after. Load `document::read_drawing(&fs::read("/Users/dale/Documents/36Keys.ecad")?)`
   and each placement's footprint with
   `footprints::find(Path::new("../../Library"), name)`; the wanted
@@ -295,7 +307,7 @@ Callers of `GRID` change to `MAZE`: `engine/tests.rs`,
   way) with `prefer` off and on. Run it with
   `cargo test -p ecad-core --test maze_36keys -- --ignored --nocapture`.
   Put the counts and seconds in the progress log and this step's note.
-- [ ] **Docs.** `using.md`'s Grid (example) line (about line 1287) describes
+- [x] **Docs.** `using.md`'s Grid (example) line (about line 1287) describes
   Maze; `engine/maze.rs` in the `CLAUDE.md` map, `grid.rs` out.
 
 ## R11: Rip-up and retry

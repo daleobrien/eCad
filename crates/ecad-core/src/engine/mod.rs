@@ -3,7 +3,7 @@
 //! through [`crate::suggest::route_along`], carried on its
 //! [`Steer`](crate::topo::Steer).
 
-mod grid;
+mod maze;
 mod order;
 mod stage;
 #[cfg(test)]
@@ -11,10 +11,10 @@ mod tests;
 mod thread;
 mod topo;
 
-pub use grid::{GridFinder, GRID, GRID_PITCH, GRID_SEARCH_LIMIT};
+pub use maze::{MazeFinder, MAZE, MAZE_CELLS, MAZE_MARGIN, MAZE_PITCH, MAZE_SEARCH_LIMIT};
 pub use order::{sequencers, BottomFirst, LongestFirst, ShortestFirst};
 pub use stage::{Finder, Sequencer, Shaper, Staged};
-pub use thread::{thread, THREAD_SLACK};
+pub use thread::{thread, thread_layers, Run, THREAD_SLACK};
 pub use topo::{BandShaper, TopoFinder, TOPOLOGICAL};
 
 use std::fmt::Debug;
@@ -65,7 +65,7 @@ pub struct Can {
 }
 
 /// Every engine, in chooser order; the first is the default.
-static ENGINES: [&dyn RouteEngine; 2] = [&TOPOLOGICAL, &GRID];
+static ENGINES: [&dyn RouteEngine; 2] = [&TOPOLOGICAL, &MAZE];
 
 /// Every engine, in chooser order; the first is the default.
 pub fn engines() -> &'static [&'static dyn RouteEngine] {

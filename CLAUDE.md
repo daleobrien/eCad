@@ -74,7 +74,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `topo/` — the new router's map: per-layer free space triangulated with
   `spade`, A* corridor search with vias (`Map`, `Plan`, `NoWay`), steered
   by a `Guide` stroke and `LayerPaint` (`Steer`)
-- `engine/` — routing engines (R): the `RouteEngine` trait and registry, stages (`Finder`, `Shaper`, `Sequencer`, `Staged`), the Topological engine, `thread` (a polyline into a `topo::Plan`), the Grid example engine, Compare's orders (`order.rs`)
+- `engine/` — routing engines (R): the `RouteEngine` trait and registry, stages (`Finder`, `Shaper`, `Sequencer`, `Staged`), the Topological engine, `thread` (a polyline into a `topo::Plan`; `thread_layers` for runs on several layers joined by vias), `maze.rs` (Maze: A* on a fine grid on every layer, with vias), Compare's orders (`order.rs`)
 - `band/` — rubber band: funnel pull, 45°/any-angle `Style`, `tighten`
 - `laid/` — routes the new router laid (`Board.routes`): `lay`, `reflow`,
   `reflow_routes`, fingerprints (hand edits pin a route)

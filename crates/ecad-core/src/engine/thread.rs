@@ -3,6 +3,7 @@
 //! for `lay` and re-flow to understand.
 
 use super::Job;
+use crate::board::CopperLayer;
 use crate::geometry::Pt;
 use crate::topo::{Guide, Map, NoWay, Plan, Steer};
 
@@ -25,4 +26,43 @@ pub fn thread(
 ) -> Result<Plan, NoWay> {
     let guide = Guide::new(line.to_vec(), slack);
     map.search_along(job.router, from, to, Steer::guided(&guide))
+}
+
+/// One layer's piece of a found way: a polyline on `layer` from where it
+/// starts (an end or a via) to where it stops (a via or an end).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub layer: CopperLayer,
+    pub line: Vec<Pt>,
+}
+
+/// The corridor on `map` that follows `runs`, one leg per run, joined by
+/// a via where one run ends and the next starts; each leg held within
+/// `slack` of its run, on its run's layer. Or why there's none.
+pub fn thread_layers(job: &Job, map: &Map, runs: &[Run], slack: f64) -> Result<Plan, NoWay> {
+    let nothing = || NoWay {
+        reason: "Nothing to thread".into(),
+        near: None,
+    };
+    if runs.is_empty() {
+        return Err(nothing());
+    }
+    let mut legs = Vec::new();
+    for run in runs {
+        let (Some(&first), Some(&last)) = (run.line.first(), run.line.last()) else {
+            return Err(nothing());
+        };
+        if run.line.len() < 2 {
+            return Err(nothing());
+        }
+        let guide = Guide::new(run.line.clone(), slack);
+        legs.push(map.search_on_along(
+            job.router,
+            first,
+            last,
+            run.layer,
+            Steer::guided(&guide),
+        )?);
+    }
+    Ok(Plan { legs })
 }

@@ -52,6 +52,7 @@ mod library_rows;
 mod library_search;
 mod live_check;
 mod live_values;
+mod mini_toolbar_view;
 mod multi_details;
 mod net_card;
 mod net_class_menu;
@@ -369,6 +370,8 @@ pub struct SheetView {
     /// Routing tracks: pending corners and cursor in board millimetres.
     routing: bool,
     route_layer: CopperLayer,
+    /// Whether the mini-toolbar shows over the selection.
+    mini_toolbar_on: bool,
     /// The id of the routing engine chosen in the Connections card.
     route_engine: &'static str,
     /// Whether Compare tries every engine, not only the one chosen.

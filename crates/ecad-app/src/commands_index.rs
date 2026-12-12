@@ -114,6 +114,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         Both,
     ),
     cmd(
+        "toggle-mini-toolbar",
+        "Show or Hide Mini-toolbar",
+        "View",
+        None,
+        Both,
+    ),
+    cmd(
         "switch-focus",
         "Switch Focus (Schematic or Board)",
         "View",

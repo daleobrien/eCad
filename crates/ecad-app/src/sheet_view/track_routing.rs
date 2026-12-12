@@ -51,7 +51,7 @@ impl SheetView {
 
     /// Lay track `id`'s route again with the new router, as one undo; or
     /// say why it can't be.
-    fn reroute_track(&mut self, id: Uuid, cx: &mut Context<Self>) {
+    pub(crate) fn reroute_track(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let Some(re) = self
             .board_ref()
             .and_then(|board| self.reroutable(board, id))

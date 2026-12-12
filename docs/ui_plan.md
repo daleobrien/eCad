@@ -369,11 +369,13 @@ what is activity takes judgement; keep every control reachable).
 
 *Recommended model: Sonnet.*
 
-- [ ] A pure `fn mini_actions(selection summary) -> Vec<MiniAction>` per
+*Done 2026-12-12: `mini_toolbar.rs` (pure, tested) has `SelectionKind` (None, Track, PadOrRatsnest, BoardPart, SchematicPart, Wire), `MiniAction`, `mini_actions(kind)` as the table, `place` (centred above the selection, below it if no room above, clamped to the canvas area) and the on/off choice in `mini-toolbar.txt` (default on). `sheet_view/mini_toolbar_view.rs` works out the kind from the selection on the focused side (a picked pad wins over its footprint; a lone track; a lone footprint; on the schematic a lone part with details, or a lone wire; anything else shows nothing), draws the row as an absolute overlay after the palettes, and counts in `in_chrome` through `over_mini_toolbar`. Buttons run: Re-route = Properties' Re-route (`reroute_track`; left out when the track can't be re-routed); Width = Properties open and the track's Width box in edit; Delete = the Delete key (`delete_board_selection` / `delete_selection`); Route = the Connections card's Route on the connections from the pad (a note says if none are left); Tab = `start_route_at` the pad then `accept_topo`, which is what Tab does while routing (routing stays on, so the row hides); Rotate = R / the toolbar's Rotate; Flip = the toolbar's Other Side; Replace = Edit ▸ Find and Replace (`start_replace`); Net name = Properties open and the net card's name box in edit; Show in schematic = `reveal` on the footprint's part (other sheet too, centred, selected); Show on board = select the part's footprint on the board's sheet and centre it. Hides while a sheet, board or palette drag is on, with routing, pour or keep-out drawing, via placing, a footprint tool, Sketch or Paint, wires, no-connect, placing a shape or pan on, a routing job running, a library edit open, Cmd-K open, the selection out of the canvas, or the mini-toolbar off. View ▸ Show or Hide Mini-toolbar and the Cmd-K command `toggle-mini-toolbar` flip it. Deviations: there's no selectable ratsnest line, so "a pad or ratsnest line" is a picked pad (what clicking a connection row picks); Replace opens the one replace there is (the whole drawing's Find and Replace), as there's no per-part replace; Width opens a typed box in Properties, not a chooser; the track kind covers hand-drawn tracks too, with Re-route only if the track can be re-laid.*
+
+- [x] A pure `fn mini_actions(selection summary) -> Vec<MiniAction>` per
   the table; tests.
-- [ ] Draw it above the selection's bounds in screen space, clamped to the
+- [x] Draw it above the selection's bounds in screen space, clamped to the
   canvas, hidden while dragging or with a tool active.
-- [ ] A View menu item (and command) to turn it off, remembered in the
+- [x] A View menu item (and command) to turn it off, remembered in the
   state folder.
 - [ ] Check by hand: select each kind in the table; the buttons work.
 

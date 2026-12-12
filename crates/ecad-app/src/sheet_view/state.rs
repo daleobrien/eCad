@@ -137,6 +137,7 @@ impl SheetView {
             routing: false,
             route_layer: CopperLayer::Top,
             route_engine: crate::route_engine::chosen(),
+            mini_toolbar_on: crate::mini_toolbar::chosen(),
             compare_all_engines: false,
             route_pending: Vec::new(),
             route_session: None,
@@ -255,7 +256,7 @@ impl SheetView {
 
     /// The area the selected footprints, tracks and vias cover, in sheet
     /// millimetres, as the board is seen; the whole board if none is found.
-    fn board_selection_bounds(&self) -> Option<Rect> {
+    pub(crate) fn board_selection_bounds(&self) -> Option<Rect> {
         let board = self.board_ref()?;
         let cache = &self.footprint_cache;
         let found = board.bounds_of(&self.board_selection, |name| {
@@ -271,7 +272,7 @@ impl SheetView {
     }
 
     /// The area the selected parts cover, in sheet millimetres.
-    fn selection_bounds(&self) -> Option<Rect> {
+    pub(crate) fn selection_bounds(&self) -> Option<Rect> {
         self.drawing
             .pages
             .get(self.page_index)?

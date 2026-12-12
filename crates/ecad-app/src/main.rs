@@ -10,6 +10,7 @@ mod activity;
 mod commands_index;
 mod focus;
 mod library_location;
+mod mini_toolbar;
 mod palettes;
 mod paths;
 mod recent;
@@ -70,6 +71,7 @@ gpui::actions!(
         ZoomToFit,
         ToggleLeftPanel,
         ToggleProperties,
+        ToggleMiniToolbar,
     ]
 );
 
@@ -218,6 +220,9 @@ fn main() {
                 with_sheet(cx, |view, _window, cx| {
                     view.perform(toolbar::ToolbarItem::ToggleInspector, cx)
                 });
+            });
+            cx.on_action(|_: &ToggleMiniToolbar, cx| {
+                with_sheet(cx, |view, _window, cx| view.toggle_mini_toolbar(cx));
             });
             cx.on_action(|_: &ClearRecent, cx| {
                 recent::clear();
@@ -459,6 +464,7 @@ fn menus() -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Show or Hide Left Panel", ToggleLeftPanel),
                 MenuItem::action("Show or Hide Properties", ToggleProperties),
+                MenuItem::action("Show or Hide Mini-toolbar", ToggleMiniToolbar),
             ],
         },
     ]

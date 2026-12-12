@@ -348,8 +348,8 @@ The window has three parts besides the canvas.
   menu is gone. The three KiCad imports moved to **File ▸ Import**, New
   Part from Pin Table… and Upgrade Files… to **File**, and Annotate Parts…
   and Tidy Sheet…, Route Tracks, Add Copper Pour and Draw Keep-out Area to
-  **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, and the left panel and
-  Properties. There is no Help menu yet.
+  **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
+  mini-toolbar. There is no Help menu yet.
 - **Floating palettes**: any activity can float over the canvas, several
   at once. Click **↑** in the left panel's title row to float its activity
   beside the panel, or drag the title row out past the panel's right edge
@@ -363,6 +363,20 @@ The window has three parts besides the canvas.
   floating activity's button in the activity bar is outlined, and clicking
   it brings the palette forward, rolled down. Palettes stay within reach
   when the window shrinks.
+- **Mini-toolbar**: a small row of buttons floats just above whatever you
+  have selected (below it when there's no room above), kept inside the
+  canvas. A lone track has **Re-route**, **Width** and **Delete**; a pad
+  you picked has **Route** (the connections left from it) and **Tab**
+  (route from it to the nearest pad of its net); a footprint on the board
+  has **Rotate**, **Flip** and **Show in schematic**; a part in the
+  schematic has **Rotate**, **Replace** (opens Find and Replace) and **Show
+  on board**; a wire has **Net name** and **Delete**. Each does what the
+  same button, key or Properties box does, so it's there when Properties
+  is closed or far away. The row hides while you drag, while a tool is on
+  (routing, pour, keep-out, via, footprint tools, Sketch and Paint, wires,
+  placing a shape) and while Cmd-K is open. To turn it off, use **View ▸
+  Show or Hide Mini-toolbar** (or the same command in ⌘K); the choice is
+  remembered in `mini-toolbar.txt` in the state folder.
 - **Parking and remembered layouts**: when the focus changes, floating
   palettes that don't suit the new side (Route and Layers on the schematic,
   Tidy on the board) park: each becomes a small dashed tab, such as

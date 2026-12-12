@@ -84,6 +84,7 @@ fn run_for(id: &str) -> Option<Run> {
         "zoom-fit" => action(Box::new(crate::ZoomToFit)),
         "toggle-left" => Some(Run::Tool(ToolbarItem::ToggleLibrary)),
         "toggle-properties" => Some(Run::Tool(ToolbarItem::ToggleInspector)),
+        "toggle-mini-toolbar" => Some(Run::Method(SheetView::toggle_mini_toolbar)),
         "switch-focus" => Some(Run::Method(SheetView::toggle_focus)),
         "route-all" => Some(Run::Method(SheetView::route_all)),
         "suggest" => Some(Run::Method(SheetView::start_suggest)),

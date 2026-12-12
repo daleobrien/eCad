@@ -1496,3 +1496,12 @@ original Swift sources have been removed from the repository.
   eCad, File, Edit, View (Command Palette…, zoom, panels); the Tools menu's
   items are commands. No Help menu (nothing to put in it). No drawing
   file format change.
+- **2026-12-12 (U7, UI plan):** the mini-toolbar. `mini_toolbar.rs` (pure,
+  tested): `SelectionKind`, `mini_actions`, `place`, and the on/off choice
+  in `mini-toolbar.txt`. `sheet_view/mini_toolbar_view.rs` works out the
+  kind, draws the row above the selection, hides it during drags, tools,
+  Cmd-K and library edits, adds it to `in_chrome`, and runs each button
+  through the method its existing button or key uses. View ▸ Show or Hide
+  Mini-toolbar and a Cmd-K command turn it off. `board_selection_bounds`,
+  `selection_bounds` and `reroute_track` became `pub(crate)`. No drawing
+  file format change.

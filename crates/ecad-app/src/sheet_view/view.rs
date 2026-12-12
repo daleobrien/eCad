@@ -437,6 +437,7 @@ impl Render for SheetView {
         // Floating palettes go over the panels; menus and popups are
         // deferred, so they still draw above.
         let palettes = self.palettes_overlay(cx);
+        let mini_toolbar = self.mini_toolbar_overlay(cx);
         let command_palette = self.command_palette_overlay(cx);
 
         div()
@@ -456,6 +457,7 @@ impl Render for SheetView {
             .child(right_panel)
             .child(tab_bar)
             .child(palettes)
+            .children(mini_toolbar)
             .children(command_palette)
     }
 }

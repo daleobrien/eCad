@@ -12,7 +12,7 @@ impl SheetView {
         {
             return true;
         }
-        if self.over_palette(x, y) {
+        if self.over_palette(x, y) || self.over_mini_toolbar(x, y) {
             return true;
         }
         if self.show_right && x > self.viewport_w - INSPECTOR_WIDTH {

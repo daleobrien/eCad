@@ -1,0 +1,374 @@
+//! The mini-toolbar (see [`crate::mini_toolbar`]): a row of buttons just
+//! above the selection. Each button does what an existing button, key or
+//! menu item does. The row hides while anything is being dragged or a tool
+//! is active, and it counts as chrome, so the canvas never sees its clicks.
+
+use super::*;
+use crate::focus::Focus;
+use crate::mini_toolbar::{self as mini, MiniAction, SelectionKind};
+use ecad_core::copper_edit::CopperField;
+
+impl SheetView {
+    /// Show or hide the mini-toolbar, and keep the choice.
+    pub(crate) fn toggle_mini_toolbar(&mut self, cx: &mut Context<Self>) {
+        self.mini_toolbar_on = !self.mini_toolbar_on;
+        mini::remember(self.mini_toolbar_on);
+        cx.notify();
+    }
+
+    /// Whether something is going on that the row would be in the way of:
+    /// a drag, a tool, the command palette or a part being edited.
+    fn mini_busy(&self) -> bool {
+        !matches!(self.drag, Drag::Idle)
+            || !matches!(self.board_drag, BoardDrag::Idle)
+            || self.palette_drag.is_some()
+            || self.text_drag
+            || self.routing
+            || self.pour_drawing.is_some()
+            || self.placing_via
+            || self.draft_tool.is_some()
+            || self.sketch.is_some()
+            || self.wire_mode
+            || self.no_connect_mode
+            || self.placing.is_some()
+            || self.pan_mode
+            || self.command_palette.is_some()
+            || self.library_edit.is_some()
+            || self.routing_job.is_some()
+    }
+
+    /// The track selected on its own, if one is.
+    fn mini_track(&self) -> Option<Uuid> {
+        let id = self.lone_board_id()?;
+        let board = self.board_ref()?;
+        board.tracks.iter().any(|t| t.id == id).then_some(id)
+    }
+
+    /// The footprint selected on its own, if one is.
+    fn lone_placement(&self) -> Option<Uuid> {
+        let id = self.lone_board_id()?;
+        let board = self.board_ref()?;
+        board.placements.iter().any(|p| p.id == id).then_some(id)
+    }
+
+    fn lone_board_id(&self) -> Option<Uuid> {
+        let mut ids = self.board_selection.iter();
+        let id = *ids.next()?;
+        ids.next().is_none().then_some(id)
+    }
+
+    /// The part on the sheet selected on its own, if one is.
+    fn lone_sheet_part(&self) -> Option<&Part> {
+        let mut ids = self.selection.iter();
+        let id = *ids.next()?;
+        if ids.next().is_some() {
+            return None;
+        }
+        self.drawing
+            .pages
+            .get(self.page_index)?
+            .parts
+            .iter()
+            .find(|part| part.id == id)
+    }
+
+    /// What is selected, for the buttons.
+    fn selection_kind(&self) -> SelectionKind {
+        match self.focus() {
+            Focus::Board => {
+                if self.picked_pad_site().is_some() {
+                    SelectionKind::PadOrRatsnest
+                } else if self.mini_track().is_some() {
+                    SelectionKind::Track
+                } else if self.lone_placement().is_some() {
+                    SelectionKind::BoardPart
+                } else {
+                    SelectionKind::None
+                }
+            }
+            Focus::Schematic => match self.lone_sheet_part() {
+                Some(part) if part.info.is_some() => SelectionKind::SchematicPart,
+                Some(part)
+                    if part.items.len() == 1 && part.items[0].kind == PrimitiveKind::Wire =>
+                {
+                    SelectionKind::Wire
+                }
+                _ => SelectionKind::None,
+            },
+        }
+    }
+
+    /// The area the selection covers, in sheet millimetres.
+    fn mini_anchor(&self, kind: SelectionKind) -> Option<Rect> {
+        match kind {
+            SelectionKind::None => None,
+            SelectionKind::Track | SelectionKind::BoardPart => self.board_selection_bounds(),
+            SelectionKind::PadOrRatsnest => {
+                let board = self.board_ref()?;
+                let at = self.picked_pad_site()?.center;
+                let at = crate::render::board_to_sheet(board, self.board_from_below, at);
+                Some(Rect::new(at.x - 0.5, at.y - 0.5, 1.0, 1.0))
+            }
+            SelectionKind::SchematicPart | SelectionKind::Wire => self.selection_bounds(),
+        }
+    }
+
+    /// Whether `action` has something to do with what is selected now.
+    fn mini_available(&self, action: MiniAction) -> bool {
+        match action {
+            MiniAction::Reroute => match (self.mini_track(), self.board_ref()) {
+                (Some(id), Some(board)) => self.reroutable(board, id).is_some(),
+                _ => false,
+            },
+            MiniAction::ShowInSchematic => self.counterpart_part().is_some(),
+            MiniAction::ShowOnBoard => self.counterpart_placement().is_some(),
+            _ => true,
+        }
+    }
+
+    /// The sheet and the part the footprint selected stands for.
+    fn counterpart_part(&self) -> Option<(usize, Uuid, Pt)> {
+        let id = self.lone_placement()?;
+        let placement = self.board_ref()?.placements.iter().find(|p| p.id == id)?;
+        let part = self.drawing.placement_part(placement)?;
+        let page = self
+            .drawing
+            .pages
+            .iter()
+            .position(|page| page.parts.iter().any(|p| p.id == part.id))?;
+        Some((page, part.id, part.bounds().center()))
+    }
+
+    /// The board's sheet and the footprint of the part selected.
+    fn counterpart_placement(&self) -> Option<(usize, Uuid)> {
+        let part = self.lone_sheet_part()?;
+        let group = ecad_core::units::group_id(part);
+        let page = self.drawing.board_page_index()?;
+        let board = self.drawing.pages[page].board.as_ref()?;
+        let placement = board
+            .placements
+            .iter()
+            .find(|p| p.part == part.id || p.group == Some(group))?;
+        Some((page, placement.id))
+    }
+
+    /// Where the row goes (window pixels) and its buttons, if it shows.
+    fn mini_layout(&self) -> Option<(f32, f32, Vec<MiniAction>)> {
+        if !self.mini_toolbar_on || self.mini_busy() {
+            return None;
+        }
+        let kind = self.selection_kind();
+        let mut actions = mini::mini_actions(kind);
+        actions.retain(|a| self.mini_available(*a));
+        if actions.is_empty() {
+            return None;
+        }
+        let rect = self.mini_anchor(kind)?;
+        let view = self.view();
+        let top_left = view.sp(Pt::new(rect.x, rect.max_y()));
+        let bottom_right = view.sp(Pt::new(rect.max_x(), rect.y));
+        let selection = (
+            top_left.x.into(),
+            top_left.y.into(),
+            bottom_right.x.into(),
+            bottom_right.y.into(),
+        );
+        let (left, top, right, bottom) = self.sheet_insets();
+        let area = (left, top, self.viewport_w - right, self.viewport_h - bottom);
+        // A selection scrolled right out of the canvas has no row.
+        if selection.2 < area.0
+            || selection.0 > area.2
+            || selection.3 < area.1
+            || selection.1 > area.3
+        {
+            return None;
+        }
+        let size = (mini::row_width(&actions), mini::HEIGHT);
+        let (x, y) = mini::place(selection, size, area);
+        Some((x, y, actions))
+    }
+
+    /// Whether a window point is over the row.
+    pub(crate) fn over_mini_toolbar(&self, x: f32, y: f32) -> bool {
+        self.mini_layout().is_some_and(|(left, top, actions)| {
+            x >= left
+                && x <= left + mini::row_width(&actions)
+                && y >= top
+                && y <= top + mini::HEIGHT
+        })
+    }
+
+    /// The row over the canvas, if it shows.
+    pub(crate) fn mini_toolbar_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (x, y, actions) = self.mini_layout()?;
+        let mut row = div()
+            .id("mini-toolbar")
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .w(px(mini::row_width(&actions)))
+            .h(px(mini::HEIGHT))
+            .px(px(mini::SPACING))
+            .flex()
+            .items_center()
+            .gap(px(mini::SPACING))
+            .bg(rgb(palette::PANEL_BG))
+            .border_1()
+            .border_color(rgb(palette::BORDER))
+            .rounded(px(6.0))
+            .occlude()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_this, _ev: &MouseDownEvent, _window, cx| cx.stop_propagation()),
+            );
+        for (i, action) in actions.into_iter().enumerate() {
+            let tip = action.tip();
+            row = row.child(
+                div()
+                    .id(("mini-action", i))
+                    .w(px(mini::button_width(action)))
+                    .h(px(mini::HEIGHT - 6.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.0))
+                    .text_xs()
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgb(palette::HOVER_BG)))
+                    .tooltip(move |_window, cx| {
+                        cx.new(move |_cx| TextTooltip { text: tip.into() }).into()
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.run_mini(action, window, cx);
+                        }),
+                    )
+                    .child(action.label()),
+            );
+        }
+        Some(row.into_any_element())
+    }
+
+    /// Do what `action`'s own button, key or menu item does.
+    fn run_mini(&mut self, action: MiniAction, window: &mut Window, cx: &mut Context<Self>) {
+        let board = self.focus() == Focus::Board;
+        match action {
+            // Properties' Re-route button.
+            MiniAction::Reroute => {
+                if let Some(id) = self.mini_track() {
+                    self.reroute_track(id, cx);
+                }
+            }
+            // Properties' Width box, opened for typing.
+            MiniAction::Width => {
+                if let Some(id) = self.mini_track() {
+                    self.show_properties_held();
+                    self.take_typing(window);
+                    self.start_copper_edit(id, CopperField::Width, cx);
+                }
+            }
+            // The Delete key.
+            MiniAction::Delete if board => self.delete_board_selection(cx),
+            MiniAction::Delete => self.delete_selection(),
+            // The Connections card's Route button, for the connections
+            // from the pad.
+            MiniAction::Route => self.route_from_picked_pad(cx),
+            // Tab while routing: start at the pad, then take the router's
+            // way to the nearest pad of its net.
+            MiniAction::Tab => {
+                if let Some(pad) = self.picked_pad_site() {
+                    self.start_route_at(pad.center, cx);
+                    self.accept_topo(cx);
+                }
+            }
+            // The R key and the toolbar's Rotate.
+            MiniAction::Rotate if board => self.rotate_board_selection(cx),
+            MiniAction::Rotate => self.rotate_selection(std::f64::consts::FRAC_PI_2),
+            // The toolbar's Other Side.
+            MiniAction::Flip => self.flip_board_selection(cx),
+            MiniAction::ShowInSchematic => self.show_in_schematic(cx),
+            // Edit ▸ Find and Replace.
+            MiniAction::Replace => self.start_replace(window, cx),
+            MiniAction::ShowOnBoard => self.show_on_board(cx),
+            // The net card's name box, opened for typing.
+            MiniAction::NetName => {
+                if let Some(id) = self.lone_sheet_part().map(|part| part.id) {
+                    self.show_properties_held();
+                    self.take_typing(window);
+                    self.start_net_edit(id, None, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Put Properties out, if it's away, without the view refitting to the
+    /// new space.
+    fn show_properties_held(&mut self) {
+        if !self.show_right && self.zoom > 0.0 {
+            self.fits = false;
+        }
+        self.show_properties();
+    }
+
+    /// Route the connections left from the pad picked, in turn.
+    fn route_from_picked_pad(&mut self, cx: &mut Context<Self>) {
+        let Some(pad) = self.picked_pad_site() else {
+            return;
+        };
+        let from_pad: Vec<usize> = self
+            .derived()
+            .connections
+            .list
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                (c.from.placement == pad.placement && c.from.pad == pad.index)
+                    || (c.to.placement == pad.placement && c.to.pad == pad.index)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if from_pad.is_empty() {
+            self.lay_note = Some("Nothing left to route from this pad.".into());
+            return;
+        }
+        self.route_connections(from_pad, cx);
+    }
+
+    /// Select the footprint's part in the schematic and look at it.
+    fn show_in_schematic(&mut self, cx: &mut Context<Self>) {
+        let Some((page, part, at)) = self.counterpart_part() else {
+            return;
+        };
+        self.board_pad = None;
+        self.in_pcb = false;
+        self.reveal(page, at, Some(part), cx);
+    }
+
+    /// Select the part's footprint on the board and look at it.
+    fn show_on_board(&mut self, cx: &mut Context<Self>) {
+        let Some((page, placement)) = self.counterpart_placement() else {
+            return;
+        };
+        if page != self.page_index {
+            self.remember_page_view();
+            self.page_index = page;
+        }
+        self.ensure_board_footprints();
+        self.selection.clear();
+        self.hover = None;
+        self.editing = None;
+        self.board_pad = None;
+        self.board_selection = HashSet::from([placement]);
+        self.in_pcb = true;
+        if let Some(at) = self.board_selection_bounds().map(|r| r.center()) {
+            let (screen_x, screen_y) = self.sheet_area_centre();
+            self.ox = screen_x - at.x as f32 * self.zoom;
+            self.oy = screen_y - (self.sheet_h - at.y as f32) * self.zoom;
+            self.fits = false;
+        }
+        cx.notify();
+    }
+}

@@ -582,6 +582,20 @@ impl SheetView {
             cx.notify();
             return;
         }
+        // Route's candidates: ↑ ↓ show the one before or after; Esc puts
+        // them away (Return lays the one shown, as a suggestion below).
+        if self.candidates_listed() && !self.routing && !command {
+            match key.as_str() {
+                "up" if self.step_candidate(-1, cx) => return,
+                "down" if self.step_candidate(1, cx) => return,
+                "escape" => {
+                    self.dismiss_candidates();
+                    cx.notify();
+                    return;
+                }
+                _ => {}
+            }
+        }
         // Suggested routes: Return lays them all, Esc dismisses them.
         if self.suggesting.is_some() && !self.routing {
             match key.as_str() {
@@ -596,6 +610,14 @@ impl SheetView {
                 }
                 _ => {}
             }
+        }
+        // Esc lets go of the connections picked in the Connections card.
+        if key == "escape" && !self.picked_connections.is_empty() {
+            self.picked_connections.clear();
+            // The pad the row lit, whose net Route would take instead.
+            self.board_pad = None;
+            cx.notify();
+            return;
         }
         if self.routing {
             match key.as_str() {

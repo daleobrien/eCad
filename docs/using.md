@@ -331,7 +331,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the Connections card (Engine, Compare, Route all, Suggest, Sketch, Bundle, Congestion, New router, Swaps, Nudges, Lengths) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the Connections card (Route, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths, Advanced with the Engine row, Show: Bundle, Congestion, New router) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -342,11 +342,11 @@ The window has these parts besides the canvas and the toolbar.
   - **History**: the History card from Edit ▸ History… (Selecting and moving).
 - **Command palette (⌘K):** **View ▸ Command Palette…**, or ⌘K, opens a box
   over the canvas. Type to filter: letters in order are enough (`rta` finds
-  Route all), and the name's start, a word's start and the menu or activity
+  Route all or selected), and the name's start, a word's start and the menu or activity
   it belongs to all count. **↑ ↓** pick, **Return** runs, **Esc** or a click
   outside closes. It lists every menu action, **Show <activity> palette**
-  for each activity, and the buttons of the ones that matter (Route all,
-  Suggest routes, Compare routings, Sketch a route, Paint layer, Run Design
+  for each activity, and the buttons of the ones that matter (Route all or selected,
+  Suggest routes, Fix faulty routes, Sketch a route, Paint layer, Run Design
   Check, Draw pour outline). Commands that suit the side you're on come
   first; one for the other side says "other side" and switches the focus
   before it runs. With nothing typed, the last eight you ran come first
@@ -1137,15 +1137,19 @@ the same control: a grey strip with the chosen option raised in white.
 - **The new router lays tracks.** While routing, **Tab** lays its way
   from your last corner to the pad the dashed guide points at (the corners
   you clicked stay as a track of their own); if it finds no way, the New
-  router ghost comes on to say why. In the **Connections** card each row
-  has a **Route** button that lays that connection (or every connection in
-  a bundle), and **Route all** lays every connection still to route, each
-  round the ones before, as one undo; a line under the list says how many
-  it routed and why any weren't. First it lays again the tracks Design
-  Check finds fault with (too close to other copper, narrower than the
-  net wants, off the board, in a keep-out), whether you drew them or the
-  router laid them, at least as wide as the net wants; the line beside the
-  button says how many. A track that's part of a single run from pad to
+  router ghost comes on to say why. In the **Connections** card, click a
+  row to pick that connection (or every connection in a bundle), and
+  Shift- or Cmd-click to pick more; **Esc** or **Select none** lets them
+  go, and double-clicking a row starts routing from it by hand. **Route**
+  routes the picked connections (else those of the board's selection,
+  else every one still to route; the button says which, "Route 2
+  selected" or "Route all 21") with every engine every way, and shows the
+  best as ghosts (see Candidates). **Fix faulty** (shown when there are
+  any) lays again the tracks Design Check finds fault with (too close to
+  other copper, narrower than the net wants, off the board, in a
+  keep-out), whether you drew them or the router laid them, at least as
+  wide as the net wants, as one undo; a line under the list says how it
+  went. A track that's part of a single run from pad to
   pad is laid again with the whole run; a narrow one in a branching run
   (a power net's, say), or in a run that can't be laid again, is widened
   where it is instead, unless wider would bring it too close to other
@@ -1158,14 +1162,15 @@ the same control: a grey strip with the chosen option raised in white.
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
-- **Routing runs in the background.** Suggest, Sketch, the Connections
-  card's Route buttons, Re-route, **Tab** and letting go of a dragged
+- **Routing runs in the background.** Route, Fix faulty, Suggest, Sketch,
+  Re-route, **Tab** and letting go of a dragged
   route are worked out away from the screen, so the window keeps
   answering. While one runs, the toolbar shows what it is, how far it's
   got and **Stop**. If the board changes before it's done, its result
   isn't used; starting another stops it. Routes carried by a footprint
   you drop settle into place a moment after.
-- **Suggestions.** **Suggest** in the Connections card works out the new
+- **Suggestions.** **Suggest** (in a pad's or track's routing, and in
+  Cmd-K) works out the new
   router's way for the selected footprints' connections (or every
   connection, with none selected), each round the ones before, and shows
   them as ghosts, each as soon as it's found; **Stop** keeps the ones
@@ -1198,24 +1203,31 @@ the same control: a grey strip with the chosen option raised in white.
   Click a nudge to see it as a ghost (the part's pads where they'd go, and
   their connections); **Move** makes it, as one undo. Pin and gate swaps
   are listed the same way under **Swaps** (see Pin and gate swaps).
-- **Candidates.** **Compare** in the Connections card routes the same
-  connections Suggest would (the selected footprints', or all) up to three
-  ways: **Shortest first** (short hops take the direct ways), **Longest
-  first** (long runs get the open space) and, on two or more layers,
-  **Bottom first** (tracks steered onto the bottom). Ways that lay the
-  same copper show once. Each lists how many it routed, their length,
+- **Candidates.** **Route** routes the connections with every engine, each
+  in every order that suits it: **Shortest first** (short hops take the
+  direct ways), **Longest first** (long runs get the open space) and, on
+  two or more layers and for an engine that can be steered, **Bottom
+  first** (tracks steered onto the bottom). Each way is named by engine
+  and order, such as "Topological · Longest first"; ways that lay the
+  same copper show once. While it runs the card says how many ways are
+  done, with **Stop**. When it ends the best way is shown as ghosts and
+  the top three are listed best first (**Show all** for the rest), the
+  best marked **Best**, any with clashes in amber. Each lists how many it routed, their length,
   their vias, and how much room its copper has to spare at its closest
   to another net (shown when under a millimetre), then its bends (and
   sharp ones, turning more than 90°, which trap etchant), its worst
   detour (a connection's length over its straight distance) and a
-  **score**. Once all are in they're listed best first and the best is
-  marked **Best: overall**. Best means no clashes first, then the most
+  **score**. Best means no clashes first, then the most
   routed, then the lowest score: track length plus 1.5 mm a via, 0.2 mm a
   bend and 5 mm a sharp bend, over the connections' straight length, with
   a little for the worst detour and for room to spare. A score of 1.00 is
-  every connection straight with no vias or bends. Click one to see it as
-  ghosts; **Accept all** lays it, as with Suggest. **Stop** keeps the ways finished; changing the board drops
-  them.
+  every connection straight with no vias or bends. Click one, or press
+  **↑**/**↓**, to see it as ghosts instead; **Lay route** (or **Return**)
+  lays the one shown as one undo, and **Dismiss** (or **Esc**) puts them
+  away. Nothing is laid until you choose; changing the board drops them.
+  When no way routes anything there is nothing to lay: the card lists
+  each engine's reasons instead (a clearance one says which part to
+  move, and by how much), and each way that failed is listed on its own.
 - **Sketch a path.** **Sketch** in the Connections card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the
@@ -1259,27 +1271,20 @@ the same control: a grey strip with the chosen option raised in white.
   to pass under something on the other layer, and a note by the pad with
   the engine's name, the length and vias (or why it found no way). It adds nothing to the
   board; it's there to compare with the route you draw.
-- **Routing engines.** The **Engine** row in the Connections card chooses
-  how the router finds its way. **Topological** (the default) finds a way
+- **Routing engines.** The **Engine** row, in the Connections card's
+  **Advanced** fold, chooses how the router finds its way for the tools
+  that route one way (Tab, Fix faulty, Suggest, Sketch, Paint, Re-route,
+  Nudge, the mini-toolbar); Route tries every engine, the chosen one
+  first, so it wins a tie. **Topological** (the default) finds a way
   through the free space between copper and pulls it tight; it can follow a
   sketch and use vias. **Grid (example)** searches a 0.25 mm grid on one
   layer. It's a simple example of how an engine is built, not meant to route
-  better, and it can't follow a sketch or use vias. Every routing tool uses
-  the chosen engine. The choice is remembered for next time in the app, not
+  better, and it can't follow a sketch or use vias. The choice is remembered for next time in the app, not
   saved with the drawing. A connection that's cheaper through a copper pour
   still joins through the pour, whichever engine is chosen.
 - Sketch, Paint, Nudge and pair routing need an engine that can follow a
   sketch. With Grid chosen they use Topological instead, and their status
   line says so ("Sketch uses the Topological engine").
-- **Compare engines**, under the Engine row, sets what Compare tries.
-  **This engine** (the default) runs the chosen engine with each order.
-  **All engines** runs it with every order, and each other engine with
-  Shortest first only. Each way is named by engine and order, such as
-  "Grid (example) · Shortest first". Ways that lay the same copper show once,
-  so an engine that finds the same route as another adds nothing.
-  **Best of all** runs every engine with every order, ranks them as above,
-  and shows the best as ghosts as soon as the run ends, ready for **Accept
-  all**. It takes longest; nothing is laid until you accept.
 - Properties edits the selected footprint's side (Top/Bottom),
   rotation, and X/Y.
 - **Pads clear of holes.** When a footprint's bare holes come within one

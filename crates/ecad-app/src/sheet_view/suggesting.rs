@@ -83,6 +83,23 @@ impl SheetView {
     /// footprints and of the nets of the selected tracks and vias, or
     /// every connection if nothing is selected.
     pub(crate) fn wanted_connections(&self) -> Vec<(End, End)> {
+        // Connections picked in the Connections card come first.
+        if !self.picked_connections.is_empty() {
+            let picked: Vec<(End, End)> = self
+                .derived()
+                .connections
+                .list
+                .iter()
+                .filter(|c| {
+                    self.picked_connections
+                        .contains(&super::connections_panel::picked(c))
+                })
+                .map(|c| (c.from.clone(), c.to.clone()))
+                .collect();
+            if !picked.is_empty() {
+                return picked;
+            }
+        }
         // A picked pad: its net's connections, not its whole footprint's.
         if let Some(net) = self.picked_pad_net() {
             return self
@@ -422,26 +439,17 @@ impl SheetView {
     /// they show, how many, Accept all and Dismiss, and why any couldn't be
     /// routed, with fixes to try.
     pub(crate) fn suggest_section(&self, cx: &mut Context<Self>) -> Div {
-        let Some(s) = self.suggesting.as_ref() else {
+        // Route's candidates show their own card.
+        let shown = self
+            .suggesting
+            .as_ref()
+            .filter(|_| !self.candidates_listed());
+        let Some(s) = shown else {
             return div()
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap(px(6.0))
-                .child(action_button(
-                    cx,
-                    "suggest",
-                    "Suggest",
-                    false,
-                    |this, cx| this.start_suggest(cx),
-                ))
-                .child(action_button(
-                    cx,
-                    "compare",
-                    "Compare",
-                    false,
-                    |this, cx| this.start_candidates(cx),
-                ))
                 .child(action_button(
                     cx,
                     "sketch",

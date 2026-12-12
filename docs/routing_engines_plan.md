@@ -481,6 +481,26 @@ candidate to be judged by eye.
   `the_ways_are_ranked_clean_and_complete_first`,
   `best_of_all_runs_every_engine_every_way_and_ranks_them`.
 
+### R9: one Route button
+
+*Done 2026-12-12.* The Connections card had Route all, Suggest, Compare,
+a route button per row, the Engine row and the Compare engines row: too
+many ways to do one thing.
+
+- [x] Rows pick connections (click, Shift/Cmd-click for more, Esc or
+  Select none); double-click still starts routing by hand. Picks go
+  ahead of the board's selection in `wanted_connections`.
+- [x] **Route** ("Route N selected" / "Route all N") always runs
+  `candidates_every` with every engine, the chosen first; the best is
+  shown as ghosts, the top three listed (Show all for the rest), ↑ ↓
+  step through them, Return or **Lay route n** lays, Esc or Dismiss puts
+  them away. `CompareWith` and the Compare engines row are gone.
+- [x] **Fix faulty** is Route all's repair half on its own
+  (`fix_faulty`): faulty tracks laid again, narrow ones widened.
+- [x] The Engine row moves into an **Advanced** fold; the view toggles
+  sit on a **Show** row. Suggest and Compare buttons are gone from the
+  card (Suggest stays in a pad's routing and Cmd-K).
+
 Next: rip up the best run's worst nets (unrouted, biggest detours) and
 route them again with the other engines, keeping a change only when the
 cost improves; run the ways on threads at once.

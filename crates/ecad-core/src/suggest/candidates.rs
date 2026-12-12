@@ -297,7 +297,9 @@ fn same_copper(a: &Candidate, b: &Candidate) -> bool {
         pieces.sort();
         pieces
     };
-    copper(a) == copper(b)
+    // Ways that lay nothing are kept apart: each says why it found no way.
+    let mine = copper(a);
+    !mine.is_empty() && mine == copper(b)
 }
 
 fn round(points: &[Pt]) -> Vec<(i64, i64)> {
@@ -319,7 +321,8 @@ fn score(
         .filter_map(|s| s.result.as_ref().ok())
         .collect();
     let routed = layings.len();
-    let length = layings.iter().map(|l| l.length()).sum();
+    // An empty f64 sum is -0.0, which prints as "-0.0".
+    let length = layings.iter().map(|l| l.length()).sum::<f64>() + 0.0;
     let vias = layings.iter().map(|l| l.vias.len()).sum();
     let (mut all_bends, mut sharp, mut direct, mut worst_detour) = (0, 0, 0.0, 1.0_f64);
     for s in &suggestions {

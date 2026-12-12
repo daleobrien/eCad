@@ -163,28 +163,23 @@ impl SheetView {
             .unwrap_or_default()
     }
 
-    /// Route all: widen the narrow tracks it can't lay again, lay again the
-    /// tracks Design Check finds fault with, then route every connection
-    /// still to route, as one undo. A faulty track that can't be laid again
-    /// is kept as it was.
-    pub(crate) fn route_all(&mut self, cx: &mut Context<Self>) {
+    /// Fix faulty: widen the narrow tracks it can't lay again and lay again
+    /// the tracks Design Check finds fault with, as one undo. A faulty
+    /// track that can't be laid again is kept as it was. (Connections still
+    /// to route are Route's, which tries every engine.)
+    pub(crate) fn fix_faulty(&mut self, cx: &mut Context<Self>) {
         self.check_report();
         let fix = self.faulty_routes();
         let widen = self.faulty_widenings(&fix);
         let every_widen = self.faulty_widenings(&[]);
-        let all: Vec<usize> = (0..self.derived().connections.list.len()).collect();
         if fix.is_empty() && widen.is_empty() {
-            self.route_connections(all, cx);
+            self.lay_note = Some("Nothing faulty to fix.".into());
+            cx.notify();
             return;
         }
         self.ensure_board_footprints();
         let derived = self.derived();
-        let wanted: Vec<(End, End)> = derived
-            .connections
-            .list
-            .iter()
-            .map(|c| (c.from.clone(), c.to.clone()))
-            .collect();
+        let wanted: Vec<(End, End)> = Vec::new();
         let drawing = (*self.drawing).clone();
         let footprints = derived.footprints.clone();
         let engine = self.route_engine();
@@ -252,7 +247,9 @@ impl SheetView {
                         if count > 0 {
                             note.push(relaid_note(count, &kept));
                         }
-                        note.push(routed_note(layings.len(), &failed));
+                        if !layings.is_empty() || !failed.is_empty() {
+                            note.push(routed_note(layings.len(), &failed));
+                        }
                         note.join(" ")
                     }
                 });

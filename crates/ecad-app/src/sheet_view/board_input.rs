@@ -28,6 +28,7 @@ impl SheetView {
         let toggling = ev.modifiers.shift || ev.modifiers.secondary();
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         self.board_pad = None;
+        self.picked_connections.clear();
         self.net_pick = None;
         self.selection.clear();
         self.hover = None;

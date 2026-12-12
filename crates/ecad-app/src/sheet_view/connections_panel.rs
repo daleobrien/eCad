@@ -1,16 +1,30 @@
 //! The Connections card in the board's details: how routable the placement
 //! is (connections still to route, how many cross, their length, and how
 //! that changed with the last move), then the bundles and the connections
-//! still to route. Click one to light its net and look at it; double-click
-//! to start routing from it. Below, whether the ratsnest is drawn bundled,
-//! whether crowded areas are shaded, and whether routing shows the new
-//! router's ghost. See [`ecad_core::connections`].
+//! still to route. Click one to pick it (light its net and look at it),
+//! Shift- or Cmd-click to pick more, double-click to start routing from it
+//! by hand. **Route** routes the picked connections (else the board's
+//! selection, else all) with every engine every way and shows the best
+//! ([`super::candidates_card`]); **Fix faulty** lays again the tracks
+//! Design Check finds fault with. Below, Sketch and Paint layer, the
+//! Advanced fold (the Engine row, for Sketch, Paint, Tab and the
+//! mini-toolbar), and what's shown: the ratsnest bundled, crowded areas
+//! shaded, the new router's ghost. See [`ecad_core::connections`].
 
-use super::cards::{card, fold_heading, icon_button, summary};
+use super::cards::{card, fold_heading, summary};
 use super::rules_panel::quiet;
-use super::segmented::{action_button, toggles, Choice};
+use super::segmented::{action_button, action_button_at, toggles, Choice};
 use super::*;
-use ecad_core::connections::{Connections, End, Routability};
+use ecad_core::connections::{Connection, Connections, End, Routability};
+
+/// A connection picked in the list, by its two pads (footprint placement
+/// and pad index each), so it stays picked while the list changes.
+pub(crate) type Picked = (Uuid, usize, Uuid, usize);
+
+/// `c` as a [`Picked`].
+pub(crate) fn picked(c: &Connection) -> Picked {
+    (c.from.placement, c.from.pad, c.to.placement, c.to.pad)
+}
 
 /// Rows listed before "Show all".
 const ROWS_AT_FIRST: usize = 12;
@@ -89,54 +103,107 @@ impl SheetView {
                 cx.notify();
             },
         );
+        let shown = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .child(quiet("Show".into()))
+            .child(shown);
         let faulty = self.faulty_routes();
         let widen = self.faulty_widenings(&faulty).len();
-        let faulty = faulty.len();
-        let route_all = (!connections.list.is_empty() || faulty > 0 || widen > 0).then(|| {
+        let faulty = faulty.len() + widen;
+        let wanted = self.wanted_connections().len();
+        let comparing = self.candidates_listed();
+        let route = (wanted > 0 || faulty > 0).then(|| {
+            let label = if wanted == connections.list.len() {
+                format!("Route all {wanted}")
+            } else {
+                format!("Route {wanted} selected")
+            };
             div()
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap(px(6.0))
-                .child(action_button(
-                    cx,
-                    "route-all",
-                    "Route all",
-                    false,
-                    move |this, cx| this.route_all(cx),
-                ))
-                .child(quiet({
-                    let plural = |n: usize| if n == 1 { "" } else { "s" };
-                    let mut also = Vec::new();
-                    if faulty > 0 {
-                        also.push(format!(
-                            "laying {faulty} faulty route{} again",
-                            plural(faulty)
-                        ));
-                    }
-                    if widen > 0 {
-                        also.push(format!("widening {widen} narrow track{}", plural(widen)));
-                    }
-                    let engine = format!("with the {} engine", self.route_engine().name());
-                    match also.is_empty() {
-                        true => engine,
-                        false => format!("{engine}, {}", also.join(" and ")),
-                    }
+                .children((wanted > 0).then(|| {
+                    action_button_at(cx, "route", 0, label, !comparing, |this, cx| {
+                        this.start_candidates(cx)
+                    })
+                }))
+                .children((!self.picked_connections.is_empty()).then(|| {
+                    action_button(cx, "route-pick-none", "Select none", false, |this, cx| {
+                        this.picked_connections.clear();
+                        this.board_pad = None;
+                        cx.notify();
+                    })
+                }))
+                .children((faulty > 0).then(|| {
+                    action_button_at(
+                        cx,
+                        "fix-faulty",
+                        0,
+                        format!("Fix {faulty} faulty"),
+                        false,
+                        |this, cx| this.fix_faulty(cx),
+                    )
+                    .tooltip(super::help::help_tip(
+                        "Fix faulty",
+                        "Lay again the tracks Design Check finds fault with, and widen narrow ones.",
+                    ))
                 }))
         });
+        let hint = (!comparing && wanted > 0).then(|| {
+            quiet(
+                "Click nets to pick them (Shift or Cmd for more). Route tries every engine every way and shows the best."
+                    .into(),
+            )
+        });
+        let advanced = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(fold_heading(
+                "routing-advanced",
+                self.routing_advanced_open,
+                "Advanced",
+                None,
+                None,
+                cx,
+                |this| this.routing_advanced_open = !this.routing_advanced_open,
+            ))
+            .children(self.routing_advanced_open.then(|| self.engine_row(cx)));
         card.child(self.routability_strip(routability))
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
-            .child(self.engine_row(cx))
-            .child(self.compare_engines_row(cx))
-            .children(route_all)
+            .children(route)
+            .children(hint)
+            .children(self.candidates_section(cx))
+            .children(self.lay_note.clone().map(quiet))
             .children(self.lengths_section(cx))
             .children(self.swaps_section(cx))
             .children(self.nudges_section(cx))
             .child(self.suggest_section(cx))
-            .children(self.candidates_section(cx))
-            .children(self.lay_note.clone().map(quiet))
+            .child(advanced)
             .child(shown)
+    }
+
+    /// Pick `keys` (a row's connections): on their own, or with `adding`,
+    /// added to those picked (or taken away, when all already are).
+    fn pick_connections(&mut self, keys: &[Picked], adding: bool) {
+        if !adding {
+            self.picked_connections = keys.to_vec();
+            return;
+        }
+        if keys.iter().all(|k| self.picked_connections.contains(k)) {
+            self.picked_connections.retain(|k| !keys.contains(k));
+        } else {
+            for k in keys {
+                if !self.picked_connections.contains(k) {
+                    self.picked_connections.push(*k);
+                }
+            }
+        }
     }
 
     /// The three numbers: to route, crossings and length, with how the last
@@ -176,6 +243,13 @@ impl SheetView {
                 Row::Bundle(b) => connections.bundles[b].members.clone(),
                 Row::Loose(c) => vec![c],
             };
+            let keys: Vec<Picked> = members
+                .iter()
+                .filter_map(|&m| connections.list.get(m))
+                .map(picked)
+                .collect();
+            let is_picked =
+                !keys.is_empty() && keys.iter().all(|k| self.picked_connections.contains(k));
             let (left, right, first, middle) = match *row {
                 Row::Bundle(b) => {
                     let bundle = &connections.bundles[b];
@@ -213,42 +287,42 @@ impl SheetView {
                     (left, right, connection.from.clone(), connection.midpoint())
                 }
             };
-            rows = rows.child(
-                div()
-                    .id(("connection", index))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .px(px(3.0))
-                    .rounded(px(4.0))
-                    .text_sm()
-                    .cursor_pointer()
-                    .hover(|s| s.bg(rgb(palette::HOVER_BG_PALE)))
-                    .child(div().flex_1().min_w(px(0.0)).truncate().child(left))
-                    .child(
-                        div()
-                            .flex_none()
-                            .max_w(px(110.0))
-                            .truncate()
-                            .text_xs()
-                            .text_color(rgb(palette::TEXT_QUIET))
-                            .child(right),
-                    )
-                    .child(icon_button(
-                        ("route-connection", index),
-                        Icon::Route,
-                        false,
-                        "Route it with the new router",
-                        cx,
-                        move |this, cx| this.route_connections(members.clone(), cx),
-                    ))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
-                            this.show_connection(&first, middle, ev.click_count >= 2, cx);
-                        }),
-                    ),
-            );
+            let mut row_div = div()
+                .id(("connection", index))
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(3.0))
+                .rounded(px(4.0))
+                .text_sm()
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(palette::HOVER_BG_PALE)))
+                .child(div().flex_1().min_w(px(0.0)).truncate().child(left))
+                .child(
+                    div()
+                        .flex_none()
+                        .max_w(px(110.0))
+                        .truncate()
+                        .text_xs()
+                        .text_color(rgb(palette::TEXT_QUIET))
+                        .child(right),
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                        if ev.click_count >= 2 {
+                            this.show_connection(&first, middle, true, cx);
+                            return;
+                        }
+                        let adding = ev.modifiers.shift || ev.modifiers.secondary();
+                        this.pick_connections(&keys, adding);
+                        this.show_connection(&first, middle, false, cx);
+                    }),
+                );
+            if is_picked {
+                row_div = row_div.bg(rgb(palette::ACTIVE_BG));
+            }
+            rows = rows.child(row_div);
         }
         let hidden = all.len() - shown;
         let toggle = if self.connections_all && all.len() > ROWS_AT_FIRST {

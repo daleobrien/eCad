@@ -374,9 +374,11 @@ pub struct SheetView {
     mini_toolbar_on: bool,
     /// The id of the routing engine chosen in the Connections card.
     route_engine: &'static str,
-    /// What Compare tries: the engine chosen, every engine, or every
-    /// engine every way and the best shown.
-    compare_with: engine_row::CompareWith,
+    /// The connections picked in the Connections card's list, which Route
+    /// routes ahead of the board's selection; empty for none.
+    picked_connections: Vec<connections_panel::Picked>,
+    /// Whether the Connections card's Advanced fold (the Engine row) is open.
+    routing_advanced_open: bool,
     route_pending: Vec<Pt>,
     /// The route going: what it started on and the copper then.
     route_session: Option<route_plan::RouteSession>,

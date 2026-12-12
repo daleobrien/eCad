@@ -1522,3 +1522,15 @@ original Swift sources have been removed from the repository.
   The Compare engines row has **Best of all** (`CompareWith` replaces
   `compare_all_engines`); finished lists show best first and the best is
   shown as ghosts when Best of all ends. No drawing file format change.
+- **2026-12-12 (R9, routing engines plan):** one Route button. The
+  Connections card's rows pick connections (`picked_connections`, keyed
+  by both pads, so picks survive list changes; Shift/Cmd-click adds, Esc
+  or Select none clears, a board click clears) instead of each having a
+  route button. **Route** runs every engine every way on what's picked
+  (else the selection, else all), shows the best as ghosts and lists the
+  top three (`candidates_card.rs`: ↑ ↓ step, Return lays, Esc dismisses).
+  `route_all` became `fix_faulty` (faulty tracks only). The Compare
+  engines row and `CompareWith` are gone; the Engine row sits in an
+  Advanced fold, the view toggles on a Show row. Cmd-K: "Route all or
+  selected" and "Fix faulty routes" replace Route all and Compare
+  routings. No drawing file format change.

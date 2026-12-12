@@ -420,6 +420,38 @@ fn best_of_all_runs_every_engine_every_way_and_ranks_them() {
 }
 
 #[test]
+fn ways_that_find_nothing_are_kept_apart_and_rank_last() {
+    let (drawing, footprints) = board();
+    let board = drawing.pages[drawing.board_page_index().unwrap()]
+        .board
+        .clone()
+        .unwrap();
+    // The failing engine first, as if it were the one chosen.
+    let engines: [&'static dyn RouteEngine; 2] = [&TEST, &TOPOLOGICAL];
+    let found = candidates_every(
+        &drawing,
+        &footprints,
+        &wanted(),
+        &engines,
+        &mut || true,
+        &mut |_| {},
+    );
+    let failing: Vec<_> = found.iter().filter(|c| c.routed == 0).collect();
+    assert_eq!(
+        failing.len(),
+        ecad_core::suggest::ways_tried(&board, &[&TEST], true),
+        "each way that found nothing shows, with its reason"
+    );
+    assert!(failing.iter().all(|c| c
+        .suggestions
+        .iter()
+        .all(|s| s.result.as_ref().is_err_and(|w| w.reason == "test finder"))));
+    let best = &found[best_first(&found)[0]];
+    assert!(best.name.starts_with("Topological"), "{}", best.name);
+    assert!(best.routed > 0);
+}
+
+#[test]
 fn the_grid_engine_runs_only_shortest_first_and_never_steers() {
     let (drawing, footprints) = board();
     let engines: [&'static dyn RouteEngine; 2] = [&WIDE, &GRID];

@@ -97,6 +97,10 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **R8:** Best of all: every engine every way, ranked by a cost
   (clashes, then unrouted, then length, vias, bends and detours), the best
   shown to accept.
+- [x] **R9:** one Route button: pick nets in the Connections card (or
+  none for all), Route tries every engine every way and shows the best as
+  ghosts with the runners-up; Fix faulty on its own; Engine row in
+  Advanced.
 
 ## Stage 9: the window
 

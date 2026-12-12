@@ -1,7 +1,8 @@
-//! The routing engine (R5): the Connections card's **Engine** row picks one
-//! of [`ecad_core::engine::engines`], and every board-routing tool (Tab and
-//! Route all, Suggest, Sketch, Compare, Re-route, Nudge, Paint, pairs)
-//! routes with it. Tools that steer their routes (Sketch, Paint, Nudge and
+//! The routing engine (R5): the **Engine** row in the Connections card's
+//! Advanced fold picks one of [`ecad_core::engine::engines`], and the
+//! board-routing tools that route one way (Tab, Fix faulty, Suggest,
+//! Sketch, Re-route, Nudge, Paint, pairs, the mini-toolbar) route with it.
+//! Route tries every engine, the chosen one first. Tools that steer their routes (Sketch, Paint, Nudge and
 //! a pair's partner) use the default engine when the chosen one can't be
 //! steered, and say so. The choice is remembered for next time
 //! ([`crate::route_engine`]), never saved in the drawing.
@@ -10,17 +11,6 @@ use super::rules_panel::quiet;
 use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::engine::{self, RouteEngine};
-
-/// What Compare tries.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CompareWith {
-    /// The chosen engine with each order.
-    ThisEngine,
-    /// The chosen engine with each order, each other with Shortest first.
-    AllEngines,
-    /// Every engine with every order, ranked, and the best shown.
-    BestOfAll,
-}
 
 impl SheetView {
     /// The engine chosen to route with.
@@ -59,13 +49,10 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The engines Compare tries: the one chosen only, or every engine with
-    /// the chosen one first.
+    /// The engines Route tries: every engine, the chosen one first (so it
+    /// wins a tie).
     pub(crate) fn compare_engines(&self) -> Vec<&'static dyn RouteEngine> {
         let chosen = self.route_engine();
-        if self.compare_with == CompareWith::ThisEngine {
-            return vec![chosen];
-        }
         let mut all = vec![chosen];
         all.extend(
             engine::engines()
@@ -74,49 +61,6 @@ impl SheetView {
                 .filter(|e| e.id() != chosen.id()),
         );
         all
-    }
-
-    /// Compare `with` from now on. Candidates worked out another way are
-    /// stopped and cleared.
-    fn choose_compare_engines(&mut self, with: CompareWith, cx: &mut Context<Self>) {
-        if with == self.compare_with {
-            return;
-        }
-        self.compare_with = with;
-        if self.candidates.is_some() {
-            self.stop_routing();
-            self.candidates = None;
-            self.dismiss_suggestions();
-        }
-        cx.notify();
-    }
-
-    /// The Connections card's Compare row: which engines Compare tries.
-    pub(crate) fn compare_engines_row(&self, cx: &mut Context<Self>) -> Div {
-        let choices = vec![
-            Choice::text("This engine", CompareWith::ThisEngine)
-                .tip("Compare the ways of routing with the engine chosen"),
-            Choice::text("All engines", CompareWith::AllEngines)
-                .tip("Also compare each other engine's shortest-first way, named by engine"),
-            Choice::text("Best of all", CompareWith::BestOfAll).tip(
-                "Route with every engine every way, rank them (clashes, then unrouted, \
-                 then length, vias, bends and detours) and show the best",
-            ),
-        ];
-        let pick = chooser(
-            cx,
-            "compare-engines",
-            choices,
-            self.compare_with,
-            |this, with, cx| this.choose_compare_engines(with, cx),
-        );
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(6.0))
-            .child(quiet("Compare engines".into()))
-            .child(pick)
     }
 
     /// The Connections card's Engine row: one choice per engine, its

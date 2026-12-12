@@ -1,24 +1,25 @@
-//! Candidates (P6) in the Connections card: **Compare** routes the
-//! connections Suggest would (the selected footprints', or all) two or
-//! three ways on a background thread ([`ecad_core::suggest::candidates_among`]),
-//! and lists each with how it scores: how many it routed, their length,
-//! vias, and room to spare at its closest to another net, then its bends,
-//! worst detour and score ([`ecad_core::suggest::cost`]). Once all are in,
-//! they're listed best first and the best is marked; with **Best of all**
-//! every engine runs every way and the best is shown as soon as the run
-//! ends. Click one to see it as ghosts on the board, then **Accept all**
-//! lays it as Suggest's suggestions are laid; changing the board drops
-//! them.
+//! Route's candidates in the Connections card. **Route** routes the
+//! connections picked in the list (else the board's selection, else all)
+//! with every engine every way on a background thread
+//! ([`ecad_core::suggest::candidates_every`]), and ranks the ways by cost
+//! ([`ecad_core::suggest::cost`]: clashes, then unrouted, then length,
+//! vias, bends and detours). When the run ends the best is shown as ghosts
+//! and the top few are listed, best first, each with how it scores. Click
+//! one, or press ↑ ↓, to see it instead; **Lay route** (or Return) lays the
+//! one shown as one undo; **Dismiss** (or Esc) puts them away. Changing the
+//! board drops them.
 
 use std::sync::{Mutex, Weak};
 
 use super::cards::card;
-use super::engine_row::CompareWith;
 use super::rules_panel::quiet;
-use super::segmented::action_button;
+use super::segmented::{action_button, action_button_at};
 use super::suggesting::Suggesting;
 use super::*;
-use ecad_core::suggest::{best_first, candidates_among, candidates_every, ways_tried, Candidate};
+use ecad_core::suggest::{best_first, candidates_every, ways_tried, Candidate};
+
+/// Candidates listed before "Show all".
+const LISTED: usize = 3;
 
 /// The candidates worked out, and what from.
 pub(crate) struct Candidates {
@@ -27,12 +28,17 @@ pub(crate) struct Candidates {
     made_from: Weak<Drawing>,
     /// Whether more are still being worked out.
     running: bool,
-    /// The one shown as ghosts.
+    /// How many ways the run tries.
+    ways: usize,
+    /// The one shown as ghosts (an index into `found`).
     shown: Option<usize>,
+    /// Whether every candidate is listed, not only the top few.
+    all: bool,
 }
 
 impl SheetView {
-    /// Route the connections Suggest would two or three ways, to compare.
+    /// Route the connections wanted with every engine every way, rank the
+    /// ways, and show the best when done.
     pub(crate) fn start_candidates(&mut self, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
         let loaded = self.derived().footprints.clone();
@@ -49,26 +55,16 @@ impl SheetView {
         let found: Arc<Mutex<Vec<Candidate>>> = Arc::default();
         let sink = found.clone();
         let engines = self.compare_engines();
-        let every = self.compare_with == CompareWith::BestOfAll;
         let ways = drawing
             .board_page_index()
             .and_then(|p| drawing.pages[p].board.as_ref())
-            .map_or(1, |board| ways_tried(board, &engines, every));
-        let total = wanted.len() * ways.max(1);
-        let run = if every {
-            candidates_every
-        } else {
-            candidates_among
-        };
+            .map_or(1, |board| ways_tried(board, &engines, true))
+            .max(1);
         self.run_routing(
-            if every {
-                "Finding the best"
-            } else {
-                "Comparing"
-            },
-            total,
+            "Routing",
+            wanted.len() * ways,
             move |progress| {
-                run(
+                candidates_every(
                     &drawing,
                     &loaded,
                     &wanted,
@@ -84,13 +80,11 @@ impl SheetView {
                     },
                 );
             },
-            move |view, (), _current, cx| {
+            |view, (), _current, cx| {
                 if let Some(c) = view.candidates.as_mut() {
                     c.running = false;
                 }
-                if every {
-                    view.show_best_candidate(cx);
-                }
+                view.show_best_candidate(cx);
                 cx.notify();
             },
             cx,
@@ -99,16 +93,36 @@ impl SheetView {
             found,
             made_from: Arc::downgrade(&self.drawing),
             running: true,
+            ways,
             shown: None,
+            all: false,
         });
         cx.notify();
     }
 
-    /// No more candidates coming: keep those found.
+    /// No more candidates coming: keep those found, and show the best.
     pub(crate) fn candidates_stopped(&mut self) {
         if let Some(c) = self.candidates.as_mut() {
             c.running = false;
         }
+    }
+
+    /// Whether Route's candidates are in the card (working or done).
+    pub(crate) fn candidates_listed(&self) -> bool {
+        self.candidates.as_ref().is_some_and(|c| {
+            c.made_from
+                .upgrade()
+                .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
+        })
+    }
+
+    /// Put Route's candidates away, with their ghosts.
+    pub(crate) fn dismiss_candidates(&mut self) {
+        if self.candidates.as_ref().is_some_and(|c| c.running) {
+            self.stop_routing();
+        }
+        self.candidates = None;
+        self.dismiss_suggestions();
     }
 
     /// The candidates found so far, while the board is as they were worked
@@ -119,7 +133,7 @@ impl SheetView {
             .made_from
             .upgrade()
             .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
-        // Shown as suggestions and laid, or the board changed: gone.
+        // Laid, or the board changed: gone.
         if !current {
             return None;
         }
@@ -127,7 +141,7 @@ impl SheetView {
         Some((c, list))
     }
 
-    /// Show the best candidate found, as ghosts to accept.
+    /// Show the best candidate found, as ghosts to lay.
     fn show_best_candidate(&mut self, cx: &mut Context<Self>) {
         let Some((_, list)) = self.candidates_now() else {
             return;
@@ -137,7 +151,33 @@ impl SheetView {
         }
     }
 
-    /// Show candidate `index` as suggestions (ghosts to accept).
+    /// Show the next candidate in rank order (`by` 1) or the one before
+    /// (`by` -1), as ghosts. Whether there were candidates to step through.
+    pub(crate) fn step_candidate(&mut self, by: isize, cx: &mut Context<Self>) -> bool {
+        let Some((c, list)) = self.candidates_now() else {
+            return false;
+        };
+        if c.running || list.is_empty() {
+            return false;
+        }
+        let ranked = best_first(&list);
+        let at = c
+            .shown
+            .and_then(|s| ranked.iter().position(|&i| i == s))
+            .unwrap_or(0) as isize;
+        let next = (at + by).clamp(0, ranked.len() as isize - 1) as usize;
+        let index = ranked[next];
+        // Stepping past the few listed lists them all.
+        if next >= LISTED {
+            if let Some(c) = self.candidates.as_mut() {
+                c.all = true;
+            }
+        }
+        self.show_candidate(index, cx);
+        true
+    }
+
+    /// Show candidate `index` as suggestions (ghosts to lay).
     fn show_candidate(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some((_, list)) = self.candidates_now() else {
             return;
@@ -161,96 +201,219 @@ impl SheetView {
     /// The Connections card's candidates, while there are any.
     pub(crate) fn candidates_section(&self, cx: &mut Context<Self>) -> Option<Div> {
         let (c, list) = self.candidates_now()?;
-        let mut out = card().child(
-            div()
+        let mut out = card();
+        if c.running {
+            return Some(
+                out.child(quiet(format!(
+                    "Trying every engine every way: {} of {} done…",
+                    list.len(),
+                    c.ways
+                )))
+                .child(action_button(
+                    cx,
+                    "candidates-stop",
+                    "Stop",
+                    false,
+                    |this, cx| {
+                        this.dismiss_candidates();
+                        cx.notify();
+                    },
+                )),
+            );
+        }
+        if list.is_empty() {
+            return Some(
+                out.child(quiet("No way found.".into()))
+                    .child(action_button(
+                        cx,
+                        "candidates-dismiss",
+                        "Dismiss",
+                        false,
+                        |this, cx| {
+                            this.dismiss_candidates();
+                            cx.notify();
+                        },
+                    )),
+            );
+        }
+        let ranked = best_first(&list);
+        let listed = if c.all {
+            ranked.len()
+        } else {
+            ranked.len().min(LISTED)
+        };
+        for (rank, &i) in ranked.iter().take(listed).enumerate() {
+            let candidate = &list[i];
+            let shown = c.shown == Some(i);
+            let best = rank == 0;
+            let clashes = candidate.clashes > 0;
+            let mut title = div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child("Candidates"),
-        );
-        if list.is_empty() {
-            out = out.child(quiet(if c.running {
-                "Routing the first way…".into()
-            } else {
-                "None found.".into()
-            }));
-        } else {
-            out = out.child(quiet(
-                "Click one to see it; Accept all lays the one shown.".into(),
-            ));
-        }
-        // Best first once all are in; as found while still running.
-        let ranked = best_first(&list);
-        let order: Vec<usize> = if c.running {
-            (0..list.len()).collect()
-        } else {
-            ranked.clone()
-        };
-        let overall = (!c.running && list.len() > 1)
-            .then(|| ranked.first().copied())
-            .flatten();
-        let fewest_vias = list.iter().map(|c| c.vias).min();
-        let shortest = list.iter().map(|c| c.length).min_by(|a, b| a.total_cmp(b));
-        let most = list.iter().map(|c| c.routed).max();
-        for i in order {
-            let candidate = &list[i];
-            let mut best = Vec::new();
-            if overall == Some(i) {
-                best.push("overall");
+                .child(div().flex_1().min_w(px(0.0)).truncate().child(format!(
+                    "{} · {}",
+                    rank + 1,
+                    candidate.name
+                )));
+            if best && ranked.len() > 1 && candidate.routed > 0 {
+                title = title.child(
+                    div()
+                        .flex_none()
+                        .px(px(5.0))
+                        .rounded(px(3.0))
+                        .text_xs()
+                        .font_weight(FontWeight::NORMAL)
+                        .bg(rgb(palette::SUCCESS_BG))
+                        .text_color(rgb(palette::SUCCESS))
+                        .child("Best"),
+                );
             }
-            if list.len() > 1 {
-                if Some(candidate.routed) == most
-                    && list.iter().any(|o| o.routed != candidate.routed)
-                {
-                    best.push("routes most");
-                }
-                if Some(candidate.length) == shortest {
-                    best.push("shortest");
-                }
-                if Some(candidate.vias) == fewest_vias
-                    && list.iter().any(|o| o.vias != candidate.vias)
-                {
-                    best.push("fewest vias");
-                }
-            }
-            let shown = c.shown == Some(i);
+            let note = div()
+                .text_xs()
+                .text_color(rgb(if clashes {
+                    palette::WARNING
+                } else {
+                    palette::TEXT_QUIET
+                }))
+                .child(if candidate.routed == 0 {
+                    candidate.summary()
+                } else {
+                    format!("{} · {}", candidate.summary(), candidate.cost_note())
+                });
             let mut row = div()
                 .id(("candidate", i))
                 .flex()
                 .flex_col()
-                .px(px(4.0))
-                .py(px(2.0))
-                .rounded(px(3.0))
+                .gap(px(1.0))
+                .px(px(6.0))
+                .py(px(3.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(rgb(if shown {
+                    palette::ACCENT
+                } else {
+                    palette::BORDER
+                }))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(palette::HOVER_BG_PALE)))
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(candidate.name.clone()),
-                )
-                .child(quiet(candidate.summary()))
-                .child(quiet(candidate.cost_note()))
-                .children((!best.is_empty()).then(|| quiet(format!("Best: {}", best.join(", ")))))
+                .child(title)
+                .child(note)
                 .on_click(cx.listener(move |this, _, _, cx| this.show_candidate(i, cx)));
             if shown {
                 row = row.bg(rgb(palette::ACTIVE_BG));
             }
             out = out.child(row);
         }
-        out = out.child(action_button(
-            cx,
-            "candidates-dismiss",
-            "Dismiss",
-            false,
-            |this, cx| {
-                if this.candidates.as_ref().is_some_and(|c| c.running) {
-                    this.stop_routing();
+        if ranked.len() > LISTED {
+            let label = if c.all {
+                "Show fewer".to_string()
+            } else {
+                format!("Show all {}", ranked.len())
+            };
+            out = out.child(
+                div()
+                    .id("candidates-all")
+                    .text_xs()
+                    .text_color(rgb(palette::ACCENT))
+                    .cursor_pointer()
+                    .child(label)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(c) = this.candidates.as_mut() {
+                            c.all = !c.all;
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        // Why the one shown left any unrouted; when none routed anything,
+        // each engine's own reasons, since one may say what to move.
+        if let Some(shown) = c.shown.and_then(|s| list.get(s)) {
+            let none_routed = list.iter().all(|c| c.routed == 0);
+            let from: Vec<&Candidate> = if none_routed {
+                list.iter().collect()
+            } else {
+                vec![shown]
+            };
+            let mut missed: Vec<String> = Vec::new();
+            for candidate in from {
+                let engine = candidate.name.split(" \u{b7} ").next().unwrap_or_default();
+                for s in &candidate.suggestions {
+                    let Err(why) = s.result.as_ref() else {
+                        continue;
+                    };
+                    let line = if none_routed && engines_named(&list) {
+                        format!(
+                            "{engine}: {} → {}: {}",
+                            s.from.label(),
+                            s.to.label(),
+                            why.reason
+                        )
+                    } else {
+                        format!("{} → {}: {}", s.from.label(), s.to.label(), why.reason)
+                    };
+                    if !missed.contains(&line) {
+                        missed.push(line);
+                    }
                 }
-                this.candidates = None;
-                this.dismiss_suggestions();
-                cx.notify();
-            },
-        ));
+            }
+            for line in missed.iter().take(3) {
+                out = out.child(quiet(line.clone()));
+            }
+            if missed.len() > 3 {
+                out = out.child(quiet(format!("and {} more", missed.len() - 3)));
+            }
+            if shown.routed == 0 {
+                out = out.child(quiet(
+                    "No engine found a way. Sketch a path, or move a part to make room.".into(),
+                ));
+            }
+        }
+        let shown_rank = c
+            .shown
+            .and_then(|s| ranked.iter().position(|&i| i == s))
+            .map_or(1, |r| r + 1);
+        let can_lay = c
+            .shown
+            .and_then(|s| list.get(s))
+            .is_some_and(|s| s.routed > 0);
+        out = out
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.0))
+                    .children(can_lay.then(|| {
+                        action_button_at(
+                            cx,
+                            "candidates-lay",
+                            0,
+                            format!("Lay route {shown_rank}"),
+                            true,
+                            |this, cx| this.accept_all_suggestions(cx),
+                        )
+                    }))
+                    .child(action_button(
+                        cx,
+                        "candidates-dismiss",
+                        "Dismiss",
+                        false,
+                        |this, cx| {
+                            this.dismiss_candidates();
+                            cx.notify();
+                        },
+                    )),
+            )
+            .child(quiet(
+                "↑ ↓ switch the ghosts · Return lays · Esc dismisses".into(),
+            ));
         Some(out)
     }
+}
+
+/// Whether the candidates are named by engine ("Grid · Shortest first"),
+/// as when more than one engine ran.
+fn engines_named(list: &[Candidate]) -> bool {
+    list.iter().any(|c| c.name.contains(" \u{b7} "))
 }

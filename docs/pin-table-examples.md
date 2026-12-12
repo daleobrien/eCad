@@ -1,6 +1,6 @@
 # Pin table examples
 
-Test cases for **Tools ▸ New Part from Pin Table** (see the *Pin tables*
+Test cases for **File ▸ New Part from Pin Table…** (see the *Pin tables*
 item in [using.md](using.md)). Copy a table, choose the menu item, and check
 what the Details panel lists.
 

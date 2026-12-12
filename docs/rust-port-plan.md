@@ -1485,3 +1485,14 @@ original Swift sources have been removed from the repository.
   `workspace.rs`, written like `engine.txt`) and applies the focus; changes
   are kept once a drag ends. Tests in `palettes.rs`. No drawing file format
   change.
+- **2026-12-12 (U6, UI plan):** Cmd-K. `commands_index.rs` (pure, tested):
+  the `COMMANDS` registry (id, name, group, shortcut, `Suits`) and
+  `matches` (fuzzy: name prefix, word start, letters; focus-suiting first;
+  recent first on an empty query). `sheet_view/command_palette.rs` runs
+  each id as its menu item or button does (gpui action, `show_activity`,
+  `perform`, or the button's method), handing the focus over first when it
+  doesn't suit, draws the deferred overlay (↑ ↓ Return Esc, click outside
+  closes) and keeps the last eight in `recent-commands.txt`. Menus are now
+  eCad, File, Edit, View (Command Palette…, zoom, panels); the Tools menu's
+  items are commands. No Help menu (nothing to put in it). No drawing
+  file format change.

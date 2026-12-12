@@ -51,7 +51,7 @@ Draw the symbol on the sheet (lines, shapes, pins, text), select it and
 details. **Save Part…** in the toolbar saves it as an `.ecadpart`; see the
 user guide.
 
-**Tools ▸ Annotate Parts** numbers any parts still showing "R?".
+**Edit ▸ Annotate Parts…** numbers any parts still showing "R?".
 
 ## Multi-unit parts
 
@@ -91,21 +91,21 @@ have the same footprint.
 
 ## Importing from KiCad
 
-- **Tools ▸ Import KiCad Footprint…** adds `.kicad_mod` files to
+- **File ▸ Import ▸ KiCad Footprint…** adds `.kicad_mod` files to
   `Library/Footprints`, from KiCad 5 or later. Pads stay on their face (B.Cu
   pads on the back), holes, slots and mounting holes keep their drills, and
   the drawing on each face's silkscreen, fab, courtyard and user layers comes
   across with the reference and value text. Footprints imported before
   29 Nov 2026 are missing some of this and need importing again.
-- **Tools ▸ Import KiCad Symbols…** converts `.kicad_sym` symbols to parts in
+- **File ▸ Import ▸ KiCad Symbols…** converts `.kicad_sym` symbols to parts in
   `Library/Imported`, one file per symbol; a multi-unit symbol stays one part
   with its units. Libraries imported before multi-unit parts have one file
   per unit: import them again, then delete the old `unit A`, `unit B`… files.
-- **Tools ▸ Import KiCad Schematic…** opens a `.kicad_sch` as a drawing.
+- **File ▸ Import ▸ KiCad Schematic…** opens a `.kicad_sch` as a drawing.
 
 ## Upgrading files
 
-**Tools ▸ Upgrade Files…** re-saves every `.ecad` (under the library), every
+**File ▸ Upgrade Files…** re-saves every `.ecad` (under the library), every
 `.ecadpart` and every `.ecadfoot` at the current format version, and re-saves the
 open drawing if its file is older. It's idempotent.
 

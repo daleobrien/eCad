@@ -45,6 +45,8 @@ impl SheetView {
             library_footprints: Vec::new(),
             library_tab: LibraryTab::default(),
             library_search: None,
+            command_palette: None,
+            recent_commands: command_palette::load_recent(),
             library_thumbs: LibraryThumbs::default(),
             library_collapsed: HashSet::new(),
             footprint_cache: HashMap::new(),

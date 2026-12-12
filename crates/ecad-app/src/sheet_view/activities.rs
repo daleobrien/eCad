@@ -89,7 +89,7 @@ fn activity_empty(a: Activity) -> &'static str {
         Activity::Library | Activity::Check => "",
         Activity::Layers | Activity::Route | Activity::Pours => "No PCB on this page.",
         Activity::Cost => "No cost hints for this board.",
-        Activity::Tidy => "Tools ▸ Tidy Sheet… or Annotate Parts… opens here.",
+        Activity::Tidy => "Edit ▸ Annotate Parts… or Tidy Sheet… opens here.",
         Activity::Variants => "No variants.",
         Activity::Changes => "File ▸ Compare With… shows the changes here.",
         Activity::History => "Edit ▸ History… shows the timeline here.",

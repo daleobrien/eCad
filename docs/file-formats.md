@@ -34,7 +34,7 @@ around the data.
 Reading is forgiving. A file that isn't gzipped is read as plain JSON, and a
 bare body with no envelope still opens: its version comes from a `version`
 key inside it (the Swift app's files carried `"version": 1`), or is taken as
-current. **Tools ▸ Upgrade Files…** re-saves every file in the library at the
+current. **File ▸ Upgrade Files…** re-saves every file in the library at the
 current version.
 
 **The text form** (drawings, for version control) is the same envelope
@@ -426,6 +426,6 @@ The library folder is chosen at launch as described in
 
 | Import | Becomes |
 | ------ | ------- |
-| **Tools ▸ Import KiCad Footprint…** (`.kicad_mod`, KiCad 5 or later) | `.ecadfoot` files in `<library>/Footprints/`, with pads on their faces (F.Cu or B.Cu), holes, slots and pad details, the drawing on each face's silkscreen, fab, courtyard and user layers, the reference and value text, and the attributes. |
-| **Tools ▸ Import KiCad Symbols…** (`.kicad_sym`) | `.ecadpart` files in `<library>/Imported/`, one per symbol or per unit. |
-| **Tools ▸ Import KiCad Schematic…** (`.kicad_sch`) | A new drawing, including its no-connect flags. |
+| **File ▸ Import ▸ KiCad Footprint…** (`.kicad_mod`, KiCad 5 or later) | `.ecadfoot` files in `<library>/Footprints/`, with pads on their faces (F.Cu or B.Cu), holes, slots and pad details, the drawing on each face's silkscreen, fab, courtyard and user layers, the reference and value text, and the attributes. |
+| **File ▸ Import ▸ KiCad Symbols…** (`.kicad_sym`) | `.ecadpart` files in `<library>/Imported/`, one per symbol or per unit. |
+| **File ▸ Import ▸ KiCad Schematic…** (`.kicad_sch`) | A new drawing, including its no-connect flags. |

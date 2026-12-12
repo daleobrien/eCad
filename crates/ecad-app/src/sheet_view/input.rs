@@ -498,6 +498,12 @@ impl SheetView {
         let modifiers = &ev.keystroke.modifiers;
         let command = modifiers.secondary();
 
+        // While the command palette is open, keys go to it.
+        if self.command_palette.is_some() {
+            self.command_palette_key(ev, window, cx);
+            return;
+        }
+
         // While a footprint is being chosen, Esc, Enter and ↑ ↓ go to it.
         if !self.library_search_focused() && self.footprint_choice_key(&key, cx) {
             return;

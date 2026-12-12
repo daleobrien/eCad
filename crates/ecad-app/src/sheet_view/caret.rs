@@ -341,7 +341,10 @@ impl SheetView {
     /// Keep the caret blinking while something is being typed into, and stop
     /// the timer when nothing is.
     pub(crate) fn update_caret_blink(&mut self, cx: &mut Context<Self>) {
-        if self.editing.is_none() && !self.library_search_focused() {
+        if self.editing.is_none()
+            && !self.library_search_focused()
+            && self.command_palette.is_none()
+        {
             self.caret_blink = None;
             self.caret_on = true;
             return;

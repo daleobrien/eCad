@@ -128,8 +128,8 @@ footprint and one line in the BOM.
   KiCad power inputs named like a ground (GND, AGND, VSS…) come in as Ground.
 - **Pin tables:** copy a table of pins from a datasheet or a spreadsheet —
   a row each with the pin's number, name and (if given) type, split by tabs,
-  commas or spaces, with or without a row of headings — then choose **Tools ▸
-  New Part from Pin Table**. The Details panel lists the pins it found (types
+  commas or spaces, with or without a row of headings — then run **New Part from
+  Pin Table** from the command palette (**⌘K**). The Details panel lists the pins it found (types
   it guessed from the names, such as GND or VCC, are lighter) and any lines it
   couldn't read; **Paste** reads the clipboard again, and **Place** puts the
   new part, a box with power and inputs down the left and outputs down the
@@ -333,6 +333,23 @@ The window has three parts besides the canvas.
   variants, cost, the changes and history cards and the calculators each
   have theirs. The toolbar's left-panel button, or the title row's **–**,
   hides it.
+- **Command palette (⌘K):** **View ▸ Command Palette…**, or ⌘K, opens a box
+  over the canvas. Type to filter: letters in order are enough (`rta` finds
+  Route all), and the name's start, a word's start and the menu or activity
+  it belongs to all count. **↑ ↓** pick, **Return** runs, **Esc** or a click
+  outside closes. It lists every menu action, **Show <activity> palette**
+  for each activity, and the buttons of the ones that matter (Route all,
+  Suggest routes, Compare routings, Sketch a route, Paint layer, Run Design
+  Check, Draw pour outline). Commands that suit the side you're on come
+  first; one for the other side says "other side" and switches the focus
+  before it runs. With nothing typed, the last eight you ran come first
+  (kept in `recent-commands.txt` in the state folder). The menus are eCad,
+  File (Export and Import are submenus), Edit and View: the old **Tools**
+  menu is gone. The three KiCad imports moved to **File ▸ Import**, New
+  Part from Pin Table… and Upgrade Files… to **File**, and Annotate Parts…
+  and Tidy Sheet…, Route Tracks, Add Copper Pour and Draw Keep-out Area to
+  **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, and the left panel and
+  Properties. There is no Help menu yet.
 - **Floating palettes**: any activity can float over the canvas, several
   at once. Click **↑** in the left panel's title row to float its activity
   beside the panel, or drag the title row out past the panel's right edge
@@ -562,7 +579,7 @@ tracks under the fab's minimum an error.
 
 ## Tidying a sheet
 
-**Tools ▸ Tidy Sheet…** opens a card in the details saying what tidying
+**Edit ▸ Tidy Sheet…** opens a card in the details saying what tidying
 this sheet would change, and shows it on the sheet as faint ghosts before
 anything moves:
 
@@ -653,7 +670,7 @@ multi-unit part go together. Parts not fitted show faded on the sheet and
 board, and value labels show the variant's values. A variant changes
 nothing else: every part stays wired and placed.
 
-The BOM (**File ▸ Export ▸ BOM (CSV)**) and the manufacturing files' bill of materials
+The BOM (**File ▸ Export ▸ BOM (CSV)**, or **Export BOM (CSV)** in ⌘K) and the manufacturing files' bill of materials
 and placement list follow the variant chosen: parts it leaves off are left
 out, and its values are used. Each change is one undo, and the variants
 and the one chosen are saved with the drawing.
@@ -725,7 +742,7 @@ redrawn from the library keeps its swap.
 
 ## Numbering parts
 
-**Tools ▸ Annotate Parts…** opens a preview in the Details panel before
+**Edit ▸ Annotate Parts…** opens a preview in the Details panel before
 anything changes. **Fill gaps** numbers only the parts with none (R?), each
 the lowest number free for its prefix; **Renumber all** numbers every part
 afresh, sheet by sheet, in rows from the top and left to right along each
@@ -941,7 +958,7 @@ the same control: a grey strip with the chosen option raised in white.
   a track or via selected they work on its net's connections. Suggest also
   lays the selected tracks' routes again: it works them out as if the old
   tracks weren't there, and accepting the new way takes the old track away.
-- **Route** in the PCB toolbar (or **Tools ▸ Route Tracks**) starts the
+- **Route** in the PCB toolbar (or **Route Tracks** in ⌘K) starts the
   router: click to drop corners (they run straight then at 45°), **L**
   switches layer, **V** drops a via and switches layer, **Tab** lays the
   new router's way to the next pad (below), **Enter** finishes,
@@ -1009,7 +1026,7 @@ the same control: a grey strip with the chosen option raised in white.
   same two footprints are **bundled** into one thick line with a count,
   fanning out to their pads, and a small red ring marks each place where
   connections on different nets cross.
-- **Copper pours** are always right: there's no Refill. **Tools ▸ Add
+- **Copper pours** are always right: there's no Refill. **Edit ▸ Add
   Copper Pour**, or **+** on the board's **Pours** card, adds a pour over
   the whole board on the active copper layer, on the ground net if there is
   one. Each pour fills its area on the board, less a strip along the edge
@@ -1045,8 +1062,8 @@ the same control: a grey strip with the chosen option raised in white.
   pours are filled on screen: **Solid**, **See-through** (the default) or
   **Faint**; each fill also has a thin edge, so even a faint pour reads.
 - **Keep-out areas** mark where things must not go: under an antenna,
-  round a mounting hole, where a connector or heatsink sits. **Tools ▸
-  Draw Keep-out Area** draws one the way the Pour tool draws a pour (click
+  round a mounting hole, where a connector or heatsink sits. **Edit ▸ Draw
+  Keep-out Area** draws one the way the Pour tool draws a pour (click
   its corners, then the first again or double-click; **Esc** stops). It
   shows hatched in red. A new one is on every layer and keeps everything
   out; click inside one (where nothing else is) to pick it, and its
@@ -1299,7 +1316,7 @@ drawing leaves the edit without saving.
 
 ## Importing from KiCad
 
-Under **Tools**:
+Under **File ▸ Import** (or ⌘K):
 
 - **Import KiCad Footprint…** — adds `.kicad_mod` files to `Library/Footprints`.
 - **Import KiCad Symbols…** — converts `.kicad_sym` symbols to parts in

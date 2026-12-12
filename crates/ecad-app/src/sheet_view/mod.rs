@@ -18,6 +18,7 @@ mod cards;
 mod caret;
 mod check_panel;
 mod check_status;
+mod command_palette;
 mod commands;
 mod compare_card;
 mod connections_panel;
@@ -186,6 +187,10 @@ pub struct SheetView {
     library_tab: LibraryTab,
     /// The library sidebar's search box, while it's open.
     library_search: Option<LibrarySearch>,
+    /// The command palette (Cmd-K), while it's open.
+    command_palette: Option<command_palette::CommandPalette>,
+    /// The ids of the commands run last, latest first.
+    recent_commands: Vec<String>,
     /// The drawings behind the library rows' thumbnails.
     library_thumbs: LibraryThumbs,
     /// Library folders the user has collapsed, by relative path.

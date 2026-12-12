@@ -349,14 +349,16 @@ what is activity takes judgement; keep every control reachable).
 
 *Recommended model: Sonnet.*
 
-- [ ] A pure `crates/ecad-app/src/commands_index.rs`: `Command { id, name,
+*Done 2026-12-12: `commands_index.rs` (pure, tested) holds `Command { id, name, group, shortcut, suits }` with `Suits { Both, Schematic, Board }`, the `COMMANDS` registry (55 commands: File 16, Edit 5, View 6, Tools 10, Activity 11, Route 5, Check 1, Pours 1) and `matches(query, focus, recent)`: ranked name prefix, word start, letters in the name, letters in the group, letters in group and name together; ties go to commands that suit the focus, then by name; an empty query lists `recent` (latest first) then the rest, suiting ones first. Also `remember` and the recent list's text form. `sheet_view/command_palette.rs` maps id to what runs (`run_for`, tested to cover every command): menu commands dispatch the same gpui action with `window.dispatch_action`, activities (and Run Design Check, which opens Check; the check itself is live) call `show_activity`, the toolbar's own buttons (left panel, Properties, Draw pour outline) call `perform`, and the activity buttons (Route all, Suggest, Compare, Sketch, Paint layer, Switch Focus) call the same methods as the buttons (`route_all` is new: the Connections card's closure, named). A command that doesn't suit the focus calls `toggle_focus` first (activities use `show_activity`'s own switch); a Board command does nothing on a drawing with no board. The overlay is a deferred (priority 2) clear sheet with the panel on it, 520 px wide below the toolbar, up to 12 rows (name, group with "other side" when it'll switch focus, shortcut); typing uses the library search's `TextEdit` approach, with `on_key` handing every key to it first while open. The last 8 commands run are kept in `recent-commands.txt` in the state folder. Menus are now eCad, File (Export already a submenu), Edit, View. After review, items that had no other home went back into menus: the KiCad imports to a new File ▸ Import submenu, New Part from Pin Table… and Upgrade Files… to File, Annotate Parts…, Tidy Sheet…, Route Tracks, Add Copper Pour and Draw Keep-out Area to Edit. New actions: `CommandPalette` (bound to ⌘K), `ZoomIn`, `ZoomOut`, `ZoomToFit`, `ToggleLeftPanel`, `ToggleProperties`, for View. Deviations: there is no Help menu, because the app has no help item to put in it (nothing opens docs/using.md today); "Add pour" is the existing Tools command Add Copper Pour (the Pours button on the card adds the same pour) and "Draw pour outline" is the toolbar's Pour tool; Export items are named "Export BOM (CSV)" etc. because the submenu's name is lost in the list; Open Recent isn't a command (its entries change). The Tools menu's items are all commands (group "Tools") and still in their activities or toolbars; none is lost, and no key binding pointed at it.*
+
+- [x] A pure `crates/ecad-app/src/commands_index.rs`: `Command { id, name,
   group, shortcut, suits }`, the registry, and `fn matches(query, focus,
   recent) -> Vec<&Command>` (fuzzy, focus first, recent on empty). Tests.
-- [ ] Fill it from the menu actions in `main.rs` (`menus()`), the
+- [x] Fill it from the menu actions in `main.rs` (`menus()`), the
   activities, and the activity buttons listed in the design; each runs
   what its button or menu item runs now.
-- [ ] The palette overlay, Cmd-K to open; keys as in the design.
-- [ ] Trim the menus to eCad, File (with Export), Edit, View, Help; every
+- [x] The palette overlay, Cmd-K to open; keys as in the design.
+- [x] Trim the menus to eCad, File (with Export), Edit, View, Help; every
   removed item must be a command. Update key bindings that pointed at
   removed menus only if they break.
 - [ ] Check by hand: run Route all, Run Design Check, Show Layers palette

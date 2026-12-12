@@ -7,6 +7,7 @@
 //! ```
 
 mod activity;
+mod commands_index;
 mod focus;
 mod library_location;
 mod palettes;
@@ -63,6 +64,12 @@ gpui::actions!(
         NoRecentFiles,
         ChooseLibraryFolder,
         ShowLibraryFolder,
+        CommandPalette,
+        ZoomIn,
+        ZoomOut,
+        ZoomToFit,
+        ToggleLeftPanel,
+        ToggleProperties,
     ]
 );
 
@@ -182,6 +189,36 @@ fn main() {
             cx.on_action(|_: &ShowLibraryFolder, cx| {
                 with_sheet(cx, |view, _window, cx| view.show_library_folder(cx));
             });
+            cx.on_action(|_: &CommandPalette, cx| {
+                with_sheet(cx, |view, window, cx| {
+                    view.toggle_command_palette(window, cx)
+                });
+            });
+            cx.on_action(|_: &ZoomIn, cx| {
+                with_sheet(cx, |view, _window, cx| {
+                    view.perform(toolbar::ToolbarItem::ZoomIn, cx)
+                });
+            });
+            cx.on_action(|_: &ZoomOut, cx| {
+                with_sheet(cx, |view, _window, cx| {
+                    view.perform(toolbar::ToolbarItem::ZoomOut, cx)
+                });
+            });
+            cx.on_action(|_: &ZoomToFit, cx| {
+                with_sheet(cx, |view, _window, cx| {
+                    view.perform(toolbar::ToolbarItem::ZoomToFit, cx)
+                });
+            });
+            cx.on_action(|_: &ToggleLeftPanel, cx| {
+                with_sheet(cx, |view, _window, cx| {
+                    view.perform(toolbar::ToolbarItem::ToggleLibrary, cx)
+                });
+            });
+            cx.on_action(|_: &ToggleProperties, cx| {
+                with_sheet(cx, |view, _window, cx| {
+                    view.perform(toolbar::ToolbarItem::ToggleInspector, cx)
+                });
+            });
             cx.on_action(|_: &ClearRecent, cx| {
                 recent::clear();
                 refresh_menus(cx);
@@ -200,6 +237,7 @@ fn main() {
                 KeyBinding::new("secondary-shift-z", Redo, None),
                 KeyBinding::new("secondary-f", Find, None),
                 KeyBinding::new("secondary-shift-f", FindReplace, None),
+                KeyBinding::new("secondary-k", CommandPalette, None),
             ]);
 
             let (drawing, name, path) = load_initial();
@@ -374,10 +412,20 @@ fn menus() -> Vec<Menu> {
                         MenuItem::action("Manufacturing Files…", ExportManufacturing),
                     ],
                 }),
+                MenuItem::submenu(Menu {
+                    name: "Import".into(),
+                    items: vec![
+                        MenuItem::action("KiCad Footprint…", ImportKicadFootprint),
+                        MenuItem::action("KiCad Symbols…", ImportKicadSymbols),
+                        MenuItem::action("KiCad Schematic…", ImportKicadSchematic),
+                    ],
+                }),
                 MenuItem::action("Print…", Print),
                 MenuItem::separator(),
+                MenuItem::action("New Part from Pin Table…", PartFromPinTable),
                 MenuItem::action("Library Folder…", ChooseLibraryFolder),
                 MenuItem::action("Show Library Folder", ShowLibraryFolder),
+                MenuItem::action("Upgrade Files…", Upgrade),
                 MenuItem::separator(),
                 MenuItem::action("Quit eCad", Quit),
             ],
@@ -391,24 +439,26 @@ fn menus() -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Find…", Find),
                 MenuItem::action("Find and Replace…", FindReplace),
-            ],
-        },
-        Menu {
-            name: "Tools".into(),
-            items: vec![
+                MenuItem::separator(),
                 MenuItem::action("Annotate Parts…", Annotate),
                 MenuItem::action("Tidy Sheet…", TidySheet),
-                MenuItem::action("New Part from Pin Table", PartFromPinTable),
                 MenuItem::separator(),
                 MenuItem::action("Route Tracks", Route),
                 MenuItem::action("Add Copper Pour", AddPour),
                 MenuItem::action("Draw Keep-out Area", DrawKeepout),
+            ],
+        },
+        Menu {
+            name: "View".into(),
+            items: vec![
+                MenuItem::action("Command Palette…", CommandPalette),
                 MenuItem::separator(),
-                MenuItem::action("Upgrade Files…", Upgrade),
+                MenuItem::action("Zoom In", ZoomIn),
+                MenuItem::action("Zoom Out", ZoomOut),
+                MenuItem::action("Zoom to Fit", ZoomToFit),
                 MenuItem::separator(),
-                MenuItem::action("Import KiCad Footprint…", ImportKicadFootprint),
-                MenuItem::action("Import KiCad Symbols…", ImportKicadSymbols),
-                MenuItem::action("Import KiCad Schematic…", ImportKicadSchematic),
+                MenuItem::action("Show or Hide Left Panel", ToggleLeftPanel),
+                MenuItem::action("Show or Hide Properties", ToggleProperties),
             ],
         },
     ]

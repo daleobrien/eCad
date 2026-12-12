@@ -1,9 +1,11 @@
 # Roadmap
 
-One order for the work in [`schematic_plan.md`](schematic_plan.md) (S) and
-[`pcb_plan.md`](pcb_plan.md) (P), and the routing engines in
-[`routing_engines_plan.md`](routing_engines_plan.md) (R), and the window's
-layout in [`ui_plan.md`](ui_plan.md) (U). S and P depend on each other, so
+One order for the work in [`schematic_plan.md`](schematic_plan.md) (S), the
+board (P), the routing engines and algorithms (R; R10 on are in
+[`routing_algorithms_plan.md`](routing_algorithms_plan.md)), and the window's
+layout in [`ui_plan.md`](ui_plan.md) (U). The P plan and the R1–R9 plan are
+done and have been removed; what each step did is in the progress log in
+[`rust-port-plan.md`](rust-port-plan.md). S and P depend on each other, so
 working through either from top to bottom would stall; this order follows the
 dependencies and reaches a usable board early.
 
@@ -93,7 +95,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   stages (finding a way, shaping it into copper, ordering connections);
   today's router as the Topological engine; a Grid (example) engine as a
   template; the Engine row to choose one in the app; Compare engines to try
-  each one side by side. (See [`routing_engines_plan.md`](routing_engines_plan.md).)
+  each one side by side.
 - [x] **R8:** Best of all: every engine every way, ranked by a cost
   (clashes, then unrouted, then length, vias, bends and detours), the best
   shown to accept.
@@ -109,6 +111,21 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   when focus doesn't suit them; Properties shows only the selection; Cmd-K
   for every action; a mini-toolbar by the selection. (See
   [`ui_plan.md`](ui_plan.md).)
+
+## Stage 10: routing algorithms
+
+- [ ] **R10:** Maze, the grid engine done properly: every layer, vias, a
+  fine grid round each connection. Replaces Grid (example).
+- [ ] **R11:** rip-up and retry.
+- [ ] **R12:** cheap trial routing (copper added and taken away without
+  copying the drawing; the free-space map updated, not rebuilt).
+- [ ] **R13:** PathFinder (negotiated congestion).
+- [ ] **R14:** bus routing for bundles.
+- [ ] **R15:** MCTS with A\*.
+- [ ] **R16:** push and shove.
+
+(See [`routing_algorithms_plan.md`](routing_algorithms_plan.md), which also
+says which Claude model and effort suits each step.)
 
 ## Keeping this page current
 

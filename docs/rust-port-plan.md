@@ -1566,3 +1566,13 @@ original Swift sources have been removed from the repository.
   bottom pour that already reaches their pads) are taken away, with no
   connection lost. Tests in `tests/pour_link.rs`. No drawing file
   format change.
+- **2026-12-13 (plans):** docs only. A new plan,
+  `routing_algorithms_plan.md` (R10–R16): Maze (the grid engine done
+  properly, replacing Grid (example)), rip-up and retry, cheap trial
+  routing, PathFinder, bus routing for bundles, MCTS with A\* and push and
+  shove, with the Claude model, effort and whether to plan first for each
+  step. `pcb_plan.md` and `routing_engines_plan.md` are removed, as every
+  step in them is done; the one item left in `pcb_plan.md` (updating the
+  free-space map rather than rebuilding it) moves to R12. `roadmap.md` has
+  Stage 10; `schematic_plan.md` and `CLAUDE.md` no longer point to the
+  removed plans.

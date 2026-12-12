@@ -3,7 +3,7 @@
 The schematic is eCad's most complete part, but it still works much like
 every schematic editor since the 1980s: a drawing of symbols and lines that a
 netlist is pulled out of afterwards. This plan questions that, in the same
-spirit as `pcb_plan.md`, and builds on what eCad already does well: a
+spirit as the PCB plan (P, done), and builds on what eCad already does well: a
 schematic and board that stay in step live, wires that follow their parts,
 and wiring that tidies itself.
 
@@ -56,7 +56,7 @@ variants.
 3. **Nets mean things.** A net can carry current, a voltage, a kind (power,
    ground, clock, high-speed) and a partner (differential pairs). Rails are
    first-class: each has a source, its loads and a power budget. The board's
-   rules follow from these live (see `pcb_plan.md`).
+   rules follow from these live.
 4. **Checks are a conversation, not a report.** Problems show as you work,
    say why in plain words, and offer a fix you can accept ("I2C needs
    pull-ups: add 4k7 to 3V3 on SDA and SCL?"), as a ghost first.

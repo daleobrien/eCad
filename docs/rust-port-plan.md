@@ -1663,13 +1663,22 @@ original Swift sources have been removed from the repository.
   everything; no rip-up twin. Its rounds (`engine/negotiate.rs`) search
   Maze's grid, split out of `MazeFinder` (`find_path` with a `Toll`,
   `runs_of`, `follow`) so Maze lays the same copper: blocked cells per
-  connection as now, congestion (marks reaching clearance plus both half
-  widths, and history) on one whole-board lattice; each step costs
-  base × (1 + history) × (1 + present × marks). Round 1 at present 0,
-  then only the ways that fight are routed again, present from 0.5 rising
-  1.5× a round to 100, history +0.5 where over-used, a fighting way's
-  window doubling every 2 rounds; at most 30 rounds, the round with the
-  fewest fights kept. Then the clean ways are laid, then the rest, each
-  threaded onto the map with R12's grown `Router` and a pour where
-  cheaper; one that fails says which nets it fought and where.
-  `ways_tried` adds 3 ways' worth of steps. The app doesn't change.
+  connection as now, congestion on one whole-board lattice: history
+  shared, marks one set per kind of lane (half width, gap, pair partner)
+  so every class pair is exact, vias marked by their real size; each step
+  costs base × (1 + history) × (1 + present × marks). Round 1 at present
+  0, where a connection whose pour costs no more than its grid way leaves
+  the rounds holding only its stubs' room; then only the ways that fight
+  are routed again, present from 0.5 rising 1.5× a round to 100, history
+  +0.5 where over-used, a fighting way's window doubling every 2 rounds;
+  at most 30 rounds (a stuck board stops after 21), the round with the
+  fewest fights kept. Then pour joins are laid, the clean ways, then the
+  rest, each threaded onto the map with R12's grown `Router`, failing
+  that Maze's own route; one that still fails says which nets it fought
+  and where. The design works out why R11's crowded board settles (the
+  long connection gives way by round 9, tipped by history, not present),
+  pins it in a test, and gives a bounded tuning order. It doesn't run
+  when a way already routes everything clean (Route's score can then only
+  gain on quality, for a Maze pass's time); Route's pick can't get worse,
+  Maze · Shortest first being among its ways. `ways_tried` adds 3 ways'
+  worth of steps. The app doesn't change.

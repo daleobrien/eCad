@@ -679,16 +679,17 @@ blocked by pads too close together, not by each other's routes.
   `Router::lay` (which files the copper index again). The rounds never
   change the board. Once they end, the ways are laid one by one with one
   `Router` grown as R12 does.
-- **One lattice, but blocked cells per connection.** Congestion (marks and
-  history) is one whole-board grid per layer, shared by every connection.
+- **One lattice, but blocked cells per connection.** Congestion is one
+  whole-board grid per layer: history shared by every connection, marks
+  one set per kind of lane (below).
   Blocked cells stay per connection, as Maze's `blocked` makes them (own
   net open, clearance by class, plus its half width), on that
   connection's window cut from the same lattice. They are made in round
   1 and kept (made again only when a window widens, below): the board's
   copper doesn't change during the rounds.
 - **Overlaps left don't mean "lay only the clean ones".** The clean ones
-  are laid first; then each that still fought gets one try, threaded onto
-  the exact map round what's laid. That can only add legal routes. Those
+  are laid first; then each that still fought gets a try, threaded onto
+  the exact map round what's laid (then Maze's own, below). That can only add legal routes. Those
   that fail are unrouted, with where they fought as the `Why`'s `at`.
   On the second test board below this lays 1 of 2, where the sketch
   would lay none.
@@ -701,7 +702,18 @@ blocked by pads too close together, not by each other's routes.
   rounds, the window of each way still fighting doubles its margin, up
   to the whole board.
 - **It runs only where it can help:** when no way before it routed
-  everything without clashes. It has no rip-up twin.
+  everything without clashes (why, under Best of all). It has no rip-up
+  twin.
+- **Marks are exact per class.** Each kind of lane (its half width, its
+  net's gap, its pair partner) reads its own marks, stamped for it, so
+  mixed classes lose no gap that fits. Vias are marked by their real size.
+- **A connection that goes through its pour leaves the rounds.** Pour or
+  not is decided in round 1, as `plan_connection_in` decides it; a pour
+  lane holds only its stubs' room.
+- **A way that won't lay gets Maze's own try** round what's laid, so when
+  the rounds never settle, PathFinder is at worst the clean ways plus a
+  Maze pass over the rest. Route's pick is never worse than Maze ·
+  Shortest first, as that way is still among those it picks from.
 
 ### Shared grid code: `engine/maze.rs`
 
@@ -800,127 +812,299 @@ exactly the same copper afterwards (every existing test unchanged, and the
 | `const PRESENT_GROWTH: f64` | `1.5` | the present factor's growth each round after |
 | `const PRESENT_MOST: f64` | `100.0` | its cap, so costs stay well inside `f32` |
 | `const HISTORY_STEP: f64` | `0.5` | added to a cell's history each round it's over-used |
+| `const MARK_KEYS: usize` | `8` | the most kinds of lane given their own marks (below) |
 
-These are starting values. The tests below and 36Keys may need others;
-change them only after measuring, and put the values used in the note.
+They are tuned only as "Tuning" below says, and the values used go in
+the note.
 
 **What it holds** (all private):
 
-- `Crowd`: `board: Window` (from `Window::board`), `marks: Vec<u16>` and
-  `history: Vec<f32>`, both indexed by board state
-  `k * board.cells() + cell`. On 36Keys (109 × 76 mm, 4 layers, 0.1 mm)
-  that's 830,000 cells a layer, 20 MB for both.
-- `Lane`, one per connection: its `Aim`; its `Area` (`window` and `at`
-  from `board.part(from, to, Some(MAZE_MARGIN))`, `shut` from
-  `blocked_for` per layer, `fits: Vec<u8>` cached across rounds; and
-  its `margin`, `MAZE_MARGIN` at first, `None` once it is the whole board); its
-  `reach` and `via_reach` (below); `path: Vec<usize>` (board states) and
-  `marked: Vec<u32>` (board states, sorted, each once).
-- `Price<'a> { crowd, area, present }` implements `Toll`. It turns a
+- `Key { half: f64, gap: f64, partner: Option<usize> }`: a kind of lane.
+  `half` its half width, `gap` its net's `limits.gap(Some(net))`,
+  `partner` its differential pair's other net
+  (`NetLimits::partner(net) -> Option<usize>`, new, from `pair_gap`'s
+  keys). Lanes with equal keys share marks.
+- `Crowd`: `board: Window` (from `Window::board`); `keys: Vec<Key>`, in
+  the order first met in `asks`; per key `marks: Vec<u8>` (board states,
+  `k * board.cells() + cell`) and `via_marks: Vec<u8>` (board cells: a via
+  goes through every layer); one `history: Vec<f32>` (board states), shared
+  by every key. Counts saturate at 255 (`saturating_add`/`_sub`; a
+  `debug_assert` that they never get there).
+- `Lane`, one per connection: its `Aim`; its key's index; its `Area`
+  (`window` and `at` from `board.part(from, to, Some(MAZE_MARGIN))`,
+  `shut` from `blocked_for` per layer, `fits: Vec<u8>` cached across
+  rounds; and its `margin`, `MAZE_MARGIN` at first, `None` once it is the
+  whole board); `path: Vec<usize>` (board states); `marked: Vec<(Vec<u32>,
+  Vec<u32>)>` (per key, the states it stamped in `marks` and the cells in
+  `via_marks`, each sorted, each once); and
+  `fixed: bool` (a pour lane, below: stamped once, never routed again).
+- `Price<'a> { crowd, area, key, present }` implements `Toll`. It turns a
   window cell into a board state with the area's `at`, then:
-  - `step`: `(1 + history[s]) * (1 + present * marks[s])`;
-  - `via`: the same with the largest history and the largest marks of
-    that cell over every layer.
+  - `step`: `(1 + history[s]) * (1 + present * marks[key][s])`;
+  - `via`: `(1 + h) * (1 + present * via_marks[key][cell])`, `h` the
+    largest history of that cell over every layer.
 
-**Marks.** A path marks every board state within `reach` of each of its
-cells, on that cell's layer, and within `via_reach` of a via's cell on
-every layer (a via is two path states on one cell). Stamp with a disc of
-cell offsets made once per radius (cells whose centre is within it). With
-`gap` the largest `limits.gap_between(Some(a), Some(b))` over the run's
-nets `a ≠ b` (0 with one net) and `wide` the largest half width in the
-run:
+**Marks, exact per key.** A clash between copper of nets `a` and `b` is
+what `Router::needs` says: closer than `g = limits.gap_between(Some(a),
+Some(b))` (a pair's own gap, else the larger of the two nets'), or
+`gv = g.max(limits.fab.via_gap)` when either piece is a via. A lane
+stamps its copper into **every key's** marks with the radius that key's
+lanes need from it. For a key `K` (asking) and a lane of net `m`, half
+`hm` (stamping), with `g = K.partner == Some(m) ? pair gap : K.gap.max(limits.gap(Some(m)))`,
+`r = setup.via.0 / 2`:
 
-- `reach = half + gap + wide`;
-- `via_reach = setup.via.0 / 2 + gap.max(limits.fab.via_gap) + wide`.
+| Stamped | into | radius, from the cell's centre |
+|---|---|---|
+| a path state (track) | `marks[K]`, its layer | `K.half + g + hm` |
+| a via's cell | `marks[K]`, every layer | `K.half + gv + r` |
+| a path state (track) | `via_marks[K]` | `r + gv + hm` |
+| a via's cell | `via_marks[K]` | `r + gv + r` |
 
-So a centreline inside another net's marks is too close to it. That's
-exact (to the grid) when every track has one width, and errs safe by
-`wide - half` when classes differ. A via's own size counts only as
-`wide`; threading checks vias exactly, so a via the grid let through and
-the map doesn't is moved by `follow`'s fallback. Accepted.
+A via is two path states on one cell. Stamp with a disc of cell offsets
+made once per radius (cells whose centre is strictly within it). So a
+lane's centreline (or via) in its own key's marks is too close to the
+lane that stamped them, and outside them is clear, to the grid's half
+pitch, whatever the two classes. Threading checks everything again
+exactly.
 
-`marks` counts lanes. Same-net copper may touch, so before a lane is
-routed or checked, the marks of **every lane of its net** are taken off,
-and put back after. What's left at a state is other nets only.
+The keys are known before round 1 (every lane's `Aim` first). More than
+`MARK_KEYS` (a board of many classes and pairs): the first seven, in
+`asks` order, are kept, and every later kind shares an eighth with the
+largest half and the largest gap among them, no partner. Those lanes err
+safe, by at most their key's width over their own; every lane of the
+first seven is exact.
 
-**A fight.** A lane fights when a state on its path has marks left (its
-net's off). `Fight { at: Pt, nets: Vec<usize> }`: the centre of the first
-such state, and the nets of the lanes whose `marked` holds any such state
-(`binary_search`), sorted, each once.
+Same-net copper may touch, so before a lane is routed or checked, the
+marks of **every lane of its net** are taken off (from every key), and
+put back after. What's left is other nets only.
+
+**A fight.** A lane fights when a state on its path has marks left in
+its key (its net's off), or a via's cell has `via_marks` left.
+`Fight { at: Pt, nets: Vec<usize> }`: the centre of the first such
+state, and the nets of the lanes whose `marked[key]` holds any such state
+or cell (`binary_search`), sorted, each once. A fixed lane is never checked: it
+can't move, so the lane that meets it fights, and pays to cross it.
 
 **API:**
 
 ```rust
+/// One connection to route, and another way to make it that the rounds
+/// can't move (through its pour: what it costs, as `pour_link::cost`
+/// counts, and its copper), if there is one.
+pub struct Ask {
+    pub request: Request,
+    pub pour: Option<(f64, Laying)>,
+}
+
 /// What the rounds found for one connection.
 pub enum Settled {
     /// A way on the grid, layer by layer, and where it still shares room
     /// with other nets' ways, if it does.
     Way { runs: Vec<Run>, fight: Option<Fight> },
-    /// No way on the grid even with the board to itself.
+    /// Its pour costs no more than its way on the grid: made through the
+    /// pour, its stubs' room held from round 1 on.
+    Pour,
+    /// No way on the grid even with the board to itself, and no pour.
     None(Why),
 }
 
 pub struct Rounds {
-    /// One for each request, in order.
+    /// One for each ask, in order.
     pub settled: Vec<Settled>,
     /// How many rounds ran.
     pub rounds: usize,
     /// How many ways still fought in the round kept.
     pub fighting: usize,
+    /// How many fought after each round, first to last: for the tests and
+    /// for tuning.
+    pub fights: Vec<usize>,
 }
 
-/// Every one of `requests` routed on Maze's grid at once, with negotiated
+/// Every one of `asks` routed on Maze's grid at once, with negotiated
 /// congestion: ways may share room at a price that grows each round
 /// where they do, until none does or the rounds run out. `go_on` is
 /// called after each search; `None` when it stopped the work.
-pub fn negotiate(job: &Job, requests: &[Request], go_on: &mut dyn FnMut() -> bool) -> Option<Rounds>
+pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Option<Rounds>
 ```
 
-Exported from `engine/mod.rs` with `NEGOTIATE_ROUNDS`, `Settled`, `Fight`
-and `Rounds`.
+Exported from `engine/mod.rs` with `NEGOTIATE_ROUNDS`, `Ask`, `Settled`,
+`Fight` and `Rounds`.
 
 **The loop:**
 
-1. **Round 1**, present 0, history 0, in `requests` order. Each lane:
-   `Aim::new` (an `Err` is `Settled::None` at once); its area; take its
-   net's marks off; `find_path` with `Price` (factors are all 1 here);
-   turn the path's window states into board states (the area's `at`);
-   stamp it; put its net's marks back. "No way found on the grid" in its
-   area (not the "too close" reasons, which come back at once as Maze's
-   do): try once more with the whole board (`board.part(.., None)`, the
-   area kept if found). Still none: `Settled::None(diagnose(router,
-   start, half, no))`, and the lane is out of the rounds. `go_on()` after
-   each lane.
-2. **After each round:** work out each lane's fight. If the number
-   fighting is below the fewest so far, or equal (the later wins), keep a
-   copy of every lane's path and fight. If none fights, stop. Else add
-   `HISTORY_STEP` to the history at every over-used state (a fighting
-   lane's path states with other nets' marks). After every
-   `NEGOTIATE_WIDEN`th round, each lane still fighting doubles its margin
-   (5, 10, 20 mm, …; `None` once its part is the whole board) and its
-   area is made again; its path stays valid, as the new part holds the
-   old.
+1. **Before round 1**, each lane's `Aim::new` (an `Err` is
+   `Settled::None` at once, unless it has a pour: then it is `Pour`,
+   stamped in round 1 as below) and its key; then the crowd, with every
+   key. **Round 1**, present 0, history 0, in `asks` order. Each lane:
+   its area; take its net's marks off; `find_path`
+   with `Price` (factors are all 1 here); turn the path's window states
+   into board states (the area's `at`); stamp it; put its net's marks
+   back. "No way found on the grid" in its area (not the "too close"
+   reasons, which come back at once as Maze's do): try once more with the
+   whole board (`board.part(.., None)`, the area kept if found). Still
+   none and no pour: `Settled::None(diagnose(router, start, half, no))`,
+   and the lane is out of the rounds. `go_on()` after each lane.
+   **A lane with a pour**, once searched: its grid estimate is its path's
+   length (the straightened runs, millimetres) plus `VIA_COST` per layer
+   change, the terms `pour_link::cost` counts. If the pour's cost is no
+   more, or no way was found: its path's marks come off, its pour's
+   tracks (each by its own half width, as segments: cells within the
+   radius of the segment) and vias (by their own radius) are stamped
+   instead, it is `fixed`, and it is `Settled::Pour`. Else its pour is
+   forgotten and it is a lane like any other.
+2. **After each round:** work out each lane's fight, and push how many
+   fight to `fights`. If that's below the fewest so far, or equal (the
+   later wins), keep a copy of every lane's path and fight. If none
+   fights, stop. Else add `HISTORY_STEP` to the history at every
+   over-used state (a fighting lane's path states with marks left in its
+   key; a via's cell with `via_marks` left adds to that cell on every
+   layer). After every `NEGOTIATE_WIDEN`th round, each lane still
+   fighting doubles its margin (5, 10, 20 mm, …; `None` once its part is
+   the whole board) and its area is made again; its path stays valid, as
+   the new part holds the old.
 3. **Round r ≥ 2**: present `(PRESENT_FIRST * PRESENT_GROWTH^(r-2)).min(PRESENT_MOST)`.
-   Only the lanes that fought are routed again, in `requests` order,
-   as in round 1 (their own old marks taken off with their net's). The
-   lane it fought with usually fights too, so both move. If
-   a search fails now (it shouldn't: every factor is finite), the lane
-   keeps its old path. `go_on()` after each.
-4. **Stop** when none fights, after `NEGOTIATE_ROUNDS`, or when the
-   present factor has been at `PRESENT_MOST` (from round 16) for
-   `NEGOTIATE_STALL` rounds without the fewest fighting falling (so a
-   hopeless board stops after about 22 rounds). The result
+   Only the lanes that fought are routed again, in `asks` order, as in
+   round 1 (their own old marks taken off with their net's). The lane it
+   fought with usually fights too, so both move. If a search fails now
+   (it shouldn't: every factor is finite), the lane keeps its old path.
+   `go_on()` after each.
+4. **Stop** after round r when none fights; or r is `NEGOTIATE_ROUNDS`;
+   or the present factor was at `PRESENT_MOST` in each of the last
+   `NEGOTIATE_STALL` rounds and none of them lowered the fewest fighting.
+   With the values above the cap is reached in round 16 (0.5 × 1.5¹⁴ ≈
+   146), so a board that never improves stops after round 21. The result
    is the kept round: its paths as runs (`runs_of` on the board window,
    the path being board states), each with its fight.
 
 Everything is in a fixed order and nothing is random, so a run repeats
 exactly.
 
+**It always ends.** At most `NEGOTIATE_ROUNDS` rounds; in each at most
+one search per lane (two in round 1); each search closes at most
+`MAZE_SEARCH_LIMIT` states, as Maze's do; a lane's margin doubles at
+most until it is the whole board (6 times on 36Keys); every price is
+finite (history at most 0.5 × 30 = 15, present at most 100, marks at most
+255). So it ends after at most `n × (NEGOTIATE_ROUNDS + 1)` searches,
+whether or not it settles; the laying after adds at most two tries per
+connection.
+
+**What is kept if it never settles:** the round with the fewest
+fighting. The laying then lays the ways that didn't fight, then gives
+each that did its negotiated way and, failing that, Maze's own route
+round what's laid (below). So at worst it is the clean ways plus a Maze
+pass over the rest, in Shortest first order.
+
+**Never worse for Route.** PathFinder is one more candidate. Route lays
+the best of all by `Cost::compare` (clashes, then unrouted, then
+quality), Maze · Shortest first among them (when Maze is in `engines()`,
+as it is), and `keep` drops only a candidate with exactly the same
+copper as one kept. So adding PathFinder can never make Route's pick
+worse. Its own candidate may score below another way's; then it is
+ranked below it, as any way is. The tests and Measure compare it with
+Maze · Shortest first and say which routed more.
+
+### Why it settles on `crowded()`
+
+`crowded()` (in `tests/common`, below) is one layer, tracks 0.25 mm,
+gaps 0.2 mm, so every key is the same and `reach` = 0.125 + 0.2 + 0.125
+= 0.45 mm. Its short connection, S, runs from (25.25, 26.85) above the
+top row to (33.25, 34.85) right of the side row; its long one, L, from
+(15, 40) inside the pocket, out by the gap (29.25, 30.85), to (45, 18).
+S's straight way passes the gap's mouth, hugging the last top pad's and
+the first side pad's outer corners; L's runs from the gap up to the
+right, so they cross there, nearly square on. Each crosses at least
+2 × 0.45 = 0.9 mm of the other's marks (call it `c`).
+
+One must give way, round one of the other's pads (a crossing can't be
+undone on one layer). Measured from the fixture's coordinates, with
+straight runs between pad corners:
+
+- L round S's far pad (33.25, 34.85): down the side row's right side,
+  under that pad, up to (45, 18). About 10 mm more. On its way round the
+  first side pad's corner it runs beside S's hugging path for about
+  1.7 mm, inside S's marks, until S steps out 0.45 mm (about 0.5 mm more
+  for S).
+- L round S's near pad: about 11 mm more, and along the top row inside
+  S's marks for several millimetres. Never cheaper.
+- S round L's far pad (45, 18): about 32 mm more (rip-up's way, which lays
+  L first). Its window reaches there once widened twice (after round 4).
+
+In round r a step on a crossing costs `X_r = (1 + h)(1 + p) − 1` times
+its base, `h = 0.5 (r − 1)` the history on the crossing (over-used every
+round so far), `p = 0.5 × 1.5^(r−2)` the present factor. The way round has
+no history yet, so pays only `p` on its 1.7 mm. In each round S is routed
+before L (shortest first), against L's old way. So:
+
+- S keeps crossing while `c × X_r ≤ 32`;
+- L gives way when `c × X_r > 10 + 1.7 p`.
+
+| r | h | p | X_r | L gives way when c > | S holds while c ≤ |
+|---|---|---|---|---|---|
+| 5 | 2.0 | 1.69 | 7.1 | 1.82 | 4.5 |
+| 6 | 2.5 | 2.53 | 11.4 | 1.26 | 2.8 |
+| 7 | 3.0 | 3.80 | 18.2 | 0.91 | 1.76 |
+| 8 | 3.5 | 5.70 | 29.2 | 0.68 | 1.10 |
+
+The windows join up from 0.68 mm to 4.5 mm, and `c` is at least 0.9
+(about 0.9 to 1.3 for a near-square crossing of a 0.9 mm band), so
+L gives way in some round from 5 to 8 while S still holds: at `c` = 0.9,
+round 8. In the round after, S (which now fights L's way round the
+corner: 1.7 mm at `p` ≥ 2.5 and history 0.5, 7 mm or more) steps out
+for 0.5 mm, and L stays round: crossing now costs more than when it
+left (same history, higher present), and its way round is clear. None fights: it settles in round 6 to 9 (9 at `c` = 0.9).
+Present alone would never do it: L's way round shares more of S's room (1.7 mm) than the crossing
+does (0.9 mm), so it is the history on the crossing that tips it. That
+is why `HISTORY_STEP` is the first thing tuned.
+
+`pathfinder_routes_what_the_order_blocked` pins this: settled
+(`fighting == 0`), `rounds` from 3 to 12 (6 to 9 expected; 12 leaves
+room for the estimates above), and S's route under 1.3 × its straight
+distance (L gave way, not S).
+
+### Tuning
+
+Done only if a test below fails on the rounds, or Measure's time rule
+says so; in this order, one change at a time, each kept only if it
+passes all four checks:
+
+1. `crowded()` settles: `fighting == 0`, `rounds <= 12`;
+2. `both_inside()` stops by the stall rule: `fighting == 2`, `rounds`
+   as the rule gives (21 with the values above), below `NEGOTIATE_ROUNDS`;
+3. `clear()` takes 1 round;
+4. 36Keys (Measure): routed no fewer than before, Route no more than 3 s
+   slower.
+
+What to look at: `fights` round by round; on `crowded()` also the
+round L's way leaves the crossing. The changes, in order:
+
+1. `HISTORY_STEP` 0.5 → 1.0 (the lever the arithmetic says settles it);
+2. `PRESENT_GROWTH` 1.5 → 2.0 (the cap sooner: round 10, so a stuck
+   board stops after round 15; `both_inside`'s count follows);
+3. `NEGOTIATE_WIDEN` 2 → 1;
+4. 1 and 2 together.
+
+Limits: `HISTORY_STEP` ≤ 1.0, `PRESENT_GROWTH` ≤ 2.0, `PRESENT_MOST`
+and `NEGOTIATE_ROUNDS` don't change, at most these four tries. If
+`crowded()` still doesn't settle, stop and say so with its `fights`; do
+not change the board or the tests' bounds.
+
+For time (Route more than 3 s slower on 36Keys), in order, each kept
+only if checks 1–3 still pass: `PRESENT_GROWTH` 1.5 → 2.0;
+`NEGOTIATE_STALL` 6 → 4; `NEGOTIATE_ROUNDS` 30 → 20. Still too slow:
+stop and say so with the time split.
+
 **Cost and memory.** Areas are made in round 1, and again only when
 widened. A search holds about `area cells × layers × 10` bytes while it
 runs (as Maze's do: 33 MB on the whole of 36Keys). A lane's area is
 `cells × (layers + 1)` bytes, kept to the end: on 36Keys up to a few
-hundred thousand cells for a 5 mm area, 4 MB for the whole board.
+hundred thousand cells for a 5 mm area, 4 MB for the whole board. The
+crowd on 36Keys (109 × 76 mm, 4 layers, 0.1 mm: 828,000 cells a layer,
+3.3 million states): history 13 MB; per key 3.3 MB of marks and 0.8 MB of
+via marks. 36Keys has 2 or 3 keys (signal, power, Ground; Measure says
+which): about 25 MB. With `MARK_KEYS` keys, 46 MB at most. A lane's
+`marked` is its band, about `length × 2 × reach / pitch²` states per key
+(9,000 for 100 mm), 4 bytes each. Stamping a path into every key is
+path cells × disc cells × keys: well under a search's cost.
 
 ### The run: `suggest/negotiate.rs` (new)
 
@@ -937,9 +1121,10 @@ pub struct Negotiated {
 }
 
 /// `wanted` routed together by PathFinder on Maze's grid
-/// ([`crate::engine::negotiate`]), then laid one by one: the ways that
-/// didn't fight first, then the rest, each threaded onto the map round
-/// what's laid. `go_on` is called after each search and each laying;
+/// ([`crate::engine::negotiate`]), then laid one by one: those joined
+/// through a pour first, then the ways that didn't fight, then the rest,
+/// each threaded onto the map round what's laid, and failing that routed
+/// by Maze round it. `go_on` is called after each search and each laying;
 /// `None` when it stopped the work.
 pub fn suggest_negotiated(
     drawing: &Drawing,
@@ -956,22 +1141,29 @@ Exported from `suggest/mod.rs` with `Negotiated`.
    `Pours`.
 2. Leave out each connection `joined` already joins. The rest become
    `Request`s (no layers, no width, as `suggest_steered` makes them).
-3. The `Job` as `plan_route_in` builds it: its setup and `style_of` move
-   into a private helper both share. `engine::negotiate(&job, &requests,
+3. Each becomes an `Ask`, its `pour` from `pour_way` (below): `None` on a
+   board without pours, as `plan_connection_in` skips them.
+4. The `Job` as `plan_route_in` builds it: its setup and `style_of` move
+   into a private helper both share. `engine::negotiate(&job, &asks,
    go_on)?`.
-4. **Laying.** The `Way`s with no fight, in order, then those with one,
-   in order. For each: `joined` again (an earlier laying of its net may
-   join it now; then it's left out, as `suggest_steered` does), else
-   `direct = lay_found(&router, &drawing, &netlist, request, &runs)` and
-   `result = plan_connection_with(&router, &drawing, footprints, &netlist,
-   &mut pours, request, direct)`. On `Ok`, `pours.put` and `grow` (R12).
-   An `Err` for a way that fought becomes
-   `Why { reason, at: Some(fight.at), fix: None }` with
+5. **Laying**, with `maze = Steer { engine: Some(&MAZE), ..Steer::default() }`.
+   First the `Pour`s, in order, each by `plan_connection_in(.., request,
+   maze)`: on the board as it was, so it decides as round 1 did (pour, or
+   direct if that turns out to cost less when laid exactly). Then the
+   `Way`s with no fight, in order, then those with one, in order. For
+   each: `joined` again (an earlier laying of its net may join it now;
+   then it's left out, as `suggest_steered` does), else `direct =
+   lay_found(&router, &drawing, &netlist, request, &runs)` and `result =
+   plan_connection_with(&router, &drawing, footprints, &netlist, &mut
+   pours, request, direct)`. An `Err` gets one more try:
+   `plan_connection_in(.., request, maze)`, Maze's own route round what's
+   laid. On `Ok`, `pours.put` and `grow` (R12). If both fail, a way that
+   fought gets `Why { reason, at: Some(fight.at), fix: None }` with
    `reason = format!("Needs the room {} takes here (no way found in {} rounds)", names, rounds)`,
    `names` the fight's nets by `router.net_name`, joined with " and ", at
-   most 3. A way that didn't fight keeps `lay_found`'s `Why`.
-   `go_on()` after each.
-5. `Settled::None` keeps its `Why`. Results in `wanted`'s order.
+   most 3; a way that didn't fight keeps the last try's `Why`. `go_on()`
+   after each laying.
+6. `Settled::None` keeps its `Why`. Results in `wanted`'s order.
 
 Two small splits, so the laying goes through the same code as every other
 way:
@@ -985,10 +1177,25 @@ way:
   Why>) -> Result<Laying, Why>`: `plan_connection_in` after its first
   line, so a pour still wins where it costs less.
   `plan_connection_in` is `plan_route_in` then `plan_connection_with`.
+  And `pub(crate) fn pour_way(router, drawing, footprints, netlist,
+  pours, request) -> Option<(f64, Laying)>`: `None` without zones, else
+  `through_pour` on `pours.of`'s fills; `plan_connection_with` uses it.
 
-The rounds treat a pour's net like any other, so a connection that ends
-up going through its pour held grid room it didn't need. Accepted: it
-only frees room when laid.
+**Pours: decided in round 1, then out of the rounds.** A connection on a
+net with a pour is joined through it when its stubs cost no more than
+its way across, as `plan_connection_in` decides. The rounds make the
+same choice, with round 1's grid way (its own, ignoring the others) as
+the way across: a pour lane then holds only its stubs' room, from round
+1, and is never routed again. Why this, and not keeping such lanes in
+the rounds and reserving only their stubs: a lane that goes by its pour
+doesn't need to move, so routing it every round only costs time and
+holds room for a track never laid; and deciding once, before anything is
+laid, is the choice `suggest_steered` makes for its first connection.
+The grid way is a little longer than the copper pulled tight, so a near
+tie leans to the pour; the laying decides again exactly, and a pour lane
+laid direct after all is laid first, so later ways thread round it. The
+fills are the board's before the run (`Pours::of`), as the stubs are
+worked out from those.
 
 ### In Best of all: `suggest/candidates.rs`
 
@@ -1013,6 +1220,21 @@ only frees room when laid.
 - More than `PATHFINDER_SHARE × n` steps (many rounds) fill the bar early;
   `routing_job.rs` clamps to the total, so nothing breaks.
 
+**Not run when a way already routes everything clean.** Route picks by
+`Cost::compare`: clashes, then unrouted, then quality (length, vias,
+bends, worst detour, over the straight length). Once a way has no
+clashes and nothing unrouted, PathFinder can only win on quality. Its
+quality differs from Maze · Shortest first's only where lanes fought in
+round 1 (elsewhere each lane's way is Maze's own shortest, laid the same
+way), and there it trades one connection's detour for another's, which
+is what Best of all's other orders and rip-up twins already try. Its
+cost doesn't shrink to match: always at least one more Maze pass (round
+1 and the laying), about as much as one of Route's five ways, plus a
+search per fighting lane each round. So Route stays as fast as now on
+boards that route, and PathFinder spends its time only where it can
+change the gates. Measure records what it would have gained (below), so
+a later step can revisit this with a number.
+
 **The app doesn't change.** Route's card sizes its bar with `ways_tried`,
 lists candidates by name, and lays the one chosen as any other.
 PathFinder isn't in `engines()`, so the Engine chooser and every
@@ -1021,15 +1243,17 @@ one-connection tool are as before.
 ### Tests
 
 The boards are R11's, unchanged. If PathFinder doesn't settle
-`crowded()` within its rounds, tune the constants (and say so), not the
-board.
+`crowded()` within its rounds, tune as "Tuning" says (and say so), not
+the board.
 
 The walled boards of `tests/rip_up.rs` move to `tests/common/mod.rs`
 (with `#![allow(dead_code)]`, since each test file uses only some):
 `TOP_ROW`, `SIDE_ROW`, `GAP`, `pin`, `part`, `placement`, `pad`, `row`,
 `walled`, `crowded`, `both_inside`, `clear`, `wanted`, `plain`, `routed`,
 `board_of`, `errors`, `copper`. `tests/rip_up.rs` uses `mod common;` and
-its tests don't change but for the count below.
+its tests don't change but for the count below. `tests/pour_link.rs`'s
+`footprints` and `board` are copied into `tests/common` too, as
+`pour_footprints` and `pour_board` (`pour_link.rs` keeps its own).
 
 In `engine/tests.rs`:
 
@@ -1038,17 +1262,28 @@ In `engine/tests.rs`:
 | `a_part_of_the_board_lattice_shares_its_cells` | for a part, `part.at((i, j)) == board.at((i + i0, j + j0))` at its corners; `part(.., None)` is the board |
 | `a_toll_sends_the_grid_search_round` | `across()` on one layer with no copper between the ends: `find_path` with no toll keeps within 0.5 mm of y = 0; with a toll of 50 on cells with x 9–11 and \|y\| < 3, its path passes \|y\| ≥ 3 at x = 10 |
 | `marks_reach_clearance_plus_both_half_widths` | a path along a row marks a cell `reach − 0.05` from it and not one `reach + 0.05` away |
+| `marks_are_exact_for_each_kind_of_lane` | nets A and B narrow (half 0.15, gap 0.2), C wide (half 0.4, gap 0.3): A's path, stamped, marks B's key at 0.5 − 0.05 and not 0.5 + 0.05, C's at 0.85 ± 0.05 likewise; with A and B a pair of gap 0.1, B's key (partner A) at 0.4 ± 0.05 |
+| `a_via_marks_by_its_own_size` | with `setup.via.0` 0.6 and `fab.via_gap` 0.3 over a 0.2 mm gap: a via's cell marks a track key at `half + 0.3 + 0.3` ± 0.05 and `via_marks` at `0.3 + 0.3 + 0.3` ± 0.05; a track marks `via_marks` at `0.3 + 0.3 + half` ± 0.05 |
 
 In `tests/negotiate.rs` (new):
 
 - `pathfinder_routes_what_the_order_blocked`: `crowded()`. Plain Shortest
   first routes 1 of 2; `suggest_negotiated` routes 2 of 2, `fighting ==
-  0`, `rounds >= 2`, and Design Check has no errors. Both want the gap
-  in round 1; one ends up giving way (the long one can go round the
-  short one's far pad), rather than one failing.
+  0`, `3 <= rounds <= 12`, `fights[0] == 2` and `fights` ends in 0, and
+  Design Check has no errors. The short connection's tracks are under
+  1.3 × its straight distance: the long one gave way, round the short
+  one's pad, as "Why it settles" works out.
 - `pathfinder_lays_one_and_says_where_the_other_fought`: `both_inside()`
   (room for one). 1 of 2 routed; the other's `Why.at` is within 1.5 mm of
-  `GAP`, its reason contains "rounds", `fighting == 2`.
+  `GAP`, its reason contains "rounds", `fighting == 2`, and `rounds < NEGOTIATE_ROUNDS`
+  (the stall rule stopped it, not the round limit; no exact round, as
+  that rests on estimates and moves if the constants are tuned).
+- `pathfinder_routes_no_fewer_than_maze_shortest_first`: on `crowded()`,
+  `both_inside()` and `clear()`, `suggest_negotiated` routes at least as
+  many as `plain` with `Steer { engine: Some(&MAZE), .. }`.
+- `pathfinder_joins_through_the_pour_as_suggest_does`: `pour_board` with
+  two far pads on the pour's net (as `two_far_pads_go_down_to_the_pour_by_short_stubs`):
+  the same `copper` as `plain` with Maze, no track across, `rounds == 1`.
 - `pathfinder_settles_in_one_round_on_a_clear_board`: `clear()`. 1 of 1
   routed, `rounds == 1`, `fighting == 0`.
 - `pathfinder_says_why_when_there_is_no_way`: `maze_engine.rs`'s board
@@ -1081,6 +1316,15 @@ On 36Keys, with a throwaway ignored test in release
   routes, `rounds`, `fighting`, and its time split once: making the areas,
   the searches of each round (how many, how long), the laying. Also how
   many lanes were widened, and to what margin.
+- Its keys (how many, each half and gap) and the crowd's memory.
+- PathFinder against Maze · Shortest first: how many each routes. If
+  PathFinder routes fewer, say so (Route's pick is unaffected, being the
+  best of both).
+- What PathFinder would gain where a way routes everything: run
+  `candidates_every` (`[&TOPOLOGICAL, &MAZE]`) on just the connections
+  the best way routed (all route), and `suggest_negotiated` on those;
+  score PathFinder's as a candidate and give both qualities. Note only;
+  it doesn't change this step.
 - Route (`candidates_every` with `[&TOPOLOGICAL, &MAZE]`): its time
   before (5.3 s) and after, and the best way's count (10 of 20; it must
   not drop).
@@ -1088,10 +1332,8 @@ On 36Keys, with a throwaway ignored test in release
 Expect PathFinder to route 10 too: the 10 left are blocked by pads, and
 negotiation only shares room between this run's routes. It earns its
 place on boards where routes block each other, as in the test boards.
-Say so either way. If it adds more than 3 s to Route, first raise
-`PRESENT_GROWTH` (the cap, and so the stall rule, come sooner) or lower
-`NEGOTIATE_STALL`, then `NEGOTIATE_ROUNDS`, before anything else, and say
-what helped.
+Say so either way. If it adds more than 3 s to Route, tune for time as
+"Tuning" says, and say what helped.
 
 ### Docs
 

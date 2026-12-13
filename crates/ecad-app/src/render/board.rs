@@ -42,12 +42,14 @@ pub(crate) fn board_to_sheet(board: &Board, from_below: bool, p: Pt) -> Pt {
     )
 }
 
-/// Colours for the inner layers, used in turn from the one under the top.
+/// Colours for the inner layers, used in turn from the one nearest the eye.
 const INNER_COLORS: [(f32, f32, f32); 6] = board_colors::INNER_COLORS;
 
-/// `layer`'s colour seen from above, or from below when `from_below`: the
-/// face being looked at is gold, the other blue, inner layers their own.
-pub(crate) fn layer_color(layer: CopperLayer, from_below: bool) -> Rgba {
+/// `layer`'s colour on a board of `layer_count` copper layers, seen from
+/// above or, when `from_below`, from below. Colours go by how deep the
+/// layer is from the eye: the near face gold, then the inner colours in
+/// turn, the far face blue; so turning the board over turns the order over.
+pub(crate) fn layer_color(layer: CopperLayer, from_below: bool, layer_count: u32) -> Rgba {
     let near = |bottom: bool| {
         if bottom == from_below {
             board_colors::NEAR_COPPER
@@ -58,7 +60,13 @@ pub(crate) fn layer_color(layer: CopperLayer, from_below: bool) -> Rgba {
     match layer {
         CopperLayer::Top => near(false),
         CopperLayer::Inner(n) => {
-            let (r, g, b) = INNER_COLORS[(usize::from(n.max(1)) - 1) % INNER_COLORS.len()];
+            let n = u32::from(n.max(1));
+            let depth = if from_below {
+                layer_count.saturating_sub(1).saturating_sub(n).max(1)
+            } else {
+                n
+            };
+            let (r, g, b) = INNER_COLORS[(depth as usize - 1) % INNER_COLORS.len()];
             Rgba { r, g, b, a: 0.75 }
         }
         CopperLayer::Bottom => near(true),
@@ -162,13 +170,14 @@ pub(crate) fn pad_color(on_bottom: bool, through_hole: bool, from_below: bool) -
     } else {
         CopperLayer::Top
     };
-    layer_color(face, from_below)
+    // A face's colour doesn't depend on how many layers there are.
+    layer_color(face, from_below, 2)
 }
 
 impl BoardToSheet<'_> {
     /// `layer`'s colour as the board is seen.
     pub(crate) fn copper(&self, layer: CopperLayer) -> Rgba {
-        layer_color(layer, self.from_below)
+        layer_color(layer, self.from_below, self.board.layer_count)
     }
 }
 
@@ -593,16 +602,36 @@ mod tests {
     fn tracks_match_their_pads_and_swap_when_flipped() {
         for from_below in [false, true] {
             assert_eq!(
-                layer_color(CopperLayer::Top, from_below),
+                layer_color(CopperLayer::Top, from_below, 2),
                 pad_color(false, false, from_below)
             );
             assert_eq!(
-                layer_color(CopperLayer::Bottom, from_below),
+                layer_color(CopperLayer::Bottom, from_below, 2),
                 pad_color(true, false, from_below)
             );
         }
-        assert_eq!(layer_color(CopperLayer::Top, false), GOLD);
-        assert_eq!(layer_color(CopperLayer::Top, true), BLUE);
-        assert_eq!(layer_color(CopperLayer::Bottom, true), GOLD);
+        assert_eq!(layer_color(CopperLayer::Top, false, 2), GOLD);
+        assert_eq!(layer_color(CopperLayer::Top, true, 2), BLUE);
+        assert_eq!(layer_color(CopperLayer::Bottom, true, 2), GOLD);
+    }
+
+    #[test]
+    fn turning_the_board_over_turns_the_colour_order_over() {
+        // Four layers: top, inner 1, inner 2, bottom.
+        let layers = [
+            CopperLayer::Top,
+            CopperLayer::Inner(1),
+            CopperLayer::Inner(2),
+            CopperLayer::Bottom,
+        ];
+        let above: Vec<_> = layers.iter().map(|&l| layer_color(l, false, 4)).collect();
+        let below: Vec<_> = layers
+            .iter()
+            .rev()
+            .map(|&l| layer_color(l, true, 4))
+            .collect();
+        // Nearest to farthest, the colours are the same either way up.
+        assert_eq!(above, below);
+        assert_ne!(above[1], above[2]);
     }
 }

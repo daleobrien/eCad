@@ -154,6 +154,57 @@ pub(crate) fn icon_button(
         )
 }
 
+/// A check box with `label` beside it: ticked and blue when `checked`.
+/// Clicking the box or its label does `act`.
+pub(crate) fn check_box(
+    id: impl Into<ElementId>,
+    label: &'static str,
+    checked: bool,
+    tip: &'static str,
+    cx: &Context<SheetView>,
+    act: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    let tick = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(14.0))
+        .h(px(14.0))
+        .rounded(px(3.0))
+        .border_1()
+        .border_color(if checked { rgb(ACCENT) } else { rgb(BOX_EDGE) })
+        .bg(if checked {
+            rgb(ACCENT)
+        } else {
+            rgb(palette::WHITE)
+        })
+        .text_color(rgb(palette::WHITE))
+        .text_size(px(10.0))
+        .children(checked.then_some("✓"));
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .px(px(2.0))
+        .rounded(px(4.0))
+        .text_sm()
+        .hover(|style| style.bg(rgb(HOVER_BG)))
+        .tooltip(help_tip(label, tip))
+        .child(tick)
+        .child(label)
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                cx.stop_propagation();
+                this.commit_edit(cx);
+                act(this, cx);
+                cx.notify();
+            }),
+        )
+}
+
 /// An icon drawn `size` pixels square in `color`.
 pub(crate) fn small_icon(icon: Icon, size: f32, color: Rgba) -> impl IntoElement {
     canvas(

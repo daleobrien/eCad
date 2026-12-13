@@ -1866,3 +1866,11 @@ original Swift sources have been removed from the repository.
   `opaque_copper_hides_what_is_under_it`,
   `see_through_unless_the_file_says_opaque`. No drawing file format
   change.
+
+- **Opaque copper as a check box.** The Layers card's See-through /
+  Opaque chooser became an "Opaque copper" check box, using a new shared
+  `cards::check_box` (a ticked blue box with its label, the whole row
+  clickable).
+  Pours now draw with their layer's tracks (`draw_layer_copper`: the
+  layer's fill, then its tracks), far layers first, instead of every
+  pour before any track.

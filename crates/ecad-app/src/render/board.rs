@@ -230,6 +230,28 @@ impl BoardToSheet<'_> {
     }
 }
 
+/// `layer`'s copper: its pours as filled, then its tracks over them.
+fn draw_layer_copper(
+    view: &View,
+    board: &Board,
+    layer: CopperLayer,
+    bs: BoardToSheet<'_>,
+    overlay: &BoardOverlay,
+    window: &mut Window,
+) {
+    if let Some(alpha) = overlay.shown.alpha(BoardLayer::Copper(layer)) {
+        paint_fills(
+            view,
+            bs,
+            overlay.pours,
+            (layer, alpha),
+            overlay.pour_strength,
+            window,
+        );
+    }
+    draw_board_tracks(view, board, layer, bs, overlay, window);
+}
+
 // MARK: - Icons
 
 pub fn paint_board(
@@ -289,25 +311,11 @@ pub fn paint_board(
         stroke_circle(c, 3.0, 1.0, rgb(palette::ACCENT), window);
     }
 
-    // Copper pours as filled, faint on their layer (fainter while they
-    // refill), the far layers first.
-    for layer in far_to_near(board.layers(), overlay.from_below) {
-        let Some(alpha) = overlay.shown.alpha(BoardLayer::Copper(layer)) else {
-            continue;
-        };
-        paint_fills(
-            view,
-            bs,
-            overlay.pours,
-            (layer, alpha),
-            overlay.pour_strength,
-            window,
-        );
-    }
-
-    // The far copper layers first, the face being looked at last (the top
-    // from above, the bottom from below). The active layer goes over the
-    // other far layers, but never over nearer copper or the parts.
+    // Each copper layer's pours (as filled, faint, fainter while they
+    // refill) and then its tracks, together: the far layers first, the
+    // face being looked at last (the top from above, the bottom from
+    // below). The active layer goes over the other far layers, but never
+    // over nearer copper or the parts.
     let near = if overlay.from_below {
         CopperLayer::Bottom
     } else {
@@ -321,10 +329,10 @@ pub fn paint_board(
         if layer == near || Some(layer) == active {
             continue;
         }
-        draw_board_tracks(view, board, layer, bs, overlay, window);
+        draw_layer_copper(view, board, layer, bs, overlay, window);
     }
     if let Some(layer) = active.filter(|&layer| layer != near) {
-        draw_board_tracks(view, board, layer, bs, overlay, window);
+        draw_layer_copper(view, board, layer, bs, overlay, window);
     }
     let copper = board.layers();
     let holes = overlay.shown.shows(BoardLayer::Holes);
@@ -435,7 +443,7 @@ pub fn paint_board(
     draw_drafts(view, board, bs, overlay, window);
 
     // The near face's copper, then vias on top of everything.
-    draw_board_tracks(view, board, near, bs, overlay, window);
+    draw_layer_copper(view, board, near, bs, overlay, window);
     // A via shows while any copper layer does.
     let via_alpha = overlay.shown.strongest(&copper);
     for via in board.vias.iter().filter(|_| via_alpha.is_some()) {

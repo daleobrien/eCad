@@ -9,7 +9,7 @@
 //! A switch above says how the other layers look: as they are, dimmed, or
 //! hidden.
 
-use super::cards::card;
+use super::cards::{card, check_box};
 use super::draft::DraftTool;
 use super::help::help_tip;
 use super::segmented::{chooser, Choice};
@@ -262,22 +262,14 @@ impl SheetView {
                 this.layers.mode = mode;
             },
         ));
-        let looks = vec![
-            Choice::text("See-through", false).tip("Copper lets the layers under it show"),
-            Choice::text("Opaque", true).tip("The nearest copper hides what's under it"),
-        ];
-        let look = div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().text_xs().text_color(rgb(QUIET)).child("Copper"))
-            .child(chooser(
-                cx,
-                "layer-look",
-                looks,
-                self.opaque_layers,
-                |this, opaque, _| this.set_opaque_layers(opaque),
-            ));
+        let look = check_box(
+            "layer-opaque",
+            "Opaque copper",
+            self.opaque_layers,
+            "The nearest copper hides what's under it; unticked, copper lets the layers under it show",
+            cx,
+            |this, _| this.set_opaque_layers(!this.opaque_layers),
+        );
         let mut content = card().gap(px(2.0)).child(heading).child(look).child(
             div()
                 .text_xs()

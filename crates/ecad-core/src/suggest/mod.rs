@@ -6,6 +6,7 @@
 
 mod candidates;
 pub mod cost;
+mod negotiate;
 mod nudge;
 mod paint;
 pub mod pair;
@@ -19,8 +20,9 @@ mod why;
 
 pub use candidates::{
     best_first, candidates_among, candidates_each, candidates_every, candidates_using, ways_tried,
-    Candidate,
+    Candidate, PATHFINDER_SHARE,
 };
+pub use negotiate::{suggest_negotiated, Negotiated};
 pub use nudge::{nudge, nudge_using, nudge_with};
 pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, plan_connection_along, plan_connection_in, Pours};
@@ -40,7 +42,7 @@ use crate::band::Style;
 use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, BoardCopper};
 use crate::connections::End;
-use crate::engine::{self, Job};
+use crate::engine::{self, Job, Run};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::laid::{Laying, PadRef};
@@ -238,14 +240,39 @@ pub fn plan_route_in(
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
     let setup = setup(drawing).ok_or_else(|| Why::plain("There's no board"))?;
-    let style_of = |net: usize| {
+    route_along(router, &setup, style_of(drawing, netlist), request, steer)
+}
+
+/// The style each net's tracks are laid in on the board in `drawing`
+/// (whose nets are `netlist`): its net class's.
+fn style_of<'a>(drawing: &'a Drawing, netlist: &'a Netlist) -> impl Fn(usize) -> Style + 'a {
+    |net: usize| {
         netlist
             .nets
             .get(net)
             .map(|n| net_style(drawing, &n.name, guessed_base(drawing, n)))
             .unwrap_or_default()
+    }
+}
+
+/// The route `request` asks for along `runs`, a way found on Maze's grid
+/// (by PathFinder), threaded onto the map round the copper `router` knows
+/// and pulled tight, in its net class's style; or why it can't be.
+pub(crate) fn lay_found(
+    router: &Router,
+    drawing: &Drawing,
+    netlist: &Netlist,
+    request: Request,
+    runs: &[Run],
+) -> Result<Laying, Why> {
+    let setup = setup(drawing).ok_or_else(|| Why::plain("There's no board"))?;
+    let style_of = style_of(drawing, netlist);
+    let job = Job {
+        router,
+        setup: &setup,
+        style_of: &style_of,
     };
-    route_along(router, &setup, style_of, request, steer)
+    engine::lay_runs(&job, request, runs)
 }
 
 /// A suggestion for each of `wanted` (pairs of pads) on the board in

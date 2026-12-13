@@ -11,11 +11,14 @@
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
-use super::stage::{Finder, Staged};
+use super::stage::{Finder, Ready, Staged};
 use super::{thread, thread_layers, BandShaper, Can, Job, Run, THREAD_SLACK};
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::geometry::{Geometry, Pt, Rect};
+use crate::laid::Laying;
+use crate::route::Start;
+use crate::suggest::{diagnose, Request, Why};
 use crate::topo::{Map, NoWay, Plan, Steer, OUTER, VIA_COST};
 
 /// The finest pitch, millimetres.
@@ -55,7 +58,7 @@ const STEPS: [(i64, i64); 8] = [
     (1, -1),
 ];
 
-const NO_WAY: &str = "No way found on the grid";
+pub(crate) const NO_WAY: &str = "No way found on the grid";
 
 /// Finds a way on a fine grid on every layer, with vias.
 pub struct MazeFinder {
@@ -106,7 +109,55 @@ impl Window {
         })
     }
 
-    fn cells(&self) -> usize {
+    /// The whole board's box as [`Window::round`] makes it with no
+    /// margin: the lattice every connection's part is cut from.
+    pub(crate) fn board(outline: &[Pt]) -> Option<Window> {
+        let first = *outline.first()?;
+        Window::round(first, first, outline, None)
+    }
+
+    /// The cells of `self` whose centres are inside the box round `a` and
+    /// `b` grown by `margin` (`None`: all of them), as a window on the same
+    /// lattice, and the column and row of its first cell in `self`.
+    pub(crate) fn part(&self, a: Pt, b: Pt, margin: Option<f64>) -> (Window, (usize, usize)) {
+        let Some(m) = margin else {
+            return (self.clone(), (0, 0));
+        };
+        let r = Rect::from_corners(
+            Pt::new(a.x.min(b.x) - m, a.y.min(b.y) - m),
+            Pt::new(a.x.max(b.x) + m, a.y.max(b.y) + m),
+        );
+        match self.span(r) {
+            Some(((i0, i1), (j0, j1))) => (
+                Window {
+                    origin: self.at((i0, j0)),
+                    pitch: self.pitch,
+                    nx: i1 - i0 + 1,
+                    ny: j1 - j0 + 1,
+                },
+                (i0, j0),
+            ),
+            None => (self.clone(), (0, 0)),
+        }
+    }
+
+    /// Its columns.
+    pub(crate) fn nx(&self) -> usize {
+        self.nx
+    }
+
+    /// Its rows.
+    pub(crate) fn ny(&self) -> usize {
+        self.ny
+    }
+
+    /// How far apart its cells are, millimetres.
+    pub(crate) fn pitch(&self) -> f64 {
+        self.pitch
+    }
+
+    /// How many cells a layer has.
+    pub(crate) fn cells(&self) -> usize {
         self.nx * self.ny
     }
 
@@ -123,7 +174,8 @@ impl Window {
         j * self.nx + i
     }
 
-    fn cell(&self, index: usize) -> (usize, usize) {
+    /// The cell at `index` in a layer's flat vectors.
+    pub(crate) fn cell(&self, index: usize) -> (usize, usize) {
         (index % self.nx, index / self.nx)
     }
 
@@ -178,11 +230,28 @@ impl Window {
     }
 }
 
+/// The pitch of the whole board's lattice (the one PathFinder's rounds
+/// share), millimetres.
+pub(crate) fn board_pitch(outline: &[Pt]) -> f64 {
+    Window::board(outline).map_or(MAZE_PITCH, |w| w.pitch)
+}
+
 /// Which cells of `window` on `layer` a track of `map`'s width can't be
 /// centred on (true is blocked): off the board, too near its edge, or too
 /// near another net's copper or a keep-out.
 pub(crate) fn blocked(job: &Job, map: &Map, window: &Window, layer: CopperLayer) -> Vec<bool> {
-    let (half, start) = (map.half(), map.start());
+    blocked_for(job, map.start(), map.half(), window, layer)
+}
+
+/// [`blocked`] for a route started on `start`, `half` its width either
+/// side, without a map.
+pub(crate) fn blocked_for(
+    job: &Job,
+    start: Start,
+    half: f64,
+    window: &Window,
+    layer: CopperLayer,
+) -> Vec<bool> {
     let router = job.router;
     let limits = router.limits();
     let outline = &job.setup.outline;
@@ -314,6 +383,290 @@ fn straighten(points: Vec<Pt>) -> Vec<Pt> {
     line
 }
 
+/// What a grid step costs on top of Maze's own: factors of 1 or more,
+/// so the estimate never overestimates.
+pub(crate) trait Toll {
+    /// On a step onto `cell` (an index into the window's cells) on
+    /// stack layer `k`.
+    fn step(&self, k: usize, cell: usize) -> f64;
+    /// On a via at `cell`.
+    fn via(&self, cell: usize) -> f64;
+}
+
+/// The cheapest way across `window` from `from` to `to` (each a point
+/// and its layers as a bitmask), on cells `shut` leaves open (one Vec
+/// per stack layer), with a via where `fits(cell, centre)` says one
+/// fits; each step's cost times `toll`'s. The way's states, start
+/// first (`k * window.cells() + cell`), or why there's none.
+pub(crate) fn find_path(
+    job: &Job,
+    window: &Window,
+    shut: &[Vec<bool>],
+    fits: &mut dyn FnMut(usize, Pt) -> bool,
+    ends: ((Pt, u32), (Pt, u32)),
+    prefer: bool,
+    toll: Option<&dyn Toll>,
+) -> Result<Vec<usize>, NoWay> {
+    let (from, to) = ends;
+    let stack = &job.setup.stack;
+    let first_of = |layers: u32| {
+        stack
+            .iter()
+            .copied()
+            .find(|layer| layers & layer_bit(*layer) != 0)
+    };
+    let n = window.cells();
+    let inner = stack.iter().any(|l| matches!(l, CopperLayer::Inner(_)));
+    let face: Vec<f64> = stack
+        .iter()
+        .map(|l| {
+            if inner && !matches!(l, CopperLayer::Inner(_)) {
+                OUTER
+            } else {
+                1.0
+            }
+        })
+        .collect();
+    let prefer = |k: usize, step: usize| -> f64 {
+        if !prefer {
+            return 1.0;
+        }
+        let (di, dj) = STEPS[step];
+        if di != 0 && dj != 0 {
+            1.0 + (AGAINST - 1.0) / 2.0
+        } else if (dj == 0) == across(stack[k], k) {
+            1.0
+        } else {
+            AGAINST
+        }
+    };
+
+    let states = stack.len() * n;
+    let mut cost = vec![f32::INFINITY; states];
+    let mut parent = vec![u32::MAX; states];
+    let mut closed = vec![false; states];
+    let mut came = vec![START; states];
+    let mut heap = BinaryHeap::new();
+
+    let goal = window.snap(to.0);
+    let goals: Vec<usize> = (0..stack.len())
+        .filter(|k| to.1 & layer_bit(stack[*k]) != 0)
+        .flat_map(|k| {
+            window
+                .near(goal, to.0)
+                .into_iter()
+                .map(move |cell| k * n + window.index(cell))
+        })
+        .filter(|s| !shut[s / n][s % n])
+        .collect();
+    let guess = |k: usize, cell: (usize, usize)| {
+        let off = if to.1 & layer_bit(stack[k]) == 0 {
+            VIA_COST
+        } else {
+            0.0
+        };
+        window.octile(cell, goal) + off
+    };
+
+    for k in 0..stack.len() {
+        if from.1 & layer_bit(stack[k]) == 0 {
+            continue;
+        }
+        for cell in window.near(window.snap(from.0), from.0) {
+            let at = window.index(cell);
+            if shut[k][at] {
+                continue;
+            }
+            let g = from.0.distance(window.at(cell)) * face[k];
+            let s = k * n + at;
+            if (g as f32) < cost[s] {
+                cost[s] = g as f32;
+                heap.push(Open {
+                    guess: g + guess(k, cell),
+                    cost: g,
+                    state: s as u32,
+                });
+            }
+        }
+    }
+    if heap.is_empty() {
+        return Err(NoWay {
+            reason: "The start is too close to another net's copper".into(),
+            near: first_of(from.1).map(|layer| (from.0, layer)),
+        });
+    }
+    if goals.is_empty() {
+        return Err(NoWay {
+            reason: "The end is too close to another net's copper".into(),
+            near: first_of(to.1).map(|layer| (to.0, layer)),
+        });
+    }
+
+    let mut looked = 0;
+    let mut nearest: Option<(f64, Pt, CopperLayer)> = None;
+    let mut found = None;
+    while let Some(Open { state, .. }) = heap.pop() {
+        let s = state as usize;
+        if closed[s] {
+            continue;
+        }
+        closed[s] = true;
+        looked += 1;
+        let (k, at) = (s / n, s % n);
+        let cell = window.cell(at);
+        let here = window.at(cell);
+        let left = here.distance(to.0);
+        if nearest.is_none_or(|(best, _, _)| left < best) {
+            nearest = Some((left, here, stack[k]));
+        }
+        if goals.contains(&s) {
+            found = Some(s);
+            break;
+        }
+        if looked > MAZE_SEARCH_LIMIT {
+            break;
+        }
+        let g = f64::from(cost[s]);
+        let came_here = came[s];
+        let mut relax = |next: usize, g: f64, how: u8, heap: &mut BinaryHeap<Open>| {
+            if closed[next] || (g as f32) >= cost[next] {
+                return;
+            }
+            cost[next] = g as f32;
+            parent[next] = state;
+            came[next] = how;
+            let (k2, c2) = (next / n, window.cell(next % n));
+            heap.push(Open {
+                guess: g + guess(k2, c2),
+                cost: g,
+                state: next as u32,
+            });
+        };
+        let here_shut = &shut[k];
+        for (d, (di, dj)) in STEPS.iter().enumerate() {
+            let (i, j) = (cell.0 as i64 + di, cell.1 as i64 + dj);
+            if i < 0 || j < 0 || i as usize >= window.nx || j as usize >= window.ny {
+                continue;
+            }
+            let next = (i as usize, j as usize);
+            let next_at = window.index(next);
+            if here_shut[next_at] {
+                continue;
+            }
+            let diagonal = *di != 0 && *dj != 0;
+            if diagonal
+                && (here_shut[window.index((next.0, cell.1))]
+                    || here_shut[window.index((cell.0, next.1))])
+            {
+                continue;
+            }
+            let length = if diagonal {
+                std::f64::consts::SQRT_2
+            } else {
+                1.0
+            };
+            let mut step = window.pitch * length * face[k] * prefer(k, d);
+            if let Some(toll) = toll {
+                step *= toll.step(k, next_at);
+            }
+            if came_here < VIA && usize::from(came_here) != d {
+                step += BEND_COST;
+            }
+            relax(k * n + next_at, g + step, d as u8, &mut heap);
+        }
+        if stack.len() > 1 && came_here != VIA && fits(at, here) {
+            let via = match toll {
+                Some(toll) => VIA_COST * toll.via(at),
+                None => VIA_COST,
+            };
+            for (k2, other) in shut.iter().enumerate() {
+                if k2 != k && !other[at] {
+                    relax(k2 * n + at, g + via, VIA, &mut heap);
+                }
+            }
+        }
+    }
+
+    let Some(last) = found else {
+        return Err(NoWay {
+            reason: NO_WAY.into(),
+            near: nearest.map(|(_, at, layer)| (at, layer)),
+        });
+    };
+    let mut path = vec![last];
+    while parent[*path.last().unwrap_or(&last)] != u32::MAX {
+        path.push(parent[*path.last().unwrap_or(&last)] as usize);
+    }
+    path.reverse();
+    Ok(path)
+}
+
+/// `path` as runs, layer by layer, from `from` to `to`, straightened.
+pub(crate) fn runs_of(
+    window: &Window,
+    stack: &[CopperLayer],
+    path: &[usize],
+    from: Pt,
+    to: Pt,
+) -> Vec<Run> {
+    let n = window.cells();
+    let Some(&first) = path.first() else {
+        return Vec::new();
+    };
+    let mut runs = Vec::new();
+    let mut run = Run {
+        layer: stack[first / n],
+        line: vec![from],
+    };
+    for &s in path {
+        let (layer, p) = (stack[s / n], window.at(window.cell(s % n)));
+        if layer != run.layer {
+            let next = Run {
+                layer,
+                line: vec![p],
+            };
+            runs.push(std::mem::replace(&mut run, next));
+        } else {
+            run.line.push(p);
+        }
+    }
+    run.line.push(to);
+    runs.push(run);
+    for run in &mut runs {
+        run.line = straighten(std::mem::take(&mut run.line));
+    }
+    runs
+}
+
+/// The corridor on `map` that follows `runs`: threaded layer by layer,
+/// or the whole way at once if that fails (Maze's fallback).
+pub(crate) fn follow(
+    job: &Job,
+    map: &Map,
+    runs: &[Run],
+    from: (Pt, u32),
+    to: (Pt, u32),
+) -> Result<Plan, NoWay> {
+    thread_layers(job, map, runs, THREAD_SLACK).or_else(|_| {
+        let mut every: Vec<Pt> = Vec::new();
+        for p in runs.iter().flat_map(|run| run.line.iter().copied()) {
+            if every.last() != Some(&p) {
+                every.push(p);
+            }
+        }
+        thread(job, map, &every, from, to, THREAD_SLACK)
+    })
+}
+
+/// The route `request` asks for, along `runs` (a way found on the grid):
+/// threaded onto the map, then pulled tight. Or why it can't be.
+pub(crate) fn lay_runs(job: &Job, request: Request, runs: &[Run]) -> Result<Laying, Why> {
+    let ready = Ready::new(job, request)?;
+    let plan = follow(job, &ready.map, runs, ready.from, ready.to)
+        .map_err(|no| diagnose(job.router, ready.start, ready.half, no))?;
+    Ok(ready.shape(job, request, &plan, &BandShaper))
+}
+
 impl MazeFinder {
     /// One try on `window`: the runs of the way found, layer by layer.
     fn search(
@@ -325,221 +678,21 @@ impl MazeFinder {
         to: (Pt, u32),
     ) -> Result<Vec<Run>, NoWay> {
         let stack = &job.setup.stack;
-        let first_of = |layers: u32| {
-            stack
-                .iter()
-                .copied()
-                .find(|layer| layers & layer_bit(*layer) != 0)
-        };
         // Each layer's blocked cells.
         let shut: Vec<Vec<bool>> = stack
             .iter()
             .map(|layer| blocked(job, map, window, *layer))
             .collect();
-        let n = window.cells();
-        let inner = stack.iter().any(|l| matches!(l, CopperLayer::Inner(_)));
-        let face: Vec<f64> = stack
-            .iter()
-            .map(|l| {
-                if inner && !matches!(l, CopperLayer::Inner(_)) {
-                    OUTER
-                } else {
-                    1.0
-                }
-            })
-            .collect();
-        let prefer = |k: usize, step: usize| -> f64 {
-            if !self.prefer {
-                return 1.0;
+        // Whether a via fits at each cell, worked out when first asked.
+        let mut known = vec![0u8; window.cells()];
+        let mut fits = |at: usize, here: Pt| {
+            if known[at] == 0 {
+                known[at] = if map.via_fits(job.router, here) { 1 } else { 2 };
             }
-            let (di, dj) = STEPS[step];
-            if di != 0 && dj != 0 {
-                1.0 + (AGAINST - 1.0) / 2.0
-            } else if (dj == 0) == across(stack[k], k) {
-                1.0
-            } else {
-                AGAINST
-            }
+            known[at] == 1
         };
-
-        let states = stack.len() * n;
-        let mut cost = vec![f32::INFINITY; states];
-        let mut parent = vec![u32::MAX; states];
-        let mut closed = vec![false; states];
-        let mut came = vec![START; states];
-        let mut heap = BinaryHeap::new();
-
-        let goal = window.snap(to.0);
-        let goals: Vec<usize> = (0..stack.len())
-            .filter(|k| to.1 & layer_bit(stack[*k]) != 0)
-            .flat_map(|k| {
-                window
-                    .near(goal, to.0)
-                    .into_iter()
-                    .map(move |cell| k * n + window.index(cell))
-            })
-            .filter(|s| !shut[s / n][s % n])
-            .collect();
-        let guess = |k: usize, cell: (usize, usize)| {
-            let off = if to.1 & layer_bit(stack[k]) == 0 {
-                VIA_COST
-            } else {
-                0.0
-            };
-            window.octile(cell, goal) + off
-        };
-
-        for k in 0..stack.len() {
-            if from.1 & layer_bit(stack[k]) == 0 {
-                continue;
-            }
-            for cell in window.near(window.snap(from.0), from.0) {
-                let at = window.index(cell);
-                if shut[k][at] {
-                    continue;
-                }
-                let g = from.0.distance(window.at(cell)) * face[k];
-                let s = k * n + at;
-                if (g as f32) < cost[s] {
-                    cost[s] = g as f32;
-                    heap.push(Open {
-                        guess: g + guess(k, cell),
-                        cost: g,
-                        state: s as u32,
-                    });
-                }
-            }
-        }
-        if heap.is_empty() {
-            return Err(NoWay {
-                reason: "The start is too close to another net's copper".into(),
-                near: first_of(from.1).map(|layer| (from.0, layer)),
-            });
-        }
-        if goals.is_empty() {
-            return Err(NoWay {
-                reason: "The end is too close to another net's copper".into(),
-                near: first_of(to.1).map(|layer| (to.0, layer)),
-            });
-        }
-
-        let mut fits = vec![0u8; n];
-        let mut looked = 0;
-        let mut nearest: Option<(f64, Pt, CopperLayer)> = None;
-        let mut found = None;
-        while let Some(Open { state, .. }) = heap.pop() {
-            let s = state as usize;
-            if closed[s] {
-                continue;
-            }
-            closed[s] = true;
-            looked += 1;
-            let (k, at) = (s / n, s % n);
-            let cell = window.cell(at);
-            let here = window.at(cell);
-            let left = here.distance(to.0);
-            if nearest.is_none_or(|(best, _, _)| left < best) {
-                nearest = Some((left, here, stack[k]));
-            }
-            if goals.contains(&s) {
-                found = Some(s);
-                break;
-            }
-            if looked > MAZE_SEARCH_LIMIT {
-                break;
-            }
-            let g = f64::from(cost[s]);
-            let came_here = came[s];
-            let mut relax = |next: usize, g: f64, how: u8, heap: &mut BinaryHeap<Open>| {
-                if closed[next] || (g as f32) >= cost[next] {
-                    return;
-                }
-                cost[next] = g as f32;
-                parent[next] = state;
-                came[next] = how;
-                let (k2, c2) = (next / n, window.cell(next % n));
-                heap.push(Open {
-                    guess: g + guess(k2, c2),
-                    cost: g,
-                    state: next as u32,
-                });
-            };
-            let here_shut = &shut[k];
-            for (d, (di, dj)) in STEPS.iter().enumerate() {
-                let (i, j) = (cell.0 as i64 + di, cell.1 as i64 + dj);
-                if i < 0 || j < 0 || i as usize >= window.nx || j as usize >= window.ny {
-                    continue;
-                }
-                let next = (i as usize, j as usize);
-                if here_shut[window.index(next)] {
-                    continue;
-                }
-                let diagonal = *di != 0 && *dj != 0;
-                if diagonal
-                    && (here_shut[window.index((next.0, cell.1))]
-                        || here_shut[window.index((cell.0, next.1))])
-                {
-                    continue;
-                }
-                let length = if diagonal {
-                    std::f64::consts::SQRT_2
-                } else {
-                    1.0
-                };
-                let mut step = window.pitch * length * face[k] * prefer(k, d);
-                if came_here < VIA && usize::from(came_here) != d {
-                    step += BEND_COST;
-                }
-                relax(k * n + window.index(next), g + step, d as u8, &mut heap);
-            }
-            if stack.len() > 1 && came_here != VIA {
-                if fits[at] == 0 {
-                    fits[at] = if map.via_fits(job.router, here) { 1 } else { 2 };
-                }
-                if fits[at] == 1 {
-                    for (k2, other) in shut.iter().enumerate() {
-                        if k2 != k && !other[at] {
-                            relax(k2 * n + at, g + VIA_COST, VIA, &mut heap);
-                        }
-                    }
-                }
-            }
-        }
-
-        let Some(last) = found else {
-            return Err(NoWay {
-                reason: NO_WAY.into(),
-                near: nearest.map(|(_, at, layer)| (at, layer)),
-            });
-        };
-        let mut path = vec![last];
-        while parent[*path.last().unwrap_or(&last)] != u32::MAX {
-            path.push(parent[*path.last().unwrap_or(&last)] as usize);
-        }
-        path.reverse();
-        let mut runs = Vec::new();
-        let mut run = Run {
-            layer: stack[path[0] / n],
-            line: vec![from.0],
-        };
-        for s in path {
-            let (layer, p) = (stack[s / n], window.at(window.cell(s % n)));
-            if layer != run.layer {
-                let next = Run {
-                    layer,
-                    line: vec![p],
-                };
-                runs.push(std::mem::replace(&mut run, next));
-            } else {
-                run.line.push(p);
-            }
-        }
-        run.line.push(to.0);
-        runs.push(run);
-        for run in &mut runs {
-            run.line = straighten(std::mem::take(&mut run.line));
-        }
-        Ok(runs)
+        let path = find_path(job, window, &shut, &mut fits, (from, to), self.prefer, None)?;
+        Ok(runs_of(window, stack, &path, from.0, to.0))
     }
 }
 
@@ -570,15 +723,7 @@ impl Finder for MazeFinder {
             }
             found => found?,
         };
-        thread_layers(job, map, &runs, THREAD_SLACK).or_else(|_| {
-            let mut every: Vec<Pt> = Vec::new();
-            for p in runs.iter().flat_map(|run| run.line.iter().copied()) {
-                if every.last() != Some(&p) {
-                    every.push(p);
-                }
-            }
-            thread(job, map, &every, from, to, THREAD_SLACK)
-        })
+        follow(job, map, &runs, from, to)
     }
 }
 

@@ -482,7 +482,8 @@ fn ways_that_find_nothing_are_kept_apart_and_rank_last() {
     let failing: Vec<_> = found.iter().filter(|c| c.routed == 0).collect();
     assert_eq!(
         failing.len(),
-        ecad_core::suggest::ways_tried(&board, &[&TEST], true),
+        ecad_core::suggest::ways_tried(&board, &[&TEST], true)
+            - ecad_core::suggest::PATHFINDER_SHARE,
         "each way that found nothing shows, with its reason"
     );
     assert!(failing.iter().all(|c| c

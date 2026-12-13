@@ -68,6 +68,29 @@ impl NetLimits {
         self.pair_gap.get(&(a.min(b), a.max(b))).copied()
     }
 
+    /// The other net of net `net`'s differential pair, if it's in one with
+    /// a gap of its own.
+    pub fn partner(&self, net: usize) -> Option<usize> {
+        self.pair_gap
+            .keys()
+            .filter_map(|&(a, b)| {
+                if a == net {
+                    Some(b)
+                } else if b == net {
+                    Some(a)
+                } else {
+                    None
+                }
+            })
+            .min()
+    }
+
+    /// Net `net`'s clearance set to `gap`, for tests.
+    #[cfg(test)]
+    pub(crate) fn set_gap(&mut self, net: usize, gap: f64) {
+        self.gap.insert(net, gap);
+    }
+
     /// The widest gap any two pieces of copper need: the largest net's, or
     /// the fab's for holes, vias or pads if that's more.
     pub fn widest_gap(&self) -> f64 {

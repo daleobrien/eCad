@@ -12,7 +12,7 @@ use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, polygon_contains};
 use crate::copper_index::Item;
 use crate::geometry::{Geometry, Pt, Rect};
-use crate::route::Router;
+use crate::route::{Router, Start};
 
 /// Why a search found no way, and where it got stuck: the nearest it got
 /// to the end, and on which layer.
@@ -371,32 +371,44 @@ impl Map {
     /// Whether a via fits at `p`: inside the board, clear of its edge and
     /// of every other net's copper on every layer.
     pub fn via_fits(&self, router: &Router, p: Pt) -> bool {
-        let limits = router.limits();
-        let r = self.via_radius;
-        if !polygon_contains(&self.outline, p) {
-            return false;
-        }
-        let n = self.outline.len();
-        let edge = limits.fab.edge + r;
-        if (0..n).any(|i| {
-            Geometry::distance_to_segment(p, self.outline[i], self.outline[(i + 1) % n]) < edge
-        }) {
-            return false;
-        }
-        if !crate::keepout::via_clear(&router.copper().keepouts, p, r) {
-            return false;
-        }
-        let reach = r + limits.widest_gap();
-        let index = router.index();
-        index
-            .near(u32::MAX, Rect::from_corners(p, p).inset(reach))
-            .into_iter()
-            .map(|s| &index.shapes[s])
-            .filter(|shape| !self.start.owns(shape))
-            .filter(|shape| !matches!(shape.item, Item::Keepout(_)))
-            .all(|shape| {
-                let needs = router.needs(self.start, shape).max(limits.fab.via_gap);
-                shape.distance_to_segment(p, p) >= needs + r - 1e-6
-            })
+        via_fits(router, self.start, self.via_radius, &self.outline, p)
     }
+}
+
+/// Whether a via `via_radius` round fits at `p` for a route started on
+/// `start`, on the board with `outline`: inside it, clear of its edge and
+/// of every other net's copper on every layer. [`Map::via_fits`] without
+/// a map.
+pub(crate) fn via_fits(
+    router: &Router,
+    start: Start,
+    via_radius: f64,
+    outline: &[Pt],
+    p: Pt,
+) -> bool {
+    let limits = router.limits();
+    let r = via_radius;
+    if !polygon_contains(outline, p) {
+        return false;
+    }
+    let n = outline.len();
+    let edge = limits.fab.edge + r;
+    if (0..n).any(|i| Geometry::distance_to_segment(p, outline[i], outline[(i + 1) % n]) < edge) {
+        return false;
+    }
+    if !crate::keepout::via_clear(&router.copper().keepouts, p, r) {
+        return false;
+    }
+    let reach = r + limits.widest_gap();
+    let index = router.index();
+    index
+        .near(u32::MAX, Rect::from_corners(p, p).inset(reach))
+        .into_iter()
+        .map(|s| &index.shapes[s])
+        .filter(|shape| !start.owns(shape))
+        .filter(|shape| !matches!(shape.item, Item::Keepout(_)))
+        .all(|shape| {
+            let needs = router.needs(start, shape).max(limits.fab.via_gap);
+            shape.distance_to_segment(p, p) >= needs + r - 1e-6
+        })
 }

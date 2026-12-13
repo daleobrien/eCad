@@ -1220,7 +1220,9 @@ the same control: a grey strip with the chosen option raised in white.
   tried with rip-up ("… · Rip-up"): a connection that failed takes up the
   routes that way laid near where it got stuck, routes first, and lays
   them again, kept only when all of them route; copper already on the
-  board is never taken up. While it runs the card says how many ways are
+  board is never taken up. When no way routes everything, Route also
+  tries **PathFinder**: every connection routed at once, sharing room at
+  a price that rises until they settle; it shows as one more way. While it runs the card says how many ways are
   done, with **Stop**. When it ends the best way is shown as ghosts and
   the top three are listed best first (**Show all** for the rest), the
   best marked **Best**, any with clashes in amber. Each lists how many it routed, their length,

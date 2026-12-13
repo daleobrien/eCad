@@ -17,24 +17,33 @@
 //! [`candidates_every`] runs every engine with every order, for Compare's
 //! **Best of all**, and each way that leaves something unrouted again with
 //! rip-up ("… · Rip-up", [`super::suggest_rip_up`]), carrying on from the
-//! plain way rather than routing it again; [`best_first`] puts
-//! candidates best first.
+//! plain way rather than routing it again; then, unless a way routed
+//! everything with no clashes, **PathFinder**
+//! ([`super::suggest_negotiated`]). [`best_first`] puts candidates best
+//! first.
 
 use std::collections::HashMap;
 
 use super::cost::{bends, ranked, Cost, Figures};
 use super::rip_up::Pass;
-use super::{put, suggest_steered, Suggestion};
+use super::{put, suggest_negotiated, suggest_steered, Suggestion};
 use crate::board::Board;
 use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
-use crate::engine::{default_engine, sequencers, RouteEngine, Sequencer};
+use crate::engine::{default_engine, sequencers, RouteEngine, Sequencer, ShortestFirst};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::rules::NetLimits;
 use crate::topo::Steer;
+
+/// How many ways' worth of steps PathFinder counts for the progress in
+/// Best of all: round 1, the laying, and as many again for later rounds.
+pub const PATHFINDER_SHARE: usize = 3;
+
+/// The most connections PathFinder is run on in Best of all.
+const PATHFINDER_MOST: usize = 200;
 
 /// One way of routing the connections asked for, and how it scores.
 #[derive(Clone, Debug, PartialEq)]
@@ -199,7 +208,8 @@ pub fn candidates_every(
 
 /// How many ways [`candidates_among`] (or with `every`,
 /// [`candidates_every`]) tries with `engines` on a board of `layers`. With
-/// `every`, each way has a rip-up twin, so counts twice.
+/// `every`, each way has a rip-up twin, so counts twice, and PathFinder
+/// counts [`PATHFINDER_SHARE`].
 pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bool) -> usize {
     let mut n = 0;
     for (e, engine) in engines.iter().enumerate() {
@@ -208,6 +218,9 @@ pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bo
                 n += if every { 2 } else { 1 };
             }
         }
+    }
+    if every {
+        n += PATHFINDER_SHARE;
     }
     n
 }
@@ -311,6 +324,35 @@ fn ways(
                 if !each() {
                     return out;
                 }
+            }
+        }
+    }
+    if every {
+        // PathFinder, only where no way routed everything cleanly: there
+        // it can only gain on quality, for a Maze pass's time.
+        let share = PATHFINDER_SHARE * wanted.len();
+        let clean = out
+            .iter()
+            .any(|c| c.routed == c.suggestions.len() && c.clashes == 0);
+        let mut made = 0;
+        if !clean && wanted.len() <= PATHFINDER_MOST {
+            let order = ShortestFirst.order(board, wanted);
+            let mut counted = || {
+                made += 1;
+                each()
+            };
+            let Some(found) = suggest_negotiated(drawing, footprints, &order, &mut counted) else {
+                return out;
+            };
+            keep(
+                &mut out,
+                done,
+                score(drawing, footprints, "PathFinder", found.suggestions),
+            );
+        }
+        for _ in made..share {
+            if !each() {
+                return out;
             }
         }
     }

@@ -14,7 +14,7 @@ mod tests;
 
 pub use guide::{Guide, LayerPaint, Steer};
 pub use search::NoWay;
-pub(crate) use search::OUTER;
+pub(crate) use search::{via_fits, OUTER};
 pub use space::{Face, FreeSpace};
 
 use crate::board::CopperLayer;

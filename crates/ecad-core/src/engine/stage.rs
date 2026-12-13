@@ -106,48 +106,30 @@ impl RouteEngine for Staged {
     }
 
     fn route(&self, job: &Job, request: Request, steer: Steer<'_>) -> Result<Laying, Why> {
-        let Ready {
-            start,
-            net,
-            width,
-            half,
-            map,
-            from,
-            to,
-        } = Ready::new(job, request)?;
-        let router = job.router;
-        let copper = router.copper();
+        let ready = Ready::new(job, request)?;
         let plan = self
             .finder
-            .find(job, &map, from, to, steer)
-            .map_err(|no| diagnose(router, start, half, no))?;
-        let ends = Ends {
-            from: request.from,
-            from_pad: pad_ref(copper, request.from, from.1),
-            to: request.to,
-            to_pad: pad_ref(copper, request.to, to.1),
-        };
-        let style = (job.style_of)(net);
-        Ok(self.shaper.shape(job, &map, &plan, (style, width), ends))
+            .find(job, &ready.map, ready.from, ready.to, steer)
+            .map_err(|no| diagnose(job.router, ready.start, ready.half, no))?;
+        Ok(ready.shape(job, request, &plan, self.shaper))
     }
 }
 
-/// What a request works out to before a finder runs: where it starts, its
-/// net and track width, and the map of free space to find a way across.
-pub(crate) struct Ready {
+/// What a request works out to before any map is made: where it starts,
+/// its net and track width, and its ends.
+pub(crate) struct Aim {
     pub start: Start,
     pub net: usize,
     pub width: f64,
     pub half: f64,
-    pub map: Map,
     /// Each end: a point and the layers it is on, as a bitmask.
     pub from: (Pt, u32),
     pub to: (Pt, u32),
 }
 
-impl Ready {
+impl Aim {
     /// Works out `request` on `job`'s board, or why it can't start.
-    pub(crate) fn new(job: &Job, request: Request) -> Result<Self, Why> {
+    pub(crate) fn new(job: &Job, request: Request) -> Result<Aim, Why> {
         let (router, setup) = (job.router, job.setup);
         let copper = router.copper();
         let (pad_from, pad_to) = end_layers(copper, request.from, request.to);
@@ -167,9 +149,44 @@ impl Ready {
             .width
             .or_else(|| router.limits().width(Some(net)))
             .unwrap_or(setup.track_width);
-        let half = width / 2.0;
+        Ok(Aim {
+            start,
+            net,
+            width,
+            half: width / 2.0,
+            from: (request.from, from_layers),
+            to: (request.to, to_layers),
+        })
+    }
+}
+
+/// What a request works out to before a finder runs: where it starts, its
+/// net and track width, and the map of free space to find a way across.
+pub(crate) struct Ready {
+    pub start: Start,
+    pub net: usize,
+    pub width: f64,
+    pub half: f64,
+    pub map: Map,
+    /// Each end: a point and the layers it is on, as a bitmask.
+    pub from: (Pt, u32),
+    pub to: (Pt, u32),
+}
+
+impl Ready {
+    /// Works out `request` on `job`'s board, or why it can't start.
+    pub(crate) fn new(job: &Job, request: Request) -> Result<Self, Why> {
+        let Aim {
+            start,
+            net,
+            width,
+            half,
+            from,
+            to,
+        } = Aim::new(job, request)?;
+        let setup = job.setup;
         let map = Map::new(
-            router,
+            job.router,
             start,
             half,
             setup.via.0,
@@ -182,8 +199,28 @@ impl Ready {
             width,
             half,
             map,
-            from: (request.from, from_layers),
-            to: (request.to, to_layers),
+            from,
+            to,
         })
+    }
+
+    /// The copper for `plan`, a way across its map for `request`, shaped
+    /// by `shaper` in its net's style.
+    pub(crate) fn shape(
+        &self,
+        job: &Job,
+        request: Request,
+        plan: &Plan,
+        shaper: &dyn Shaper,
+    ) -> Laying {
+        let copper = job.router.copper();
+        let ends = Ends {
+            from: request.from,
+            from_pad: pad_ref(copper, request.from, self.from.1),
+            to: request.to,
+            to_pad: pad_ref(copper, request.to, self.to.1),
+        };
+        let style = (job.style_of)(self.net);
+        shaper.shape(job, &self.map, plan, (style, self.width), ends)
     }
 }

@@ -629,6 +629,32 @@ and in `roadmap.md` Stage 10, and a progress-log entry.
 The Code session builds exactly this; if something here can't work, stop
 and say what and why.*
 
+*Done 2026-12-13, as written but for the laying, which holds the
+others' room (below): laid as first designed, `crowded()` settled in
+round 10 but its short way, pulled tight while the long one wasn't laid
+yet, closed the gap the rounds had left. Other small changes: the
+board's grid way held half a pitch wider either side (exactly as wide,
+the long one still couldn't be threaded past it, its room 0.1 mm);
+`Window::pitch` and `engine::board_pitch`; `Router::lay` split into
+`add` and `refile`; the marks tests on a 0.1 mm grid use the nearest
+cell to each "± 0.05" distance; `walled_off()` in `tests/common` has
+`maze_engine.rs`'s 40 × 30 mm outline, as `suggest_negotiated` reads the
+board's own. No constant tuned: `crowded()` settles in round 10
+(`fights` 2 nine times, then 0), `both_inside()` stops by the stall
+rule. 36Keys has changed since the design: 14 connections, 3 joined
+already, so 11 to route. PathFinder routes 8, as Maze · Shortest first
+does (the 3 left are blocked by pads), in 2 rounds (2 ways fought in
+round 1, 2 searches in round 2, none widened), 0.65 s: round 1 0.17 s
+(making areas 0.02 s), round 2 under 1 ms, the laying 0.34 s, the rest
+setting up (`joined`, the pours' ways). Two keys (0.25 mm and 0.5 mm
+tracks, 0.2 mm gaps), 830,000 cells a layer on 4 layers at 0.1 mm: the
+crowd is 21.6 MB. It is Route's best: 99.5 mm, 12 vias, score 1.64,
+against Maze · Shortest first's 102.6 mm, 10 vias, 1.66. Route took
+4.2 s before and 4.9–5.0 s after (release); Maze lays the same copper
+as before. Where a way routes everything (the 8, alone), PathFinder
+would score 1.63 against the best way's 1.65 (scored without the
+margin): a small gain, so it stays off there.*
+
 ### What the code does now
 
 Every way of routing many connections lays them one at a time.
@@ -1165,6 +1191,28 @@ Exported from `suggest/mod.rs` with `Negotiated`.
    after each laying.
 6. `Settled::None` keeps its `Why`. Results in `wanted`'s order.
 
+### Laying holds the others' room
+
+Each way is pulled tight as it's laid. Laid while the ways after it
+aren't on the board yet, it takes back the room the rounds left them: on
+`crowded()` the short way, laid first, snaps back onto the pads' corners
+across the gap's mouth, and the long one can't get out (in either order).
+So the laying holds the others' room:
+
+- Before the first laying, every `Way`'s grid runs become copper on its
+  net in a working `Router` (`Router::add` for each, then one
+  `Router::refile`): a track per run at its net's width, a via where one
+  run meets the next, each half the board grid's pitch wider either side
+  (the grid judges gaps to half a pitch, and the copper laid may stray
+  that far).
+- Each lane is laid round the working router as designed (its threaded
+  way, pour or Maze's own try). Its own held copper is left in: it's on
+  its own net, so `Start::owns` ignores it.
+- After each lane (laid, failed or found joined), the working router is
+  made again: the real router, grown with what's been laid, plus the
+  held copper of the lanes still to lay.
+- The held copper never reaches the drawing or the suggestions.
+
 Two small splits, so the laying goes through the same code as every other
 way:
 
@@ -1410,8 +1458,9 @@ progress-log entry.
    `thread_layers(job, map, &runs, slack)` for one that changes layer), and
    declare
    `pub static <NAME>: Staged = Staged { …, shaper: &BandShaper }`.
-3. If it routes many connections together: implement `RouteEngine`
-   directly, with `route_many` (after R13).
+3. If it routes many connections together: a loop in `suggest/` beside
+   `suggest_steered`, rip-up's `Pass` and `suggest_negotiated`, run as a
+   way in `candidates.rs`'s `ways`.
 4. If it decides the order or steering of many connections: implement
    `Sequencer` and add it to `sequencers()` so Route tries it.
 5. Add it to `ENGINES` in `engine/mod.rs`.

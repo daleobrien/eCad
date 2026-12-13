@@ -1682,3 +1682,34 @@ original Swift sources have been removed from the repository.
   gain on quality, for a Maze pass's time); Route's pick can't get worse,
   Maze · Shortest first being among its ways. `ways_tried` adds 3 ways'
   worth of steps. The app doesn't change.
+- **2026-12-13 (R13):** PathFinder (negotiated congestion).
+  `engine/negotiate.rs` has `negotiate` (with `Ask`, `Settled`, `Fight`,
+  `Rounds`, `NEGOTIATE_ROUNDS`): every connection routed on Maze's grid
+  at once, a shared history and marks per kind of lane on one
+  whole-board lattice, present from 0.5 rising 1.5× a round to 100, the
+  round with the fewest fights kept. Maze's search is split out
+  (`find_path` with a `Toll`, `runs_of`, `follow`, `blocked_for`,
+  `Window::board` / `part`, `topo::via_fits`, `Aim`, `Ready::shape`,
+  `lay_runs`) and lays the same copper as before (checked on 36Keys).
+  `suggest/negotiate.rs` has `suggest_negotiated` and `Negotiated`: the
+  rounds, then pour joins, clean ways and those that fought laid one by
+  one. Laid as first designed, R11's crowded board settled in round 10
+  but the short way, pulled tight before the long one was laid, closed
+  the gap the rounds had left; so the laying now holds the room of the
+  ways still to lay, as copper on their nets in a working router (each
+  grid way half a pitch wider either side; `Router::lay` split into
+  `add` and `refile`), made again after each laying. Best of all runs it
+  once as "PathFinder" when no way routes everything cleanly (at most
+  200 connections), and `ways_tried(_, _, true)` adds
+  `PATHFINDER_SHARE` (3). `NetLimits::partner` is new. R11's boards
+  moved to `tests/common/mod.rs`; tests in `tests/negotiate.rs` and
+  `engine/tests.rs`. Small changes from the design: `Window::pitch` and
+  `engine::board_pitch`, a test-only `NetLimits::set_gap`, the marks
+  tests use the nearest grid cell to each "± 0.05" distance, the
+  walled-off test board has `maze_engine.rs`'s outline, and a pour join
+  found joined already is left out as `suggest_steered` does. No
+  constant tuned. 36Keys has changed since the design (14 connections,
+  11 to route): PathFinder routes 8 as Maze · Shortest first does, in
+  2 rounds and 0.65 s, and is Route's best (score 1.64 against 1.66);
+  Route took 4.2 s and now 4.9–5.0 s (release). No drawing file format
+  change.

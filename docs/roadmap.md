@@ -121,7 +121,9 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   again; kept only when all of them route. Best of all's " · Rip-up" ways.
 - [x] **R12:** cheap trial routing: a run builds one router and grows it
   with each route it lays, rather than making one for every connection.
-- [ ] **R13:** PathFinder (negotiated congestion).
+- [x] **R13:** PathFinder (negotiated congestion): every connection
+  routed at once on Maze's grid, sharing room at a rising price until they
+  settle; a "PathFinder" way in Best of all when no way routes everything.
 - [ ] **R14:** bus routing for bundles.
 - [ ] **R15:** MCTS with A\*.
 - [ ] **R16:** push and shove.

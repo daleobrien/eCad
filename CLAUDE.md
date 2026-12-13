@@ -75,7 +75,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `topo/` — the new router's map: per-layer free space triangulated with
   `spade`, A* corridor search with vias (`Map`, `Plan`, `NoWay`), steered
   by a `Guide` stroke and `LayerPaint` (`Steer`)
-- `engine/` — routing engines (R): the `RouteEngine` trait and registry, stages (`Finder`, `Shaper`, `Sequencer`, `Staged`), the Topological engine, `thread` (a polyline into a `topo::Plan`; `thread_layers` for runs on several layers joined by vias), `maze.rs` (Maze: A* on a fine grid on every layer, with vias), Compare's orders (`order.rs`)
+- `engine/` — routing engines (R): the `RouteEngine` trait and registry, stages (`Finder`, `Shaper`, `Sequencer`, `Staged`), the Topological engine, `thread` (a polyline into a `topo::Plan`; `thread_layers` for runs on several layers joined by vias), `maze.rs` (Maze: A* on a fine grid on every layer, with vias; its search split out as `find_path` with a `Toll`), `negotiate.rs` (PathFinder's rounds on Maze's grid: negotiated congestion, marks per kind of lane), Compare's orders (`order.rs`)
 - `band/` — rubber band: funnel pull, 45°/any-angle `Style`, `tighten`
 - `laid/` — routes the new router laid (`Board.routes`): `lay`, `reflow`,
   `reflow_routes`, fingerprints (hand edits pin a route)
@@ -86,7 +86,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   stroke, a `topo::Guide`), `nudge` (lay a route again through a point), `paint` (routes onto a
   brushed layer), `pour_link` (joining through a pour: stubs, vias, via in pad;
   `plan_connection`), `reroute` (Re-route: a laid route or hand-drawn
-  pad-to-pad run laid again), `rip_up` (rip-up and retry: a connection
+  pad-to-pad run laid again), `negotiate` (the PathFinder run and its
+  laying, each way laid round the room the others still hold), `rip_up` (rip-up and retry: a connection
   that failed takes up the run's routes in its way, kept only when all
   route again; Best of all's " · Rip-up" ways)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias

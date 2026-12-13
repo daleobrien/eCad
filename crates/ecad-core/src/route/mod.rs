@@ -15,7 +15,7 @@ pub(crate) use bends::bends;
 
 use std::collections::HashMap;
 
-use crate::board::CopperLayer;
+use crate::board::{CopperLayer, Track, Via};
 use crate::board_copper::BoardCopper;
 use crate::copper_index::{Clash, CopperIndex, Item, Shape};
 use crate::footprint::Footprint;
@@ -106,15 +106,25 @@ impl Router {
     /// board: its tracks and vias go after the others, in the pad's group
     /// (it's the pad's net), and the copper is filed again.
     pub fn lay(&mut self, laying: &Laying, pad: usize) {
+        self.add(&laying.tracks, &laying.vias, pad);
+        self.refile();
+    }
+
+    /// Add `tracks` and `vias` from pad `pad` as [`Router::lay`] does,
+    /// without filing the copper again: several at once, then
+    /// [`Router::refile`].
+    pub(crate) fn add(&mut self, tracks: &[Track], vias: &[Via], pad: usize) {
         let copper = &mut self.copper;
         let group = copper.group[pad];
         let at = copper.track_base() + copper.tracks.len();
-        copper
-            .group
-            .splice(at..at, laying.tracks.iter().map(|_| group));
-        copper.group.extend(laying.vias.iter().map(|_| group));
-        copper.tracks.extend(laying.tracks.iter().cloned());
-        copper.vias.extend(laying.vias.iter().cloned());
+        copper.group.splice(at..at, tracks.iter().map(|_| group));
+        copper.group.extend(vias.iter().map(|_| group));
+        copper.tracks.extend(tracks.iter().cloned());
+        copper.vias.extend(vias.iter().cloned());
+    }
+
+    /// File the copper again, after [`Router::add`].
+    pub(crate) fn refile(&mut self) {
         self.index = CopperIndex::new(&self.copper, self.limits.widest_gap());
     }
 

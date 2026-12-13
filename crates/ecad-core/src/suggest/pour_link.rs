@@ -123,16 +123,21 @@ pub fn plan_connection_in(
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
     let direct = super::plan_route_in(router, drawing, netlist, request, steer);
-    let has_pours = drawing
-        .board_page_index()
-        .and_then(|page| drawing.pages[page].board.as_ref())
-        .is_some_and(|board| !board.zones.is_empty());
-    if !has_pours {
-        return direct;
-    }
-    let fills = pours.of(drawing, footprints);
-    let Some((by_pour, laying)) =
-        through_pour(router, drawing, footprints, netlist, fills, request)
+    plan_connection_with(router, drawing, footprints, netlist, pours, request, direct)
+}
+
+/// [`plan_connection_in`] with its route across, `direct`, already found:
+/// that, or through the pour where that costs less.
+pub(crate) fn plan_connection_with(
+    router: &Router,
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    pours: &mut Pours,
+    request: Request,
+    direct: Result<Laying, Why>,
+) -> Result<Laying, Why> {
+    let Some((by_pour, laying)) = pour_way(router, drawing, footprints, netlist, pours, request)
     else {
         return direct;
     };
@@ -140,6 +145,28 @@ pub fn plan_connection_in(
         Ok(straight) if cost(&straight) <= by_pour => Ok(straight),
         _ => Ok(laying),
     }
+}
+
+/// The connection `request` asks for made through a pour of its net, and
+/// what that costs; `None` on a board without pours, or as
+/// [`through_pour`] finds none.
+pub(crate) fn pour_way(
+    router: &Router,
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    pours: &mut Pours,
+    request: Request,
+) -> Option<(f64, Laying)> {
+    let has_pours = drawing
+        .board_page_index()
+        .and_then(|page| drawing.pages[page].board.as_ref())
+        .is_some_and(|board| !board.zones.is_empty());
+    if !has_pours {
+        return None;
+    }
+    let fills = pours.of(drawing, footprints);
+    through_pour(router, drawing, footprints, netlist, fills, request)
 }
 
 /// A piece of a pour of the net being joined.

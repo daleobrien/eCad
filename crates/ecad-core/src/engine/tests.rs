@@ -485,3 +485,215 @@ fn steering_tools_use_the_default_with_an_engine_that_cannot_steer() {
     assert_eq!(steerable(&MAZE).id(), "topo");
     assert_eq!(steerable(&TEST).id(), "topo");
 }
+
+/// A 10 mm square board's outline, from the origin.
+fn square_outline() -> Vec<Pt> {
+    vec![
+        Pt::new(0.0, 0.0),
+        Pt::new(10.0, 0.0),
+        Pt::new(10.0, 10.0),
+        Pt::new(0.0, 10.0),
+    ]
+}
+
+#[test]
+fn a_part_of_the_board_lattice_shares_its_cells() {
+    let board = maze::Window::board(&maze_setup(vec![CopperLayer::Top]).outline).unwrap();
+    let (part, (i0, j0)) = board.part(Pt::new(2.0, -1.0), Pt::new(8.0, 1.0), Some(2.0));
+    assert!(part.nx() < board.nx() && part.ny() < board.ny());
+    let (nx, ny) = (part.nx() - 1, part.ny() - 1);
+    for (i, j) in [(0, 0), (nx, 0), (0, ny), (nx, ny)] {
+        let d = part.at((i, j)).distance(board.at((i + i0, j + j0)));
+        assert!(d < 1e-9, "{d} at ({i}, {j})");
+    }
+    assert_eq!(
+        board.part(Pt::ORIGIN, Pt::ORIGIN, None),
+        (board.clone(), (0, 0))
+    );
+}
+
+/// A toll of 50 on cells with x from 9 to 11 and |y| under 3.
+struct Band<'a> {
+    window: &'a maze::Window,
+}
+
+impl maze::Toll for Band<'_> {
+    fn step(&self, _k: usize, cell: usize) -> f64 {
+        let p = self.window.at(self.window.cell(cell));
+        if (9.0..=11.0).contains(&p.x) && p.y.abs() < 3.0 {
+            50.0
+        } else {
+            1.0
+        }
+    }
+
+    fn via(&self, _cell: usize) -> f64 {
+        1.0
+    }
+}
+
+#[test]
+fn a_toll_sends_the_grid_search_round() {
+    let router = thread_router(false);
+    let setup = maze_setup(vec![CopperLayer::Top]);
+    let ready = ready_across(&router, &setup);
+    let style = |_| Style::Diagonal;
+    let job = Job {
+        router: &router,
+        setup: &setup,
+        style_of: &style,
+    };
+    let window =
+        maze::Window::round(ready.from.0, ready.to.0, &setup.outline, Some(MAZE_MARGIN)).unwrap();
+    let shut = vec![maze::blocked_for(
+        &job,
+        ready.start,
+        ready.half,
+        &window,
+        CopperLayer::Top,
+    )];
+    let mut fits = |_: usize, _: Pt| false;
+    let ends = (ready.from, ready.to);
+    let points = |path: Vec<usize>| -> Vec<Pt> {
+        path.into_iter()
+            .map(|s| window.at(window.cell(s % window.cells())))
+            .collect()
+    };
+    let plain = maze::find_path(&job, &window, &shut, &mut fits, ends, false, None).unwrap();
+    assert!(points(plain).iter().all(|p| p.y.abs() < 0.5));
+    let band = Band { window: &window };
+    let round = maze::find_path(&job, &window, &shut, &mut fits, ends, false, Some(&band));
+    let round = points(round.unwrap());
+    assert!(
+        round
+            .iter()
+            .any(|p| (p.x - 10.0).abs() < 0.05 && p.y.abs() >= 3.0),
+        "{round:?}"
+    );
+}
+
+/// A crowd on a 10 mm square board, one layer per `layers`, with `keys`.
+fn new_crowd(layers: usize, keys: Vec<negotiate::Key>) -> negotiate::Crowd {
+    let board = maze::Window::board(&square_outline()).unwrap();
+    negotiate::Crowd::new(board, layers, keys)
+}
+
+/// The cell `about` millimetres from the board's middle cell (as near as
+/// the grid has one), checked to be on the same side of `radius`.
+fn probe(crowd: &negotiate::Crowd, about: f64, radius: f64) -> usize {
+    let board = &crowd.board;
+    let (mut best, mut cell) = (f64::INFINITY, (50, 50));
+    for dj in 0..20 {
+        for di in 0..20 {
+            let d = (f64::from(di) * board.pitch()).hypot(f64::from(dj) * board.pitch());
+            if (d - about).abs() < (best - about).abs() {
+                (best, cell) = (d, (50 + di as usize, 50 + dj as usize));
+            }
+        }
+    }
+    assert!((best - about).abs() < 0.02, "{best} for {about}");
+    assert_eq!(best < radius, about < radius, "{best} for {about}");
+    board.index(cell)
+}
+
+#[test]
+fn marks_reach_clearance_plus_both_half_widths() {
+    let key = negotiate::Key {
+        half: 0.125,
+        gap: 0.2,
+        partner: None,
+    };
+    let mut crowd = new_crowd(1, vec![key]);
+    let limits = NetLimits::uniform(0.2, FabLimits::default());
+    // Along row 50, from column 20 to 80.
+    let row: Vec<usize> = (20..80).map(|i| crowd.board.index((i, 50))).collect();
+    let marked = crowd.stamps(&limits, 0.3, Some(0), 0.125, &row);
+    crowd.add(&marked);
+    // The reach is 0.125 + 0.2 + 0.125 = 0.45 mm.
+    assert!(
+        crowd.marks[0][crowd.board.index((50, 54))] > 0,
+        "0.4 mm off"
+    );
+    assert_eq!(crowd.marks[0][crowd.board.index((50, 55))], 0, "0.5 mm off");
+    assert!(crowd.marks[0][crowd.board.index((50, 46))] > 0);
+    assert_eq!(crowd.marks[0][crowd.board.index((50, 45))], 0);
+}
+
+#[test]
+fn marks_are_exact_for_each_kind_of_lane() {
+    let narrow = negotiate::Key {
+        half: 0.15,
+        gap: 0.2,
+        partner: None,
+    };
+    let wide = negotiate::Key {
+        half: 0.4,
+        gap: 0.3,
+        partner: None,
+    };
+    let mut limits = NetLimits::uniform(0.2, FabLimits::default());
+    limits.set_gap(0, 0.2);
+    limits.set_gap(1, 0.2);
+    limits.set_gap(2, 0.3);
+    let mut crowd = new_crowd(1, vec![narrow, wide]);
+    let middle = crowd.board.index((50, 50));
+    // Net A's way, one cell, 0.15 mm either side.
+    let marked = crowd.stamps(&limits, 0.3, Some(0), 0.15, &[middle]);
+    crowd.add(&marked);
+    // B (narrow): 0.15 + 0.2 + 0.15; C (wide): 0.4 + 0.3 + 0.15.
+    for (key, reach) in [(0, 0.5), (1, 0.85)] {
+        let near = probe(&crowd, reach - 0.05, reach);
+        let far = probe(&crowd, reach + 0.05, reach);
+        assert!(crowd.marks[key][near] > 0, "key {key} inside {reach}");
+        assert_eq!(crowd.marks[key][far], 0, "key {key} outside {reach}");
+    }
+    // A and B a pair 0.1 mm apart: B's key is its own.
+    limits.set_pair_gap(0, 1, 0.1);
+    let paired = negotiate::Key {
+        partner: Some(0),
+        ..narrow
+    };
+    let mut crowd = new_crowd(1, vec![paired]);
+    let marked = crowd.stamps(&limits, 0.3, Some(0), 0.15, &[middle]);
+    crowd.add(&marked);
+    let reach = 0.15 + 0.1 + 0.15;
+    assert!(crowd.marks[0][probe(&crowd, reach - 0.05, reach)] > 0);
+    assert_eq!(crowd.marks[0][probe(&crowd, reach + 0.05, reach)], 0);
+}
+
+#[test]
+fn a_via_marks_by_its_own_size() {
+    let key = negotiate::Key {
+        half: 0.15,
+        gap: 0.2,
+        partner: None,
+    };
+    let fab = FabLimits {
+        via_gap: 0.3,
+        ..FabLimits::default()
+    };
+    let limits = NetLimits::uniform(0.2, fab);
+    let mut crowd = new_crowd(2, vec![key]);
+    let cells = crowd.board.cells();
+    let middle = crowd.board.index((50, 50));
+    // A via (0.6 mm, so 0.3 round) at the middle: on layer 0, then 1.
+    let marked = crowd.stamps(&limits, 0.3, Some(0), 0.15, &[middle, cells + middle]);
+    crowd.add(&marked);
+    let reach = 0.15 + 0.3 + 0.3;
+    for layer in 0..2 {
+        let near = probe(&crowd, reach - 0.05, reach);
+        let far = probe(&crowd, reach + 0.05, reach);
+        assert!(crowd.marks[0][layer * cells + near] > 0);
+        assert_eq!(crowd.marks[0][layer * cells + far], 0);
+    }
+    let reach = 0.3 + 0.3 + 0.3;
+    assert!(crowd.via_marks[0][probe(&crowd, reach - 0.05, reach)] > 0);
+    assert_eq!(crowd.via_marks[0][probe(&crowd, reach + 0.05, reach)], 0);
+    // A track 0.15 mm either side marks vias' cells at 0.3 + 0.3 + 0.15.
+    let mut crowd = new_crowd(2, vec![key]);
+    let marked = crowd.stamps(&limits, 0.3, Some(0), 0.15, &[middle]);
+    crowd.add(&marked);
+    let reach = 0.3 + 0.3 + 0.15;
+    assert!(crowd.via_marks[0][probe(&crowd, reach - 0.05, reach)] > 0);
+    assert_eq!(crowd.via_marks[0][probe(&crowd, reach + 0.05, reach)], 0);
+}

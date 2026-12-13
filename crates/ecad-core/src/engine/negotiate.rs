@@ -1,0 +1,767 @@
+//! PathFinder (R13): every connection routed on Maze's grid at once, with
+//! negotiated congestion. Ways may share room at a price, and the price
+//! rises each round where they do, until none does or the rounds run out.
+//!
+//! Congestion is kept on one grid over the whole board: a history, shared
+//! by every connection, of where ways kept meeting; and marks, one set for
+//! each kind of lane (its half width, its net's gap, its pair partner),
+//! counting the other ways too close for a centreline of that kind. Each
+//! connection's blocked cells are its own, as Maze makes them, on its part
+//! of the same grid. The rounds never change the board: the ways found are
+//! laid afterwards ([`crate::suggest::suggest_negotiated`]).
+
+use super::maze::{blocked_for, find_path, runs_of, Toll, Window, MAZE_MARGIN, NO_WAY};
+use super::stage::Aim;
+use super::{Job, Run};
+use crate::geometry::{Geometry, Pt};
+use crate::laid::Laying;
+use crate::rules::NetLimits;
+use crate::suggest::{diagnose, Request, Why};
+use crate::topo::{via_fits, NoWay, VIA_COST};
+
+/// The most rounds.
+pub const NEGOTIATE_ROUNDS: usize = 30;
+
+/// Rounds without fewer fights, once the present factor is at its cap,
+/// before it stops.
+const NEGOTIATE_STALL: usize = 6;
+
+/// Every this many rounds, a way still fighting has its window's margin
+/// doubled.
+const NEGOTIATE_WIDEN: usize = 2;
+
+/// The present factor in round 2 (round 1 is 0).
+const PRESENT_FIRST: f64 = 0.5;
+
+/// The present factor's growth each round after.
+const PRESENT_GROWTH: f64 = 1.5;
+
+/// The present factor's cap, so costs stay well inside `f32`.
+const PRESENT_MOST: f64 = 100.0;
+
+/// Added to a cell's history each round it's over-used.
+const HISTORY_STEP: f64 = 0.5;
+
+/// The most kinds of lane given their own marks.
+const MARK_KEYS: usize = 8;
+
+/// One connection to route, and another way to make it that the rounds
+/// can't move (through its pour: what it costs, as `pour_link::cost`
+/// counts, and its copper), if there is one.
+pub struct Ask {
+    pub request: Request,
+    pub pour: Option<(f64, Laying)>,
+}
+
+/// Where a way shares room with other nets' ways.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fight {
+    /// The first place on the way, board millimetres.
+    pub at: Pt,
+    /// The nets of the ways it shares room with, sorted, each once.
+    pub nets: Vec<usize>,
+}
+
+/// What the rounds found for one connection.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Settled {
+    /// A way on the grid, layer by layer, and where it still shares room
+    /// with other nets' ways, if it does.
+    Way {
+        runs: Vec<Run>,
+        fight: Option<Fight>,
+    },
+    /// Its pour costs no more than its way on the grid: made through the
+    /// pour, its stubs' room held from round 1 on.
+    Pour,
+    /// No way on the grid even with the board to itself, and no pour.
+    None(Why),
+}
+
+/// What the rounds found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rounds {
+    /// One for each ask, in order.
+    pub settled: Vec<Settled>,
+    /// How many rounds ran.
+    pub rounds: usize,
+    /// How many ways still fought in the round kept.
+    pub fighting: usize,
+    /// How many fought after each round, first to last: for the tests and
+    /// for tuning.
+    pub fights: Vec<usize>,
+}
+
+/// A kind of lane: its half width, its net's gap, and its differential
+/// pair's other net. Lanes with equal keys share marks.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(super) struct Key {
+    pub half: f64,
+    pub gap: f64,
+    pub partner: Option<usize>,
+}
+
+/// What a lane stamped, per key: the board states it marked in `marks`
+/// and the board cells in `via_marks`, each sorted, each once.
+pub(super) type Marked = Vec<(Vec<u32>, Vec<u32>)>;
+
+/// The congestion on the whole board.
+pub(super) struct Crowd {
+    /// The lattice every lane's part is cut from.
+    pub board: Window,
+    layers: usize,
+    pub keys: Vec<Key>,
+    /// Per key, how many other lanes are too close for a centreline of
+    /// that key, by board state (`k * board.cells() + cell`).
+    pub marks: Vec<Vec<u8>>,
+    /// Per key, the same for a via, by board cell (a via goes through
+    /// every layer).
+    pub via_marks: Vec<Vec<u8>>,
+    /// How much each board state has been over-used, shared by every key.
+    history: Vec<f32>,
+}
+
+/// A piece of copper a lane stamps: a track piece (from, to, half its
+/// width) on stack layer `Some(k)`, or a via (at, at, its radius) on
+/// every layer with `None`.
+type Piece = (Option<usize>, Pt, Pt, f64);
+
+impl Crowd {
+    pub(super) fn new(board: Window, layers: usize, keys: Vec<Key>) -> Crowd {
+        let cells = board.cells();
+        Crowd {
+            marks: keys.iter().map(|_| vec![0; layers * cells]).collect(),
+            via_marks: keys.iter().map(|_| vec![0; cells]).collect(),
+            history: vec![0.0; layers * cells],
+            board,
+            layers,
+            keys,
+        }
+    }
+
+    /// What a lane of net `net`, `half` its width either side, marks along
+    /// `path` (board states), its vias `via_radius` round.
+    pub(super) fn stamps(
+        &self,
+        limits: &NetLimits,
+        via_radius: f64,
+        net: Option<usize>,
+        half: f64,
+        path: &[usize],
+    ) -> Marked {
+        let cells = self.board.cells();
+        let mut pieces: Vec<Piece> = Vec::new();
+        for (i, &s) in path.iter().enumerate() {
+            let p = self.board.at(self.board.cell(s % cells));
+            pieces.push((Some(s / cells), p, p, half));
+            if let Some(&t) = path.get(i + 1) {
+                if t % cells == s % cells && t != s {
+                    pieces.push((None, p, p, via_radius));
+                }
+            }
+        }
+        self.stamp_pieces(limits, via_radius, net, &pieces)
+    }
+
+    /// What `laying` (copper of net `net` on layers `stack`) marks: its
+    /// tracks by their own half widths, its vias by their own radius.
+    fn stamps_laying(
+        &self,
+        limits: &NetLimits,
+        via_radius: f64,
+        net: Option<usize>,
+        laying: &Laying,
+        stack: &[crate::board::CopperLayer],
+    ) -> Marked {
+        let mut pieces: Vec<Piece> = Vec::new();
+        for track in &laying.tracks {
+            let Some(k) = stack.iter().position(|l| *l == track.layer) else {
+                continue;
+            };
+            for w in track.points.windows(2) {
+                pieces.push((Some(k), w[0], w[1], track.width / 2.0));
+            }
+        }
+        for via in &laying.vias {
+            pieces.push((None, via.at, via.at, via.diameter / 2.0));
+        }
+        self.stamp_pieces(limits, via_radius, net, &pieces)
+    }
+
+    /// The marks `pieces` of net `net` make in every key: a track piece
+    /// marks its layer within the key's half width, their gap and its own
+    /// half width, and via cells within the via's radius, the via gap and
+    /// its half width; a via marks every layer within the key's half
+    /// width, the via gap and its radius, and via cells within two radii
+    /// and the via gap.
+    fn stamp_pieces(
+        &self,
+        limits: &NetLimits,
+        via_radius: f64,
+        net: Option<usize>,
+        pieces: &[Piece],
+    ) -> Marked {
+        let cells = self.board.cells();
+        let mut near = Vec::new();
+        self.keys
+            .iter()
+            .map(|key| {
+                let g = match (net, key.partner) {
+                    (Some(m), Some(p)) if p == m => limits
+                        .partner(m)
+                        .and_then(|q| limits.pair_gap(m, q))
+                        .unwrap_or_else(|| key.gap.max(limits.gap(net))),
+                    _ => key.gap.max(limits.gap(net)),
+                };
+                let gv = g.max(limits.fab.via_gap);
+                let (mut states, mut vias) = (Vec::new(), Vec::new());
+                for &(layer, a, b, own) in pieces {
+                    let (track, via) = match layer {
+                        Some(_) => (key.half + g + own, via_radius + gv + own),
+                        None => (key.half + gv + own, via_radius + gv + own),
+                    };
+                    near.clear();
+                    self.cells_near(a, b, track, &mut near);
+                    match layer {
+                        Some(k) => states.extend(near.iter().map(|&c| (k * cells + c) as u32)),
+                        None => {
+                            for k in 0..self.layers {
+                                states.extend(near.iter().map(|&c| (k * cells + c) as u32));
+                            }
+                        }
+                    }
+                    near.clear();
+                    self.cells_near(a, b, via, &mut near);
+                    vias.extend(near.iter().map(|&c| c as u32));
+                }
+                states.sort_unstable();
+                states.dedup();
+                vias.sort_unstable();
+                vias.dedup();
+                (states, vias)
+            })
+            .collect()
+    }
+
+    /// The board cells whose centres are strictly within `radius` of the
+    /// segment from `a` to `b`, into `out`.
+    fn cells_near(&self, a: Pt, b: Pt, radius: f64, out: &mut Vec<usize>) {
+        let board = &self.board;
+        let (origin, pitch) = (board.at((0, 0)), board.pitch());
+        let first = |v: f64| ((v / pitch).ceil().max(0.0)) as usize;
+        let last = |v: f64, n: usize| {
+            let k = (v / pitch).floor();
+            (k >= 0.0).then(|| (k as usize).min(n - 1))
+        };
+        let (i0, j0) = (
+            first(a.x.min(b.x) - radius - origin.x),
+            first(a.y.min(b.y) - radius - origin.y),
+        );
+        let (Some(i1), Some(j1)) = (
+            last(a.x.max(b.x) + radius - origin.x, board.nx()),
+            last(a.y.max(b.y) + radius - origin.y, board.ny()),
+        ) else {
+            return;
+        };
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                let c = board.at((i, j));
+                if Geometry::distance_to_segment(c, a, b) < radius {
+                    out.push(board.index((i, j)));
+                }
+            }
+        }
+    }
+
+    /// Put `marked` on the board.
+    pub(super) fn add(&mut self, marked: &Marked) {
+        for (key, (states, vias)) in marked.iter().enumerate() {
+            for &s in states {
+                let m = &mut self.marks[key][s as usize];
+                debug_assert!(*m < u8::MAX, "too many lanes marked one state");
+                *m = m.saturating_add(1);
+            }
+            for &c in vias {
+                let m = &mut self.via_marks[key][c as usize];
+                debug_assert!(*m < u8::MAX, "too many lanes marked one cell");
+                *m = m.saturating_add(1);
+            }
+        }
+    }
+
+    /// Take `marked` off the board.
+    fn take(&mut self, marked: &Marked) {
+        for (key, (states, vias)) in marked.iter().enumerate() {
+            for &s in states {
+                let m = &mut self.marks[key][s as usize];
+                *m = m.saturating_sub(1);
+            }
+            for &c in vias {
+                let m = &mut self.via_marks[key][c as usize];
+                *m = m.saturating_sub(1);
+            }
+        }
+    }
+
+    /// The states of `path` with marks left in `key`, and its vias' cells
+    /// with via marks left; and the first such place, as an index into
+    /// `path`.
+    fn over(&self, key: usize, path: &[usize]) -> (Vec<u32>, Vec<u32>, Option<usize>) {
+        let cells = self.board.cells();
+        let (mut states, mut vias, mut first) = (Vec::new(), Vec::new(), None);
+        for (i, &s) in path.iter().enumerate() {
+            if self.marks[key][s] > 0 {
+                states.push(s as u32);
+                first.get_or_insert(i);
+            }
+            if let Some(&t) = path.get(i + 1) {
+                let c = s % cells;
+                if t % cells == c && t != s && self.via_marks[key][c] > 0 {
+                    vias.push(c as u32);
+                    first.get_or_insert(i);
+                }
+            }
+        }
+        (states, vias, first)
+    }
+}
+
+/// What a step costs on a lane's part of the board: its history, and the
+/// present factor times the marks left in its key.
+struct Price<'a> {
+    crowd: &'a Crowd,
+    /// The lane's window, and the column and row of its first cell on the
+    /// board.
+    window: &'a Window,
+    at: (usize, usize),
+    key: usize,
+    present: f64,
+}
+
+impl Price<'_> {
+    /// The board cell of the window's `cell`.
+    fn board_cell(&self, cell: usize) -> usize {
+        let (i, j) = self.window.cell(cell);
+        self.crowd.board.index((i + self.at.0, j + self.at.1))
+    }
+}
+
+impl Toll for Price<'_> {
+    fn step(&self, k: usize, cell: usize) -> f64 {
+        let s = k * self.crowd.board.cells() + self.board_cell(cell);
+        let history = f64::from(self.crowd.history[s]);
+        let marks = f64::from(self.crowd.marks[self.key][s]);
+        (1.0 + history) * (1.0 + self.present * marks)
+    }
+
+    fn via(&self, cell: usize) -> f64 {
+        let crowd = self.crowd;
+        let (c, cells) = (self.board_cell(cell), crowd.board.cells());
+        let history = (0..crowd.layers)
+            .map(|k| f64::from(crowd.history[k * cells + c]))
+            .fold(0.0, f64::max);
+        let marks = f64::from(crowd.via_marks[self.key][c]);
+        (1.0 + history) * (1.0 + self.present * marks)
+    }
+}
+
+/// A lane's part of the board: its window, where that sits on the board,
+/// its blocked cells per layer, which cells a via fits (0 not known yet, 1
+/// fits, 2 doesn't), and its margin (`None` once it's the whole board).
+struct Area {
+    window: Window,
+    at: (usize, usize),
+    shut: Vec<Vec<bool>>,
+    fits: Vec<u8>,
+    margin: Option<f64>,
+}
+
+impl Area {
+    fn new(job: &Job, aim: &Aim, board: &Window, margin: Option<f64>) -> Area {
+        let (window, at) = board.part(aim.from.0, aim.to.0, margin);
+        let margin = margin.filter(|_| window != *board);
+        let shut = job
+            .setup
+            .stack
+            .iter()
+            .map(|layer| blocked_for(job, aim.start, aim.half, &window, *layer))
+            .collect();
+        Area {
+            fits: vec![0; window.cells()],
+            window,
+            at,
+            shut,
+            margin,
+        }
+    }
+}
+
+/// One connection in the rounds.
+struct Lane {
+    aim: Option<Aim>,
+    net: Option<usize>,
+    key: usize,
+    area: Option<Area>,
+    /// Its way, board states.
+    path: Vec<usize>,
+    marked: Marked,
+    /// Through its pour: stamped once, never routed again.
+    fixed: bool,
+    /// Out of the rounds: no way, and why.
+    out: Option<Why>,
+    fight: Option<Fight>,
+}
+
+impl Lane {
+    /// Whether it's routed in the rounds.
+    fn routed(&self) -> bool {
+        !self.fixed && self.out.is_none() && !self.path.is_empty()
+    }
+}
+
+/// Every one of `asks` routed on Maze's grid at once, with negotiated
+/// congestion: ways may share room at a price that grows each round
+/// where they do, until none does or the rounds run out. `go_on` is
+/// called after each search; `None` when it stopped the work.
+pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Option<Rounds> {
+    let (router, setup) = (job.router, job.setup);
+    let limits = router.limits();
+    let via_radius = setup.via.0 / 2.0;
+    let aims: Vec<Result<Aim, Why>> = asks.iter().map(|a| Aim::new(job, a.request)).collect();
+    let Some(board) = Window::board(&setup.outline) else {
+        let settled = asks
+            .iter()
+            .zip(aims)
+            .map(|(ask, aim)| match (aim, &ask.pour) {
+                (_, Some(_)) => Settled::Pour,
+                (Err(why), None) => Settled::None(why),
+                (Ok(_), None) => Settled::None(Why::plain("The board has no outline")),
+            })
+            .collect();
+        return Some(Rounds {
+            settled,
+            rounds: 1,
+            fighting: 0,
+            fights: vec![0],
+        });
+    };
+
+    // The kinds of lane, in the order first met; past `MARK_KEYS`, the
+    // rest share one with the largest half width and gap among them.
+    let wanted: Vec<Option<Key>> = aims
+        .iter()
+        .map(|aim| {
+            aim.as_ref().ok().map(|aim| Key {
+                half: aim.half,
+                gap: limits.gap(Some(aim.net)),
+                partner: limits.partner(aim.net),
+            })
+        })
+        .collect();
+    let mut kinds: Vec<Key> = Vec::new();
+    for key in wanted.iter().flatten() {
+        if !kinds.contains(key) {
+            kinds.push(*key);
+        }
+    }
+    let keys: Vec<Key> = if kinds.len() <= MARK_KEYS {
+        kinds.clone()
+    } else {
+        let rest = &kinds[MARK_KEYS - 1..];
+        let mut keys = kinds[..MARK_KEYS - 1].to_vec();
+        keys.push(Key {
+            half: rest.iter().map(|k| k.half).fold(0.0, f64::max),
+            gap: rest.iter().map(|k| k.gap).fold(0.0, f64::max),
+            partner: None,
+        });
+        keys
+    };
+    let key_of = |key: &Key| keys.iter().position(|k| k == key).unwrap_or(MARK_KEYS - 1);
+    let mut crowd = Crowd::new(board, setup.stack.len(), keys.clone());
+    let mut lanes: Vec<Lane> = aims
+        .into_iter()
+        .zip(&wanted)
+        .map(|(aim, key)| {
+            let (aim, out) = match aim {
+                Ok(aim) => (Some(aim), None),
+                Err(why) => (None, Some(why)),
+            };
+            Lane {
+                net: aim.as_ref().map(|a| a.net),
+                aim,
+                key: key.as_ref().map_or(0, key_of),
+                area: None,
+                path: Vec::new(),
+                marked: Vec::new(),
+                fixed: false,
+                out,
+                fight: None,
+            }
+        })
+        .collect();
+
+    // The lanes of `net` with marks on the board, their marks taken off.
+    let lift = |crowd: &mut Crowd, lanes: &[Lane], net: Option<usize>| -> Vec<usize> {
+        let Some(net) = net else {
+            return Vec::new();
+        };
+        let ids: Vec<usize> = (0..lanes.len())
+            .filter(|&j| lanes[j].net == Some(net) && !lanes[j].marked.is_empty())
+            .collect();
+        for &j in &ids {
+            crowd.take(&lanes[j].marked);
+        }
+        ids
+    };
+    let lower = |crowd: &mut Crowd, lanes: &[Lane], ids: &[usize]| {
+        for &j in ids {
+            crowd.add(&lanes[j].marked);
+        }
+    };
+    // A lane's search on its area: its way as board states.
+    let search = |crowd: &Crowd, aim: &Aim, area: &mut Area, key: usize, present: f64| {
+        let Area {
+            window,
+            at,
+            shut,
+            fits,
+            ..
+        } = area;
+        let price = Price {
+            crowd,
+            window,
+            at: *at,
+            key,
+            present,
+        };
+        let mut fit = |c: usize, here: Pt| {
+            if fits[c] == 0 {
+                let ok = via_fits(router, aim.start, via_radius, &setup.outline, here);
+                fits[c] = if ok { 1 } else { 2 };
+            }
+            fits[c] == 1
+        };
+        let path = find_path(
+            job,
+            window,
+            shut,
+            &mut fit,
+            (aim.from, aim.to),
+            false,
+            Some(&price),
+        )?;
+        let (wcells, bcells) = (window.cells(), crowd.board.cells());
+        Ok::<Vec<usize>, NoWay>(
+            path.into_iter()
+                .map(|s| {
+                    let (i, j) = window.cell(s % wcells);
+                    (s / wcells) * bcells + crowd.board.index((i + at.0, j + at.1))
+                })
+                .collect(),
+        )
+    };
+
+    // Round 1: every lane in turn, present and history 0.
+    for i in 0..lanes.len() {
+        let pour = asks[i].pour.as_ref();
+        let Some(aim) = lanes[i].aim.take() else {
+            if let Some((_, laying)) = pour {
+                let marked = crowd.stamps_laying(limits, via_radius, None, laying, &setup.stack);
+                crowd.add(&marked);
+                let lane = &mut lanes[i];
+                (lane.marked, lane.fixed, lane.out) = (marked, true, None);
+            }
+            if !go_on() {
+                return None;
+            }
+            continue;
+        };
+        let (net, key) = (lanes[i].net, lanes[i].key);
+        let ids = lift(&mut crowd, &lanes, net);
+        let mut area = Area::new(job, &aim, &crowd.board, Some(MAZE_MARGIN));
+        let found = match search(&crowd, &aim, &mut area, key, 0.0) {
+            Err(no) if no.reason == NO_WAY && area.margin.is_some() => {
+                let mut whole = Area::new(job, &aim, &crowd.board, None);
+                let found = search(&crowd, &aim, &mut whole, key, 0.0);
+                if found.is_ok() {
+                    area = whole;
+                }
+                found
+            }
+            found => found,
+        };
+        let lane = &mut lanes[i];
+        match (found, pour) {
+            (Ok(path), Some((cost, laying))) => {
+                let runs = runs_of(&crowd.board, &setup.stack, &path, aim.from.0, aim.to.0);
+                let length: f64 = runs
+                    .iter()
+                    .flat_map(|run| run.line.windows(2))
+                    .map(|w| w[0].distance(w[1]))
+                    .sum();
+                let grid = length + VIA_COST * runs.len().saturating_sub(1) as f64;
+                if *cost <= grid {
+                    lane.marked =
+                        crowd.stamps_laying(limits, via_radius, net, laying, &setup.stack);
+                    lane.fixed = true;
+                } else {
+                    lane.marked = crowd.stamps(limits, via_radius, net, aim.half, &path);
+                    lane.path = path;
+                    lane.area = Some(area);
+                }
+            }
+            (Ok(path), None) => {
+                lane.marked = crowd.stamps(limits, via_radius, net, aim.half, &path);
+                lane.path = path;
+                lane.area = Some(area);
+            }
+            (Err(_), Some((_, laying))) => {
+                lane.marked = crowd.stamps_laying(limits, via_radius, net, laying, &setup.stack);
+                lane.fixed = true;
+            }
+            (Err(no), None) => {
+                lane.out = Some(diagnose(router, aim.start, aim.half, no));
+            }
+        }
+        lane.aim = Some(aim);
+        crowd.add(&lanes[i].marked);
+        lower(&mut crowd, &lanes, &ids);
+        if !go_on() {
+            return None;
+        }
+    }
+
+    let mut fights = Vec::new();
+    let (mut fewest, mut stall) = (usize::MAX, 0);
+    let mut kept: Vec<(Vec<usize>, Option<Fight>)> = Vec::new();
+    let mut round = 1;
+    let mut present = 0.0;
+    loop {
+        // Each lane's fight, its net's marks taken off; and the states
+        // over-used.
+        let mut over_used: Vec<u32> = Vec::new();
+        let cells = crowd.board.cells();
+        let mut nets: Vec<Option<usize>> = Vec::new();
+        for lane in lanes.iter().filter(|l| l.routed()) {
+            if !nets.contains(&lane.net) {
+                nets.push(lane.net);
+            }
+        }
+        for net in nets {
+            let ids = lift(&mut crowd, &lanes, net);
+            for i in 0..lanes.len() {
+                if lanes[i].net != net || !lanes[i].routed() {
+                    continue;
+                }
+                let lane = &lanes[i];
+                let (states, vias, first) = crowd.over(lane.key, &lane.path);
+                let fight = first.map(|f| {
+                    let mut with: Vec<usize> = lanes
+                        .iter()
+                        .filter(|other| other.net != net && !other.marked.is_empty())
+                        .filter(|other| {
+                            let (s, v) = &other.marked[lane.key];
+                            states.iter().any(|x| s.binary_search(x).is_ok())
+                                || vias.iter().any(|x| v.binary_search(x).is_ok())
+                        })
+                        .filter_map(|other| other.net)
+                        .collect();
+                    with.sort_unstable();
+                    with.dedup();
+                    Fight {
+                        at: crowd.board.at(crowd.board.cell(lane.path[f] % cells)),
+                        nets: with,
+                    }
+                });
+                over_used.extend(&states);
+                for c in vias {
+                    over_used.extend((0..crowd.layers).map(|k| (k * cells) as u32 + c));
+                }
+                lanes[i].fight = fight;
+            }
+            lower(&mut crowd, &lanes, &ids);
+        }
+        let fighting = lanes.iter().filter(|l| l.fight.is_some()).count();
+        fights.push(fighting);
+        let fewer = fighting < fewest;
+        if fighting <= fewest {
+            fewest = fighting;
+            kept = lanes
+                .iter()
+                .map(|l| (l.path.clone(), l.fight.clone()))
+                .collect();
+        }
+        stall = if present >= PRESENT_MOST && !fewer {
+            stall + 1
+        } else {
+            0
+        };
+        if fighting == 0 || round == NEGOTIATE_ROUNDS || stall >= NEGOTIATE_STALL {
+            break;
+        }
+        over_used.sort_unstable();
+        over_used.dedup();
+        for s in over_used {
+            crowd.history[s as usize] += HISTORY_STEP as f32;
+        }
+        if round % NEGOTIATE_WIDEN == 0 {
+            for lane in lanes.iter_mut().filter(|l| l.fight.is_some()) {
+                let (Some(aim), Some(area)) = (&lane.aim, &lane.area) else {
+                    continue;
+                };
+                if let Some(margin) = area.margin {
+                    lane.area = Some(Area::new(job, aim, &crowd.board, Some(margin * 2.0)));
+                }
+            }
+        }
+
+        // The next round: only the lanes that fought, in order.
+        round += 1;
+        present = (PRESENT_FIRST * PRESENT_GROWTH.powi(round as i32 - 2)).min(PRESENT_MOST);
+        for i in 0..lanes.len() {
+            if lanes[i].fight.is_none() {
+                continue;
+            }
+            let (net, key) = (lanes[i].net, lanes[i].key);
+            let ids = lift(&mut crowd, &lanes, net);
+            let lane = &mut lanes[i];
+            if let (Some(aim), Some(area)) = (&lane.aim, lane.area.as_mut()) {
+                // A search that fails keeps the old way.
+                if let Ok(path) = search(&crowd, aim, area, key, present) {
+                    lane.marked = crowd.stamps(limits, via_radius, net, aim.half, &path);
+                    lane.path = path;
+                }
+            }
+            lower(&mut crowd, &lanes, &ids);
+            if !go_on() {
+                return None;
+            }
+        }
+    }
+
+    let settled = lanes
+        .into_iter()
+        .zip(kept)
+        .map(|(lane, (path, fight))| {
+            if lane.fixed {
+                return Settled::Pour;
+            }
+            if let Some(why) = lane.out {
+                return Settled::None(why);
+            }
+            match &lane.aim {
+                Some(aim) => Settled::Way {
+                    runs: runs_of(&crowd.board, &setup.stack, &path, aim.from.0, aim.to.0),
+                    fight,
+                },
+                None => Settled::None(Why::plain("The route doesn't start on a net")),
+            }
+        })
+        .collect();
+    Some(Rounds {
+        settled,
+        rounds: round,
+        fighting: fewest,
+        fights,
+    })
+}

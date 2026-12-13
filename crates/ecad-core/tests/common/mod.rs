@@ -1,0 +1,396 @@
+//! Boards shared by the routing tests: R11's walled boards (a pocket in a
+//! corner, walled off by rows of pads on no net, whose only way out is a
+//! gap that fits one track), a clear board, a board with a pour, and one
+//! with a keep-out across it.
+
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+
+use ecad_core::connections::{Connections, End};
+use ecad_core::footprint::{Footprint, Pad};
+use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
+use ecad_core::rules::NetLimits;
+use ecad_core::suggest::{suggest_steered, Suggestion};
+use ecad_core::topo::Steer;
+use ecad_core::{
+    Board, BoardCopper, BoardPlacement, CopperLayer, Keepout, Netlist, Pt, Track, Zone,
+};
+use uuid::Uuid;
+
+/// The pocket's walls: a row along the top from the board's left edge,
+/// and a row down its right side to the board's bottom edge, leaving a
+/// gap at the corner between their ends.
+pub const TOP_ROW: (Pt, usize) = (Pt { x: 0.5, y: 30.0 }, 29);
+pub const SIDE_ROW: (Pt, usize) = (Pt { x: 30.0, y: 31.7 }, 19);
+/// The middle of the gap.
+pub const GAP: Pt = Pt { x: 29.25, y: 30.85 };
+
+pub fn pin(number: i32, at: Pt) -> Primitive {
+    let mut pin = Primitive::new(PrimitiveKind::Pin, vec![at]);
+    pin.number = number;
+    pin.radius = 10.0;
+    pin
+}
+
+pub fn part(prefix: &str, index: i32, footprint: &str, at: Pt) -> Part {
+    let info = PartInfo {
+        prefix: prefix.into(),
+        index: Some(index),
+        footprint: footprint.into(),
+        ..PartInfo::default()
+    };
+    Part::new(vec![pin(1, at)], Some(info))
+}
+
+pub fn placement(part: &Part, footprint: &str, at: Pt) -> BoardPlacement {
+    BoardPlacement {
+        id: Uuid::new_v4(),
+        part: part.id,
+        footprint: footprint.into(),
+        offset: at,
+        ..BoardPlacement::default()
+    }
+}
+
+pub fn pad(number: i32, center: Pt, size: f64) -> Pad {
+    Pad {
+        number,
+        center,
+        size: Size::new(size, size),
+        ..Pad::default()
+    }
+}
+
+/// A row of `n` pads 1 mm apart, 0.9 mm across, numbered past any pin so
+/// they're on no net.
+pub fn row(name: &str, step: Pt, n: usize) -> (String, Footprint) {
+    let pads = (0..n)
+        .map(|i| {
+            pad(
+                100 + i as i32,
+                Pt::new(step.x * i as f64, step.y * i as f64),
+                0.9,
+            )
+        })
+        .collect();
+    (
+        name.to_string(),
+        Footprint {
+            name: name.into(),
+            pads,
+            ..Footprint::default()
+        },
+    )
+}
+
+/// The walled board with two connections: `short` (its ends) and `long`.
+pub fn walled(short: (Pt, Pt), long: (Pt, Pt)) -> (Drawing, HashMap<String, Footprint>) {
+    let mut parts = Vec::new();
+    let mut placements = Vec::new();
+    for (k, (a, b)) in [short, long].into_iter().enumerate() {
+        let y = 20.0 * k as f64;
+        let from = part("R", 2 * k as i32 + 1, "PAD", Pt::new(0.0, y));
+        let to = part("R", 2 * k as i32 + 2, "PAD", Pt::new(50.0, y));
+        placements.push(placement(&from, "PAD", a));
+        placements.push(placement(&to, "PAD", b));
+        parts.push(from);
+        parts.push(to);
+        parts.push(Part::new(
+            vec![Primitive::new(
+                PrimitiveKind::Wire,
+                vec![Pt::new(0.0, y), Pt::new(50.0, y)],
+            )],
+            None,
+        ));
+    }
+    for (k, (name, (at, _))) in [("TOP", TOP_ROW), ("SIDE", SIDE_ROW)]
+        .into_iter()
+        .enumerate()
+    {
+        let wall = part(
+            "W",
+            k as i32 + 1,
+            name,
+            Pt::new(0.0, 100.0 + 20.0 * k as f64),
+        );
+        placements.push(placement(&wall, name, at));
+        parts.push(wall);
+    }
+    let mut drawing = Drawing::new_drawing();
+    drawing.pages[0].parts = parts;
+    drawing.pages.push(Page {
+        board: Some(Board {
+            placements,
+            layer_count: 1,
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    let footprints = HashMap::from([
+        (
+            "PAD".to_string(),
+            Footprint {
+                name: "PAD".into(),
+                pads: vec![pad(1, Pt::ORIGIN, 1.0)],
+                ..Footprint::default()
+            },
+        ),
+        row("TOP", Pt::new(1.0, 0.0), TOP_ROW.1),
+        row("SIDE", Pt::new(0.0, 1.0), SIDE_ROW.1),
+    ]);
+    (drawing, footprints)
+}
+
+/// The first fixture: a short connection straight across the gap, outside
+/// the pocket (it could go round the walls' ends), and a long one from
+/// inside the pocket, which can only leave by the gap.
+pub fn crowded() -> (Drawing, HashMap<String, Footprint>) {
+    walled(
+        (
+            Pt::new(GAP.x - 4.0, GAP.y - 4.0),
+            Pt::new(GAP.x + 4.0, GAP.y + 4.0),
+        ),
+        (Pt::new(15.0, 40.0), Pt::new(45.0, 18.0)),
+    )
+}
+
+/// Both connections leave the pocket by the gap: there's room for one.
+pub fn both_inside() -> (Drawing, HashMap<String, Footprint>) {
+    walled(
+        (
+            Pt::new(GAP.x - 3.0, GAP.y + 3.0),
+            Pt::new(GAP.x + 3.0, GAP.y - 3.0),
+        ),
+        (Pt::new(15.0, 40.0), Pt::new(45.0, 18.0)),
+    )
+}
+
+/// The connections still to route, shortest first.
+pub fn wanted(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Vec<(End, End)> {
+    let mut wanted: Vec<(End, End)> = Connections::new(&BoardCopper::new(drawing, footprints))
+        .list
+        .iter()
+        .map(|c| (c.from.clone(), c.to.clone()))
+        .collect();
+    wanted.sort_by(|a, b| a.0.at.distance(a.1.at).total_cmp(&b.0.at.distance(b.1.at)));
+    wanted
+}
+
+pub fn plain(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    steer: Steer<'_>,
+) -> Vec<Suggestion> {
+    let mut found = Vec::new();
+    suggest_steered(drawing, footprints, wanted, steer, &mut |s| {
+        found.push(s);
+        true
+    });
+    found
+}
+
+pub fn routed(found: &[Suggestion]) -> usize {
+    found.iter().filter(|s| s.result.is_ok()).count()
+}
+
+pub fn board_of(drawing: &Drawing) -> &Board {
+    let page = drawing.board_page_index().unwrap();
+    drawing.pages[page].board.as_ref().unwrap()
+}
+
+/// Design Check's errors on the board in `drawing`.
+pub fn errors(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Vec<String> {
+    let board = board_of(drawing);
+    let netlist = Netlist::new(drawing);
+    let limits = NetLimits::new(drawing, &netlist, board);
+    BoardCopper::new(drawing, footprints)
+        .problems(board, &limits, |n| netlist.nets[n].name.clone())
+        .into_iter()
+        .filter(|p| p.error)
+        .map(|p| p.message)
+        .collect()
+}
+
+/// The copper laid, rounded to a micron, sorted: to compare two results.
+pub fn copper(found: &[Suggestion]) -> Vec<String> {
+    let mut out: Vec<String> = found
+        .iter()
+        .filter_map(|s| s.result.as_ref().ok())
+        .flat_map(|l| {
+            l.tracks.iter().map(|t| {
+                let points: Vec<(i64, i64)> = t
+                    .points
+                    .iter()
+                    .map(|p| ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64))
+                    .collect();
+                format!("{:?}{points:?}", t.layer)
+            })
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// R1 pin 1 wired to R2 pin 1, 20 mm apart on a clear two-layer board
+/// (as `engine_choice.rs` has it).
+pub fn clear() -> (Drawing, HashMap<String, Footprint>) {
+    let r1 = part("R", 1, "PAD", Pt::new(0.0, 0.0));
+    let r2 = part("R", 2, "PAD", Pt::new(50.0, 0.0));
+    let wire = Part::new(
+        vec![Primitive::new(
+            PrimitiveKind::Wire,
+            vec![Pt::new(0.0, 0.0), Pt::new(50.0, 0.0)],
+        )],
+        None,
+    );
+    let placements = vec![
+        placement(&r1, "PAD", Pt::new(10.0, 25.0)),
+        placement(&r2, "PAD", Pt::new(30.0, 25.0)),
+    ];
+    let mut drawing = Drawing::new_drawing();
+    drawing.pages[0].parts = vec![r1, r2, wire];
+    drawing.pages.push(Page {
+        board: Some(Board {
+            placements,
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    let pad = Footprint {
+        name: "PAD".into(),
+        pads: vec![pad(1, Pt::ORIGIN, 1.5)],
+        ..Footprint::default()
+    };
+    (drawing, HashMap::from([("PAD".to_string(), pad)]))
+}
+
+/// An SMD pad's footprint on the pour board, on the top.
+pub const SMD: &str = "SMD";
+/// A through-hole pad's footprint on the pour board.
+pub const THT: &str = "THT";
+
+/// The pour board's footprints (as `pour_link.rs` has them).
+pub fn pour_footprints() -> HashMap<String, Footprint> {
+    let smd = Footprint {
+        name: SMD.into(),
+        pads: vec![Pad {
+            number: 1,
+            center: Pt::ORIGIN,
+            size: Size::new(1.5, 1.5),
+            ..Pad::default()
+        }],
+        ..Footprint::default()
+    };
+    let tht = Footprint {
+        name: THT.into(),
+        pads: vec![Pad {
+            number: 1,
+            center: Pt::ORIGIN,
+            size: Size::new(1.7, 1.7),
+            drill: Some(1.0),
+            ..Pad::default()
+        }],
+        ..Footprint::default()
+    };
+    HashMap::from([(SMD.to_string(), smd), (THT.to_string(), tht)])
+}
+
+/// A 60 × 40 mm two-layer board with one pad of each footprint given at
+/// each point, all wired to one net, and a pour of that net on the
+/// bottom (when `pour`). Also the tracks given, on the top, of no net (as
+/// `pour_link.rs` has it).
+pub fn pour_board(pads: &[(&str, Pt)], pour: bool, tracks: Vec<Track>) -> Drawing {
+    let parts: Vec<Part> = pads
+        .iter()
+        .enumerate()
+        .map(|(i, (footprint, _))| {
+            part("R", i as i32 + 1, footprint, Pt::new(i as f64 * 50.0, 0.0))
+        })
+        .collect();
+    let placements = parts
+        .iter()
+        .zip(pads)
+        .map(|(part, (footprint, at))| placement(part, footprint, *at))
+        .collect();
+    let wire = Part::new(
+        vec![Primitive::new(
+            PrimitiveKind::Wire,
+            vec![Pt::ORIGIN, Pt::new((pads.len() - 1) as f64 * 50.0, 0.0)],
+        )],
+        None,
+    );
+    let mut drawing = Drawing::new_drawing();
+    drawing.pages[0].parts = parts;
+    drawing.pages[0].parts.push(wire);
+    drawing.pages.push(Page {
+        board: Some(Board {
+            outline: vec![
+                Pt::new(0.0, 0.0),
+                Pt::new(60.0, 0.0),
+                Pt::new(60.0, 40.0),
+                Pt::new(0.0, 40.0),
+            ],
+            placements,
+            tracks,
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    if pour {
+        let net = Netlist::new(&drawing).nets[0].name.clone();
+        let page = drawing.board_page_index().unwrap();
+        let board = drawing.pages[page].board.as_mut().unwrap();
+        board.zones.push(Zone::new(&net, CopperLayer::Bottom));
+    }
+    drawing
+}
+
+/// R1 pin 1 wired to R2 pin 1, their pads 20 mm apart, on the board
+/// `maze_engine.rs` routes on (30 mm tall), with a keep-out across its
+/// whole height between them.
+pub fn walled_off() -> (Drawing, HashMap<String, Footprint>) {
+    let r1 = part("R", 1, "PAD", Pt::new(0.0, 0.0));
+    let r2 = part("R", 2, "PAD", Pt::new(50.0, 0.0));
+    let wire = Part::new(
+        vec![Primitive::new(
+            PrimitiveKind::Wire,
+            vec![Pt::new(0.0, 0.0), Pt::new(50.0, 0.0)],
+        )],
+        None,
+    );
+    let (lo, hi) = (Pt::new(19.0, 10.0), Pt::new(21.0, 40.0));
+    let keepout = Keepout::new(vec![
+        Pt::new(lo.x, lo.y),
+        Pt::new(hi.x, lo.y),
+        Pt::new(hi.x, hi.y),
+        Pt::new(lo.x, hi.y),
+    ]);
+    let placements = vec![
+        placement(&r1, "PAD", Pt::new(10.0, 25.0)),
+        placement(&r2, "PAD", Pt::new(30.0, 25.0)),
+    ];
+    let mut drawing = Drawing::new_drawing();
+    drawing.pages[0].parts = vec![r1, r2, wire];
+    drawing.pages.push(Page {
+        board: Some(Board {
+            outline: vec![
+                Pt::new(0.0, 10.0),
+                Pt::new(40.0, 10.0),
+                Pt::new(40.0, 40.0),
+                Pt::new(0.0, 40.0),
+            ],
+            placements,
+            keepouts: vec![keepout],
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    let pad = Footprint {
+        name: "PAD".into(),
+        pads: vec![pad(1, Pt::ORIGIN, 1.5)],
+        ..Footprint::default()
+    };
+    (drawing, HashMap::from([("PAD".to_string(), pad)]))
+}

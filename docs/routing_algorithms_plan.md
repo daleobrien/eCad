@@ -28,7 +28,7 @@ Today there are two engines:
 | R11 | **Rip-up and retry** | The cheapest real gain on crowded boards. It works with any engine. |
 | R12 | **Cheap trial routing** | PathFinder and MCTS route thousands of times; they can't clone the drawing each time. |
 | R13 | **PathFinder** (negotiated congestion) | The standard whole-board method for dense boards. It needs R12, and is easiest on R10's grid. |
-| R14 | **Bus routing** for bundles | Lays a bundle (U1 ⇄ U2 on 36Keys has 17 connections) as parallel tracks together. |
+| R14 | **Bus routing** for bundles | Lays a bundle of connections between two parts as parallel tracks along one spine. (36Keys' only bundle, U1 ⇄ U2, turned out not to be one: see R14.) |
 | R15 | **MCTS with A\*** | Searches orders, layers and sides of obstacles. The strongest and the costliest. It needs R12. |
 | R16 | **Push and shove** | Moves existing tracks and vias aside. It needs a new kind of result, so it comes last. |
 
@@ -51,7 +51,7 @@ that. Where one model does both, one session in plan mode is enough.
 | R11 Rip-up and retry | Opus 5.5, high | Opus 5.5, high | What to take up, when to stop and which result to keep are judgement calls that keep coming up while coding. A bad rule loops or makes things worse. |
 | R12 Cheap trial routing | Opus 5.5, high | Opus 5.5, high | Touches `Router` and `CopperIndex`, which every engine uses. Copper added and taken away must leave the index exactly as it was. |
 | R13 PathFinder | Opus 5.5, high | Opus 5.5, high | Tuning the present, history and base costs decides whether it settles at all; that takes repeated measuring. |
-| R14 Bus routing | none | Sonnet 5.5, medium | Mostly reuses Sketch (`suggest::sketch` routes a bundle along a stroke); the new part, a stroke from the bundle's trunk, is small. |
+| R14 Bus routing | Opus 5.5, high (done) | Sonnet 5.5, medium | The design pins down the spine, the lanes and the fallback; the code reuses Sketch's `Guide`, `route_along` and R12's loop. |
 | R15 MCTS with A\* | Opus 5.5, high | Opus 5.5, high | A research-grade search whose design shifts as it's measured: rollouts, a seeded RNG, a time budget and scoring have to fit the existing Stop and progress. |
 | R16 Push and shove | Opus 5.5, high | Opus 5.5, high | The largest step: a new result type that moves other copper, undo, click routing and Design Check all change. |
 | Docs, any step | none | Haiku 5.5, low | When the code is done and only `using.md`, the progress log and the `CLAUDE.md` map are left. |
@@ -1399,14 +1399,367 @@ progress-log entry.
 
 ## R14: Bus routing for bundles
 
-- [ ] For a bundle (`connections::Bundle`), make a stroke from its trunk
-  (`Bundle.trunk`) and route its connections along it with `suggest::sketch`,
-  so they run side by side.
-- [ ] Offered as a way in Best of all when the connections being routed
-  include a bundle of 3 or more; elsewhere it's the same as the engine it
-  wraps.
-- [ ] Tests: a bundle of 4 between two headers is laid as 4 roughly parallel
-  tracks with no clashes; a bundle with no room says why.
+*Design agreed 2026-12-13 (Opus 5.5, a sub-agent reading the code). The
+Code session builds exactly this; if something here can't work, stop and
+say what and why.*
+
+### What the code does now
+
+A bundle (`connections/bundles.rs`) is two or more connections between
+the same two footprints, found by their placements alone. Its `trunk` is
+a straight line between the two footprints' pad centres, each pulled
+towards the other by its pads' spread plus 1 mm (at most a third of the
+way). It is only drawn: the bundled ratsnest and the Connections card's
+row ("U1 ⇄ U2 · 13 connections"), which picks its members, so Route
+routes just them.
+
+Sketch (`suggest/sketch.rs`) routes connections along a hand-drawn
+stroke: in order across the stroke from one side, each kept within
+`1.0 + 0.8 × i` mm of it by a `topo::Guide`, round the ones before. Each
+builds a new `Router` (`plan_route_with`), with no `joined`, no pours and
+every layer open. A pair (`suggest/pair.rs`) first finds one route wide
+enough for both tracks and the gap, with the partner's pads counted as
+the first net's (`merged`), then lays the partner along it.
+
+Best of all (`candidates.rs`, `ways`) runs each (engine, sequencer) way
+and its rip-up twin, then PathFinder where nothing routed everything
+clean. `ways_tried(_, _, true)` sizes the progress bar.
+
+**36Keys** (measured for this design): 17 connections before pours,
+one bundle, U1 ⇄ U2 with 13. U1 and U2 are one module placed on both
+faces (a reversible board): its connections join each pin to its twin
+on the other face, 0 to 16 mm long, and the trunk is 0.41 mm long, from
+(10.42, 40.70) to (10.35, 40.30). That is not a bus. The order table's
+"17 connections" came from an older 36Keys and the wrong reading.
+
+### What changed from the first sketch
+
+- **The spine is found, not the trunk.** The trunk is a straight line
+  that ignores everything in its way. A guide along it either drags
+  every track into what lies on it or, past the guide's cap
+  (`MOST`, 25×), lets each find its own way round, so they scatter. The
+  spine is a corridor wide enough for the whole bus, found on one layer
+  between the trunk's ends, round other nets' copper.
+- **Its own loop, not `sketch`.** `sketch` routes from one side across,
+  so the bus sits beside the stroke rather than on it; it makes a
+  `Router` per connection (no R12), has no `joined`, no pours and no
+  `go_on`, and lets any track change layer, so tracks can cross. The bus
+  loop, `suggest_bus`, reuses `Guide`, `route_along`,
+  `plan_connection_with`, `joined` and `grow`, and gives each lane its
+  own line: the spine moved sideways to where that lane belongs.
+- **One layer, no via rows.** A bus never changes layer. A topological
+  corridor through a via is a via's width, not n tracks', and a row of n
+  staggered vias is a fan-out planner of its own (escape routing, under
+  "Other algorithms"). Connections that must cross the others leave the
+  bus and are routed plainly, vias allowed.
+- **Order decides who is on the bus.** Tracks on one layer can't cross,
+  so only connections in the same order across the trunk at both ends
+  can be lanes: the longest such run. The rest are routed plainly.
+- **A way only where there's a bus.** One "Bus" way in Best of all, run
+  once (not per engine), kept only when it laid a bus. "Elsewhere it's
+  the same as the engine it wraps" would only add a duplicate.
+- **"A bundle with no room says why"**: with no room for the spine the
+  bundle is routed plainly, and each connection that fails says why as
+  the plain loop does (with its `at`). The bus adds no reasons of its
+  own: the plain loop's are the ones that can be acted on.
+- **Not on 36Keys.** Its only bundle has a 0.41 mm trunk, below
+  `BUS_TRUNK_LEAST`. Measure checks that and times the bus on a test
+  board.
+
+### Bundles from ends: `connections/bundles.rs`
+
+`find` and `bundle` take `&[(&End, &End)]` instead of `&[Connection]`
+(they never read the net). `Connections::from_list` passes
+`list.iter().map(|c| (&c.from, &c.to))`. New, exported from
+`connections`:
+
+```rust
+/// The bundles among `wanted`, as the Connections list finds them, each
+/// member an index into `wanted`, most members first.
+pub fn bundles_of(wanted: &[(End, End)]) -> Vec<Bundle>
+```
+
+### The bus: `suggest/bus.rs` (new)
+
+| Name | Value | What |
+|---|---|---|
+| `pub const BUS_LEAST: usize` | `3` | the fewest lanes that make a bus |
+| `pub const BUS_TRUNK_LEAST: f64` | `5.0` | the shortest trunk, millimetres; below it the fans are most of each track |
+| `const BUS_SPARE: f64` | `0.05` | room beyond what the bus needs, as `pair`'s `SPARE` |
+| `const END_STEPS: [f64; 5]` | `[0.0, 0.1, 0.2, 0.3, 0.4]` | where a spine end is tried: these fractions of the way from a trunk end to the trunk's middle |
+
+```rust
+/// What routing as a bus made of the connections asked for.
+pub struct Bused {
+    /// One for each connection the board didn't already join, in
+    /// `wanted`'s order.
+    pub suggestions: Vec<Suggestion>,
+    /// How many bundles were laid as a bus (a spine found and at least
+    /// one lane laid on it).
+    pub buses: usize,
+    /// How many connections were laid as lanes of a bus.
+    pub on_bus: usize,
+}
+
+/// The bundles among `wanted` worth laying as a bus: at least
+/// `BUS_LEAST` members and a trunk at least `BUS_TRUNK_LEAST` long.
+pub fn bus_bundles(wanted: &[(End, End)]) -> Vec<Bundle>
+
+/// `wanted` routed with each bundle `bus_bundles` finds laid first as a
+/// bus: its lanes side by side on one layer along a spine found for all
+/// of them. Then the rest in `wanted`'s order as
+/// `suggest_steered` routes them, by `engine`: connections in no bus,
+/// those out of order, and lanes that couldn't keep to the bus. `go_on`
+/// is called after each connection routed; `None` when it stopped the
+/// work.
+pub fn suggest_bus(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    engine: &'static dyn RouteEngine,
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<Bused>
+```
+
+Exported from `suggest/mod.rs` with `Bused`, `BUS_LEAST` and
+`BUS_TRUNK_LEAST`. Three small helpers, `pub(super)` for
+`suggest/tests.rs`:
+
+```rust
+/// Which side of the line from `trunk.0` to `trunk.1` `p` is, and how
+/// far: positive to the left going along it.
+pub(super) fn side(trunk: (Pt, Pt), p: Pt) -> f64
+
+/// Members by (near side, far side): the lanes, in near-side order, and
+/// the rest, in their given order.
+pub(super) fn in_lanes(sides: &[(f64, f64)]) -> (Vec<usize>, Vec<usize>)
+
+/// `line` moved `by` millimetres to its left going along it (right when
+/// negative): each point along the mean of the left normals of the
+/// segments either side of it, `by / cos(half the turn)` far, at most
+/// `2 × |by|`.
+pub(super) fn offset(line: &[Pt], by: f64) -> Vec<Pt>
+```
+
+`in_lanes`: sort the indices by near side (ties by index). Over that
+order, `best[i]` = 1 + the largest `best[j]` for an earlier `j` with a
+far side strictly less, the first such `j` on ties (`prev[i] = j`);
+1 with none. The lanes end at the first `i` with the largest `best`,
+followed back by `prev`. O(n²) is fine for a bundle.
+
+**The run:**
+
+1. As `suggest_steered`: one `Netlist`, a working clone of the drawing,
+   one `Router` (`None`: every connection is `Why::plain("There's no
+   board")`), one `Pours`, and the `setup`. `result: Vec<Option<Result<
+   Laying, Why>>>` over `wanted`, `None` for joined; `loose: Vec<bool>`,
+   true for every connection at first.
+2. For each of `bus_bundles(wanted)`, in order:
+   - Its members not `joined` now (a joined one is left out, as
+     `suggest_steered` does, and is no longer loose).
+   - Each member's near end is the one on `bundle.ends[0]`. Its sides:
+     `side(bundle.trunk, near.at)` and `side(bundle.trunk, far.at)`.
+     `in_lanes` gives the lanes. Fewer than `BUS_LEAST`: the bundle is
+     left loose.
+   - Each lane's net: `router.start_at(near.at, CopperLayer::Top).net`,
+     else the pad's net from `end_pads`. Its width:
+     `limits.width(Some(net))`, else `setup.track_width`. `w` is the
+     widest, `g` the largest `limits.gap_between` of neighbouring lanes,
+     `pitch = w + g`, and the spine's half width
+     `half = (n × w + (n − 1) × g) / 2 + BUS_SPARE`.
+   - `spine` (below). `None`: the bundle is left loose.
+   - Lane `k` of `n` (near-side order) belongs `o = k − (n − 1) / 2`
+     pitches left of the spine. Lay them in that order. For each:
+     `joined` again (skip, as above); else its guide is
+     `Guide::new([near.at] + offset(&spine, o × pitch) + [far.at], 0.5 ×
+     pitch)`, and `direct = route_along(router, &Setup { stack:
+     vec![layer], ..setup.clone() }, style_of(&drawing, &netlist),
+     request, Steer::guided(&guide).with_engine(Some(steerable(engine))))`,
+     `request` from near to far as `suggest_steered` makes it. Then
+     `plan_connection_with(.., direct)`, so a pour still wins where it
+     costs less. `Ok`: `pours.put`, `grow`, the result kept, not loose,
+     `on_bus += 1`. `Err`: it stays loose. `go_on()` after each.
+   - `buses += 1` if any lane was laid.
+3. The loose ones, in `wanted`'s order, as `suggest_steered` routes each
+   (`joined`, `plan_connection_in` with `Steer::default().with_engine(
+   Some(engine))`, `put`, `grow`). A lane that left the bus gets the
+   plain loop's result, `Why` and all. `go_on()` after each.
+4. The results in `wanted`'s order, joined ones left out.
+
+**The spine:**
+
+```rust
+/// The bus's centreline between `trunk`'s ends: on each copper layer
+/// every lane's two pads are on, a corridor `half` wide either side
+/// found on that layer alone, round other nets' copper, the lanes' nets'
+/// pads counted as one net; the shortest. `None` when no layer has room.
+fn spine(
+    router: &Router,
+    setup: &Setup,
+    nets: &[usize],
+    layers: u32,
+    trunk: (Pt, Pt),
+    half: f64,
+) -> Option<(CopperLayer, Vec<Pt>)>
+```
+
+`layers` is the AND of every lane's `end_layers` (both ends). For each
+layer of `setup.stack` in it:
+
+- `merged`: a copy of the router's copper with every pad on one of
+  `nets` put on `nets[0]`, then `Router::from_parts` (as `pair::merged`
+  does for one net).
+- `map = Map::new(&merged, Start { group: None, net: Some(nets[0]) },
+  half, setup.via.0, &setup.outline, &[layer])`.
+- Each end: the first of `trunk.0 + (middle − trunk.0) × t` for `t` in
+  `END_STEPS` (`middle` the trunk's middle) where
+  `map.layer(layer)?.faces_at(p)` isn't empty (the test `find` makes of
+  a start); likewise from `trunk.1`. None free: skip this layer.
+- `map.search_on(&merged, a, b, layer)`; `Ok(leg)`: `band::pull(&leg)`
+  (from the `trunk.0` end to the `trunk.1` end, as the lanes and `side`
+  go), its `band::length`.
+
+The shortest across the layers, with its layer.
+
+Why the lanes' pads count as one net: the spine starts among them, and
+it must not keep clear of the pads it fans out to. Other nets' pads
+there (a ground pin in the row) stay in the way, which is why its ends
+may step in from the trunk's ends.
+
+Why each lane has its own line: with one stroke and a slack that grows
+lane by lane (as Sketch does), the first lane laid takes the shortest
+way within its slack, hugging the inside of each bend, and leaves no
+room for the lanes that belong inside it. On its own line, held within
+half a pitch, a lane can lean at most halfway to its neighbour, so each
+keeps its place whatever the order. The innermost line is half a track
+plus the gap plus `BUS_SPARE` from what the spine went round.
+
+**Pairs, stops, the grown Router.** A pair in a bus is two lanes, at the
+bus's pitch (at least its own gap, as `g` takes `gap_between`); matching
+lengths stays Tune's job. Every route uses the one grown `Router` (R12);
+`spine`'s merged copy is made once per layer tried. `go_on` stops it
+between connections, as every loop does.
+
+### In Best of all: `suggest/candidates.rs`
+
+- `pub const BUS_SHARE: usize = 1`, exported from `suggest/mod.rs`.
+- In `ways`, when `every`, after the (engine, sequencer) ways and before
+  PathFinder: if `bus_bundles(wanted)` isn't empty, run `suggest_bus` on
+  `ShortestFirst.order(board, wanted)` with `engines.first()` (else
+  `default_engine()`), `go_on` being `each` counted; `None` returns
+  `out`. When `buses > 0`, `keep(score(.., "Bus", found.suggestions))`.
+  Then call `each()` until it has been called `BUS_SHARE × n` times in
+  all (`n = wanted.len()`).
+- `ways_tried(_, _, true)` adds `BUS_SHARE` (with `PATHFINDER_SHARE`);
+  with `false` it's as now. Compare has no Bus way.
+- PathFinder's "a way routed everything clean" counts the Bus way too.
+- No rip-up twin: R11 found twins lay their plain way's copper.
+
+Best of all ranks by cost (clashes, unrouted, then length, vias, bends,
+detours), which doesn't reward tidiness. So "Bus" wins where it routes
+more, or as many as cheaply, and else ranks below; it is still listed,
+and the user can step to it and lay it.
+
+**The app doesn't change.** Pick a bundle's row in the Connections card
+and press Route: Route routes its members, and "Bus" is among the ways
+listed. The bar is sized by `ways_tried`; `routing_job.rs` clamps extra
+steps (a lane routed again).
+
+### Tests
+
+Boards in `tests/common/mod.rs`, new:
+`pub fn headers(far: &[i32], wall: bool) -> (Drawing, HashMap<String,
+Footprint>)`: a two-layer board of the default size and rules (tracks
+0.25 mm, gaps 0.2 mm, so the pitch is 0.45 mm), parts J1 and J2 each with
+`far.len()` pins, footprint "HDR": SMD pads 1.0 mm square in a column
+2.54 mm apart (pin `k` at (0, 2.54 × (k − 1))). J1 at (10, 10), J2 at
+(35, 10). J1 pin `k` is wired to J2 pin `far[k − 1]` (parts and named
+wires as `tests/sketch_pair.rs` builds them). With `wall`, a
+`row("WALL", Pt::new(0.0, 1.0), 8)` of no-net pads at (22.5, 8): a
+column from y 8 to 15 across the first three pins' straight lines. The
+one freedom: move the wall (not the headers) if the bus can't pass it.
+
+In `tests/bus.rs` (new):
+
+- `four_connections_are_laid_as_a_bus`: `headers(&[1, 2, 3, 4], true)`.
+  4 of 4 routed, `buses == 1`, `on_bus == 4`; every track on the top, no
+  vias; Design Check has no errors; at x = 22.5 the four tracks cross
+  clear of the wall (y < 7.55 or y > 15.45, all on the same side), in
+  pin order, each next to the last by between 0.45 − 0.01 and 2 × 0.45
+  mm. If that upper bound fails by a little, say so; don't widen it past
+  3 × 0.45.
+- `a_connection_out_of_order_leaves_the_bus`:
+  `headers(&[1, 2, 4, 3], false)`. `on_bus == 3`; 4 of 4 routed (the one
+  left routed plainly, a via allowed); no Design Check errors.
+- `a_bus_with_no_room_is_routed_plainly_and_says_why`: the headers
+  `&[1, 2, 3, 4]` on one layer (`layer_count = 1`: the pads are SMD, so
+  on two layers everything would go under) and a wall right across the
+  board (no-net pads from edge to edge at x = 22.5) with a gap that fits
+  2 tracks and not the spine (the Code session sizes the gap).
+  `buses == 0`; the same `copper` as `plain` with the same order; 2
+  routed; each failure has a `Why.at` within 2 mm of the gap.
+- `small_short_or_crossed_bundles_are_not_buses`: `headers(&[1, 2],
+  false)` (too few), `headers(&[4, 3, 2, 1], false)` (crossed: lanes 1)
+  and a copy of `headers(&[1, 2, 3], false)` with J2 at (13, 10) (trunk
+  under 5 mm): `bus_bundles` is empty for the first and the last, and
+  for all three `buses == 0` and the same `copper` as `plain`.
+- `the_bus_is_the_same_twice`: the first board twice, same `copper`.
+- `the_bus_stops_when_asked`: `go_on` false on its second call gives
+  `None`, called twice.
+- `best_of_all_adds_a_bus_way_only_for_a_bundle`: `candidates_every`
+  with `[&TOPOLOGICAL]`. On `clear()`, no "Bus" candidate; on the first
+  board, a "Bus" candidate, or one with the same `copper` as
+  `suggest_bus`'s.
+
+In `suggest/tests.rs`:
+
+- `lanes_are_the_longest_run_in_order_at_both_ends`: `in_lanes` of
+  near `[0, 1, 2, 3, 4]`, far `[0, 1, 3, 2, 4]` gives lanes
+  `[0, 1, 2, 4]` and rest `[3]`; of far reversed, one lane; given out of
+  near order, the lanes come back in near order.
+- `offset_moves_a_line_to_its_left`: `offset` of (0, 0), (10, 0),
+  (10, 10) by 1 is (0, 1), (9, 1), (9, 10); by −1, (0, −1), (11, −1),
+  (11, 10).
+- `side_is_positive_to_the_left_going_along`: `side(((0, 0), (10, 0)),
+  (5, 2)) == 2`, and `(5, −2)` gives −2.
+
+In `connections/tests.rs`:
+
+- `bundles_of_ends_are_the_lists_bundles`: on the existing bundle test's
+  list, `bundles_of` its ends gives the same members (as indices) and
+  trunks as `Connections::from_list`.
+
+Counts that change: `tests/rip_up.rs`'s `ways_tried_counts_rip_up_ways`
+adds `BUS_SHARE` to both sums; `tests/engine_choice.rs`'s failing-engine
+test also subtracts `BUS_SHARE`. Every other test passes unchanged. If
+one doesn't, stop and say which and how.
+
+### Measure
+
+With a throwaway ignored test in release (as R10–R13 did), deleted after:
+
+- **36Keys:** `bus_bundles` on Route's connections is empty (U1 ⇄ U2's
+  trunk is 0.41 mm); Route's best way, its copper and its time are as
+  before, but for `BUS_SHARE` more steps on the bar. If it isn't empty,
+  say which bundle and what the bus made of it.
+- **A bus board:** `headers` with 16 pins wired in order and the wall
+  made 16 pads long. `candidates_every` with `[&TOPOLOGICAL, &MAZE]`:
+  the best way's routed, length, vias and score, and the Bus way's, and
+  where Bus ranks; `suggest_bus` alone: `on_bus` and its time. Expect
+  Bus to route all 16 side by side, perhaps a little longer than the
+  best; say so either way.
+
+### Docs
+
+`using.md`: one sentence where Route's ways are described ("When the
+connections include a bundle of 3 or more between two parts, Route also
+tries Bus: the bundle laid as tracks side by side on one layer along one
+spine, the rest routed as usual; pick a bundle's row to route just it.").
+"How to add an engine" step 3 adds `suggest_bus` to the loops it lists.
+The `CLAUDE.md` map: `suggest/` gains `bus` (a bundle laid as a bus:
+spine, lanes, the rest plainly); `connections/` gains "bundles from
+ends (`bundles_of`)". `file-formats.md` doesn't change. Tick R14 here
+and in `roadmap.md` Stage 10, and a progress-log entry.
 
 ## R15: MCTS with A\*
 

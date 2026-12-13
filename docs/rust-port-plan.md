@@ -1713,3 +1713,24 @@ original Swift sources have been removed from the repository.
   2 rounds and 0.65 s, and is Route's best (score 1.64 against 1.66);
   Route took 4.2 s and now 4.9–5.0 s (release). No drawing file format
   change.
+- **2026-12-13 (R14 design):** docs only. Bus routing is designed in
+  `routing_algorithms_plan.md`. Not a stroke from the bundle's trunk
+  through `sketch`, as sketched: the trunk is a straight line that
+  ignores what's in its way, and `sketch` lays tracks from one side of
+  its stroke, with a new `Router` each, no pours, no Stop and every
+  layer open. Instead `suggest_bus` (`suggest/bus.rs`) finds a spine:
+  a corridor wide enough for the whole bus, on one layer, between the
+  trunk's ends, the bundle's own pads counted as one net. The lanes are
+  the longest run of connections in the same order across the trunk at
+  both ends; each is laid on that layer alone, held near its own line
+  (the spine moved sideways by its place times the pitch), with R12's
+  grown `Router` and pours as everywhere. Out-of-order connections,
+  lanes that can't keep to the bus and bundles with no room are routed
+  plainly, reporting the plain loop's reasons. No via rows: a bus never
+  changes layer. Best of all gets one "Bus" way, run only for a bundle
+  of 3 or more with a trunk of 5 mm or more, kept when it laid a bus;
+  `ways_tried(_, _, true)` adds `BUS_SHARE` (1). `connections` gains
+  `bundles_of`. The app doesn't change: pick a bundle's row and Route
+  lists "Bus". 36Keys' only bundle, U1 ⇄ U2 (13 connections), is one
+  module placed on both faces, its trunk 0.41 mm: not a bus, so Route
+  there is unchanged; Measure uses a 16-pin test board as well.

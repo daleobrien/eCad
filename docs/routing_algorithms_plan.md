@@ -29,7 +29,7 @@ Today there are two engines:
 | R12 | **Cheap trial routing** | PathFinder and MCTS route thousands of times; they can't clone the drawing each time. |
 | R13 | **PathFinder** (negotiated congestion) | The standard whole-board method for dense boards. It needs R12, and is easiest on R10's grid. |
 | R14 | **Bus routing** for bundles | Lays a bundle of connections between two parts as parallel tracks along one spine. (36Keys' only bundle, U1 ⇄ U2, turned out not to be one: see R14.) |
-| R15 | **MCTS with A\*** | Searches orders, layers and sides of obstacles. The strongest and the costliest. It needs R12. |
+| R15 | **MCTS with A\*** | Searches the order and engine of the connections round a stuck one (see R15: not layers or sides). It needs R12. |
 | R16 | **Push and shove** | Moves existing tracks and vias aside. It needs a new kind of result, so it comes last. |
 
 R10 and R11 stand on their own and can be done in either order. R13 and R15
@@ -2021,17 +2021,495 @@ Stage 10, and a progress-log entry.
 
 ## R15: MCTS with A\*
 
-- [ ] A `Sequencer` that explores decisions with Monte Carlo Tree Search:
-  which connection next, which layer, which side of an obstacle (as a
-  `topo::Guide`). Each rollout routes with A\* (Topological's or Maze's
-  finder) on R12's cheap copper.
-- [ ] Scores with `suggest::cost` (clashes, then unrouted, then length,
-  vias, bends and detours); make anything it needs `pub(crate)`.
-- [ ] A seeded RNG (seed in the `Job`), so a run can be repeated and tested.
-- [ ] A time budget (default 10 s), and it stops with the best so far when
-  the user presses Stop.
-- [ ] Tests: with a fixed seed, the same result twice; on a board where
-  order matters, it beats Shortest first; Stop returns the best so far.
+*Design agreed 2026-12-13 (Opus 5.5, a sub-agent reading the code). The
+Code session builds exactly this; if something here can't work, stop and
+say what and why.*
+
+### What the code does now
+
+Best of all (`candidates_every` → `ways`, `suggest/candidates.rs`) runs,
+in order: each (engine, sequencer) way as a `Pass` and its rip-up twin
+where it left something unrouted; Bus where there's a bundle; PathFinder
+when no kept way routed everything with no clashes (and at most
+`PATHFINDER_MOST`, 200, connections). Each way is a candidate, scored by
+`score`: `Figures` from its layings (length, vias, `bends`, straight
+length, worst detour), then the drawing cloned with every laying put, a
+`BoardCopper` and `clearance` (each new track against every other net's
+tracks, pads and vias) for clashes and margin. `Cost::compare` ranks by
+clashes, then unrouted, then quality. `keep` drops a candidate that lays
+the same copper (by geometry, `same_copper`) as one kept.
+
+A `Sequencer` (`engine/stage.rs`) only gives an order (`order`) and a
+layer to paint (`paint`) before routing starts; nothing in it sees a
+connection's result. Maze can't be steered (`can.steer` is false,
+`engine/maze.rs`), so Best of all runs Bottom first only with
+Topological (`tries`). A `Guide` only weighs the corridor search
+(`topo/guide.rs`, `Steer::factor`): it picks which side of copper the
+corridor passes, and `band::pull` then pulls the track tight inside it
+(R14's first attempt).
+
+Every loop routes a connection the same way: `joined` (a `BoardCopper`
+with the pours' fills), else `plan_connection_in` with the one `Router`,
+then `Pours::put` and `grow` (`Router::lay`: `add`, then `refile`, which
+files the whole copper again). `Router` is `Clone`. `Pours` isn't, and
+fills again after every `put`. Rip-up's try (`Pass::retry`) takes up at
+most 3 routes this run laid within `RIP_REACH` (3 mm) of the failed
+connection's `Why.at`, routes it, lays them again in the order they were
+first laid, and keeps that only when all route.
+
+A routing costs about 70 ms on 36Keys: Route's 4.5 s less PathFinder's
+0.65 s, over 5 ways × 11 connections. Most of it is the pours' fills
+and the `Map` (R12's split). So a rollout that routes the whole board
+again costs a whole way.
+
+Nothing in `ecad-core` is random. Each laying gets new `Uuid`s, but the
+copper repeats exactly (`pathfinder_is_the_same_twice`,
+`the_bus_is_the_same_twice`).
+
+Stop (`routing_job.rs`): the job is forgotten and its `apply` never
+runs; candidates already handed to `done` stay in the card's list.
+
+**36Keys:** 14 connections, 3 joined already, 11 to route. The best way
+(PathFinder, score 1.64) routes 8, as Maze · Shortest first does; the 3
+left are blocked by pads (U2 pads 2 and 3, U1 pad 25: they need 0.65 to
+0.90 mm and have 0.29 to 0.54). Rip-up's twins laid their plain ways'
+copper (R11).
+
+### What changed from the first sketch
+
+- **Not a `Sequencer`.** A sequencer gives one order before routing and
+  never sees a result, so it can't search. Tree search is a fifth routing
+  loop, `suggest_mcts`, run once in Best of all after PathFinder, as R11,
+  R13 and R14 did.
+- **It searches a knot, not the board.** At about 70 ms a routing, a
+  rollout of all 11 connections on 36Keys costs as much as one way:
+  4 rollouts in 3 s, too few to search anything. So the search takes the
+  best way so far, keeps its routes that aren't involved, and searches
+  only the **knot**: the connections it left unrouted (at most 3) and the
+  routes it laid in their way (within 3 mm of where each got stuck,
+  nearest first), at most 5 in all. A rollout routes at most those 5. It
+  is rip-up's idea widened into a search: many orders, either engine per
+  connection, and the best score kept, where rip-up makes one try and
+  keeps it only if every route comes back.
+- **Decisions: order and engine, not layers or sides.** Each step of the
+  tree is "route this connection of the knot next, with this engine".
+  Layers are left to the engines: each already picks layers and vias by
+  its own A\* costs, and the only way to force one is painting the whole
+  route onto it, which Bottom first already tries and Maze can't do.
+  Sides of obstacles are left out: a `Guide` does choose the side, but
+  knowing which obstacle needs a probe route per connection first, which
+  doubles the cost, and Maze can't be guided. Changing the order and
+  the engine already moves routes to other sides.
+- **No random numbers, no seed.** Rollouts finish the knot in a fixed
+  order with the first engine, and ties in the tree go to the first
+  child, so a run repeats exactly with nothing to seed. A seed in `Job`
+  would put a search setting on every one-connection route (`Job` is what
+  every engine routes one connection with). Random rollouts would add
+  noise that a few dozen rollouts can't average out.
+- **A budget of routings, not 10 s.** A time budget makes Route's result
+  depend on the machine. The budget is a number of routings:
+  `MCTS_SHARE` (4) per connection, at most `MCTS_MOST_ROUTINGS` (64).
+  Each is one progress step, so the bar is right, and Route grows by at
+  most 4 ways' worth, 64 routings (about 4.5 s at 36Keys' 70 ms).
+- **Stop drops the search, as it does every way.** A stopped job is
+  forgotten and never applied (`routing_job.rs`); a candidate handed over
+  after Stop would race the card. "Best so far" is what it returns when
+  the budget runs out.
+- **Rollouts are scored without `clearance`.** `score` clones the drawing
+  and checks every new track against all copper: too dear per rollout.
+  Every rollout is laid by the router, which keeps the gaps, so a rollout
+  is scored on `Figures` with no clashes and no margin (margin only ever
+  moves quality by at most 0.01). The result kept is scored by `score`,
+  as every way is.
+- **It runs only where the order decided something:** no way routed
+  everything cleanly, and some connection the best way left unrouted was
+  routed by another way. On 36Keys every way is expected to leave the
+  same 3 pad-blocked connections, so it shouldn't run there at all
+  (Measure checks).
+
+### Is it worth it
+
+On 36Keys, no. Its 3 failures are blocked by pads, not by routes laid in
+the same run; no order or engine frees them, and the gate should keep the
+search from running. Route's time there is unchanged.
+
+On `crowded()` (below) it routes 2 of 2 where Shortest first routes 1,
+but Best of all's rip-up twin already does that: its first rollout is
+rip-up's try. None of the boards in the repo is expected to show a gain
+over Best of all. A gain needs a knot that rip-up's one try can't undo:
+blockers that must be laid again in another order than they were first
+laid, a connection one engine routes and the other doesn't once the knot
+is cleared, or a try where a blocker can't come back but more routes
+fit without it (rip-up then puts everything back; tree search keeps the
+better score). Those are boards denser than 36Keys.
+
+It is built anyway because it costs nothing where it can't help (the
+gate), changes no shared routing code, and gives Best of all a search
+for the boards that need one. Measure says plainly if it gains nothing.
+
+### Best of all's shares: `suggest/candidates.rs`
+
+```rust
+/// How many ways' worth of steps Tree search counts for the progress in
+/// Best of all; also its budget: this many routings per connection.
+pub const MCTS_SHARE: usize = 4;
+
+/// The most routings Tree search makes in Best of all, however many
+/// connections there are.
+const MCTS_MOST_ROUTINGS: usize = 64;
+```
+
+`MCTS_SHARE` is exported from `suggest/mod.rs` with the other shares.
+
+`score`'s figures move into a helper both use:
+
+```rust
+/// The figures of `suggestions` as a way's: routed, length, vias,
+/// bends, straight length and worst detour; no clashes and no margin
+/// (`score` adds those).
+pub(crate) fn figures_of(suggestions: &[Suggestion]) -> Figures
+```
+
+`score` becomes `figures_of` plus `clearance`, with every number as now
+(the `+ 0.0` on the length kept). Every existing test passes unchanged.
+
+### The search: `suggest/mcts.rs` (new)
+
+| Name | Value | What |
+|---|---|---|
+| `pub const MCTS_KNOT: usize` | `5` | the most connections laid again |
+| `const MCTS_STUCK: usize` | `3` | of those, the most the best way left unrouted |
+| `const MCTS_REACH: f64` | `RIP_REACH` (3.0) | how near where one got stuck a route is in its way, millimetres |
+| `const MCTS_C: f64` | `0.7` | how much the tree tries less-visited steps (UCT's constant; about 1/√2, Kocsis and Szepesvári's for rewards from 0 to 1) |
+
+```rust
+/// What tree search made of the connections asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Searched {
+    /// One for each connection not joined, in `wanted`'s order: the best
+    /// rollout's, or the best way's as given when nothing was searched.
+    pub suggestions: Vec<Suggestion>,
+    /// How many connections it laid again.
+    pub knot: usize,
+    /// How many rollouts ran (0: nothing to search).
+    pub rollouts: usize,
+    /// How many connections it routed, all rollouts together.
+    pub routings: usize,
+    /// Whether every order and engine of the knot was tried.
+    pub exhausted: bool,
+}
+
+/// `wanted` routed again round its knot: `tried` are ways already
+/// routed, best first. The connections the best left unrouted and the
+/// routes it laid in their way are laid again in the order, and each by
+/// the engine of `engines`, that a Monte Carlo tree search picks; the
+/// best's other routes are kept as they are. At most about `budget`
+/// connections are routed (the last rollout finishes). `go_on` is called
+/// after each; `None` when it stopped the work.
+pub fn suggest_mcts(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    tried: &[&[Suggestion]],
+    engines: &[&'static dyn RouteEngine],
+    budget: usize,
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<Searched>
+```
+
+Exported from `suggest/mod.rs` with `Searched` and `MCTS_KNOT`. In
+`suggest/rip_up.rs`, `net_of` and `distance` become `pub(super)`.
+
+**Setting up.**
+
+1. Nothing to search (`Searched` with `tried[0]`'s suggestions, or none
+   when `tried` is empty, `knot` and `rollouts` 0, `exhausted` true) when
+   `tried` is empty, the drawing has no board, or the knot below is
+   empty. An empty `engines` is `[default_engine()]`.
+2. Each of `wanted`, in the best way (`tried[0]`): the suggestion whose
+   `from` and `to` equal it (`End` is `PartialEq`, and every loop clones
+   its suggestions' ends from `wanted`), giving **laid** (`Ok`),
+   **failed** (`Err`) or **absent** (that run found it joined).
+3. `nets`: `net_of(router.copper(), w)` for each, from `Router::new` on
+   `drawing` (pads don't change).
+4. **Stuck:** the failed ones that another of `tried` routed, then the
+   other failed ones, each group in `wanted`'s order; the first
+   `MCTS_STUCK`.
+5. **In their way:** each laid connection `j`, of a net none of the
+   stuck shares (a stuck one with no net shares none), whose laying is
+   within `MCTS_REACH` of a stuck one's `Why.at` (`distance(at, laying)`,
+   the least over the stuck). Nearest first, ties by index, until the
+   knot holds `MCTS_KNOT`. The **knot** is the stuck, then these, in
+   that order.
+6. **Base:** a clone of `drawing` with every laid connection not in the
+   knot `put`, in `wanted`'s order, and `Router::new` on it (`None`:
+   nothing to search). These coexisted on the best way's board, so
+   leaving the knot's out only frees room.
+7. **Kept as they were:** failed connections not in the knot keep the
+   best way's `Why`, not routed again (every way failed them).
+   **Loose:** absent ones that `joined` doesn't find joined on `drawing`
+   itself (once, at the start): joined in the best way by its own
+   routes, so perhaps not here. Absent ones joined on `drawing` stay out
+   for good: copper only grows.
+
+**A state** is the base with some layings on it:
+
+```rust
+struct State {
+    drawing: Drawing,
+    router: Option<Router>,
+    pours: Pours,
+}
+```
+
+Made from the base by cloning its drawing and router, a new `Pours`, and
+for each laying on a node's path, in order: `pours.put` and `grow` (the
+request from its connection's ends). That is the router a run grows (R12:
+`grow` is `lay`, and `refile` files the whole copper again, so laid one
+by one or replayed, the router is the same). Replaying costs a drawing
+and router clone and a `refile` per laying, a few milliseconds, far
+less than one routing. `State::route(i, engine)`: `None` if `joined`;
+else `plan_connection_in` with `Steer::default().with_engine(Some(engine))`,
+then on `Ok` `pours.put` and `grow`, and `Some(result)`, as rip-up's
+`Run::route` does. Each `route` that returns `Some` is a routing: add
+one to `routings` and call `go_on()`; `false` returns `None`.
+
+**The tree.** An arena, `Vec<Node>`, the root first:
+
+```rust
+struct Node {
+    /// The knot connection routed here and its engine (indices into the
+    /// knot and `engines`); none at the root.
+    step: Option<(usize, usize)>,
+    /// What routing it gave; `None` when it was joined already.
+    result: Option<Result<Laying, Why>>,
+    parent: Option<usize>,
+    children: Vec<usize>,
+    /// Steps not yet tried from here, in order.
+    untried: Vec<(usize, usize)>,
+    visits: u32,
+    total: f64,
+    /// Every way on from here has been tried.
+    exhausted: bool,
+}
+```
+
+A node's `untried` is every knot connection not on its path, in knot
+order, each with every engine in `engines`' order. A node whose path
+holds the whole knot has none, and is exhausted.
+
+**Each iteration**, while `routings < budget` and the root isn't
+exhausted:
+
+1. **Select:** from the root, while the node has no `untried`, go to its
+   child `pick` chooses.
+2. **Expand:** make the node's state; take its first `untried` step
+   `(c, e)`; `route(knot[c], engines[e])` gives the new child's
+   `result`.
+3. **Roll out** from the child's state: the knot connections not on its
+   path, in knot order, each `route(_, engines[0])`; then each loose one
+   the same way (`route` skips one joined now).
+4. **Score:** the rollout's suggestions in `wanted`'s order: the best's
+   laying for each connection in the base, its `Why` for each kept as it
+   was, and the path's and rollout's results for the knot and the loose
+   (a joined one left out, as every loop does). Its cost is
+   `figures_of(&suggestions).cost()`. If `Cost::compare` puts it before
+   the best rollout so far (the first is kept on ties), it becomes the
+   best.
+5. **Back up:** `r = reward(done, s, cost.quality)`, `s` = the knot's
+   size plus the loose count, `done` = those not `Err`. Add 1 to `visits`
+   and `r` to `total` on the child and every node above it.
+6. **Exhausted:** a child whose path holds the whole knot is exhausted;
+   then each node up from it whose `untried` is empty and every child
+   exhausted is too.
+
+```rust
+/// Which child to go down to: the largest `total / visits + MCTS_C *
+/// sqrt(ln(parent) / visits)` among those not exhausted (each `(visits,
+/// total, exhausted)`), the first on ties; `None` when all are exhausted.
+pub(super) fn pick(children: &[(u32, f64, bool)], parent: u32) -> Option<usize>
+
+/// A rollout's reward, from 0 to 1: `done` of the `of` connections
+/// searched made, and the whole result's `quality`. One more done always
+/// earns more than any quality: `(done + 1 / (1 + quality.max(0))) /
+/// (of + 1)`.
+pub(super) fn reward(done: usize, of: usize, quality: f64) -> f64
+```
+
+Every child has been visited once when made, so `visits` is never 0.
+Selection can't stop at an exhausted node (it would have been marked), so
+it always ends at a node with an untried step, and every iteration routes
+at least one connection: the loop ends within `budget` iterations. The
+last rollout may run past `budget` by at most the knot's size plus the
+loose count.
+
+**Results.** `Searched` with the best rollout's suggestions, `knot`,
+`rollouts` (iterations), `routings`, and `exhausted` (the root's).
+
+Why the stuck first: the first step tried at the root is the first stuck
+connection with the first engine, and its rollout lays the blockers
+after it. That is rip-up's try (`one_rollout_lays_what_rip_up_lays`
+pins it on `crowded()`), so where rip-up's one try works, the first
+rollout finds it, whatever `MCTS_C` is. Why `reward` is scaled by the
+knot and not the board: with `s` 5, one more connection done is worth
+0.17, the same size as the exploration term after a few visits, so the
+tree leans towards what routes more; scaled by 11 or 200 connections it
+would only explore. Why exhausted children are skipped: their every
+leaf has been scored (and the best kept), so visiting again routes
+nothing new.
+
+**Cost and memory.** Each iteration: one state (a drawing and router
+clone, a `refile` per laying on the path, at most 4) and at most 5
+routings plus the loose. The tree holds at most `budget` nodes, each a
+`Laying`: under a megabyte. Nothing per node is a board.
+
+**Pours, joined, pairs.** A knot connection on a net with a pour is
+routed by `plan_connection_in`, so through its pour where that costs
+less, as everywhere. `joined` is checked before each routing, so a
+connection an earlier route of its net (or a pour) joins is left out.
+A pair's two nets are two connections, as in every loop but Pair's.
+
+### In Best of all: `suggest/candidates.rs`
+
+- In `ways`, when `every`, after PathFinder:
+
+  ```rust
+  // Tree search, only where no way routed everything cleanly and the
+  // order decided something: a connection the best way left unrouted,
+  // another way routed.
+  ```
+
+  With `share = MCTS_SHARE * wanted.len()` and `made` counting `each()`
+  as PathFinder's does: if no kept candidate routed everything with no
+  clashes (worked out again: PathFinder may have), `wanted.len() <=
+  PATHFINDER_MOST`, and `order_mattered(&out)`, run `suggest_mcts` on
+  `ShortestFirst.order(board, wanted)` with `tried` the kept candidates'
+  suggestions in `best_first` order, `engines`, and `budget =
+  share.min(MCTS_MOST_ROUTINGS)`. `None` returns `out`. When `rollouts >
+  0`, `keep(score(.., "Tree search", found.suggestions))` (`tried`
+  borrows `out`, so it ends before `keep`). Then call `each()` until it
+  has been called `share` times in all.
+- `fn order_mattered(out: &[Candidate]) -> bool`: the best (by
+  `best_first`) has an `Err` suggestion whose `from` and `to` another
+  candidate routed (`Ok`).
+- `ways_tried(_, _, true)` adds `MCTS_SHARE` (with `BUS_SHARE` and
+  `PATHFINDER_SHARE`); with `false` it's as now. Compare has no Tree
+  search way.
+- No rip-up twin: it is rip-up widened.
+- More steps than `share` (the last rollout running past the budget)
+  fill the bar early; `routing_job.rs` clamps.
+
+**Never worse for Route.** It is one more candidate; Route lays the best
+by `Cost::compare` and `keep` drops a copy. Its result can score below
+the way it started from (laying the knot again round the base isn't
+always possible as before), and then it ranks below it.
+
+**The app doesn't change.** Route's card sizes its bar with
+`ways_tried`, lists "Tree search" by name and lays it as any other.
+
+### Tuning
+
+Not expected: the tests don't depend on `MCTS_C` (on `crowded()` the
+first rollout wins; `both_inside()` is searched whole). For time only:
+if Measure finds Tree search runs on 36Keys and adds more than 3 s,
+`MCTS_MOST_ROUTINGS` 64 → 32, and say so.
+
+### Tests
+
+Boards in `tests/common/mod.rs`: `walled(short, long)` becomes
+`walled_with(&[short, long])`, which takes any number of connections
+(connection `k` is R`2k + 1` to R`2k + 2`, its wire at y = 20k, as now
+for two); `walled` calls it, so every existing board is the same. New:
+`crowded_and_far()`: `crowded()`'s two connections and a third from
+(5, 5) to (12, 5), far from the walls, so Shortest first lays it first
+and it is nowhere near the gap.
+
+In `tests/mcts.rs` (new), `best` being `plain(.., Steer::default())`
+(Topological, Shortest first) unless said:
+
+- `one_rollout_lays_what_rip_up_lays`: `crowded()`, `engines`
+  `[&TOPOLOGICAL]`, `budget` 1. `rollouts == 1`, `routings == 2`,
+  `knot == 2`; 2 of 2 routed, the same `copper` as `suggest_rip_up`
+  with `Steer::default()`; Design Check has no errors with them put.
+- `tree_search_leaves_the_rest_as_they_were`: `crowded_and_far()`,
+  `[&TOPOLOGICAL]`, `budget` 12. `best` routes 2 of 3; tree search 3 of
+  3, `knot == 2`; the far connection's laying has the same track ids and
+  points as in `best`; no Design Check errors.
+- `tree_search_tries_every_way_when_the_budget_allows`: `both_inside()`
+  (room for one), `[&TOPOLOGICAL, &MAZE]`, `budget` 100. `knot == 2`,
+  `exhausted`, `routings == 16` (4 first steps with a rollout of 1
+  each, then 8 second steps), `rollouts == 12`, 1 of 2 routed.
+- `tree_search_keeps_to_its_budget`: `both_inside()`, `[&TOPOLOGICAL,
+  &MAZE]`, `budget` 5: `routings == 6` (the third rollout finishes),
+  `rollouts == 3`, not `exhausted`.
+- `tree_search_has_nothing_to_do_where_everything_routed`: `clear()`.
+  `knot == 0`, `rollouts == 0`, `routings == 0`, the same `copper` as
+  `best`, `go_on` never called.
+- `tree_search_is_the_same_twice`: `crowded_and_far()` and
+  `both_inside()`, each twice with `[&TOPOLOGICAL, &MAZE]` and budget 12:
+  the same `copper`, `rollouts` and `routings`.
+- `tree_search_stops_when_asked`: `crowded()`, `go_on` false on its
+  second call gives `None`, called twice.
+- `best_of_all_adds_tree_search_only_where_the_order_decided`:
+  `candidates_every` with `[&TOPOLOGICAL]`. On `clear()` and `crowded()`
+  (its rip-up twin routes both) no "Tree search" candidate. On
+  `both_inside()` (Shortest first routes the short one, Longest first the
+  long one): `suggest_mcts` run as `ways` runs it (on `wanted`, `tried`
+  the candidates other than "Tree search" in `best_first` order, budget
+  `MCTS_SHARE * 2`) has `rollouts > 0`, and some candidate has its
+  `copper` (it is "Tree search", or `keep` dropped it as a copy).
+
+In `suggest/tests.rs`:
+
+- `uct_picks_by_score_and_skips_what_is_done`: `pick(&[(5, 4.0, false),
+  (1, 0.5, false), (4, 3.9, true)], 10)` is `Some(1)` (1.27 against
+  1.56); `pick(&[(50, 40.0, false), (50, 30.0, false)], 100)` is
+  `Some(0)`; `pick(&[(2, 1.0, false), (2, 1.0, false)], 4)` is `Some(0)`;
+  all exhausted is `None`.
+- `a_rollout_that_routes_more_always_earns_more`: `reward(2, 3, 9.0) >
+  reward(1, 3, 0.0)`; `reward(1, 3, 1.5) > reward(1, 3, 1.6)`; each from
+  0 to 1.
+
+Counts that change: `tests/rip_up.rs`'s `ways_tried_counts_rip_up_ways`
+adds `MCTS_SHARE` to both sums; `tests/engine_choice.rs`'s failing-engine
+test also subtracts `MCTS_SHARE`. Every other test passes unchanged
+(`figures_of` keeps `score`'s numbers). If one doesn't, stop and say
+which and how.
+
+### Measure
+
+With a throwaway ignored test in release (as R10–R14 did), deleted after:
+
+- **36Keys**, `candidates_every` with `[&TOPOLOGICAL, &MAZE]`: whether
+  Tree search ran (which connections the best way left, and whether
+  another way routed any). Route's time before (4.5 s) and after; the
+  best way, its count (8) and copper as before. If it ran: its knot, its
+  rollouts and routings, routed, length, vias and score against the
+  best's, and its time.
+- **36Keys, searched anyway:** `suggest_mcts` with `tried` Best of all's
+  candidates best first, both engines, budget 44 (`MCTS_SHARE` × 11):
+  the knot (which connections), `rollouts`, `routings`, `exhausted`,
+  routed, length, vias, score against the best's, and its time. Expect
+  the same 8 routed: the gain there is nil. Say so either way.
+- **`crowded()` and `crowded_and_far()`:** `suggest_mcts` from plain
+  Shortest first, both engines, budget `MCTS_SHARE` × n: routed, length,
+  vias and score, against Best of all's best (the rip-up twin) and
+  against plain Shortest first; its time.
+- **`both_inside()`:** Best of all with both engines: whether Tree search
+  ran, was kept or dropped as a copy, and where it ranks; its time.
+
+### Docs
+
+`using.md`: one sentence where Route's ways are described ("When one way
+leaves a connection unrouted that another routed, Route also tries Tree
+search: the stuck connections and the routes in their way laid again in
+many orders, each by either engine, the best kept; it shows as one more
+way."). "How to add an engine" step 3 adds `suggest_mcts` to the loops
+it lists. The `CLAUDE.md` map: `suggest/` gains `mcts` (tree search: the
+best way's stuck connections and the routes in their way laid again in
+the order, and by the engine, a small Monte Carlo tree search picks).
+`file-formats.md` doesn't change (nothing saved). Tick R15 here and in
+`roadmap.md` Stage 10, and a progress-log entry.
 
 ## R16: Push and shove
 

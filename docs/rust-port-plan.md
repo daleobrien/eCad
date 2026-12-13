@@ -1776,3 +1776,28 @@ original Swift sources have been removed from the repository.
   lanes are laid in 5 ms, 0.45 mm apart at the wall, every fan straight;
   Bus ranks third of four in Best of all (528.7 mm, score 1.50, against
   1.07 and 1.16): neat, not shortest. No drawing file format change.
+- **2026-12-13 (R15 design):** docs only. MCTS with A\* is designed in
+  `routing_algorithms_plan.md`. Not a `Sequencer`, as sketched (it gives
+  an order before routing and never sees a result), but a fifth routing
+  loop, `suggest_mcts` (`suggest/mcts.rs`), run once in Best of all after
+  PathFinder as "Tree search", only when no way routed everything cleanly
+  and a connection the best way left unrouted was routed by another way.
+  A routing costs about 70 ms on 36Keys, so it doesn't search the whole
+  board: it keeps the best way's routes and lays again only the knot,
+  the connections it left (at most 3) and its routes within 3 mm of
+  where they got stuck (at most 5 in all), on a base router replayed per
+  rollout with R12's `grow`. Each tree step is "this connection next, by
+  this engine"; not layers (each engine picks its own; Bottom first
+  already paints) nor sides of obstacles (a guide needs a probe route
+  per connection, and Maze can't be guided). UCT with a constant of 0.7,
+  rollouts finishing the knot in order with the first engine, the stuck
+  ones tried first so the first rollout is rip-up's try; no random
+  numbers, so no seed, and a run repeats. The budget is routings, not
+  time: 4 per connection (`MCTS_SHARE`, also its progress share), at most
+  64. Stop drops it as it does every way. Rollouts are scored on
+  `Figures` without `clearance`; the result kept by `score`. On 36Keys
+  its 3 failures are blocked by pads, so the gate should keep it from
+  running and the gain there is nil; on the test boards it matches what
+  rip-up already gets. `ways_tried(_, _, true)` adds `MCTS_SHARE`. Tests
+  in `tests/mcts.rs` and `suggest/tests.rs`; `tests/common` gains
+  `walled_with` and `crowded_and_far`. The app doesn't change.

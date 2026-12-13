@@ -158,6 +158,15 @@ pub(crate) fn pick_color(alpha: f32) -> Rgba {
     }
 }
 
+/// The copper `layers` (top first, as `Board::layers` gives them) in the
+/// order they're drawn: the face turned away first, the one looked at last.
+fn far_to_near(mut layers: Vec<CopperLayer>, from_below: bool) -> Vec<CopperLayer> {
+    if !from_below {
+        layers.reverse();
+    }
+    layers
+}
+
 /// `placements` in the order they're drawn: those on the far face (the
 /// bottom from above, the top from below) first, each face in file order.
 fn far_face_first(
@@ -253,8 +262,8 @@ pub fn paint_board(
     }
 
     // Copper pours as filled, faint on their layer (fainter while they
-    // refill).
-    for layer in board.layers() {
+    // refill), the far layers first.
+    for layer in far_to_near(board.layers(), overlay.from_below) {
         let Some(alpha) = overlay.shown.alpha(BoardLayer::Copper(layer)) else {
             continue;
         };
@@ -279,11 +288,7 @@ pub fn paint_board(
         BoardLayer::Copper(layer) => Some(layer),
         _ => None,
     };
-    let mut far = board.layers();
-    if !overlay.from_below {
-        far.reverse();
-    }
-    for layer in far {
+    for layer in far_to_near(board.layers(), overlay.from_below) {
         if layer == near || Some(layer) == active {
             continue;
         }
@@ -627,6 +632,16 @@ mod tests {
         assert_eq!(layer_color(CopperLayer::Top, false, 2), GOLD);
         assert_eq!(layer_color(CopperLayer::Top, true, 2), BLUE);
         assert_eq!(layer_color(CopperLayer::Bottom, true, 2), GOLD);
+    }
+
+    #[test]
+    fn layers_are_drawn_far_face_first() {
+        let layers = vec![CopperLayer::Top, CopperLayer::Inner(1), CopperLayer::Bottom];
+        assert_eq!(
+            super::far_to_near(layers.clone(), false),
+            [CopperLayer::Bottom, CopperLayer::Inner(1), CopperLayer::Top]
+        );
+        assert_eq!(super::far_to_near(layers.clone(), true), layers);
     }
 
     #[test]

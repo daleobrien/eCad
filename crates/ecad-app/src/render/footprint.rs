@@ -57,7 +57,10 @@ pub(crate) fn draw_footprint_graphics(
     view: &View,
     window: &mut Window,
 ) {
-    for graphic in &footprint.graphics {
+    // The far face's drawing first, so the near face's is over it.
+    let mut graphics: Vec<_> = footprint.graphics.iter().collect();
+    graphics.sort_by_key(|g| on_near_face(placement, g.back, bs.seen_from_below()));
+    for graphic in graphics {
         let landed = landing_layer(placement, graphic.layer, graphic.back);
         let Some(alpha) = shown.alpha(landed) else {
             continue;
@@ -83,7 +86,10 @@ pub(crate) fn draw_footprint_texts(
     cx: &mut App,
 ) -> bool {
     let mut reference_drawn = false;
-    for text in &footprint.texts {
+    // The far face's text first, so the near face's is over it.
+    let mut texts: Vec<_> = footprint.texts.iter().collect();
+    texts.sort_by_key(|t| on_near_face(placement, t.back, bs.seen_from_below()));
+    for text in texts {
         let landed = landing_layer(placement, text.layer, text.back);
         let Some(alpha) = shown.alpha(landed).filter(|_| !text.hidden) else {
             continue;
@@ -263,7 +269,10 @@ pub(crate) fn draw_footprint_alone(
     window: &mut Window,
 ) {
     let shown = LayerView::default();
-    for graphic in &footprint.graphics {
+    // The far face's drawing first, so the near face's is over it.
+    let mut graphics: Vec<_> = footprint.graphics.iter().collect();
+    graphics.sort_by_key(|g| on_near_face(placement, g.back, bs.seen_from_below()));
+    for graphic in graphics {
         let landed = landing_layer(placement, graphic.layer, graphic.back);
         let Some(seen) = shown.alpha(landed) else {
             continue;

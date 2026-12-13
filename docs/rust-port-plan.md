@@ -1655,3 +1655,21 @@ original Swift sources have been removed from the repository.
   `CopperIndex::new` in `lay` 0.01 s. `Map::new` is under a quarter, so
   an incremental map can wait; the fills are nearly half, the next thing
   to make cheaper. No drawing file format change.
+- **2026-12-13 (R13 design):** docs only. PathFinder is designed in
+  `routing_algorithms_plan.md`. It isn't a `route_many` on `RouteEngine`
+  nor in `engines()` (the Engine chooser and every one-connection tool
+  use that list), but a third routing loop, `suggest_negotiated`, run as
+  one "PathFinder" way in Best of all when no way before it routed
+  everything; no rip-up twin. Its rounds (`engine/negotiate.rs`) search
+  Maze's grid, split out of `MazeFinder` (`find_path` with a `Toll`,
+  `runs_of`, `follow`) so Maze lays the same copper: blocked cells per
+  connection as now, congestion (marks reaching clearance plus both half
+  widths, and history) on one whole-board lattice; each step costs
+  base × (1 + history) × (1 + present × marks). Round 1 at present 0,
+  then only the ways that fight are routed again, present from 0.5 rising
+  1.5× a round to 100, history +0.5 where over-used, a fighting way's
+  window doubling every 2 rounds; at most 30 rounds, the round with the
+  fewest fights kept. Then the clean ways are laid, then the rest, each
+  threaded onto the map with R12's grown `Router` and a pour where
+  cheaper; one that fails says which nets it fought and where.
+  `ways_tried` adds 3 ways' worth of steps. The app doesn't change.

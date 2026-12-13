@@ -625,20 +625,487 @@ and in `roadmap.md` Stage 10, and a progress-log entry.
 
 ## R13: PathFinder (negotiated congestion)
 
-- [ ] Add `route_many(&self, job, wanted, each)` to `RouteEngine`, with a
-  default that loops `route` the way `suggest_steered` does.
-- [ ] A `Negotiated` engine on R10's grid: route every connection while
-  letting copper overlap at a price; each cell's cost is base × (1 +
-  history) × (1 + present use). Then route every connection again with the
-  history raised where cells are over-used. Repeat until nothing overlaps
-  or 30 rounds pass.
-- [ ] If overlaps are left, lay only the connections that don't overlap and
-  report the rest as unrouted, with where they fought.
-- [ ] Uses R12 for every trial; Stop and progress work as now (`each`).
-- [ ] Shows in Best of all as one way.
-- [ ] Tests: two connections that each want the same gap end up sharing it
-  in turn rather than one failing; a board with no room stops after its
-  round limit with the reason.
+*Design agreed 2026-12-13 (Opus 5.5, with a sub-agent reading the code).
+The Code session builds exactly this; if something here can't work, stop
+and say what and why.*
+
+### What the code does now
+
+Every way of routing many connections lays them one at a time.
+`suggest_steered` (`suggest/mod.rs`) and rip-up's `Pass` (`suggest/rip_up.rs`)
+skip a connection the board already `joined`, route it with
+`plan_connection_in` (the engine's route, or through a pour when that
+costs less), `put` it and grow the one `Router` (R12). A route laid first
+is copper in the way of every later one. Rip-up undoes that only when a
+failure has an `at` with this run's routes within 3 mm of it.
+
+Maze (R10) searches a grid of cells per connection: a `Window` 5 mm round
+the two ends (then the whole board), at `MAZE_PITCH` (0.1 mm) or coarser
+past `MAZE_CELLS` per layer. Its blocked cells depend on the connection:
+`blocked` leaves its own net's copper open (`start.owns`) and grows other
+copper by `router.needs(start, shape) + half`. So a grid of blocked cells
+can't be shared between connections of different nets or widths. Its
+search keeps nothing between connections. The way it finds is threaded
+onto the topological `Map` (`thread_layers`, else `thread`) and pulled
+tight by `BandShaper`, so the copper laid is exact even though the grid
+judges gaps to half a pitch.
+
+`RouteEngine` routes one connection (`route`). `engines()` is both the
+Engine chooser's list (`engine_row.rs`) and what every one-connection tool
+uses (the Route tool, Sketch, Paint, Nudge, Re-route, re-flow). Best of
+all (`candidates_every` → `ways`) runs each (engine, sequencer) pair once
+as a `Pass`, and again with rip-up where it left something unrouted.
+`ways_tried(_, _, true)` counts each pair twice; the app sizes the
+progress bar as connections × that (`candidates_card.rs`), and
+`routing_job.rs` clamps the steps done to the total.
+
+On 36Keys (20 connections to route) the best way routes 10. The 10 left are
+blocked by pads too close together, not by each other's routes.
+
+### What changed from the first sketch
+
+- **No `route_many` on `RouteEngine`, and PathFinder isn't in `engines()`.**
+  `engines()` feeds the Engine chooser and every one-connection tool,
+  where PathFinder means nothing: its `route` could only be Maze's. A
+  `route_many` default would have to move `joined`, `Pours`, the grown
+  `Router` and `go_on` from `suggest/` into `engine/`, which already
+  depends on `suggest` for `Request` and `Why`. And Best of all runs every
+  engine with every sequencer, while PathFinder decides its own order by
+  negotiating. So PathFinder is a **third routing loop**, beside
+  `suggest_steered` and rip-up's `Pass`: `suggest_negotiated`, run once in
+  Best of all. "How to add an engine" step 3 changes to match (see Docs).
+- **R12 isn't used for the rounds, only for laying.** A trial in a round
+  is a path's marks added to or taken off a grid, far cheaper than
+  `Router::lay` (which files the copper index again). The rounds never
+  change the board. Once they end, the ways are laid one by one with one
+  `Router` grown as R12 does.
+- **One lattice, but blocked cells per connection.** Congestion (marks and
+  history) is one whole-board grid per layer, shared by every connection.
+  Blocked cells stay per connection, as Maze's `blocked` makes them (own
+  net open, clearance by class, plus its half width), on that
+  connection's window cut from the same lattice. They are made in round
+  1 and kept (made again only when a window widens, below): the board's
+  copper doesn't change during the rounds.
+- **Overlaps left don't mean "lay only the clean ones".** The clean ones
+  are laid first; then each that still fought gets one try, threaded onto
+  the exact map round what's laid. That can only add legal routes. Those
+  that fail are unrouted, with where they fought as the `Why`'s `at`.
+  On the second test board below this lays 1 of 2, where the sketch
+  would lay none.
+- **The round kept is the one with the fewest fights**, not the last.
+  Once the present factor stops rising, it stops after 6 rounds without
+  fewer fights.
+- **A way that keeps fighting gets more room.** Maze's window, 5 mm round
+  the two ends, is wide enough for one connection alone, but the one
+  that gives way in a fight may have to go further round. Every 2
+  rounds, the window of each way still fighting doubles its margin, up
+  to the whole board.
+- **It runs only where it can help:** when no way before it routed
+  everything without clashes. It has no rip-up twin.
+
+### Shared grid code: `engine/maze.rs`
+
+Maze's search is split so PathFinder calls the same code. Maze must lay
+exactly the same copper afterwards (every existing test unchanged, and the
+36Keys check under Measure).
+
+- `Window` gains two constructors and nothing else changes in it:
+
+  ```rust
+  /// The whole board's box as `round` makes it with no margin: the
+  /// lattice every connection's part is cut from.
+  pub(crate) fn board(outline: &[Pt]) -> Option<Window>
+  /// The cells of `self` whose centres are inside the box round `a` and
+  /// `b` grown by `margin` (`None`: all of them), as a window on the same
+  /// lattice, and the column and row of its first cell in `self`.
+  pub(crate) fn part(&self, a: Pt, b: Pt, margin: Option<f64>) -> (Window, (usize, usize))
+  ```
+
+  `board` is `round(outline[0], outline[0], outline, None)`. `part` keeps
+  `pitch`, sets `origin = self.at((i0, j0))`, and clips to `self`. Also
+  `pub(crate) fn nx(&self)`, `ny`, `cells` and `cell` (now private) for
+  PathFinder's index sums.
+- `blocked` keeps its signature and becomes a wrapper:
+  `blocked_for(job, map.start(), map.half(), window, layer)`, with
+  `pub(crate) fn blocked_for(job: &Job, start: Start, half: f64, window:
+  &Window, layer: CopperLayer) -> Vec<bool>` holding today's body. The
+  rounds have no `Map`.
+- A via's fit without a map: `Map::via_fits`'s body moves to
+  `pub(crate) fn via_fits(router: &Router, start: Start, via_radius: f64,
+  outline: &[Pt], p: Pt) -> bool` in `topo/search.rs`, exported from
+  `topo` as `pub(crate)`; `Map::via_fits` calls it.
+- The A\* moves out of `MazeFinder::search` into:
+
+  ```rust
+  /// What a grid step costs on top of Maze's own: factors of 1 or more,
+  /// so the estimate never overestimates.
+  pub(crate) trait Toll {
+      /// On a step onto `cell` (an index into the window's cells) on
+      /// stack layer `k`.
+      fn step(&self, k: usize, cell: usize) -> f64;
+      /// On a via at `cell`.
+      fn via(&self, cell: usize) -> f64;
+  }
+
+  /// The cheapest way across `window` from `from` to `to` (each a point
+  /// and its layers as a bitmask), on cells `shut` leaves open (one Vec
+  /// per stack layer), with a via where `fits(cell, centre)` says one
+  /// fits; each step's cost times `toll`'s. The way's states, start
+  /// first (`k * window.cells() + cell`), or why there's none.
+  pub(crate) fn find_path(
+      job: &Job,
+      window: &Window,
+      shut: &[Vec<bool>],
+      fits: &mut dyn FnMut(usize, Pt) -> bool,
+      ends: ((Pt, u32), (Pt, u32)),
+      prefer: bool,
+      toll: Option<&dyn Toll>,
+  ) -> Result<Vec<usize>, NoWay>
+
+  /// `path` as runs, layer by layer, from `from` to `to`, straightened.
+  pub(crate) fn runs_of(window: &Window, stack: &[CopperLayer], path: &[usize], from: Pt, to: Pt) -> Vec<Run>
+
+  /// The corridor on `map` that follows `runs`: threaded layer by layer,
+  /// or the whole way at once if that fails (Maze's fallback).
+  pub(crate) fn follow(job: &Job, map: &Map, runs: &[Run], from: (Pt, u32), to: (Pt, u32)) -> Result<Plan, NoWay>
+  ```
+
+  A step costs `pitch * length * face * prefer * toll.step(k, next)`, plus
+  `BEND_COST` (not tolled); a via `VIA_COST * toll.via(at)`. With `None`
+  every factor is 1, so Maze's costs are bit for bit as now.
+  `MazeFinder::search` becomes `blocked` per layer, `find_path` (its
+  `fits` the per-search `Vec<u8>` cache over `map.via_fits`, as now), and
+  `runs_of`; `MazeFinder::find`'s threading tail becomes `follow`.
+- `engine/stage.rs`: `Ready::new`'s first part becomes
+  `pub(crate) struct Aim { start, net, width, half, from, to }` and
+  `Aim::new(job, request) -> Result<Aim, Why>`; `Ready` keeps its fields
+  (the tests read them) and `Ready::new` is `Aim::new` plus `Map::new`.
+  The end of `Staged::route` (the `Ends`, the style, the shaper) becomes
+  `Ready::shape(&self, job, request, plan: &Plan, shaper: &dyn Shaper) -> Laying`.
+- `pub(crate) fn lay_runs(job: &Job, request: Request, runs: &[Run]) ->
+  Result<Laying, Why>` in `engine/maze.rs`: `Ready::new`, then `follow`
+  (a `NoWay` through `diagnose`, as `Staged::route` does), then
+  `ready.shape(job, request, &plan, &BandShaper)`.
+
+### The rounds: `engine/negotiate.rs` (new)
+
+**Constants:**
+
+| Name | Value | What |
+|---|---|---|
+| `pub const NEGOTIATE_ROUNDS: usize` | `30` | the most rounds |
+| `const NEGOTIATE_STALL: usize` | `6` | rounds without fewer fights, once the present factor is at its cap, before it stops |
+| `const NEGOTIATE_WIDEN: usize` | `2` | every this many rounds, a way still fighting has its window's margin doubled |
+| `const PRESENT_FIRST: f64` | `0.5` | the present factor in round 2 (round 1 is 0) |
+| `const PRESENT_GROWTH: f64` | `1.5` | the present factor's growth each round after |
+| `const PRESENT_MOST: f64` | `100.0` | its cap, so costs stay well inside `f32` |
+| `const HISTORY_STEP: f64` | `0.5` | added to a cell's history each round it's over-used |
+
+These are starting values. The tests below and 36Keys may need others;
+change them only after measuring, and put the values used in the note.
+
+**What it holds** (all private):
+
+- `Crowd`: `board: Window` (from `Window::board`), `marks: Vec<u16>` and
+  `history: Vec<f32>`, both indexed by board state
+  `k * board.cells() + cell`. On 36Keys (109 × 76 mm, 4 layers, 0.1 mm)
+  that's 830,000 cells a layer, 20 MB for both.
+- `Lane`, one per connection: its `Aim`; its `Area` (`window` and `at`
+  from `board.part(from, to, Some(MAZE_MARGIN))`, `shut` from
+  `blocked_for` per layer, `fits: Vec<u8>` cached across rounds; and
+  its `margin`, `MAZE_MARGIN` at first, `None` once it is the whole board); its
+  `reach` and `via_reach` (below); `path: Vec<usize>` (board states) and
+  `marked: Vec<u32>` (board states, sorted, each once).
+- `Price<'a> { crowd, area, present }` implements `Toll`. It turns a
+  window cell into a board state with the area's `at`, then:
+  - `step`: `(1 + history[s]) * (1 + present * marks[s])`;
+  - `via`: the same with the largest history and the largest marks of
+    that cell over every layer.
+
+**Marks.** A path marks every board state within `reach` of each of its
+cells, on that cell's layer, and within `via_reach` of a via's cell on
+every layer (a via is two path states on one cell). Stamp with a disc of
+cell offsets made once per radius (cells whose centre is within it). With
+`gap` the largest `limits.gap_between(Some(a), Some(b))` over the run's
+nets `a ≠ b` (0 with one net) and `wide` the largest half width in the
+run:
+
+- `reach = half + gap + wide`;
+- `via_reach = setup.via.0 / 2 + gap.max(limits.fab.via_gap) + wide`.
+
+So a centreline inside another net's marks is too close to it. That's
+exact (to the grid) when every track has one width, and errs safe by
+`wide - half` when classes differ. A via's own size counts only as
+`wide`; threading checks vias exactly, so a via the grid let through and
+the map doesn't is moved by `follow`'s fallback. Accepted.
+
+`marks` counts lanes. Same-net copper may touch, so before a lane is
+routed or checked, the marks of **every lane of its net** are taken off,
+and put back after. What's left at a state is other nets only.
+
+**A fight.** A lane fights when a state on its path has marks left (its
+net's off). `Fight { at: Pt, nets: Vec<usize> }`: the centre of the first
+such state, and the nets of the lanes whose `marked` holds any such state
+(`binary_search`), sorted, each once.
+
+**API:**
+
+```rust
+/// What the rounds found for one connection.
+pub enum Settled {
+    /// A way on the grid, layer by layer, and where it still shares room
+    /// with other nets' ways, if it does.
+    Way { runs: Vec<Run>, fight: Option<Fight> },
+    /// No way on the grid even with the board to itself.
+    None(Why),
+}
+
+pub struct Rounds {
+    /// One for each request, in order.
+    pub settled: Vec<Settled>,
+    /// How many rounds ran.
+    pub rounds: usize,
+    /// How many ways still fought in the round kept.
+    pub fighting: usize,
+}
+
+/// Every one of `requests` routed on Maze's grid at once, with negotiated
+/// congestion: ways may share room at a price that grows each round
+/// where they do, until none does or the rounds run out. `go_on` is
+/// called after each search; `None` when it stopped the work.
+pub fn negotiate(job: &Job, requests: &[Request], go_on: &mut dyn FnMut() -> bool) -> Option<Rounds>
+```
+
+Exported from `engine/mod.rs` with `NEGOTIATE_ROUNDS`, `Settled`, `Fight`
+and `Rounds`.
+
+**The loop:**
+
+1. **Round 1**, present 0, history 0, in `requests` order. Each lane:
+   `Aim::new` (an `Err` is `Settled::None` at once); its area; take its
+   net's marks off; `find_path` with `Price` (factors are all 1 here);
+   turn the path's window states into board states (the area's `at`);
+   stamp it; put its net's marks back. "No way found on the grid" in its
+   area (not the "too close" reasons, which come back at once as Maze's
+   do): try once more with the whole board (`board.part(.., None)`, the
+   area kept if found). Still none: `Settled::None(diagnose(router,
+   start, half, no))`, and the lane is out of the rounds. `go_on()` after
+   each lane.
+2. **After each round:** work out each lane's fight. If the number
+   fighting is below the fewest so far, or equal (the later wins), keep a
+   copy of every lane's path and fight. If none fights, stop. Else add
+   `HISTORY_STEP` to the history at every over-used state (a fighting
+   lane's path states with other nets' marks). After every
+   `NEGOTIATE_WIDEN`th round, each lane still fighting doubles its margin
+   (5, 10, 20 mm, …; `None` once its part is the whole board) and its
+   area is made again; its path stays valid, as the new part holds the
+   old.
+3. **Round r ≥ 2**: present `(PRESENT_FIRST * PRESENT_GROWTH^(r-2)).min(PRESENT_MOST)`.
+   Only the lanes that fought are routed again, in `requests` order,
+   as in round 1 (their own old marks taken off with their net's). The
+   lane it fought with usually fights too, so both move. If
+   a search fails now (it shouldn't: every factor is finite), the lane
+   keeps its old path. `go_on()` after each.
+4. **Stop** when none fights, after `NEGOTIATE_ROUNDS`, or when the
+   present factor has been at `PRESENT_MOST` (from round 16) for
+   `NEGOTIATE_STALL` rounds without the fewest fighting falling (so a
+   hopeless board stops after about 22 rounds). The result
+   is the kept round: its paths as runs (`runs_of` on the board window,
+   the path being board states), each with its fight.
+
+Everything is in a fixed order and nothing is random, so a run repeats
+exactly.
+
+**Cost and memory.** Areas are made in round 1, and again only when
+widened. A search holds about `area cells × layers × 10` bytes while it
+runs (as Maze's do: 33 MB on the whole of 36Keys). A lane's area is
+`cells × (layers + 1)` bytes, kept to the end: on 36Keys up to a few
+hundred thousand cells for a 5 mm area, 4 MB for the whole board.
+
+### The run: `suggest/negotiate.rs` (new)
+
+```rust
+/// What PathFinder made of the connections asked for.
+pub struct Negotiated {
+    /// One for each connection the board didn't already join, in
+    /// `wanted`'s order.
+    pub suggestions: Vec<Suggestion>,
+    /// How many rounds it took (1 when nothing fought).
+    pub rounds: usize,
+    /// How many still fought in the round kept.
+    pub fighting: usize,
+}
+
+/// `wanted` routed together by PathFinder on Maze's grid
+/// ([`crate::engine::negotiate`]), then laid one by one: the ways that
+/// didn't fight first, then the rest, each threaded onto the map round
+/// what's laid. `go_on` is called after each search and each laying;
+/// `None` when it stopped the work.
+pub fn suggest_negotiated(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<Negotiated>
+```
+
+Exported from `suggest/mod.rs` with `Negotiated`.
+
+1. One `Netlist`, a working clone of the drawing, one `Router` (`None`:
+   every connection is `Why::plain("There's no board")`, as now), one
+   `Pours`.
+2. Leave out each connection `joined` already joins. The rest become
+   `Request`s (no layers, no width, as `suggest_steered` makes them).
+3. The `Job` as `plan_route_in` builds it: its setup and `style_of` move
+   into a private helper both share. `engine::negotiate(&job, &requests,
+   go_on)?`.
+4. **Laying.** The `Way`s with no fight, in order, then those with one,
+   in order. For each: `joined` again (an earlier laying of its net may
+   join it now; then it's left out, as `suggest_steered` does), else
+   `direct = lay_found(&router, &drawing, &netlist, request, &runs)` and
+   `result = plan_connection_with(&router, &drawing, footprints, &netlist,
+   &mut pours, request, direct)`. On `Ok`, `pours.put` and `grow` (R12).
+   An `Err` for a way that fought becomes
+   `Why { reason, at: Some(fight.at), fix: None }` with
+   `reason = format!("Needs the room {} takes here (no way found in {} rounds)", names, rounds)`,
+   `names` the fight's nets by `router.net_name`, joined with " and ", at
+   most 3. A way that didn't fight keeps `lay_found`'s `Why`.
+   `go_on()` after each.
+5. `Settled::None` keeps its `Why`. Results in `wanted`'s order.
+
+Two small splits, so the laying goes through the same code as every other
+way:
+
+- `suggest/mod.rs`: `pub(crate) fn lay_found(router: &Router, drawing:
+  &Drawing, netlist: &Netlist, request: Request, runs: &[Run]) ->
+  Result<Laying, Why>`: `plan_route_in`'s setup and style, then
+  `engine::lay_runs`.
+- `suggest/pour_link.rs`: `pub(crate) fn plan_connection_with(router,
+  drawing, footprints, netlist, pours, request, direct: Result<Laying,
+  Why>) -> Result<Laying, Why>`: `plan_connection_in` after its first
+  line, so a pour still wins where it costs less.
+  `plan_connection_in` is `plan_route_in` then `plan_connection_with`.
+
+The rounds treat a pour's net like any other, so a connection that ends
+up going through its pour held grid room it didn't need. Accepted: it
+only frees room when laid.
+
+### In Best of all: `suggest/candidates.rs`
+
+- `pub const PATHFINDER_SHARE: usize = 3`: how many ways' worth of steps
+  PathFinder counts for the progress (round 1, the laying, and as many
+  again for later rounds). Exported from `suggest/mod.rs`.
+- In `ways`, after every (engine, sequencer) way, when `every`:
+  - if a kept candidate routed everything with no clashes
+    (`routed == suggestions.len() && clashes == 0`), or there are more
+    than 200 connections, call `each()` `PATHFINDER_SHARE × n` times
+    (`n = wanted.len()`) and add nothing;
+  - else run `suggest_negotiated` on `ShortestFirst.order(board, wanted)`,
+    `go_on` being `each` counted; `None` returns `out` as stopping does
+    now. Score it as `"PathFinder"` and `keep` it (it's dropped if it
+    lays the same copper as a way already kept). Then call `each()` until
+    it has been called `PATHFINDER_SHARE × n` times in all.
+- No rip-up twin: the laying already gives the ways that fought a try
+  after the clean ones, and R11 found rip-up twins lay their plain way's
+  copper on 36Keys.
+- `ways_tried(_, _, true)` adds `PATHFINDER_SHARE`; with `false` it's as
+  now. Compare has no PathFinder way.
+- More than `PATHFINDER_SHARE × n` steps (many rounds) fill the bar early;
+  `routing_job.rs` clamps to the total, so nothing breaks.
+
+**The app doesn't change.** Route's card sizes its bar with `ways_tried`,
+lists candidates by name, and lays the one chosen as any other.
+PathFinder isn't in `engines()`, so the Engine chooser and every
+one-connection tool are as before.
+
+### Tests
+
+The boards are R11's, unchanged. If PathFinder doesn't settle
+`crowded()` within its rounds, tune the constants (and say so), not the
+board.
+
+The walled boards of `tests/rip_up.rs` move to `tests/common/mod.rs`
+(with `#![allow(dead_code)]`, since each test file uses only some):
+`TOP_ROW`, `SIDE_ROW`, `GAP`, `pin`, `part`, `placement`, `pad`, `row`,
+`walled`, `crowded`, `both_inside`, `clear`, `wanted`, `plain`, `routed`,
+`board_of`, `errors`, `copper`. `tests/rip_up.rs` uses `mod common;` and
+its tests don't change but for the count below.
+
+In `engine/tests.rs`:
+
+| Test | Checks |
+|---|---|
+| `a_part_of_the_board_lattice_shares_its_cells` | for a part, `part.at((i, j)) == board.at((i + i0, j + j0))` at its corners; `part(.., None)` is the board |
+| `a_toll_sends_the_grid_search_round` | `across()` on one layer with no copper between the ends: `find_path` with no toll keeps within 0.5 mm of y = 0; with a toll of 50 on cells with x 9–11 and \|y\| < 3, its path passes \|y\| ≥ 3 at x = 10 |
+| `marks_reach_clearance_plus_both_half_widths` | a path along a row marks a cell `reach − 0.05` from it and not one `reach + 0.05` away |
+
+In `tests/negotiate.rs` (new):
+
+- `pathfinder_routes_what_the_order_blocked`: `crowded()`. Plain Shortest
+  first routes 1 of 2; `suggest_negotiated` routes 2 of 2, `fighting ==
+  0`, `rounds >= 2`, and Design Check has no errors. Both want the gap
+  in round 1; one ends up giving way (the long one can go round the
+  short one's far pad), rather than one failing.
+- `pathfinder_lays_one_and_says_where_the_other_fought`: `both_inside()`
+  (room for one). 1 of 2 routed; the other's `Why.at` is within 1.5 mm of
+  `GAP`, its reason contains "rounds", `fighting == 2`.
+- `pathfinder_settles_in_one_round_on_a_clear_board`: `clear()`. 1 of 1
+  routed, `rounds == 1`, `fighting == 0`.
+- `pathfinder_says_why_when_there_is_no_way`: `maze_engine.rs`'s board
+  with the keep-out across it (its builder copied into `tests/common`).
+  `Err` with a reason, not the fight's (no "rounds"), and `rounds == 1`.
+- `pathfinder_is_the_same_twice`: `crowded()` twice, same `copper`.
+- `pathfinder_stops_when_asked`: `go_on` false on its third call gives
+  `None`, called 3 times.
+- `best_of_all_adds_pathfinder_only_where_nothing_routed_everything`:
+  `candidates_every` with `[&TOPOLOGICAL]`. On `clear()` and on
+  `crowded()` (its rip-up twin routes both) no "PathFinder" candidate; on
+  `both_inside()`, a "PathFinder" candidate, or one with the same
+  `copper` as `suggest_negotiated`'s (`keep` drops a copy).
+
+Counts that change: in `tests/rip_up.rs`'s `ways_tried_counts_rip_up_ways`,
+`2 * pairs + PATHFINDER_SHARE` and `2 * ways_tried(false) +
+PATHFINDER_SHARE`; in `tests/engine_choice.rs`, the failing-engine test
+compares with `ways_tried(&board, &[&TEST], true) - PATHFINDER_SHARE`.
+Every other existing test passes unchanged, Maze's included. If one
+doesn't, stop and say which and how.
+
+### Measure
+
+On 36Keys, with a throwaway ignored test in release
+(`tests/negotiate_36keys.rs`, as R10–R12 did), deleted after:
+
+- **Before any change**, save Maze · Shortest first's `copper` to a file
+  in the scratch folder; after the split it must be the same.
+- `suggest_negotiated` on the 20, Shortest first order: how many it
+  routes, `rounds`, `fighting`, and its time split once: making the areas,
+  the searches of each round (how many, how long), the laying. Also how
+  many lanes were widened, and to what margin.
+- Route (`candidates_every` with `[&TOPOLOGICAL, &MAZE]`): its time
+  before (5.3 s) and after, and the best way's count (10 of 20; it must
+  not drop).
+
+Expect PathFinder to route 10 too: the 10 left are blocked by pads, and
+negotiation only shares room between this run's routes. It earns its
+place on boards where routes block each other, as in the test boards.
+Say so either way. If it adds more than 3 s to Route, first raise
+`PRESENT_GROWTH` (the cap, and so the stall rule, come sooner) or lower
+`NEGOTIATE_STALL`, then `NEGOTIATE_ROUNDS`, before anything else, and say
+what helped.
+
+### Docs
+
+`using.md`: one sentence where Route's ways are described ("When no way
+routes everything, Route also tries PathFinder: every connection routed
+at once, sharing room at a price that rises until they settle; it shows
+as one more way."). "How to add an engine" step 3 becomes: "If it routes
+many connections together: a loop in `suggest/` beside
+`suggest_steered`, rip-up's `Pass` and `suggest_negotiated`, run as a
+way in `candidates.rs`'s `ways`". The `CLAUDE.md` map: `engine/` gains
+`negotiate.rs` (PathFinder's rounds on Maze's grid), `suggest/` gains
+`negotiate` (the PathFinder run and its laying). `file-formats.md`
+doesn't change. Tick R13 here and in `roadmap.md` Stage 10, and a
+progress-log entry.
 
 ## R14: Bus routing for bundles
 

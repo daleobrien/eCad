@@ -6,6 +6,8 @@ use super::*;
 pub(crate) struct BoardToSheet<'a> {
     board: &'a Board,
     from_below: bool,
+    /// Copper drawn opaque rather than see-through.
+    opaque: bool,
 }
 
 impl<'a> BoardToSheet<'a> {
@@ -13,9 +15,14 @@ impl<'a> BoardToSheet<'a> {
         board_to_sheet(self.board, self.from_below, p)
     }
 
-    /// A mapping for `board`, seen from below or above.
+    /// A mapping for `board`, seen from below or above, its copper
+    /// see-through.
     pub(crate) fn new(board: &'a Board, from_below: bool) -> Self {
-        Self { board, from_below }
+        Self {
+            board,
+            from_below,
+            opaque: false,
+        }
     }
 
     /// Whether the board is seen from below.
@@ -70,6 +77,15 @@ pub(crate) fn layer_color(layer: CopperLayer, from_below: bool, layer_count: u32
             Rgba { r, g, b, a: 0.75 }
         }
         CopperLayer::Bottom => near(true),
+    }
+}
+
+/// `color` with no transparency when `opaque`, else as it is.
+pub(crate) fn opaque_if(color: Rgba, opaque: bool) -> Rgba {
+    if opaque {
+        Rgba { a: 1.0, ..color }
+    } else {
+        color
     }
 }
 
@@ -199,7 +215,18 @@ pub(crate) fn pad_color(on_bottom: bool, through_hole: bool, from_below: bool) -
 impl BoardToSheet<'_> {
     /// `layer`'s colour as the board is seen.
     pub(crate) fn copper(&self, layer: CopperLayer) -> Rgba {
-        layer_color(layer, self.from_below, self.board.layer_count)
+        self.look(layer_color(layer, self.from_below, self.board.layer_count))
+    }
+
+    /// A pad's colour as the board is seen: on the bottom face when
+    /// `on_bottom`, through the board when `through_hole`.
+    pub(crate) fn pad_copper(&self, on_bottom: bool, through_hole: bool) -> Rgba {
+        self.look(pad_color(on_bottom, through_hole, self.from_below))
+    }
+
+    /// `color`, solid when the copper is drawn opaque.
+    fn look(&self, color: Rgba) -> Rgba {
+        opaque_if(color, self.opaque)
     }
 }
 
@@ -217,6 +244,7 @@ pub fn paint_board(
     let bs = BoardToSheet {
         board,
         from_below: overlay.from_below,
+        opaque: overlay.opaque,
     };
 
     // The board's shape on the sheet (also the extent of its copper zones).
@@ -354,11 +382,7 @@ pub fn paint_board(
             };
             let alpha = if unfitted { alpha * 0.25 } else { alpha };
             let color = faded(
-                pad_color(
-                    pad.on_bottom(placement),
-                    pad.drill.is_some(),
-                    overlay.from_below,
-                ),
+                bs.pad_copper(pad.on_bottom(placement), pad.drill.is_some()),
                 alpha,
             );
             let on_board = |p: Pt| bs.pt(placement.world(p));
@@ -596,12 +620,36 @@ fn paint_nudge(view: &View, bs: BoardToSheet<'_>, ghost: &NudgeGhost<'_>, window
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in GPUI's own `test` attribute.
-    use super::{layer_color, pad_color};
+    use super::{layer_color, opaque_if, pad_color, BoardToSheet};
     use crate::settings::board as board_colors;
+    use ecad_core::Board;
     use ecad_core::CopperLayer;
 
     const GOLD: gpui::Rgba = board_colors::NEAR_COPPER;
     const BLUE: gpui::Rgba = board_colors::FAR_COPPER;
+
+    #[test]
+    fn opaque_copper_hides_what_is_under_it() {
+        let board = Board::default();
+        let mut bs = BoardToSheet::new(&board, false);
+        // See-through as it was.
+        assert!(bs.copper(CopperLayer::Top).a < 1.0);
+        assert!(bs.pad_copper(true, false).a < 1.0);
+        bs.opaque = true;
+        for color in [
+            bs.copper(CopperLayer::Top),
+            bs.copper(CopperLayer::Bottom),
+            bs.pad_copper(false, true),
+        ] {
+            assert_eq!(color.a, 1.0);
+        }
+        // Only the transparency changes, not the colour.
+        assert_eq!(
+            bs.copper(CopperLayer::Top),
+            opaque_if(layer_color(CopperLayer::Top, false, 2), true)
+        );
+        assert_eq!(bs.copper(CopperLayer::Top).r, GOLD.r);
+    }
 
     #[test]
     fn pads_on_the_face_looked_at_are_gold() {

@@ -915,6 +915,11 @@ the same control: a grey strip with the chosen option raised in white.
   - **Others** sets how the layers you aren't working on look: **Show** (as
     they are), **Dim** (faded) or **Hide**. The Board group is never dimmed
     or hidden that way.
+  - **Copper** sets how the copper layers are drawn: **See-through** (each
+    layer lets the copper under it show) or **Opaque** (the nearest copper
+    hides what's under it, as on a real board). It's a setting of eCad's,
+    kept for every drawing (`layer-look.txt` in the state folder); Cmd-K
+    has it too.
   - A pad shows while its copper does (a through-hole pad while any copper
     does), and its hole while Holes does. The drawing remembers what's shown
     and the Others setting.

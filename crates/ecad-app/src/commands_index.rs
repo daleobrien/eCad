@@ -121,6 +121,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         Both,
     ),
     cmd(
+        "toggle-opaque-layers",
+        "Copper Layers Opaque or See-through",
+        "View",
+        None,
+        Board,
+    ),
+    cmd(
         "switch-focus",
         "Switch Focus (Schematic or Board)",
         "View",

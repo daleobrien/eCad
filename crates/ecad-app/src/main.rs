@@ -9,6 +9,7 @@
 mod activity;
 mod commands_index;
 mod focus;
+mod layer_look;
 mod library_location;
 mod mini_toolbar;
 mod palettes;

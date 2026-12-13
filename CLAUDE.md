@@ -108,6 +108,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `focus.rs` — one focus (schematic or board) from the flags that decide it; the toolbar's focus chip text
 - `commands_index.rs` — Cmd-K's commands: the registry (id, name, group, shortcut, suits), fuzzy `matches`, the recent list's text form
 - `activity.rs` — activities (Library, Layers, Route, Check, …): ids, names, activity bar labels, the focus each suits
+- `layer_look.rs` — copper layers drawn opaque or see-through, kept in `layer-look.txt`
 - `mini_toolbar.rs` — the mini-toolbar, pure: `SelectionKind`, `mini_actions` (the buttons for a selection), `place` (above the selection, clamped), on or off kept in `mini-toolbar.txt`
 - `palettes.rs` — floating palettes: each activity docked, floating, rolled up or parked, front-to-back order, tear off / dock / roll / close / move / resize / drop / clamp, `apply_focus` (park what the focus doesn't suit, bring back what it does), `unpark` (a parked tab's click), the layout's text form
 - `settings.rs` — project-wide colours and drawing settings (`palette`,

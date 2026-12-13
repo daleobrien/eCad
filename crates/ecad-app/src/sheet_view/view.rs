@@ -159,6 +159,7 @@ impl Render for SheetView {
             .map(|track| (track.id, self.picked_piece().map(|piece| piece.index)));
         let outline_selected = self.outline_selected;
         let from_below = self.board_from_below;
+        let opaque = self.opaque_layers;
         let bundle_ratsnest = self.bundle_ratsnest;
         let show_congestion = self.show_congestion;
         let board_layers = self.shown_layers();
@@ -337,6 +338,7 @@ impl Render for SheetView {
                                     outline_selected,
                                     outline_hover,
                                     from_below,
+                                    opaque,
                                     route: route_points.as_deref().map(|points| {
                                         crate::render::RoutePreview {
                                             points,

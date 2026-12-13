@@ -1856,3 +1856,13 @@ original Swift sources have been removed from the repository.
   (`on_one_net`); new `copper_on_no_net_goes`,
   `a_via_stitching_pours_of_one_net_stays`. On 36Keys: 1 track and 2
   vias go, unrouted 17 before and after.
+
+- **Opaque or see-through copper.** The Layers card has a Copper row,
+  See-through (as before) or Opaque; Cmd-K `toggle-opaque-layers`. Kept
+  in `layer-look.txt` in the state folder (`layer_look.rs`), not in the
+  drawing. `BoardOverlay::opaque` reaches `BoardToSheet`, whose `copper`
+  and new `pad_copper` make the colour solid (`opaque_if`); pours and
+  router ghosts keep their own alpha, and Dim still fades. Tests:
+  `opaque_copper_hides_what_is_under_it`,
+  `see_through_unless_the_file_says_opaque`. No drawing file format
+  change.

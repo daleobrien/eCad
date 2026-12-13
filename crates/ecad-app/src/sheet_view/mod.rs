@@ -375,6 +375,9 @@ pub struct SheetView {
     route_layer: CopperLayer,
     /// Whether the mini-toolbar shows over the selection.
     mini_toolbar_on: bool,
+    /// Copper layers drawn opaque rather than see-through (kept in the
+    /// state folder, see `layer_look`).
+    pub(crate) opaque_layers: bool,
     /// The id of the routing engine chosen in the Connections card.
     route_engine: &'static str,
     /// The connections picked in the Connections card's list, which Route

@@ -382,6 +382,9 @@ pub struct BoardOverlay<'a> {
     pub outline_hover: bool,
     /// Draw the board as seen from below: mirrored, bottom copper nearest.
     pub from_below: bool,
+    /// Copper drawn opaque (the nearest hides what's under it) rather than
+    /// see-through.
+    pub opaque: bool,
     /// The track being routed, with its guide and why a step is refused.
     pub route: Option<RoutePreview<'a>>,
     /// The new router's ghost for the route going, when shown.

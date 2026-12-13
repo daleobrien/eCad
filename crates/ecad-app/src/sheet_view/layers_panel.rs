@@ -262,7 +262,23 @@ impl SheetView {
                 this.layers.mode = mode;
             },
         ));
-        let mut content = card().gap(px(2.0)).child(heading).child(
+        let looks = vec![
+            Choice::text("See-through", false).tip("Copper lets the layers under it show"),
+            Choice::text("Opaque", true).tip("The nearest copper hides what's under it"),
+        ];
+        let look = div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(div().text_xs().text_color(rgb(QUIET)).child("Copper"))
+            .child(chooser(
+                cx,
+                "layer-look",
+                looks,
+                self.opaque_layers,
+                |this, opaque, _| this.set_opaque_layers(opaque),
+            ));
+        let mut content = card().gap(px(2.0)).child(heading).child(look).child(
             div()
                 .text_xs()
                 .text_color(rgb(QUIET))
@@ -447,5 +463,19 @@ impl SheetView {
                 );
         }
         row
+    }
+}
+
+impl SheetView {
+    /// Draw the copper layers opaque or see-through, and remember it.
+    pub(crate) fn set_opaque_layers(&mut self, opaque: bool) {
+        self.opaque_layers = opaque;
+        crate::layer_look::remember(opaque);
+    }
+
+    /// Switch the copper layers between opaque and see-through.
+    pub(crate) fn toggle_opaque_layers(&mut self, cx: &mut Context<Self>) {
+        self.set_opaque_layers(!self.opaque_layers);
+        cx.notify();
     }
 }

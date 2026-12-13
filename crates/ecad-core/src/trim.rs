@@ -6,11 +6,11 @@
 //!   than two things, or nothing but itself, goes.
 //! - A via that meets nothing goes, and so does one that meets only a
 //!   single track (a dead end down to another layer).
-//! - Copper that reaches no pad and no pour at all (an island of tracks
-//!   and vias) goes.
+//! - Copper on no net goes: an island of tracks and vias reaching no pad,
+//!   or copper whose pads are on no net. A via on its own in pours of one
+//!   net on two layers or more stays: it stitches them.
 //!
-//! A pour joins only copper of its own net (it fills round the rest), or
-//! copper reaching no pad, which may be its own (a stitching via).
+//! A pour joins only copper of its own net (it fills round the rest).
 //!
 //! Each removal can leave more dead copper, so it's done again until
 //! nothing changes. What it meets follows the board's connection rules
@@ -75,13 +75,19 @@ impl Trimmed {
 /// Trim the board's dead copper (see the module notes). Routes the router
 /// laid that lose copper are no longer re-flowed: their records go.
 pub fn trim_dead_copper(drawing: &mut Drawing, footprints: &HashMap<String, Footprint>) -> Trimmed {
+    trim_using(drawing, |drawing| BoardCopper::new(drawing, footprints))
+}
+
+/// [`trim_dead_copper`], with `copper_of` working out the copper's
+/// connections each pass.
+fn trim_using(drawing: &mut Drawing, copper_of: impl Fn(&Drawing) -> BoardCopper) -> Trimmed {
     let mut trimmed = Trimmed::default();
     let mut shortened: HashSet<Uuid> = HashSet::new();
     let mut touched: HashSet<Uuid> = HashSet::new();
     // Each pass removes at least one item, so this always ends; the limit
     // only guards against a mistake.
     for _ in 0..1000 {
-        let copper = BoardCopper::new(drawing, footprints);
+        let copper = copper_of(drawing);
         let Some(board) = board_mut(drawing) else {
             break;
         };
@@ -177,9 +183,24 @@ fn pours(board: &Board, copper: &BoardCopper) -> Vec<Pour> {
 /// copper, so a pour of another net joins nothing; copper that reaches
 /// no pad (`net` `None`) may be the pour's own, a stitching via.
 fn in_pour(pours: &[Pour], net: Option<usize>, on: impl Fn(CopperLayer) -> bool, p: Pt) -> bool {
-    pours.iter().any(|pour| {
-        on(pour.layer) && (net.is_none() || net == pour.net) && polygon_contains(&pour.outline, p)
-    })
+    net.is_some()
+        && pours
+            .iter()
+            .any(|pour| on(pour.layer) && net == pour.net && polygon_contains(&pour.outline, p))
+}
+
+/// Whether `via` (on no net) stitches pours: it sits in pours of one net
+/// on two of its layers or more.
+fn stitches(pours: &[Pour], via: &Via) -> bool {
+    let mut layers: HashMap<usize, HashSet<CopperLayer>> = HashMap::new();
+    for pour in pours {
+        if let Some(net) = pour.net {
+            if via.on(pour.layer) && polygon_contains(&pour.outline, via.at) {
+                layers.entry(net).or_default().insert(pour.layer);
+            }
+        }
+    }
+    layers.values().any(|layers| layers.len() >= 2)
 }
 
 /// What's dead on `board` as it is (`copper` is its connections).
@@ -190,35 +211,26 @@ fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
     let vias = &board.vias;
     let nets = copper.net_of_group();
 
-    // Islands: connected copper with no pad in it and no pour under it.
-    let pad_count = copper.pads.len();
+    // Copper on no net (reaching no pad on a net) goes, but for vias
+    // stitching a net's pours together.
     let track_base = copper.track_base();
     let via_base = track_base + copper.tracks.len();
     let track_net = |t: usize| nets.get(&copper.group[track_base + t]).copied();
     let via_net = |v: usize| nets.get(&copper.group[via_base + v]).copied();
-    let mut live: HashSet<usize> = copper.group[..pad_count].iter().copied().collect();
     for (t, track) in tracks.iter().enumerate() {
-        let on = |layer: CopperLayer| layer == track.layer;
-        if track
-            .points
-            .iter()
-            .any(|p| in_pour(&pours, track_net(t), on, *p))
-        {
-            live.insert(copper.group[track_base + t]);
-        }
-    }
-    for (v, via) in vias.iter().enumerate() {
-        if in_pour(&pours, via_net(v), |layer| via.on(layer), via.at) {
-            live.insert(copper.group[via_base + v]);
-        }
-    }
-    for (t, track) in tracks.iter().enumerate() {
-        if !live.contains(&copper.group[track_base + t]) {
+        if track_net(t).is_none() {
             pass.tracks.insert(track.id);
         }
     }
+    let mut stitching: HashSet<Uuid> = HashSet::new();
     for (v, via) in vias.iter().enumerate() {
-        if !live.contains(&copper.group[via_base + v]) {
+        if via_net(v).is_some() {
+            continue;
+        }
+        let met = tracks.iter().any(|track| meets_via(track, via));
+        if !met && stitches(&pours, via) {
+            stitching.insert(via.id);
+        } else {
             pass.vias.insert(via.id);
         }
     }
@@ -240,7 +252,7 @@ fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
 
     // Vias: kept where they meet a pad or a pour, or two tracks or more.
     for (v, via) in vias.iter().enumerate() {
-        if pass.vias.contains(&via.id) {
+        if pass.vias.contains(&via.id) || stitching.contains(&via.id) {
             continue;
         }
         let pad = copper
@@ -434,6 +446,21 @@ mod tests {
         (drawing, HashMap::from([("TWO".to_string(), footprint)]))
     }
 
+    /// The copper's connections with every pad and pour on one net (the
+    /// boards here have no schematic to give them nets).
+    fn on_one_net(
+        footprints: &HashMap<String, Footprint>,
+    ) -> impl Fn(&Drawing) -> BoardCopper + '_ {
+        move |drawing| {
+            let mut copper = BoardCopper::new(drawing, footprints);
+            for pad in &mut copper.pads {
+                pad.net = Some(1);
+            }
+            copper.zone_nets = vec![Some(1); copper.zone_nets.len()];
+            copper
+        }
+    }
+
     fn top(points: &[(f64, f64)]) -> Track {
         let points = points.iter().map(|&(x, y)| Pt::new(x, y)).collect();
         Track::new(CopperLayer::Top, 0.25, points)
@@ -466,7 +493,7 @@ mod tests {
         ];
         let vias = vec![via(9.0, 30.0), via(50.0, 45.0)];
         let (mut drawing, footprints) = two_part_board(tracks, vias);
-        let trimmed = trim_dead_copper(&mut drawing, &footprints);
+        let trimmed = trim_using(&mut drawing, on_one_net(&footprints));
         assert_eq!(
             trimmed,
             Trimmed {
@@ -484,7 +511,7 @@ mod tests {
         );
         assert!(board.vias.is_empty());
         // Nothing more to trim the second time.
-        assert!(trim_dead_copper(&mut drawing, &footprints).is_empty());
+        assert!(trim_using(&mut drawing, on_one_net(&footprints)).is_empty());
     }
 
     #[test]
@@ -508,7 +535,7 @@ mod tests {
             ];
             board.zones.push(zone);
         }
-        assert!(trim_dead_copper(&mut drawing, &footprints).is_empty());
+        assert!(trim_using(&mut drawing, on_one_net(&footprints)).is_empty());
     }
 
     /// A pad-to-pad track on net 1 and, off the first pad, a track down to
@@ -548,6 +575,44 @@ mod tests {
         assert_eq!(dead_end_under_a_pour(2), (2, 0));
         // A pour of their own net joins them.
         assert_eq!(dead_end_under_a_pour(1), (2, 1));
+    }
+
+    #[test]
+    fn copper_on_no_net_goes() {
+        // Pad to pad, but the pads are on no net.
+        let (mut drawing, footprints) =
+            two_part_board(vec![top(&[(11.0, 10.0), (29.0, 10.0)])], Vec::new());
+        let trimmed = trim_dead_copper(&mut drawing, &footprints);
+        assert_eq!(trimmed.tracks_removed, 1);
+    }
+
+    #[test]
+    fn a_via_stitching_pours_of_one_net_stays() {
+        let pour = |net: &str, layer| {
+            let mut zone = crate::board::Zone::new(net, layer);
+            zone.outline = vec![
+                Pt::new(40.0, 20.0),
+                Pt::new(60.0, 20.0),
+                Pt::new(60.0, 40.0),
+                Pt::new(40.0, 40.0),
+            ];
+            zone
+        };
+        let stitched = |zones: Vec<crate::board::Zone>| {
+            let (mut drawing, footprints) = two_part_board(Vec::new(), vec![via(50.0, 30.0)]);
+            drawing.pages[0].board.as_mut().expect("board").zones = zones;
+            trim_using(&mut drawing, on_one_net(&footprints)).vias_removed
+        };
+        // In pours of one net on both faces: it stitches them.
+        assert_eq!(
+            stitched(vec![
+                pour("GND", CopperLayer::Top),
+                pour("GND", CopperLayer::Bottom)
+            ]),
+            0
+        );
+        // In a pour on one face only: it joins nothing.
+        assert_eq!(stitched(vec![pour("GND", CopperLayer::Top)]), 1);
     }
 
     #[test]

@@ -1846,3 +1846,13 @@ original Swift sources have been removed from the repository.
   reaching no pad (a stitching via). On 36Keys: 3 lone vias go, 3 tracks
   cut back, unrouted 17 before and after. Test:
   `a_pour_of_another_net_joins_nothing`.
+
+- **Trim: copper on no net goes.** Tracks and vias whose group has no
+  net (`BoardCopper::net_of_group`) are removed, so islands and copper
+  to pads on no net go even under a pour; `in_pour` no longer lets
+  net-less copper count. A lone via in pours of one net on two layers
+  or more (`trim::stitches`) stays, so pour stitching survives. Tests
+  use `trim_using` with every pad and pour on one net
+  (`on_one_net`); new `copper_on_no_net_goes`,
+  `a_via_stitching_pours_of_one_net_stays`. On 36Keys: 1 track and 2
+  vias go, unrouted 17 before and after.

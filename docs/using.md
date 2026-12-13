@@ -1162,8 +1162,9 @@ the same control: a grey strip with the chosen option raised in white.
 - **Edit ▸ Trim Dead Copper** takes away copper that connects nothing:
   a track's end that runs past the last pad, via, track or pour it meets
   is cut back to it; a track that meets only one thing, a via that meets
-  nothing or a single track, and tracks and vias that reach no pad or
-  pour at all go. A pour joins only copper of its own net (it fills
+  nothing or a single track, and tracks and vias on no net (reaching no
+  pad, or only pads on no net) go. A via on its own in pours of one net
+  on two layers or more stays: it stitches them. A pour joins only copper of its own net (it fills
   round the rest), so a via of another net sitting in it still counts as
   going nowhere. It repeats until nothing more is dead, as one undo,
   and the line under the Connections list says what went. Re-route, Fix

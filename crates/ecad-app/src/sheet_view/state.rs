@@ -390,7 +390,8 @@ impl SheetView {
                 bundle: self.bundle_ratsnest,
                 congestion: self.show_congestion,
                 router_ghost: self.show_topo,
-                pour_shade: self.pour_shade.into(),
+                pour_shade: self.pour_shade.to_saved().0,
+                pour_hatched: self.pour_shade.to_saved().1,
                 from_below: self.board_from_below,
                 active_layer: Some(self.layers.active),
                 stitch_pitch: self.stitch_pitch,
@@ -521,7 +522,8 @@ impl SheetView {
         self.bundle_ratsnest = state.board.bundle;
         self.show_congestion = state.board.congestion;
         self.show_topo = state.board.router_ghost;
-        self.pour_shade = state.board.pour_shade.into();
+        self.pour_shade =
+            pours::PourShade::from_saved(state.board.pour_shade, state.board.pour_hatched);
         self.board_from_below = state.board.from_below;
         if let Some(active) = state.board.active_layer {
             self.layers.active = active;

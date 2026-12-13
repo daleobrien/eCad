@@ -402,6 +402,7 @@ fn the_view_keeps_how_the_board_is_shown_and_the_open_cards() {
         congestion: true,
         router_ghost: true,
         pour_shade: PourShade::Faint,
+        pour_hatched: true,
         from_below: true,
         active_layer: Some(ecad_core::BoardLayer::Copper(
             ecad_core::CopperLayer::Bottom,
@@ -423,6 +424,7 @@ fn the_view_keeps_how_the_board_is_shown_and_the_open_cards() {
     let saved = write_drawing(&drawing).unwrap();
     let json = saved_json(&saved);
     assert_eq!(json["body"]["view"]["board"]["pour_shade"], json!("faint"));
+    assert_eq!(json["body"]["view"]["board"]["pour_hatched"], json!(true));
     assert_eq!(
         json["body"]["view"]["cards"]["layer_groups_folded"],
         json!(["inner"])
@@ -433,6 +435,7 @@ fn the_view_keeps_how_the_board_is_shown_and_the_open_cards() {
     let older: ViewState = serde_json::from_value(json!({"page": 0})).unwrap();
     assert!(older.board.bundle && !older.board.congestion);
     assert_eq!(older.board.pour_shade, PourShade::SeeThrough);
+    assert!(!older.board.pour_hatched);
     assert_eq!(older.board.stitch_pitch, 5.0);
     assert_eq!(older.cards, Cards::default());
     assert!(older.cards.connections && older.cards.layer_groups_folded.is_none());

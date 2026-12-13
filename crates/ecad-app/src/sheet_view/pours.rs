@@ -115,37 +115,46 @@ pub(crate) enum PourShade {
     #[default]
     SeeThrough,
     Faint,
+    /// Barely filled, lined across.
+    Hatched,
 }
 
-impl From<ecad_core::model::PourShade> for PourShade {
-    fn from(saved: ecad_core::model::PourShade) -> Self {
+impl PourShade {
+    pub(crate) const ALL: [PourShade; 4] =
+        [Self::Solid, Self::SeeThrough, Self::Faint, Self::Hatched];
+
+    /// The shade a saved view gives: its `pour_shade`, unless
+    /// `pour_hatched` says hatched.
+    pub(crate) fn from_saved(saved: ecad_core::model::PourShade, hatched: bool) -> Self {
         use ecad_core::model::PourShade as Saved;
+        if hatched {
+            return Self::Hatched;
+        }
         match saved {
             Saved::Solid => Self::Solid,
             Saved::SeeThrough => Self::SeeThrough,
             Saved::Faint => Self::Faint,
         }
     }
-}
 
-impl From<PourShade> for ecad_core::model::PourShade {
-    fn from(shade: PourShade) -> Self {
-        match shade {
-            PourShade::Solid => Self::Solid,
-            PourShade::SeeThrough => Self::SeeThrough,
-            PourShade::Faint => Self::Faint,
+    /// The shade as saved: `pour_shade` and `pour_hatched`. Hatched saves
+    /// as see-through too, which an app from before shows instead.
+    pub(crate) fn to_saved(self) -> (ecad_core::model::PourShade, bool) {
+        use ecad_core::model::PourShade as Saved;
+        match self {
+            Self::Solid => (Saved::Solid, false),
+            Self::SeeThrough => (Saved::SeeThrough, false),
+            Self::Faint => (Saved::Faint, false),
+            Self::Hatched => (Saved::SeeThrough, true),
         }
     }
-}
-
-impl PourShade {
-    pub(crate) const ALL: [PourShade; 3] = [Self::Solid, Self::SeeThrough, Self::Faint];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Solid => "Solid",
             Self::SeeThrough => "See-through",
             Self::Faint => "Faint",
+            Self::Hatched => "Hatched",
         }
     }
 
@@ -156,6 +165,7 @@ impl PourShade {
             Self::Solid => 0.6,
             Self::SeeThrough => 0.3,
             Self::Faint => 0.1,
+            Self::Hatched => 0.08,
         };
         if updating {
             strength * 0.45

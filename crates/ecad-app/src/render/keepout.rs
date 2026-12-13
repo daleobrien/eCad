@@ -31,27 +31,38 @@ pub(crate) fn paint_keepouts(
 
 /// Lines at 45° across `poly`, `step` apart, each cut to the polygon.
 fn hatch(poly: &[Pt], step: f64) -> Vec<(Pt, Pt)> {
-    // Along y − x = c, for c from the polygon's least to its most.
-    let along: Vec<f64> = poly.iter().map(|p| p.y - p.x).collect();
-    let lo = along.iter().copied().fold(f64::MAX, f64::min);
-    let hi = along.iter().copied().fold(f64::MIN, f64::max);
+    hatch_across(&[poly], step, 1.0)
+}
+
+/// Lines at 45° across the area `contours` bound (an outline and its
+/// holes, inside by the even-odd rule), `step` apart, each cut to it:
+/// rising to the right when `slope` is 1, falling when it is −1.
+pub(crate) fn hatch_across(contours: &[&[Pt]], step: f64, slope: f64) -> Vec<(Pt, Pt)> {
+    // Along y − slope·x = c, for c from the area's least to its most.
+    let along = |p: Pt| p.y - slope * p.x;
+    let all = contours.iter().flat_map(|c| c.iter().copied());
+    let (lo, hi) = all.fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+        (lo.min(along(p)), hi.max(along(p)))
+    });
     let gap = step * std::f64::consts::SQRT_2;
-    let n = poly.len();
     let mut out = Vec::new();
     let mut c = (lo / gap).floor() * gap + gap;
     while c < hi {
         let mut xs: Vec<f64> = Vec::new();
-        for i in 0..n {
-            let (a, b) = (poly[i], poly[(i + 1) % n]);
-            let (fa, fb) = (a.y - a.x - c, b.y - b.x - c);
-            if (fa < 0.0) != (fb < 0.0) {
-                let t = fa / (fa - fb);
-                xs.push(a.x + (b.x - a.x) * t);
+        for poly in contours {
+            let n = poly.len();
+            for i in 0..n {
+                let (a, b) = (poly[i], poly[(i + 1) % n]);
+                let (fa, fb) = (along(a) - c, along(b) - c);
+                if (fa < 0.0) != (fb < 0.0) {
+                    let t = fa / (fa - fb);
+                    xs.push(a.x + (b.x - a.x) * t);
+                }
             }
         }
         xs.sort_by(f64::total_cmp);
         for [x0, x1] in xs.as_chunks::<2>().0 {
-            out.push((Pt::new(*x0, x0 + c), Pt::new(*x1, x1 + c)));
+            out.push((Pt::new(*x0, slope * x0 + c), Pt::new(*x1, slope * x1 + c)));
         }
         c += gap;
     }
@@ -60,8 +71,34 @@ fn hatch(poly: &[Pt], step: f64) -> Vec<(Pt, Pt)> {
 
 #[cfg(test)]
 mod tests {
-    use super::hatch;
+    use super::{hatch, hatch_across};
     use ecad_core::Pt;
+
+    #[test]
+    fn falling_hatching_misses_a_hole() {
+        let outer = [
+            Pt::new(0.0, 0.0),
+            Pt::new(6.0, 0.0),
+            Pt::new(6.0, 6.0),
+            Pt::new(0.0, 6.0),
+        ];
+        let hole = [
+            Pt::new(2.0, 2.0),
+            Pt::new(4.0, 2.0),
+            Pt::new(4.0, 4.0),
+            Pt::new(2.0, 4.0),
+        ];
+        let lines = hatch_across(&[&outer, &hole], 0.5, -1.0);
+        assert!(!lines.is_empty());
+        for (a, b) in lines {
+            // Falling: y + x is the same along each line.
+            assert!(((a.y + a.x) - (b.y + b.x)).abs() < 1e-9);
+            let mid = Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+            let in_hole = (2.0 + 1e-9..4.0 - 1e-9).contains(&mid.x)
+                && (2.0 + 1e-9..4.0 - 1e-9).contains(&mid.y);
+            assert!(!in_hole, "{a:?}–{b:?} crosses the hole");
+        }
+    }
 
     #[test]
     fn hatching_stays_inside_a_square() {

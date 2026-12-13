@@ -296,7 +296,9 @@ the library folders folded away (`library_collapsed`), the parts selected
 the PCB (`board`: `bundle`, connections between two footprints as one line,
 on unless `false`; `congestion`, shading where many pass; `router_ghost`, the
 new router's ghost while routing; `pour_shade`, `"solid"`,
-`"see_through"` or `"faint"`; `from_below`, the board seen from below;
+`"see_through"` or `"faint"`; `pour_hatched`, `true` when pours are
+shown hatched (left out otherwise; an app from before shows `pour_shade`
+instead); `from_below`, the board seen from below;
 `active_layer`, the layer worked on, as in `hidden_layers`; and
 `stitch_pitch`, the stitching vias' spacing in millimetres, 5 if left out),
 and which cards in the side panel were open (`cards`: `layers`,

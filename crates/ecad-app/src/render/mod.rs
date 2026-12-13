@@ -409,6 +409,8 @@ pub struct BoardOverlay<'a> {
     /// Placements of parts not fitted in the variant chosen, drawn faded.
     pub unfitted: &'a HashSet<Uuid>,
     pub pour_strength: f32,
+    /// Pours lined across rather than filled (the Pours card's Hatched).
+    pub pour_hatched: bool,
     /// A pour's outline being drawn, or the picked pour's.
     pub pour_outline: Option<PourOutline<'a>>,
     /// The keep-out picked, drawn bolder.

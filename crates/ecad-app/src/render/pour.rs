@@ -1,7 +1,8 @@
 //! Copper pours as filled: each piece an outline with its holes, on its
 //! layer's colour at the strength the Pours card's Show setting gives
 //! (fainter while a refill is under way), with a thin edge so a faint pour
-//! still reads.
+//! still reads. Hatched, a pour is barely filled and lined across instead,
+//! so what's beneath it shows.
 
 use super::*;
 use ecad_core::pour::Fill;
@@ -9,21 +10,41 @@ use ecad_core::pour::Fill;
 /// How strong a pour's edge is, against its layer's colour.
 const EDGE: f32 = 0.7;
 
-/// The fills on `layer`, at layer strength `alpha`, filled at `strength`.
+/// Board millimetres between a hatched pour's lines.
+const HATCH: f64 = 0.8;
+
+/// How strong a hatched pour's lines are, against its layer's colour.
+const HATCH_LINE: f32 = 0.6;
+
+/// The fills on `layer`, at layer strength `alpha`, filled at `strength`,
+/// and lined across when `hatched`.
 pub(crate) fn paint_fills(
     view: &View,
     bs: BoardToSheet<'_>,
     fills: &[Fill],
     (layer, alpha): (CopperLayer, f32),
-    strength: f32,
+    (strength, hatched): (f32, bool),
     window: &mut Window,
 ) {
     let mut fill_colour = bs.copper(layer);
     fill_colour.a = alpha * strength;
     let mut edge_colour = bs.copper(layer);
     edge_colour.a = alpha * EDGE;
+    let mut line_colour = bs.copper(layer);
+    line_colour.a = alpha * HATCH_LINE;
     for fill in fills.iter().filter(|fill| fill.layer == layer) {
         for shape in &fill.shapes {
+            if hatched {
+                let rings: Vec<&[Pt]> = shape
+                    .iter()
+                    .filter(|c| c.len() >= 3)
+                    .map(|c| c.as_slice())
+                    .collect();
+                // Falling, so a pour doesn't look like a keep-out.
+                for (a, b) in super::keepout::hatch_across(&rings, HATCH, -1.0) {
+                    stroke_poly(&[bs.pt(a), bs.pt(b)], false, 0.8, line_colour, view, window);
+                }
+            }
             let contours: Vec<Vec<Pt>> = shape
                 .iter()
                 .filter(|c| c.len() >= 3)

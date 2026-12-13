@@ -1085,8 +1085,10 @@ the same control: a grey strip with the chosen option raised in white.
   wholly in the copper of both pours and clear of pads and vias already
   there; **Add them** puts them in as one undo, **Clear** drops the
   suggestion. **Show** at the top of the card sets how strongly
-  pours are filled on screen: **Solid**, **See-through** (the default) or
-  **Faint**; each fill also has a thin edge, so even a faint pour reads.
+  pours are filled on screen: **Solid**, **See-through** (the default),
+  **Faint** or **Hatched** (barely filled and lined across, falling to
+  the right so it isn't taken for a keep-out, and what's beneath shows
+  through); each fill also has a thin edge, so even a faint pour reads.
 - **Keep-out areas** mark where things must not go: under an antenna,
   round a mounting hole, where a connector or heatsink sits. **Edit ▸ Draw
   Keep-out Area** draws one the way the Pour tool draws a pour (click

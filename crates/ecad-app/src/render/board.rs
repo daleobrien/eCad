@@ -245,7 +245,7 @@ fn draw_layer_copper(
             bs,
             overlay.pours,
             (layer, alpha),
-            overlay.pour_strength,
+            (overlay.pour_strength, overlay.pour_hatched),
             window,
         );
     }

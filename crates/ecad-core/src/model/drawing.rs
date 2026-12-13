@@ -239,6 +239,10 @@ pub struct BoardShow {
     pub router_ghost: bool,
     /// How strongly pours are filled on screen.
     pub pour_shade: PourShade,
+    /// Pours lined across rather than filled, overriding `pour_shade`
+    /// (which an older app shows instead).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pour_hatched: bool,
     /// The board seen from below.
     pub from_below: bool,
     /// The layer being worked on; `None` for the top copper.
@@ -255,6 +259,7 @@ impl Default for BoardShow {
             congestion: false,
             router_ghost: false,
             pour_shade: PourShade::default(),
+            pour_hatched: false,
             from_below: false,
             active_layer: None,
             stitch_pitch: 5.0,

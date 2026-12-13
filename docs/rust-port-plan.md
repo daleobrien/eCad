@@ -1874,3 +1874,8 @@ original Swift sources have been removed from the repository.
   Pours now draw with their layer's tracks (`draw_layer_copper`: the
   layer's fill, then its tracks), far layers first, instead of every
   pour before any track.
+- Pours' Show gains **Hatched**: a pour barely filled and lined across at
+  45° (falling, unlike keep-outs' rising lines), holes left clear
+  (`keepout::hatch_across`, even-odd over an outline and its holes). Saved
+  as the view's `pour_hatched` beside `pour_shade` (see-through), so an
+  older app still opens the drawing.

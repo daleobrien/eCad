@@ -194,6 +194,7 @@ impl Render for SheetView {
         let sketch_stroke = self.sketch_shown().to_vec();
         let sketch_brush = self.brush_shown();
         let pour_strength = self.pour_shade.strength(pours_updating);
+        let pour_hatched = self.pour_shade == pours::PourShade::Hatched;
         let pour_outline = self.pour_outline_shown();
         let picked_keepout = self.picked_keepout;
         let pour_cursor = self.pour_cursor;
@@ -377,6 +378,7 @@ impl Render for SheetView {
                                     teardrops: &teardrops,
                                     unfitted: &unfitted_placements,
                                     pour_strength,
+                                    pour_hatched,
                                     stitching: stitching
                                         .as_ref()
                                         .map(|(points, diameter)| (points.as_slice(), *diameter)),

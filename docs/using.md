@@ -353,8 +353,8 @@ The window has these parts besides the canvas and the toolbar.
   (kept in `recent-commands.txt` in the state folder). The menus are eCad,
   File (Export and Import are submenus), Edit and View: there is no **Tools** menu. The three KiCad imports moved to **File ▸ Import**, New
   Part from Pin Table… and Upgrade Files… to **File**, and Annotate Parts…
-  and Tidy Sheet…, Route Tracks, Add Copper Pour and Draw Keep-out Area to
-  **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
+  and Tidy Sheet…, Route Tracks, Add Copper Pour, Draw Keep-out Area, Trim
+  Dead Copper and Delete All Tracks and Vias… to **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
   mini-toolbar. There is no Help menu yet.
 - **Floating palettes**: any activity can float over the canvas, several
   at once. Click **↑** in the left panel's title row to float its activity
@@ -1157,7 +1157,20 @@ the same control: a grey strip with the chosen option raised in white.
   other copper, narrower than the net wants, off the board, in a
   keep-out), whether you drew them or the router laid them, at least as
   wide as the net wants, as one undo; a line under the list says how it
-  went. A track that's part of a single run from pad to
+  went. Laying copper again trims what the old copper leaves dead (see
+  Trim Dead Copper), in the same undo.
+- **Edit ▸ Trim Dead Copper** takes away copper that connects nothing:
+  a track's end that runs past the last pad, via, track or pour it meets
+  is cut back to it; a track that meets only one thing, a via that meets
+  nothing or a single track, and tracks and vias that reach no pad or
+  pour at all go. It repeats until nothing more is dead, as one undo,
+  and the line under the Connections list says what went. Re-route, Fix
+  faulty and taking a suggestion that replaces old copper do it by
+  themselves. A track you've started by hand and not yet finished to its
+  pad counts as dead, so finish it first.
+- **Edit ▸ Delete All Tracks and Vias…** asks first, saying how many go,
+  then takes every track and via off the board (and the router's records
+  of them), as one undo. A track that's part of a single run from pad to
   pad is laid again with the whole run; a narrow one in a branching run
   (a power net's, say), or in a run that can't be laid again, is widened
   where it is instead, unless wider would bring it too close to other

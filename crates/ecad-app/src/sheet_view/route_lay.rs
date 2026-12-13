@@ -232,6 +232,12 @@ impl SheetView {
                                 view.put_laying(laying);
                             }
                         }
+                        // What the old copper leaves dead goes too.
+                        let trimmed = if kept.len() < count {
+                            view.trim_in_place()
+                        } else {
+                            Default::default()
+                        };
                         let mut note = Vec::new();
                         let plural = |n: usize| if n == 1 { "" } else { "s" };
                         if widened > 0 {
@@ -249,6 +255,9 @@ impl SheetView {
                         }
                         if !layings.is_empty() || !failed.is_empty() {
                             note.push(routed_note(layings.len(), &failed));
+                        }
+                        if !trimmed.is_empty() {
+                            note.push(trimmed.note());
                         }
                         note.join(" ")
                     }

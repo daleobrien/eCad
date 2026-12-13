@@ -1823,3 +1823,18 @@ original Swift sources have been removed from the repository.
   vias, 102.7 mm, score 1.65 as the best's) in 1.4 s: no gain. On the
   walled boards it matches the rip-up twin. No drawing file format
   change.
+
+- **Trim dead copper; delete all tracks and vias.** `ecad-core/src/trim.rs`:
+  `trim_dead_copper` cuts each track back to the first and last places it
+  meets a pad, via, pour or track (another track's corner on it counts,
+  as in `BoardCopper`), removes tracks meeting fewer than two, vias
+  meeting no pad or pour and under two tracks, and islands (a
+  `BoardCopper` group with no pad and nothing in a pour outline);
+  repeated until nothing changes; route records losing copper go.
+  `clear_tracks_and_vias` empties tracks, vias and routes. App
+  (`sheet_view/trim_copper.rs`): Edit ▸ Trim Dead Copper (one undo, note
+  under Connections), Edit ▸ Delete All Tracks and Vias… behind
+  GPUI's native `window.prompt` (Warning, "Delete All" / "Cancel");
+  Re-route, Fix faulty and accepting suggestions that replace old copper
+  trim in the same undo. Commands `trim-copper`, `delete-all-tracks`.
+  Tests: 6 in `trim.rs`. No drawing file format change.

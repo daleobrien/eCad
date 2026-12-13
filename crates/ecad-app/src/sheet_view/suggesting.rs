@@ -341,8 +341,13 @@ impl SheetView {
         let suggestion = s.list[index].clone();
         let mut replacing = s.replacing.clone();
         self.push_undo();
+        let replaced = replacing.len();
         self.replace_for(&suggestion, &mut replacing);
         self.put_laying(&laying);
+        // Old copper taken away can leave stubs behind.
+        if replacing.len() < replaced {
+            self.trim_after_routing();
+        }
         self.suggesting = Some(Suggesting::settled(
             rest,
             Arc::downgrade(&self.drawing),
@@ -394,6 +399,10 @@ impl SheetView {
             0 => format!("Routed {}.", layings.len()),
             n => format!("Routed {}; {n} couldn't be.", layings.len()),
         });
+        // Old copper taken away can leave stubs behind.
+        if !layings.is_empty() && !s.replacing.is_empty() {
+            self.trim_after_routing();
+        }
         cx.notify();
     }
 

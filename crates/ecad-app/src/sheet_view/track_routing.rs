@@ -99,9 +99,16 @@ impl SheetView {
                         view.drawing = Arc::new(relaid);
                         view.dirty = true;
                         view.board_selection.retain(|id| !taken.contains(id));
-                        match count {
-                            1 => "Re-routed.".into(),
+                        // What the old copper leaves dead goes too.
+                        let trimmed = view.trim_in_place();
+                        let relaid = match count {
+                            1 => "Re-routed.".to_string(),
                             n => format!("Re-routed {n} routes."),
+                        };
+                        if trimmed.is_empty() {
+                            relaid
+                        } else {
+                            format!("{relaid} {}", trimmed.note())
                         }
                     }
                 });

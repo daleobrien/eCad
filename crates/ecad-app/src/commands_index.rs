@@ -140,6 +140,14 @@ pub(crate) const COMMANDS: &[Command] = &[
     cmd("route-tracks", "Route Tracks", "Tools", None, Board),
     cmd("add-pour", "Add Copper Pour", "Tools", None, Board),
     cmd("keepout", "Draw Keep-out Area", "Tools", None, Board),
+    cmd("trim-copper", "Trim Dead Copper", "Tools", None, Board),
+    cmd(
+        "delete-all-tracks",
+        "Delete All Tracks and Vias…",
+        "Tools",
+        None,
+        Board,
+    ),
     cmd("upgrade", "Upgrade Files…", "Tools", None, Both),
     cmd(
         "import-footprint",

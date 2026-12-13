@@ -53,6 +53,8 @@ gpui::actions!(
         Route,
         AddPour,
         DrawKeepout,
+        TrimDeadCopper,
+        DeleteAllTracks,
         Upgrade,
         Undo,
         Redo,
@@ -150,6 +152,14 @@ fn main() {
             });
             cx.on_action(|_: &DrawKeepout, cx| {
                 with_sheet(cx, |view, _window, cx| view.toggle_keepout_tool(cx));
+            });
+            cx.on_action(|_: &TrimDeadCopper, cx| {
+                with_sheet(cx, |view, _window, cx| view.trim_dead_copper(cx));
+            });
+            cx.on_action(|_: &DeleteAllTracks, cx| {
+                with_sheet(cx, |view, window, cx| {
+                    view.confirm_delete_all_copper(window, cx)
+                });
             });
             cx.on_action(|_: &Upgrade, cx| {
                 with_sheet(cx, |view, _window, cx| view.upgrade_library_files(cx));
@@ -451,6 +461,8 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("Route Tracks", Route),
                 MenuItem::action("Add Copper Pour", AddPour),
                 MenuItem::action("Draw Keep-out Area", DrawKeepout),
+                MenuItem::action("Trim Dead Copper", TrimDeadCopper),
+                MenuItem::action("Delete All Tracks and Vias…", DeleteAllTracks),
             ],
         },
         Menu {

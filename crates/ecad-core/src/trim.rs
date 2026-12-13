@@ -1,0 +1,512 @@
+//! Trimming dead copper: what routing, re-routing and hand edits leave
+//! behind that connects nothing.
+//!
+//! - A track's ends that run past the last thing they meet (a pad, a via,
+//!   another track, a pour) are cut back to it; a track that meets fewer
+//!   than two things, or nothing but itself, goes.
+//! - A via that meets nothing goes, and so does one that meets only a
+//!   single track (a dead end down to another layer).
+//! - Copper that reaches no pad and no pour at all (an island of tracks
+//!   and vias) goes.
+//!
+//! Each removal can leave more dead copper, so it's done again until
+//! nothing changes. What it meets follows the board's connection rules
+//! ([`BoardCopper`]): a track meets a pad, via or track with a corner in
+//! it, or with another track's corner on it.
+
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
+
+use crate::board::{Board, CopperLayer, Track, Via};
+use crate::board_copper::{polygon_contains, BoardCopper};
+use crate::footprint::Footprint;
+use crate::geometry::{Geometry, Pt};
+use crate::model::Drawing;
+use crate::netlist::{Netlist, TOLERANCE};
+
+/// What [`trim_dead_copper`] took away.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Trimmed {
+    pub tracks_removed: usize,
+    pub tracks_shortened: usize,
+    pub vias_removed: usize,
+}
+
+impl Trimmed {
+    pub fn is_empty(&self) -> bool {
+        *self == Trimmed::default()
+    }
+
+    /// "Removed 3 dead tracks and 1 lone via; shortened 2 tracks." or
+    /// "No dead copper to trim."
+    pub fn note(&self) -> String {
+        if self.is_empty() {
+            return "No dead copper to trim.".into();
+        }
+        let count =
+            |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+        let mut removed = Vec::new();
+        if self.tracks_removed > 0 {
+            removed.push(count(self.tracks_removed, "dead track", "dead tracks"));
+        }
+        if self.vias_removed > 0 {
+            removed.push(count(self.vias_removed, "lone via", "lone vias"));
+        }
+        let mut parts = Vec::new();
+        if !removed.is_empty() {
+            parts.push(format!("Removed {}", removed.join(" and ")));
+        }
+        if self.tracks_shortened > 0 {
+            let shortened = count(self.tracks_shortened, "track", "tracks");
+            parts.push(if parts.is_empty() {
+                format!("Shortened {shortened}")
+            } else {
+                format!("shortened {shortened}")
+            });
+        }
+        format!("{}.", parts.join("; "))
+    }
+}
+
+/// Trim the board's dead copper (see the module notes). Routes the router
+/// laid that lose copper are no longer re-flowed: their records go.
+pub fn trim_dead_copper(drawing: &mut Drawing, footprints: &HashMap<String, Footprint>) -> Trimmed {
+    let mut trimmed = Trimmed::default();
+    let mut shortened: HashSet<Uuid> = HashSet::new();
+    let mut touched: HashSet<Uuid> = HashSet::new();
+    // Each pass removes at least one item, so this always ends; the limit
+    // only guards against a mistake.
+    for _ in 0..1000 {
+        let copper = BoardCopper::new(drawing, footprints);
+        let Some(board) = board_mut(drawing) else {
+            break;
+        };
+        let pass = dead_copper(board, &copper);
+        if pass.is_empty() {
+            break;
+        }
+        for (id, points) in &pass.cut {
+            if let Some(track) = board.tracks.iter_mut().find(|t| t.id == *id) {
+                track.points = points.clone();
+                shortened.insert(*id);
+                touched.insert(*id);
+            }
+        }
+        let before = (board.tracks.len(), board.vias.len());
+        board.tracks.retain(|t| !pass.tracks.contains(&t.id));
+        board.vias.retain(|v| !pass.vias.contains(&v.id));
+        trimmed.tracks_removed += before.0 - board.tracks.len();
+        trimmed.vias_removed += before.1 - board.vias.len();
+        touched.extend(pass.tracks.iter().chain(&pass.vias));
+        shortened.retain(|id| !pass.tracks.contains(id));
+    }
+    trimmed.tracks_shortened = shortened.len();
+    if let Some(board) = board_mut(drawing) {
+        board.routes.retain(|route| {
+            !route
+                .tracks
+                .iter()
+                .chain(&route.vias)
+                .any(|id| touched.contains(id))
+        });
+    }
+    trimmed
+}
+
+/// Take every track and via off the board, and the records of the routes
+/// they made. Returns how many tracks and vias went.
+pub fn clear_tracks_and_vias(drawing: &mut Drawing) -> (usize, usize) {
+    let Some(board) = board_mut(drawing) else {
+        return (0, 0);
+    };
+    let count = (board.tracks.len(), board.vias.len());
+    board.tracks.clear();
+    board.vias.clear();
+    board.routes.clear();
+    count
+}
+
+fn board_mut(drawing: &mut Drawing) -> Option<&mut Board> {
+    let index = drawing.board_page_index()?;
+    drawing.pages[index].board.as_mut()
+}
+
+/// One pass's findings.
+#[derive(Default)]
+struct Pass {
+    tracks: HashSet<Uuid>,
+    vias: HashSet<Uuid>,
+    /// Tracks cut back, with the points they keep.
+    cut: Vec<(Uuid, Vec<Pt>)>,
+}
+
+impl Pass {
+    fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.vias.is_empty() && self.cut.is_empty()
+    }
+}
+
+/// The pours' outlines, with their layers.
+fn pours(board: &Board) -> Vec<(CopperLayer, Vec<Pt>)> {
+    board
+        .zones
+        .iter()
+        .map(|zone| (zone.layer, crate::pour::outline_of(zone, board).to_vec()))
+        .filter(|(_, outline)| outline.len() >= 3)
+        .collect()
+}
+
+fn in_pour(pours: &[(CopperLayer, Vec<Pt>)], on: impl Fn(CopperLayer) -> bool, p: Pt) -> bool {
+    pours
+        .iter()
+        .any(|(layer, outline)| on(*layer) && polygon_contains(outline, p))
+}
+
+/// What's dead on `board` as it is (`copper` is its connections).
+fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
+    let mut pass = Pass::default();
+    let pours = pours(board);
+    let tracks = &board.tracks;
+    let vias = &board.vias;
+
+    // Islands: connected copper with no pad in it and no pour under it.
+    let pad_count = copper.pads.len();
+    let track_base = copper.track_base();
+    let via_base = track_base + copper.tracks.len();
+    let mut live: HashSet<usize> = copper.group[..pad_count].iter().copied().collect();
+    for (t, track) in tracks.iter().enumerate() {
+        let on = |layer: CopperLayer| layer == track.layer;
+        if track.points.iter().any(|p| in_pour(&pours, on, *p)) {
+            live.insert(copper.group[track_base + t]);
+        }
+    }
+    for (v, via) in vias.iter().enumerate() {
+        if in_pour(&pours, |layer| via.on(layer), via.at) {
+            live.insert(copper.group[via_base + v]);
+        }
+    }
+    for (t, track) in tracks.iter().enumerate() {
+        if !live.contains(&copper.group[track_base + t]) {
+            pass.tracks.insert(track.id);
+        }
+    }
+    for (v, via) in vias.iter().enumerate() {
+        if !live.contains(&copper.group[via_base + v]) {
+            pass.vias.insert(via.id);
+        }
+    }
+
+    // Tracks: kept between the first and last places they meet something.
+    for (t, track) in tracks.iter().enumerate() {
+        if pass.tracks.contains(&track.id) {
+            continue;
+        }
+        let meets = meeting_places(t, tracks, vias, copper, &pours);
+        match keep_between(&track.points, &meets) {
+            None => {
+                pass.tracks.insert(track.id);
+            }
+            Some(kept) if kept != track.points => pass.cut.push((track.id, kept)),
+            Some(_) => {}
+        }
+    }
+
+    // Vias: kept where they meet a pad or a pour, or two tracks or more.
+    for via in vias {
+        if pass.vias.contains(&via.id) {
+            continue;
+        }
+        let pad = copper
+            .pads
+            .iter()
+            .any(|pad| pad.layers & via.layers() != 0 && pad.contains(via.at));
+        let pour = in_pour(&pours, |layer| via.on(layer), via.at);
+        let tracks_met = tracks
+            .iter()
+            .filter(|track| !pass.tracks.contains(&track.id) && meets_via(track, via))
+            .count();
+        if !pad && !pour && tracks_met < 2 {
+            pass.vias.insert(via.id);
+        }
+    }
+    pass
+}
+
+fn meets_via(track: &Track, via: &Via) -> bool {
+    via.on(track.layer)
+        && track
+            .points
+            .iter()
+            .any(|p| p.distance(via.at) <= via.diameter / 2.0)
+}
+
+/// Where along track `t` (as a corner index plus the way to the next) it
+/// meets something: a pad, via, pour or track at one of its corners, or
+/// another track's corner on it.
+fn meeting_places(
+    t: usize,
+    tracks: &[Track],
+    vias: &[Via],
+    copper: &BoardCopper,
+    pours: &[(CopperLayer, Vec<Pt>)],
+) -> Vec<f64> {
+    let track = &tracks[t];
+    let layer = track.layer;
+    let mut places = Vec::new();
+    for (i, &p) in track.points.iter().enumerate() {
+        let pad = copper
+            .pads
+            .iter()
+            .any(|pad| pad.has_layer(layer) && pad.contains(p));
+        let via = vias
+            .iter()
+            .any(|via| via.on(layer) && p.distance(via.at) <= via.diameter / 2.0);
+        let pour = in_pour(pours, |l| l == layer, p);
+        let other = tracks
+            .iter()
+            .enumerate()
+            .any(|(u, o)| u != t && o.layer == layer && Netlist::is_on(p, &o.points));
+        if pad || via || pour || other {
+            places.push(i as f64);
+        }
+    }
+    for (u, other) in tracks.iter().enumerate() {
+        if u == t || other.layer != layer {
+            continue;
+        }
+        for &q in &other.points {
+            if let Some(s) = place_on(q, &track.points) {
+                places.push(s);
+            }
+        }
+    }
+    places
+}
+
+/// Where `p` lies on `path`, as a corner index plus the fraction of the
+/// way to the next; `None` if it's not on it.
+fn place_on(p: Pt, path: &[Pt]) -> Option<f64> {
+    path.windows(2).enumerate().find_map(|(i, w)| {
+        if Geometry::distance_to_segment(p, w[0], w[1]) >= TOLERANCE {
+            return None;
+        }
+        let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+        let length2 = dx * dx + dy * dy;
+        let f = if length2 > 0.0 {
+            (((p.x - w[0].x) * dx + (p.y - w[0].y) * dy) / length2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        Some(i as f64 + f)
+    })
+}
+
+/// The part of `points` between the first and last of `places`; `None`
+/// when it meets fewer than two places (apart) and so goes.
+fn keep_between(points: &[Pt], places: &[f64]) -> Option<Vec<Pt>> {
+    if points.len() < 2 {
+        return None;
+    }
+    let first = places.iter().copied().fold(f64::INFINITY, f64::min);
+    let last = places.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if !first.is_finite() || at(points, first).distance(at(points, last)) < TOLERANCE {
+        return None;
+    }
+    let mut kept = vec![at(points, first)];
+    let next_corner = first.floor() as usize + 1;
+    let last_corner = last.ceil() as usize;
+    kept.extend(points.iter().take(last_corner).skip(next_corner).copied());
+    let end = at(points, last);
+    if kept.last().is_none_or(|p| p.distance(end) >= 1e-6) {
+        kept.push(end);
+    }
+    // A cut a hair from a corner keeps that corner as it was.
+    if kept.len() == points.len() && kept.iter().zip(points).all(|(a, b)| a.distance(*b) < 1e-6) {
+        return Some(points.to_vec());
+    }
+    Some(kept)
+}
+
+/// The point `s` along `points` (a corner index plus a fraction).
+fn at(points: &[Pt], s: f64) -> Pt {
+    let i = (s.floor() as usize).min(points.len() - 1);
+    let f = s - i as f64;
+    if i + 1 >= points.len() || f <= 0.0 {
+        return points[i];
+    }
+    let (a, b) = (points[i], points[i + 1]);
+    Pt::new(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_part_between_the_first_and_last_meeting() {
+        let line = [Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0)];
+        // Met at its start and halfway up its second leg.
+        let kept = keep_between(&line, &[0.0, 1.5]).expect("kept");
+        assert_eq!(
+            kept,
+            vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 5.0)]
+        );
+        // Met at both ends: kept whole.
+        assert_eq!(keep_between(&line, &[2.0, 0.0]).expect("kept"), line);
+        // Met once, or nowhere: it goes.
+        assert_eq!(keep_between(&line, &[1.0]), None);
+        assert_eq!(keep_between(&line, &[]), None);
+    }
+
+    #[test]
+    fn finds_where_a_point_lies_along_a_path() {
+        let line = [Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0)];
+        assert_eq!(place_on(Pt::new(5.0, 0.0), &line), Some(0.5));
+        assert_eq!(place_on(Pt::new(10.0, 2.5), &line), Some(1.25));
+        assert_eq!(place_on(Pt::new(5.0, 5.0), &line), None);
+    }
+
+    fn two_part_board(tracks: Vec<Track>, vias: Vec<Via>) -> (Drawing, HashMap<String, Footprint>) {
+        use crate::board::BoardPlacement;
+        use crate::footprint::Pad;
+        use crate::model::Page;
+        use crate::model::Size;
+        let mut board = Board::default();
+        for (n, x) in [(1u128, 10.0), (2, 30.0)] {
+            board.placements.push(BoardPlacement {
+                id: Uuid::from_u128(n),
+                part: Uuid::from_u128(n + 10),
+                footprint: "TWO".into(),
+                offset: Pt::new(x, 10.0),
+                ..BoardPlacement::default()
+            });
+        }
+        board.tracks = tracks;
+        board.vias = vias;
+        let footprint = Footprint {
+            name: "TWO".into(),
+            pads: [(1, -1.0), (2, 1.0)]
+                .into_iter()
+                .map(|(number, x)| Pad {
+                    number,
+                    center: Pt::new(x, 0.0),
+                    size: Size::new(1.0, 1.0),
+                    ..Pad::default()
+                })
+                .collect(),
+            ..Footprint::default()
+        };
+        let drawing = Drawing {
+            pages: vec![Page {
+                name: "1".into(),
+                board: Some(board),
+                ..Page::default()
+            }],
+            ..Drawing::default()
+        };
+        (drawing, HashMap::from([("TWO".to_string(), footprint)]))
+    }
+
+    fn top(points: &[(f64, f64)]) -> Track {
+        let points = points.iter().map(|&(x, y)| Pt::new(x, y)).collect();
+        Track::new(CopperLayer::Top, 0.25, points)
+    }
+
+    fn via(x: f64, y: f64) -> Via {
+        Via {
+            id: Uuid::new_v4(),
+            at: Pt::new(x, y),
+            diameter: 0.6,
+            drill: 0.3,
+            span: None,
+        }
+    }
+
+    #[test]
+    fn trims_stubs_dead_ends_islands_and_lone_vias() {
+        // Pads at x 9, 11 (first part) and 29, 31 (second), y 10.
+        let joined = top(&[(11.0, 10.0), (29.0, 10.0), (29.0, 15.0)]);
+        let joined_id = joined.id;
+        let tracks = vec![
+            // Pad to pad, running on past the second pad: cut back.
+            joined,
+            // A stub off it, going nowhere: goes.
+            top(&[(20.0, 10.0), (20.0, 5.0)]),
+            // To a via that goes nowhere: both go.
+            top(&[(9.0, 10.0), (9.0, 30.0)]),
+            // An island: goes.
+            top(&[(60.0, 40.0), (70.0, 40.0)]),
+        ];
+        let vias = vec![via(9.0, 30.0), via(50.0, 45.0)];
+        let (mut drawing, footprints) = two_part_board(tracks, vias);
+        let trimmed = trim_dead_copper(&mut drawing, &footprints);
+        assert_eq!(
+            trimmed,
+            Trimmed {
+                tracks_removed: 3,
+                tracks_shortened: 1,
+                vias_removed: 2,
+            }
+        );
+        let board = drawing.pages[0].board.as_ref().expect("board");
+        assert_eq!(board.tracks.len(), 1);
+        assert_eq!(board.tracks[0].id, joined_id);
+        assert_eq!(
+            board.tracks[0].points,
+            vec![Pt::new(11.0, 10.0), Pt::new(29.0, 10.0)]
+        );
+        assert!(board.vias.is_empty());
+        // Nothing more to trim the second time.
+        assert!(trim_dead_copper(&mut drawing, &footprints).is_empty());
+    }
+
+    #[test]
+    fn a_track_into_a_pour_and_a_via_joining_two_tracks_stay() {
+        let tracks = vec![
+            top(&[(11.0, 10.0), (20.0, 10.0)]),
+            top(&[(20.0, 10.0), (29.0, 10.0)]),
+            // Off a pad into a pour's outline.
+            top(&[(31.0, 10.0), (31.0, 30.0)]),
+        ];
+        // A via where the first two meet.
+        let (mut drawing, footprints) = two_part_board(tracks, vec![via(20.0, 10.0)]);
+        {
+            let board = drawing.pages[0].board.as_mut().expect("board");
+            let mut zone = crate::board::Zone::new("GND", CopperLayer::Top);
+            zone.outline = vec![
+                Pt::new(25.0, 25.0),
+                Pt::new(40.0, 25.0),
+                Pt::new(40.0, 40.0),
+                Pt::new(25.0, 40.0),
+            ];
+            board.zones.push(zone);
+        }
+        assert!(trim_dead_copper(&mut drawing, &footprints).is_empty());
+    }
+
+    #[test]
+    fn clearing_takes_every_track_and_via() {
+        let (mut drawing, _) = two_part_board(
+            vec![top(&[(11.0, 10.0), (29.0, 10.0)])],
+            vec![via(5.0, 5.0)],
+        );
+        assert_eq!(clear_tracks_and_vias(&mut drawing), (1, 1));
+        let board = drawing.pages[0].board.as_ref().expect("board");
+        assert!(board.tracks.is_empty() && board.vias.is_empty());
+    }
+
+    #[test]
+    fn the_note_says_what_went() {
+        assert_eq!(Trimmed::default().note(), "No dead copper to trim.");
+        let t = Trimmed {
+            tracks_removed: 3,
+            tracks_shortened: 1,
+            vias_removed: 1,
+        };
+        assert_eq!(
+            t.note(),
+            "Removed 3 dead tracks and 1 lone via; shortened 1 track."
+        );
+    }
+}

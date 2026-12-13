@@ -20,14 +20,18 @@
 //! plain way rather than routing it again; then **Bus** where the
 //! connections include a bundle ([`super::suggest_bus`]); then, unless a
 //! way routed everything with no clashes, **PathFinder**
-//! ([`super::suggest_negotiated`]). [`best_first`] puts candidates best
+//! ([`super::suggest_negotiated`]); then, where still none did and a
+//! connection the best way left unrouted another way routed, **Tree
+//! search** ([`super::suggest_mcts`]). [`best_first`] puts candidates best
 //! first.
 
 use std::collections::HashMap;
 
 use super::cost::{bends, ranked, Cost, Figures};
 use super::rip_up::Pass;
-use super::{bus_bundles, put, suggest_bus, suggest_negotiated, suggest_steered, Suggestion};
+use super::{
+    bus_bundles, put, suggest_bus, suggest_mcts, suggest_negotiated, suggest_steered, Suggestion,
+};
 use crate::board::Board;
 use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
@@ -49,6 +53,14 @@ pub const BUS_SHARE: usize = 1;
 
 /// The most connections PathFinder is run on in Best of all.
 const PATHFINDER_MOST: usize = 200;
+
+/// How many ways' worth of steps Tree search counts for the progress in
+/// Best of all; also its budget: this many routings per connection.
+pub const MCTS_SHARE: usize = 4;
+
+/// The most routings Tree search makes in Best of all, however many
+/// connections there are.
+const MCTS_MOST_ROUTINGS: usize = 64;
 
 /// One way of routing the connections asked for, and how it scores.
 #[derive(Clone, Debug, PartialEq)]
@@ -213,8 +225,9 @@ pub fn candidates_every(
 
 /// How many ways [`candidates_among`] (or with `every`,
 /// [`candidates_every`]) tries with `engines` on a board of `layers`. With
-/// `every`, each way has a rip-up twin, so counts twice, and Bus and
-/// PathFinder count [`BUS_SHARE`] and [`PATHFINDER_SHARE`].
+/// `every`, each way has a rip-up twin, so counts twice, and Bus,
+/// PathFinder and Tree search count [`BUS_SHARE`], [`PATHFINDER_SHARE`]
+/// and [`MCTS_SHARE`].
 pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bool) -> usize {
     let mut n = 0;
     for (e, engine) in engines.iter().enumerate() {
@@ -225,7 +238,7 @@ pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bo
         }
     }
     if every {
-        n += BUS_SHARE + PATHFINDER_SHARE;
+        n += BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE;
     }
     n
 }
@@ -386,8 +399,73 @@ fn ways(
                 return out;
             }
         }
+        // Tree search, only where no way routed everything cleanly and the
+        // order decided something: a connection the best way left unrouted,
+        // another way routed.
+        let share = MCTS_SHARE * wanted.len();
+        let clean = out
+            .iter()
+            .any(|c| c.routed == c.suggestions.len() && c.clashes == 0);
+        let mut made = 0;
+        if !clean && wanted.len() <= PATHFINDER_MOST && order_mattered(&out) {
+            let order = ShortestFirst.order(board, wanted);
+            let mut counted = || {
+                made += 1;
+                each()
+            };
+            let found = {
+                let tried: Vec<&[Suggestion]> = best_first(&out)
+                    .into_iter()
+                    .map(|i| out[i].suggestions.as_slice())
+                    .collect();
+                suggest_mcts(
+                    drawing,
+                    footprints,
+                    &order,
+                    &tried,
+                    engines,
+                    share.min(MCTS_MOST_ROUTINGS),
+                    &mut counted,
+                )
+            };
+            let Some(found) = found else {
+                return out;
+            };
+            if found.rollouts > 0 {
+                keep(
+                    &mut out,
+                    done,
+                    score(drawing, footprints, "Tree search", found.suggestions),
+                );
+            }
+        }
+        for _ in made..share {
+            if !each() {
+                return out;
+            }
+        }
     }
     out
+}
+
+/// Whether the best of `out` (by [`best_first`]) left a connection
+/// unrouted that another candidate routed.
+fn order_mattered(out: &[Candidate]) -> bool {
+    let Some(&best) = best_first(out).first() else {
+        return false;
+    };
+    out[best]
+        .suggestions
+        .iter()
+        .filter(|s| s.result.is_err())
+        .any(|s| {
+            out.iter().enumerate().any(|(i, c)| {
+                i != best
+                    && c.suggestions
+                        .iter()
+                        .any(|o| o.result.is_ok() && o.from == s.from && o.to == s.to)
+            })
+        })
 }
 
 /// Add `candidate` to `out` (and say so with `done`) unless one there lays
@@ -435,16 +513,44 @@ fn score(
     name: &str,
     suggestions: Vec<Suggestion>,
 ) -> Candidate {
+    let figures = figures_of(&suggestions);
     let layings: Vec<_> = suggestions
         .iter()
         .filter_map(|s| s.result.as_ref().ok())
         .collect();
-    let routed = layings.len();
+    let mut laid = drawing.clone();
+    for laying in &layings {
+        put(&mut laid, laying);
+    }
+    let (margin, clashes) = clearance(&laid, footprints, &layings);
+    Candidate {
+        name: name.to_string(),
+        routed: suggestions.len() - figures.unrouted,
+        length: figures.length,
+        vias: figures.vias,
+        margin,
+        clashes,
+        direct: figures.direct,
+        bends: figures.bends,
+        sharp: figures.sharp,
+        worst_detour: figures.worst_detour,
+        suggestions,
+    }
+}
+
+/// The figures of `suggestions` as a way's: routed, length, vias,
+/// bends, straight length and worst detour; no clashes and no margin
+/// (`score` adds those).
+pub(crate) fn figures_of(suggestions: &[Suggestion]) -> Figures {
+    let layings: Vec<_> = suggestions
+        .iter()
+        .filter_map(|s| s.result.as_ref().ok())
+        .collect();
     // An empty f64 sum is -0.0, which prints as "-0.0".
     let length = layings.iter().map(|l| l.length()).sum::<f64>() + 0.0;
     let vias = layings.iter().map(|l| l.vias.len()).sum();
     let (mut all_bends, mut sharp, mut direct, mut worst_detour) = (0, 0, 0.0, 1.0_f64);
-    for s in &suggestions {
+    for s in suggestions {
         let Ok(laying) = s.result.as_ref() else {
             continue;
         };
@@ -457,23 +563,16 @@ fn score(
             worst_detour = worst_detour.max(laying.length() / straight);
         }
     }
-    let mut laid = drawing.clone();
-    for laying in &layings {
-        put(&mut laid, laying);
-    }
-    let (margin, clashes) = clearance(&laid, footprints, &layings);
-    Candidate {
-        name: name.to_string(),
-        suggestions,
-        routed,
+    Figures {
+        clashes: 0,
+        unrouted: suggestions.len() - layings.len(),
         length,
-        vias,
-        margin,
-        clashes,
         direct,
+        vias,
         bends: all_bends,
         sharp,
         worst_detour,
+        margin: None,
     }
 }
 

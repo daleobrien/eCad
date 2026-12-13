@@ -2025,6 +2025,26 @@ Stage 10, and a progress-log entry.
 Code session builds exactly this; if something here can't work, stop and
 say what and why.*
 
+*Done 2026-12-13, as written. Every test in the design passes (8 in
+`tests/mcts.rs`, the two unit tests); only the two `ways_tried` counts
+changed. Small additions: `pick` treats 0 visits as 1, selection stops
+if `pick` finds nothing (it can't), a budget of 0 returns the best way as
+given, and the Best of all test runs the search on `ShortestFirst`'s
+order, as `ways` does. No constant tuned. Measured in release. 36Keys:
+the best way (PathFinder, 8 of 11, 101.7 mm, 10 vias, score 1.66) left
+the 3 pad-blocked connections and no way routed any, so Tree search
+didn't run; Route took 4.5 s before and 4.5–4.6 s after, the same
+candidates and copper. Searched anyway (budget 44): knot 5 (the 3 stuck
+and 2 routes near them), 9 rollouts, 45 routings, not exhausted, 1.4 s:
+8 of 11, 102.7 mm, 9 vias, score 1.65 against 1.65 on the same figures,
+no Design Check errors: no gain. `crowded()` and `crowded_and_far()`
+from plain Shortest first (both engines, budget 4 × n): 2 of 2 (86.6 mm)
+and 3 of 3 (93.6 mm), 0 vias, the copper of Best of all's best (the
+rip-up twin), where Shortest first routes 1 and 2; 3–4 ms. On
+`both_inside()` Best of all runs Tree search (Shortest first routes the
+short one, Longest first the long), which lays Shortest first's copper
+and is dropped as a copy; the run takes 0.3 s.*
+
 ### What the code does now
 
 Best of all (`candidates_every` → `ways`, `suggest/candidates.rs`) runs,
@@ -2548,8 +2568,8 @@ the order, and by the engine, a small Monte Carlo tree search picks).
    declare
    `pub static <NAME>: Staged = Staged { …, shaper: &BandShaper }`.
 3. If it routes many connections together: a loop in `suggest/` beside
-   `suggest_steered`, rip-up's `Pass`, `suggest_negotiated` and
-   `suggest_bus`, run as a
+   `suggest_steered`, rip-up's `Pass`, `suggest_negotiated`,
+   `suggest_bus` and `suggest_mcts`, run as a
    way in `candidates.rs`'s `ways`.
 4. If it decides the order or steering of many connections: implement
    `Sequencer` and add it to `sequencers()` so Route tries it.

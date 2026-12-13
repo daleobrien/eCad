@@ -91,7 +91,10 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   that failed takes up the run's routes in its way, kept only when all
   route again; Best of all's " · Rip-up" ways), `bus` (a bundle laid as a bus:
   a spine, each lane's middle the spine offset sideways, fans to the pads,
-  the rest plainly; Best of all's "Bus" way)
+  the rest plainly; Best of all's "Bus" way), `mcts` (tree search: the
+  best way's stuck connections and the routes in their way laid again in
+  the order, and by the engine, a small Monte Carlo tree search picks;
+  Best of all's "Tree search" way)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias
 - Schematic helpers: `wire_route/` (laying wires), `pin_net.rs` (connect by
   name), `tidy_sheet.rs`, `label_place.rs`, `annotate.rs`, `arrange.rs`

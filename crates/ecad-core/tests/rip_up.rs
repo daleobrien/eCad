@@ -14,7 +14,8 @@ use ecad_core::engine::{
     sequencers, BandShaper, Can, Finder, Job, RouteEngine, Staged, MAZE, TOPOLOGICAL,
 };
 use ecad_core::suggest::{
-    best_first, candidates_every, put, suggest_rip_up, ways_tried, BUS_SHARE, PATHFINDER_SHARE,
+    best_first, candidates_every, put, suggest_rip_up, ways_tried, BUS_SHARE, MCTS_SHARE,
+    PATHFINDER_SHARE,
 };
 use ecad_core::topo::{Map, NoWay, Plan, Steer};
 use ecad_core::{CopperLayer, Pt};
@@ -230,12 +231,12 @@ fn ways_tried_counts_rip_up_ways() {
             .count();
         assert_eq!(
             ways_tried(board, &engines, true),
-            2 * pairs + BUS_SHARE + PATHFINDER_SHARE
+            2 * pairs + BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE
         );
         let one: [&'static dyn RouteEngine; 1] = [&TOPOLOGICAL];
         assert_eq!(
             ways_tried(board, &one, true),
-            2 * ways_tried(board, &one, false) + BUS_SHARE + PATHFINDER_SHARE
+            2 * ways_tried(board, &one, false) + BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE
         );
     }
 }

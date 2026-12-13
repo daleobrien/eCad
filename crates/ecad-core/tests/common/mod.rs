@@ -86,9 +86,15 @@ pub fn row(name: &str, step: Pt, n: usize) -> (String, Footprint) {
 
 /// The walled board with two connections: `short` (its ends) and `long`.
 pub fn walled(short: (Pt, Pt), long: (Pt, Pt)) -> (Drawing, HashMap<String, Footprint>) {
+    walled_with(&[short, long])
+}
+
+/// The walled board with a connection between each pair of ends given:
+/// connection `k` is R`2k + 1` to R`2k + 2`, its wire at y = 20k.
+pub fn walled_with(ends: &[(Pt, Pt)]) -> (Drawing, HashMap<String, Footprint>) {
     let mut parts = Vec::new();
     let mut placements = Vec::new();
-    for (k, (a, b)) in [short, long].into_iter().enumerate() {
+    for (k, &(a, b)) in ends.iter().enumerate() {
         let y = 20.0 * k as f64;
         let from = part("R", 2 * k as i32 + 1, "PAD", Pt::new(0.0, y));
         let to = part("R", 2 * k as i32 + 2, "PAD", Pt::new(50.0, y));
@@ -153,6 +159,20 @@ pub fn crowded() -> (Drawing, HashMap<String, Footprint>) {
         ),
         (Pt::new(15.0, 40.0), Pt::new(45.0, 18.0)),
     )
+}
+
+/// `crowded()`'s two connections and a third from (5, 5) to (12, 5), far
+/// from the walls, so Shortest first lays it first and it is nowhere near
+/// the gap.
+pub fn crowded_and_far() -> (Drawing, HashMap<String, Footprint>) {
+    walled_with(&[
+        (
+            Pt::new(GAP.x - 4.0, GAP.y - 4.0),
+            Pt::new(GAP.x + 4.0, GAP.y + 4.0),
+        ),
+        (Pt::new(15.0, 40.0), Pt::new(45.0, 18.0)),
+        (Pt::new(5.0, 5.0), Pt::new(12.0, 5.0)),
+    ])
 }
 
 /// Both connections leave the pocket by the gap: there's room for one.

@@ -718,3 +718,27 @@ fn side_is_positive_to_the_left_going_along() {
     assert!((side(trunk, Pt::new(5.0, 2.0)) - 2.0).abs() < 1e-12);
     assert!((side(trunk, Pt::new(5.0, -2.0)) + 2.0).abs() < 1e-12);
 }
+
+#[test]
+fn uct_picks_by_score_and_skips_what_is_done() {
+    use super::mcts::pick;
+    // 1.27 against 1.56; the third is done.
+    assert_eq!(
+        pick(&[(5, 4.0, false), (1, 0.5, false), (4, 3.9, true)], 10),
+        Some(1)
+    );
+    assert_eq!(pick(&[(50, 40.0, false), (50, 30.0, false)], 100), Some(0));
+    assert_eq!(pick(&[(2, 1.0, false), (2, 1.0, false)], 4), Some(0));
+    assert_eq!(pick(&[(2, 1.0, true), (3, 2.0, true)], 5), None);
+}
+
+#[test]
+fn a_rollout_that_routes_more_always_earns_more() {
+    use super::mcts::reward;
+    assert!(reward(2, 3, 9.0) > reward(1, 3, 0.0));
+    assert!(reward(1, 3, 1.5) > reward(1, 3, 1.6));
+    for (done, of, quality) in [(0, 3, 0.0), (3, 3, 0.0), (0, 5, 100.0), (5, 5, -1.0)] {
+        let r = reward(done, of, quality);
+        assert!((0.0..=1.0).contains(&r), "{r}");
+    }
+}

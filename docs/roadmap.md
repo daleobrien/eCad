@@ -127,7 +127,10 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **R14:** bus routing for bundles: a bundle of 3 or more laid as
   lanes side by side on one layer along one spine; a "Bus" way in Best of
   all where there's a bundle.
-- [ ] **R15:** MCTS with A\*.
+- [x] **R15:** MCTS with A\*: the best way's stuck connections and the
+  routes in their way laid again in the order, and by the engine, a
+  small Monte Carlo tree search picks; a "Tree search" way in Best of all
+  where one way left unrouted a connection another routed.
 - [ ] **R16:** push and shove.
 
 (See [`routing_algorithms_plan.md`](routing_algorithms_plan.md), which also

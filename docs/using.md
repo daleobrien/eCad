@@ -1226,7 +1226,11 @@ the same control: a grey strip with the chosen option raised in white.
   the connections include a bundle of 3 or more between two parts, Route
   also tries **Bus**: the bundle laid as tracks side by side on one layer
   along one spine, the rest routed as usual; pick a bundle's row to route
-  just it. While it runs the card says how many ways are
+  just it. When one way leaves a connection unrouted that another
+  routed, Route also tries **Tree search**: the stuck connections and the
+  routes in their way laid again in many orders, each by either engine,
+  the best kept; it shows as one more way. While it runs the card says
+  how many ways are
   done, with **Stop**. When it ends the best way is shown as ghosts and
   the top three are listed best first (**Show all** for the rest), the
   best marked **Best**, any with clashes in amber. Each lists how many it routed, their length,

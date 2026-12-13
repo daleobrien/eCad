@@ -1801,3 +1801,25 @@ original Swift sources have been removed from the repository.
   rip-up already gets. `ways_tried(_, _, true)` adds `MCTS_SHARE`. Tests
   in `tests/mcts.rs` and `suggest/tests.rs`; `tests/common` gains
   `walled_with` and `crowded_and_far`. The app doesn't change.
+- **2026-12-13 (R15):** tree search. `suggest/mcts.rs` has `suggest_mcts`,
+  `Searched` and `MCTS_KNOT`: the best way's knot (at most 3 connections
+  it left unrouted, those another way routed first, and its routes within
+  3 mm of where they got stuck, at most 5 in all) laid again round a
+  base of its other routes, by UCT over "this connection next, with this
+  engine" (`pick`, `reward`, constant 0.7), each rollout finishing the
+  knot in order with the first engine and scored on `figures_of`; the
+  state replayed from the base per iteration with R12's `grow`. Best of
+  all runs it once as "Tree search" after PathFinder when no way routed
+  everything cleanly and `order_mattered` (a connection the best left
+  unrouted, another routed), with a budget of `MCTS_SHARE` (4) routings
+  per connection, at most 64; `ways_tried(_, _, true)` adds
+  `MCTS_SHARE`. `score` is now `figures_of` plus `clearance`; rip-up's
+  `net_of` and `distance` are `pub(super)`. Tests: `tests/mcts.rs` (8),
+  two unit tests in `suggest/tests.rs`, `walled_with` and
+  `crowded_and_far` in `tests/common`; the two `ways_tried` counts add
+  `MCTS_SHARE`. On 36Keys no way routes any of the 3 pad-blocked
+  connections, so Tree search doesn't run: Route 4.5 s before and after,
+  best PathFinder, 8 routed. Searched anyway it routes the same 8 (9
+  vias, 102.7 mm, score 1.65 as the best's) in 1.4 s: no gain. On the
+  walled boards it matches the rip-up twin. No drawing file format
+  change.

@@ -484,7 +484,8 @@ fn ways_that_find_nothing_are_kept_apart_and_rank_last() {
         failing.len(),
         ecad_core::suggest::ways_tried(&board, &[&TEST], true)
             - ecad_core::suggest::BUS_SHARE
-            - ecad_core::suggest::PATHFINDER_SHARE,
+            - ecad_core::suggest::PATHFINDER_SHARE
+            - ecad_core::suggest::MCTS_SHARE,
         "each way that found nothing shows, with its reason"
     );
     assert!(failing.iter().all(|c| c

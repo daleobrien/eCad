@@ -279,7 +279,7 @@ impl Run<'_> {
 }
 
 /// The net of the pad at a connection's `from`.
-fn net_of(copper: &BoardCopper, (from, to): &(End, End)) -> Option<usize> {
+pub(super) fn net_of(copper: &BoardCopper, (from, to): &(End, End)) -> Option<usize> {
     copper
         .pads
         .iter()
@@ -308,7 +308,7 @@ fn in_the_way(at: Pt, i: usize, nets: &[Option<usize>], laid: &[Option<Laying>])
 }
 
 /// How far `laying`'s copper comes to `at`, from its edges, millimetres.
-fn distance(at: Pt, laying: &Laying) -> f64 {
+pub(super) fn distance(at: Pt, laying: &Laying) -> f64 {
     let tracks = laying.tracks.iter().flat_map(|t| {
         t.points
             .windows(2)

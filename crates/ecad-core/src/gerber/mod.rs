@@ -1,12 +1,13 @@
 //! Manufacturing export: Gerber X2 copper, mask, paste, silkscreen and outline
 //! layers, an Excellon drill file, and the assembly files (positions + BOM).
 //!
-//! Silkscreen reference text is not drawn into the Gerber: that needs font
-//! glyph outlines, which this crate does not have. Footprint outlines are.
+//! Silkscreen text (the footprints' own, as the board view shows it) is
+//! drawn with a stroke font, mirrored on the bottom face.
 
 mod font;
 mod manufacturing;
 mod writer;
+pub use self::font::silk_strokes;
 pub(crate) use self::font::*;
 pub use self::manufacturing::*;
 pub(crate) use self::writer::*;
@@ -199,6 +200,70 @@ mod tests {
         // The BOM keeps just its header; the positions still list the part.
         assert_eq!(file("test-bom.csv"), Some(1));
         assert_eq!(file("test-positions.csv"), Some(2));
+    }
+
+    #[test]
+    fn footprint_silk_text_lands_on_its_face() {
+        let draws = |bottom: bool, text: bool| {
+            let mut drawing = sample_drawing();
+            let board = drawing.pages[0].board.as_mut().expect("board");
+            if bottom {
+                board.placements[0].side = Some(CopperLayer::Bottom);
+            }
+            let mut footprint = sample_footprint();
+            if text {
+                footprint.texts.push(crate::FootprintText {
+                    kind: crate::FootprintTextKind::User,
+                    text: "AB".into(),
+                    at: Pt::new(0.0, -4.0),
+                    rotation: 0.0,
+                    size: 1.0,
+                    layer: FootprintLayer::Silk,
+                    back: false,
+                    hidden: false,
+                });
+            }
+            let footprints = HashMap::from([("TEST".to_string(), footprint)]);
+            let output = manufacturing(&drawing, &footprints, "test").expect("output");
+            let count = |name: &str| {
+                output
+                    .files
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map_or(0, |(_, t)| t.matches("D01*").count())
+            };
+            (count("test-F_SilkS.gbr"), count("test-B_SilkS.gbr"))
+        };
+        let (top, _) = draws(false, false);
+        let (top_text, bottom_text) = draws(false, true);
+        assert!(top_text > top);
+        assert_eq!(bottom_text, 0);
+        // On a part on the bottom, the text goes on the bottom silkscreen.
+        let (top_flipped, bottom_flipped) = draws(true, true);
+        assert_eq!(top_flipped, 0);
+        assert!(bottom_flipped > 0);
+    }
+
+    #[test]
+    fn silk_strokes_read_upright_and_mirror_about_their_centre() {
+        let c = Pt::new(10.0, 20.0);
+        let plain = super::silk_strokes("L", 2.0, c, false);
+        let mirrored = super::silk_strokes("L", 2.0, c, true);
+        let pts = |runs: &Vec<Vec<Pt>>| runs.iter().flatten().copied().collect::<Vec<_>>();
+        // An L's upright is at its left, its foot at the bottom (board y
+        // goes up).
+        let left = pts(&plain)
+            .into_iter()
+            .fold(f64::INFINITY, |x, p| x.min(p.x));
+        let low = pts(&plain)
+            .into_iter()
+            .fold(f64::INFINITY, |y, p| y.min(p.y));
+        assert!(left < c.x && low < c.y);
+        // Mirrored, every point is the plain one turned about the centre.
+        for (a, b) in pts(&plain).iter().zip(pts(&mirrored)) {
+            assert!((a.x + b.x - 2.0 * c.x).abs() < 1e-9);
+            assert!((a.y - b.y).abs() < 1e-9);
+        }
     }
 
     #[test]

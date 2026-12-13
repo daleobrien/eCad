@@ -4,7 +4,7 @@
 //! that face's layer ([`LayerView`]).
 
 use super::*;
-use ecad_core::{FootprintText, FootprintTextKind};
+use ecad_core::FootprintText;
 
 /// `color`, drawn `alpha` as strongly (a dimmed layer's).
 pub(crate) fn faded(color: Rgba, alpha: f32) -> Rgba {
@@ -83,7 +83,7 @@ pub(crate) fn draw_footprint_texts(
     shown: &LayerView,
     view: &View,
     window: &mut Window,
-    cx: &mut App,
+    _cx: &mut App,
 ) -> bool {
     let mut reference_drawn = false;
     // The far face's text first, so the near face's is over it.
@@ -101,15 +101,15 @@ pub(crate) fn draw_footprint_texts(
             reference_drawn = true;
         }
         let near = on_near_face(placement, text.back, bs.seen_from_below());
-        let size = view.len(text.size * bs.scale()).max(5.0);
-        let at = view.sp(bs.pt(placement.world(text.at)));
-        draw_text_centered(
+        let bottom = placement.is_bottom() != text.back;
+        draw_board_text(
             &words,
-            at,
-            size,
+            placement.world(text.at),
+            (text.size, bottom),
             faded(graphic_color(text.layer, near), alpha),
+            bs,
+            view,
             window,
-            cx,
         );
     }
     reference_drawn
@@ -161,19 +161,7 @@ pub(crate) fn shown_text(
     text: &FootprintText,
     labels: Option<&(String, String)>,
 ) -> Option<String> {
-    let words = text.text.trim();
-    let reference =
-        text.kind == FootprintTextKind::Reference || matches!(words, "%R" | "${REFERENCE}");
-    let value = text.kind == FootprintTextKind::Value || matches!(words, "%V" | "${VALUE}");
-    if reference {
-        labels.map(|l| l.0.clone())
-    } else if value {
-        labels.map(|l| l.1.clone())
-    } else if words.is_empty() {
-        None
-    } else {
-        Some(words.to_string())
-    }
+    text.shown(labels.map(|l| (l.0.as_str(), l.1.as_str())))
 }
 
 /// One line, shape or curve of a footprint, in `color`.
@@ -299,6 +287,25 @@ pub(crate) fn draw_footprint_alone(
         if solid {
             draw_pad_hole(pad, placement, bs, view, window);
         }
+    }
+}
+
+/// `words` as stroked text on the board, centred on `at` (board
+/// millimetres), `size` millimetres tall, on the bottom face when `bottom`:
+/// mirrored there, as it's made, so it reads true from the face it's on.
+pub(crate) fn draw_board_text(
+    words: &str,
+    at: Pt,
+    (size, bottom): (f64, bool),
+    color: Rgba,
+    bs: BoardToSheet<'_>,
+    view: &View,
+    window: &mut Window,
+) {
+    let width = view.len(size * 0.14 * bs.scale()).max(1.0);
+    for run in ecad_core::gerber::silk_strokes(words, size, at, bottom) {
+        let pts: Vec<Pt> = run.into_iter().map(|p| bs.pt(p)).collect();
+        stroke_track(&pts, width, color, view, window);
     }
 }
 

@@ -849,7 +849,8 @@ Under **File ▸ Export**:
   it.
 - **Manufacturing Files…** — for a PCB: Gerber copper (per layer, with
   the pours exactly as filled), solder mask, paste, silkscreen (outlines
-  and references) and board edge; an Excellon drill file; positions and BOM
+  and the footprints' text, as the board view shows it, mirrored on the
+  bottom) and board edge; an Excellon drill file; positions and BOM
   CSVs; and a fabrication note.
 
 **File ▸ Print…** (**⌘P**) opens the drawing as a PDF in Preview (or the
@@ -892,7 +893,8 @@ the same control: a grey strip with the chosen option raised in white.
   face you're looking at, faint on the far one. A reversible footprint shows
   its front drawing on one face and its back drawing on the other. The
   reference sits where the footprint puts it (in the middle if it doesn't
-  say). Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
+  say). Text on the bottom face reads backwards from above, as it's made,
+  and the right way round when you look from below. Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
   layers) are off until you show them in the Layers card (below).
 - **Layers** is an activity (its **La** button in the activity bar); the **Layers**
   button beside PCB Settings in the PCB toolbar opens it in the left panel, unfolded (or folds it again). Folded, it names the layer you're working on

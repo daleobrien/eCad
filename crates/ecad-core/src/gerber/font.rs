@@ -2721,3 +2721,10 @@ pub(crate) fn ref_polylines(text: &str, size: f64, center: Pt, mirrored: bool) -
     }
     out
 }
+
+/// `text` as strokes in board millimetres, centred on `center`, `size`
+/// millimetres tall; when `mirrored`, turned left for right, as text on the
+/// bottom face is seen from above (and as the Gerber draws it).
+pub fn silk_strokes(text: &str, size: f64, center: Pt, mirrored: bool) -> Vec<Vec<Pt>> {
+    ref_polylines(text, size, center, mirrored)
+}

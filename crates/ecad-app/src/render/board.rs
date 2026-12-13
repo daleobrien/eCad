@@ -400,10 +400,10 @@ pub fn paint_board(
         if let (Some((reference, _)), Some(alpha)) = (part_labels.filter(|_| !placed), silk_alpha) {
             let center = world.center();
             let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
-            let size_px = view.len(size_mm * board.scale).max(6.0);
             let near = placement.is_bottom() == overlay.from_below;
             let ink = faded(graphic_color(FootprintLayer::Silk, near), alpha);
-            draw_text_centered(reference, view.sp(bs.pt(center)), size_px, ink, window, cx);
+            let face = (size_mm, placement.is_bottom());
+            draw_board_text(reference, center, face, ink, bs, view, window);
         }
     }
 

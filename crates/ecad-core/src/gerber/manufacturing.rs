@@ -107,7 +107,7 @@ pub fn manufacturing(
         files.push((format!("{name}-{file}.gbr"), g.text()));
     }
 
-    // Silkscreen: the footprints' outlines plus the references, drawn with a
+    // Silkscreen: the footprints' drawing and text, the text drawn with a
     // small stroke font.
     let mut top_silk = GerberWriter::new("Legend,Top", false);
     let mut bottom_silk = GerberWriter::new("Legend,Bot", false);
@@ -133,27 +133,45 @@ pub fn manufacturing(
             }
         }
     }
-    // Reference designators, as stroked silk text.
+    // The footprints' silk text, as the board view draws it: at its place
+    // and size, on the face it lands on (mirrored there on the bottom).
+    // A footprint that places no reference gets one in its middle.
     for placement in &board.placements {
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
         };
-        let Some(reference) = drawing
+        let info = drawing
             .placement_part(placement)
-            .and_then(|part| part.info.as_ref())
-            .map(|info| info.reference())
-        else {
-            continue;
-        };
-        let b = footprint.placed_bounds(placement);
-        let size = (b.w.min(b.h) * 0.45).clamp(0.8, 1.5);
-        let width = (size * 0.14).max(0.1);
-        for run in ref_polylines(&reference, size, b.center(), placement.is_bottom()) {
-            if placement.is_bottom() {
-                bottom_silk.line(&run, width);
-            } else {
-                top_silk.line(&run, width);
+            .and_then(|part| part.info.as_ref());
+        let labels = info.map(|info| (info.reference(), info.value.clone()));
+        let labels = labels.as_ref().map(|l| (l.0.as_str(), l.1.as_str()));
+        let mut silk = |words: &str, size: f64, at: Pt, bottom: bool| {
+            let width = (size * 0.14).max(0.1);
+            for run in ref_polylines(words, size, at, bottom) {
+                if bottom {
+                    bottom_silk.line(&run, width);
+                } else {
+                    top_silk.line(&run, width);
+                }
             }
+        };
+        let mut reference_placed = false;
+        for text in &footprint.texts {
+            if text.layer != FootprintLayer::Silk || text.hidden {
+                continue;
+            }
+            let Some(words) = text.shown(labels) else {
+                continue;
+            };
+            reference_placed |= labels.is_some_and(|l| l.0 == words);
+            let bottom = placement.is_bottom() != text.back;
+            any_bottom_silk |= bottom;
+            silk(&words, text.size, placement.world(text.at), bottom);
+        }
+        if let Some((reference, _)) = labels.filter(|_| !reference_placed) {
+            let b = footprint.placed_bounds(placement);
+            let size = (b.w.min(b.h) * 0.45).clamp(0.8, 1.5);
+            silk(reference, size, b.center(), placement.is_bottom());
         }
     }
     files.push((format!("{name}-F_SilkS.gbr"), top_silk.text()));

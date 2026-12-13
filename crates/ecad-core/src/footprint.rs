@@ -150,6 +150,28 @@ pub struct FootprintText {
     pub hidden: bool,
 }
 
+impl FootprintText {
+    /// What it shows: the part's reference or value (`labels`) for the
+    /// reference and value texts and for KiCad's `%R`, `${REFERENCE}`, `%V`
+    /// and `${VALUE}`; any other text as written. `None` when it's the
+    /// reference or value and there's no part to take them from.
+    pub fn shown(&self, labels: Option<(&str, &str)>) -> Option<String> {
+        let words = self.text.trim();
+        let reference =
+            self.kind == FootprintTextKind::Reference || matches!(words, "%R" | "${REFERENCE}");
+        let value = self.kind == FootprintTextKind::Value || matches!(words, "%V" | "${VALUE}");
+        if reference {
+            labels.map(|l| l.0.to_string())
+        } else if value {
+            labels.map(|l| l.1.to_string())
+        } else if words.is_empty() {
+            None
+        } else {
+            Some(words.to_string())
+        }
+    }
+}
+
 /// What kind of part a footprint is for, and what it's left out of.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

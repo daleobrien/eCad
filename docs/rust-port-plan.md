@@ -1838,3 +1838,11 @@ original Swift sources have been removed from the repository.
   Re-route, Fix faulty and accepting suggestions that replace old copper
   trim in the same undo. Commands `trim-copper`, `delete-all-tracks`.
   Tests: 6 in `trim.rs`. No drawing file format change.
+
+- **Trim: pours join only their own net.** A pour with no outline covers
+  the board, so every via counted as "in a pour" and dead-end vias of
+  other nets stayed. `trim::in_pour` now counts a pour only for copper of
+  its net (`BoardCopper::zone_nets` against the group's net) or copper
+  reaching no pad (a stitching via). On 36Keys: 3 lone vias go, 3 tracks
+  cut back, unrouted 17 before and after. Test:
+  `a_pour_of_another_net_joins_nothing`.

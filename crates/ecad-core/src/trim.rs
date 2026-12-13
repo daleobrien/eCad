@@ -9,6 +9,9 @@
 //! - Copper that reaches no pad and no pour at all (an island of tracks
 //!   and vias) goes.
 //!
+//! A pour joins only copper of its own net (it fills round the rest), or
+//! copper reaching no pad, which may be its own (a stitching via).
+//!
 //! Each removal can leave more dead copper, so it's done again until
 //! nothing changes. What it meets follows the board's connection rules
 //! ([`BoardCopper`]): a track meets a pad, via or track with a corner in
@@ -147,42 +150,65 @@ impl Pass {
     }
 }
 
-/// The pours' outlines, with their layers.
-fn pours(board: &Board) -> Vec<(CopperLayer, Vec<Pt>)> {
+/// A pour: its layer, net (an index into the netlist) and outline.
+struct Pour {
+    layer: CopperLayer,
+    net: Option<usize>,
+    outline: Vec<Pt>,
+}
+
+/// The board's pours. One without an outline of its own covers the board.
+fn pours(board: &Board, copper: &BoardCopper) -> Vec<Pour> {
     board
         .zones
         .iter()
-        .map(|zone| (zone.layer, crate::pour::outline_of(zone, board).to_vec()))
-        .filter(|(_, outline)| outline.len() >= 3)
+        .enumerate()
+        .map(|(i, zone)| Pour {
+            layer: zone.layer,
+            net: copper.zone_nets.get(i).copied().flatten(),
+            outline: crate::pour::outline_of(zone, board).to_vec(),
+        })
+        .filter(|pour| pour.outline.len() >= 3)
         .collect()
 }
 
-fn in_pour(pours: &[(CopperLayer, Vec<Pt>)], on: impl Fn(CopperLayer) -> bool, p: Pt) -> bool {
-    pours
-        .iter()
-        .any(|(layer, outline)| on(*layer) && polygon_contains(outline, p))
+/// Whether copper on net `net` at `p`, on the layers `on` says, is joined
+/// by a pour: one of its own net there. A pour fills round other nets'
+/// copper, so a pour of another net joins nothing; copper that reaches
+/// no pad (`net` `None`) may be the pour's own, a stitching via.
+fn in_pour(pours: &[Pour], net: Option<usize>, on: impl Fn(CopperLayer) -> bool, p: Pt) -> bool {
+    pours.iter().any(|pour| {
+        on(pour.layer) && (net.is_none() || net == pour.net) && polygon_contains(&pour.outline, p)
+    })
 }
 
 /// What's dead on `board` as it is (`copper` is its connections).
 fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
     let mut pass = Pass::default();
-    let pours = pours(board);
+    let pours = pours(board, copper);
     let tracks = &board.tracks;
     let vias = &board.vias;
+    let nets = copper.net_of_group();
 
     // Islands: connected copper with no pad in it and no pour under it.
     let pad_count = copper.pads.len();
     let track_base = copper.track_base();
     let via_base = track_base + copper.tracks.len();
+    let track_net = |t: usize| nets.get(&copper.group[track_base + t]).copied();
+    let via_net = |v: usize| nets.get(&copper.group[via_base + v]).copied();
     let mut live: HashSet<usize> = copper.group[..pad_count].iter().copied().collect();
     for (t, track) in tracks.iter().enumerate() {
         let on = |layer: CopperLayer| layer == track.layer;
-        if track.points.iter().any(|p| in_pour(&pours, on, *p)) {
+        if track
+            .points
+            .iter()
+            .any(|p| in_pour(&pours, track_net(t), on, *p))
+        {
             live.insert(copper.group[track_base + t]);
         }
     }
     for (v, via) in vias.iter().enumerate() {
-        if in_pour(&pours, |layer| via.on(layer), via.at) {
+        if in_pour(&pours, via_net(v), |layer| via.on(layer), via.at) {
             live.insert(copper.group[via_base + v]);
         }
     }
@@ -202,7 +228,7 @@ fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
         if pass.tracks.contains(&track.id) {
             continue;
         }
-        let meets = meeting_places(t, tracks, vias, copper, &pours);
+        let meets = meeting_places(t, tracks, vias, copper, (&pours, track_net(t)));
         match keep_between(&track.points, &meets) {
             None => {
                 pass.tracks.insert(track.id);
@@ -213,7 +239,7 @@ fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
     }
 
     // Vias: kept where they meet a pad or a pour, or two tracks or more.
-    for via in vias {
+    for (v, via) in vias.iter().enumerate() {
         if pass.vias.contains(&via.id) {
             continue;
         }
@@ -221,7 +247,7 @@ fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
             .pads
             .iter()
             .any(|pad| pad.layers & via.layers() != 0 && pad.contains(via.at));
-        let pour = in_pour(&pours, |layer| via.on(layer), via.at);
+        let pour = in_pour(&pours, via_net(v), |layer| via.on(layer), via.at);
         let tracks_met = tracks
             .iter()
             .filter(|track| !pass.tracks.contains(&track.id) && meets_via(track, via))
@@ -249,7 +275,7 @@ fn meeting_places(
     tracks: &[Track],
     vias: &[Via],
     copper: &BoardCopper,
-    pours: &[(CopperLayer, Vec<Pt>)],
+    (pours, net): (&[Pour], Option<usize>),
 ) -> Vec<f64> {
     let track = &tracks[t];
     let layer = track.layer;
@@ -262,7 +288,7 @@ fn meeting_places(
         let via = vias
             .iter()
             .any(|via| via.on(layer) && p.distance(via.at) <= via.diameter / 2.0);
-        let pour = in_pour(pours, |l| l == layer, p);
+        let pour = in_pour(pours, net, |l| l == layer, p);
         let other = tracks
             .iter()
             .enumerate()
@@ -483,6 +509,45 @@ mod tests {
             board.zones.push(zone);
         }
         assert!(trim_dead_copper(&mut drawing, &footprints).is_empty());
+    }
+
+    /// A pad-to-pad track on net 1 and, off the first pad, a track down to
+    /// a through via; under a pour over the whole board, on the bottom, of
+    /// `pour_net`. What's left after one pass.
+    fn dead_end_under_a_pour(pour_net: usize) -> (usize, usize) {
+        use crate::test_copper::pad;
+        let joined = top(&[(10.0, 10.0), (30.0, 10.0)]);
+        let down = top(&[(10.0, 10.0), (10.0, 20.0)]);
+        let end = via(10.0, 20.0);
+        let board = Board {
+            tracks: vec![joined.clone(), down.clone()],
+            vias: vec![end.clone()],
+            zones: vec![crate::board::Zone::new("NET", CopperLayer::Bottom)],
+            ..Board::default()
+        };
+        // Both tracks and the via are joined to the first pad.
+        let copper = BoardCopper {
+            pads: vec![pad("A", 10.0, 10.0, 1), pad("B", 30.0, 10.0, 1)],
+            tracks: vec![joined, down],
+            vias: vec![end],
+            zone_nets: vec![Some(pour_net)],
+            group: vec![0, 0, 0, 0, 0],
+            keepouts: Vec::new(),
+        };
+        let pass = dead_copper(&board, &copper);
+        (
+            board.tracks.len() - pass.tracks.len(),
+            board.vias.len() - pass.vias.len(),
+        )
+    }
+
+    #[test]
+    fn a_pour_of_another_net_joins_nothing() {
+        // The via leads nowhere: the pour isn't its net's. (The track
+        // down to it goes in the next pass.)
+        assert_eq!(dead_end_under_a_pour(2), (2, 0));
+        // A pour of their own net joins them.
+        assert_eq!(dead_end_under_a_pour(1), (2, 1));
     }
 
     #[test]

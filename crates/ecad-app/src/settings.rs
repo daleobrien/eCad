@@ -243,13 +243,16 @@ pub(crate) mod board {
         (0.75, 0.30, 0.50),
         (0.50, 0.50, 0.15),
     ];
-    pub(crate) const TOP_COPPER: Rgba = Rgba {
+    /// Copper on the face being looked at, pads and tracks alike: gold, as
+    /// a plated board looks (the top from above, the bottom from below).
+    pub(crate) const NEAR_COPPER: Rgba = Rgba {
         r: 0.85,
-        g: 0.20,
-        b: 0.20,
-        a: 0.85,
+        g: 0.68,
+        b: 0.22,
+        a: 0.9,
     };
-    pub(crate) const BOTTOM_COPPER: Rgba = Rgba {
+    /// Copper on the face turned away, seen through the board.
+    pub(crate) const FAR_COPPER: Rgba = Rgba {
         r: 0.30,
         g: 0.52,
         b: 1.0,
@@ -285,12 +288,6 @@ pub(crate) mod board {
         r: 0.667,
         g: 0.690,
         b: 0.627,
-        a: 1.0,
-    };
-    pub(crate) const GOLD: Rgba = Rgba {
-        r: 0.85,
-        g: 0.68,
-        b: 0.22,
         a: 1.0,
     };
     pub(crate) const VIA: Rgba = Rgba {

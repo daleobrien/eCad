@@ -35,7 +35,7 @@ pub(crate) fn paint_route(
     let ink = if refused {
         board_colors::CROSSING
     } else {
-        layer_color(route.layer)
+        bs.copper(route.layer)
     };
     if route.points.len() >= 2 {
         let pts: Vec<Pt> = route.points.iter().map(|p| bs.pt(*p)).collect();

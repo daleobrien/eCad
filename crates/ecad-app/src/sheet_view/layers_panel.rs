@@ -27,12 +27,13 @@ const HOVER_BG: u32 = palette::HOVER_BG;
 const EYE: u32 = palette::EYE;
 const EYE_OFF: u32 = palette::EYE_OFF;
 
-/// The colour of `layer`'s swatch: what it's drawn in on the board.
-fn swatch_color(layer: BoardLayer) -> Rgba {
+/// The colour of `layer`'s swatch: what it's drawn in on the board, seen
+/// from below when `from_below` (the face looked at is gold).
+fn swatch_color(layer: BoardLayer, from_below: bool) -> Rgba {
     match layer {
         BoardLayer::Copper(copper) => Rgba {
             a: 1.0,
-            ..layer_color(copper)
+            ..layer_color(copper, from_below)
         },
         BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => graphic_color(drawing, true),
         BoardLayer::Edge => rgb(palette::BOARD_EDGE_SWATCH),
@@ -291,7 +292,7 @@ impl SheetView {
             .w(px(10.0))
             .h(px(10.0))
             .rounded(px(5.0))
-            .bg(swatch_color(layer))
+            .bg(swatch_color(layer, self.board_from_below))
             .tooltip(help_tip(layer_name(layer), layer_help(layer)));
         dot = if active {
             dot.border_2().border_color(rgb(palette::ACCENT))
@@ -415,7 +416,7 @@ impl SheetView {
                     .rounded(px(3.0))
                     .border_1()
                     .border_color(rgba(palette::BLACK_ALPHA_15))
-                    .bg(swatch_color(layer)),
+                    .bg(swatch_color(layer, self.board_from_below)),
             )
             .child(div().flex_1().child(layer.title()))
             .child(layer_eye)

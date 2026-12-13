@@ -45,14 +45,23 @@ pub(crate) fn board_to_sheet(board: &Board, from_below: bool, p: Pt) -> Pt {
 /// Colours for the inner layers, used in turn from the one under the top.
 const INNER_COLORS: [(f32, f32, f32); 6] = board_colors::INNER_COLORS;
 
-pub(crate) fn layer_color(layer: CopperLayer) -> Rgba {
+/// `layer`'s colour seen from above, or from below when `from_below`: the
+/// face being looked at is gold, the other blue, inner layers their own.
+pub(crate) fn layer_color(layer: CopperLayer, from_below: bool) -> Rgba {
+    let near = |bottom: bool| {
+        if bottom == from_below {
+            board_colors::NEAR_COPPER
+        } else {
+            board_colors::FAR_COPPER
+        }
+    };
     match layer {
-        CopperLayer::Top => board_colors::TOP_COPPER,
+        CopperLayer::Top => near(false),
         CopperLayer::Inner(n) => {
             let (r, g, b) = INNER_COLORS[(usize::from(n.max(1)) - 1) % INNER_COLORS.len()];
             Rgba { r, g, b, a: 0.75 }
         }
-        CopperLayer::Bottom => board_colors::BOTTOM_COPPER,
+        CopperLayer::Bottom => near(true),
     }
 }
 
@@ -144,19 +153,22 @@ pub(crate) fn pick_color(alpha: f32) -> Rgba {
 /// The board's solder mask ("powder dusk").
 pub(crate) const SOLDER_MASK: Rgba = board_colors::SOLDER_MASK;
 
-/// Plated pads, as they look on the face being looked at.
-const GOLD: Rgba = board_colors::GOLD;
-
-/// A pad's colour: gold on the face being looked at (the top from above, the
-/// bottom from below), else its layer's colour. Through-hole pads are on both
-/// faces, so always gold.
+/// A pad's colour: its face's, as its tracks have (gold on the face being
+/// looked at). Through-hole pads are on both faces, so always gold.
 pub(crate) fn pad_color(on_bottom: bool, through_hole: bool, from_below: bool) -> Rgba {
-    if through_hole || on_bottom == from_below {
-        GOLD
-    } else if on_bottom {
-        layer_color(CopperLayer::Bottom)
+    let bottom = if through_hole { from_below } else { on_bottom };
+    let face = if bottom {
+        CopperLayer::Bottom
     } else {
-        layer_color(CopperLayer::Top)
+        CopperLayer::Top
+    };
+    layer_color(face, from_below)
+}
+
+impl BoardToSheet<'_> {
+    /// `layer`'s colour as the board is seen.
+    pub(crate) fn copper(&self, layer: CopperLayer) -> Rgba {
+        layer_color(layer, self.from_below)
     }
 }
 
@@ -402,14 +414,14 @@ pub fn paint_board(
                 view.sp(center),
                 r - ring / 2.0,
                 ring,
-                faded(layer_color(top), alpha),
+                faded(bs.copper(top), alpha),
                 window,
             );
             stroke_circle(
                 view.sp(center),
                 r - ring * 1.5,
                 ring,
-                faded(layer_color(bottom), alpha),
+                faded(bs.copper(bottom), alpha),
                 window,
             );
         }
@@ -463,7 +475,7 @@ pub(crate) fn draw_board_tracks(
     let Some(alpha) = overlay.shown.alpha(BoardLayer::Copper(layer)) else {
         return;
     };
-    let color = faded(layer_color(layer), alpha);
+    let color = faded(bs.copper(layer), alpha);
     let selection = overlay.selection;
     for drop in overlay.teardrops.iter().filter(|d| d.layer == layer) {
         let pts: Vec<Pt> = drop.outline.iter().map(|p| bs.pt(*p)).collect();
@@ -557,22 +569,40 @@ fn paint_nudge(view: &View, bs: BoardToSheet<'_>, ghost: &NudgeGhost<'_>, window
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in GPUI's own `test` attribute.
-    use super::{layer_color, pad_color, GOLD};
+    use super::{layer_color, pad_color};
+    use crate::settings::board as board_colors;
     use ecad_core::CopperLayer;
+
+    const GOLD: gpui::Rgba = board_colors::NEAR_COPPER;
+    const BLUE: gpui::Rgba = board_colors::FAR_COPPER;
 
     #[test]
     fn pads_on_the_face_looked_at_are_gold() {
-        // From above: top pads gold, bottom ones the bottom layer's blue.
+        // From above: top pads gold, bottom ones blue.
         assert_eq!(pad_color(false, false, false), GOLD);
-        assert_eq!(
-            pad_color(true, false, false),
-            layer_color(CopperLayer::Bottom)
-        );
+        assert_eq!(pad_color(true, false, false), BLUE);
         // From below: the other way round.
         assert_eq!(pad_color(true, false, true), GOLD);
-        assert_eq!(pad_color(false, false, true), layer_color(CopperLayer::Top));
+        assert_eq!(pad_color(false, false, true), BLUE);
         // Through-hole pads show on both faces.
         assert_eq!(pad_color(true, true, false), GOLD);
         assert_eq!(pad_color(false, true, true), GOLD);
+    }
+
+    #[test]
+    fn tracks_match_their_pads_and_swap_when_flipped() {
+        for from_below in [false, true] {
+            assert_eq!(
+                layer_color(CopperLayer::Top, from_below),
+                pad_color(false, false, from_below)
+            );
+            assert_eq!(
+                layer_color(CopperLayer::Bottom, from_below),
+                pad_color(true, false, from_below)
+            );
+        }
+        assert_eq!(layer_color(CopperLayer::Top, false), GOLD);
+        assert_eq!(layer_color(CopperLayer::Top, true), BLUE);
+        assert_eq!(layer_color(CopperLayer::Bottom, true), GOLD);
     }
 }

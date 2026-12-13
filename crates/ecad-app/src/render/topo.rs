@@ -47,12 +47,12 @@ pub(crate) fn paint_topo(
         let width = view.len(topo.width * bs.scale()).max(1.0);
         for piece in &diagonal.pieces {
             let pts: Vec<Pt> = piece.points.iter().map(|p| bs.pt(*p)).collect();
-            let mut ink = layer_color(piece.layer);
+            let mut ink = bs.copper(piece.layer);
             ink.a = 0.3;
             stroke_track(&pts, width, ink, view, window);
         }
         for piece in &any.pieces {
-            let mut ink = layer_color(piece.layer);
+            let mut ink = bs.copper(piece.layer);
             ink.a = 0.9;
             for w in piece.points.windows(2) {
                 let (a, b) = (screen(w[0]), screen(w[1]));
@@ -136,7 +136,7 @@ pub(crate) fn paint_sketch(
                 return;
             }
             let width = view.len(2.0 * reach * bs.scale()).max(2.0);
-            stroke_track(&pts, width, faded(layer_color(layer), 0.3), view, window);
+            stroke_track(&pts, width, faded(bs.copper(layer), 0.3), view, window);
         }
         None if pts.len() >= 2 => {
             stroke_track(&pts, 6.0, faded(rgb(palette::ACCENT), 0.45), view, window);
@@ -162,7 +162,7 @@ fn paint_laying(
         stroke_track(
             &pts,
             width,
-            faded(layer_color(track.layer), 0.6),
+            faded(bs.copper(track.layer), 0.6),
             view,
             window,
         );

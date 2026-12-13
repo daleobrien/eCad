@@ -18,9 +18,9 @@ pub(crate) fn paint_fills(
     strength: f32,
     window: &mut Window,
 ) {
-    let mut fill_colour = layer_color(layer);
+    let mut fill_colour = bs.copper(layer);
     fill_colour.a = alpha * strength;
-    let mut edge_colour = layer_color(layer);
+    let mut edge_colour = bs.copper(layer);
     edge_colour.a = alpha * EDGE;
     for fill in fills.iter().filter(|fill| fill.layer == layer) {
         for shape in &fill.shapes {

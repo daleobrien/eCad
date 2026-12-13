@@ -158,6 +158,19 @@ pub(crate) fn pick_color(alpha: f32) -> Rgba {
     }
 }
 
+/// `placements` in the order they're drawn: those on the far face (the
+/// bottom from above, the top from below) first, each face in file order.
+fn far_face_first(
+    placements: &[BoardPlacement],
+    from_below: bool,
+) -> impl Iterator<Item = &BoardPlacement> {
+    let far = move |p: &&BoardPlacement| p.is_bottom() != from_below;
+    placements
+        .iter()
+        .filter(far)
+        .chain(placements.iter().filter(move |p| !far(p)))
+}
+
 /// The board's solder mask ("powder dusk").
 pub(crate) const SOLDER_MASK: Rgba = board_colors::SOLDER_MASK;
 
@@ -280,8 +293,9 @@ pub fn paint_board(
     let holes = overlay.shown.shows(BoardLayer::Holes);
 
     // Footprints: their drawing, pads, and text (the reference in the
-    // middle when the footprint doesn't place it).
-    for placement in &board.placements {
+    // middle when the footprint doesn't place it). Those on the far face
+    // first, so the near face's parts are drawn over them.
+    for placement in far_face_first(&board.placements, overlay.from_below) {
         let picked =
             overlay.selection.contains(&placement.id) || overlay.linked.contains(&placement.id);
         let Some(footprint) = footprints.get(&placement.footprint) else {

@@ -55,6 +55,51 @@ impl Laying {
     }
 }
 
+/// `points` laid as one track on `layer`, `width` wide in `style`, from
+/// `ends.from` to `ends.to`, with the record to re-flow it by: each
+/// inner corner's wrap as [`lay`] finds them. For copper placed rather
+/// than found: a bus's lanes.
+pub fn lay_points(
+    router: &Router,
+    start: Start,
+    (layer, style, width): (CopperLayer, Style, f64),
+    ends: Ends,
+    points: Vec<Pt>,
+) -> Laying {
+    let inner = points.get(1..points.len().saturating_sub(1)).unwrap_or(&[]);
+    let wraps = inner
+        .iter()
+        .map(|&q| {
+            let (around, centre) = anchor_at(router, start, (layer, width / 2.0), q);
+            Wrap {
+                around,
+                offset: q - centre,
+            }
+        })
+        .collect();
+    let tracks = vec![Track::new(layer, width, points)];
+    let route = LaidRoute {
+        id: Uuid::new_v4(),
+        style,
+        width,
+        from: ends.from,
+        from_pad: ends.from_pad,
+        to: ends.to,
+        to_pad: ends.to_pad,
+        legs: vec![LaidLeg { layer, wraps }],
+        tracks: tracks.iter().map(|t| t.id).collect(),
+        vias: Vec::new(),
+        fingerprint: fingerprint(&tracks, &[]),
+        extra: Default::default(),
+    };
+    Laying {
+        tracks,
+        vias: Vec::new(),
+        route,
+        more: Vec::new(),
+    }
+}
+
 /// `plan` (found on `map`) laid as tracks `width` wide in `style`, with
 /// vias `via` (diameter, drill), and the record to re-flow it by.
 pub fn lay(

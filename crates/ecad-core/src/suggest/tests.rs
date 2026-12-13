@@ -605,3 +605,116 @@ fn a_sketched_pair_goes_the_way_the_stroke_does() {
         swing(&b)
     );
 }
+
+#[test]
+fn lanes_are_the_longest_run_in_order_at_both_ends() {
+    use super::bus::in_lanes;
+    let sides = |near: &[f64], far: &[f64]| -> Vec<(f64, f64)> {
+        near.iter().copied().zip(far.iter().copied()).collect()
+    };
+    let (lanes, rest) = in_lanes(&sides(
+        &[0.0, 1.0, 2.0, 3.0, 4.0],
+        &[0.0, 1.0, 3.0, 2.0, 4.0],
+    ));
+    assert_eq!(lanes, vec![0, 1, 2, 4]);
+    assert_eq!(rest, vec![3]);
+    let (lanes, rest) = in_lanes(&sides(&[0.0, 1.0, 2.0, 3.0], &[3.0, 2.0, 1.0, 0.0]));
+    assert_eq!(lanes.len(), 1);
+    assert_eq!(rest.len(), 3);
+    // Given out of near order, the lanes come back in near order.
+    let (lanes, rest) = in_lanes(&sides(&[2.0, 0.0, 1.0], &[2.0, 0.0, 1.0]));
+    assert_eq!(lanes, vec![1, 2, 0]);
+    assert!(rest.is_empty());
+}
+
+#[test]
+fn offset_moves_a_line_to_its_left() {
+    use super::bus::offset;
+    let line = [Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0)];
+    let near = |got: Option<Vec<Pt>>, want: &[(f64, f64)]| {
+        let got = got.expect("offsets");
+        assert_eq!(got.len(), want.len(), "{got:?}");
+        for (p, (x, y)) in got.iter().zip(want) {
+            assert!(p.distance(Pt::new(*x, *y)) < 1e-9, "{got:?}");
+        }
+    };
+    near(offset(&line, 1.0), &[(0.0, 1.0), (9.0, 1.0), (9.0, 10.0)]);
+    near(
+        offset(&line, -1.0),
+        &[(0.0, -1.0), (11.0, -1.0), (11.0, 10.0)],
+    );
+}
+
+#[test]
+fn offset_drops_a_piece_that_collapses() {
+    use super::bus::offset;
+    let line = [
+        Pt::new(0.0, 0.0),
+        Pt::new(10.0, 0.0),
+        Pt::new(11.0, 1.0),
+        Pt::new(11.0, 3.0),
+    ];
+    let got = offset(&line, 2.0).expect("offsets");
+    let want = [(0.0, 2.0), (9.0, 2.0), (9.0, 3.0)];
+    assert_eq!(got.len(), want.len(), "{got:?}");
+    for (p, (x, y)) in got.iter().zip(want) {
+        assert!(p.distance(Pt::new(x, y)) < 1e-9, "{got:?}");
+    }
+    let sharp = [Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(5.0, 5.0)];
+    assert!(offset(&sharp, 1.0).is_none());
+}
+
+#[test]
+fn trim_cuts_a_line_back_along_it() {
+    use super::bus::trim;
+    let line = [Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0)];
+    let got = trim(&line, 2.0, 3.0, 1.0).expect("trims");
+    let want = [(2.0, 0.0), (10.0, 0.0), (10.0, 7.0)];
+    assert_eq!(got.len(), want.len(), "{got:?}");
+    for (p, (x, y)) in got.iter().zip(want) {
+        assert!(p.distance(Pt::new(x, y)) < 1e-9, "{got:?}");
+    }
+    assert!(trim(&line, 15.0, 6.0, 1.0).is_none());
+}
+
+#[test]
+fn staggers_start_outer_lanes_later() {
+    use super::bus::staggers;
+    let ends = [Pt::new(0.0, 0.0), Pt::new(0.0, 1.0), Pt::new(0.0, 2.0)];
+    let into = Pt::new(1.0, 0.0);
+    let at = |ys: [f64; 3]| -> Vec<f64> {
+        let pads: Vec<Pt> = ys.iter().map(|y| Pt::new(-5.0, *y)).collect();
+        staggers(&ends, &pads, into, 0.5)
+    };
+    assert_eq!(at([-10.0, -10.0, -10.0]), vec![1.0, 0.5, 0.0]);
+    assert_eq!(at([10.0, 10.0, 10.0]), vec![0.0, 0.5, 1.0]);
+    assert_eq!(at([-10.0, -10.0, 10.0]), vec![0.5, 0.0, 0.0]);
+}
+
+#[test]
+fn places_centre_the_bus_on_the_spine() {
+    use super::bus::places;
+    let close = |got: (Vec<f64>, f64), want: (&[f64], f64)| {
+        assert_eq!(got.0.len(), want.0.len());
+        for (a, b) in got.0.iter().zip(want.0) {
+            assert!((a - b).abs() < 1e-9, "{got:?}");
+        }
+        assert!((got.1 - want.1).abs() < 1e-9, "{got:?}");
+    };
+    close(
+        places(&[0.25, 0.25, 0.25], &[0.2, 0.2]),
+        (&[-0.45, 0.0, 0.45], 0.625),
+    );
+    close(
+        places(&[0.25, 0.5, 0.25], &[0.2, 0.2]),
+        (&[-0.575, 0.0, 0.575], 0.75),
+    );
+}
+
+#[test]
+fn side_is_positive_to_the_left_going_along() {
+    use super::bus::side;
+    let trunk = (Pt::new(0.0, 0.0), Pt::new(10.0, 0.0));
+    assert!((side(trunk, Pt::new(5.0, 2.0)) - 2.0).abs() < 1e-12);
+    assert!((side(trunk, Pt::new(5.0, -2.0)) + 2.0).abs() < 1e-12);
+}

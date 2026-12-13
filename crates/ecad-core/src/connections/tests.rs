@@ -142,3 +142,18 @@ fn empty_board_has_nothing_to_route() {
 fn end_label_is_reference_and_number() {
     assert_eq!(end(1, "R4", 2, 0.0, 0.0).label(), "R4.2");
 }
+
+#[test]
+fn bundles_of_ends_are_the_lists_bundles() {
+    let connections = sample();
+    let wanted: Vec<(End, End)> = connections
+        .list
+        .iter()
+        .map(|c| (c.from.clone(), c.to.clone()))
+        .collect();
+    let found = bundles_of(&wanted);
+    assert_eq!(found.len(), connections.bundles.len());
+    assert_eq!(found[0].members, connections.bundles[0].members);
+    assert_eq!(found[0].trunk, connections.bundles[0].trunk);
+    assert_eq!(found[0].ends, connections.bundles[0].ends);
+}

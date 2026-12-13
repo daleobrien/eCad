@@ -1734,3 +1734,45 @@ original Swift sources have been removed from the repository.
   lists "Bus". 36Keys' only bundle, U1 ⇄ U2 (13 connections), is one
   module placed on both faces, its trunk 0.41 mm: not a bus, so Route
   there is unchanged; Measure uses a 16-pin test board as well.
+- **2026-12-13 (R14 design revised):** docs only. The first Code
+  session built the design and found a guide per lane can't keep a lane
+  on its line: `Map::search_along` uses a guide only to pick the
+  corridor's triangles, and `band::pull` then pulls the lane tight
+  inside it, so lanes ran straight or hugged bends (on the walled
+  headers board pin 1 passed the wall on the other side from the rest).
+  With the lanes' pads merged the spine also took the longer side of the
+  wall. Revised in `routing_algorithms_plan.md`: each lane's middle is
+  the spine (in the bus's style) offset sideways by its place (`places`:
+  each neighbour its own widths and gap apart), mitred, a piece that
+  collapses at a tight bend dropped; its ends cut back in a stagger
+  (`staggers`) so each fan can turn towards its pad; every middle
+  checked against a scratch copy of the router and laid there before
+  any fan; fans straight where clear, else routed by the engine on the
+  spine's layer; a lane that fails anywhere is routed plainly. A lane is
+  one track with a normal record (`laid::lay_points`), so it re-flows
+  like any route and isn't pinned. The spine no longer merges pads and
+  is tried straight and past each side of the first copper in its way,
+  the shortest pulled line kept. What was built stays; only
+  `four_connections_are_laid_as_a_bus` was failing, and its step bound
+  tightens to 0.45 × √2 + 0.01 mm.
+- **2026-12-13 (R14):** bus routing. `connections::bundles_of`;
+  `suggest/bus.rs` has `suggest_bus`, `Bused`, `bus_bundles`, `BUS_LEAST`,
+  `BUS_TRUNK_LEAST`: a spine found on one layer (tried straight and past
+  each side of the first copper in its way, the shortest pulled line
+  kept, pads not merged), each lane's middle that spine offset sideways
+  by its place (`places`, `offset`), ends cut back (`staggers`, `trim`),
+  every middle checked in a scratch router before any fan, fans straight
+  where clear else routed by the engine, then each lane laid with the new
+  `laid::lay_points` (one track, a normal re-flowable record), and the rest
+  routed plainly. Best of all gets a "Bus" way after the order ways and
+  before PathFinder, kept only when a bus was laid; `ways_tried` adds
+  `BUS_SHARE` (1). The first attempt (a guide per lane) failed because
+  `band::pull` pulls a lane tight inside its corridor whatever the guide;
+  it was replaced as designed. Tests: `tests/bus.rs` (8, `headers` board
+  in `tests/common`), unit tests in `suggest/tests.rs`, `laid/tests.rs`
+  and `connections/tests.rs`; the two `ways_tried` counts add
+  `BUS_SHARE`. 36Keys has no bus bundle: Route is unchanged (4.5 s,
+  release; best PathFinder, 8 routed). On the 16-pin test board all 16
+  lanes are laid in 5 ms, 0.45 mm apart at the wall, every fan straight;
+  Bus ranks third of four in Best of all (528.7 mm, score 1.50, against
+  1.07 and 1.16): neat, not shortest. No drawing file format change.

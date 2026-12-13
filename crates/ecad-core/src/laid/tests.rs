@@ -220,3 +220,29 @@ fn a_pad_moved_onto_a_route_lays_it_again_round_the_pad() {
         }
     }
 }
+
+#[test]
+fn lay_points_records_as_lay_does() {
+    let (r, laying) = laid((10.0, -0.3), Style::AnyAngle);
+    let route = &laying.route;
+    let points = laying.tracks[0].points.clone();
+    let ends = Ends {
+        from: route.from,
+        from_pad: route.from_pad,
+        to: route.to,
+        to_pad: route.to_pad,
+    };
+    let placed = lay_points(
+        &r,
+        map(&r).start(),
+        (laying.tracks[0].layer, route.style, route.width),
+        ends,
+        points.clone(),
+    );
+    assert_eq!(placed.route.legs, route.legs);
+    assert_eq!(placed.tracks.len(), 1);
+    assert_eq!(placed.tracks[0].points, points);
+    assert!(placed.vias.is_empty());
+    let board = board_with(&placed);
+    assert!(board.routes[0].intact(&board));
+}

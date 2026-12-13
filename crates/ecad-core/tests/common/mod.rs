@@ -394,3 +394,74 @@ pub fn walled_off() -> (Drawing, HashMap<String, Footprint>) {
     };
     (drawing, HashMap::from([("PAD".to_string(), pad)]))
 }
+
+/// R14's bus boards: a two-layer board of the default size and rules
+/// (tracks 0.25 mm, gaps 0.2 mm, so a pitch of 0.45 mm), headers J1 and
+/// J2 with `far.len()` pins each, SMD pads 1.0 mm square in a column
+/// 2.54 mm apart (pin `k` at (0, 2.54 × (k - 1))), J1 at (10, 10) and
+/// J2 at (35, 10). J1 pin `k` is wired to J2 pin `far[k - 1]`. With
+/// `wall`, a column of no-net pads at (22.5, 8), from y 8 to 15, across
+/// the first three pins' straight lines.
+pub fn headers(far: &[i32], wall: bool) -> (Drawing, HashMap<String, Footprint>) {
+    let n = far.len();
+    let pins = |x: f64| -> Vec<Primitive> {
+        (0..n)
+            .map(|k| pin(k as i32 + 1, Pt::new(x, 20.0 * k as f64)))
+            .collect()
+    };
+    let header = |prefix: &str, index: i32, x: f64| {
+        let info = PartInfo {
+            prefix: prefix.into(),
+            index: Some(index),
+            footprint: "HDR".into(),
+            ..PartInfo::default()
+        };
+        Part::new(pins(x), Some(info))
+    };
+    let (j1, j2) = (header("J", 1, 0.0), header("J", 2, 100.0));
+    let mut placements = vec![
+        placement(&j1, "HDR", Pt::new(10.0, 10.0)),
+        placement(&j2, "HDR", Pt::new(35.0, 10.0)),
+    ];
+    let mut parts = vec![j1, j2];
+    // Each net is a short named stub at each of its two pins, so wires
+    // never cross.
+    let stub = |name: &str, a: Pt, b: Pt| {
+        let wire = Primitive::new(PrimitiveKind::Wire, vec![a, b]);
+        let mut label = Primitive::new(PrimitiveKind::NetLabel, vec![a]);
+        label.text = name.into();
+        [Part::new(vec![wire], None), Part::new(vec![label], None)]
+    };
+    for (k, &to) in far.iter().enumerate() {
+        let name = format!("N{}", k + 1);
+        let y = 20.0 * k as f64;
+        parts.extend(stub(&name, Pt::new(0.0, y), Pt::new(-5.0, y)));
+        let y = 20.0 * (to - 1) as f64;
+        parts.extend(stub(&name, Pt::new(100.0, y), Pt::new(105.0, y)));
+    }
+    let hdr = Footprint {
+        name: "HDR".into(),
+        pads: (0..n)
+            .map(|k| pad(k as i32 + 1, Pt::new(0.0, 2.54 * k as f64), 1.0))
+            .collect(),
+        ..Footprint::default()
+    };
+    let mut footprints = HashMap::from([("HDR".to_string(), hdr)]);
+    if wall {
+        let part = part("W", 1, "WALL", Pt::new(0.0, 500.0));
+        placements.push(placement(&part, "WALL", Pt::new(22.5, 8.0)));
+        parts.push(part);
+        let (name, footprint) = row("WALL", Pt::new(0.0, 1.0), 8);
+        footprints.insert(name, footprint);
+    }
+    let mut drawing = Drawing::new_drawing();
+    drawing.pages[0].parts = parts;
+    drawing.pages.push(Page {
+        board: Some(Board {
+            placements,
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    (drawing, footprints)
+}

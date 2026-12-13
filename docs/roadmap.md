@@ -124,7 +124,9 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **R13:** PathFinder (negotiated congestion): every connection
   routed at once on Maze's grid, sharing room at a rising price until they
   settle; a "PathFinder" way in Best of all when no way routes everything.
-- [ ] **R14:** bus routing for bundles.
+- [x] **R14:** bus routing for bundles: a bundle of 3 or more laid as
+  lanes side by side on one layer along one spine; a "Bus" way in Best of
+  all where there's a bundle.
 - [ ] **R15:** MCTS with A\*.
 - [ ] **R16:** push and shove.
 

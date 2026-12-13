@@ -106,7 +106,8 @@ impl Connections {
     pub fn from_list(mut list: Vec<Connection>) -> Self {
         list.sort_by(|a, b| a.net.cmp(&b.net).then(a.length().total_cmp(&b.length())));
         let crossings = crossings::find(&list);
-        let bundles = bundles::find(&list);
+        let ends: Vec<(&End, &End)> = list.iter().map(|c| (&c.from, &c.to)).collect();
+        let bundles = bundles::find(&ends);
         Self {
             list,
             bundles,
@@ -142,6 +143,13 @@ impl Connections {
             .map(|(i, _)| i)
             .collect()
     }
+}
+
+/// The bundles among `wanted`, as the Connections list finds them, each
+/// member an index into `wanted`, most members first.
+pub fn bundles_of(wanted: &[(End, End)]) -> Vec<Bundle> {
+    let ends: Vec<(&End, &End)> = wanted.iter().map(|(a, b)| (a, b)).collect();
+    bundles::find(&ends)
 }
 
 fn end(copper: &BoardCopper, pad: usize) -> End {

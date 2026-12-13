@@ -4,6 +4,7 @@
 //! where there's one ("A track needs 0.65 mm between U3 pad 2 and U3 pad 3;
 //! there's 0.40 mm", "Move J1 0.3 mm right").
 
+mod bus;
 mod candidates;
 pub mod cost;
 mod negotiate;
@@ -18,9 +19,10 @@ mod sketch;
 mod tests;
 mod why;
 
+pub use bus::{bus_bundles, suggest_bus, Bused, BUS_LEAST, BUS_TRUNK_LEAST};
 pub use candidates::{
     best_first, candidates_among, candidates_each, candidates_every, candidates_using, ways_tried,
-    Candidate, PATHFINDER_SHARE,
+    Candidate, BUS_SHARE, PATHFINDER_SHARE,
 };
 pub use negotiate::{suggest_negotiated, Negotiated};
 pub use nudge::{nudge, nudge_using, nudge_with};

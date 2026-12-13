@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use super::Connection;
+use super::{Connection, End};
 use crate::geometry::Pt;
 
 /// Fewest connections between two footprints that make a bundle.
@@ -58,11 +58,11 @@ impl Bundle {
 }
 
 /// The bundles among `list`, most connections first.
-pub(super) fn find(list: &[Connection]) -> Vec<Bundle> {
+pub(super) fn find(list: &[(&End, &End)]) -> Vec<Bundle> {
     let mut by_pair: HashMap<(Uuid, Uuid), Vec<usize>> = HashMap::new();
     let mut order: Vec<(Uuid, Uuid)> = Vec::new();
-    for (i, c) in list.iter().enumerate() {
-        let (a, b) = (c.from.placement, c.to.placement);
+    for (i, (from, to)) in list.iter().enumerate() {
+        let (a, b) = (from.placement, to.placement);
         if a == b {
             continue;
         }
@@ -88,19 +88,19 @@ pub(super) fn find(list: &[Connection]) -> Vec<Bundle> {
     bundles
 }
 
-fn bundle(list: &[Connection], members: Vec<usize>) -> Bundle {
-    let first = &list[members[0]];
-    let ends = [first.from.placement, first.to.placement];
-    let references = [first.from.reference.clone(), first.to.reference.clone()];
+fn bundle(list: &[(&End, &End)], members: Vec<usize>) -> Bundle {
+    let first = list[members[0]];
+    let ends = [first.0.placement, first.1.placement];
+    let references = [first.0.reference.clone(), first.1.reference.clone()];
     let pads_at = |placement: Uuid| -> Vec<Pt> {
         members
             .iter()
             .map(|&m| {
-                let c = &list[m];
-                if c.from.placement == placement {
-                    c.from.at
+                let (from, to) = list[m];
+                if from.placement == placement {
+                    from.at
                 } else {
-                    c.to.at
+                    to.at
                 }
             })
             .collect()

@@ -67,7 +67,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `rules/` — net classes, widths/gaps (`NetLimits`), fab minimums, per-class
   routing `class_style`
 - `suggest/cost.rs` — what a candidate costs (clashes, unrouted, then length, vias, bends, detours) for Compare's Best of all
-- `connections/` — connections still to route, bundles, crossings, congestion,
+- `connections/` — connections still to route, bundles (and bundles from ends, `bundles_of`), crossings, congestion,
   `score` (a small change scored on the ratsnest)
 - `copper_index/` — copper filed on a grid for spacing checks and routing
 - `route/` — net-aware click routing (`Router`: bends, guide, clash reasons),
@@ -77,7 +77,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   by a `Guide` stroke and `LayerPaint` (`Steer`)
 - `engine/` — routing engines (R): the `RouteEngine` trait and registry, stages (`Finder`, `Shaper`, `Sequencer`, `Staged`), the Topological engine, `thread` (a polyline into a `topo::Plan`; `thread_layers` for runs on several layers joined by vias), `maze.rs` (Maze: A* on a fine grid on every layer, with vias; its search split out as `find_path` with a `Toll`), `negotiate.rs` (PathFinder's rounds on Maze's grid: negotiated congestion, marks per kind of lane), Compare's orders (`order.rs`)
 - `band/` — rubber band: funnel pull, 45°/any-angle `Style`, `tighten`
-- `laid/` — routes the new router laid (`Board.routes`): `lay`, `reflow`,
+- `laid/` — routes the new router laid (`Board.routes`): `lay`, `lay_points` (copper placed rather than found, with its record), `reflow`,
   `reflow_routes`, fingerprints (hand edits pin a route)
 - `suggest/` — `plan_route`, suggestions for many connections, `candidates`
   (the same connections routed several ways to compare), `pair`
@@ -89,7 +89,9 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   pad-to-pad run laid again), `negotiate` (the PathFinder run and its
   laying, each way laid round the room the others still hold), `rip_up` (rip-up and retry: a connection
   that failed takes up the run's routes in its way, kept only when all
-  route again; Best of all's " · Rip-up" ways)
+  route again; Best of all's " · Rip-up" ways), `bus` (a bundle laid as a bus:
+  a spine, each lane's middle the spine offset sideways, fans to the pads,
+  the rest plainly; Best of all's "Bus" way)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias
 - Schematic helpers: `wire_route/` (laying wires), `pin_net.rs` (connect by
   name), `tidy_sheet.rs`, `label_place.rs`, `annotate.rs`, `arrange.rs`

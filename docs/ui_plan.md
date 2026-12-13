@@ -298,7 +298,7 @@ what is activity takes judgement; keep every control reachable).
 - [x] `RightTab` and the right panel's tabs are removed; every
   `show_inspector_tab(RightTab::Board | Check)` call opens the matching
   activity instead (`sheet_view/board_input.rs`, `check_panel.rs`,
-  `check_status.rs`, `block_card.rs`, `annotate_panel.rs`,
+  `block_card.rs`, `annotate_panel.rs`,
   `arrange_panel.rs`, `commands.rs`).
 - [ ] Check by hand: every activity opens and works; clicking a Design
   Check error still shows it; the status pill opens Check.

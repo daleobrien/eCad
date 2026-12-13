@@ -96,12 +96,13 @@ impl SheetView {
             .border_b_1()
             .border_color(rgb(EDGE))
             .occlude();
-        // The tools give way when the window is narrow, so the focus chip
-        // and the status at the right always show.
+        // The tools scroll sideways when the window is too narrow for them
+        // all, so the focus chip at the right always shows.
         let mut tools = div()
+            .id("toolbar-tools")
             .flex_1()
             .min_w(px(0.0))
-            .overflow_hidden()
+            .overflow_x_scroll()
             .flex()
             .items_center()
             .gap(px(8.0));
@@ -113,8 +114,8 @@ impl SheetView {
             };
         }
         row = row.child(tools);
-        // The routing job going, if any, and Design Check's status light,
-        // at the far right.
+        // The focus chip and the routing job going, if any, at the far
+        // right. (Design Check's counts are on the activity bar.)
         let right = div()
             .ml_auto()
             .flex()
@@ -122,8 +123,7 @@ impl SheetView {
             .items_center()
             .gap(px(10.0))
             .children(self.focus_chip(cx))
-            .children(self.routing_status(cx))
-            .child(self.check_status(cx));
+            .children(self.routing_status(cx));
         row.child(right).into_any_element()
     }
 

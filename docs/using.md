@@ -496,10 +496,9 @@ fab profile):
   outline than the fab's edge clearance (0.2 mm at JLCPCB, 0.25 mm at
   PCBWay, or the board's own for a custom fab).
 
-Design Check also runs **as you work**. The light at the right of the
-toolbar says how things stand ("All good", "7 to route · 1 error · 2
-warnings"): green, amber with warnings or connections left, red with errors.
-Click it for the **Check** activity, which lists the problems worst first. Each
+Design Check also runs **as you work**: the activity bar's **Check** button
+shows how many errors there are, and the **Check** activity lists the
+problems worst first. Each
 says why it matters, then:
 
 - **Show** jumps to it (clicking the problem does too). A problem on the

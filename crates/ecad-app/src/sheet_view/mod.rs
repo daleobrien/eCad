@@ -17,7 +17,6 @@ mod candidates_card;
 mod cards;
 mod caret;
 mod check_panel;
-mod check_status;
 mod command_palette;
 mod commands;
 mod compare_card;

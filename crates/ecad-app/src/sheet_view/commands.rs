@@ -216,10 +216,8 @@ impl SheetView {
         }
         match item {
             ToolbarItem::ToggleLibrary => self.toggle_left(),
-            ToolbarItem::ToggleInspector => {
-                self.show_right = !self.show_right;
-                self.fits = true;
-            }
+            // Showing or hiding a panel keeps the zoom and the view.
+            ToolbarItem::ToggleInspector => self.show_right = !self.show_right,
             ToolbarItem::Select => {
                 self.pan_mode = false;
                 self.no_connect_mode = false;

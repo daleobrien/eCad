@@ -41,7 +41,6 @@ impl SheetView {
             }
             self.show_left = true;
         }
-        self.fits = true;
     }
 
     /// Whether a window point is over a floating palette or a parked tab.
@@ -243,7 +242,6 @@ impl SheetView {
             cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
                 cx.stop_propagation();
                 this.show_left = false;
-                this.fits = true;
                 cx.notify();
             }),
         );

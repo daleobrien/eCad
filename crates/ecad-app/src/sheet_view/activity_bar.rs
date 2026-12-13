@@ -54,10 +54,7 @@ impl SheetView {
             return;
         }
         match bar_click(a, self.activity, self.focus(), has_board) {
-            BarClick::TogglePanel => {
-                self.show_left = !self.show_left;
-                self.fits = true;
-            }
+            BarClick::TogglePanel => self.show_left = !self.show_left,
             BarClick::Open => self.open_activity(a),
             BarClick::OpenOn(_) => self.show_activity(a, cx),
         }

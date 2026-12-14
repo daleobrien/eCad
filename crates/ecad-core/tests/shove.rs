@@ -1,5 +1,6 @@
-//! Push and shove (R16a): other nets' laid tracks and vias pushed aside
-//! for a new track, by the router's rules, with Design Check after.
+//! Push and shove (R16): other nets' tracks and vias, however they were
+//! placed, pushed aside for a new track by the router's rules, with Design
+//! Check after; pads never move.
 
 mod common;
 
@@ -99,6 +100,12 @@ fn a_track_pushes_a_neighbour_aside() {
     assert_eq!(moved.points.first(), a.points.first());
     assert_eq!(moved.points.last(), a.points.last());
     assert!(octagonal(&moved.points), "{:?}", moved.points);
+    // Hugged round the new track: one jog out and one back, by the new
+    // track's level run, the rest of A where it was.
+    assert_eq!(moved.points.len(), 6, "{:?}", moved.points);
+    for p in &moved.points[1..5] {
+        assert!(p.x > 18.0 && p.x < 42.0, "{:?}", moved.points);
+    }
     check_shove(
         &drawing,
         &footprints,
@@ -194,28 +201,119 @@ fn a_shove_that_breaks_a_rule_is_refused() {
 }
 
 #[test]
-fn a_pinned_route_is_never_moved() {
-    // A laid route given a corner by hand, and forgotten.
-    let (mut drawing, footprints) = beside();
-    let board = board_mut(&mut drawing);
-    board.tracks[0].points = vec![
-        Pt::new(10.0, 25.0),
-        Pt::new(30.0, 25.01),
-        Pt::new(50.0, 25.0),
-    ];
-    board.forget_pinned_routes();
-    assert!(board.routes.is_empty());
-    let why = push(&drawing, &footprints, &new_track()).unwrap_err();
-    assert!(why.reason.contains("by hand"), "{}", why.reason);
-    // Drawn by hand, with no record.
+fn a_pinned_route_is_pushed() {
+    // A laid route given a corner by hand: its record kept (pinned) or
+    // forgotten, its copper moves either way, with no record made again.
+    for forget in [false, true] {
+        let (mut drawing, footprints) = beside();
+        let board = board_mut(&mut drawing);
+        board.tracks[0].points = vec![
+            Pt::new(10.0, 25.0),
+            Pt::new(30.0, 25.01),
+            Pt::new(50.0, 25.0),
+        ];
+        if forget {
+            board.forget_pinned_routes();
+            assert!(board.routes.is_empty());
+        }
+        let id = board.tracks[0].id;
+        let track = new_track();
+        let shoved = push(&drawing, &footprints, &track).unwrap();
+        assert_eq!(shoved.tracks.len(), 1);
+        assert_eq!(shoved.tracks[0].id, id);
+        assert!(shoved.routes.is_empty());
+        check_shove(
+            &drawing,
+            &footprints,
+            &shoved,
+            (std::slice::from_ref(&track), &[]),
+        )
+        .unwrap();
+        put_all(&mut drawing, &shoved, &track);
+        assert!(errors(&drawing, &footprints).is_empty());
+    }
+}
+
+#[test]
+fn a_hand_drawn_track_is_pushed() {
     let (mut drawing, footprints) = beside_pads();
-    board_mut(&mut drawing).tracks.push(Track::new(
+    let a = Track::new(
         CopperLayer::Top,
         0.25,
         vec![Pt::new(10.0, 25.0), Pt::new(50.0, 25.0)],
+    );
+    board_mut(&mut drawing).tracks.push(a.clone());
+    let before = to_route(&drawing, &footprints);
+    let track = new_track();
+    let shoved = push(&drawing, &footprints, &track).unwrap();
+    assert_eq!(shoved.tracks.len(), 1);
+    assert!(shoved.routes.is_empty());
+    let moved = &shoved.tracks[0];
+    assert_eq!(moved.id, a.id);
+    assert_eq!(moved.points.first(), a.points.first());
+    assert_eq!(moved.points.last(), a.points.last());
+    assert!(octagonal(&moved.points), "{:?}", moved.points);
+    check_shove(
+        &drawing,
+        &footprints,
+        &shoved,
+        (std::slice::from_ref(&track), &[]),
+    )
+    .unwrap();
+    put_all(&mut drawing, &shoved, &track);
+    assert!(errors(&drawing, &footprints).is_empty());
+    assert!(board_of(&drawing).routes.is_empty());
+    // A still joins its pads: only B is gone from what's left to route.
+    assert_eq!(to_route(&drawing, &footprints).len(), before.len() - 1);
+}
+
+#[test]
+fn a_via_placed_by_hand_is_pushed() {
+    // A's tracks and the via between them with no record, as the Route
+    // tool's V leaves a via.
+    let (mut drawing, footprints) = beside_a_via();
+    board_mut(&mut drawing).routes.clear();
+    let was = board_of(&drawing).vias[0].clone();
+    let track = over_the_via();
+    let shoved = push(&drawing, &footprints, &track).unwrap();
+    assert_eq!(shoved.vias.len(), 1);
+    let via = &shoved.vias[0];
+    assert_eq!(via.id, was.id);
+    assert!(via.at.y > was.at.y);
+    assert_eq!(shoved.tracks.len(), 2);
+    for t in &shoved.tracks {
+        let ends = [t.points[0], t.points[t.points.len() - 1]];
+        assert!(ends.iter().any(|p| p.distance(via.at) < 1e-6), "{t:?}");
+    }
+    assert!(shoved.routes.is_empty());
+    check_shove(
+        &drawing,
+        &footprints,
+        &shoved,
+        (std::slice::from_ref(&track), &[]),
+    )
+    .unwrap();
+    put_all(&mut drawing, &shoved, &track);
+    assert!(errors(&drawing, &footprints).is_empty());
+    assert!(to_route(&drawing, &footprints).is_empty());
+}
+
+#[test]
+fn copper_met_away_from_its_ends_stays() {
+    // A hand-drawn stub of A's net ending on the middle of A's track: A
+    // can't move without leaving it behind.
+    let (mut drawing, footprints) = beside();
+    board_mut(&mut drawing).tracks.push(Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![Pt::new(30.0, 25.0), Pt::new(30.0, 30.0)],
     ));
     let why = push(&drawing, &footprints, &new_track()).unwrap_err();
-    assert!(why.reason.contains("by hand"), "{}", why.reason);
+    assert!(
+        why.reason.ends_with("other copper meets it there"),
+        "{}",
+        why.reason
+    );
 }
 
 #[test]
@@ -328,12 +426,16 @@ fn a_click_routed_track_is_later_shoved() {
 }
 
 #[test]
-fn a_click_routed_track_edited_by_hand_stays() {
+fn a_click_routed_track_edited_by_hand_is_pushed() {
     let (mut drawing, footprints) = drawn_beside(Uuid::new_v4());
     let board = board_mut(&mut drawing);
     board.tracks[0].points.insert(1, Pt::new(30.0, 25.01));
     board.forget_pinned_routes();
     assert!(board.routes.is_empty());
-    let why = push(&drawing, &footprints, &new_track()).unwrap_err();
-    assert!(why.reason.contains("by hand"), "{}", why.reason);
+    let track = new_track();
+    let shoved = push(&drawing, &footprints, &track).unwrap();
+    assert_eq!(shoved.tracks.len(), 1);
+    assert!(shoved.routes.is_empty());
+    put_all(&mut drawing, &shoved, &track);
+    assert!(errors(&drawing, &footprints).is_empty());
 }

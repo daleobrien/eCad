@@ -544,11 +544,17 @@ pub(crate) fn draw_board_tracks(
         if track.layer != layer || track.points.len() < 2 {
             continue;
         }
-        // A route being laid again: its old track fades.
+        // A route being laid again, or copper a suggestion shown pushes
+        // aside: its old track fades.
         let moving = overlay
             .reflowing
             .iter()
-            .any(|r| r.old.tracks.contains(&track.id));
+            .any(|r| r.old.tracks.contains(&track.id))
+            || overlay
+                .suggested
+                .iter()
+                .filter_map(|s| s.result.as_ref().ok())
+                .any(|l| l.shoved.tracks.iter().any(|t| t.id == track.id));
         let color = if moving { faded(color, 0.25) } else { color };
         let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
         let width = view.len(track.width * board.scale).max(1.0);

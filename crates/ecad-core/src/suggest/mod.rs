@@ -13,6 +13,7 @@ mod nudge;
 mod paint;
 pub mod pair;
 mod pour_link;
+mod push;
 mod reroute;
 mod rip_up;
 mod sketch;
@@ -30,6 +31,7 @@ pub use negotiate::{suggest_negotiated, Negotiated};
 pub use nudge::{nudge, nudge_using, nudge_with};
 pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, plan_connection_along, plan_connection_in, Pours};
+pub use push::{plan_pushing, PUSH_TOLL};
 pub use reroute::{
     for_issues, reroute, reroute_each, reroute_using, widen_where_clear, widenings, PourEnd,
     Reroute,
@@ -387,12 +389,14 @@ pub fn joined(
     }
 }
 
-/// Put `laying` on the board in `drawing`.
+/// Put `laying` on the board in `drawing`: the copper it pushes aside
+/// moved first, then its own copper and records.
 pub fn put(drawing: &mut Drawing, laying: &Laying) {
     let Some(page) = drawing.board_page_index() else {
         return;
     };
     if let Some(board) = drawing.pages[page].board.as_mut() {
+        board.apply_shove(&laying.shoved);
         board.tracks.extend(laying.tracks.iter().cloned());
         board.vias.extend(laying.vias.iter().cloned());
         board.routes.extend(laying.records().cloned());

@@ -2772,6 +2772,7 @@ the Connections card's Advanced fold, and Cmd-K `toggle-push-aside`.
 ### What changed from the design
 
 - **A 45° track walked round a 45° room keeps its walked corners.**
+  (Revised in R16b, as the user asked: see below; this was R16a's.)
   `tighten` from the corner before the room to the one after reached
   straight from a far pad, and `finish` then put the 45° jog there: the
   whole track moved 0.26 mm, not just the stretch by the pusher. Now a
@@ -2802,7 +2803,32 @@ the Connections card's Advanced fold, and Cmd-K `toggle-push-aside`.
 - **`via_in_the_way`** keeps `via_fits`'s 1e-6 mm tolerance, so its
   answers are the same.
 - **`check_shove`** skips the joined check for a moved route with an end
-  that isn't on a pad.
+  that isn't on a pad. (R16b: replaced by a check on every pad, below.)
+- **Revised in R16b, as the user asked: anything that isn't a pad may be
+  pushed.** `movable` no longer asks where copper came from: any track or
+  via, laid by the router, finished with the Route tool, drawn by hand
+  (no record), in a pinned route, or a via placed with **V**, may move.
+  What stays is geometric: pads, holes and keep-outs; a via in a pad of
+  its own net; a via another track of its net meets away from that
+  track's ends (or another via within its radius); a track another
+  track's end or a via's centre meets away from its own ends. Copper in
+  an intact route has its record made again (`record_again`); copper in
+  no route, or in a route no longer intact (pinned), just moves (the
+  pinned record is left for `forget_pinned_routes`). A via moved takes
+  every track of its net ending at its centre with it (`following`).
+  A track in no route is styled by its shape: `Diagonal` if every piece
+  is level, upright or 45°, else `AnyAngle`. `check_shove`'s joined
+  check is now that no two pads joined before come apart (any copper,
+  routed or not); "drawn or changed by hand, so it stays" is gone.
+- **Revised in R16b, as the user asked: pushed 45° tracks are tightened.**
+  In place of keeping the walked path, a `Diagonal` track's walked
+  stretch is hugged (`Shove::hug`): from the piece before the room, a
+  45° turn onto the room's farthest corner it can reach clear of the
+  pusher (and of fixed copper), the room's corners between, and a 45°
+  turn back onto the piece after; straightened. So the jog sits right
+  at the pusher, never slid along to the far end. If that isn't all
+  level, upright and 45°, `tighten` and `finish` as before, kept if
+  they are, else the hugged path.
 - `tests/common` also gains `pad_nets`, `beside_pads`, `pad_at`,
   `lay_track`, `board_mut`, `new_track_at` and `over_the_via`; `stacked`
   fans from its pads at 45° first, so its tracks keep their gaps.
@@ -3325,10 +3351,13 @@ matter. In `tests/shove.rs` (new), `errors` and `board_of` from common:
   `Ok` (the router can't see lengths); `check_shove` is `Err`, the
   reason starts "Pushing aside would break a rule: " and names A's
   length; the board as it was.
-- [x] `a_pinned_route_is_never_moved`: `beside()` with A's track given a
-  corner by hand ((10, 25), (30, 25.01), (50, 25)) and
-  `forget_pinned_routes`: `Err`, "by hand", nothing moved. The same with
-  A drawn by hand (no record).
+- [x] `a_pinned_route_is_pushed` (was `a_pinned_route_is_never_moved`,
+  changed in R16b): `beside()` with A's track given a corner by hand
+  ((10, 25), (30, 25.01), (50, 25)), kept pinned and with
+  `forget_pinned_routes`: A's track moves, no record made for it,
+  `check_shove` `Ok`. With A drawn by hand (no record):
+  `a_hand_drawn_track_is_pushed`; a via placed by hand:
+  `a_via_placed_by_hand_is_pushed`; `copper_met_away_from_its_ends_stays`.
 - [x] `the_cascade_stops_three_deep`: `stacked(3)` shoves with `depth` 3
   and 3 tracks moved, no errors once put; `stacked(4)` is `Err`, "more
   than 3 deep".
@@ -3347,9 +3376,9 @@ matter. In `tests/shove.rs` (new), `errors` and `board_of` from common:
 - [x] `a_click_routed_track_is_later_shoved`: that board and
   `new_track()`: `shove` moves A's track (same id), `check_shove` `Ok`,
   no errors once put.
-- [x] `a_click_routed_track_edited_by_hand_stays`: that board with A's
-  track given a corner by hand and `forget_pinned_routes`: no record;
-  `shove` is `Err`, "by hand".
+- [x] `a_click_routed_track_edited_by_hand_is_pushed` (was `…_stays`,
+  changed in R16b): that board with A's track given a corner by hand and
+  `forget_pinned_routes`: no record; `shove` moves it.
 
 In `shove/tests.rs`: `the_room_is_octagonal_and_far_enough` (sides level,
 upright or 45° for a 45° piece; every corner at least `r` from it),
@@ -3420,27 +3449,106 @@ R16a here, and a progress-log entry.
 
 ## R16b: Pushing in Route, Suggest and Best of all
 
-Builds on R16a: `shove`, `Pushable`, `check_shove`, `Shoved`,
+*Done 2026-12-14 (Opus 5.5), as designed, with the user's two changes to
+R16a (anything that isn't a pad may be pushed; pushed 45° tracks
+tightened: see R16a's notes) and the small changes below. Every test in
+the design passes (9 in `tests/push_route.rs`, 2 in `route/tests.rs`, 2
+in `suggest/tests.rs`); `tests/shove.rs` has 16 (two changed, three
+new, for the user's changes); every other existing test passes with
+`None` passed. No saved field, no revision bump. Measured in release on
+36Keys as saved (4 layers, 9 tracks, 13 vias, 9 intact laid routes; 27
+connections listed, 14 needing a track; `Pushable` now 9 tracks and 2
+vias): **Best of all** with both engines, 5 candidates, best "Maze ·
+Longest first" routes 14/14, score 1.205, moved 0, no Design Check
+errors once put, 4.75 s with push off and 4.75 s on. **Crowded** (Suggest's
+routes for the shortest 7 put first: 28 tracks, 27 vias, 16 routes; 28
+tracks and 13 vias pushable; 0 errors): Best of all on the other 7, best
+"Maze · Longest first" routes 7/7, score 1.161, moved 0, 0 errors, 2.77 s
+both ways; Suggest alone 7/7, 0.31 s both ways. Nothing failed, so
+nothing fell back to pushing and no run grew (no need to limit pushing to
+one way). **The pushing way asked for directly** on each of the 7: 4
+routed (3 moving one track, 0.02–0.71 mm, depth 1; 1 moving nothing),
+3 refused ("The new track would cross a track on sw16", "… on sw3", "No
+room to push a via on sw17 aside: a keep-out is there"), 82–185 ms each
+(Maze search, the shove and two Design Checks).*
+
+### What the code does now
+
+`Steer.push` (`with_push`) carries a run's `Pushable` to
+`plan_connection_in`, which passes it to `plan_connection_with`: when the
+way across and the pour both fail and `push` is `Some` (and not empty),
+`plan_pushing` (`suggest/push.rs`). It always searches Maze's grid,
+whatever engine the run uses: `soft_grid` shuts cells as Maze does on
+`Router::without` the pushable copper, plus cells over that copper, and
+marks its room `near` (the `Soft` toll, `PUSH_TOLL` a step or a via);
+`find_path` with the toll, `runs_of`, `lay_runs` on the soft job; then
+`shove` on the real router and `check_shove`. Its laying carries
+`shoved`; its failure is appended to the plain reason ("…; pushing aside:
+…"). `put` applies `shoved` first; `Router::lay` adds the laying, then
+`replace`s the moved copper, then files once. `Shoved::ghosts` also
+gives moved copper in no route (a made-up record), so the app's ghosts
+show it.
+
+Loops: Suggest and the Route buttons through `Steer`; `candidates_every`,
+`suggest_negotiated` and `suggest_mcts` take `push`. PathFinder pushes in
+its Maze fallback and for connections with no grid way at all (they are
+now tried last, with Maze, when `push` is given); tree search's steer
+carries it and its knot never takes up a pushing laying; rip-up's
+`in_the_way` skips pushing layings. Scoring: `Figures.moved`, `PUSH_MM`
+(2 mm a move, over `direct`), `Candidate.moved` and "· pushes N",
+`clearance` measures the moved tracks too, `same_copper` compares them.
+
+In the app (`push_aside` on): `run_suggestions`, `start_candidates` and
+`lay_all` (Route buttons, Fix faulty) make `Pushable::of` from the
+drawing they hand the job; Tab falls back to `plan_pushing`
+(`push_instead`) on a drawing with the clicked corners on it, never
+pushing them. `paint_laying` draws `shoved` copper; `render/board.rs`
+fades a track a shown suggestion moves; `pushed_note` adds "(pushed 2
+tracks aside)" to the Route buttons', Accept all's and the Suggest
+card's notes.
+
+### What changed from the design
+
+- **Pushing copper: any track or via** (the user's change), so
+  `plan_pushing` softens `may` as `Pushable::on` the board gives it.
+- **PathFinder's connections with no grid way** (`Settled::None`) were
+  never laid by its laying loop; with `push` they're now tried last, by
+  the Maze fallback with push (so `pathfinder_pushes_in_its_fallback`
+  routes B).
+- **Tree search** doesn't take a pushing laying up either (as rip-up), so
+  its replays never need to undo moves.
+- **Tab** puts the clicked corners on the drawing it pushes on and leaves
+  them out of `may`, so the pushing way can't move the track it continues.
+- **`Was::Laid` in `mcts.rs` is boxed** (`Laying` grew past clippy's
+  enum size limit).
+- **The pushing way may still be refused as crossing:** the grid path
+  keeps off soft copper, but `lay_runs` bands it round fixed copper only,
+  and a band pulled tight can cut across a soft track; `shove` then
+  refuses ("The new track would cross …") and the plain reason stands.
+  Seen twice of 7 in the measure; a later step could band round soft
+  copper too.
+
+### The work `shove`, `Pushable`, `check_shove`, `Shoved`,
 `record_again`. Nothing here changes how a connection is routed when
 the engine finds a way; pushing is a fallback for one it can't, and only
 when the run is given a `Pushable`.
 
 ### The work
 
-- [ ] `topo/guide.rs`: `Steer` gains `push: Option<&'a Pushable>`
+- [x] `topo/guide.rs`: `Steer` gains `push: Option<&'a Pushable>`
   (`None` in `Default`, `guided`; `with_push`). Every struct literal of
   `Steer` adds `push: None` or passes the run's.
-- [ ] `laid/record.rs`: `Laying` gains `pub shoved: Shoved` (what laying
+- [x] `laid/record.rs`: `Laying` gains `pub shoved: Shoved` (what laying
   it pushes aside; empty for every laying made today). Its twelve
   constructors add `shoved: Shoved::default()`.
-- [ ] `suggest::put` applies `laying.shoved` first (`apply_shove`), then
+- [x] `suggest::put` applies `laying.shoved` first (`apply_shove`), then
   adds the copper and records, then `forget_pinned_routes` (the moved
   records are new, so they're kept). `Router::lay` (so `grow`) adds the
   laying, then `shift`s its moved copper, then files once.
-- [ ] `suggest/push.rs` (new): `plan_pushing`, the `Soft` toll,
+- [x] `suggest/push.rs` (new): `plan_pushing`, the `Soft` toll,
   `PUSH_TOLL`; `plan_connection_with` falls back to it.
-- [ ] `route/mod.rs`: `Router::without`.
-- [ ] Loops, scoring and the app as below; tests; measure; docs.
+- [x] `route/mod.rs`: `Router::without`.
+- [x] Loops, scoring and the app as below; tests; measure; docs.
 
 ### The pushing way: `suggest/push.rs` (new)
 
@@ -3548,40 +3656,40 @@ gives the same board as the run's.
 
 ### Scoring and Compare: `suggest/candidates.rs`, `suggest/cost.rs`
 
-- [ ] `Figures` gains `moved: usize` (tracks and vias pushed, summed over
+- [x] `Figures` gains `moved: usize` (tracks and vias pushed, summed over
   layings) and `cost.rs` `pub const PUSH_MM: f64 = 2.0`: each costs as
   much as 2 mm of track in `quality` (in the sum divided by `direct`). So
   of two ways that route as many, the one that moves less copper wins;
   pushing never beats routing more (the gates come first).
-- [ ] `Candidate` gains `moved`; `summary` adds "· pushes 2" when it's
+- [x] `Candidate` gains `moved`; `summary` adds "· pushes 2" when it's
   more than 0.
-- [ ] `score` puts each laying (with its moves) on the clone as now, and
+- [x] `score` puts each laying (with its moves) on the clone as now, and
   `clearance` checks the moved tracks as well as the new ones (the set of
   ids it measures adds `shoved.tracks`).
-- [ ] `same_copper` compares the moved tracks and vias too, so a way that
+- [x] `same_copper` compares the moved tracks and vias too, so a way that
   lays the same new copper but pushes differently is kept apart.
-- [ ] Tree search's rollouts score on `figures_of`, which now counts
+- [x] Tree search's rollouts score on `figures_of`, which now counts
   `moved`; `reward` uses `quality` as now.
 
 ### In the app
 
-- [ ] **Steer.** Suggest (`run_suggestions`), Route (`start_candidates`,
+- [x] **Steer.** Suggest (`run_suggestions`), Route (`start_candidates`,
   passing `push` to `candidates_every`), the Route buttons
   (`route_connections` → `lay_all`) and Tab make `Pushable::of` from the
   drawing they hand the job, when "Push copper aside" is on, and pass it.
-- [ ] **Ghosts.** `paint_laying` (`render/topo.rs`) also draws
+- [x] **Ghosts.** `paint_laying` (`render/topo.rs`) also draws
   `laying.shoved`'s tracks and vias as ghosts on their layers, so
   Suggest's ghosts and the candidate shown in Compare show the moved
   copper. `render/board.rs` fades a board track that a shown suggestion
   moves (its id in a shown laying's `shoved.tracks`), as it fades a track
   being re-flowed. Where two suggestions of one run push the same track,
   each ghost shows it as its own laying leaves it.
-- [ ] **One undo.** Accepting is unchanged: `accept_suggestion` and
+- [x] **One undo.** Accepting is unchanged: `accept_suggestion` and
   `accept_all_suggestions` take one `push_undo` and `put_laying` each
   laying, and `put` applies its moves; the Route buttons' and Tab's
   layings likewise. Accepting one suggestion alone applies only its
   moves.
-- [ ] **Notes.** `routed_note` and the Suggest card say "(pushed 3 tracks
+- [x] **Notes.** `routed_note` and the Suggest card say "(pushed 3 tracks
   aside)" when the layings moved any; a failed connection's reason shows
   the pushing reason after the plain one.
 
@@ -3602,29 +3710,29 @@ New boards in `tests/common/mod.rs`:
 
 In `tests/push_route.rs` (new):
 
-- [ ] `route_pushes_a_laid_track_to_make_room`: `squeeze()`, `plain` with
+- [x] `route_pushes_a_laid_track_to_make_room`: `squeeze()`, `plain` with
   `Steer` pushing (`Pushable::of`): B routed, its laying's `shoved` moves
   A's track (same id, record made again); after `put`, `errors` is empty
   and A still joins R1 and R2.
-- [ ] `nothing_is_pushed_unless_asked`: `squeeze()` with
+- [x] `nothing_is_pushed_unless_asked`: `squeeze()` with
   `Steer::default()`: B fails as today, nothing moved.
-- [ ] `a_way_with_no_room_even_pushed_is_refused`: `shut()`: B fails, the
+- [x] `a_way_with_no_room_even_pushed_is_refused`: `shut()`: B fails, the
   reason has "pushing aside: " after the plain reason.
-- [ ] `copper_not_in_may_is_never_pushed`: `squeeze()`, `shove` of a B
+- [x] `copper_not_in_may_is_never_pushed`: `squeeze()`, `shove` of a B
   track level through the gap at y = 25.33 with `Pushable::default()`
   (as for a route the run laid itself): `Err`, "it was laid in this run,
   so it stays"; and `plan_pushing` with it finds no way (nothing is soft).
-- [ ] `put_applies_a_laying_s_moves`: the laying from the first test put
+- [x] `put_applies_a_laying_s_moves`: the laying from the first test put
   on a fresh clone: A's track moved, `routes` holds A's new record,
   `intact`.
-- [ ] `best_of_all_pushes_and_counts_it`: `candidates_every` on
+- [x] `best_of_all_pushes_and_counts_it`: `candidates_every` on
   `squeeze()` with `push` `Some`: the best candidate routes both,
   `moved == 1`, `clashes == 0`; with `None`, none routes B.
-- [ ] `the_way_that_moves_less_wins`: two figures equal but `moved` 0 and
+- [x] `the_way_that_moves_less_wins`: two figures equal but `moved` 0 and
   1: the first costs less by `PUSH_MM / direct`.
-- [ ] `pathfinder_pushes_in_its_fallback`: `suggest_negotiated` with push
+- [x] `pathfinder_pushes_in_its_fallback`: `suggest_negotiated` with push
   on `squeeze()`: B routed with A moved.
-- [ ] `pushing_is_the_same_twice`: `squeeze()` twice: equal layings.
+- [x] `pushing_is_the_same_twice`: `squeeze()` twice: equal layings.
 
 In `route/tests.rs`: `growing_with_a_pushing_laying_shifts_what_it_moved`,
 `a_router_without_some_copper_keeps_the_groups`. In `suggest/tests.rs`:
@@ -3689,7 +3797,9 @@ R16b here and R16 in `roadmap.md` Stage 10, and a progress-log entry.
 3. If it routes many connections together: a loop in `suggest/` beside
    `suggest_steered`, rip-up's `Pass`, `suggest_negotiated`,
    `suggest_bus` and `suggest_mcts`, run as a
-   way in `candidates.rs`'s `ways`.
+   way in `candidates.rs`'s `ways`. Route each connection through
+   `plan_connection_in` and pass the run's `Steer.push` on, so it pushes
+   copper aside when asked.
 4. If it decides the order or steering of many connections: implement
    `Sequencer` and add it to `sequencers()` so Route tries it.
 5. Add it to `ENGINES` in `engine/mod.rs`.

@@ -64,6 +64,7 @@ fn paint_using(
         guide: Some(&guide),
         paint: Some(paint),
         engine,
+        push: None,
     };
     relay(router, setup, route, steer)
 }

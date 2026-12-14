@@ -728,3 +728,65 @@ pub fn stacked(n: usize) -> (Drawing, HashMap<String, Footprint>) {
     }
     (drawing, footprints)
 }
+
+/// R16b's board: the 80 × 50 board with one layer and a wall of pads on no
+/// net down x = 40 the board's full height (`row`, 0.9 mm across, 1 mm
+/// apart) but for one gap `gap` mm wide between pad edges about y = 25.
+/// Net A laid straight through the middle of the gap from R1 (30, 25) to
+/// R2 (50, 25); net B's R3 (30, 30) and R4 (50, 30), unrouted, whose only
+/// way is the gap.
+pub fn squeezed(gap: f64) -> (Drawing, HashMap<String, Footprint>) {
+    let (mut drawing, mut footprints) = pad_nets(&[
+        (
+            "A",
+            ("PAD", Pt::new(30.0, 25.0)),
+            ("PAD", Pt::new(50.0, 25.0)),
+        ),
+        (
+            "B",
+            ("PAD", Pt::new(30.0, 30.0)),
+            ("PAD", Pt::new(50.0, 30.0)),
+        ),
+    ]);
+    let off = gap / 2.0 + 0.45;
+    for (k, (name, step, y)) in [
+        ("UP", Pt::new(0.0, -1.0), 25.0 - off),
+        ("DOWN", Pt::new(0.0, 1.0), 25.0 + off),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (name, footprint) = row(name, step, 27);
+        let wall = part(
+            "W",
+            k as i32 + 1,
+            &name,
+            Pt::new(0.0, 300.0 + 20.0 * k as f64),
+        );
+        board_mut(&mut drawing)
+            .placements
+            .push(placement(&wall, &name, Pt::new(40.0, y)));
+        drawing.pages[0].parts.push(wall);
+        footprints.insert(name, footprint);
+    }
+    board_mut(&mut drawing).layer_count = 1;
+    lay_track(
+        &mut drawing,
+        &footprints,
+        vec![Pt::new(30.0, 25.0), Pt::new(50.0, 25.0)],
+    );
+    (drawing, footprints)
+}
+
+/// [`squeezed`] with a gap of 1.3 mm: with A in the middle each side has
+/// 0.53 mm and B needs 0.65; pushed to the top of the gap, A leaves B the
+/// room.
+pub fn squeeze() -> (Drawing, HashMap<String, Footprint>) {
+    squeezed(1.3)
+}
+
+/// [`squeezed`] with a gap of 0.8 mm: room for one track only, so pushing
+/// can't help.
+pub fn shut() -> (Drawing, HashMap<String, Footprint>) {
+    squeezed(0.8)
+}

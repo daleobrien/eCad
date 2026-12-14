@@ -184,6 +184,7 @@ pub(super) fn reflow_one(
                 vias: Vec::new(),
                 route: record,
                 more: Vec::new(),
+                shoved: Default::default(),
             }
         }
     };

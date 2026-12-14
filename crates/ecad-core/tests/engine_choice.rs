@@ -403,6 +403,7 @@ fn best_of_all_runs_every_engine_every_way_and_ranks_them() {
         &footprints,
         &wanted(),
         &engines,
+        None,
         &mut || true,
         &mut |_| {
             handed += 1;
@@ -476,6 +477,7 @@ fn ways_that_find_nothing_are_kept_apart_and_rank_last() {
         &footprints,
         &wanted(),
         &engines,
+        None,
         &mut || true,
         &mut |_| {},
     );

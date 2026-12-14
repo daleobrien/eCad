@@ -39,6 +39,7 @@ fn search(
         wanted,
         &[&best],
         engines,
+        None,
         budget,
         &mut || true,
     )
@@ -148,6 +149,7 @@ fn tree_search_has_nothing_to_do_where_everything_routed() {
         &wanted,
         &[&best],
         &BOTH,
+        None,
         12,
         &mut || {
             calls += 1;
@@ -186,6 +188,7 @@ fn tree_search_stops_when_asked() {
         &wanted,
         &[&best],
         &TOPO,
+        None,
         8,
         &mut || {
             calls += 1;
@@ -204,6 +207,7 @@ fn best_of_all_adds_tree_search_only_where_the_order_decided() {
             footprints,
             &wanted(drawing, footprints),
             &TOPO,
+            None,
             &mut || true,
             &mut |_| {},
         )
@@ -229,6 +233,7 @@ fn best_of_all_adds_tree_search_only_where_the_order_decided() {
         &order,
         &tried,
         &TOPO,
+        None,
         MCTS_SHARE * 2,
         &mut || true,
     )

@@ -742,3 +742,88 @@ fn a_rollout_that_routes_more_always_earns_more() {
         assert!((0.0..=1.0).contains(&r), "{r}");
     }
 }
+
+#[test]
+fn the_soft_toll_charges_only_another_route_s_room() {
+    use crate::engine::{Toll, Window};
+    // GND R1 to R3; a +3V3 pad U0 that can't move above the way, and a
+    // +3V3 track below it that may.
+    let track = crate::test_copper::track(&[(5.0, -3.0), (15.0, -3.0)]);
+    let mut pads = vec![pad("R1", 0.0, 0.0, 0), pad("R3", 20.0, 0.0, 0)];
+    pads.push(pad("U0", 10.0, 3.0, 1));
+    let real = Router::from_parts(
+        copper(pads, vec![(track.clone(), Some(2))], Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let may = crate::shove::Pushable {
+        tracks: std::collections::HashSet::from([track.id]),
+        vias: Default::default(),
+    };
+    let soft = real.without(&may.tracks, &may.vias);
+    let setup = setup(5.0);
+    let job = crate::engine::Job {
+        router: &soft,
+        setup: &setup,
+        style_of: &|_| Style::Diagonal,
+    };
+    let window = Window::round(Pt::ORIGIN, Pt::new(20.0, 0.0), &setup.outline, Some(5.0)).unwrap();
+    let start = real.start_at(Pt::ORIGIN, TOP);
+    let (shut, toll) = super::push::soft_grid(&job, &real, (start, 0.1), &window, &may);
+    let at = |x: f64, y: f64| window.index(window.snap(Pt::new(x, y)));
+    // In the track's room: open, at a toll, a via there too.
+    let room = at(10.0, -2.7);
+    assert!(!shut[0][room]);
+    assert_eq!(toll.step(0, room), PUSH_TOLL);
+    assert_eq!(toll.via(room), PUSH_TOLL);
+    // Over its copper: shut.
+    assert!(shut[0][at(10.0, -3.0)]);
+    // By the pad: shut, as Maze has it, and no toll.
+    let by_pad = at(10.0, 2.35);
+    assert!(shut[0][by_pad]);
+    assert_eq!(toll.step(0, by_pad), 1.0);
+    // Free space: free.
+    let free = at(10.0, 0.0);
+    assert!(!shut[0][free]);
+    assert_eq!(toll.step(0, free), 1.0);
+    assert_eq!(toll.via(free), 1.0);
+}
+
+#[test]
+fn rip_up_leaves_pushing_layings_be() {
+    let laying = |y: f64, pushes: bool| {
+        let track = crate::test_copper::track(&[(0.0, y), (10.0, y)]);
+        let mut shoved = crate::shove::Shoved::default();
+        if pushes {
+            shoved
+                .tracks
+                .push(crate::test_copper::track(&[(0.0, 9.0), (10.0, 9.0)]));
+        }
+        Laying {
+            route: crate::laid::LaidRoute {
+                id: uuid::Uuid::new_v4(),
+                style: Style::Diagonal,
+                width: 0.2,
+                from: Pt::new(0.0, y),
+                from_pad: None,
+                to: Pt::new(10.0, y),
+                to_pad: None,
+                legs: Vec::new(),
+                tracks: vec![track.id],
+                vias: Vec::new(),
+                fingerprint: 0,
+                extra: Default::default(),
+            },
+            tracks: vec![track],
+            vias: Vec::new(),
+            more: Vec::new(),
+            shoved,
+        }
+    };
+    // Connection 0 stuck at (5, 0); 1 pushed copper right there, 2 didn't
+    // and is a little further.
+    let laid = vec![None, Some(laying(0.0, true)), Some(laying(1.0, false))];
+    let nets = vec![Some(0), Some(1), Some(2)];
+    let offered = super::rip_up::in_the_way(Pt::new(5.0, 0.0), 0, &nets, &laid);
+    assert_eq!(offered, vec![2]);
+}

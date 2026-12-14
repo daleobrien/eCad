@@ -294,13 +294,22 @@ pub(super) fn net_of(copper: &BoardCopper, (from, to): &(End, End)) -> Option<us
 
 /// The routes in `laid` (not `i`'s own, none of its net) with copper
 /// within [`RIP_REACH`] of `at` on any layer, nearest first, at most
-/// [`RIP_AT_ONCE`].
-fn in_the_way(at: Pt, i: usize, nets: &[Option<usize>], laid: &[Option<Laying>]) -> Vec<usize> {
+/// [`RIP_AT_ONCE`]. A route that pushed copper aside is never offered:
+/// taking it up can't put that copper back, and later routes were laid
+/// round it where it went.
+pub(super) fn in_the_way(
+    at: Pt,
+    i: usize,
+    nets: &[Option<usize>],
+    laid: &[Option<Laying>],
+) -> Vec<usize> {
     let mut near: Vec<(f64, usize)> = laid
         .iter()
         .enumerate()
         .filter(|(j, _)| *j != i && (nets[i].is_none() || nets[*j] != nets[i]))
-        .filter_map(|(j, l)| l.as_ref().map(|l| (distance(at, l), j)))
+        .filter_map(|(j, l)| l.as_ref().map(|l| (j, l)))
+        .filter(|(_, l)| l.shoved.is_empty())
+        .map(|(j, l)| (distance(at, l), j))
         .filter(|(d, _)| *d <= RIP_REACH)
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));

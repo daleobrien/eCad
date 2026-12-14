@@ -215,6 +215,7 @@ fn best_of_all_adds_a_bus_way_only_for_a_bundle() {
             &footprints,
             &wanted,
             &[&TOPOLOGICAL],
+            None,
             &mut || true,
             &mut |_| {},
         );

@@ -79,12 +79,14 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   by a `Guide` stroke and `LayerPaint` (`Steer`)
 - `engine/` — routing engines (R): the `RouteEngine` trait and registry, stages (`Finder`, `Shaper`, `Sequencer`, `Staged`), the Topological engine, `thread` (a polyline into a `topo::Plan`; `thread_layers` for runs on several layers joined by vias), `maze.rs` (Maze: A* on a fine grid on every layer, with vias; its search split out as `find_path` with a `Toll`), `negotiate.rs` (PathFinder's rounds on Maze's grid: negotiated congestion, marks per kind of lane), Compare's orders (`order.rs`)
 - `band/` — rubber band: funnel pull, 45°/any-angle `Style`, `tighten`
-- `laid/` — routes the new router laid (`Board.routes`): `lay`, `lay_points` (copper placed rather than found, with its record), `lay_drawn` (the Route tool's tracks recorded), `record_again` (a pushed route's record), `reflow`,
+- `laid/` — routes the new router laid (`Board.routes`): `lay`, `lay_points` (copper placed rather than found, with its record), `lay_drawn` (the Route tool's tracks recorded), `record_again` (a pushed route's record), `Laying.shoved` (what a laying pushes aside, put first), `reflow`,
   `reflow_routes`, fingerprints (hand edits pin a route)
-- `shove/` — push and shove (R16a): other nets' laid tracks and vias pushed
-  aside for new copper (`shove`, `shove_step`), 3 deep, by the router's
-  rules, Design Check after (`check_shove`); `Shoved`, `Pushable`,
-  `Board::apply_shove`; `hull.rs` (the octagonal room, walking round it)
+- `shove/` — push and shove (R16): other nets' tracks and vias (any but
+  pads, vias in pads and copper met away from its ends) pushed aside for
+  new copper (`shove`, `shove_step`), 3 deep, by the router's rules, 45°
+  tracks hugging the pusher, Design Check after (`check_shove`);
+  `Shoved`, `Pushable`, `Board::apply_shove`; `hull.rs` (the octagonal
+  room, walking round it)
 - `suggest/` — `plan_route`, suggestions for many connections, `candidates`
   (the same connections routed several ways to compare), `pair`
   (route a differential pair as one), `diagnose`
@@ -100,7 +102,9 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   the rest plainly; Best of all's "Bus" way), `mcts` (tree search: the
   best way's stuck connections and the routes in their way laid again in
   the order, and by the engine, a small Monte Carlo tree search picks;
-  Best of all's "Tree search" way)
+  Best of all's "Tree search" way), `push` (`plan_pushing`, the fallback
+  when `Steer.push` is given: Maze through other copper's room at a toll,
+  laid round fixed copper, shoved, checked)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias
 - Schematic helpers: `wire_route/` (laying wires), `pin_net.rs` (connect by
   name), `tidy_sheet.rs`, `label_place.rs`, `annotate.rs`, `arrange.rs`

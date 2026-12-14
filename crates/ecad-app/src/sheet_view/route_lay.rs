@@ -11,9 +11,11 @@ use ecad_core::checks::Fix;
 use ecad_core::connections::End;
 use ecad_core::engine::RouteEngine;
 use ecad_core::laid::Laying;
+use ecad_core::route::Router;
+use ecad_core::shove::Pushable;
 use ecad_core::suggest::{
-    for_issues, joined, plan_connection_along, plan_route_with, put, reroute_each,
-    widen_where_clear, widenings, Pours, Request, Reroute,
+    for_issues, joined, plan_connection_along, plan_pushing, plan_route_with, put, reroute_each,
+    widen_where_clear, widenings, Pours, Request, Reroute, Why,
 };
 use ecad_core::topo::Steer;
 use ecad_core::{BoardCopper, Netlist};
@@ -77,12 +79,26 @@ impl SheetView {
         };
         let footprints = derived.footprints.clone();
         let steer = Steer::default().with_engine(Some(self.route_engine()));
+        // With Push copper aside on, the clicked corners so far go on the
+        // board the pushing way is planned on (so nothing is pushed into
+        // them), and never move themselves.
+        let pending =
+            (self.push_aside && self.route_pending.len() >= 2).then(|| ecad_core::Track {
+                id: session.track,
+                ..ecad_core::Track::new(self.route_layer, session.width, self.route_pending.clone())
+            });
+        let push = self.push_aside;
         self.run_routing(
             "Routing",
             1,
             move |_| {
                 let netlist = Netlist::new(&drawing);
-                plan_route_with(&drawing, &footprints, &netlist, request, steer)
+                match plan_route_with(&drawing, &footprints, &netlist, request, steer) {
+                    Err(why) if push => {
+                        push_instead(&drawing, &footprints, &netlist, request, pending, why)
+                    }
+                    found => found,
+                }
             },
             move |view, found, current, cx| {
                 if !current || !view.routing || view.route_pending.last() != Some(&from) {
@@ -109,6 +125,12 @@ impl SheetView {
         );
     }
 
+    /// Whether Route, Suggest and Tab push copper aside where the engine
+    /// finds no way: Push copper aside is on.
+    pub(crate) fn pushable(&self) -> bool {
+        self.push_aside
+    }
+
     /// The Connections card's Route buttons: lay each of `connections`
     /// (indices into the connections still to route, as they are now) in
     /// turn, each round the ones before, away from the screen, then put
@@ -127,11 +149,12 @@ impl SheetView {
         let drawing = self.drawing.clone();
         let footprints = derived.footprints.clone();
         let engine = self.route_engine();
+        let push = self.push_aside;
         self.lay_note = None;
         self.run_routing(
             "Routing",
             wanted.len(),
-            move |progress| lay_all(&drawing, &footprints, &wanted, engine, progress),
+            move |progress| lay_all(&drawing, &footprints, &wanted, (engine, push), progress),
             |view, (layings, failed), current, cx| {
                 if !current {
                     view.lay_note =
@@ -145,7 +168,7 @@ impl SheetView {
                         view.put_laying(laying);
                     }
                 }
-                view.lay_note = Some(routed_note(layings.len(), &failed));
+                view.lay_note = Some(routed_note(&layings, &failed));
                 cx.notify();
             },
             cx,
@@ -196,6 +219,7 @@ impl SheetView {
         let drawing = (*self.drawing).clone();
         let footprints = derived.footprints.clone();
         let engine = self.route_engine();
+        let push = self.push_aside;
         let taken: Vec<Uuid> = fix
             .iter()
             .flat_map(|re| re.tracks.iter().chain(&re.vias).copied())
@@ -227,7 +251,8 @@ impl SheetView {
                 let (more, left) = widen_where_clear(&mut fixed, &footprints, &instead);
                 widened += more;
                 crowded += left;
-                let (layings, failed) = lay_all(&fixed, &footprints, &wanted, engine, progress);
+                let (layings, failed) =
+                    lay_all(&fixed, &footprints, &wanted, (engine, push), progress);
                 Some((fixed, (widened, crowded), kept, layings, failed))
             },
             move |view, done, current, cx| {
@@ -267,7 +292,7 @@ impl SheetView {
                             note.push(relaid_note(count, &kept));
                         }
                         if !layings.is_empty() || !failed.is_empty() {
-                            note.push(routed_note(layings.len(), &failed));
+                            note.push(routed_note(&layings, &failed));
                         }
                         if !trimmed.is_empty() {
                             note.push(trimmed.note());
@@ -282,12 +307,71 @@ impl SheetView {
     }
 }
 
-/// What routing `laid` connections, and failing on `failed`, says.
-fn routed_note(laid: usize, failed: &[String]) -> String {
+/// The way Tab lays when the engine finds none and copper may be pushed
+/// aside: [`plan_pushing`] on `drawing` with the clicked corners so far
+/// (`pending`) on it, never moving them; or `why` with the pushing reason
+/// after it.
+fn push_instead(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    request: Request,
+    pending: Option<ecad_core::Track>,
+    why: Why,
+) -> Result<Laying, Why> {
+    let mut drawing = drawing.clone();
+    if let Some(track) = &pending {
+        if let Some(board) = drawing
+            .board_page_index()
+            .and_then(|page| drawing.pages[page].board.as_mut())
+        {
+            board.tracks.push(track.clone());
+        }
+    }
+    let Some(router) = Router::new(&drawing, footprints) else {
+        return Err(why);
+    };
+    let mut may = Pushable::of(&drawing, footprints);
+    if let Some(track) = &pending {
+        may.tracks.remove(&track.id);
+    }
+    plan_pushing(&router, &drawing, footprints, netlist, request, &may).map_err(|pushing| Why {
+        reason: format!("{}; pushing aside: {}", why.reason, pushing.reason),
+        ..why
+    })
+}
+
+/// What `layings` push aside, in a few words to follow a note: " (pushed
+/// 3 tracks aside)", " (pushed a track and a via aside)"; empty when they
+/// push nothing.
+pub(super) fn pushed_note<'a>(layings: impl IntoIterator<Item = &'a Laying>) -> String {
+    let (tracks, vias) = layings.into_iter().fold((0, 0), |(t, v), l| {
+        (t + l.shoved.tracks.len(), v + l.shoved.vias.len())
+    });
+    let count = |n: usize, one: &str| match n {
+        0 => None,
+        1 => Some(format!("a {one}")),
+        n => Some(format!("{n} {one}s")),
+    };
+    let what: Vec<String> = [count(tracks, "track"), count(vias, "via")]
+        .into_iter()
+        .flatten()
+        .collect();
+    if what.is_empty() {
+        String::new()
+    } else {
+        format!(" (pushed {} aside)", what.join(" and "))
+    }
+}
+
+/// What routing `layings`, and failing on `failed`, says.
+fn routed_note(layings: &[Laying], failed: &[String]) -> String {
+    let laid = layings.len();
+    let pushed = pushed_note(layings);
     match failed.first() {
-        None => format!("Routed {laid}."),
+        None => format!("Routed {laid}{pushed}."),
         Some(first) => format!(
-            "Routed {laid} of {}. {first}{}",
+            "Routed {laid} of {}{pushed}. {first}{}",
             laid + failed.len(),
             if failed.len() > 1 {
                 format!(" (and {} more)", failed.len() - 1)
@@ -318,16 +402,21 @@ fn relaid_note(count: usize, kept: &[(usize, String)]) -> String {
 }
 
 /// `wanted` laid in turn by `engine` on a copy of the board in `drawing`,
-/// each round the ones before, skipping any an earlier one already joined:
-/// the routes, and why any couldn't be. Stops early if told to.
+/// each round the ones before, skipping any an earlier one already joined;
+/// with `push`, one the engine can't route pushes aside copper that was on
+/// the board before. The routes, and why any couldn't be. Stops early if
+/// told to.
 fn lay_all(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     wanted: &[(End, End)],
-    engine: &'static dyn RouteEngine,
+    (engine, push): (&'static dyn RouteEngine, bool),
     progress: &Progress,
 ) -> (Vec<Laying>, Vec<String>) {
-    let steer = Steer::default().with_engine(Some(engine));
+    let may = (push && !wanted.is_empty()).then(|| Pushable::of(drawing, footprints));
+    let steer = Steer::default()
+        .with_engine(Some(engine))
+        .with_push(may.as_ref());
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
     let mut layings = Vec::new();

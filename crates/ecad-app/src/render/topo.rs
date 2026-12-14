@@ -149,14 +149,15 @@ pub(crate) fn paint_sketch(
 /// all.
 const MAX_NOTE: usize = 90;
 
-/// A route's tracks as faint ghosts on their layers, and its vias as rings.
+/// A route's tracks as faint ghosts on their layers, and its vias as rings;
+/// with the copper it pushes aside where it would go.
 fn paint_laying(
     view: &View,
     bs: BoardToSheet<'_>,
     laying: &ecad_core::laid::Laying,
     window: &mut Window,
 ) {
-    for track in &laying.tracks {
+    for track in laying.tracks.iter().chain(&laying.shoved.tracks) {
         let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
         let width = view.len(track.width * bs.scale()).max(1.0);
         stroke_track(
@@ -168,7 +169,7 @@ fn paint_laying(
         );
     }
     let ring = view.len(0.3 * bs.scale()).max(3.0);
-    for via in &laying.vias {
+    for via in laying.vias.iter().chain(&laying.shoved.vias) {
         stroke_circle(view.sp(bs.pt(via.at)), ring, 1.5, board_colors::VIA, window);
     }
 }

@@ -55,6 +55,7 @@ impl SheetView {
         let found: Arc<Mutex<Vec<Candidate>>> = Arc::default();
         let sink = found.clone();
         let engines = self.compare_engines();
+        let push = self.pushable();
         let ways = drawing
             .board_page_index()
             .and_then(|p| drawing.pages[p].board.as_ref())
@@ -64,11 +65,14 @@ impl SheetView {
             "Routing",
             wanted.len() * ways,
             move |progress| {
+                // What may be pushed aside: the board as the run began.
+                let may = push.then(|| ecad_core::shove::Pushable::of(&drawing, &loaded));
                 candidates_every(
                     &drawing,
                     &loaded,
                     &wanted,
                     &engines,
+                    may.as_ref(),
                     &mut || {
                         progress.step();
                         !progress.stopped()

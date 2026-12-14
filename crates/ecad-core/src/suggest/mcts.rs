@@ -19,6 +19,7 @@ use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::route::Router;
+use crate::shove::Pushable;
 use crate::topo::Steer;
 
 /// The most connections laid again.
@@ -52,18 +53,22 @@ pub struct Searched {
 /// routes it laid in their way are laid again in the order, and each by
 /// the engine of `engines`, that a Monte Carlo tree search picks; the
 /// best's other routes are kept as they are. At most about `budget`
-/// connections are routed (the last rollout finishes). `go_on` is called
+/// connections are routed (the last rollout finishes). With `push`, a
+/// connection no engine routes may push aside the copper in it (R16b);
+/// a best way's route that pushed is never laid again. `go_on` is called
 /// after each; `None` when it stopped the work.
+#[allow(clippy::too_many_arguments)]
 pub fn suggest_mcts(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     wanted: &[(End, End)],
     tried: &[&[Suggestion]],
     engines: &[&'static dyn RouteEngine],
+    push: Option<&Pushable>,
     budget: usize,
     go_on: &mut dyn FnMut() -> bool,
 ) -> Option<Searched> {
-    let Some(mut search) = Search::new(drawing, footprints, wanted, tried, engines) else {
+    let Some(mut search) = Search::new(drawing, footprints, wanted, tried, engines, push) else {
         return Some(Searched {
             suggestions: tried.first().map(|t| t.to_vec()).unwrap_or_default(),
             knot: 0,
@@ -107,7 +112,7 @@ struct Stopped;
 
 /// What the best way did with one of `wanted`.
 enum Was {
-    Laid(Laying),
+    Laid(Box<Laying>),
     Failed(Why),
     /// That run found it joined.
     Absent,
@@ -140,6 +145,8 @@ struct Node {
 /// A search's setting: the best way's results, the knot, the base.
 struct Search<'a> {
     footprints: &'a HashMap<String, Footprint>,
+    /// What may be pushed aside, as the run began.
+    push: Option<&'a Pushable>,
     netlist: Netlist,
     wanted: &'a [(End, End)],
     engines: Vec<&'static dyn RouteEngine>,
@@ -167,6 +174,7 @@ impl<'a> Search<'a> {
         wanted: &'a [(End, End)],
         tried: &[&[Suggestion]],
         engines: &[&'static dyn RouteEngine],
+        push: Option<&'a Pushable>,
     ) -> Option<Self> {
         let best = tried.first()?;
         drawing
@@ -182,7 +190,7 @@ impl<'a> Search<'a> {
             .iter()
             .map(|w| match best.iter().find(|s| same(s, w)) {
                 Some(s) => match &s.result {
-                    Ok(laying) => Was::Laid(laying.clone()),
+                    Ok(laying) => Was::Laid(Box::new(laying.clone())),
                     Err(why) => Was::Failed(why.clone()),
                 },
                 None => Was::Absent,
@@ -220,7 +228,9 @@ impl<'a> Search<'a> {
             .collect();
         let mut near: Vec<(f64, usize)> = (0..wanted.len())
             .filter_map(|j| match &was[j] {
-                Was::Laid(laying) => Some((j, laying)),
+                // One that pushed copper aside stays: the others were laid
+                // round that copper where it went.
+                Was::Laid(laying) if laying.shoved.is_empty() => Some((j, &**laying)),
                 _ => None,
             })
             .filter(|(j, _)| {
@@ -269,6 +279,7 @@ impl<'a> Search<'a> {
         }
         Some(Search {
             footprints,
+            push,
             netlist: Netlist::new(drawing),
             wanted,
             engines,
@@ -469,7 +480,9 @@ impl<'a> Search<'a> {
                 &self.netlist,
                 &mut state.pours,
                 request,
-                Steer::default().with_engine(Some(engine)),
+                Steer::default()
+                    .with_engine(Some(engine))
+                    .with_push(self.push),
             ),
             None => Err(Why::plain("There's no board")),
         };
@@ -502,7 +515,7 @@ impl<'a> Search<'a> {
             let result = match (results.get(&i), &self.was[i]) {
                 (Some(Some(result)), _) => result.clone(),
                 (Some(None), _) => continue,
-                (None, Was::Laid(laying)) => Ok(laying.clone()),
+                (None, Was::Laid(laying)) => Ok((**laying).clone()),
                 (None, Was::Failed(why)) => Err(why.clone()),
                 (None, Was::Absent) => {
                     if self.joined[i] {

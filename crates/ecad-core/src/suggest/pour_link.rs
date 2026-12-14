@@ -21,6 +21,7 @@ use crate::netlist::Netlist;
 use crate::pour::{fill_board, piece_contains, Fill};
 use crate::route::Router;
 use crate::rules::{guessed_base, net_style};
+use crate::shove::Pushable;
 use crate::topo::Steer;
 use crate::topo::{Map, Plan, VIA_COST};
 
@@ -123,11 +124,17 @@ pub fn plan_connection_in(
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
     let direct = super::plan_route_in(router, drawing, netlist, request, steer);
-    plan_connection_with(router, drawing, footprints, netlist, pours, request, direct)
+    plan_connection_with(
+        router, drawing, footprints, netlist, pours, request, direct, steer.push,
+    )
 }
 
 /// [`plan_connection_in`] with its route across, `direct`, already found:
-/// that, or through the pour where that costs less.
+/// that, or through the pour where that costs less. With neither, and
+/// `push`, the way pushing aside copper in `push`
+/// ([`super::push::plan_pushing`]); when that fails too, `direct`'s
+/// reason with the pushing reason after it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn plan_connection_with(
     router: &Router,
     drawing: &Drawing,
@@ -136,10 +143,20 @@ pub(crate) fn plan_connection_with(
     pours: &mut Pours,
     request: Request,
     direct: Result<Laying, Why>,
+    push: Option<&Pushable>,
 ) -> Result<Laying, Why> {
     let Some((by_pour, laying)) = pour_way(router, drawing, footprints, netlist, pours, request)
     else {
-        return direct;
+        return match (direct, push) {
+            (Err(why), Some(may)) if !may.is_empty() => {
+                super::push::plan_pushing(router, drawing, footprints, netlist, request, may)
+                    .map_err(|pushing| Why {
+                        reason: format!("{}; pushing aside: {}", why.reason, pushing.reason),
+                        ..why
+                    })
+            }
+            (direct, _) => direct,
+        };
     };
     match direct {
         Ok(straight) if cost(&straight) <= by_pour => Ok(straight),
@@ -438,6 +455,7 @@ impl End<'_> {
                 vias: vec![self.via(pad.center)],
                 route,
                 more: Vec::new(),
+                shoved: Default::default(),
             }),
         })
     }

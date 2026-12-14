@@ -1037,18 +1037,22 @@ the same control: a grey strip with the chosen option raised in white.
   +3V3: 0.10 mm, needs 0.20 mm"); clicking there adds nothing. Landing on
   the net's own copper finishes the route. A route started in the open may
   end on any net's copper.
-- **Pushing copper aside.** When a step is blocked by tracks or vias laid
-  by the router or the Route tool, the Route tool pushes them aside instead
-  of refusing: the preview shows them where they'd go, faded where they
+- **Pushing copper aside.** When a step is blocked by other nets' tracks
+  or vias, the Route tool pushes them aside instead of refusing: the preview shows them where they'd go, faded where they
   were, with a note by the cursor ("Pushes a track aside"). Each moves no
   more than it must, keeping its gaps and its 45° corners; a via moves
   straight away and its tracks follow; what they run into is pushed in
-  turn, at most 3 deep, and nothing moves more than 2 mm. Pads, holes,
-  keep-outs and copper changed by hand never move: then the step is
-  refused as before, with why. Clicking lays the step; nothing moves on
+  turn, at most 3 deep, and nothing moves more than 2 mm. Any track or
+  via may move, laid by the router, finished with the Route tool, drawn
+  by hand or placed with **V** (a laid route keeps its record, made
+  again where it now runs). Pads, holes and keep-outs never move, nor a
+  via in a pad or copper another track or via meets away from its ends:
+  then the step is refused as before, with why. Pours aren't in the way:
+  they fill again round the moved copper. Clicking lays the step; nothing moves on
   the board until the track is finished, and the track and everything it
   pushed are one undo. If the moves would break a Design Check rule, the
-  click is refused and the rule shows by the cursor. Turn it off with
+  click is refused and the rule shows by the cursor. **Tab**, **Route**,
+  the Route buttons and **Suggest** push too, as below. Turn it off with
   **Push copper aside** in the Connections card's Advanced fold (or Cmd-K,
   "Push Copper Aside On or Off").
 - A track finished with the Route tool is a laid route, like the
@@ -1243,6 +1247,21 @@ the same control: a grey strip with the chosen option raised in white.
   when the two are on different footprints, a fix to click ("Move J1
   0.3 mm right"), which moves it (its routes following) and suggests
   again.
+- **Pushing aside when routing.** With **Push copper aside** on, a
+  connection the router can't route is tried again by pushing aside
+  tracks and vias that were on the board before the run (never those the
+  run lays itself, never pads, holes or keep-outs), as the Route tool
+  does: a way is found that may pass through other copper's room (at a
+  cost, so it does only where it must), then the copper in its way is
+  pushed aside, and kept only if Design Check finds nothing new. This
+  goes for **Suggest**, the Route buttons, **Tab** and **Route**. The
+  ghosts show the moved copper where it would go (faded where it is),
+  the card and notes say how much moved ("Routed 4 (pushed 2 tracks
+  aside)"), and accepting puts it all as one undo. If even pushing
+  can't, the reason says both ("…; pushing aside: No room to push a
+  track on sw6 aside"). **Route** prefers ways that move less: each track
+  or via moved counts as 2 mm of track in the score, and a way that moves
+  copper says so ("· pushes 1").
 - **Placement nudges.** While placing, the Connections card lists under
   **Nudges** small moves or turns of parts that would leave fewer
   connections crossing, or as few and a millimetre or more shorter ("Turn

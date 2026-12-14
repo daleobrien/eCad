@@ -10,6 +10,7 @@ use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
 use crate::geometry::{Pt, Rect};
 use crate::route::{Router, Start};
+use crate::shove::Shoved;
 use crate::topo::{Map, Plan};
 
 /// How near a bend must be to the room an obstacle needs to count as
@@ -34,6 +35,9 @@ pub struct Laying {
     /// Routes beyond the first: a connection made through a pour can lay
     /// a short stub at each end.
     pub more: Vec<LaidRoute>,
+    /// Other nets' copper laying it pushes aside (R16b): put first, with
+    /// it. Empty for a route that found its way without pushing.
+    pub shoved: Shoved,
 }
 
 impl Laying {
@@ -97,6 +101,7 @@ pub fn lay_points(
         vias: Vec::new(),
         route,
         more: Vec::new(),
+        shoved: Shoved::default(),
     }
 }
 
@@ -278,6 +283,7 @@ pub fn lay(
         vias,
         route,
         more: Vec::new(),
+        shoved: Shoved::default(),
     }
 }
 

@@ -5,6 +5,7 @@
 use crate::board::CopperLayer;
 use crate::engine::RouteEngine;
 use crate::geometry::{Geometry, Pt};
+use crate::shove::Pushable;
 
 /// How hard a guide pulls: each millimetre of track this many times more
 /// for each millimetre it strays beyond the slack.
@@ -141,6 +142,9 @@ pub struct Steer<'a> {
     pub paint: Option<&'a LayerPaint>,
     /// The engine to route with; `None` is the default engine.
     pub engine: Option<&'static dyn RouteEngine>,
+    /// The copper a connection the engine can't route may push aside
+    /// (R16b), as the run began; `None` never pushes.
+    pub push: Option<&'a Pushable>,
 }
 
 impl<'a> Steer<'a> {
@@ -150,12 +154,19 @@ impl<'a> Steer<'a> {
             guide: Some(guide),
             paint: None,
             engine: None,
+            push: None,
         }
     }
 
     /// The same, routed by `engine` (`None` is the default engine).
     pub fn with_engine(self, engine: Option<&'static dyn RouteEngine>) -> Self {
         Self { engine, ..self }
+    }
+
+    /// The same, pushing aside copper in `push` where the engine finds no
+    /// way (`None` never pushes).
+    pub fn with_push(self, push: Option<&'a Pushable>) -> Self {
+        Self { push, ..self }
     }
 
     /// What a millimetre of track at `p` on `layer` costs.

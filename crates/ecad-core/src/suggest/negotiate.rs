@@ -20,6 +20,7 @@ use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::route::Router;
+use crate::shove::Pushable;
 use crate::topo::Steer;
 
 /// What PathFinder made of the connections asked for.
@@ -38,12 +39,15 @@ pub struct Negotiated {
 /// ([`crate::engine::negotiate`]), then laid one by one: those joined
 /// through a pour first, then the ways that didn't fight, then the rest,
 /// each threaded onto the map round what's laid, and failing that routed
-/// by Maze round it. `go_on` is called after each search and each laying;
-/// `None` when it stopped the work.
+/// by Maze round it. With `push`, that Maze routing (and a connection
+/// with no way at all) may push aside the copper in it (R16b); the rounds
+/// and their ways never push. `go_on` is called after each search and
+/// each laying; `None` when it stopped the work.
 pub fn suggest_negotiated(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     wanted: &[(End, End)],
+    push: Option<&Pushable>,
     go_on: &mut dyn FnMut() -> bool,
 ) -> Option<Negotiated> {
     let netlist = Netlist::new(drawing);
@@ -108,12 +112,15 @@ pub fn suggest_negotiated(
     let maze = Steer {
         engine: Some(&MAZE),
         ..Steer::default()
-    };
+    }
+    .with_push(push);
     let settled = &rounds.settled;
     let n = settled.len();
     let pour_first = (0..n).filter(|&k| matches!(settled[k], Settled::Pour));
     let clean = (0..n).filter(|&k| matches!(&settled[k], Settled::Way { fight: None, .. }));
     let fought = (0..n).filter(|&k| matches!(&settled[k], Settled::Way { fight: Some(_), .. }));
+    // With pushing, last, those the rounds found no way for at all.
+    let stuck = (0..n).filter(|&k| push.is_some() && matches!(settled[k], Settled::None(_)));
     let mut results: Vec<Option<Result<Laying, Why>>> = settled
         .iter()
         .map(|s| match s {
@@ -134,7 +141,7 @@ pub fn suggest_negotiated(
         })
         .collect();
     let mut working = router.as_ref().map(|real| with_held(real, &held));
-    for k in pour_first.chain(clean).chain(fought) {
+    for k in pour_first.chain(clean).chain(fought).chain(stuck) {
         let request = requests[k];
         let (from, to) = &wanted[todo[k]];
         // An earlier laying of its net may join it now.
@@ -151,7 +158,7 @@ pub fn suggest_negotiated(
             Settled::Way { runs, fight } => {
                 let direct = lay_found(laid, &drawing, &netlist, request, runs);
                 let found = plan_connection_with(
-                    laid, &drawing, footprints, &netlist, &mut pours, request, direct,
+                    laid, &drawing, footprints, &netlist, &mut pours, request, direct, None,
                 );
                 match found {
                     Ok(laying) => Ok(laying),

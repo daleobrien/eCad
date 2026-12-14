@@ -182,6 +182,7 @@ fn best_of_all_adds_a_rip_up_twin_only_where_something_failed() {
         &footprints,
         &wanted(&drawing, &footprints),
         &engines,
+        None,
         &mut || true,
         &mut |_| {},
     );
@@ -194,6 +195,7 @@ fn best_of_all_adds_a_rip_up_twin_only_where_something_failed() {
         &footprints,
         &wanted(&drawing, &footprints),
         &engines,
+        None,
         &mut || true,
         &mut |_| {},
     );

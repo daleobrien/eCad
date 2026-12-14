@@ -5,7 +5,7 @@
 //! look short). Past the gates, one number in which lower is better:
 //!
 //! ```text
-//! (length + VIA_MM·vias + BEND_MM·bends + SHARP_MM·sharp) / direct
+//! (length + VIA_MM·vias + BEND_MM·bends + SHARP_MM·sharp + PUSH_MM·moved) / direct
 //!     + DETOUR·(worst detour − 1) − MARGIN·room to spare
 //! ```
 //!
@@ -35,6 +35,10 @@ pub const DETOUR: f64 = 0.2;
 pub const MARGIN: f64 = 0.02;
 /// Room to spare beyond this earns nothing more, millimetres.
 pub const MARGIN_CAP: f64 = 0.5;
+/// A track or via of another net pushed aside costs as much as this much
+/// track, millimetres (R16b): of two ways that route as many, the one that
+/// moves less wins.
+pub const PUSH_MM: f64 = 2.0;
 
 /// What a way of routing costs: its gates, then its quality.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,6 +78,8 @@ pub struct Figures {
     pub worst_detour: f64,
     /// Room to spare at its closest to another net, `None` with nothing near.
     pub margin: Option<f64>,
+    /// Tracks and vias of other nets pushed aside.
+    pub moved: usize,
 }
 
 impl Figures {
@@ -81,7 +87,8 @@ impl Figures {
         let charged = self.length
             + VIA_MM * self.vias as f64
             + BEND_MM * self.bends as f64
-            + SHARP_MM * self.sharp as f64;
+            + SHARP_MM * self.sharp as f64
+            + PUSH_MM * self.moved as f64;
         let ratio = if self.direct > 1e-9 {
             charged / self.direct
         } else if charged > 1e-9 {

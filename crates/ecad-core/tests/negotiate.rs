@@ -26,7 +26,7 @@ fn negotiated(
     footprints: &std::collections::HashMap<String, ecad_core::footprint::Footprint>,
 ) -> Negotiated {
     let wanted = wanted(drawing, footprints);
-    suggest_negotiated(drawing, footprints, &wanted, &mut || true).unwrap()
+    suggest_negotiated(drawing, footprints, &wanted, None, &mut || true).unwrap()
 }
 
 /// The rounds alone on the board in `drawing` (with no pours), as
@@ -76,7 +76,7 @@ fn pathfinder_routes_what_the_order_blocked() {
     assert_eq!(wanted.len(), 2);
     let first = plain(&drawing, &footprints, &wanted, Steer::default());
     assert_eq!(routed(&first), 1, "{first:?}");
-    let found = suggest_negotiated(&drawing, &footprints, &wanted, &mut || true).unwrap();
+    let found = suggest_negotiated(&drawing, &footprints, &wanted, None, &mut || true).unwrap();
     assert_eq!(routed(&found.suggestions), 2, "{:?}", found.suggestions);
     assert_eq!(found.fighting, 0);
     assert!((3..=12).contains(&found.rounds), "{}", found.rounds);
@@ -174,7 +174,7 @@ fn pathfinder_stops_when_asked() {
     let (drawing, footprints) = crowded();
     let wanted = wanted(&drawing, &footprints);
     let mut calls = 0;
-    let found = suggest_negotiated(&drawing, &footprints, &wanted, &mut || {
+    let found = suggest_negotiated(&drawing, &footprints, &wanted, None, &mut || {
         calls += 1;
         calls < 3
     });
@@ -192,6 +192,7 @@ fn best_of_all_adds_pathfinder_only_where_nothing_routed_everything() {
             &footprints,
             &wanted,
             &engines,
+            None,
             &mut || true,
             &mut |_| {},
         );

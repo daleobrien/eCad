@@ -131,7 +131,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   routes in their way laid again in the order, and by the engine, a
   small Monte Carlo tree search picks; a "Tree search" way in Best of all
   where one way left unrouted a connection another routed.
-- [ ] **R16:** push and shove.
+- [x] **R16:** push and shove.
 
 (See [`routing_algorithms_plan.md`](routing_algorithms_plan.md), which also
 says which Claude model and effort suits each step.)

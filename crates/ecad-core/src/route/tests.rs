@@ -192,6 +192,7 @@ fn a_laid_route_is_in_the_way_of_the_next() {
         vias: vec![new_via],
         route,
         more: Vec::new(),
+        shoved: Default::default(),
     };
     r.lay(&laying, 0);
 
@@ -284,4 +285,125 @@ fn a_via_clashes_on_every_layer() {
         net: Some(1),
     };
     assert!(r.via_in_the_way(own, Pt::new(5.0, 5.4), 0.3).is_none());
+}
+
+#[test]
+fn growing_with_a_pushing_laying_shifts_what_it_moved() {
+    // R2's +3V3 track, and a GND laying from R1 that pushed it down.
+    let t = track(&[(5.0, 3.0), (15.0, 3.0)]);
+    let c = copper(
+        vec![pad("R1", 0.0, 0.0, 0), pad("R2", 5.0, 3.0, 1)],
+        vec![(t.clone(), Some(1))],
+        Vec::new(),
+    );
+    let mut r = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let new_track = track(&[(0.0, 0.0), (10.0, 0.0)]);
+    let moved = Track {
+        points: vec![Pt::new(5.0, 3.0), Pt::new(15.0, 4.0)],
+        ..t.clone()
+    };
+    let route = crate::laid::LaidRoute {
+        id: uuid::Uuid::new_v4(),
+        style: crate::band::Style::Diagonal,
+        width: 0.2,
+        from: Pt::ORIGIN,
+        from_pad: None,
+        to: Pt::new(10.0, 0.0),
+        to_pad: None,
+        legs: Vec::new(),
+        tracks: vec![new_track.id],
+        vias: Vec::new(),
+        fingerprint: 0,
+        extra: Default::default(),
+    };
+    let laying = Laying {
+        tracks: vec![new_track.clone()],
+        vias: Vec::new(),
+        route,
+        more: Vec::new(),
+        shoved: crate::shove::Shoved {
+            tracks: vec![moved.clone()],
+            ..Default::default()
+        },
+    };
+    r.lay(&laying, 0);
+    let copper = r.copper();
+    assert_eq!(copper.tracks.len(), 2);
+    assert_eq!(copper.tracks[0].points, moved.points);
+    assert_eq!(copper.tracks[1].id, new_track.id);
+    // The moved track keeps its group (R2's), the new one takes R1's.
+    let base = copper.track_base();
+    assert_eq!(r.start_of(base).net, Some(1));
+    assert_eq!(r.start_of(base + 1).net, Some(0));
+    // Filed where it went.
+    let other = r.start_at(Pt::ORIGIN, TOP);
+    let near = r.in_the_way(
+        other,
+        TOP,
+        HALF,
+        Pt::new(15.0, 4.3),
+        &[Pt::new(15.0, 4.4)],
+        Pt::new(15.0, 4.4),
+    );
+    assert!(near.is_some());
+}
+
+#[test]
+fn a_router_without_some_copper_keeps_the_groups() {
+    // R1's GND track to R3, and a via on it; R2's +3V3 track.
+    let gnd = track(&[(0.0, 0.0), (20.0, 0.0)]);
+    let power = track(&[(10.0, 10.0), (10.0, 5.0)]);
+    let via = Via {
+        id: uuid::Uuid::new_v4(),
+        at: Pt::new(20.0, 0.0),
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+    };
+    let c = copper(
+        vec![
+            pad("R1", 0.0, 0.0, 0),
+            pad("R2", 10.0, 10.0, 1),
+            pad("R3", 20.0, 0.0, 0),
+        ],
+        vec![(gnd.clone(), Some(0)), (power.clone(), Some(1))],
+        vec![via.clone()],
+    );
+    let r = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let groups = r.copper().group.clone();
+    let soft = r.without(
+        &std::collections::HashSet::from([gnd.id]),
+        &std::collections::HashSet::new(),
+    );
+    let copper = soft.copper();
+    assert_eq!(copper.tracks.len(), 1);
+    assert_eq!(copper.tracks[0].id, power.id);
+    assert_eq!(copper.vias.len(), 1);
+    // The pads, the other track and the via keep their groups.
+    assert_eq!(copper.group[..3], groups[..3]);
+    let base = copper.track_base();
+    assert_eq!(copper.group[base], groups[base + 1]);
+    assert_eq!(copper.group[base + 1], groups[base + 2]);
+    // The track isn't in the way any more.
+    let other = soft.start_at(Pt::new(10.0, 10.0), TOP);
+    let across = |r: &Router| {
+        r.in_the_way(
+            other,
+            TOP,
+            HALF,
+            Pt::new(5.0, 2.0),
+            &[Pt::new(5.0, -2.0)],
+            Pt::new(5.0, -2.0),
+        )
+    };
+    assert!(across(&r).is_some());
+    assert!(across(&soft).is_none());
 }

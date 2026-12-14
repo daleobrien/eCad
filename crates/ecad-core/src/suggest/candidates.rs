@@ -41,6 +41,7 @@ use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::rules::NetLimits;
+use crate::shove::Pushable;
 use crate::topo::Steer;
 
 /// How many ways' worth of steps PathFinder counts for the progress in
@@ -87,6 +88,9 @@ pub struct Candidate {
     pub sharp: usize,
     /// The largest of its routed connections' length over straight distance.
     pub worst_detour: f64,
+    /// Tracks and vias of other nets it pushes aside, all its routes
+    /// together.
+    pub moved: usize,
 }
 
 impl Candidate {
@@ -104,6 +108,9 @@ impl Candidate {
         if let Some(margin) = self.margin {
             out.push_str(&format!(", {margin:.2} mm to spare"));
         }
+        if self.moved > 0 {
+            out.push_str(&format!(" \u{b7} pushes {}", self.moved));
+        }
         out
     }
 
@@ -119,6 +126,7 @@ impl Candidate {
             sharp: self.sharp,
             worst_detour: self.worst_detour,
             margin: self.margin,
+            moved: self.moved,
         }
     }
 
@@ -206,21 +214,40 @@ pub fn candidates_among(
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
-    ways(drawing, footprints, wanted, engines, false, each, done)
+    ways(
+        drawing,
+        footprints,
+        wanted,
+        engines,
+        (false, None),
+        each,
+        done,
+    )
 }
 
 /// [`candidates_among`], but every engine runs every sequencer that
 /// applies to it, and every name is "{engine} · {sequencer}" (with one
 /// engine, the sequencer's alone): the most ways, for picking the best.
+/// With `push`, a connection a way can't route is tried again pushing
+/// aside the copper in it (R16b), in every way but Bus.
 pub fn candidates_every(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     wanted: &[(End, End)],
     engines: &[&'static dyn RouteEngine],
+    push: Option<&Pushable>,
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
-    ways(drawing, footprints, wanted, engines, true, each, done)
+    ways(
+        drawing,
+        footprints,
+        wanted,
+        engines,
+        (true, push),
+        each,
+        done,
+    )
 }
 
 /// How many ways [`candidates_among`] (or with `every`,
@@ -267,7 +294,7 @@ fn ways(
     footprints: &HashMap<String, Footprint>,
     wanted: &[(End, End)],
     engines: &[&'static dyn RouteEngine],
-    every: bool,
+    (every, push): (bool, Option<&Pushable>),
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
@@ -291,6 +318,7 @@ fn ways(
                 paint: paint.as_ref(),
                 guide: None,
                 engine: Some(*engine),
+                push,
             };
             let name = if several {
                 format!("{} \u{b7} {}", engine.name(), sequencer.name())
@@ -385,7 +413,8 @@ fn ways(
                 made += 1;
                 each()
             };
-            let Some(found) = suggest_negotiated(drawing, footprints, &order, &mut counted) else {
+            let Some(found) = suggest_negotiated(drawing, footprints, &order, push, &mut counted)
+            else {
                 return out;
             };
             keep(
@@ -424,6 +453,7 @@ fn ways(
                     &order,
                     &tried,
                     engines,
+                    push,
                     share.min(MCTS_MOST_ROUTINGS),
                     &mut counted,
                 )
@@ -477,7 +507,7 @@ fn keep(out: &mut Vec<Candidate>, done: &mut dyn FnMut(&Candidate), candidate: C
     }
 }
 
-/// Whether `a` and `b` lay the same copper.
+/// Whether `a` and `b` lay the same copper, and push the same aside.
 fn same_copper(a: &Candidate, b: &Candidate) -> bool {
     let copper = |c: &Candidate| {
         let mut pieces: Vec<String> = c
@@ -485,10 +515,23 @@ fn same_copper(a: &Candidate, b: &Candidate) -> bool {
             .iter()
             .filter_map(|s| s.result.as_ref().ok())
             .flat_map(|l| {
+                let moved = l
+                    .shoved
+                    .tracks
+                    .iter()
+                    .map(|t| format!("moved {:?}{:?}", t.layer, round(&t.points)))
+                    .chain(
+                        l.shoved
+                            .vias
+                            .iter()
+                            .map(|v| format!("moved via{:?}", round(&[v.at]))),
+                    );
                 l.tracks
                     .iter()
                     .map(|t| format!("{:?}{:?}", t.layer, round(&t.points)))
                     .chain(l.vias.iter().map(|v| format!("via{:?}", round(&[v.at]))))
+                    .chain(moved)
+                    .collect::<Vec<_>>()
             })
             .collect();
         pieces.sort();
@@ -534,6 +577,7 @@ fn score(
         bends: figures.bends,
         sharp: figures.sharp,
         worst_detour: figures.worst_detour,
+        moved: figures.moved,
         suggestions,
     }
 }
@@ -549,6 +593,10 @@ pub(crate) fn figures_of(suggestions: &[Suggestion]) -> Figures {
     // An empty f64 sum is -0.0, which prints as "-0.0".
     let length = layings.iter().map(|l| l.length()).sum::<f64>() + 0.0;
     let vias = layings.iter().map(|l| l.vias.len()).sum();
+    let moved = layings
+        .iter()
+        .map(|l| l.shoved.tracks.len() + l.shoved.vias.len())
+        .sum();
     let (mut all_bends, mut sharp, mut direct, mut worst_detour) = (0, 0, 0.0, 1.0_f64);
     for s in suggestions {
         let Ok(laying) = s.result.as_ref() else {
@@ -573,6 +621,7 @@ pub(crate) fn figures_of(suggestions: &[Suggestion]) -> Figures {
         sharp,
         worst_detour,
         margin: None,
+        moved,
     }
 }
 
@@ -599,9 +648,10 @@ fn clearance(
     let net_of = |i: usize| nets.get(&copper.group[i]).copied();
     let net_of_track = |t: usize| net_of(base + t);
     let net_of_via = |v: usize| net_of(base + copper.tracks.len() + v);
+    // The new tracks, and those they push aside.
     let new_tracks: std::collections::HashSet<uuid::Uuid> = layings
         .iter()
-        .flat_map(|l| l.tracks.iter().map(|t| t.id))
+        .flat_map(|l| l.tracks.iter().chain(&l.shoved.tracks).map(|t| t.id))
         .collect();
     let mut least: Option<f64> = None;
     let mut clashes = 0;

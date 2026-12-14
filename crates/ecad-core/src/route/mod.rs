@@ -13,7 +13,9 @@ mod tests;
 
 pub(crate) use bends::bends;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
 
 use crate::board::{CopperLayer, Track, Via};
 use crate::board_copper::BoardCopper;
@@ -104,10 +106,47 @@ impl Router {
     /// Add `laying`'s copper, a route from pad `pad` (an index into the
     /// copper's pads), as if the router were made again with it on the
     /// board: its tracks and vias go after the others, in the pad's group
-    /// (it's the pad's net), and the copper is filed again.
+    /// (it's the pad's net), the copper it pushes aside is moved, and the
+    /// copper is filed again.
     pub fn lay(&mut self, laying: &Laying, pad: usize) {
         self.add(&laying.tracks, &laying.vias, pad);
+        self.replace(&laying.shoved.tracks, &laying.shoved.vias);
         self.refile();
+    }
+
+    /// This router without the tracks and vias with these ids (the other
+    /// copper's groups left as they are), filed again.
+    pub(crate) fn without(&self, tracks: &HashSet<Uuid>, vias: &HashSet<Uuid>) -> Router {
+        let copper = &self.copper;
+        let base = copper.track_base();
+        let via_base = base + copper.tracks.len();
+        let mut kept = copper.clone();
+        kept.group = copper.group[..base].to_vec();
+        kept.tracks.clear();
+        kept.vias.clear();
+        for (t, track) in copper.tracks.iter().enumerate() {
+            if !tracks.contains(&track.id) {
+                kept.tracks.push(track.clone());
+                kept.group.push(copper.group[base + t]);
+            }
+        }
+        for (v, via) in copper.vias.iter().enumerate() {
+            if !vias.contains(&via.id) {
+                kept.vias.push(via.clone());
+                kept.group.push(copper.group[via_base + v]);
+            }
+        }
+        let after = (via_base + copper.vias.len()).min(copper.group.len());
+        kept.group.extend_from_slice(&copper.group[after..]);
+        let mut router = Router {
+            copper: kept,
+            index: CopperIndex::default(),
+            limits: self.limits.clone(),
+            nets: self.nets.clone(),
+            names: self.names.clone(),
+        };
+        router.refile();
+        router
     }
 
     /// Add `tracks` and `vias` from pad `pad` as [`Router::lay`] does,
@@ -138,6 +177,12 @@ impl Router {
     /// keeping its group (a push keeps what copper touches), and file the
     /// copper again.
     pub(crate) fn shift(&mut self, tracks: &[Track], vias: &[Via]) {
+        self.replace(tracks, vias);
+        self.refile();
+    }
+
+    /// [`Router::shift`] without filing the copper again.
+    fn replace(&mut self, tracks: &[Track], vias: &[Via]) {
         for track in tracks {
             if let Some(old) = self.copper.tracks.iter_mut().find(|t| t.id == track.id) {
                 *old = track.clone();
@@ -148,7 +193,6 @@ impl Router {
                 *old = via.clone();
             }
         }
-        self.refile();
     }
 
     /// What a route started on copper item `item` (pads, then tracks, then

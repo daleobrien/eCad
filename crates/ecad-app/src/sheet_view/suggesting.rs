@@ -18,6 +18,7 @@ use super::rules_panel::quiet;
 use super::segmented::action_button;
 use super::*;
 use ecad_core::connections::{Connections, End};
+use ecad_core::shove::Pushable;
 use ecad_core::suggest::Reroute;
 use ecad_core::suggest::{sketch_using, suggest_steered, MoveFix, Suggestion};
 use ecad_core::topo::Steer;
@@ -223,6 +224,7 @@ impl SheetView {
         } else {
             (self.route_engine(), None)
         };
+        let push = self.pushable();
         self.lay_note = note;
         self.run_routing(
             label,
@@ -240,7 +242,12 @@ impl SheetView {
                         sketch_using(&drawing, &loaded, &wanted, stroke, Some(engine), &mut each)
                     }
                     None => {
-                        let steer = Steer::default().with_engine(Some(engine));
+                        // What may be pushed aside: the board as the run
+                        // began, never what it lays itself.
+                        let may = push.then(|| Pushable::of(&drawing, &loaded));
+                        let steer = Steer::default()
+                            .with_engine(Some(engine))
+                            .with_push(may.as_ref());
                         suggest_steered(&drawing, &loaded, &wanted, steer, &mut each)
                     }
                 }
@@ -395,9 +402,10 @@ impl SheetView {
             }
         }
         let missed = s.list.len() - layings.len();
+        let pushed = super::route_lay::pushed_note(&layings);
         self.lay_note = Some(match missed {
-            0 => format!("Routed {}.", layings.len()),
-            n => format!("Routed {}; {n} couldn't be.", layings.len()),
+            0 => format!("Routed {}{pushed}.", layings.len()),
+            n => format!("Routed {}{pushed}; {n} couldn't be.", layings.len()),
         });
         // Old copper taken away can leave stubs behind.
         if !layings.is_empty() && !s.replacing.is_empty() {
@@ -494,10 +502,12 @@ impl SheetView {
         }
         let found = s.list.iter().filter(|x| x.result.is_ok()).count();
         let missed = s.list.len() - found;
+        let pushed =
+            super::route_lay::pushed_note(s.list.iter().filter_map(|x| x.result.as_ref().ok()));
         let mut section = card()
             .child(quiet(match missed {
-                0 => format!("{found} suggested: Return lays them, or click one."),
-                n => format!("{found} suggested, {n} can't be routed."),
+                0 => format!("{found} suggested{pushed}: Return lays them, or click one."),
+                n => format!("{found} suggested{pushed}, {n} can't be routed."),
             }))
             .child(
                 div()

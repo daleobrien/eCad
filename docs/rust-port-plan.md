@@ -1956,3 +1956,29 @@ original Swift sources have been removed from the repository.
   its two Design Checks. Tests: `tests/shove.rs` (13), `shove/tests.rs`,
   `route/tests.rs`, `laid/tests.rs`, `push_aside.rs`. No drawing file
   format change.
+- **2026-12-14 (R16b):** Route, Suggest and Best of all push copper
+  aside (routing plan R16b). `Steer.push` (a run's `Pushable`, made once
+  from the board it starts on) reaches `plan_connection_with`, which
+  falls back to `suggest::plan_pushing` (`suggest/push.rs`) when the way
+  across and the pour both fail: Maze's grid on `Router::without` the
+  pushable copper, its room charged `PUSH_TOLL` (`Soft`), laid round
+  fixed copper, then `shove` and `check_shove`; its reason follows the
+  plain one ("…; pushing aside: …"). `Laying.shoved` holds the moves;
+  `put` applies them first and `Router::lay` shifts them. Best of all
+  (`candidates_every`), PathFinder and tree search take `push`; rip-up
+  and tree search never take up a pushing laying; `Figures.moved` costs
+  `PUSH_MM` (2 mm) a move and the summary says "· pushes N". In the app,
+  with Push copper aside on, Suggest, Route, the Route buttons and Tab
+  push; ghosts show the moved copper, a moved track fades, notes say
+  "(pushed 2 tracks aside)". As the user asked, R16a changed too: any
+  track or via may be pushed (hand-drawn, pinned, placed with V), only
+  pads, holes, keep-outs, vias in pads and copper met away from its ends
+  stay; `check_shove` checks no joined pads come apart; a pushed 45°
+  track hugs the pusher's room with 45° turns (`Shove::hug`) instead of
+  keeping its walked corners. 36Keys: Best of all 4.75 s with push off
+  and on (14/14, nothing moved); crowded with the shortest 7 laid first,
+  2.77 s both ways, 7/7, nothing needed pushing; the pushing way asked
+  directly routes 4 of 7 (moving at most one track, 0.71 mm) in
+  82–185 ms each. Tests: `tests/push_route.rs` (9), `tests/shove.rs`
+  (16), `route/tests.rs`, `suggest/tests.rs`. No drawing file format
+  change.

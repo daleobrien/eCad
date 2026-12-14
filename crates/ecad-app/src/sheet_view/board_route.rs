@@ -2,6 +2,7 @@
 //! and vias, finishing a route, vias, and the layer being routed on.
 
 use super::*;
+use ecad_core::laid::lay_drawn;
 use ecad_core::path_tidy::Anchor;
 use ecad_core::route::Step;
 
@@ -122,6 +123,8 @@ impl SheetView {
         let last = *self.route_pending.last().unwrap();
         if last.distance(q) > 1e-6 {
             match self.route_step_to(q) {
+                // Copper pushed aside, the step laid.
+                Some(Step::Blocked(_)) if self.try_shove(q) => {}
                 // Refused: the reason shows by the cursor.
                 Some(Step::Blocked(_)) => {
                     self.route_cursor = Some(q);
@@ -145,7 +148,20 @@ impl SheetView {
         }
     }
 
+    /// Finish the route going: its corners as a track, recorded as a laid
+    /// route (so it follows its parts and can be pushed aside later), with
+    /// the copper its last shove pushed aside, as one undo.
     pub(crate) fn finish_route(&mut self, cx: &mut Context<Self>) {
+        let pending = !self.route_pending.is_empty();
+        let pushed = match self.route_session.as_mut() {
+            Some(session) => {
+                *session.shove.borrow_mut() = None;
+                let last = session.pushed.pop();
+                session.pushed.clear();
+                last.filter(|_| pending)
+            }
+            None => None,
+        };
         let points = std::mem::take(&mut self.route_pending);
         self.route_cursor = None;
         let mut clean: Vec<Pt> = Vec::new();
@@ -159,17 +175,44 @@ impl SheetView {
                 .route_session_width()
                 .unwrap_or_else(|| self.route_width(clean[0]));
             let layer = self.route_layer;
+            let (from, to) = (clean[0], clean[clean.len() - 1]);
+            // Its wraps found round the copper as it will be.
+            let laying = self.route_session.as_ref().map(|session| {
+                let router = pushed.as_ref().map_or(&session.router, |p| &p.router);
+                lay_drawn(
+                    router,
+                    session.start,
+                    (layer, session.style, width),
+                    session.track,
+                    clean.clone(),
+                )
+            });
             self.push_undo();
-            let track = ecad_core::Track::new(layer, width, clean);
-            let id = track.id;
             if let Some(board) = self.board_mut() {
                 // Routed from one point on a track to another: the new route
                 // takes the place of the stretch between.
-                let (from, to) = (track.points[0], track.points[track.points.len() - 1]);
                 board.replace_stretch(layer, from, to);
-                board.tracks.push(track);
+                if let Some(pushed) = &pushed {
+                    board.apply_shove(&pushed.shoved);
+                }
             }
-            self.tidy_board_tracks(&[id]);
+            let id = match laying {
+                Some(laying) => {
+                    let id = laying.route.tracks.first().copied();
+                    self.put_laying(&laying);
+                    id
+                }
+                None => {
+                    let track = ecad_core::Track::new(layer, width, clean);
+                    let id = track.id;
+                    if let Some(board) = self.board_mut() {
+                        board.tracks.push(track);
+                    }
+                    Some(id)
+                }
+            };
+            // A laid route: tidying leaves it be, so it isn't merged.
+            self.tidy_board_tracks(&id.into_iter().collect::<Vec<_>>());
         }
         cx.notify();
     }
@@ -256,6 +299,9 @@ impl SheetView {
         self.route_layer = self.via_layer();
         self.route_pending = vec![last];
         self.route_cursor = Some(last);
+        // Going on from the via: a route of its own, round the copper as
+        // it is now (the track just finished, and what it pushed).
+        self.begin_route(last);
         cx.notify();
     }
 

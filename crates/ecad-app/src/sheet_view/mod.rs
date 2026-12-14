@@ -90,6 +90,7 @@ mod segmented;
 mod shape_panel;
 mod sheet_panel;
 mod sheet_tabs;
+mod shove_route;
 mod state;
 mod suggesting;
 mod swap_card;
@@ -380,6 +381,9 @@ pub struct SheetView {
     pub(crate) opaque_layers: bool,
     /// The id of the routing engine chosen in the Connections card.
     route_engine: &'static str,
+    /// Whether a blocked Route tool step pushes laid copper aside (kept in
+    /// the state folder, see `push_aside`).
+    pub(crate) push_aside: bool,
     /// The connections picked in the Connections card's list, which Route
     /// routes ahead of the board's selection; empty for none.
     picked_connections: Vec<connections_panel::Picked>,

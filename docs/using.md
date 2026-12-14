@@ -1031,11 +1031,29 @@ the same control: a grey strip with the chosen option raised in white.
   net's gap from other nets' copper (the larger of the two nets' gaps, more
   by a plated hole or via): if the usual bend comes too close it bends the
   other way, or goes round the copper in the way, and only if neither works
-  is the step refused. Then the preview turns red, a ring marks the copper
+  is the step refused (or, with Push copper aside on, the copper pushed
+  aside: below). Then the preview turns red, a ring marks the copper
   in the way, and the reason shows by the cursor ("Too close to R2 pad 1 on
   +3V3: 0.10 mm, needs 0.20 mm"); clicking there adds nothing. Landing on
   the net's own copper finishes the route. A route started in the open may
   end on any net's copper.
+- **Pushing copper aside.** When a step is blocked by tracks or vias laid
+  by the router or the Route tool, the Route tool pushes them aside instead
+  of refusing: the preview shows them where they'd go, faded where they
+  were, with a note by the cursor ("Pushes a track aside"). Each moves no
+  more than it must, keeping its gaps and its 45° corners; a via moves
+  straight away and its tracks follow; what they run into is pushed in
+  turn, at most 3 deep, and nothing moves more than 2 mm. Pads, holes,
+  keep-outs and copper changed by hand never move: then the step is
+  refused as before, with why. Clicking lays the step; nothing moves on
+  the board until the track is finished, and the track and everything it
+  pushed are one undo. If the moves would break a Design Check rule, the
+  click is refused and the rule shows by the cursor. Turn it off with
+  **Push copper aside** in the Connections card's Advanced fold (or Cmd-K,
+  "Push Copper Aside On or Off").
+- A track finished with the Route tool is a laid route, like the
+  router's: it follows its parts when they move and can be pushed aside
+  later. Editing it by hand pins it where it is.
 - **Editing part of a track:** click a track to select it; its corners show
   handles. Drag a handle to move that corner, or press a piece of the track
   and drag to slide that piece across (its neighbours stretch; the track's
@@ -1047,7 +1065,8 @@ the same control: a grey strip with the chosen option raised in white.
   editing a track's corners or width: on each layer, tracks of the same width
   that duplicate, overlap or meet end to end become one (not where a pad, via
   or third track also connects), and a track that doubles back or loops loses
-  the stray part unless a pad, via or other track meets it.
+  the stray part unless a pad, via or other track meets it. Laid routes (the
+  Route tool's tracks too) aren't merged: they keep their record.
 - Pale **ratsnest** lines join the pads still to be connected. Connections between the
   same two footprints are **bundled** into one thick line with a count,
   fanning out to their pads, and a small red ring marks each place where

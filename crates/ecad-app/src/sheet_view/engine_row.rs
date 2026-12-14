@@ -63,6 +63,19 @@ impl SheetView {
         all
     }
 
+    /// The Connections card's Push copper aside switch, under the Engine
+    /// row: whether a blocked Route tool step pushes laid copper aside.
+    pub(crate) fn push_aside_row(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        super::cards::check_box(
+            "push-aside",
+            "Push copper aside",
+            self.push_aside,
+            "When a Route tool step is blocked by tracks or vias the router or the Route tool laid, push them aside instead of refusing it",
+            cx,
+            |this, cx| this.toggle_push_aside(cx),
+        )
+    }
+
     /// The Connections card's Engine row: one choice per engine, its
     /// `about` as the tooltip.
     pub(crate) fn engine_row(&self, cx: &mut Context<Self>) -> Div {

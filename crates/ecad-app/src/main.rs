@@ -14,6 +14,7 @@ mod library_location;
 mod mini_toolbar;
 mod palettes;
 mod paths;
+mod push_aside;
 mod recent;
 mod render;
 mod route_engine;

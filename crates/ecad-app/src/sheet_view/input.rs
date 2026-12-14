@@ -656,6 +656,7 @@ impl SheetView {
                 }
                 "backspace" | "delete" => {
                     self.route_pending.pop();
+                    self.drop_stale_pushes();
                     if self.route_pending.is_empty() {
                         self.route_cursor = None;
                     }

@@ -231,6 +231,13 @@ pub(crate) const COMMANDS: &[Command] = &[
     cmd("fix-faulty", "Fix faulty routes", "Route", None, Board),
     cmd("sketch", "Sketch a route", "Route", None, Board),
     cmd("paint", "Paint layer", "Route", None, Board),
+    cmd(
+        "toggle-push-aside",
+        "Push Copper Aside On or Off",
+        "Route",
+        None,
+        Board,
+    ),
     cmd("run-check", "Run Design Check", "Check", None, Both),
     cmd("draw-pour", "Draw pour outline", "Pours", None, Board),
 ];

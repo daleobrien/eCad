@@ -138,6 +138,7 @@ impl SheetView {
             routing: false,
             route_layer: CopperLayer::Top,
             route_engine: crate::route_engine::chosen(),
+            push_aside: crate::push_aside::chosen(),
             mini_toolbar_on: crate::mini_toolbar::chosen(),
             opaque_layers: crate::layer_look::chosen(),
             picked_connections: Vec::new(),

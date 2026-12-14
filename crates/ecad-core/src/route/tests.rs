@@ -217,3 +217,71 @@ fn a_laid_route_is_in_the_way_of_the_next() {
         Some(0)
     );
 }
+
+#[test]
+fn shift_moves_copper_and_keeps_its_group() {
+    let t = track(&[(0.0, 0.0), (5.0, 0.0)]);
+    let c = copper(
+        vec![pad("R1", 0.0, 0.0, 0), pad("R2", 5.0, 3.0, 1)],
+        vec![(t.clone(), Some(0))],
+        Vec::new(),
+    );
+    let mut r = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let item = r.copper().track_base();
+    let before = r.start_of(item);
+    assert_eq!(before.net, Some(0));
+    // Clear of R2 where it is; moved up under it, it clashes.
+    let other = Start {
+        group: Some(1),
+        net: Some(1),
+    };
+    let near = |r: &Router| r.via_in_the_way(other, Pt::new(5.0, 2.0), 0.3);
+    assert!(near(&r).is_none());
+    let moved = Track {
+        points: vec![Pt::new(0.0, 0.0), Pt::new(5.0, 1.5)],
+        ..t
+    };
+    r.shift(std::slice::from_ref(&moved), &[]);
+    assert_eq!(r.copper().tracks[0].points, moved.points);
+    assert_eq!(r.copper().tracks[0].id, moved.id);
+    assert_eq!(r.start_of(item), before);
+    assert!(near(&r).is_some());
+}
+
+#[test]
+fn a_via_clashes_on_every_layer() {
+    let bottom = Track::new(
+        CopperLayer::Bottom,
+        0.2,
+        vec![Pt::new(0.0, 5.0), Pt::new(10.0, 5.0)],
+    );
+    let c = copper(
+        vec![pad("R1", 0.0, 0.0, 0), pad("R2", 0.0, 5.0, 1)],
+        vec![(bottom, Some(1))],
+        Vec::new(),
+    );
+    let r = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let gnd = r.start_at(Pt::ORIGIN, TOP);
+    // A via over the bottom track, from the top: too close.
+    let clash = r.via_in_the_way(gnd, Pt::new(5.0, 5.4), 0.3).unwrap();
+    assert!(matches!(
+        r.index().shapes[clash.shape].item,
+        Item::Track { .. }
+    ));
+    assert!(clash.has < clash.needs);
+    // Far enough, or on its own net: clear.
+    assert!(r.via_in_the_way(gnd, Pt::new(5.0, 6.0), 0.3).is_none());
+    let own = Start {
+        group: Some(1),
+        net: Some(1),
+    };
+    assert!(r.via_in_the_way(own, Pt::new(5.0, 5.4), 0.3).is_none());
+}

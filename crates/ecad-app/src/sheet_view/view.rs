@@ -172,11 +172,11 @@ impl Render for SheetView {
         };
         // The route going, bent round other nets' copper or refused with the
         // reason, and a guide to the nearest pad of its net not yet joined.
-        let (route_points, route_blocked) = if self.routing {
-            let (points, blocked) = self.route_preview_points();
-            (Some(points), blocked)
+        let (route_points, route_blocked, route_pushes) = if self.routing {
+            let (points, blocked, pushes) = self.route_preview_points();
+            (Some(points), blocked, pushes)
         } else {
-            (None, None)
+            (None, None, None)
         };
         let route_guide = route_cursor.and_then(|cursor| self.route_guide(cursor));
         let route_width = self.route_session_width();
@@ -350,6 +350,7 @@ impl Render for SheetView {
                                                 .as_ref()
                                                 .map(|(at, why)| (*at, why.as_str())),
                                             guide: route_guide,
+                                            pushes: route_pushes.as_deref(),
                                         }
                                     }),
                                     topo: topo.as_deref().map(|ghost| crate::render::TopoPreview {

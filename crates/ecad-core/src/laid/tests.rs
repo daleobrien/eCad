@@ -246,3 +246,62 @@ fn lay_points_records_as_lay_does() {
     let board = board_with(&placed);
     assert!(board.routes[0].intact(&board));
 }
+
+#[test]
+fn record_again_keeps_a_route_intact() {
+    let (r, laying) = laid((10.0, -0.3), Style::AnyAngle);
+    // Its track pushed down a little where it bends.
+    let mut pushed = laying.tracks[0].clone();
+    for p in pushed.points.iter_mut().skip(1).rev().skip(1) {
+        p.y -= 0.1;
+    }
+    let again = record_again(
+        &r,
+        &laying.route,
+        std::slice::from_ref(&pushed),
+        &laying.vias,
+    );
+    assert_eq!(again.id, laying.route.id);
+    assert_eq!(again.tracks, laying.route.tracks);
+    assert_eq!(again.legs.len(), laying.route.legs.len());
+    assert_eq!((again.from, again.to), (laying.route.from, laying.route.to));
+    let board = Board {
+        tracks: vec![pushed],
+        routes: vec![again.clone()],
+        ..Board::default()
+    };
+    assert!(again.intact(&board));
+    assert!(!laying.route.intact(&board));
+}
+
+#[test]
+fn lay_drawn_finds_its_pads() {
+    let r = router((10.0, 10.0));
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    let id = Uuid::new_v4();
+    let to = Pt::new(20.0, 0.0);
+    let laying = lay_drawn(
+        &r,
+        start,
+        (TOP, Style::Diagonal, 0.2),
+        id,
+        vec![Pt::ORIGIN, to],
+    );
+    assert_eq!(laying.tracks.len(), 1);
+    assert_eq!(laying.tracks[0].id, id);
+    assert_eq!(laying.route.tracks, vec![id]);
+    assert_eq!(laying.route.from_pad, Some(pad_ref(&r, 0.0)));
+    assert_eq!(laying.route.to_pad, Some(pad_ref(&r, 20.0)));
+    assert!(laying.route.intact(&board_with(&laying)));
+    // Ended in the open: that end is a point.
+    let open = Pt::new(5.0, 3.0);
+    let laying = lay_drawn(
+        &r,
+        start,
+        (TOP, Style::Diagonal, 0.2),
+        id,
+        vec![Pt::ORIGIN, open],
+    );
+    assert_eq!(laying.route.to_pad, None);
+    assert_eq!(laying.route.to, open);
+}

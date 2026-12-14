@@ -1921,3 +1921,38 @@ original Swift sources have been removed from the repository.
   and made crowded (half its connections laid first) for R16b. Tests in
   `tests/shove.rs` and `tests/push_route.rs`. No drawing file format
   change.
+- **2026-12-14 (R16a):** push and shove in the Route tool. A new
+  `ecad-core` module `shove/`: `shove` pushes other nets' laid tracks and
+  vias out of new copper's way on a clone of the router (a track walked
+  round an octagonal room on its own side, `shove/hull.rs`; a via moved
+  straight away, its tracks following), what they run into in turn, at
+  most 3 deep, 32 pushes, 2 mm; pads, holes, keep-outs, pinned routes and
+  copper with no record refuse, each saying why. `Shoved` keeps ids and
+  each moved route's record made again (`laid::record_again`), so it
+  stays intact, re-flows and can be pushed again; `Board::apply_shove`
+  puts it in; `Pushable` says what may move; `shove_step` is a click's
+  step; `check_shove` refuses a new Design Check error or a moved route
+  no longer joining its pads. `Router` gains `add_in`, `shift`,
+  `start_of`, `via_in_the_way` (and `via_fits` uses it, same answers),
+  and `shoved`. Tracks finished with the Route tool are laid routes
+  (`laid::lay_drawn`, in their net class's style), so they re-flow, can
+  be pushed later and aren't merged by tidying. In the app
+  (`sheet_view/shove_route.rs`), a blocked click pushes copper aside when
+  **Push copper aside** is on (`push_aside.rs`, `push-aside.txt`, on by
+  default; a check box under the Connections card's Engine row, Cmd-K
+  `toggle-push-aside`): the preview shows the step clear, the moved
+  copper as ghosts and "Pushes a track aside"; the moves wait with the
+  route and go on with the track as one undo; Backspace forgets shoves
+  for corners taken back; **V** starts a fresh route at the via; Tab
+  routes round the copper as it will be. A 45° track walked round a 45°
+  room keeps its walked corners, so only the stretch by the pusher
+  moves. 36Keys as saved (9 tracks, 13 vias, 9 intact laid routes, 14
+  connections needing a track): 9 tracks and no via may move (the laid
+  vias are in pads); no click step from a pad is blocked by laid copper
+  (13 by pads and holes, 1 by the keep-out, all still refused, now with
+  "pads don't move"); of 18 new tracks 0.3 mm beside the laid tracks, 4
+  shove and pass Design Check (depth 1, at most 0.18 mm), 10 meet pads, 2
+  the keep-out, 2 a via in a pad; a shove takes at most 0.5 ms, 46 ms with
+  its two Design Checks. Tests: `tests/shove.rs` (13), `shove/tests.rs`,
+  `route/tests.rs`, `laid/tests.rs`, `push_aside.rs`. No drawing file
+  format change.

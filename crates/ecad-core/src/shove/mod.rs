@@ -1,0 +1,1149 @@
+//! Push and shove (R16a): other nets' copper pushed aside to make room for
+//! new copper, by the router's rules. Only the tracks and vias of laid
+//! routes that are still as laid move (the router's and the Route tool's);
+//! pads, holes, keep-outs and copper drawn or changed by hand stay. A track
+//! is walked round the room the copper pushing it needs and tidied; a via
+//! moves straight away and its tracks follow. What a pushed piece runs
+//! into is pushed in turn, at most [`SHOVE_DEPTH`] deep, and nothing moves
+//! more than [`SHOVE_MOST`]. The moved routes' records are made again, so
+//! they still re-flow and can be pushed again. [`check_shove`] runs Design
+//! Check before and after, for what the router can't see.
+
+mod hull;
+#[cfg(test)]
+mod tests;
+
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use uuid::Uuid;
+
+use crate::band::{finish, tighten, Style};
+use crate::board::{Board, CopperLayer, Track, Via};
+use crate::board_copper::{polygon_contains, BoardCopper};
+use crate::copper_index::{Clash, Item, Shape};
+use crate::footprint::Footprint;
+use crate::geometry::{Geometry, Pt};
+use crate::laid::{record_again, LaidRoute, Laying, Reflowed};
+use crate::model::Drawing;
+use crate::route::{bends, Router, Start};
+use crate::suggest::Why;
+use hull::{room, walk_round, Walk};
+
+/// The deepest push: what the new track moves is 1 deep, what that moves
+/// 2, then 3.
+pub const SHOVE_DEPTH: usize = 3;
+/// The furthest a track's corner or a via may end up from where it was,
+/// millimetres.
+pub const SHOVE_MOST: f64 = 2.0;
+/// The most pushes in one shove, all copper together.
+const SHOVE_MOVES: usize = 32;
+/// Room left beyond the rule, millimetres, so a pushed piece isn't a
+/// rounding error from a clash.
+const ROOM: f64 = 0.01;
+/// How near a track's end must be to a via's centre to be on it,
+/// millimetres.
+const ON: f64 = 0.001;
+
+/// Other nets' copper pushed aside to make room for a new track: what
+/// moved, as it is once pushed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shoved {
+    /// Tracks pushed, each with its id, layer and width as before and new
+    /// corners.
+    pub tracks: Vec<Track>,
+    /// Vias pushed, each with its id, size and span as before.
+    pub vias: Vec<Via>,
+    /// The records of the laid routes they belong to, made again for the
+    /// new copper (same id), so they still re-flow and can be pushed again.
+    pub routes: Vec<LaidRoute>,
+    /// How deep the pushing went (0 when nothing moved).
+    pub depth: usize,
+    /// The furthest anything moved, millimetres.
+    pub most: f64,
+}
+
+impl Shoved {
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.vias.is_empty()
+    }
+
+    /// In a few words: "Pushes a track aside", "Pushes 2 tracks and a via
+    /// aside".
+    pub fn note(&self) -> String {
+        let count = |n: usize, one: &str| match n {
+            0 => None,
+            1 => Some(format!("a {one}")),
+            n => Some(format!("{n} {one}s")),
+        };
+        let what: Vec<String> = [
+            count(self.tracks.len(), "track"),
+            count(self.vias.len(), "via"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if what.is_empty() {
+            return String::new();
+        }
+        format!("Pushes {} aside", what.join(" and "))
+    }
+
+    /// Each moved route as a route laid again, to draw as a ghost over
+    /// `board` (its old copper fades): the old record, and a laying of all
+    /// its tracks and vias as they'd be (moved ones replaced) with the new
+    /// record.
+    pub fn ghosts(&self, board: &Board) -> Vec<Reflowed> {
+        self.routes
+            .iter()
+            .filter_map(|route| {
+                let old = board.routes.iter().find(|r| r.id == route.id)?;
+                let tracks = route
+                    .tracks
+                    .iter()
+                    .filter_map(|id| {
+                        self.tracks
+                            .iter()
+                            .chain(&board.tracks)
+                            .find(|t| t.id == *id)
+                            .cloned()
+                    })
+                    .collect();
+                let vias = route
+                    .vias
+                    .iter()
+                    .filter_map(|id| {
+                        self.vias
+                            .iter()
+                            .chain(&board.vias)
+                            .find(|v| v.id == *id)
+                            .cloned()
+                    })
+                    .collect();
+                Some(Reflowed {
+                    old: old.clone(),
+                    laying: Laying {
+                        tracks,
+                        vias,
+                        route: route.clone(),
+                        more: Vec::new(),
+                    },
+                    kept: true,
+                })
+            })
+            .collect()
+    }
+}
+
+impl Board {
+    /// Put `shoved` in place: each track, via and route record replaces the
+    /// one with its id (one gone meanwhile is skipped).
+    pub fn apply_shove(&mut self, shoved: &Shoved) {
+        for track in &shoved.tracks {
+            if let Some(old) = self.tracks.iter_mut().find(|t| t.id == track.id) {
+                *old = track.clone();
+            }
+        }
+        for via in &shoved.vias {
+            if let Some(old) = self.vias.iter_mut().find(|v| v.id == via.id) {
+                *old = via.clone();
+            }
+        }
+        for route in &shoved.routes {
+            if let Some(old) = self.routes.iter_mut().find(|r| r.id == route.id) {
+                *old = route.clone();
+            }
+        }
+    }
+}
+
+impl Router {
+    /// This router with `shoved`'s copper moved where it was pushed, as if
+    /// made again from the board with the shove put in.
+    pub fn shoved(&self, shoved: &Shoved) -> Router {
+        let mut router = self.clone();
+        router.shift(&shoved.tracks, &shoved.vias);
+        router
+    }
+}
+
+/// The copper a shove may move: the tracks and vias of the board's laid
+/// routes that [`movable`] allows, as the route or run began. Copper laid
+/// since (by the same run) isn't in it, so it stays.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pushable {
+    pub tracks: HashSet<Uuid>,
+    pub vias: HashSet<Uuid>,
+}
+
+impl Pushable {
+    /// What may move on the board in `drawing` now.
+    pub fn of(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Self {
+        let Some(board) = drawing
+            .board_page_index()
+            .and_then(|page| drawing.pages[page].board.as_ref())
+        else {
+            return Self::default();
+        };
+        Self::on(board, &BoardCopper::new(drawing, footprints))
+    }
+
+    /// What may move on `board`, whose copper is `copper`.
+    pub fn on(board: &Board, copper: &BoardCopper) -> Self {
+        let fixed = movable(board, copper);
+        Self {
+            tracks: fixed.tracks,
+            vias: fixed.vias,
+        }
+    }
+}
+
+/// What may move on a board, and why the rest of its laid copper stays.
+struct Movable {
+    tracks: HashSet<Uuid>,
+    vias: HashSet<Uuid>,
+    /// Laid copper that stays, and why, in words that follow a clash's
+    /// reason.
+    why: HashMap<Uuid, &'static str>,
+}
+
+/// What may move on `board` (whose copper is `copper`): the copper of every
+/// laid route still as laid, except a via in a pad of its net, and copper
+/// that copper outside its route meets away from its ends (moving it would
+/// leave that copper behind).
+fn movable(board: &Board, copper: &BoardCopper) -> Movable {
+    let mut out = Movable {
+        tracks: HashSet::new(),
+        vias: HashSet::new(),
+        why: HashMap::new(),
+    };
+    let base = copper.track_base();
+    let via_base = base + copper.tracks.len();
+    let track_group = |id: Uuid| {
+        copper
+            .tracks
+            .iter()
+            .position(|t| t.id == id)
+            .map(|t| copper.group[base + t])
+    };
+    let via_group = |id: Uuid| {
+        copper
+            .vias
+            .iter()
+            .position(|v| v.id == id)
+            .map(|v| copper.group[via_base + v])
+    };
+    for route in board.routes.iter().filter(|r| r.intact(board)) {
+        let ours = |id: &Uuid| route.tracks.contains(id) || route.vias.contains(id);
+        for id in &route.vias {
+            let (Some(via), Some(group)) =
+                (board.vias.iter().find(|v| v.id == *id), via_group(*id))
+            else {
+                continue;
+            };
+            let in_pad = copper.pads.iter().enumerate().any(|(p, pad)| {
+                copper.group[p] == group && pad.layers & via.layers() != 0 && pad.contains(via.at)
+            });
+            let met = copper.tracks.iter().enumerate().any(|(t, track)| {
+                !ours(&track.id)
+                    && copper.group[base + t] == group
+                    && track
+                        .points
+                        .iter()
+                        .any(|p| p.distance(via.at) <= via.diameter / 2.0)
+            }) || copper.vias.iter().enumerate().any(|(v, other)| {
+                !ours(&other.id)
+                    && copper.group[via_base + v] == group
+                    && other.at.distance(via.at) <= via.diameter / 2.0
+            });
+            if in_pad {
+                out.why.insert(*id, "a via in a pad stays");
+            } else if met {
+                out.why.insert(*id, "other copper meets it there");
+            } else {
+                out.vias.insert(*id);
+            }
+        }
+        for id in &route.tracks {
+            let (Some(track), Some(group)) =
+                (board.tracks.iter().find(|t| t.id == *id), track_group(*id))
+            else {
+                continue;
+            };
+            let (first, last) = match (track.points.first(), track.points.last()) {
+                (Some(a), Some(b)) => (*a, *b),
+                _ => continue,
+            };
+            // Meeting it at an end is fine: its ends stay where they are.
+            let on_it = |p: Pt, reach: f64| {
+                p.distance(first) > reach
+                    && p.distance(last) > reach
+                    && track
+                        .points
+                        .windows(2)
+                        .any(|w| Geometry::distance_to_segment(p, w[0], w[1]) <= reach)
+            };
+            let met = copper.tracks.iter().enumerate().any(|(t, other)| {
+                !ours(&other.id)
+                    && other.layer == track.layer
+                    && copper.group[base + t] == group
+                    && [other.points.first(), other.points.last()]
+                        .into_iter()
+                        .flatten()
+                        .any(|p| on_it(*p, ON))
+            }) || copper.vias.iter().enumerate().any(|(v, via)| {
+                !ours(&via.id)
+                    && copper.group[via_base + v] == group
+                    && on_it(via.at, via.diameter / 2.0)
+            });
+            if met {
+                out.why.insert(*id, "other copper meets it there");
+            } else {
+                out.tracks.insert(*id);
+            }
+        }
+    }
+    out
+}
+
+/// A piece of copper being pushed or pushing: a track or via by id.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+enum Key {
+    Track(Uuid),
+    Via(Uuid),
+}
+
+/// How a piece of copper came to move: how deep, and what pushed it.
+#[derive(Copy, Clone, Debug)]
+struct Mark {
+    depth: usize,
+    parent: Option<Key>,
+}
+
+/// The piece of a pusher in the way: its ends (the same for a via), and
+/// its half-width or radius.
+type Piece = (Pt, Pt, f64);
+
+/// A shove under way: the working router, with the copper as pushed so
+/// far, and what's moved.
+struct Shove<'a> {
+    board: &'a Board,
+    work: Router,
+    /// The new copper's own start (with its group).
+    own: Start,
+    /// A route started in the open may land on copper at its ends.
+    open_ends: Vec<Pt>,
+    new: HashSet<Uuid>,
+    movable: Movable,
+    may: &'a Pushable,
+    /// The board's laid routes each track and via belongs to.
+    route_of: HashMap<Uuid, usize>,
+    marks: HashMap<Key, Mark>,
+    /// The copper moved, in the order it first moved.
+    order: Vec<Key>,
+    queue: VecDeque<Key>,
+    pushes: usize,
+}
+
+/// A refusal at `at`.
+fn why(reason: String, at: Pt) -> Why {
+    Why {
+        reason,
+        at: Some(at),
+        fix: None,
+    }
+}
+
+/// `text` with its first letter a capital.
+fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// Whether every piece of `points` is level, upright or at 45°.
+fn octagonal(points: &[Pt]) -> bool {
+    points.windows(2).all(|w| {
+        let (dx, dy) = ((w[1].x - w[0].x).abs(), (w[1].y - w[0].y).abs());
+        dx < 1e-6 || dy < 1e-6 || (dx - dy).abs() < 1e-6
+    })
+}
+
+/// `points` without repeated corners or corners in the middle of a
+/// straight run.
+fn straighten(points: Vec<Pt>) -> Vec<Pt> {
+    let mut out: Vec<Pt> = Vec::with_capacity(points.len());
+    for p in points {
+        if out.last().is_some_and(|q| q.distance(p) < 1e-9) {
+            continue;
+        }
+        if let [.., a, b] = out[..] {
+            let (u, v) = (b - a, p - b);
+            let cross = u.x * v.y - u.y * v.x;
+            if cross.abs() < 1e-9 * u.length().max(1.0) * v.length().max(1.0) && u.dot(v) > 0.0 {
+                out.pop();
+            }
+        }
+        out.push(p);
+    }
+    out
+}
+
+/// The distance from `p` to the path through `points`.
+fn to_path(p: Pt, points: &[Pt]) -> f64 {
+    match points {
+        [] => f64::MAX,
+        [only] => p.distance(*only),
+        _ => points
+            .windows(2)
+            .map(|w| Geometry::distance_to_segment(p, w[0], w[1]))
+            .fold(f64::MAX, f64::min),
+    }
+}
+
+impl Shove<'_> {
+    fn track_at(&self, id: Uuid) -> Option<usize> {
+        self.work.copper().tracks.iter().position(|t| t.id == id)
+    }
+
+    fn via_at(&self, id: Uuid) -> Option<usize> {
+        self.work.copper().vias.iter().position(|v| v.id == id)
+    }
+
+    /// What a route from `key`'s copper is: its group and net.
+    fn start_of(&self, key: Key) -> Start {
+        let copper = self.work.copper();
+        let item = match key {
+            Key::Track(id) => self.track_at(id).map(|t| copper.track_base() + t),
+            Key::Via(id) => self
+                .via_at(id)
+                .map(|v| copper.track_base() + copper.tracks.len() + v),
+        };
+        match item {
+            Some(_) if self.is_new(key) => self.own,
+            Some(item) => self.work.start_of(item),
+            None => self.own,
+        }
+    }
+
+    fn is_new(&self, key: Key) -> bool {
+        match key {
+            Key::Track(id) | Key::Via(id) => self.new.contains(&id),
+        }
+    }
+
+    /// The copper `shape` is, when it's a track or via.
+    fn key_of(&self, shape: &Shape) -> Option<Key> {
+        let copper = self.work.copper();
+        match shape.item {
+            Item::Track { track, .. } => Some(Key::Track(copper.tracks[track].id)),
+            Item::Via(v) => Some(Key::Via(copper.vias[v].id)),
+            Item::Pad(_) | Item::Keepout(_) => None,
+        }
+    }
+
+    /// The worst clash of `key`'s copper as it is now, and its piece in
+    /// the way.
+    fn clash_of(&self, key: Key) -> Option<(Clash, Piece)> {
+        let start = self.start_of(key);
+        let open = self.is_new(key) && !self.open_ends.is_empty();
+        let other = |shape: &Shape| {
+            !start.owns(shape)
+                && !(open
+                    && self
+                        .open_ends
+                        .iter()
+                        .any(|&end| shape.distance_to_segment(end, end) <= 0.0))
+        };
+        let needs = |shape: &Shape| self.work.needs(start, shape);
+        let copper = self.work.copper();
+        match key {
+            Key::Track(id) => {
+                let track = &copper.tracks[self.track_at(id)?];
+                let half = track.width / 2.0;
+                track
+                    .segments()
+                    .into_iter()
+                    .filter_map(|(a, b)| {
+                        self.work
+                            .index()
+                            .clash(track.layer, (a, b, half), other, needs)
+                            .map(|clash| (clash, (a, b, half)))
+                    })
+                    .min_by(|x, y| (x.0.has - x.0.needs).total_cmp(&(y.0.has - y.0.needs)))
+            }
+            Key::Via(id) => {
+                let via = &copper.vias[self.via_at(id)?];
+                let r = via.diameter / 2.0;
+                let clash = self.work.via_in_the_way(start, via.at, r)?;
+                let shape = &self.work.index().shapes[clash.shape];
+                other(shape).then_some((clash, (via.at, via.at, r)))
+            }
+        }
+    }
+
+    /// The copper above `key`: what pushed it, what pushed that, and so on.
+    fn above(&self, key: Key) -> Vec<Key> {
+        let mut out = Vec::new();
+        let mut at = self.marks.get(&key).and_then(|m| m.parent);
+        while let Some(k) = at {
+            if out.contains(&k) || out.len() > SHOVE_MOVES {
+                break;
+            }
+            out.push(k);
+            at = self.marks.get(&k).and_then(|m| m.parent);
+        }
+        out
+    }
+
+    /// Whether `key` may move: movable now, and in what the shove may move.
+    fn may_move(&self, key: Key) -> bool {
+        match key {
+            Key::Track(id) => self.movable.tracks.contains(&id) && self.may.tracks.contains(&id),
+            Key::Via(id) => self.movable.vias.contains(&id) && self.may.vias.contains(&id),
+        }
+    }
+
+    /// Why `key` can't move, after the clash's reason.
+    fn stays(&self, key: Key) -> &'static str {
+        let (Key::Track(id) | Key::Via(id)) = key;
+        if let Some(why) = self.movable.why.get(&id) {
+            return why;
+        }
+        let laid = match key {
+            Key::Track(id) => self.movable.tracks.contains(&id),
+            Key::Via(id) => self.movable.vias.contains(&id),
+        };
+        if laid {
+            "it was laid in this run, so it stays"
+        } else {
+            "it was drawn or changed by hand, so it stays"
+        }
+    }
+
+    /// Mark `key` moved by `pusher` and queue it to push in turn.
+    fn moved(&mut self, key: Key, pusher: Key) {
+        let depth = self.marks.get(&pusher).map_or(0, |m| m.depth) + 1;
+        let mark = self.marks.entry(key).or_insert(Mark {
+            depth,
+            parent: Some(pusher),
+        });
+        mark.depth = mark.depth.max(depth);
+        mark.parent = Some(pusher);
+        if !self.order.contains(&key) {
+            self.order.push(key);
+        }
+        self.queue.push_back(key);
+    }
+
+    /// A push more, and how deep it is; or why not.
+    fn count(&mut self, pusher: Key, at: Pt) -> Result<(), Why> {
+        let depth = self.marks.get(&pusher).map_or(0, |m| m.depth) + 1;
+        if depth > SHOVE_DEPTH {
+            return Err(why(
+                format!("Pushing aside would move copper more than {SHOVE_DEPTH} deep"),
+                at,
+            ));
+        }
+        self.pushes += 1;
+        if self.pushes > SHOVE_MOVES {
+            return Err(why("Too much copper to push aside".into(), at));
+        }
+        Ok(())
+    }
+
+    /// Push everything in the queue clear of what's round it.
+    fn run(&mut self) -> Result<(), Why> {
+        while let Some(pusher) = self.queue.pop_front() {
+            while let Some((clash, piece)) = self.clash_of(pusher) {
+                let shape = self.work.index().shapes[clash.shape].clone();
+                let at = shape.bounds.center();
+                let reason = self.work.reason(&clash);
+                let Some(other) = self.key_of(&shape) else {
+                    let what = match shape.item {
+                        Item::Keepout(_) => "keep-outs don't move",
+                        _ => "pads don't move",
+                    };
+                    return Err(why(format!("{reason}; {what}"), at));
+                };
+                if self.is_new(other) || self.above(pusher).contains(&other) {
+                    let what = self.work.describe(&shape);
+                    return Err(why(format!("No room to push {what} aside"), at));
+                }
+                if !self.may_move(other) {
+                    return Err(why(format!("{reason}; {}", self.stays(other)), at));
+                }
+                self.count(pusher, at)?;
+                match other {
+                    Key::Track(id) => self.push_track(id, pusher, &clash, piece)?,
+                    Key::Via(id) => self.push_via(id, pusher, clash.needs, piece)?,
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The style of the route `id` is in.
+    fn style_of(&self, id: Uuid) -> Style {
+        self.route_of
+            .get(&id)
+            .map_or(Style::Diagonal, |&r| self.board.routes[r].style)
+    }
+
+    /// Push track `id` clear of `pusher`'s piece `(a, b, p)`.
+    fn push_track(
+        &mut self,
+        id: Uuid,
+        pusher: Key,
+        clash: &Clash,
+        (a, b, p): Piece,
+    ) -> Result<(), Why> {
+        let shape = self.work.index().shapes[clash.shape].clone();
+        let at = shape.bounds.center();
+        let what = self.work.describe(&shape);
+        let t = self
+            .track_at(id)
+            .ok_or_else(|| why(format!("No room to push {what} aside"), at))?;
+        let start = self.start_of(Key::Track(id));
+        let half = self.work.copper().tracks[t].width / 2.0;
+        let r = clash.needs + p + half + ROOM;
+        let room = room(a, b, r);
+        let mut via_pushed = false;
+        let walked = loop {
+            let track = &self.work.copper().tracks[t];
+            match walk_round(&track.points, &room, (a, b)) {
+                Walk::Clear => return Err(why(format!("No room to push {what} aside"), at)),
+                Walk::Crosses => {
+                    let by = if self.is_new(pusher) {
+                        "The new track"
+                    } else {
+                        "Copper pushed aside"
+                    };
+                    return Err(why(format!("{by} would cross {what}"), at));
+                }
+                Walk::EndInside(end) => {
+                    let point = if end == 0 {
+                        track.points[0]
+                    } else {
+                        track.points[track.points.len() - 1]
+                    };
+                    let via = (!via_pushed)
+                        .then(|| self.route_via_at(id, point))
+                        .flatten();
+                    match via {
+                        Some(via) if self.may_move(Key::Via(via)) => {
+                            self.count(pusher, at)?;
+                            self.push_via(via, pusher, clash.needs, (a, b, p))?;
+                            via_pushed = true;
+                        }
+                        _ => {
+                            let there = self.what_is_at(point, track.layer);
+                            return Err(why(
+                                format!("{} ends in the way, at {there}", capital(&what)),
+                                point,
+                            ));
+                        }
+                    }
+                }
+                Walk::Round(points) => break points,
+            }
+        };
+        let track = self.work.copper().tracks[t].clone();
+        let layer = track.layer;
+        let points = self.tidy(&track.points, walked, start, (layer, half), id);
+        if points == track.points {
+            return Err(why(format!("No room to push {what} aside"), at));
+        }
+        let outline = &self.board.outline;
+        if outline.len() >= 3 && points.iter().any(|q| !polygon_contains(outline, *q)) {
+            return Err(why(
+                format!("Pushing aside would take {what} off the board"),
+                at,
+            ));
+        }
+        if let Some(was) = self.board.tracks.iter().find(|t| t.id == id) {
+            if points
+                .iter()
+                .any(|q| to_path(*q, &was.points) > SHOVE_MOST + 1e-9)
+            {
+                return Err(why(
+                    format!("{} would move more than {SHOVE_MOST:.0} mm", capital(&what)),
+                    at,
+                ));
+            }
+        }
+        let pushed = Track { points, ..track };
+        self.work.shift(&[pushed], &[]);
+        self.moved(Key::Track(id), pusher);
+        Ok(())
+    }
+
+    /// `walked` (`line` walked round a room) with the stretch that changed
+    /// tidied: taken tight where a straight run is clear, then given its
+    /// route's style (the walked corners, already 45°, kept if the style
+    /// can't be had everywhere).
+    fn tidy(
+        &self,
+        line: &[Pt],
+        walked: Vec<Pt>,
+        start: Start,
+        (layer, half): (CopperLayer, f64),
+        id: Uuid,
+    ) -> Vec<Pt> {
+        let same = |p: &Pt, q: &Pt| p.distance(*q) < 1e-9;
+        let prefix = line
+            .iter()
+            .zip(&walked)
+            .take_while(|(p, q)| same(p, q))
+            .count();
+        let suffix = line
+            .iter()
+            .rev()
+            .zip(walked.iter().rev())
+            .take_while(|(p, q)| same(p, q))
+            .count();
+        let lo = prefix.saturating_sub(1);
+        let hi = walked.len().saturating_sub(suffix).min(walked.len() - 1);
+        if hi <= lo {
+            return walked;
+        }
+        let stretch = &walked[lo..=hi];
+        let tidy = match self.style_of(id) {
+            // Walked round a 45° room, a 45° track is 45° already: kept
+            // as walked, so the rest of it stays put (taken tight, the
+            // jog would slide along to the corners either side).
+            Style::Diagonal if octagonal(stretch) => stretch.to_vec(),
+            Style::Diagonal => {
+                let tight = tighten(&self.work, start, (layer, half), stretch);
+                let (redrawn, all) =
+                    finish(&self.work, start, (layer, half), tight, Style::Diagonal);
+                if all {
+                    redrawn
+                } else {
+                    stretch.to_vec()
+                }
+            }
+            Style::AnyAngle => tighten(&self.work, start, (layer, half), stretch),
+        };
+        let mut out: Vec<Pt> = walked[..lo].to_vec();
+        out.extend(tidy);
+        out.extend_from_slice(&walked[hi + 1..]);
+        straighten(out)
+    }
+
+    /// The via of track `id`'s route at `point`, if any.
+    fn route_via_at(&self, id: Uuid, point: Pt) -> Option<Uuid> {
+        let route = &self.board.routes[*self.route_of.get(&id)?];
+        route.vias.iter().copied().find(|v| {
+            self.via_at(*v)
+                .is_some_and(|i| self.work.copper().vias[i].at.distance(point) <= ON)
+        })
+    }
+
+    /// What's at `point` on `layer`, in words: "U2 pad 3", "a via that
+    /// stays".
+    fn what_is_at(&self, point: Pt, layer: CopperLayer) -> String {
+        let copper = self.work.copper();
+        if let Some(pad) = copper
+            .pads
+            .iter()
+            .find(|pad| pad.has_layer(layer) && pad.contains(point))
+        {
+            return format!("{} pad {}", pad.reference, pad.number);
+        }
+        if copper
+            .vias
+            .iter()
+            .any(|via| via.at.distance(point) <= via.diameter / 2.0)
+        {
+            return "a via that stays".into();
+        }
+        "a corner that stays".into()
+    }
+
+    /// Push via `id` straight away from `pusher`'s piece `(a, b, p)`,
+    /// `needs` apart (at least the fab's via gap); its tracks follow.
+    fn push_via(&mut self, id: Uuid, pusher: Key, needs: f64, (a, b, p): Piece) -> Result<(), Why> {
+        let v = self
+            .via_at(id)
+            .ok_or_else(|| why("No room to push a via aside".into(), a))?;
+        let via = self.work.copper().vias[v].clone();
+        let start = self.start_of(Key::Via(id));
+        let shape = self
+            .work
+            .index()
+            .shapes
+            .iter()
+            .find(|s| s.item == Item::Via(v))
+            .cloned();
+        let what = shape
+            .as_ref()
+            .map_or_else(|| "a via".to_string(), |s| self.work.describe(s));
+        let fab = self.work.limits().fab;
+        let c = via.at;
+        let vr = via.diameter / 2.0;
+        let far = needs.max(fab.via_gap) + p + vr + ROOM;
+        let refuse = |reason: &str| Err(why(format!("No room to push {what} aside: {reason}"), c));
+        let moved_to = if a.distance(b) < 1e-9 {
+            (c - a).unit().map(|n| a + n * far)
+        } else {
+            let ab = b - a;
+            let t = ((c - a).dot(ab) / ab.dot(ab)).clamp(0.0, 1.0);
+            let f = a + ab * t;
+            let left = Pt::new(-ab.y, ab.x).unit();
+            (c - f).unit().or(left).map(|n| f + n * far)
+        };
+        let Some(to) = moved_to else {
+            return refuse("it's right on what pushes it");
+        };
+        let outline = &self.board.outline;
+        if outline.len() >= 3 {
+            if !polygon_contains(outline, to) {
+                return refuse("it would leave the board");
+            }
+            let n = outline.len();
+            let edge = fab.edge + vr;
+            if (0..n)
+                .any(|i| Geometry::distance_to_segment(to, outline[i], outline[(i + 1) % n]) < edge)
+            {
+                return refuse("too near the board's edge");
+            }
+        }
+        if !crate::keepout::via_clear(&self.work.copper().keepouts, to, vr) {
+            return refuse("a keep-out is there");
+        }
+        let was = self
+            .board
+            .vias
+            .iter()
+            .find(|w| w.id == id)
+            .map_or(c, |w| w.at);
+        if to.distance(was) > SHOVE_MOST + 1e-9 {
+            return refuse(&format!("it would move more than {SHOVE_MOST:.0} mm"));
+        }
+        // Its tracks follow: the end at the via moves with it, the piece
+        // into it bent again.
+        let style = self.style_of(id);
+        let ids: Vec<Uuid> = self
+            .route_of
+            .get(&id)
+            .map(|&r| self.board.routes[r].tracks.clone())
+            .unwrap_or_default();
+        let mut tracks = Vec::new();
+        for track_id in ids {
+            let Some(t) = self.track_at(track_id) else {
+                continue;
+            };
+            let track = self.work.copper().tracks[t].clone();
+            let half = track.width / 2.0;
+            let mut points = track.points.clone();
+            let mut changed = false;
+            for end in [false, true] {
+                if end {
+                    points.reverse();
+                }
+                if points.last().is_some_and(|q| q.distance(c) <= ON) && points.len() >= 2 {
+                    points.pop();
+                    let q = *points.last().unwrap_or(&to);
+                    let ways = match style {
+                        Style::AnyAngle => vec![vec![to]],
+                        Style::Diagonal => bends(q, to),
+                    };
+                    let way = ways
+                        .iter()
+                        .find(|way| {
+                            self.work
+                                .in_the_way(start, track.layer, half, q, way, to)
+                                .is_none()
+                        })
+                        .or(ways.first())
+                        .cloned()
+                        .unwrap_or_else(|| vec![to]);
+                    points.extend(way);
+                    changed = true;
+                }
+                if end {
+                    points.reverse();
+                }
+            }
+            if changed {
+                points.dedup_by(|p, q| p.distance(*q) < 1e-9);
+                tracks.push(Track { points, ..track });
+            }
+        }
+        let pushed = Via { at: to, ..via };
+        self.work.shift(&tracks, &[pushed]);
+        self.moved(Key::Via(id), pusher);
+        // The tracks move at the via's depth, with its parent.
+        let mark = self.marks[&Key::Via(id)];
+        for track in &tracks {
+            let key = Key::Track(track.id);
+            let entry = self.marks.entry(key).or_insert(mark);
+            entry.depth = entry.depth.max(mark.depth);
+            entry.parent = mark.parent;
+            if !self.order.contains(&key) {
+                self.order.push(key);
+            }
+            self.queue.push_back(key);
+        }
+        Ok(())
+    }
+
+    /// The result, once everything is clear.
+    fn result(self) -> Shoved {
+        let copper = self.work.copper();
+        let moved: Vec<Key> = self
+            .order
+            .iter()
+            .copied()
+            .filter(|k| !self.is_new(*k))
+            .collect();
+        let has = |key: Key| moved.contains(&key);
+        let tracks: Vec<Track> = self
+            .board
+            .tracks
+            .iter()
+            .filter(|t| has(Key::Track(t.id)))
+            .filter_map(|t| copper.tracks.iter().find(|w| w.id == t.id).cloned())
+            .collect();
+        let vias: Vec<Via> = self
+            .board
+            .vias
+            .iter()
+            .filter(|v| has(Key::Via(v.id)))
+            .filter_map(|v| copper.vias.iter().find(|w| w.id == v.id).cloned())
+            .collect();
+        let routes = self
+            .board
+            .routes
+            .iter()
+            .filter(|route| {
+                route.tracks.iter().any(|id| has(Key::Track(*id)))
+                    || route.vias.iter().any(|id| has(Key::Via(*id)))
+            })
+            .map(|route| record_again(&self.work, route, &copper.tracks, &copper.vias))
+            .collect();
+        let depth = moved
+            .iter()
+            .filter_map(|k| self.marks.get(k))
+            .map(|m| m.depth)
+            .max()
+            .unwrap_or(0);
+        let track_most = tracks.iter().filter_map(|t| {
+            let was = self.board.tracks.iter().find(|w| w.id == t.id)?;
+            Some(
+                t.points
+                    .iter()
+                    .map(|q| to_path(*q, &was.points))
+                    .fold(0.0, f64::max),
+            )
+        });
+        let via_most = vias.iter().filter_map(|v| {
+            let was = self.board.vias.iter().find(|w| w.id == v.id)?;
+            Some(v.at.distance(was.at))
+        });
+        let most = track_most.chain(via_most).fold(0.0, f64::max);
+        Shoved {
+            tracks,
+            vias,
+            routes,
+            depth,
+            most,
+        }
+    }
+}
+
+/// New copper (`tracks` and `vias` from `start`'s copper, not yet on the
+/// board) with the copper in its way on `board` pushed aside, round the
+/// copper `router` knows (the board's, without the new copper); only
+/// copper in `may` that is still movable moves. Or why not. Geometry and
+/// the router's rules only: see [`check_shove`].
+pub fn shove(
+    board: &Board,
+    router: &Router,
+    start: Start,
+    (tracks, vias): (&[Track], &[Via]),
+    may: &Pushable,
+) -> Result<Shoved, Why> {
+    let mut work = router.clone();
+    // A route started in the open is a group of its own, of no net.
+    let group = start.group.unwrap_or(router.copper().group.len());
+    work.add_in(tracks, vias, group);
+    work.refile();
+    let open_ends = if start.group.is_none() {
+        tracks
+            .iter()
+            .flat_map(|t| [t.points.first(), t.points.last()])
+            .flatten()
+            .copied()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut route_of = HashMap::new();
+    for (r, route) in board.routes.iter().enumerate() {
+        for id in route.tracks.iter().chain(&route.vias) {
+            route_of.insert(*id, r);
+        }
+    }
+    let new: HashSet<Uuid> = tracks
+        .iter()
+        .map(|t| t.id)
+        .chain(vias.iter().map(|v| v.id))
+        .collect();
+    let keys: Vec<Key> = tracks
+        .iter()
+        .map(|t| Key::Track(t.id))
+        .chain(vias.iter().map(|v| Key::Via(v.id)))
+        .collect();
+    let mut shove = Shove {
+        board,
+        movable: movable(board, router.copper()),
+        work,
+        own: Start {
+            group: Some(group),
+            net: start.net,
+        },
+        open_ends,
+        new,
+        may,
+        route_of,
+        marks: keys
+            .iter()
+            .map(|k| {
+                (
+                    *k,
+                    Mark {
+                        depth: 0,
+                        parent: None,
+                    },
+                )
+            })
+            .collect(),
+        order: Vec::new(),
+        queue: keys.iter().copied().collect(),
+        pushes: 0,
+    };
+    shove.run()?;
+    // Everything once more, as it ends up: nothing may clash.
+    for key in keys.iter().chain(&shove.order) {
+        if let Some((clash, _)) = shove.clash_of(*key) {
+            let at = shove.work.index().shapes[clash.shape].bounds.center();
+            return Err(why("No room to push copper aside here".into(), at));
+        }
+    }
+    Ok(shove.result())
+}
+
+/// The step from the last of `pending` (the track so far, on `layer`,
+/// `width` wide, from `start`'s copper) to `to`, pushing copper aside:
+/// each way [`bends`] gives, in order, the first that shoves. The way
+/// (corners after the last of `pending`) and the shove of the whole
+/// track, `id` being its id; or the first way's reason.
+pub fn shove_step(
+    board: &Board,
+    router: &Router,
+    start: Start,
+    (layer, width, id): (CopperLayer, f64, Uuid),
+    (pending, to): (&[Pt], Pt),
+    may: &Pushable,
+) -> Result<(Vec<Pt>, Shoved), Why> {
+    let Some(&last) = pending.last() else {
+        return Err(Why::plain("There's no track to go on from"));
+    };
+    let mut first: Option<Why> = None;
+    for way in bends(last, to) {
+        let mut points = pending.to_vec();
+        points.extend(way.iter().copied());
+        points.dedup_by(|p, q| p.distance(*q) < 1e-9);
+        let track = Track {
+            id,
+            ..Track::new(layer, width, points)
+        };
+        match shove(board, router, start, (&[track], &[]), may) {
+            Ok(shoved) => return Ok((way, shoved)),
+            Err(why) => {
+                first.get_or_insert(why);
+            }
+        }
+    }
+    match first {
+        Some(why) => Err(why),
+        None => Ok((Vec::new(), Shoved::default())),
+    }
+}
+
+/// Whether `shoved` and the new copper (`tracks` and `vias`) put on the
+/// board in `drawing` add no Design Check error and leave every moved
+/// route joining its two pads; else why not, at the first new error.
+pub fn check_shove(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    shoved: &Shoved,
+    (tracks, vias): (&[Track], &[Via]),
+) -> Result<(), Why> {
+    let Some(page) = drawing.board_page_index() else {
+        return Ok(());
+    };
+    let before = crate::checks::run(drawing, footprints, None);
+    let known: HashSet<&str> = before
+        .open
+        .iter()
+        .filter(|issue| issue.is_error())
+        .map(|issue| issue.key.as_str())
+        .collect();
+    let mut after = drawing.clone();
+    if let Some(board) = after.pages[page].board.as_mut() {
+        board.apply_shove(shoved);
+        board.tracks.extend(tracks.iter().cloned());
+        board.vias.extend(vias.iter().cloned());
+    }
+    let report = crate::checks::run(&after, footprints, None);
+    if let Some(issue) = report
+        .open
+        .iter()
+        .find(|issue| issue.is_error() && !known.contains(issue.key.as_str()))
+    {
+        let at = match issue.place {
+            crate::checks::Place::Board { at, .. } => Some(at),
+            crate::checks::Place::Sheet { .. } => None,
+        };
+        return Err(Why {
+            reason: format!("Pushing aside would break a rule: {}", issue.message),
+            at,
+            fix: None,
+        });
+    }
+    let copper = BoardCopper::new(&after, footprints);
+    let netlist = crate::netlist::Netlist::new(&after);
+    let centre = |pad: Option<crate::laid::PadRef>, at: Pt| {
+        pad.and_then(|pad| {
+            copper
+                .pads
+                .iter()
+                .find(|p| p.placement == pad.placement && p.index == pad.pad)
+        })
+        .map_or(at, |p| p.center)
+    };
+    for route in &shoved.routes {
+        let (from, to) = (
+            centre(route.from_pad, route.from),
+            centre(route.to_pad, route.to),
+        );
+        let (Some(x), Some(y)) = crate::suggest::end_pads(&copper, from, to) else {
+            continue;
+        };
+        if copper.group[x] != copper.group[y] {
+            let net = copper.pads[x]
+                .net
+                .and_then(|n| netlist.nets.get(n))
+                .map_or_else(|| "its net".to_string(), |n| n.name.clone());
+            return Err(why(
+                format!("Pushing aside would break the connection on {net}"),
+                from,
+            ));
+        }
+    }
+    Ok(())
+}

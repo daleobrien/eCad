@@ -7,14 +7,17 @@
 
 use std::collections::HashMap;
 
+use ecad_core::band::Style;
 use ecad_core::connections::{Connections, End};
 use ecad_core::footprint::{Footprint, Pad};
+use ecad_core::laid::{fingerprint, lay_points, Ends, LaidLeg, LaidRoute, PadRef};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
+use ecad_core::route::Router;
 use ecad_core::rules::NetLimits;
-use ecad_core::suggest::{suggest_steered, Suggestion};
+use ecad_core::suggest::{put, suggest_steered, Suggestion};
 use ecad_core::topo::Steer;
 use ecad_core::{
-    Board, BoardCopper, BoardPlacement, CopperLayer, Keepout, Netlist, Pt, Track, Zone,
+    Board, BoardCopper, BoardPlacement, CopperLayer, Keepout, Netlist, Pt, Track, Via, Zone,
 };
 use uuid::Uuid;
 
@@ -483,5 +486,245 @@ pub fn headers(far: &[i32], wall: bool) -> (Drawing, HashMap<String, Footprint>)
         }),
         ..Page::new("Board")
     });
+    (drawing, footprints)
+}
+
+/// A net of two pads: its name, and each pad's footprint and place.
+pub type PadNet<'a> = (&'a str, (&'a str, Pt), (&'a str, Pt));
+
+/// R16's boards: the default 80 × 50 mm two-layer board, a net for each
+/// of `nets` (its name, and a footprint and place for each of its two
+/// pads: `PAD`, an SMD pad 1.5 mm square, or `THT`, 1.7 mm with a 1 mm
+/// hole), wired and labelled on the schematic. Net `k` is R`2k + 1` to
+/// R`2k + 2`.
+pub fn pad_nets(nets: &[PadNet]) -> (Drawing, HashMap<String, Footprint>) {
+    let mut parts = Vec::new();
+    let mut placements = Vec::new();
+    for (k, &(name, (fa, a), (fb, b))) in nets.iter().enumerate() {
+        let y = 20.0 * k as f64;
+        let from = part("R", 2 * k as i32 + 1, fa, Pt::new(0.0, y));
+        let to = part("R", 2 * k as i32 + 2, fb, Pt::new(50.0, y));
+        placements.push(placement(&from, fa, a));
+        placements.push(placement(&to, fb, b));
+        parts.push(from);
+        parts.push(to);
+        let wire = Primitive::new(PrimitiveKind::Wire, vec![Pt::new(0.0, y), Pt::new(50.0, y)]);
+        let mut label = Primitive::new(PrimitiveKind::NetLabel, vec![Pt::new(0.0, y)]);
+        label.text = name.into();
+        parts.push(Part::new(vec![wire], None));
+        parts.push(Part::new(vec![label], None));
+    }
+    let mut drawing = Drawing::new_drawing();
+    drawing.pages[0].parts = parts;
+    drawing.pages.push(Page {
+        board: Some(Board {
+            placements,
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    let mut footprints = pour_footprints();
+    let pad = Footprint {
+        name: "PAD".into(),
+        pads: vec![pad(1, Pt::ORIGIN, 1.5)],
+        ..Footprint::default()
+    };
+    footprints.insert("PAD".to_string(), pad);
+    (drawing, footprints)
+}
+
+/// The pad placed at `at`, as a reference that moves with it.
+pub fn pad_at(drawing: &Drawing, at: Pt) -> Option<PadRef> {
+    board_of(drawing)
+        .placements
+        .iter()
+        .find(|p| p.offset.distance(at) < 1e-9)
+        .map(|p| PadRef {
+            placement: p.id,
+            pad: 0,
+        })
+}
+
+/// `points` laid on the top as the router lays copper it's given, with
+/// its record ([`lay_points`] from the pad at the first point), and put
+/// on the board.
+pub fn lay_track(drawing: &mut Drawing, footprints: &HashMap<String, Footprint>, points: Vec<Pt>) {
+    let router = Router::new(drawing, footprints).unwrap();
+    let (from, to) = (points[0], points[points.len() - 1]);
+    let start = router.start_at(from, CopperLayer::Top);
+    let ends = Ends {
+        from,
+        from_pad: pad_at(drawing, from),
+        to,
+        to_pad: pad_at(drawing, to),
+    };
+    let laying = lay_points(
+        &router,
+        start,
+        (CopperLayer::Top, Style::Diagonal, 0.25),
+        ends,
+        points,
+    );
+    put(drawing, &laying);
+}
+
+/// The board in `drawing`, to change.
+pub fn board_mut(drawing: &mut Drawing) -> &mut Board {
+    let page = drawing.board_page_index().unwrap();
+    drawing.pages[page].board.as_mut().unwrap()
+}
+
+/// Net B's new track on [`beside`]: from R3 (10, 15) 45° down to (19.8,
+/// 24.8), level to (40, 24.8), 45° up to (49.8, 15) and on to R4 (50,
+/// 15); its level run 0.2 mm from A's track, where they need 0.45.
+pub fn new_track() -> Track {
+    new_track_at(24.8)
+}
+
+/// [`new_track`] with its level run at `y`.
+pub fn new_track_at(y: f64) -> Track {
+    let d = y - 15.0;
+    let points = vec![
+        Pt::new(10.0, 15.0),
+        Pt::new(10.0 + d, y),
+        Pt::new(49.8 - d, y),
+        Pt::new(49.8, 15.0),
+        Pt::new(50.0, 15.0),
+    ];
+    Track::new(CopperLayer::Top, 0.25, points)
+}
+
+/// Net A, R1 (10, 25) to R2 (50, 25); net B's R3 (10, 15) and R4 (50,
+/// 15), unrouted.
+pub fn beside_pads() -> (Drawing, HashMap<String, Footprint>) {
+    pad_nets(&[
+        (
+            "A",
+            ("PAD", Pt::new(10.0, 25.0)),
+            ("PAD", Pt::new(50.0, 25.0)),
+        ),
+        (
+            "B",
+            ("PAD", Pt::new(10.0, 15.0)),
+            ("PAD", Pt::new(50.0, 15.0)),
+        ),
+    ])
+}
+
+/// [`beside_pads`] with A laid as one straight top track.
+pub fn beside() -> (Drawing, HashMap<String, Footprint>) {
+    let (mut drawing, footprints) = beside_pads();
+    lay_track(
+        &mut drawing,
+        &footprints,
+        vec![Pt::new(10.0, 25.0), Pt::new(50.0, 25.0)],
+    );
+    (drawing, footprints)
+}
+
+/// Net A between through-hole pads R1 (10, 25) and R2 (50, 25): on the top
+/// to a via at (30, 25), on the bottom from it, one record with two legs.
+/// B's R3 (20, 20) and R4 (40, 20), unrouted.
+pub fn beside_a_via() -> (Drawing, HashMap<String, Footprint>) {
+    let (mut drawing, footprints) = pad_nets(&[
+        ("A", (THT, Pt::new(10.0, 25.0)), (THT, Pt::new(50.0, 25.0))),
+        (
+            "B",
+            ("PAD", Pt::new(20.0, 20.0)),
+            ("PAD", Pt::new(40.0, 20.0)),
+        ),
+    ]);
+    let (from, via, to) = (
+        Pt::new(10.0, 25.0),
+        Pt::new(30.0, 25.0),
+        Pt::new(50.0, 25.0),
+    );
+    let top = Track::new(CopperLayer::Top, 0.25, vec![from, via]);
+    let bottom = Track::new(CopperLayer::Bottom, 0.25, vec![via, to]);
+    let via = Via {
+        id: Uuid::new_v4(),
+        at: via,
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+    };
+    let route = LaidRoute {
+        id: Uuid::new_v4(),
+        style: Style::Diagonal,
+        width: 0.25,
+        from,
+        from_pad: pad_at(&drawing, from),
+        to,
+        to_pad: pad_at(&drawing, to),
+        legs: vec![
+            LaidLeg {
+                layer: CopperLayer::Top,
+                wraps: Vec::new(),
+            },
+            LaidLeg {
+                layer: CopperLayer::Bottom,
+                wraps: Vec::new(),
+            },
+        ],
+        tracks: vec![top.id, bottom.id],
+        vias: vec![via.id],
+        fingerprint: fingerprint([&top, &bottom], [&via]),
+        extra: Default::default(),
+    };
+    let board = board_mut(&mut drawing);
+    board.tracks = vec![top, bottom];
+    board.vias = vec![via];
+    board.routes = vec![route];
+    (drawing, footprints)
+}
+
+/// B's new track on [`beside_a_via`]: (20, 20) 45° down to (24.5, 24.5),
+/// level to (35.5, 24.5), 45° up to (40, 20): 0.5 mm from A's top track
+/// (clear) but 0.5 mm from the via's centre.
+pub fn over_the_via() -> Track {
+    let points = vec![
+        Pt::new(20.0, 20.0),
+        Pt::new(24.5, 24.5),
+        Pt::new(35.5, 24.5),
+        Pt::new(40.0, 20.0),
+    ];
+    Track::new(CopperLayer::Top, 0.25, points)
+}
+
+/// `n` nets' tracks laid as the router lays them, fanning from pads 2.54
+/// mm apart at x = 5 and x = 75 to run level 0.5 mm apart from y = 25
+/// down, the first 0.2 mm from [`new_track`]'s level run, so each pushes
+/// the next; and net B's R3 and R4 as on [`beside`].
+pub fn stacked(n: usize) -> (Drawing, HashMap<String, Footprint>) {
+    let names: Vec<String> = (0..n).map(|k| format!("S{k}")).collect();
+    let mut nets: Vec<PadNet> = vec![(
+        "B",
+        ("PAD", Pt::new(10.0, 15.0)),
+        ("PAD", Pt::new(50.0, 15.0)),
+    )];
+    let pad_y = |k: usize| 25.0 + 2.54 * k as f64;
+    for (k, name) in names.iter().enumerate() {
+        nets.push((
+            name,
+            ("PAD", Pt::new(5.0, pad_y(k))),
+            ("PAD", Pt::new(75.0, pad_y(k))),
+        ));
+    }
+    let (mut drawing, footprints) = pad_nets(&nets);
+    for k in 0..n {
+        let (y, run) = (pad_y(k), 25.0 + 0.5 * k as f64);
+        let fan = 2.04 * k as f64;
+        let points = if k == 0 {
+            vec![Pt::new(5.0, y), Pt::new(75.0, y)]
+        } else {
+            vec![
+                Pt::new(5.0, y),
+                Pt::new(5.0 + fan, run),
+                Pt::new(75.0 - fan, run),
+                Pt::new(75.0, y),
+            ]
+        };
+        lay_track(&mut drawing, &footprints, points);
+    }
     (drawing, footprints)
 }

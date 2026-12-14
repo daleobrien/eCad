@@ -69,6 +69,7 @@ pub mod route;
 pub mod rules;
 pub mod segment_drag;
 pub mod shape_edit;
+pub mod shove;
 pub mod suggest;
 pub mod svg;
 pub mod swaps;

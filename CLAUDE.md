@@ -79,8 +79,12 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   by a `Guide` stroke and `LayerPaint` (`Steer`)
 - `engine/` — routing engines (R): the `RouteEngine` trait and registry, stages (`Finder`, `Shaper`, `Sequencer`, `Staged`), the Topological engine, `thread` (a polyline into a `topo::Plan`; `thread_layers` for runs on several layers joined by vias), `maze.rs` (Maze: A* on a fine grid on every layer, with vias; its search split out as `find_path` with a `Toll`), `negotiate.rs` (PathFinder's rounds on Maze's grid: negotiated congestion, marks per kind of lane), Compare's orders (`order.rs`)
 - `band/` — rubber band: funnel pull, 45°/any-angle `Style`, `tighten`
-- `laid/` — routes the new router laid (`Board.routes`): `lay`, `lay_points` (copper placed rather than found, with its record), `reflow`,
+- `laid/` — routes the new router laid (`Board.routes`): `lay`, `lay_points` (copper placed rather than found, with its record), `lay_drawn` (the Route tool's tracks recorded), `record_again` (a pushed route's record), `reflow`,
   `reflow_routes`, fingerprints (hand edits pin a route)
+- `shove/` — push and shove (R16a): other nets' laid tracks and vias pushed
+  aside for new copper (`shove`, `shove_step`), 3 deep, by the router's
+  rules, Design Check after (`check_shove`); `Shoved`, `Pushable`,
+  `Board::apply_shove`; `hull.rs` (the octagonal room, walking round it)
 - `suggest/` — `plan_route`, suggestions for many connections, `candidates`
   (the same connections routed several ways to compare), `pair`
   (route a differential pair as one), `diagnose`
@@ -109,6 +113,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `commands_index.rs` — Cmd-K's commands: the registry (id, name, group, shortcut, suits), fuzzy `matches`, the recent list's text form
 - `activity.rs` — activities (Library, Layers, Route, Check, …): ids, names, activity bar labels, the focus each suits
 - `layer_look.rs` — copper layers drawn opaque or see-through, kept in `layer-look.txt`
+- `push_aside.rs` — the Push copper aside switch, kept in `push-aside.txt`
 - `mini_toolbar.rs` — the mini-toolbar, pure: `SelectionKind`, `mini_actions` (the buttons for a selection), `place` (above the selection, clamped), on or off kept in `mini-toolbar.txt`
 - `palettes.rs` — floating palettes: each activity docked, floating, rolled up or parked, front-to-back order, tear off / dock / roll / close / move / resize / drop / clamp, `apply_focus` (park what the focus doesn't suit, bring back what it does), `unpark` (a parked tab's click), the layout's text form
 - `settings.rs` — project-wide colours and drawing settings (`palette`,
@@ -128,7 +133,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (Design Check), `connections_panel.rs`, `route_plan.rs`
   (Route tool session), `topo_preview.rs` (New router ghost), `route_lay.rs`
   (Tab, Route buttons), `reflow_live.rs` (routes following dragged parts),
-  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `track_routing.rs` (a track's or pad's net and routing buttons), `routing_job.rs` (routing runs in the background: progress, Stop), `engine_row.rs` (the Connections card's Engine row: the routing engine every tool uses), `via_tool.rs` (placing vias by hand), `trim_copper.rs` (Trim Dead Copper, after re-routing too; Delete All Tracks and Vias… with a confirm), `pad_notch.rs` (notching a footprint's pads clear of its holes), `bus_view.rs` (a hovered bus's members), `interface_card.rs` (a part's Interfaces card), `knowledge_card.rs` (a part's Datasheet card), `block_card.rs` (the selection's Block card), `variant_card.rs` (the Variants cards), `swap_card.rs` (Swaps in the Connections card, a part's Pin swaps, Swaps to review), `nudge_card.rs` (the Connections card's placement Nudges and their ghost), `candidates_card.rs` (Compare: candidates to choose between), `compare_card.rs` (File ▸ Compare With…: the Changes card and marks), `cost_card.rs` (the board's Cost and lead time card), `keepout_tool.rs` (drawing keep-out areas, the Keep-out card), `timeline_card.rs` (Edit ▸ History…: the undo timeline, branches, saved versions), `live_values.rs` (hover tips with DC volts and currents, the Calculator card), `lengths_view.rs` (the Connections card's Lengths), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
+  `suggesting.rs` (Suggest), `guide.rs` (Sketch strokes, Paint layer brush), `nudge_drag.rs` (dragging laid routes), `track_routing.rs` (a track's or pad's net and routing buttons), `routing_job.rs` (routing runs in the background: progress, Stop), `engine_row.rs` (the Connections card's Engine row: the routing engine every tool uses; the Push copper aside switch), `shove_route.rs` (the Route tool's shoves: at a blocked click, the preview's ghost), `via_tool.rs` (placing vias by hand), `trim_copper.rs` (Trim Dead Copper, after re-routing too; Delete All Tracks and Vias… with a confirm), `pad_notch.rs` (notching a footprint's pads clear of its holes), `bus_view.rs` (a hovered bus's members), `interface_card.rs` (a part's Interfaces card), `knowledge_card.rs` (a part's Datasheet card), `block_card.rs` (the selection's Block card), `variant_card.rs` (the Variants cards), `swap_card.rs` (Swaps in the Connections card, a part's Pin swaps, Swaps to review), `nudge_card.rs` (the Connections card's placement Nudges and their ghost), `candidates_card.rs` (Compare: candidates to choose between), `compare_card.rs` (File ▸ Compare With…: the Changes card and marks), `cost_card.rs` (the board's Cost and lead time card), `keepout_tool.rs` (drawing keep-out areas, the Keep-out card), `timeline_card.rs` (Edit ▸ History…: the undo timeline, branches, saved versions), `live_values.rs` (hover tips with DC volts and currents, the Calculator card), `lengths_view.rs` (the Connections card's Lengths), `pours*.rs` / `pour_tool.rs` / `pour_stitch.rs`
 - `sheet_view/` schematic helpers: `pin_wire.rs`, `pin_net.rs`,
   `tidy_panel.rs`, `annotate_panel.rs`, `arrange_panel.rs`
 - `render/` — painting: `primitives.rs`, `labels.rs` (text), `board.rs`,

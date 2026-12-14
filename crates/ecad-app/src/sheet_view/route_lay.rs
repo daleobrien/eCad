@@ -60,8 +60,21 @@ impl SheetView {
             width,
         };
         // Worked out away from the screen; used if the route is still
-        // where it was when it comes back.
-        let drawing = self.drawing.clone();
+        // where it was when it comes back. With copper the clicks push
+        // aside, round it where it will be.
+        let drawing = match self.route_pushed() {
+            Some(pushed) => {
+                let mut drawing = (*self.drawing).clone();
+                if let Some(board) = drawing
+                    .board_page_index()
+                    .and_then(|page| drawing.pages[page].board.as_mut())
+                {
+                    board.apply_shove(&pushed.shoved);
+                }
+                Arc::new(drawing)
+            }
+            None => self.drawing.clone(),
+        };
         let footprints = derived.footprints.clone();
         let steer = Steer::default().with_engine(Some(self.route_engine()));
         self.run_routing(

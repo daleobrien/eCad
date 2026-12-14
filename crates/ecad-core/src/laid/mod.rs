@@ -16,7 +16,7 @@ mod reflow;
 mod tests;
 
 pub use board::{reflow_routes, Reflowed};
-pub use record::{lay, lay_points, Ends, Laying};
+pub use record::{lay, lay_drawn, lay_points, record_again, Ends, Laying};
 pub use reflow::{reflow, Relaid};
 
 use std::collections::HashSet;

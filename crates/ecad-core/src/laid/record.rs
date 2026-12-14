@@ -100,6 +100,115 @@ pub fn lay_points(
     }
 }
 
+/// A track drawn with the Route tool, `points` on `layer`, `width` wide
+/// in `style`, from `start`'s copper, as a laid route: [`lay_points`] with
+/// its ends' pads where it starts or ends on one (so it moves with them),
+/// its track given `id`. An end that isn't a pad's centre (a corner on
+/// another track, a via, the open) is kept as the point.
+pub fn lay_drawn(
+    router: &Router,
+    start: Start,
+    (layer, style, width): (CopperLayer, Style, f64),
+    id: Uuid,
+    points: Vec<Pt>,
+) -> Laying {
+    let copper = router.copper();
+    let bit = layer_bit(layer);
+    let from = points.first().copied().unwrap_or(Pt::ORIGIN);
+    let to = points.last().copied().unwrap_or(from);
+    let ends = Ends {
+        from,
+        from_pad: crate::suggest::pad_ref(copper, from, bit),
+        to,
+        to_pad: crate::suggest::pad_ref(copper, to, bit),
+    };
+    let mut laying = lay_points(router, start, (layer, style, width), ends, points);
+    // The fingerprint doesn't depend on ids, so setting one keeps it.
+    for track in &mut laying.tracks {
+        track.id = id;
+    }
+    laying.route.tracks = vec![id];
+    laying
+}
+
+/// `route` recorded again for its copper `tracks` and `vias` as they are
+/// now (pushed aside by a shove), round the copper `router` knows: the
+/// same id, style, width and ends, each leg's wraps found again from its
+/// track's inner corners as [`lay`] finds them, and the fingerprint of the
+/// new copper. Legs and tracks pair up in order: each leg takes the next
+/// of the route's tracks on its layer; a leg with none (all in a pad)
+/// keeps no wraps.
+pub fn record_again(
+    router: &Router,
+    route: &LaidRoute,
+    tracks: &[Track],
+    vias: &[Via],
+) -> LaidRoute {
+    // The route's copper in its own order, as it is now.
+    let tracks: Vec<&Track> = route
+        .tracks
+        .iter()
+        .filter_map(|id| tracks.iter().find(|t| t.id == *id))
+        .collect();
+    let vias: Vec<&Via> = route
+        .vias
+        .iter()
+        .filter_map(|id| vias.iter().find(|v| v.id == *id))
+        .collect();
+    let copper = router.copper();
+    let start = tracks
+        .first()
+        .and_then(|first| copper.tracks.iter().position(|t| t.id == first.id))
+        .map(|t| router.start_of(copper.track_base() + t))
+        .unwrap_or_else(|| {
+            let layer = route.legs.first().map_or(CopperLayer::Top, |l| l.layer);
+            router.start_at(route.from, layer)
+        });
+    let mut next = 0;
+    let legs = route
+        .legs
+        .iter()
+        .map(|leg| {
+            let track = tracks[next.min(tracks.len())..]
+                .iter()
+                .position(|t| t.layer == leg.layer)
+                .map(|i| next + i);
+            let Some(t) = track else {
+                return LaidLeg {
+                    layer: leg.layer,
+                    wraps: Vec::new(),
+                };
+            };
+            next = t + 1;
+            let track = tracks[t];
+            let inner = track
+                .points
+                .get(1..track.points.len().saturating_sub(1))
+                .unwrap_or(&[]);
+            let wraps = inner
+                .iter()
+                .map(|&q| {
+                    let (around, centre) =
+                        anchor_at(router, start, (leg.layer, route.width / 2.0), q);
+                    Wrap {
+                        around,
+                        offset: q - centre,
+                    }
+                })
+                .collect();
+            LaidLeg {
+                layer: leg.layer,
+                wraps,
+            }
+        })
+        .collect();
+    LaidRoute {
+        legs,
+        fingerprint: fingerprint(tracks, vias),
+        ..route.clone()
+    }
+}
+
 /// `plan` (found on `map`) laid as tracks `width` wide in `style`, with
 /// vias `via` (diameter, drill), and the record to re-flow it by.
 pub fn lay(

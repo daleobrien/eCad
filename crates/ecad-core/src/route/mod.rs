@@ -19,7 +19,7 @@ use crate::board::{CopperLayer, Track, Via};
 use crate::board_copper::BoardCopper;
 use crate::copper_index::{Clash, CopperIndex, Item, Shape};
 use crate::footprint::Footprint;
-use crate::geometry::{Geometry, Pt};
+use crate::geometry::{Geometry, Pt, Rect};
 use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
@@ -114,8 +114,14 @@ impl Router {
     /// without filing the copper again: several at once, then
     /// [`Router::refile`].
     pub(crate) fn add(&mut self, tracks: &[Track], vias: &[Via], pad: usize) {
+        let group = self.copper.group[pad];
+        self.add_in(tracks, vias, group);
+    }
+
+    /// Add `tracks` and `vias` to connected group `group`, as
+    /// [`Router::add`] does, without filing the copper again.
+    pub(crate) fn add_in(&mut self, tracks: &[Track], vias: &[Via], group: usize) {
         let copper = &mut self.copper;
-        let group = copper.group[pad];
         let at = copper.track_base() + copper.tracks.len();
         copper.group.splice(at..at, tracks.iter().map(|_| group));
         copper.group.extend(vias.iter().map(|_| group));
@@ -126,6 +132,33 @@ impl Router {
     /// File the copper again, after [`Router::add`].
     pub(crate) fn refile(&mut self) {
         self.index = CopperIndex::new(&self.copper, self.limits.widest_gap());
+    }
+
+    /// Put `tracks` and `vias` in place of the copper with their ids,
+    /// keeping its group (a push keeps what copper touches), and file the
+    /// copper again.
+    pub(crate) fn shift(&mut self, tracks: &[Track], vias: &[Via]) {
+        for track in tracks {
+            if let Some(old) = self.copper.tracks.iter_mut().find(|t| t.id == track.id) {
+                *old = track.clone();
+            }
+        }
+        for via in vias {
+            if let Some(old) = self.copper.vias.iter_mut().find(|v| v.id == via.id) {
+                *old = via.clone();
+            }
+        }
+        self.refile();
+    }
+
+    /// What a route started on copper item `item` (pads, then tracks, then
+    /// vias, as [`BoardCopper::group`]) is: its group and net.
+    pub(crate) fn start_of(&self, item: usize) -> Start {
+        let group = self.copper.group[item];
+        Start {
+            group: Some(group),
+            net: self.nets.get(&group).copied(),
+        }
     }
 
     /// What's at `at` on `layer` (board millimetres): a pad, a track or a
@@ -261,6 +294,34 @@ impl Router {
             a = b;
         }
         None
+    }
+
+    /// The worst clash of a via `radius` round at `at`, of a route started
+    /// on `start`, with other copper on any layer: `needs(start, shape)
+    /// .max(fab.via_gap)` from each. Keep-outs aren't counted: a via checks
+    /// those itself ([`crate::keepout::via_clear`]).
+    pub(crate) fn via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
+        let via_gap = self.limits.fab.via_gap;
+        let reach = radius + self.limits.widest_gap();
+        let index = &self.index;
+        index
+            .near(u32::MAX, Rect::from_corners(at, at).inset(reach))
+            .into_iter()
+            .filter(|&s| {
+                let shape = &index.shapes[s];
+                !start.owns(shape) && !matches!(shape.item, Item::Keepout(_))
+            })
+            .filter_map(|s| {
+                let shape = &index.shapes[s];
+                let needs = self.needs(start, shape).max(via_gap);
+                let has = shape.distance_to_segment(at, at) - radius;
+                (has < needs - 1e-6).then_some(Clash {
+                    shape: s,
+                    has: has.max(0.0),
+                    needs,
+                })
+            })
+            .min_by(|x, y| (x.has - x.needs).total_cmp(&(y.has - y.needs)))
     }
 
     /// A way round the copper of `clash`: by one of the corners of the room

@@ -2710,17 +2710,115 @@ each ending with `make check` passing and its own progress-log entry:
 
 ## R16a: Shoving in the Route tool
 
+*Done 2026-12-14 (Opus 5.5), as designed, with the small changes below.
+Every test in the design passes: 13 in `tests/shove.rs`, the three in
+`shove/tests.rs`, two in `route/tests.rs`, two in `laid/tests.rs` and
+`push_aside.rs`'s; every existing test passes unchanged (`via_fits` gives
+the same answers). No saved field, no revision bump. Measured in release
+on 36Keys as saved (4 layers, 9 tracks, 13 vias, 9 laid routes all
+intact, 27 connections listed, 14 needing a track): `Pushable` holds the
+9 laid tracks and no via (the 11 laid vias are all in pads, the other 2
+were placed by hand). **Click steps:** a straight step from each of the
+14's first pad towards the other, on the pad's layer, is refused by
+`Router::step` 14 times (13 by pads and holes, 1 by the keep-out), none
+by laid copper; `shove_step` refuses all 14 with "…; pads don't move"
+(0.4–0.5 ms each). From both ends on every layer the pads are on, still
+none is blocked by laid copper: the sketch's SW3.2 → U1.16 on Inner 1
+isn't on the board now (SW3.2's pads are SMD, one on the top and one on
+the bottom). **Beside each laid track** (no movable via to try): 18 new
+sw11 tracks, 0.3 mm to each side of each laid track's longest piece over
+its middle 60%: 4 shove and pass `check_shove` (1 track, depth 1, 0.16
+and 0.18 mm), 10 are refused by pads beside them ("pads don't move": the
+laid tracks run between U1's pads), 2 by the keep-out, 2 by a via in a
+pad. A shove takes at most 0.5 ms, with `check_shove` at most 46 ms (two
+Design Checks), under the 50 ms the design set, so `try_shove` and the
+preview stay on the screen's time.*
+
+### What the code does now
+
+`shove/` (`ecad-core`): `shove` clones the router, adds the new copper
+(`Router::add_in`, in the start's group, or a group of its own for a
+route started in the open) and works a first-in first-out queue of
+pushers: each piece's worst clash (`CopperIndex::clash` on its layer, or
+`Router::via_in_the_way` for a via) is refused (a pad or keep-out, copper
+`movable` or `may` won't let move, the pusher's ancestors or the new
+copper, past `SHOVE_DEPTH` or `SHOVE_MOVES`) or pushed: a track walked
+round `hull::room` (`walk_round`), tidied and checked (outline,
+`SHOVE_MOST`), a via moved straight away with its route's tracks' ends
+re-bent to it; then `Router::shift`. A last pass finds no clash for any
+moved or new copper. `Shoved` has the moved tracks and vias (board
+order) and `record_again` of each moved route on the working router.
+`check_shove` runs `checks::run` before and after and checks each moved
+route's pads are still joined. `Router::shoved` gives the router with a
+shove put in. `laid::lay_drawn` records a Route tool track.
+
+In the app, `RouteSession` keeps the route's `style` (its net class's),
+`track` (the new track's id), `may` (`Pushable::on` the board as it
+started), `pushed` (each click's shove with the pending count it covers
+and its router) and `shove` (the preview's `ShoveCache`).
+`route_step_to` steps on the last shove's router. A blocked click calls
+`try_shove` (`shove_route.rs`): `shove_step` from the session's router
+and the whole track, then `check_shove`; a refusal from Design Check is
+kept in the cache and shown by the cursor. `route_preview_points` shows
+a pushing step clear with `RoutePreview.pushes` ("Pushes a track aside")
+and `reflow_ghosts` returns `shove_ghosts`. `finish_route` lays the
+track with `lay_drawn` (round the last shove's router), and under its
+one undo does `replace_stretch`, `apply_shove` and `put_laying`; `add_via`
+then begins a new session at the via; Tab routes on a clone with the
+pending shove put in. Backspace drops shoves made for corners taken
+back. The switch is `push_aside.rs`, a check box under the Engine row in
+the Connections card's Advanced fold, and Cmd-K `toggle-push-aside`.
+
+### What changed from the design
+
+- **A 45° track walked round a 45° room keeps its walked corners.**
+  `tighten` from the corner before the room to the one after reached
+  straight from a far pad, and `finish` then put the 45° jog there: the
+  whole track moved 0.26 mm, not just the stretch by the pusher. Now a
+  `Diagonal` track whose walked stretch is already level, upright and
+  45° keeps it (corners in the middle of a straight run dropped);
+  `tighten` and `finish` run only on a stretch that isn't, and
+  `AnyAngle` tracks are tightened as designed.
+- **What "copper outside the route meets it" means:** another track's end
+  or a via's centre on a track away from the track's own ends (they never
+  move, so meeting there is fine); another track's corner within a via's
+  radius, or another via there. So the Route tool's tracks joined by a
+  via placed with **V** can still be pushed; that via can't.
+- **A walk that finds the track clear, or a push that changes nothing,**
+  refuses with "No room to push … aside" instead of trying again until
+  `SHOVE_MOVES` runs out. A track whose end is in the room pushes its
+  route's via there once, then walks again.
+- **More reasons:** "Copper pushed aside would cross …" for a pushed
+  piece (the design's "The new track would cross …" is the new track's);
+  a via that can't move says "it would leave the board", "too near the
+  board's edge", "a keep-out is there", "it would move more than 2 mm" or
+  "it's right on what pushes it".
+- **A route started in the open** may touch any copper at the new track's
+  ends, as `Router::in_the_way` lets it.
+- **`RouteSession.pushed` is a list**, each shove with the pending
+  corners it covers, so Backspace falls back to the shove before; the
+  session also keeps `may` and `style`. `Router::shoved` is public so the
+  app can make the pushed router (`shift` stays `pub(crate)`).
+- **`via_in_the_way`** keeps `via_fits`'s 1e-6 mm tolerance, so its
+  answers are the same.
+- **`check_shove`** skips the joined check for a moved route with an end
+  that isn't on a pad.
+- `tests/common` also gains `pad_nets`, `beside_pads`, `pad_at`,
+  `lay_track`, `board_mut`, `new_track_at` and `over_the_via`; `stacked`
+  fans from its pads at 45° first, so its tracks keep their gaps.
+
+
 ### The work in `ecad-core`
 
-- [ ] `shove/` (new): `Shoved`, `Pushable`, `Board::apply_shove`,
+- [x] `shove/` (new): `Shoved`, `Pushable`, `Board::apply_shove`,
   `shove`, `shove_step`, `check_shove`, the constants; `shove/hull.rs`
   with `room` and `walk_round`.
-- [ ] `route/mod.rs`: `Router::add_in` (`add` calls it), `shift`,
+- [x] `route/mod.rs`: `Router::add_in` (`add` calls it), `shift`,
   `start_of`, `via_in_the_way`; `topo::search::via_fits` built on
   `via_in_the_way`, same answers.
-- [ ] `laid/record.rs`: `record_again` and `lay_drawn`, exported from
+- [x] `laid/record.rs`: `record_again` and `lay_drawn`, exported from
   `laid`.
-- [ ] Tests below; `tests/common` gains `beside`, `beside_a_via`,
+- [x] Tests below; `tests/common` gains `beside`, `beside_a_via`,
   `stacked` and `new_track`.
 
 ### The result and putting it in: `shove/mod.rs` (new)
@@ -3080,7 +3178,7 @@ a track off the board.
 
 ### Where it's used: the Route tool
 
-- [ ] **A blocked click shoves.** In `route_click`, on `Step::Blocked`
+- [x] **A blocked click shoves.** In `route_click`, on `Step::Blocked`
   with "Push copper aside" on, `try_shove(q)` (new,
   `sheet_view/shove_route.rs`): `shove_step` with the session's router
   and start, the route layer, the session width and track id, the
@@ -3091,14 +3189,14 @@ a track off the board.
   The shove takes `session.router` (the board as the route started, not
   the pushed one). It runs on the spot: a router clone (0.04 ms on
   36Keys) and a filing per push, then two Design Checks (about 40 ms).
-- [ ] **The session keeps it.** `RouteSession` gains `track: Uuid` (the
+- [x] **The session keeps it.** `RouteSession` gains `track: Uuid` (the
   new track's id, made at `begin_route`, used for every shove and by
   `finish_route` for the track it puts), `pushed: Option<(Shoved,
   Arc<Router>)>` (the last accepted shove and the session's router with
   it shifted in) and `shove: RefCell<Option<ShoveCache>>` (the preview's,
   below). `route_step_to` steps on the pushed router when there is one,
   so later steps see the copper where it's going.
-- [ ] **One undo.** `finish_route`, under its one `push_undo`, does
+- [x] **One undo.** `finish_route`, under its one `push_undo`, does
   `replace_stretch`, then puts the new track as a laid route (below) with
   the session's `pushed` shove: `board.apply_shove`, then the track and
   its record (in R16b, `suggest::put` of the laying, whose `shoved` it
@@ -3108,12 +3206,12 @@ a track off the board.
   the moves are never put; the next route's first click makes a new
   session without them. The ghost and `finish_route` use `pushed` only
   while corners are pending.
-- [ ] **Tab** (`accept_topo`) doesn't shove in R16a (R16b: it does), but
+- [x] **Tab** (`accept_topo`) doesn't shove in R16a (R16b: it does), but
   when a shove is pending it routes on a clone of the drawing with
   `apply_shove` done, so the engine's way keeps clear of the copper as it
   will be; then `finish_route` (which puts the shove and the clicked
   track) and `put_laying` stay one undo as now.
-- [ ] **The ghost.** `route_preview_points` (whose step to the cursor is
+- [x] **The ghost.** `route_preview_points` (whose step to the cursor is
   blocked) asks `shove_preview()` (`shove_route.rs`): `shove_step`
   without Design Check, cached in `ShoveCache` by (pending length, last
   pending corner, cursor, layer) as `TopoCache` is, and the refusal from
@@ -3127,7 +3225,7 @@ a track off the board.
   `paint_reflow` draws them and the old tracks fade, as for a nudge. The
   old place of a moved via isn't faded (`paint_reflow` fades tracks
   only); its new place shows as a ring.
-- [ ] **The switch.** `ecad-app/src/push_aside.rs` (new, like
+- [x] **The switch.** `ecad-app/src/push_aside.rs` (new, like
   `layer_look.rs`): `chosen() -> bool` (on unless `push-aside.txt` in the
   state folder says "off"), `remember(on)`, `on_in(text)`; tested. A
   `cards::check_box` "Push copper aside" under the Connections card's
@@ -3163,7 +3261,7 @@ pad centred at the end on the track's layer); an end that isn't a pad's
 centre (a corner on another track, a via, the open) is kept as the
 point. The fingerprint doesn't depend on ids, so setting `id` keeps it.
 
-- [ ] **`finish_route`** makes the laying with `lay_drawn` on the
+- [x] **`finish_route`** makes the laying with `lay_drawn` on the
   session's router (the pushed one when there is one, so its wraps are
   found round the copper as it will be), `session.style` (the net's,
   `rules::net_style` of the start's net, taken at `begin_route`; the
@@ -3171,13 +3269,13 @@ point. The fingerprint doesn't depend on ids, so setting `id` keeps it.
   puts it with the pending shove under the one `push_undo` it already
   takes. `tidy_board_tracks(&[id])` then leaves it alone (it's a routed
   track), so it no longer merges with a track it meets end to end.
-- [ ] **`add_via`** finishes the track the same way (its record, then the
+- [x] **`add_via`** finishes the track the same way (its record, then the
   via as before, a second undo as now). The via is placed by hand, so it
   has no record and stays put; the next layer's track starts on it and
   is recorded on its own when finished.
-- [ ] **`accept_topo`** (Tab) finishes the clicked corners the same way
+- [x] **`accept_topo`** (Tab) finishes the clicked corners the same way
   before putting the engine's laying: one undo for both, as now.
-- [ ] A route that ends in the open (a double-click) is recorded with
+- [x] A route that ends in the open (a double-click) is recorded with
   that end as a point; one started in the open, with its start as a
   point.
 
@@ -3208,48 +3306,48 @@ first pad, then `suggest::put`; a two-layer route by hand with a
 The numbers may move so the stated clash exists; the checks are what
 matter. In `tests/shove.rs` (new), `errors` and `board_of` from common:
 
-- [ ] `a_track_pushes_a_neighbour_aside`: `beside()`. `shove` gives 1
+- [x] `a_track_pushes_a_neighbour_aside`: `beside()`. `shove` gives 1
   track, no vias, `depth` 1, `most` under 0.5 mm; the track keeps its
   id, layer, width and end corners (R1's and R2's centres); every piece
   level, upright or 45°. With `check_shove` `Ok`, `apply_shove` and the
   new track put: `errors` is empty, A's record is `intact`, and the
   connections still to route are those before less B's.
-- [ ] `a_via_is_pushed_and_its_tracks_follow`: `beside_a_via()`. 1 via
+- [x] `a_via_is_pushed_and_its_tracks_follow`: `beside_a_via()`. 1 via
   (same id, moved under 1 mm, away from the new track), its two tracks
   moved and still ending at it, A's pads still joined, no errors.
-- [ ] `a_pad_is_never_moved`: `beside()` without A's track, and R5, a
+- [x] `a_pad_is_never_moved`: `beside()` without A's track, and R5, a
   pad on no net, at (30, 25) under the new track's level run. `shove` is
   `Err`, the reason ends "pads don't move", `at` is R5's centre; nothing
   moved.
-- [ ] `a_shove_that_breaks_a_rule_is_refused`: `beside()` with A's
+- [x] `a_shove_that_breaks_a_rule_is_refused`: `beside()` with A's
   `NetProps::length` 0.1 mm over its routed length (pushed, it grows by
   about 0.2 mm). `shove` is
   `Ok` (the router can't see lengths); `check_shove` is `Err`, the
   reason starts "Pushing aside would break a rule: " and names A's
   length; the board as it was.
-- [ ] `a_pinned_route_is_never_moved`: `beside()` with A's track given a
+- [x] `a_pinned_route_is_never_moved`: `beside()` with A's track given a
   corner by hand ((10, 25), (30, 25.01), (50, 25)) and
   `forget_pinned_routes`: `Err`, "by hand", nothing moved. The same with
   A drawn by hand (no record).
-- [ ] `the_cascade_stops_three_deep`: `stacked(3)` shoves with `depth` 3
+- [x] `the_cascade_stops_three_deep`: `stacked(3)` shoves with `depth` 3
   and 3 tracks moved, no errors once put; `stacked(4)` is `Err`, "more
   than 3 deep".
-- [ ] `a_crossing_track_is_not_pushed`: `beside()` with R3 at (30, 20)
+- [x] `a_crossing_track_is_not_pushed`: `beside()` with R3 at (30, 20)
   and the new track from it straight down to (30, 30), across A's:
   `Err`, "would cross".
-- [ ] `nothing_moves_where_there_is_room`: `new_track()` with its level
+- [x] `nothing_moves_where_there_is_room`: `new_track()` with its level
   run at y = 24: `shove` is `Ok` and empty.
-- [ ] `a_shove_is_the_same_twice`: `stacked(3)` twice: equal `Shoved`.
-- [ ] `a_shoved_route_still_reflows`: after `a_track_pushes…`, R2 moved
+- [x] `a_shove_is_the_same_twice`: `stacked(3)` twice: equal `Shoved`.
+- [x] `a_shoved_route_still_reflows`: after `a_track_pushes…`, R2 moved
   1 mm: `reflow_routes` carries A's route.
-- [ ] `a_click_routed_track_is_a_laid_route`: `beside()` with A drawn by
+- [x] `a_click_routed_track_is_a_laid_route`: `beside()` with A drawn by
   `lay_drawn` ((10, 25) to (50, 25), id given) and `put`: one record,
   `intact`, `from_pad` and `to_pad` R1's and R2's, its track the id
   given; R2 moved 1 mm, `reflow_routes` carries it.
-- [ ] `a_click_routed_track_is_later_shoved`: that board and
+- [x] `a_click_routed_track_is_later_shoved`: that board and
   `new_track()`: `shove` moves A's track (same id), `check_shove` `Ok`,
   no errors once put.
-- [ ] `a_click_routed_track_edited_by_hand_stays`: that board with A's
+- [x] `a_click_routed_track_edited_by_hand_stays`: that board with A's
   track given a corner by hand and `forget_pinned_routes`: no record;
   `shove` is `Err`, "by hand".
 

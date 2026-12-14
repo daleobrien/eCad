@@ -1879,3 +1879,45 @@ original Swift sources have been removed from the repository.
   (`keepout::hatch_across`, even-odd over an outline and its holes). Saved
   as the view's `pour_hatched` beside `pour_shade` (see-through), so an
   older app still opens the drawing.
+- **2026-12-14 (R16 design):** docs only. Push and shove is designed in
+  `routing_algorithms_plan.md`, in two parts built in order. **R16a, the
+  Route tool:** a new `shove/` module in `ecad-core`: `shove` (and
+  `shove_step` for one click step) pushes other nets' copper out of new
+  copper's way on a clone of the `Router`, and `Shoved { tracks, vias,
+  routes, depth, most }` holds what moved, ids kept and each moved
+  route's record made again (`laid::record_again`) so it stays intact,
+  re-flows and can be pushed again; `Board::apply_shove` puts it in by
+  id. Only copper of intact laid routes moves, and only what `Pushable`
+  (the board's movable copper as a route or run began) allows; pads,
+  keep-outs, pinned routes and copper with no record stay, each refusal
+  saying why; pours fill round the moved copper. A track is walked round
+  an octagonal room (the rule's gap plus both half-widths, sides level,
+  upright and 45°) on the side it was on, then tightened and kept 45°; a
+  via moves straight away and its tracks follow; what a push runs into
+  is pushed in turn, at most 3 deep, never back into what pushed it, 32
+  pushes at most, nothing further than 2 mm. `check_shove` runs Design
+  Check before and after and refuses a new error or a moved route no
+  longer joining its pads. Tracks finished with the Route tool become
+  laid routes (`laid::lay_drawn`, from `finish_route`, `add_via` and
+  Tab, one undo as before; no format change, `routes` already exist), so
+  they re-flow and can be pushed later; a hand edit still pins them. The
+  Route tool shoves a blocked click (switch "Push copper aside", on by
+  default, in `push-aside.txt`), shows the moved copper as ghosts and
+  puts the moves with the track as one undo. **R16b, Route, Suggest and
+  Best of all:** a connection the engine can't route falls back, inside
+  `plan_connection_with` when `Steer.push` holds a `Pushable`, to
+  `plan_pushing` (`suggest/push.rs`): a way found on Maze's grid through
+  other routes' room at `PUSH_TOLL` (4) but never over their copper, laid
+  round the fixed copper (`Router::without`), then shoved and checked.
+  `Laying` gains `shoved`, applied by `suggest::put` and `Router::lay`,
+  so Suggest, the Route buttons, Tab, every way of Best of all, rip-up
+  (which never takes up a pushing laying), PathFinder's fallback and tree
+  search all carry the moves, and accepting stays one undo. A run pushes
+  only copper from before it. `Figures.moved` costs `PUSH_MM` (2 mm)
+  each; `clearance` and `same_copper` count moved copper; ghosts show it.
+  36Keys as saved (9 tracks, 13 vias, 9 intact laid routes, 14
+  connections needing a track, all routed by Suggest) is measured on
+  click steps and on new tracks beside each laid track and via for R16a,
+  and made crowded (half its connections laid first) for R16b. Tests in
+  `tests/shove.rs` and `tests/push_route.rs`. No drawing file format
+  change.

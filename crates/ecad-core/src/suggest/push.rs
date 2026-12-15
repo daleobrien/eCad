@@ -2,23 +2,23 @@
 //! engine can't route is tried again on Maze's grid, where other nets'
 //! copper that may move is soft. The way may run through the room that
 //! copper needs (at a toll, [`PUSH_TOLL`]) but never over the copper
-//! itself, so it can always be pushed to one side. The way is laid round
-//! the copper that can't move, then the copper in its room is shoved aside
-//! ([`crate::shove`]) and Design Check run, as for a click of the Route
-//! tool. Maze finds the way whichever engine was chosen: only a grid can
-//! be told what may be crossed at a price.
+//! itself, so it can always be pushed to one side. The way is laid and
+//! pulled tight round the copper that can't move and up against the copper
+//! that may, never across it ([`Router::squeezing`]); then the copper in
+//! its room is shoved aside ([`crate::shove`]) and Design Check run, as
+//! for a click of the Route tool. Maze finds the way whichever engine was
+//! chosen: only a grid can be told what may be crossed at a price.
 
 use std::collections::HashMap;
 
 use super::{setup, style_of, Request, Why};
 use crate::board_copper::layer_bit;
-use crate::copper_index::{Item, Shape};
 use crate::engine::{
     blocked_for, find_path, lay_runs, runs_of, Job, Ready, Run, Toll, Window, MAZE_MARGIN, NO_WAY,
 };
 use crate::footprint::Footprint;
-use crate::geometry::{Pt, Rect};
-use crate::laid::Laying;
+use crate::geometry::Rect;
+use crate::laid::{record_again, Laying};
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::route::Router;
@@ -58,9 +58,10 @@ impl Toll for Soft {
 /// The route `request` asks for on the board in `drawing` (whose copper
 /// `router` knows), made by pushing aside copper in `may`: a way found on
 /// Maze's grid that may cross other routes' room (at [`PUSH_TOLL`]) but
-/// not their copper, laid round the fixed copper only, then the copper in
-/// its room shoved aside and Design Check run. The laying with its
-/// `shoved`; or why not.
+/// not their copper, laid round the fixed copper and squeezed up against
+/// the copper in `may` (never across it), then the copper in its room
+/// shoved aside and Design Check run. The laying with its `shoved`, its
+/// bends recorded round the copper as it was left; or why not.
 pub fn plan_pushing(
     router: &Router,
     drawing: &Drawing,
@@ -81,7 +82,7 @@ pub fn plan_pushing(
         tracks: may.tracks.intersection(&now.tracks).copied().collect(),
         vias: may.vias.intersection(&now.vias).copied().collect(),
     };
-    let soft = router.without(&soft_may.tracks, &soft_may.vias);
+    let soft = router.squeezing(&soft_may.tracks, &soft_may.vias);
     let job = Job {
         router: &soft,
         setup: &setup,
@@ -97,54 +98,46 @@ pub fn plan_pushing(
     };
     let first = Window::round(from.0, to.0, outline, Some(MAZE_MARGIN))
         .ok_or_else(|| Why::plain("The board has no outline"))?;
-    let runs = match search(&job, router, &ready, &first, &soft_may) {
+    let runs = match search(&job, router, &ready, &first) {
         Err(no) if no.reason == NO_WAY => match Window::round(from.0, to.0, outline, None) {
-            Some(all) if all != first => {
-                search(&job, router, &ready, &all, &soft_may).map_err(no_way)?
-            }
+            Some(all) if all != first => search(&job, router, &ready, &all).map_err(no_way)?,
             _ => return Err(no_way(no)),
         },
         found => found.map_err(no_way)?,
     };
     let laying = lay_runs(&job, request, &runs)?;
-    // The real start: the soft router left the groups as they were.
-    let layer = setup
-        .stack
-        .iter()
-        .copied()
-        .find(|l| from.1 & layer_bit(*l) != 0)
-        .unwrap_or(crate::board::CopperLayer::Top);
-    let start = router.start_at(from.0, layer);
-    let shoved = shove(board, router, start, (&laying.tracks, &laying.vias), may)?;
-    check_shove(drawing, footprints, &shoved, (&laying.tracks, &laying.vias))?;
-    Ok(Laying { shoved, ..laying })
-}
-
-/// Whether `shape` (in `router`'s index) is copper in `may`.
-fn soft_shape(router: &Router, may: &Pushable, shape: &Shape) -> bool {
-    let copper = router.copper();
-    match shape.item {
-        Item::Track { track, .. } => may.tracks.contains(&copper.tracks[track].id),
-        Item::Via(v) => may.vias.contains(&copper.vias[v].id),
-        Item::Pad(_) | Item::Keepout(_) => false,
-    }
+    let new = (&laying.tracks[..], &laying.vias[..]);
+    let shoved = shove(board, router, ready.start, new, may)?;
+    check_shove(drawing, footprints, &shoved, new)?;
+    // Its bends hug the soft copper where it was: wrap them round the
+    // copper where the shove left it.
+    let route = record_again(
+        &router.shoved(&shoved),
+        &laying.route,
+        &laying.tracks,
+        &laying.vias,
+    );
+    Ok(Laying {
+        route,
+        shoved,
+        ..laying
+    })
 }
 
 /// The cells of `window` a track `half` either side, of a route started on
-/// `start`, can't be centred on (one Vec per stack layer of `job`'s soft
-/// router: as Maze blocks them, plus those over copper in `may`, filed in
-/// `real`), and the toll: cells in the room of copper in `may` (within
-/// the gap it needs) but not over it.
+/// `start`, can't be centred on (one Vec per stack layer of `job`'s
+/// squeezing router, as Maze blocks them: so those over the copper it
+/// squeezes too), and the toll: cells in the room that copper needs (the
+/// gap `real` gives) but not over it.
 pub(super) fn soft_grid(
     job: &Job,
     real: &Router,
     (start, half): (crate::route::Start, f64),
     window: &Window,
-    may: &Pushable,
 ) -> (Vec<Vec<bool>>, Soft) {
     let stack = &job.setup.stack;
     let n = window.cells();
-    let mut shut: Vec<Vec<bool>> = stack
+    let shut: Vec<Vec<bool>> = stack
         .iter()
         .map(|layer| blocked_for(job, start, half, window, *layer))
         .collect();
@@ -152,7 +145,8 @@ pub(super) fn soft_grid(
     let origin = window.at((0, 0));
     let pitch = window.pitch();
     let box_of = Rect::from_corners(origin, window.at((window.nx() - 1, window.ny() - 1)));
-    let index = real.index();
+    let soft = job.router;
+    let index = soft.index();
     let reach = half + real.limits().widest_gap();
     // The columns or rows of the cells from `lo` to `hi` along one axis.
     let span = |lo: f64, hi: f64, count: usize| {
@@ -163,7 +157,7 @@ pub(super) fn soft_grid(
     for (k, layer) in stack.iter().enumerate() {
         for s in index.near(layer_bit(*layer), box_of.inset(reach)) {
             let shape = &index.shapes[s];
-            if start.owns(shape) || !soft_shape(real, may, shape) {
+            if start.owns(shape) || !soft.squeezes(shape) {
                 continue;
             }
             let grow = real.needs(start, shape) + half;
@@ -178,21 +172,13 @@ pub(super) fn soft_grid(
                 for i in i0..=i1 {
                     let cell = window.index((i, j));
                     let c = window.at((i, j));
-                    let d = shape.distance_to_segment(c, c);
-                    if d < half {
-                        // Over its copper: never, so a shove can push it
-                        // to one side.
-                        shut[k][cell] = true;
-                    } else if d < grow - 1e-6 {
+                    // Over its copper is shut already, so a shove can
+                    // always push it to one side.
+                    if !shut[k][cell] && shape.distance_to_segment(c, c) < grow - 1e-6 {
                         near[k][cell] = true;
                     }
                 }
             }
-        }
-    }
-    for (k, layer) in near.iter_mut().enumerate() {
-        for (cell, n) in layer.iter_mut().enumerate() {
-            *n &= !shut[k][cell];
         }
     }
     let any: Vec<bool> = (0..n).map(|cell| near.iter().any(|l| l[cell])).collect();
@@ -200,32 +186,18 @@ pub(super) fn soft_grid(
 }
 
 /// One try on `window`: the runs of the way found on the grid of `job`'s
-/// (soft) router, with the copper in `may` (filed in `real`) soft.
-fn search(
-    job: &Job,
-    real: &Router,
-    ready: &Ready,
-    window: &Window,
-    may: &Pushable,
-) -> Result<Vec<Run>, NoWay> {
+/// squeezing router, the room of the copper it squeezes charged (the gap
+/// `real` gives).
+fn search(job: &Job, real: &Router, ready: &Ready, window: &Window) -> Result<Vec<Run>, NoWay> {
     let stack = &job.setup.stack;
     let (start, half) = (ready.start, ready.half);
-    let n = window.cells();
-    let (shut, soft) = soft_grid(job, real, (start, half), window, may);
-    let index = real.index();
-    // A via fits where the soft map says and its centre is off soft copper
-    // by its own radius; worked out when first asked.
-    let radius = job.setup.via.0 / 2.0;
-    let mut known = vec![0u8; n];
-    let mut fits = |at: usize, here: Pt| {
+    let (shut, soft) = soft_grid(job, real, (start, half), window);
+    // A via fits where the squeezing map says (so not onto soft copper);
+    // worked out when first asked.
+    let mut known = vec![0u8; window.cells()];
+    let mut fits = |at: usize, here| {
         if known[at] == 0 {
-            let off_soft = index
-                .near(u32::MAX, Rect::from_corners(here, here).inset(radius))
-                .into_iter()
-                .map(|s| &index.shapes[s])
-                .filter(|shape| !start.owns(shape) && soft_shape(real, may, shape))
-                .all(|shape| shape.distance_to_segment(here, here) >= radius);
-            known[at] = if off_soft && ready.map.via_fits(job.router, here) {
+            known[at] = if ready.map.via_fits(job.router, here) {
                 1
             } else {
                 2

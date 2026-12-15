@@ -228,3 +228,71 @@ fn the_way_that_moves_less_wins() {
     assert!(a.compare(&b).is_lt());
     assert!((b.quality - a.quality - PUSH_MM / still.direct).abs() < 1e-12);
 }
+
+/// Net A laid as a U on one layer, from R1 (30, 5) down to y = 25, along
+/// and back up to R2 (50, 5); net B from R3 (25, 22) to R4 (55, 22),
+/// unrouted. B's way keeps under the U (round it is far longer), and
+/// pulled straight it would cut across both of A's sides.
+fn under_a_u() -> (
+    ecad_core::model::Drawing,
+    std::collections::HashMap<String, ecad_core::footprint::Footprint>,
+) {
+    let (mut drawing, footprints) = pad_nets(&[
+        (
+            "A",
+            ("PAD", Pt::new(30.0, 5.0)),
+            ("PAD", Pt::new(50.0, 5.0)),
+        ),
+        (
+            "B",
+            ("PAD", Pt::new(25.0, 22.0)),
+            ("PAD", Pt::new(55.0, 22.0)),
+        ),
+    ]);
+    board_mut(&mut drawing).layer_count = 1;
+    lay_track(
+        &mut drawing,
+        &footprints,
+        vec![
+            Pt::new(30.0, 5.0),
+            Pt::new(30.0, 25.0),
+            Pt::new(50.0, 25.0),
+            Pt::new(50.0, 5.0),
+        ],
+    );
+    (drawing, footprints)
+}
+
+#[test]
+fn a_pushing_way_is_pulled_tight_round_pushable_copper_not_across_it() {
+    let (drawing, footprints) = under_a_u();
+    let a = board_of(&drawing).tracks[0].clone();
+    let router = Router::new(&drawing, &footprints).unwrap();
+    let may = Pushable::of(&drawing, &footprints);
+    let netlist = Netlist::new(&drawing);
+    let request = Request {
+        from: Pt::new(25.0, 22.0),
+        from_layers: None,
+        to: Pt::new(55.0, 22.0),
+        to_layers: None,
+        width: None,
+    };
+    let laying = plan_pushing(&router, &drawing, &footprints, &netlist, request, &may)
+        .expect("B routed under the U, pushing it");
+    assert!(laying.shoved.tracks.iter().any(|t| t.id == a.id));
+    // B keeps under the U: every bend is below A's bottom (y = 25).
+    let track = &laying.tracks[0];
+    let bends = &track.points[1..track.points.len() - 1];
+    assert!(
+        !bends.is_empty() && bends.iter().all(|p| p.y > 25.0),
+        "{bends:?}"
+    );
+    let mut laid = drawing.clone();
+    put(&mut laid, &laying);
+    assert!(errors(&laid, &footprints).is_empty());
+    // A still joins R1 and R2, and B is joined, its record kept.
+    assert!(wanted_of(&laid, &footprints).is_empty());
+    let board = board_of(&laid);
+    let b = board.routes.iter().find(|r| r.id == laying.route.id);
+    assert!(b.is_some_and(|r| r.intact(board)));
+}

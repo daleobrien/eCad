@@ -1255,8 +1255,9 @@ the same control: a grey strip with the chosen option raised in white.
   tracks and vias that were on the board before the run (never those the
   run lays itself, never pads, holes or keep-outs), as the Route tool
   does: a way is found that may pass through other copper's room (at a
-  cost, so it does only where it must), then the copper in its way is
-  pushed aside, and kept only if Design Check finds nothing new. This
+  cost, so it does only where it must), pulled tight up against that
+  copper but never across it, then the copper in its way is pushed
+  aside, and kept only if Design Check finds nothing new. This
   goes for **Suggest**, **Best of all**, **Fix faulty**, the Route buttons,
   **Tab** and **Route**. The
   ghosts show the moved copper where it would go (faded where it is),

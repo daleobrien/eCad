@@ -70,9 +70,21 @@ pub struct Router {
     limits: NetLimits,
     nets: HashMap<usize, usize>,
     names: Vec<String>,
+    /// Copper a route may come right up to but never over, as a keep-out
+    /// ([`Router::squeezing`]).
+    squeezed: Squeezed,
 }
 
-/// The room a track leaves a keep-out, millimetres.
+/// Tracks and vias, by id, that a route may squeeze up against: the
+/// copper a pushing way shoves aside once it's laid.
+#[derive(Clone, Debug, Default)]
+struct Squeezed {
+    tracks: HashSet<Uuid>,
+    vias: HashSet<Uuid>,
+}
+
+/// The room a track leaves a keep-out, or copper it squeezes up against,
+/// millimetres: a hair, so that touching it counts as a clash.
 const KEEPOUT_ROOM: f64 = 0.01;
 
 impl Router {
@@ -100,6 +112,7 @@ impl Router {
             limits,
             nets,
             names,
+            squeezed: Squeezed::default(),
         }
     }
 
@@ -114,39 +127,31 @@ impl Router {
         self.refile();
     }
 
-    /// This router without the tracks and vias with these ids (the other
-    /// copper's groups left as they are), filed again.
-    pub(crate) fn without(&self, tracks: &HashSet<Uuid>, vias: &HashSet<Uuid>) -> Router {
-        let copper = &self.copper;
-        let base = copper.track_base();
-        let via_base = base + copper.tracks.len();
-        let mut kept = copper.clone();
-        kept.group = copper.group[..base].to_vec();
-        kept.tracks.clear();
-        kept.vias.clear();
-        for (t, track) in copper.tracks.iter().enumerate() {
-            if !tracks.contains(&track.id) {
-                kept.tracks.push(track.clone());
-                kept.group.push(copper.group[base + t]);
-            }
+    /// This router with the tracks and vias with these ids squeezable: a
+    /// route may come up to them (as to a keep-out, [`KEEPOUT_ROOM`]) but
+    /// never over them, nor a via onto them. For laying a pushing way
+    /// pulled tight against the copper it will shove aside, never across it.
+    pub(crate) fn squeezing(&self, tracks: &HashSet<Uuid>, vias: &HashSet<Uuid>) -> Router {
+        Router {
+            squeezed: Squeezed {
+                tracks: tracks.clone(),
+                vias: vias.clone(),
+            },
+            ..self.clone()
         }
-        for (v, via) in copper.vias.iter().enumerate() {
-            if !vias.contains(&via.id) {
-                kept.vias.push(via.clone());
-                kept.group.push(copper.group[via_base + v]);
+    }
+
+    /// Whether `shape` is copper this router lets a route squeeze up
+    /// against ([`Router::squeezing`]).
+    pub(crate) fn squeezes(&self, shape: &Shape) -> bool {
+        let Squeezed { tracks, vias } = &self.squeezed;
+        match shape.item {
+            Item::Track { track, .. } => {
+                !tracks.is_empty() && tracks.contains(&self.copper.tracks[track].id)
             }
+            Item::Via(v) => !vias.is_empty() && vias.contains(&self.copper.vias[v].id),
+            Item::Pad(_) | Item::Keepout(_) => false,
         }
-        let after = (via_base + copper.vias.len()).min(copper.group.len());
-        kept.group.extend_from_slice(&copper.group[after..]);
-        let mut router = Router {
-            copper: kept,
-            index: CopperIndex::default(),
-            limits: self.limits.clone(),
-            nets: self.nets.clone(),
-            names: self.names.clone(),
-        };
-        router.refile();
-        router
     }
 
     /// Add `tracks` and `vias` from pad `pad` as [`Router::lay`] does,
@@ -357,7 +362,12 @@ impl Router {
             })
             .filter_map(|s| {
                 let shape = &index.shapes[s];
-                let needs = self.needs(start, shape).max(via_gap);
+                let needs = self.needs(start, shape);
+                let needs = if self.squeezes(shape) {
+                    needs
+                } else {
+                    needs.max(via_gap)
+                };
                 let has = shape.distance_to_segment(at, at) - radius;
                 (has < needs - 1e-6).then_some(Clash {
                     shape: s,
@@ -409,8 +419,12 @@ impl Router {
     }
 
     /// The gap the route needs from `shape`: the larger of the two nets'
-    /// gaps, or more by a plated hole or a via.
+    /// gaps, or more by a plated hole or a via; a hair from copper it
+    /// squeezes up against.
     pub(crate) fn needs(&self, start: Start, shape: &Shape) -> f64 {
+        if self.squeezes(shape) {
+            return KEEPOUT_ROOM;
+        }
         let gap = self.limits.gap_between(start.net, shape.net);
         match shape.item {
             Item::Pad(p) if self.copper.pads[p].drill.is_some() => {

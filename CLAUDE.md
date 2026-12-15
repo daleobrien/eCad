@@ -104,7 +104,8 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   the order, and by the engine, a small Monte Carlo tree search picks;
   Best of all's "Tree search" way), `push.rs` (`plan_pushing`, the fallback
   when `Steer.push` is given: Maze through other copper's room at a toll,
-  laid round fixed copper, shoved, checked)
+  laid round fixed copper and up against the copper it pushes
+  (`Router::squeezing`), shoved, checked)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias
 - Schematic helpers: `wire_route/` (laying wires), `pin_net.rs` (connect by
   name), `tidy_sheet.rs`, `label_place.rs`, `annotate.rs`, `arrange.rs`

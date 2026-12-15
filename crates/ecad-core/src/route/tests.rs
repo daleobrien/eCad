@@ -353,47 +353,38 @@ fn growing_with_a_pushing_laying_shifts_what_it_moved() {
 }
 
 #[test]
-fn a_router_without_some_copper_keeps_the_groups() {
-    // R1's GND track to R3, and a via on it; R2's +3V3 track.
+fn a_squeezing_router_lets_a_route_up_to_its_copper_but_not_over() {
+    // R1's GND track, which may be squeezed, and R2 on +3V3.
     let gnd = track(&[(0.0, 0.0), (20.0, 0.0)]);
-    let power = track(&[(10.0, 10.0), (10.0, 5.0)]);
-    let via = Via {
-        id: uuid::Uuid::new_v4(),
-        at: Pt::new(20.0, 0.0),
-        diameter: 0.6,
-        drill: 0.3,
-        span: None,
-    };
     let c = copper(
-        vec![
-            pad("R1", 0.0, 0.0, 0),
-            pad("R2", 10.0, 10.0, 1),
-            pad("R3", 20.0, 0.0, 0),
-        ],
-        vec![(gnd.clone(), Some(0)), (power.clone(), Some(1))],
-        vec![via.clone()],
+        vec![pad("R1", 0.0, 0.0, 0), pad("R2", 10.0, 10.0, 1)],
+        vec![(gnd.clone(), Some(0))],
+        Vec::new(),
     );
     let r = Router::from_parts(
         c,
         NetLimits::uniform(0.2, FabLimits::default()),
         vec!["GND".into(), "+3V3".into()],
     );
-    let groups = r.copper().group.clone();
-    let soft = r.without(
+    let squeezing = r.squeezing(
         &std::collections::HashSet::from([gnd.id]),
         &std::collections::HashSet::new(),
     );
-    let copper = soft.copper();
-    assert_eq!(copper.tracks.len(), 1);
-    assert_eq!(copper.tracks[0].id, power.id);
-    assert_eq!(copper.vias.len(), 1);
-    // The pads, the other track and the via keep their groups.
-    assert_eq!(copper.group[..3], groups[..3]);
-    let base = copper.track_base();
-    assert_eq!(copper.group[base], groups[base + 1]);
-    assert_eq!(copper.group[base + 1], groups[base + 2]);
-    // The track isn't in the way any more.
-    let other = soft.start_at(Pt::new(10.0, 10.0), TOP);
+    let other = r.start_at(Pt::new(10.0, 10.0), TOP);
+    let level = |r: &Router, y: f64| {
+        r.in_the_way(
+            other,
+            TOP,
+            HALF,
+            Pt::new(5.0, y),
+            &[Pt::new(15.0, y)],
+            Pt::new(15.0, y),
+        )
+    };
+    // 0.05 mm from its edge: too close, unless squeezed.
+    assert!(level(&r, 0.25).is_some());
+    assert!(level(&squeezing, 0.25).is_none());
+    // Across it: never.
     let across = |r: &Router| {
         r.in_the_way(
             other,
@@ -405,5 +396,10 @@ fn a_router_without_some_copper_keeps_the_groups() {
         )
     };
     assert!(across(&r).is_some());
-    assert!(across(&soft).is_none());
+    assert!(across(&squeezing).is_some());
+    // A via up against it, but not onto it.
+    let via = |r: &Router, y: f64| r.via_in_the_way(other, Pt::new(12.0, y), 0.3);
+    assert!(via(&r, 0.45).is_some());
+    assert!(via(&squeezing, 0.45).is_none());
+    assert!(via(&squeezing, 0.3).is_some());
 }

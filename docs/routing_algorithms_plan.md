@@ -3478,11 +3478,16 @@ room to push a via on sw17 aside: a keep-out is there"), 82–185 ms each
 `plan_connection_in`, which passes it to `plan_connection_with`: when the
 way across and the pour both fail and `push` is `Some` (and not empty),
 `plan_pushing` (`suggest/push.rs`). It always searches Maze's grid,
-whatever engine the run uses: `soft_grid` shuts cells as Maze does on
-`Router::without` the pushable copper, plus cells over that copper, and
-marks its room `near` (the `Soft` toll, `PUSH_TOLL` a step or a via);
-`find_path` with the toll, `runs_of`, `lay_runs` on the soft job; then
-`shove` on the real router and `check_shove`. Its laying carries
+whatever engine the run uses, on `Router::squeezing` the pushable copper
+(R16 tidy: a route may come up to it, a hair's room as to a keep-out,
+but never over it, nor a via onto it): `soft_grid` shuts cells as Maze
+does on that router (so over the pushable copper too) and marks its room
+under the real gaps `near` (the `Soft` toll, `PUSH_TOLL` a step or a
+via); `find_path` with the toll, `runs_of`, `lay_runs` on the squeezing
+job, so the way is threaded and pulled tight round fixed copper and up
+against pushable copper, never across it; then `shove` on the real
+router, `check_shove`, and the laying's record made again
+(`record_again`) round the copper where the shove left it. Its laying carries
 `shoved`; its failure is appended to the plain reason ("…; pushing aside:
 …"). `put` applies `shoved` first; `Router::lay` adds the laying, then
 `replace`s the moved copper, then files once. `Shoved::ghosts` also
@@ -3521,12 +3526,34 @@ card's notes.
   them out of `may`, so the pushing way can't move the track it continues.
 - **`Was::Laid` in `mcts.rs` is boxed** (`Laying` grew past clippy's
   enum size limit).
-- **The pushing way may still be refused as crossing:** the grid path
-  keeps off soft copper, but `lay_runs` bands it round fixed copper only,
-  and a band pulled tight can cut across a soft track; `shove` then
-  refuses ("The new track would cross …") and the plain reason stands.
-  Seen twice of 7 in the measure; a later step could band round soft
-  copper too.
+- **The pushing way could be refused as crossing (fixed in the R16
+  tidy, 2026-12-15).** The grid path kept off soft copper, but `lay_runs`
+  banded it round fixed copper only (on `Router::without` the soft
+  copper), so a band pulled tight could cut across a soft track and
+  `shove` refused ("The new track would cross …"); seen twice of 7 in
+  the measure. Now the way is threaded, banded and made 45° on
+  `Router::squeezing` the soft copper instead: it needs only a hair's
+  room from that copper (`KEEPOUT_ROOM`, as a keep-out), a via too, so
+  the band is pulled tight up against it, never across, and the shove
+  then pushes it the full gap. The grid shuts the same cells (Maze's
+  `blocked_for` on that router), and a via fits where its map says.
+  `Router::without` went. The laying's bends hugged soft copper where it
+  was, so its record is made again round the copper as pushed. Measured
+  in release on 36Keys as it is now (39 tracks, 46 vias, 23 laid routes;
+  23 connections needing a track, 2 left): the pushing way asked directly
+  routed 1 of the 2 before (the other refused by a pad) and both after
+  (one moving 7 tracks and 2 vias, at most 0.20 mm, depth 2), 84–96 ms
+  (was 30–66 ms).
+  With its copper cleared in memory and Suggest's routes for the
+  shortest 11 laid first (17 tracks, 15 vias, 11 routes; 17 tracks and 8
+  vias pushable), the pushing way on each of the other 14: before, 4
+  routed and 10 refused (9 as crossing a track, 1 by a pad), 15–138 ms;
+  after, 11 routed (7 pushing 1–6 tracks and vias, at most 0.24 mm,
+  depth 1) and 3 refused (2 by pads, 1 "No room to push a track on sw11
+  aside"), none as crossing, 18–174 ms. Test:
+  `a_pushing_way_is_pulled_tight_round_pushable_copper_not_across_it`
+  (a U of laid track with B's way under it, which pulled straight cut
+  across both sides).
 
 ### The work `shove`, `Pushable`, `check_shove`, `Shoved`,
 `record_again`. Nothing here changes how a connection is routed when
@@ -3547,7 +3574,8 @@ when the run is given a `Pushable`.
   laying, then `shift`s its moved copper, then files once.
 - [x] `suggest/push.rs` (new): `plan_pushing`, the `Soft` toll,
   `PUSH_TOLL`; `plan_connection_with` falls back to it.
-- [x] `route/mod.rs`: `Router::without`.
+- [x] `route/mod.rs`: `Router::without` (R16 tidy: replaced by
+  `Router::squeezing`, see above).
 - [x] Loops, scoring and the app as below; tests; measure; docs.
 
 ### The pushing way: `suggest/push.rs` (new)

@@ -760,7 +760,7 @@ fn the_soft_toll_charges_only_another_route_s_room() {
         tracks: std::collections::HashSet::from([track.id]),
         vias: Default::default(),
     };
-    let soft = real.without(&may.tracks, &may.vias);
+    let soft = real.squeezing(&may.tracks, &may.vias);
     let setup = setup(5.0);
     let job = crate::engine::Job {
         router: &soft,
@@ -769,7 +769,7 @@ fn the_soft_toll_charges_only_another_route_s_room() {
     };
     let window = Window::round(Pt::ORIGIN, Pt::new(20.0, 0.0), &setup.outline, Some(5.0)).unwrap();
     let start = real.start_at(Pt::ORIGIN, TOP);
-    let (shut, toll) = super::push::soft_grid(&job, &real, (start, 0.1), &window, &may);
+    let (shut, toll) = super::push::soft_grid(&job, &real, (start, 0.1), &window);
     let at = |x: f64, y: f64| window.index(window.snap(Pt::new(x, y)));
     // In the track's room: open, at a toll, a via there too.
     let room = at(10.0, -2.7);

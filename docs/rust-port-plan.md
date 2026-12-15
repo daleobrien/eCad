@@ -1991,3 +1991,23 @@ original Swift sources have been removed from the repository.
   under `suggest/`. The R16b entry says anything but a pad may be pushed
   and records the known limit above. Checklists in `routing_algorithms_plan.md`
   were all ticked already.
+- **2026-12-15 (R16 tidy):** the pushing way no longer cuts across
+  the copper it pushes (R16b's known limit). `plan_pushing` threads,
+  bands and makes 45° its grid way on `Router::squeezing` the pushable
+  copper (a router that lets a route, or a via, come within a hair of
+  that copper, `KEEPOUT_ROOM`, but never over it) instead of on
+  `Router::without` it, so the band is pulled tight up against a
+  pushable track rather than across it, and the shove pushes it the full
+  gap. The grid's shut cells and via fits come from that router too, and
+  the laying's record is made again (`record_again`) round the copper as
+  pushed. `Router::without` and push.rs's own soft-copper checks went.
+  36Keys (now 39 tracks, 46 vias, 23 laid routes; 2 connections left):
+  the pushing way asked directly routes 2 of 2 (was 1). Cleared in
+  memory, the shortest 11 laid by Suggest, then the pushing way on each
+  of the other 14: 11 routed and 3 refused by pads or no room (was 4
+  routed, 9 refused as crossing, 1 by a pad), 18–174 ms each. Tests:
+  `tests/push_route.rs`
+  `a_pushing_way_is_pulled_tight_round_pushable_copper_not_across_it`,
+  `route/tests.rs`
+  `a_squeezing_router_lets_a_route_up_to_its_copper_but_not_over`
+  (replacing the `without` test). No drawing file format change.

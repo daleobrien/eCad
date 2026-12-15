@@ -182,6 +182,37 @@ pub fn class_style(drawing: &Drawing, name: &str) -> Style {
     }
 }
 
+/// How the new router draws every class's tracks, when they all agree
+/// (`None` when some are 45° and some any-angle): the board-wide choice.
+pub fn board_style(drawing: &Drawing) -> Option<Style> {
+    let mut styles = BaseClass::ALL
+        .iter()
+        .map(|base| class_style(drawing, base.name()))
+        .chain(
+            drawing
+                .net_classes
+                .iter()
+                .map(|class| class_style(drawing, &class.name)),
+        );
+    let first = styles.next()?;
+    styles.all(|style| style == first).then_some(first)
+}
+
+/// Draw every class's tracks in `style`: each built-in class set to it, and
+/// the drawing's own classes following their base. Whether anything changed.
+pub fn set_board_style(drawing: &mut Drawing, style: Style) -> bool {
+    let mut changed = false;
+    for base in BaseClass::ALL {
+        let mut rules = drawing.class_rules.get(&base).copied().unwrap_or_default();
+        rules.style = (style != Style::default()).then_some(style);
+        changed |= drawing.set_class_rules(base, rules);
+    }
+    for class in &mut drawing.net_classes {
+        changed |= class.style.take().is_some();
+    }
+    changed
+}
+
 /// How the new router draws tracks for net `name` (`guess` is the class it
 /// takes if none is set).
 pub fn net_style(drawing: &Drawing, name: &str, guess: BaseClass) -> Style {
@@ -256,6 +287,24 @@ mod tests {
         assert_eq!(class_style(&drawing, &name), Style::AnyAngle);
         drawing.net_classes[0].style = Some(Style::Diagonal);
         assert_eq!(class_style(&drawing, &name), Style::Diagonal);
+    }
+
+    #[test]
+    fn the_board_style_sets_every_class_at_once() {
+        let mut drawing = Drawing::new_drawing();
+        let own = drawing.add_net_class(BaseClass::Power);
+        assert_eq!(board_style(&drawing), Some(Style::Diagonal));
+        drawing.net_classes[0].style = Some(Style::AnyAngle);
+        assert_eq!(board_style(&drawing), None);
+        assert!(set_board_style(&mut drawing, Style::AnyAngle));
+        assert_eq!(board_style(&drawing), Some(Style::AnyAngle));
+        assert_eq!(class_style(&drawing, &own), Style::AnyAngle);
+        assert!(set_board_style(&mut drawing, Style::Diagonal));
+        assert!(!set_board_style(&mut drawing, Style::Diagonal));
+        assert_eq!(board_style(&drawing), Some(Style::Diagonal));
+        // Back to 45° saves nothing.
+        assert!(drawing.class_rules.is_empty());
+        assert!(drawing.net_classes[0].style.is_none());
     }
 
     #[test]

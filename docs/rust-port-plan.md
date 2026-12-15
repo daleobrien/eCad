@@ -2108,3 +2108,21 @@ original Swift sources have been removed from the repository.
   (`a_route_into_a_pad_uses_a_via_of_its_net_off_the_pad_middle`,
   `trimming_merges_two_vias_in_a_pad_into_one_in_its_middle`), each
   failing without the fix. No drawing file format change.
+- 2026-12-15 — Track angles, and icons for the board's choices. The 45°
+  style was already each net class's default, but `band::diagonal::redraw`
+  kept the any-angle piece wherever neither two-piece bend to the next
+  corner was clear: 36Keys, cleared and routed again in memory, had 38
+  off-angle pieces (382 mm) routed one by one and 21 (321 mm) negotiated.
+  Now it first steps towards that corner, halving the step down to
+  0.02 mm (`step_towards`), taking the longest step a bend reaches, and
+  goes on from there; the same runs have none (22 and 23 of 38 routed
+  either way). `rules::board_style` (every class's style when they
+  agree) and `set_board_style` (each built-in class set, the drawing's
+  own following their base; 45° saves nothing) back a **Track angles**
+  row in the Connections card's Advanced fold (`angles_row`, undoable,
+  putting away suggestions and candidates). New icons (`TeardropOn`/
+  `Off`, `PlaceAuto`/`PlaceByHand`, `Angles45`/`AnyAngle`) show the
+  Teardrops, Placing and Track angles choices (`segmented::choice_icon`),
+  named in their tooltips. Tests: `rules::tests::the_board_style_sets_
+  every_class_at_once`, `band::tests::a_piece_no_bend_reaches_is_stepped_
+  along_at_45`. No drawing file format change.

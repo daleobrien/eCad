@@ -942,7 +942,8 @@ the same control: a grey strip with the chosen option raised in white.
   others' courtyards (the area KiCad footprints keep free round a part).
   Changing a part's footprint keeps its place on the board, and deleting the
   part, or clearing its footprint, takes it off. One ⌘Z undoes the change and the board's response together.
-  **Placing: By hand** in the PCB's details turns this off.
+  **Placing** in the PCB's details turns this off: its two pictures are
+  automatic (a part with a spark) and by hand (a part with a pointer).
 - Selecting a part on the schematic shows its footprint selected on the PCB,
   and selecting a footprint shows its part selected on the schematic.
 - A part whose footprint isn't in the library still gets a place on the
@@ -1002,7 +1003,8 @@ the same control: a grey strip with the chosen option raised in white.
   pads, track corners and vias, and anywhere along a track. A route started
   on a track that comes back onto the same track finishes there, and
   replaces the stretch of the old track between its ends (re-routing).
-- **Teardrops.** **Teardrops: On** in the PCB's details adds a wedge of
+- **Teardrops.** **Teardrops** in the PCB's details (on: a track flaring
+  into a via; off: a track meeting it squarely) adds a wedge of
   copper where each track meets a pad or via of its net, widening from the
   track into the pad, so the joint is stronger and a slightly off drill
   doesn't break it. They're worked out from the copper as it is (move a
@@ -1233,7 +1235,12 @@ the same control: a grey strip with the chosen option raised in white.
   shorter than going round. Its tracks follow the net's width, and its
   style comes from the net's class: each class in the **Rules** card has a
   **45°**/**Any** switch (click to change; bold when set on the class,
-  plain when it follows its base). Routes it lays remember which way round
+  plain when it follows its base). **Track angles**, in the Connections card's
+  **Advanced** fold, sets every class at once: 0/45/90° (a track in
+  level, 45° and upright pieces) or any angle (a slanting track); neither
+  is lit when the classes differ. At 0/45/90° every piece is level,
+  upright or 45°: where no two-piece bend gets round the copper in the
+  way, the track steps along in shorter ones. Routes it lays remember which way round
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.

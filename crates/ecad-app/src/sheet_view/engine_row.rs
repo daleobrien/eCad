@@ -8,8 +8,9 @@
 //! ([`crate::route_engine`]), never saved in the drawing.
 
 use super::rules_panel::quiet;
-use super::segmented::{chooser, Choice};
+use super::segmented::{choice_icon, chooser, Choice};
 use super::*;
+use ecad_core::band::Style;
 use ecad_core::engine::{self, RouteEngine};
 
 impl SheetView {
@@ -74,6 +75,53 @@ impl SheetView {
             cx,
             |this, cx| this.toggle_push_aside(cx),
         )
+    }
+
+    /// The Connections card's Track angles row: every net class's tracks
+    /// drawn at 0, 45 and 90° only, or at any angle (a choice the drawing
+    /// keeps, in its classes' rules). Neither is lit when the classes
+    /// differ (set one by one in the Rules card).
+    pub(crate) fn angles_row(&self, cx: &mut Context<Self>) -> Div {
+        let current = ecad_core::rules::board_style(&self.drawing);
+        let choices = vec![
+            Choice::shown(choice_icon(Icon::Angles45), Some(Style::Diagonal))
+                .tip("0/45/90°: route every net in level, upright and 45° pieces"),
+            Choice::shown(choice_icon(Icon::AnyAngle), Some(Style::AnyAngle))
+                .tip("Any angle: route every net along the shortest path"),
+        ];
+        let pick = chooser(cx, "track-angles", choices, current, |this, style, cx| {
+            if let Some(style) = style {
+                this.choose_board_style(style, cx);
+            }
+        });
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .child(quiet("Track angles".into()))
+            .child(pick)
+    }
+
+    /// Draw every class's new tracks in `style` from now on (undoable).
+    /// Suggestions worked out in the old style are put away.
+    fn choose_board_style(&mut self, style: Style, cx: &mut Context<Self>) {
+        let mut next = (*self.drawing).clone();
+        if !ecad_core::rules::set_board_style(&mut next, style) {
+            return;
+        }
+        self.push_undo();
+        self.drawing = Arc::new(next);
+        self.dirty = true;
+        self.dismiss_suggestions();
+        if self.candidates.is_some() {
+            self.stop_routing();
+            self.candidates = None;
+        }
+        if let Some(session) = self.route_session.as_ref() {
+            *session.topo.borrow_mut() = None;
+        }
+        cx.notify();
     }
 
     /// The Connections card's Engine row: one choice per engine, its

@@ -48,6 +48,11 @@ impl<T> Choice<T> {
     }
 }
 
+/// A choice's picture: `icon`, at the size the details panel's choices use.
+pub(crate) fn choice_icon(icon: Icon) -> impl IntoElement {
+    super::cards::small_icon(icon, 20.0, rgb(INK))
+}
+
 /// What picking a choice does.
 type Choose<T> = Rc<dyn Fn(&mut SheetView, T, &mut Context<SheetView>)>;
 

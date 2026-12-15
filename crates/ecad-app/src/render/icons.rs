@@ -54,6 +54,18 @@ pub enum Icon {
     EyeOff,
     /// A plus: add one.
     Plus,
+    /// A track widening into a via: teardrops on.
+    TeardropOn,
+    /// A track meeting a via squarely: teardrops off.
+    TeardropOff,
+    /// A part with a spark: footprints placed automatically.
+    PlaceAuto,
+    /// A part with a pointer: footprints placed by hand.
+    PlaceByHand,
+    /// A track in level, 45° and upright pieces.
+    Angles45,
+    /// A track at any angle.
+    AnyAngle,
     /// A pin's electrical type, as shown in the pin list.
     PinType(PinType),
 }
@@ -124,6 +136,12 @@ impl Icon {
             Icon::Eye => "Shown",
             Icon::EyeOff => "Hidden",
             Icon::Plus => "Add",
+            Icon::TeardropOn => "Teardrops on",
+            Icon::TeardropOff => "Teardrops off",
+            Icon::PlaceAuto => "Placed automatically",
+            Icon::PlaceByHand => "Placed by hand",
+            Icon::Angles45 => "0/45/90° tracks",
+            Icon::AnyAngle => "Any-angle tracks",
             Icon::PinType(ty) => ty.title(),
         }
     }
@@ -454,7 +472,13 @@ pub fn paint_icon(
         | Icon::Layers
         | Icon::Eye
         | Icon::EyeOff
-        | Icon::Plus => {
+        | Icon::Plus
+        | Icon::TeardropOn
+        | Icon::TeardropOff
+        | Icon::PlaceAuto
+        | Icon::PlaceByHand
+        | Icon::Angles45
+        | Icon::AnyAngle => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::PinType(ty) => {

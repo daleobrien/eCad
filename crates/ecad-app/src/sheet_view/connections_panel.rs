@@ -172,6 +172,7 @@ impl SheetView {
                 cx,
                 |this| this.routing_advanced_open = !this.routing_advanced_open,
             ))
+            .children(self.routing_advanced_open.then(|| self.angles_row(cx)))
             .children(self.routing_advanced_open.then(|| self.engine_row(cx)))
             .children(self.routing_advanced_open.then(|| self.push_aside_row(cx)));
         card.child(self.routability_strip(routability))

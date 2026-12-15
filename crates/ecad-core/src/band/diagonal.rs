@@ -10,6 +10,9 @@ use crate::route::{bends, Router, Start};
 /// How far ahead along the path a bend may reach, in corners.
 const REACH: usize = 48;
 
+/// The shortest step [`step_towards`] tries, millimetres.
+const LEAST_STEP: f64 = 0.02;
+
 /// `tight` (from its start to its end) redrawn at 45° on `layer`, `half`
 /// either side, and whether every piece could be.
 pub(super) fn redraw(
@@ -18,6 +21,7 @@ pub(super) fn redraw(
     (layer, half): (CopperLayer, f64),
     tight: &[Pt],
 ) -> (Vec<Pt>, bool) {
+    let mut tight = tight.to_vec();
     let Some((&first, _)) = tight.split_first() else {
         return (Vec::new(), true);
     };
@@ -39,18 +43,40 @@ pub(super) fn redraw(
                 .find(|way| clear(from, way))
                 .map(|way| (j, way))
         });
-        match found {
-            Some((j, way)) => {
-                out.extend(way);
-                i = j;
-            }
-            None => {
-                out.push(tight[i + 1]);
-                all = false;
-                i += 1;
-            }
+        if let Some((j, way)) = found {
+            out.extend(way);
+            i = j;
+            continue;
         }
+        // No bend reaches the next corner: take the longest step towards it
+        // that one does, and go on from there.
+        if let Some((part, way)) = step_towards(from, tight[i + 1], |way| clear(from, way)) {
+            out.extend(way);
+            tight[i] = part;
+            continue;
+        }
+        out.push(tight[i + 1]);
+        all = false;
+        i += 1;
     }
     out.dedup_by(|a, b| a.distance(*b) < 1e-9);
     (out, all)
+}
+
+/// The point furthest from `from` along the way to `to` (halving the step
+/// each time, down to [`LEAST_STEP`]) that a 45° bend reaches with `clear`,
+/// and that bend.
+fn step_towards(from: Pt, to: Pt, clear: impl Fn(&[Pt]) -> bool) -> Option<(Pt, Vec<Pt>)> {
+    let mut part = 0.5;
+    while from.distance(to) * part >= LEAST_STEP {
+        let at = Pt::new(
+            from.x + (to.x - from.x) * part,
+            from.y + (to.y - from.y) * part,
+        );
+        if let Some(way) = bends(from, at).into_iter().find(|way| clear(way)) {
+            return Some((at, way));
+        }
+        part /= 2.0;
+    }
+    None
 }

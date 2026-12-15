@@ -5,7 +5,7 @@
 
 use std::sync::Weak;
 
-use super::segmented::{chooser, Choice};
+use super::segmented::{choice_icon, chooser, Choice};
 use super::*;
 use ecad_core::{auto_place, Board};
 
@@ -66,9 +66,10 @@ impl SheetView {
     /// The "Placing" row of the PCB's details: automatic or by hand.
     pub(crate) fn placing_row(&self, board: &Board, cx: &mut Context<Self>) -> Div {
         let choices = vec![
-            Choice::text("Automatic", true)
-                .tip("New parts with footprints appear on the board by themselves"),
-            Choice::text("By hand", false).tip("The board changes only when you change it"),
+            Choice::shown(choice_icon(Icon::PlaceAuto), true)
+                .tip("Automatic: new parts with footprints appear on the board by themselves"),
+            Choice::shown(choice_icon(Icon::PlaceByHand), false)
+                .tip("By hand: the board changes only when you change it"),
         ];
         div()
             .flex()
@@ -87,9 +88,10 @@ impl SheetView {
     /// The "Teardrops" row of the PCB's details: on or off.
     pub(crate) fn teardrops_row(&self, board: &Board, cx: &mut Context<Self>) -> Div {
         let choices = vec![
-            Choice::text("On", true)
-                .tip("Copper widening from each track into its pad or via, in the Gerbers"),
-            Choice::text("Off", false),
+            Choice::shown(choice_icon(Icon::TeardropOn), true)
+                .tip("On: copper widening from each track into its pad or via, in the Gerbers"),
+            Choice::shown(choice_icon(Icon::TeardropOff), false)
+                .tip("Off: tracks meet pads and vias squarely"),
         ];
         div()
             .flex()

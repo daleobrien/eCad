@@ -228,6 +228,80 @@ pub(crate) fn action_shape(
             icon_poly(stroke, sp, &[(3.0, 12.0), (12.0, 7.5), (21.0, 12.0)], false);
             icon_poly(stroke, sp, &[(3.0, 8.0), (12.0, 3.5), (21.0, 8.0)], false);
         }
+        Icon::TeardropOn | Icon::TeardropOff => {
+            // A via on the right (a thick ring, its drill hole open), a
+            // solid track coming in from the left on its centre line:
+            // flaring into the via, each edge running tangent into the
+            // ring, or meeting it squarely. The ring is three strokes
+            // close enough to merge: copper from 2.8 to 6.4 round
+            // (16, 12).
+            for r in [3.6, 4.6, 5.6] {
+                icon_arc(stroke, sp, 16.0, 12.0, r, 0.0, std::f32::consts::TAU);
+            }
+            let track: &[(f32, f32)] = if icon == Icon::TeardropOn {
+                &[
+                    (1.0, 10.0),
+                    (5.0, 10.0),
+                    (13.33, 6.18),
+                    (11.0, 12.0),
+                    (13.33, 17.82),
+                    (5.0, 14.0),
+                    (1.0, 14.0),
+                ]
+            } else {
+                &[(1.0, 10.0), (11.0, 10.0), (11.0, 14.0), (1.0, 14.0)]
+            };
+            icon_poly(fill, sp, track, true);
+        }
+        Icon::PlaceAuto | Icon::PlaceByHand => {
+            // A part with pins either side, and a spark or a pointer.
+            icon_poly(stroke, sp, &rect(4.0, 4.0, 12.0, 16.0), true);
+            for y in [6.5, 10.0, 13.5] {
+                icon_line(stroke, sp, (2.0, y), (4.0, y));
+                icon_line(stroke, sp, (12.0, y), (14.0, y));
+            }
+            if icon == Icon::PlaceAuto {
+                icon_poly(
+                    fill,
+                    sp,
+                    &[
+                        (19.0, 22.0),
+                        (15.5, 16.0),
+                        (18.5, 16.0),
+                        (16.5, 11.0),
+                        (21.5, 18.0),
+                        (18.5, 18.0),
+                    ],
+                    true,
+                );
+            } else {
+                icon_poly(
+                    fill,
+                    sp,
+                    &[
+                        (15.0, 15.0),
+                        (15.0, 4.0),
+                        (17.5, 6.5),
+                        (19.5, 2.5),
+                        (21.0, 3.3),
+                        (19.0, 7.3),
+                        (22.0, 7.3),
+                    ],
+                    true,
+                );
+            }
+        }
+        Icon::Angles45 | Icon::AnyAngle => {
+            let way: &[(f32, f32)] = if icon == Icon::Angles45 {
+                &[(3.0, 5.0), (9.0, 5.0), (16.0, 12.0), (16.0, 20.0)]
+            } else {
+                &[(3.0, 5.0), (11.0, 9.5), (16.0, 20.0)]
+            };
+            icon_poly(stroke, sp, way, false);
+            let (a, b) = (way[0], way[way.len() - 1]);
+            icon_dot(fill, sp.pt(a.0, a.1), 2.2 * sp_scale(sp));
+            icon_dot(fill, sp.pt(b.0, b.1), 2.2 * sp_scale(sp));
+        }
         Icon::Plus => {
             icon_line(stroke, sp, (12.0, 5.0), (12.0, 19.0));
             icon_line(stroke, sp, (5.0, 12.0), (19.0, 12.0));

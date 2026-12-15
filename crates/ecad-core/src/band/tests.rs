@@ -134,3 +134,48 @@ fn the_diagonal_style_is_level_upright_and_45_and_clear() {
     // It doesn't wander: a 45° detour round U1 adds well under 2 mm.
     assert!(b.length < 22.0, "{}", b.length);
 }
+
+#[test]
+fn a_piece_no_bend_reaches_is_stepped_along_at_45() {
+    // GND from (0, 0) to (10, 4), with +3V3 pads at both corners of the
+    // two 45° bends between them: the straight line is clear, but neither
+    // bend is. It's still drawn at 45°, in shorter steps.
+    let c = copper(
+        vec![
+            pad("R1", 0.0, 0.0, 0),
+            pad("R2", 10.0, 4.0, 0),
+            pad("U1", 6.0, 0.0, 1),
+            pad("U2", 4.0, 4.0, 1),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+    let r = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    let end = Pt::new(10.0, 4.0);
+    let (points, all) = finish(
+        &r,
+        start,
+        (TOP, HALF),
+        vec![Pt::ORIGIN, end],
+        Style::Diagonal,
+    );
+    assert!(all, "{points:?}");
+    assert_eq!(points.first(), Some(&Pt::ORIGIN));
+    assert_eq!(points.last(), Some(&end));
+    for w in points.windows(2) {
+        let (dx, dy) = ((w[1].x - w[0].x).abs(), (w[1].y - w[0].y).abs());
+        assert!(
+            dx < 1e-3 || dy < 1e-3 || (dx - dy).abs() < 1e-3,
+            "{points:?}"
+        );
+    }
+    let rest = &points[1..];
+    assert!(r
+        .in_the_way(start, TOP, HALF, Pt::ORIGIN, rest, end)
+        .is_none());
+}

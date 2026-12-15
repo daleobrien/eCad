@@ -167,6 +167,30 @@ pub(crate) fn end_layers(copper: &BoardCopper, a: Pt, b: Pt) -> (u32, u32) {
     (layers(x), layers(y))
 }
 
+/// The copper layers (a bitmask) the vias already in pad `pad` reach: a
+/// via of the pad's net with its centre in the pad and its copper over the
+/// pad's middle joins the pad to every layer it's on, so a route may end
+/// at the pad on any of them with no via of its own (where it would add a
+/// second via on top of the first). 0 when there's none.
+pub(crate) fn pad_via_layers(router: &Router, pad: usize) -> u32 {
+    let copper = router.copper();
+    let site = &copper.pads[pad];
+    let Some(net) = site.net else {
+        return 0;
+    };
+    let base = copper.track_base() + copper.tracks.len();
+    copper
+        .vias
+        .iter()
+        .enumerate()
+        .filter(|(v, via)| {
+            site.contains(via.at)
+                && via.at.distance(site.center) <= via.diameter / 2.0
+                && router.start_of(base + v).net == Some(net)
+        })
+        .fold(0, |layers, (_, via)| layers | via.layers())
+}
+
 /// The route `request` asks for, round the copper `router` knows, styled by
 /// `style_of` its net; or why there's none.
 pub fn route_with(

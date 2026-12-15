@@ -9,6 +9,10 @@
 //! - Copper on no net goes: an island of tracks and vias reaching no pad,
 //!   or copper whose pads are on no net. A via on its own in pours of one
 //!   net on two layers or more stays: it stitches them.
+//! - Two vias of one net that overlap, or sit closer than the fab's via
+//!   gap, are merged first ([`merge_vias`]): the one at a pad's centre is
+//!   kept (else the one more tracks meet), and the other's tracks are
+//!   moved onto it.
 //!
 //! A pour joins only copper of its own net (it fills round the rest).
 //!
@@ -34,6 +38,8 @@ pub struct Trimmed {
     pub tracks_removed: usize,
     pub tracks_shortened: usize,
     pub vias_removed: usize,
+    /// Vias merged into another of their net too close to them.
+    pub vias_merged: usize,
 }
 
 impl Trimmed {
@@ -57,8 +63,17 @@ impl Trimmed {
             removed.push(count(self.vias_removed, "lone via", "lone vias"));
         }
         let mut parts = Vec::new();
+        if self.vias_merged > 0 {
+            let merged = count(self.vias_merged, "doubled via", "doubled vias");
+            parts.push(format!("Merged {merged}"));
+        }
         if !removed.is_empty() {
-            parts.push(format!("Removed {}", removed.join(" and ")));
+            let verb = if parts.is_empty() {
+                "Removed"
+            } else {
+                "removed"
+            };
+            parts.push(format!("{verb} {}", removed.join(" and ")));
         }
         if self.tracks_shortened > 0 {
             let shortened = count(self.tracks_shortened, "track", "tracks");
@@ -84,6 +99,12 @@ fn trim_using(drawing: &mut Drawing, copper_of: impl Fn(&Drawing) -> BoardCopper
     let mut trimmed = Trimmed::default();
     let mut shortened: HashSet<Uuid> = HashSet::new();
     let mut touched: HashSet<Uuid> = HashSet::new();
+    let copper = copper_of(drawing);
+    if let Some(board) = board_mut(drawing) {
+        let merged = merge_vias(board, &copper);
+        trimmed.vias_merged = merged.vias.len();
+        touched.extend(merged.vias.iter().chain(&merged.tracks));
+    }
     // Each pass removes at least one item, so this always ends; the limit
     // only guards against a mistake.
     for _ in 0..1000 {
@@ -201,6 +222,84 @@ fn stitches(pours: &[Pour], via: &Via) -> bool {
         }
     }
     layers.values().any(|layers| layers.len() >= 2)
+}
+
+/// What [`merge_vias`] changed: the vias it took away, and the tracks it
+/// moved onto the vias kept.
+#[derive(Default)]
+struct Merged {
+    vias: HashSet<Uuid>,
+    tracks: HashSet<Uuid>,
+}
+
+/// Merge each two vias of one net on `board` (`copper` is its
+/// connections) that overlap or sit closer than the fab's via gap, and
+/// join the same layers: the one at a pad's centre is kept, else the one
+/// more tracks meet, else the first; the other goes, and the corners of
+/// its tracks that met it move onto the one kept. Done again until no two
+/// are too close.
+fn merge_vias(board: &mut Board, copper: &BoardCopper) -> Merged {
+    let mut merged = Merged::default();
+    let gap = board.limits().via_gap;
+    let nets = copper.net_of_group();
+    let via_base = copper.track_base() + copper.tracks.len();
+    let net_of: HashMap<Uuid, usize> = copper
+        .vias
+        .iter()
+        .enumerate()
+        .filter_map(|(v, via)| Some((via.id, *nets.get(&copper.group[via_base + v])?)))
+        .collect();
+    // At a pad's centre, on a layer of the via, on its net.
+    let centred = |via: &Via| {
+        copper.pads.iter().any(|pad| {
+            pad.layers & via.layers() != 0
+                && pad.center.distance(via.at) < 1e-3
+                && pad.net.is_some()
+                && pad.net == net_of.get(&via.id).copied()
+        })
+    };
+    for _ in 0..board.vias.len() {
+        let vias = &board.vias;
+        let pair = (0..vias.len()).find_map(|i| {
+            ((i + 1)..vias.len())
+                .find(|&j| {
+                    let (a, b) = (&vias[i], &vias[j]);
+                    let net = net_of.get(&a.id);
+                    net.is_some()
+                        && net == net_of.get(&b.id)
+                        && a.span == b.span
+                        && a.at.distance(b.at) - (a.diameter + b.diameter) / 2.0 < gap - 1e-6
+                })
+                .map(|j| (i, j))
+        });
+        let Some((i, j)) = pair else {
+            break;
+        };
+        let met = |via: &Via| board.tracks.iter().filter(|t| meets_via(t, via)).count();
+        let rank = |via: &Via| (centred(via), met(via));
+        let (keep, drop) = if rank(&vias[j]) > rank(&vias[i]) {
+            (j, i)
+        } else {
+            (i, j)
+        };
+        let to = vias[keep].at;
+        let gone = vias[drop].clone();
+        for track in &mut board.tracks {
+            if !meets_via(track, &gone) {
+                continue;
+            }
+            for p in &mut track.points {
+                if p.distance(gone.at) <= gone.diameter / 2.0 && p.distance(to) > 1e-9 {
+                    *p = to;
+                }
+            }
+            track.points.dedup_by(|a, b| a.distance(*b) < 1e-9);
+            merged.tracks.insert(track.id);
+        }
+        board.vias.remove(drop);
+        merged.vias.insert(gone.id);
+    }
+    merged
 }
 
 /// What's dead on `board` as it is (`copper` is its connections).
@@ -500,6 +599,7 @@ mod tests {
                 tracks_removed: 3,
                 tracks_shortened: 1,
                 vias_removed: 2,
+                vias_merged: 0,
             }
         );
         let board = drawing.pages[0].board.as_ref().expect("board");
@@ -616,6 +716,57 @@ mod tests {
     }
 
     #[test]
+    fn two_overlapping_vias_of_one_net_merge_into_one() {
+        // Pads at x 9, 11 (first part) and 29, 31 (second), y 10, on the
+        // top. A via in the middle of the pad at x 11, a second 0.25 mm
+        // off it (overlapping), and from that one a bottom track to a via
+        // in the pad at x 29.
+        let centred = via(11.0, 10.0);
+        let doubled = via(11.0, 10.25);
+        let far = via(29.0, 10.0);
+        let bottom = Track::new(
+            CopperLayer::Bottom,
+            0.25,
+            vec![
+                Pt::new(11.0, 10.25),
+                Pt::new(20.0, 10.25),
+                Pt::new(29.0, 10.0),
+            ],
+        );
+        let bottom_id = bottom.id;
+        let (mut drawing, footprints) = two_part_board(
+            vec![bottom],
+            vec![centred.clone(), doubled.clone(), far.clone()],
+        );
+        let trimmed = trim_using(&mut drawing, on_one_net(&footprints));
+        assert_eq!(trimmed.vias_merged, 1);
+        assert_eq!(trimmed.note(), "Merged 1 doubled via.");
+        let board = drawing.pages[0].board.as_ref().expect("board");
+        // The one in the pad's middle is kept; the track moved onto it.
+        let ids: Vec<Uuid> = board.vias.iter().map(|v| v.id).collect();
+        assert_eq!(ids, vec![centred.id, far.id]);
+        let track = board
+            .tracks
+            .iter()
+            .find(|t| t.id == bottom_id)
+            .expect("kept");
+        assert_eq!(track.points.first(), Some(&centred.at));
+        assert_eq!(track.points.last(), Some(&far.at));
+        // Still joined, pad to pad.
+        let copper = on_one_net(&footprints)(&drawing);
+        let pad = |x: f64| {
+            copper
+                .pads
+                .iter()
+                .position(|p| p.center.distance(Pt::new(x, 10.0)) < 1e-6)
+                .expect("pad")
+        };
+        assert_eq!(copper.group[pad(11.0)], copper.group[pad(29.0)]);
+        // Nothing more to merge or trim.
+        assert!(trim_using(&mut drawing, on_one_net(&footprints)).is_empty());
+    }
+
+    #[test]
     fn clearing_takes_every_track_and_via() {
         let (mut drawing, _) = two_part_board(
             vec![top(&[(11.0, 10.0), (29.0, 10.0)])],
@@ -633,6 +784,7 @@ mod tests {
             tracks_removed: 3,
             tracks_shortened: 1,
             vias_removed: 1,
+            vias_merged: 0,
         };
         assert_eq!(
             t.note(),

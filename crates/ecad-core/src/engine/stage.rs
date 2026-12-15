@@ -11,7 +11,7 @@ use crate::connections::End;
 use crate::geometry::Pt;
 use crate::laid::{Ends, Laying};
 use crate::route::Start;
-use crate::suggest::{diagnose, end_layers, pad_ref, Request, Why};
+use crate::suggest::{diagnose, end_layers, end_pads, pad_ref, pad_via_layers, Request, Why};
 use crate::topo::{LayerPaint, Map, NoWay, Plan, Steer};
 
 /// Finds a way from one end to the other: a corridor of legs, with vias
@@ -133,14 +133,19 @@ impl Aim {
         let (router, setup) = (job.router, job.setup);
         let copper = router.copper();
         let (pad_from, pad_to) = end_layers(copper, request.from, request.to);
-        let from_layers = request.from_layers.unwrap_or(pad_from);
-        let to_layers = request.to_layers.unwrap_or(pad_to);
         let layer = setup
             .stack
             .iter()
             .copied()
-            .find(|layer| from_layers & layer_bit(*layer) != 0)
+            .find(|layer| request.from_layers.unwrap_or(pad_from) & layer_bit(*layer) != 0)
             .unwrap_or(CopperLayer::Top);
+        // An end pad with a via of its net in it already is reached on
+        // every layer that via is on: the route reuses it rather than
+        // adding a second via beside it.
+        let (from_pad, to_pad) = end_pads(copper, request.from, request.to);
+        let vias = |pad: Option<usize>| pad.map_or(0, |p| pad_via_layers(router, p));
+        let from_layers = request.from_layers.unwrap_or(pad_from | vias(from_pad));
+        let to_layers = request.to_layers.unwrap_or(pad_to | vias(to_pad));
         let start = router.start_at(request.from, layer);
         let net = start
             .net

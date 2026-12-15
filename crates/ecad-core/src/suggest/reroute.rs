@@ -122,11 +122,23 @@ impl Reroute {
         })
     }
 
-    /// Take its old copper (and route record) off the board on `page`.
+    /// Take its old copper (and route record) off the board on `page`. A
+    /// via of it that another track still meets stays: another route
+    /// reuses it (a via in a pad joins that pad on every layer), and the
+    /// route laid again reuses it too.
     pub fn take_away(&self, drawing: &mut Drawing, page: usize) {
         if let Some(board) = drawing.pages[page].board.as_mut() {
             board.tracks.retain(|t| !self.tracks.contains(&t.id));
-            board.vias.retain(|v| !self.vias.contains(&v.id));
+            let tracks = &board.tracks;
+            let used = |v: &crate::board::Via| {
+                tracks.iter().any(|t| {
+                    v.on(t.layer)
+                        && t.points
+                            .iter()
+                            .any(|p| p.distance(v.at) <= v.diameter / 2.0)
+                })
+            };
+            board.vias.retain(|v| !self.vias.contains(&v.id) || used(v));
             board.routes.retain(|r| Some(r.id) != self.route);
         }
     }
@@ -142,8 +154,15 @@ impl Reroute {
         };
         let tracks = old.tracks.iter().filter(|t| self.tracks.contains(&t.id));
         board.tracks.extend(tracks.cloned());
-        let vias = old.vias.iter().filter(|v| self.vias.contains(&v.id));
-        board.vias.extend(vias.cloned());
+        // A via [`Reroute::take_away`] left (another track met it) is
+        // there already.
+        let vias: Vec<_> = old
+            .vias
+            .iter()
+            .filter(|v| self.vias.contains(&v.id) && !board.vias.iter().any(|b| b.id == v.id))
+            .cloned()
+            .collect();
+        board.vias.extend(vias);
         let route = old.routes.iter().filter(|r| Some(r.id) == self.route);
         board.routes.extend(route.cloned());
     }

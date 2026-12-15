@@ -376,6 +376,10 @@ pub struct SheetView {
     route_layer: CopperLayer,
     /// Whether the mini-toolbar shows over the selection.
     mini_toolbar_on: bool,
+    /// Where the click that made the selection landed (sheet mm), and the
+    /// selection it made; the mini-toolbar sits by it while that is still
+    /// the selection. Selections made other ways have none.
+    mini_click: Option<(Pt, Vec<Uuid>)>,
     /// Copper layers drawn opaque rather than see-through (kept in the
     /// state folder, see `layer_look`).
     pub(crate) opaque_layers: bool,

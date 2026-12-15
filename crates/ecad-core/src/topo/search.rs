@@ -367,17 +367,18 @@ impl Map {
         Plan { legs }
     }
 
-    /// Whether a via fits at `p`: inside the board, clear of its edge and
-    /// of every other net's copper on every layer.
+    /// Whether a via fits at `p`: inside the board, clear of its edge, of
+    /// every other net's copper on every layer and of its own net's vias.
     pub fn via_fits(&self, router: &Router, p: Pt) -> bool {
         via_fits(router, self.start, self.via_radius, &self.outline, p)
     }
 }
 
 /// Whether a via `via_radius` round fits at `p` for a route started on
-/// `start`, on the board with `outline`: inside it, clear of its edge and
-/// of every other net's copper on every layer. [`Map::via_fits`] without
-/// a map.
+/// `start`, on the board with `outline`: inside it, clear of its edge, of
+/// every other net's copper on every layer, and of the route's own net's
+/// vias by the fab's via gap (never a second via on top of one).
+/// [`Map::via_fits`] without a map.
 pub(crate) fn via_fits(
     router: &Router,
     start: Start,
@@ -397,4 +398,5 @@ pub(crate) fn via_fits(
     }
     crate::keepout::via_clear(&router.copper().keepouts, p, r)
         && router.via_in_the_way(start, p, r).is_none()
+        && router.own_via_in_the_way(start, p, r).is_none()
 }

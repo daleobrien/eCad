@@ -19,9 +19,9 @@ pub(crate) fn too_close(copper: &BoardCopper, limits: &NetLimits) -> Vec<Problem
                 piece_too_close(copper, limits, &index, shape, (track, piece), &mut found);
             }
             Item::Pad(pad) => pad_too_close(copper, limits, &index, shape, pad, &mut found),
-            // A via is measured from the tracks and pads round it; a
-            // keep-out has its own rule (see `crate::keepout`).
-            Item::Via(_) | Item::Keepout(_) => {}
+            Item::Via(via) => via_too_close(copper, limits, &index, shape, via, &mut found),
+            // A keep-out has its own rule (see `crate::keepout`).
+            Item::Keepout(_) => {}
         }
     }
     found
@@ -131,6 +131,61 @@ fn piece_too_close(
                     });
                 }
             }
+        }
+    }
+}
+
+/// Via `a` against the later vias near it, of any net: two of one net
+/// still want the fab's via gap between them (closer, they overlap and
+/// their holes are drilled into each other); of different nets, the
+/// larger of that and the nets' gap. (Tracks are measured against vias
+/// from the track's side.)
+fn via_too_close(
+    copper: &BoardCopper,
+    limits: &NetLimits,
+    index: &CopperIndex,
+    shape: &Shape,
+    a: usize,
+    found: &mut Vec<Problem>,
+) {
+    let va = &copper.vias[a];
+    for near in index.near(va.layers(), shape.bounds) {
+        let other = &index.shapes[near];
+        let Item::Via(b) = other.item else {
+            continue;
+        };
+        let vb = &copper.vias[b];
+        if b <= a || va.layers() & vb.layers() == 0 {
+            continue;
+        }
+        let same = shape.joined_to(other);
+        let needs = if same {
+            limits.fab.via_gap
+        } else {
+            limits
+                .gap_between(shape.net, other.net)
+                .max(limits.fab.via_gap)
+        };
+        let gap = va.at.distance(vb.at) - (va.diameter + vb.diameter) / 2.0;
+        if gap < needs - 0.001 {
+            let what = if same {
+                "two vias of one net"
+            } else {
+                "two vias"
+            };
+            found.push(Problem {
+                tracks: Vec::new(),
+                error: true,
+                message: format!(
+                    "Too close: {what} are {} mm apart ({} mm needed)",
+                    mm(gap.max(0.0)),
+                    mm(needs),
+                ),
+                at: va.at,
+                rule: Rule::TooClose,
+                fix: None,
+                key: Rule::TooClose.key(format!("{}:{}", va.id, vb.id)),
+            });
         }
     }
 }

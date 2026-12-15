@@ -111,24 +111,45 @@ pub(crate) fn row_width(actions: &[MiniAction]) -> f32 {
     buttons + SPACING * (actions.len() as f32 + 1.0)
 }
 
+/// How far above a click the row sits, so it doesn't cover the cursor.
+pub(crate) const CLICK_ABOVE: f32 = 14.0;
+/// How far below a click the row sits, when there is no room above.
+pub(crate) const CLICK_BELOW: f32 = 22.0;
+
 /// Where the row's top left goes: centred above `selection` (left, top,
 /// right, bottom, in window pixels), or below it if there isn't room above,
-/// and kept inside `area` (left, top, right, bottom) either way.
+/// and kept inside `area` (left, top, right, bottom) either way. With a
+/// `click` (window pixels), the row goes just above that point instead
+/// (below it if there isn't room), centred on it.
 pub(crate) fn place(
     selection: (f32, f32, f32, f32),
     size: (f32, f32),
     area: (f32, f32, f32, f32),
+    click: Option<(f32, f32)>,
 ) -> (f32, f32) {
     let (left, top, right, bottom) = selection;
     let (w, h) = size;
     let (area_left, area_top, area_right, area_bottom) = area;
-    let above = top - GAP - h;
-    let y = if above >= area_top {
-        above
-    } else {
-        bottom + GAP
+    let (x, y) = match click {
+        Some((cx, cy)) => {
+            let above = cy - CLICK_ABOVE - h;
+            let y = if above >= area_top {
+                above
+            } else {
+                cy + CLICK_BELOW
+            };
+            (cx - w / 2.0, y)
+        }
+        None => {
+            let above = top - GAP - h;
+            let y = if above >= area_top {
+                above
+            } else {
+                bottom + GAP
+            };
+            ((left + right) / 2.0 - w / 2.0, y)
+        }
     };
-    let x = (left + right) / 2.0 - w / 2.0;
     // `max` last so a window too small for the row keeps its left edge.
     let x = x.min(area_right - w).max(area_left);
     let y = y.min(area_bottom - h).max(area_top);
@@ -224,25 +245,65 @@ mod tests {
 
     #[test]
     fn the_row_sits_above_the_selection_centred() {
-        let (x, y) = place((400.0, 300.0, 500.0, 340.0), (200.0, 24.0), AREA);
+        let (x, y) = place((400.0, 300.0, 500.0, 340.0), (200.0, 24.0), AREA, None);
         assert_eq!((x, y), (350.0, 300.0 - GAP - 24.0));
     }
 
     #[test]
     fn with_no_room_above_it_goes_below() {
-        let (_, y) = place((400.0, 60.0, 500.0, 100.0), (200.0, 24.0), AREA);
+        let (_, y) = place((400.0, 60.0, 500.0, 100.0), (200.0, 24.0), AREA, None);
         assert_eq!(y, 100.0 + GAP);
     }
 
     #[test]
     fn the_row_is_kept_inside_the_area() {
-        let (x, _) = place((100.0, 300.0, 120.0, 340.0), (200.0, 24.0), AREA);
+        let (x, _) = place((100.0, 300.0, 120.0, 340.0), (200.0, 24.0), AREA, None);
         assert_eq!(x, 100.0);
-        let (x, _) = place((880.0, 300.0, 900.0, 340.0), (200.0, 24.0), AREA);
+        let (x, _) = place((880.0, 300.0, 900.0, 340.0), (200.0, 24.0), AREA, None);
         assert_eq!(x, 700.0);
         // Below, with no room under either.
-        let (_, y) = place((400.0, 60.0, 500.0, 700.0), (200.0, 24.0), AREA);
+        let (_, y) = place((400.0, 60.0, 500.0, 700.0), (200.0, 24.0), AREA, None);
         assert_eq!(y, 700.0 - 24.0);
+    }
+
+    #[test]
+    fn a_click_puts_the_row_just_above_it_centred() {
+        // A long track: the selection's top is far from the click.
+        let sel = (120.0, 300.0, 880.0, 304.0);
+        let (x, y) = place(sel, (200.0, 24.0), AREA, Some((600.0, 400.0)));
+        assert_eq!((x, y), (500.0, 400.0 - CLICK_ABOVE - 24.0));
+        // Off the cursor: the row ends above the click.
+        assert!(y + 24.0 < 400.0);
+    }
+
+    #[test]
+    fn a_click_near_the_top_puts_the_row_below_it() {
+        let (_, y) = place(
+            (0.0, 0.0, 0.0, 0.0),
+            (200.0, 24.0),
+            AREA,
+            Some((500.0, 60.0)),
+        );
+        assert_eq!(y, 60.0 + CLICK_BELOW);
+    }
+
+    #[test]
+    fn a_click_by_an_edge_keeps_the_row_inside_the_area() {
+        let (x, _) = place(
+            (0.0, 0.0, 0.0, 0.0),
+            (200.0, 24.0),
+            AREA,
+            Some((110.0, 400.0)),
+        );
+        assert_eq!(x, 100.0);
+        let (x, y) = place(
+            (0.0, 0.0, 0.0, 0.0),
+            (200.0, 24.0),
+            AREA,
+            Some((895.0, 699.0)),
+        );
+        assert_eq!(x, 700.0);
+        assert!(y + 24.0 <= 700.0);
     }
 
     #[test]

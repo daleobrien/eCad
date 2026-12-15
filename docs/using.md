@@ -371,7 +371,11 @@ The window has these parts besides the canvas and the toolbar.
   when the window shrinks.
 - **Mini-toolbar**: a small row of buttons floats just above whatever you
   have selected (below it when there's no room above), kept inside the
-  canvas. A lone track has **Re-route**, **Width** and **Delete**; a pad
+  canvas. When you pick something by clicking it (a long track
+  especially), the row sits just above the click instead, clear of the
+  cursor, and stays by that spot as you pan or zoom; a selection made any
+  other way (a rubber band, Select All, Find, undo) keeps the row above
+  the selection. A lone track has **Re-route**, **Width** and **Delete**; a pad
   you picked has **Route** (the connections left from it) and **Tab**
   (route from it to the nearest pad of its net); a footprint on the board
   has **Rotate**, **Flip** and **Show in schematic**; a part in the
@@ -479,7 +483,8 @@ orange warnings); click a line to jump to it. It runs the schematic electrical
 rules — unconnected or single-pin nets, outputs fighting, unsupplied power,
 ground pins on a net with no ground symbol (a warning) or on a power net (an
 error), duplicate or missing references, loose wire ends — and, when the page has a
-PCB, the board rules: copper of different nets too close, nets still to route,
+PCB, the board rules: copper of different nets too close (and two vias too
+close, even of one net: they'd overlap and be drilled into each other), nets still to route,
 parts or tracks off the board, parts whose courtyards overlap, and
 anything inside a keep-out area that it keeps out.
 
@@ -1197,7 +1202,10 @@ the same control: a grey strip with the chosen option raised in white.
   is cut back to it; a track that meets only one thing, a via that meets
   nothing or a single track, and tracks and vias on no net (reaching no
   pad, or only pads on no net) go. A via on its own in pours of one net
-  on two layers or more stays: it stitches them. A pour joins only copper of its own net (it fills
+  on two layers or more stays: it stitches them. Two vias of one net that
+  overlap, or sit closer than the fab's via gap, become one: the one in
+  a pad's middle stays (else the one more tracks meet), and the other's
+  tracks move onto it. A pour joins only copper of its own net (it fills
   round the rest), so a via of another net sitting in it still counts as
   going nowhere. It repeats until nothing more is dead, as one undo,
   and the line under the Connections list says what went. Re-route, Fix
@@ -1239,7 +1247,12 @@ the same control: a grey strip with the chosen option raised in white.
   on it gets a short stub to the pour on its own layer, or to a via down
   into a pour on another layer, or (boxed in, with no room for a stub) a
   via in the pad itself; that's used when it's shorter than the track
-  across (a via counting as 3 mm), so a short hop stays a track. A
+  across (a via counting as 3 mm), so a short hop stays a track. The
+  router never puts a via within the fab's via gap of another via, even
+  of the same net: a pad that already has a via of its net in its
+  middle (a reversible part's two faces joined, say) is reached on any
+  layer that via is on, so the route reuses it rather than adding a
+  second beside it. Re-route leaves a via another route still uses. A
   connection the pour already makes is left out. The Route buttons and
   **Re-route** do the same. **Return** (or **Accept all**) lays them all as one
   undo, clicking a ghost lays just that one, and **Esc** (or **Dismiss**)

@@ -140,6 +140,7 @@ impl SheetView {
             route_engine: crate::route_engine::chosen(),
             push_aside: crate::push_aside::chosen(),
             mini_toolbar_on: crate::mini_toolbar::chosen(),
+            mini_click: None,
             opaque_layers: crate::layer_look::chosen(),
             picked_connections: Vec::new(),
             routing_advanced_open: false,

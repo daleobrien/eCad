@@ -8,7 +8,40 @@ use crate::focus::Focus;
 use crate::mini_toolbar::{self as mini, MiniAction, SelectionKind};
 use ecad_core::copper_edit::CopperField;
 
+/// What is selected, as ids: who made the selection a click's.
+pub(crate) type MiniKey = Vec<Uuid>;
+
 impl SheetView {
+    /// The selected ids, in order.
+    fn mini_key(&self) -> MiniKey {
+        let mut ids: Vec<Uuid> = self
+            .board_selection
+            .iter()
+            .chain(self.selection.iter())
+            .copied()
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    /// A left click at `at` (sheet mm) has been handled: if it left
+    /// something selected, remember where, so the row goes by the click.
+    pub(crate) fn note_mini_click(&mut self, at: Pt) {
+        let key = self.mini_key();
+        self.mini_click = (!key.is_empty()).then_some((at, key));
+    }
+
+    /// The click that made the selection, in window pixels, while the
+    /// selection is still the one it made.
+    fn mini_click_px(&self) -> Option<(f32, f32)> {
+        let (at, key) = self.mini_click.as_ref()?;
+        if *key != self.mini_key() {
+            return None;
+        }
+        let p = self.view().sp(*at);
+        Some((p.x.into(), p.y.into()))
+    }
+
     /// Show or hide the mini-toolbar, and keep the choice.
     pub(crate) fn toggle_mini_toolbar(&mut self, cx: &mut Context<Self>) {
         self.mini_toolbar_on = !self.mini_toolbar_on;
@@ -184,7 +217,7 @@ impl SheetView {
             return None;
         }
         let size = (mini::row_width(&actions), mini::HEIGHT);
-        let (x, y) = mini::place(selection, size, area);
+        let (x, y) = mini::place(selection, size, area, self.mini_click_px());
         Some((x, y, actions))
     }
 

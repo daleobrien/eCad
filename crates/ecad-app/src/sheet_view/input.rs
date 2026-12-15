@@ -27,6 +27,15 @@ impl SheetView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.press(ev, window, cx);
+        // A left click that selected something: the mini-toolbar goes by it.
+        self.mini_click = None;
+        if ev.button == MouseButton::Left && !self.in_chrome(ev.position) {
+            self.note_mini_click(self.model_at(ev.position));
+        }
+    }
+
+    fn press(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.toolbar_popup.take().is_some() || self.page_menu.take().is_some() {
             cx.notify();
         }

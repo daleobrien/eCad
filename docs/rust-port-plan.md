@@ -2011,3 +2011,55 @@ original Swift sources have been removed from the repository.
   `route/tests.rs`
   `a_squeezing_router_lets_a_route_up_to_its_copper_but_not_over`
   (replacing the `without` test). No drawing file format change.
+
+- **2026-12-15 (pop-up by the click):** the pop-up that appeared far from a
+  clicked track was the mini-toolbar, centred above the track's whole
+  bounds. `mini_toolbar::place` takes an optional click point (window
+  pixels): the row goes just above it (`CLICK_ABOVE`, below it with no room),
+  centred and clamped to the canvas. `SheetView.mini_click` holds the click
+  in sheet mm with the ids it selected, set by `on_mouse_down` after a left
+  click that leaves something selected (`note_mini_click`), mapped through
+  the view each frame so it follows pan and zoom, and ignored once the
+  selection differs (rubber band, Select All, Find, undo keep the old
+  placement). Tests in `mini_toolbar.rs`: a click puts the row above it,
+  below it near the top, inside the area by an edge. No file format change.
+- **2026-12-15 (doubled vias):** auto-routing never leaves two vias of
+  one net on top of each other. On 36Keys three pads of U1 (XIAO, top)
+  had two vias each, 0.16–0.26 mm apart, all on the switch nets sw2,
+  sw3 and sw18: one laid by the route from U1's pad to U2's (the same
+  footprint on the bottom, its pad 0.16 mm off U1's), at U2's pad's
+  middle, and one by the route from the switch to U1's pad. The cause:
+  `topo::via_fits` (the search's via check, also used by
+  `laid::vias_to_pads`, which moves an end via to the pad's middle, by
+  Maze, PathFinder, pushing and joining through a pour) only asked
+  `Router::via_in_the_way`, which skips the route's own net's copper
+  (`Start::owns`), so a second same-net via could go anywhere, even onto
+  the first; and the search never knew the end pad's via already
+  reached every layer. Now `Router::own_via_in_the_way` refuses a via
+  within `fab.via_gap` of a via of its own net (different nets as
+  before), and `Aim::new` gives an end pad with a via of its net over
+  its middle that via's layers too (`suggest::pad_via_layers`), so the
+  route arrives on any of them and reuses it: Suggest, the Route
+  buttons, Tab, Best of all, Re-route and Fix faulty all go through
+  it. `Reroute::take_away` keeps a via another track still meets (a
+  route reusing it), and `put_back` doesn't put it twice. Trim Dead
+  Copper merges same-net vias that overlap or sit closer than the via
+  gap first (`trim::merge_vias`: the one at a pad's middle kept, else
+  the one more tracks meet; the other's tracks moved onto it; their
+  route records dropped), counted in `Trimmed.vias_merged` ("Merged 3
+  doubled vias"). Design Check's spacing (`copper_index::spacing`) now
+  measures vias against vias: of one net they want the via gap ("two
+  vias of one net are … apart"), of different nets the larger of that
+  and the nets' gap. 36Keys, read-only, in memory: as saved, 3 pairs
+  (now 3 Design Check errors, before 0); Trim merges 3 vias and removes
+  the 4 short tracks left with no length, still to route 8 before and
+  after, 0 pairs and 0 errors after. Suggest on every connection with
+  the tracks and vias cleared: 23 of 38 routed either way, 45 vias and
+  0 pairs (before the fix 50 vias and 1 pair). Re-routing each laid
+  route on its own, twice round: 0 pairs after each round (the count
+  still to route moves by a few as before the fix: Re-route's own
+  behaviour, not vias). Tests: `tests/doubled_vias.rs` (a route to a
+  pad with a via of its net reuses it; re-routing twice adds no second
+  via in the pad; Design Check flags two vias of one net too close),
+  `trim::tests::two_overlapping_vias_of_one_net_merge_into_one`; each
+  fails without the fix. No drawing file format change.

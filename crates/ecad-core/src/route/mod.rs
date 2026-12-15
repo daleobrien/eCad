@@ -378,6 +378,34 @@ impl Router {
             .min_by(|x, y| (x.has - x.needs).total_cmp(&(y.has - y.needs)))
     }
 
+    /// The worst clash of a via `radius` round at `at` with a via of the
+    /// route's own copper (`start`'s net or group). Same-net copper is no
+    /// obstacle to a track, but two vias of one net still need the fab's
+    /// `via_gap` between them: closer, they overlap and their holes are
+    /// drilled into each other. A route reuses such a via instead (an end
+    /// pad's via reaches every layer it's on, see
+    /// [`crate::suggest::pad_via_layers`]).
+    pub(crate) fn own_via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
+        let needs = self.limits.fab.via_gap;
+        let index = &self.index;
+        index
+            .near(u32::MAX, Rect::from_corners(at, at).inset(radius + needs))
+            .into_iter()
+            .filter(|&s| {
+                let shape = &index.shapes[s];
+                matches!(shape.item, Item::Via(_)) && start.owns(shape)
+            })
+            .filter_map(|s| {
+                let has = index.shapes[s].distance_to_segment(at, at) - radius;
+                (has < needs - 1e-6).then_some(Clash {
+                    shape: s,
+                    has: has.max(0.0),
+                    needs,
+                })
+            })
+            .min_by(|x, y| (x.has - x.needs).total_cmp(&(y.has - y.needs)))
+    }
+
     /// A way round the copper of `clash`: by one of the corners of the room
     /// it needs, the shortest that's clear.
     fn round(

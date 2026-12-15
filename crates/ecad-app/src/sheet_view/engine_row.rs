@@ -2,7 +2,8 @@
 //! Advanced fold picks one of [`ecad_core::engine::engines`], and the
 //! board-routing tools that route one way (Tab, Fix faulty, Suggest,
 //! Sketch, Re-route, Nudge, Paint, pairs, the mini-toolbar) route with it.
-//! Route tries every engine, the chosen one first. Tools that steer their routes (Sketch, Paint, Nudge and
+//! Best of all routes each connection with every engine and keeps the
+//! cheapest. Route tries every engine, the chosen one first. Tools that steer their routes (Sketch, Paint, Nudge and
 //! a pair's partner) use the default engine when the chosen one can't be
 //! steered, and say so. The choice is remembered for next time
 //! ([`crate::route_engine`]), never saved in the drawing.
@@ -51,9 +52,12 @@ impl SheetView {
     }
 
     /// The engines Route tries: every engine, the chosen one first (so it
-    /// wins a tie).
+    /// wins a tie). With Best of all chosen, every engine in order.
     pub(crate) fn compare_engines(&self) -> Vec<&'static dyn RouteEngine> {
         let chosen = self.route_engine();
+        if !engine::engines().iter().any(|e| e.id() == chosen.id()) {
+            return engine::engines().to_vec();
+        }
         let mut all = vec![chosen];
         all.extend(
             engine::engines()
@@ -124,12 +128,15 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The Connections card's Engine row: one choice per engine, its
-    /// `about` as the tooltip.
+    /// The Connections card's Engine row: one icon per engine and one for
+    /// Best of all, each named in its tooltip.
     pub(crate) fn engine_row(&self, cx: &mut Context<Self>) -> Div {
-        let choices = engine::engines()
+        let choices = engine::choices()
             .iter()
-            .map(|e| Choice::text(e.name(), e.id()).tip(e.about()))
+            .map(|e| {
+                let (icon, tip) = engine_look(e.id());
+                Choice::shown(choice_icon(icon), e.id()).tip(tip)
+            })
             .collect();
         let pick = chooser(
             cx,
@@ -145,5 +152,23 @@ impl SheetView {
             .gap(px(6.0))
             .child(quiet("Engine".into()))
             .child(pick)
+    }
+}
+
+/// The icon and tooltip for the Engine row's choice `id`.
+fn engine_look(id: &str) -> (Icon, &'static str) {
+    match id {
+        "maze" => (
+            Icon::EngineMaze,
+            "Maze: searches a fine grid on every layer, vias included",
+        ),
+        "best" => (
+            Icon::EngineBest,
+            "Best of all: routes each connection with every engine and keeps the cheapest (slower)",
+        ),
+        _ => (
+            Icon::EngineTopo,
+            "Topological: finds a way through the free space between copper, then pulls it tight",
+        ),
     }
 }

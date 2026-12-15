@@ -697,3 +697,62 @@ fn a_via_marks_by_its_own_size() {
     assert!(crowd.via_marks[0][probe(&crowd, reach - 0.05, reach)] > 0);
     assert_eq!(crowd.via_marks[0][probe(&crowd, reach + 0.05, reach)], 0);
 }
+
+#[test]
+fn best_of_all_is_a_choice_but_not_an_engine() {
+    assert_eq!(by_id("best").id(), "best");
+    assert!(engines().iter().all(|e| e.id() != "best"));
+    let ids: HashSet<_> = choices().iter().map(|c| c.id()).collect();
+    assert_eq!(ids.len(), choices().len());
+    assert_eq!(choices().len(), engines().len() + 1);
+}
+
+#[test]
+fn best_of_all_keeps_the_cheapest_engines_route() {
+    // GND pads at (0, 0) and (20, 0), a +3V3 pad between them to go round.
+    let pads = vec![
+        pad("R1", 0.0, 0.0, 0),
+        pad("R3", 20.0, 0.0, 0),
+        pad("U1", 10.0, 0.0, 1),
+    ];
+    let router = Router::from_parts(
+        copper(pads, Vec::new(), Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let setup = Setup {
+        outline: vec![
+            Pt::new(-5.0, -5.0),
+            Pt::new(25.0, -5.0),
+            Pt::new(25.0, 5.0),
+            Pt::new(-5.0, 5.0),
+        ],
+        stack: vec![CopperLayer::Top],
+        track_width: 0.2,
+        via: (0.6, 0.3),
+    };
+    let request = Request {
+        from: Pt::ORIGIN,
+        from_layers: None,
+        to: Pt::new(20.0, 0.0),
+        to_layers: None,
+        width: Some(0.2),
+    };
+    let style = |_| Style::Diagonal;
+    let with = |engine: &'static dyn RouteEngine| {
+        let steer = Steer {
+            engine: Some(engine),
+            ..Steer::default()
+        };
+        route_along(&router, &setup, style, request, steer).unwrap()
+    };
+    let best = laying_cost(&with(&BEST), request);
+    for engine in engines() {
+        let cost = laying_cost(&with(*engine), request);
+        assert!(
+            best.compare(&cost).is_le(),
+            "{}: {cost:?} beat {best:?}",
+            engine.name()
+        );
+    }
+}

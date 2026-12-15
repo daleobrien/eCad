@@ -3,6 +3,7 @@
 //! through [`crate::suggest::route_along`], carried on its
 //! [`Steer`](crate::topo::Steer).
 
+mod best;
 mod maze;
 mod negotiate;
 mod order;
@@ -12,6 +13,7 @@ mod tests;
 mod thread;
 mod topo;
 
+pub use best::{laying_cost, Best, BEST};
 pub(crate) use maze::{
     blocked_for, board_pitch, find_path, lay_runs, runs_of, Toll, Window, NO_WAY,
 };
@@ -78,9 +80,19 @@ pub fn engines() -> &'static [&'static dyn RouteEngine] {
     &ENGINES
 }
 
-/// The engine with id `id`, or the default for one not known.
+/// What the Engine row offers: every engine, then Best of all (each
+/// connection routed by every engine, the cheapest kept).
+static CHOICES: [&dyn RouteEngine; 3] = [&TOPOLOGICAL, &MAZE, &BEST];
+
+/// What the Engine row offers, in order: every engine, then Best of all.
+pub fn choices() -> &'static [&'static dyn RouteEngine] {
+    &CHOICES
+}
+
+/// The choice with id `id` (an engine, or Best of all), or the default
+/// engine for one not known.
 pub fn by_id(id: &str) -> &'static dyn RouteEngine {
-    engines()
+    choices()
         .iter()
         .copied()
         .find(|engine| engine.id() == id)

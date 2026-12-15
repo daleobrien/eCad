@@ -13,7 +13,7 @@
 
 use super::cards::{card, fold_heading, summary};
 use super::rules_panel::quiet;
-use super::segmented::{action_button, action_button_at, toggles, Choice};
+use super::segmented::{action_button, action_button_at, choice_icon, toggles, Choice};
 use super::*;
 use ecad_core::connections::{Connection, Connections, End, Routability};
 
@@ -78,18 +78,18 @@ impl SheetView {
             "connections-show",
             vec![
                 (
-                    Choice::text("Bundle", Show::Bundles)
-                        .tip("Draw connections between the same two parts as one line"),
+                    Choice::shown(choice_icon(Icon::ShowBundle), Show::Bundles)
+                        .tip("Bundle: draw connections between the same two parts as one line"),
                     self.bundle_ratsnest,
                 ),
                 (
-                    Choice::text("Congestion", Show::Congestion)
-                        .tip("Shade where many connections pass"),
+                    Choice::shown(choice_icon(Icon::ShowCongestion), Show::Congestion)
+                        .tip("Congestion: shade where many connections pass"),
                     self.show_congestion,
                 ),
                 (
-                    Choice::text("New router", Show::Topo).tip(
-                        "While routing, ghost the new router's way to the next pad, and the free space it searched",
+                    Choice::shown(choice_icon(Icon::ShowRouter), Show::Topo).tip(
+                        "New router: while routing, ghost its way to the next pad, and the free space it searched",
                     ),
                     self.show_topo,
                 ),

@@ -54,6 +54,7 @@ mod tests {
     fn the_file_names_a_known_engine_or_the_default() {
         assert_eq!(id_in("grid\n"), "maze");
         assert_eq!(id_in("maze\n"), "maze");
+        assert_eq!(id_in("best\n"), "best");
         assert_eq!(id_in("  topo  \nmore"), "topo");
         assert_eq!(id_in("no-such-engine\n"), "topo");
         assert_eq!(id_in(""), "topo");

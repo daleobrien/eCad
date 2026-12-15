@@ -302,6 +302,70 @@ pub(crate) fn action_shape(
             icon_dot(fill, sp.pt(a.0, a.1), 2.2 * sp_scale(sp));
             icon_dot(fill, sp.pt(b.0, b.1), 2.2 * sp_scale(sp));
         }
+        Icon::EngineTopo => {
+            // A triangle cut into four: free space triangulated.
+            icon_poly(stroke, sp, &[(3.0, 4.0), (21.0, 4.0), (12.0, 20.0)], true);
+            icon_poly(stroke, sp, &[(7.5, 12.0), (16.5, 12.0), (12.0, 4.0)], true);
+        }
+        Icon::EngineMaze => {
+            // A grid of dots, a path stepping along it between two ends.
+            let s = sp_scale(sp);
+            for x in [5.0, 12.0, 19.0] {
+                for y in [5.0, 12.0, 19.0] {
+                    icon_dot(fill, sp.pt(x, y), 1.1 * s);
+                }
+            }
+            let way = [
+                (5.0, 5.0),
+                (12.0, 5.0),
+                (12.0, 12.0),
+                (19.0, 12.0),
+                (19.0, 19.0),
+            ];
+            icon_poly(stroke, sp, &way, false);
+            icon_dot(fill, sp.pt(5.0, 5.0), 2.2 * s);
+            icon_dot(fill, sp.pt(19.0, 19.0), 2.2 * s);
+        }
+        Icon::EngineBest => {
+            // A five-pointed star.
+            let star: Vec<(f32, f32)> = (0..10)
+                .map(|k| {
+                    let r = if k % 2 == 0 { 9.5 } else { 4.0 };
+                    let a = pi / 2.0 + pi * k as f32 / 5.0;
+                    (12.0 + r * a.cos(), 11.5 + r * a.sin())
+                })
+                .collect();
+            icon_poly(stroke, sp, &star, true);
+        }
+        Icon::ShowBundle => {
+            // Three lines gathered into one and parted again.
+            let s = sp_scale(sp);
+            for y in [5.0, 12.0, 19.0] {
+                icon_line(stroke, sp, (3.0, y), (8.0, 12.0));
+                icon_line(stroke, sp, (16.0, 12.0), (21.0, y));
+                icon_dot(fill, sp.pt(3.0, y), 1.5 * s);
+                icon_dot(fill, sp.pt(21.0, y), 1.5 * s);
+            }
+            icon_line(stroke, sp, (8.0, 12.0), (16.0, 12.0));
+        }
+        Icon::ShowCongestion => {
+            // Lines crossing where a solid spot marks the crowding.
+            icon_line(stroke, sp, (3.0, 5.0), (21.0, 19.0));
+            icon_line(stroke, sp, (3.0, 19.0), (21.0, 5.0));
+            icon_line(stroke, sp, (3.0, 12.0), (21.0, 12.0));
+            icon_line(stroke, sp, (12.0, 3.0), (12.0, 21.0));
+            icon_dot(fill, sp.pt(12.0, 12.0), 4.0 * sp_scale(sp));
+        }
+        Icon::ShowRouter => {
+            // A dashed route, level, 45° and upright, between two ends.
+            let way = [(3.0, 5.0), (10.0, 5.0), (17.0, 12.0), (17.0, 20.0)];
+            for w in way.windows(2) {
+                dashed(stroke, sp, w[0], w[1], 2.2);
+            }
+            let s = sp_scale(sp);
+            icon_dot(fill, sp.pt(3.0, 5.0), 2.2 * s);
+            icon_dot(fill, sp.pt(17.0, 20.0), 2.2 * s);
+        }
         Icon::Plus => {
             icon_line(stroke, sp, (12.0, 5.0), (12.0, 19.0));
             icon_line(stroke, sp, (5.0, 12.0), (19.0, 12.0));

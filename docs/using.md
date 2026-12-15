@@ -1155,8 +1155,11 @@ the same control: a grey strip with the chosen option raised in white.
   ("U1 ⇄ U2 5 connections") and its ▸ opens it to list each one, set in
   beneath it (▾ closes it). Click one to light its net and look at it;
   double-click to start routing from its first pad.
-  **Bundle** switches bundling off; **Congestion** shades the squares many
-  connections pass through, darker the more. These, the New router ghost
+  **Show** has a picture for each switch, named in its tooltip:
+  **Bundle** (three lines gathered into one) switches bundling off;
+  **Congestion** (lines crossing on a spot) shades the squares many
+  connections pass through, darker the more; **New router** (a dashed
+  route) shows its ghost. These, the New router ghost
   and the Pours card's Show are saved with the drawing, as are which cards
   are open, the layer worked on, viewing from below and the stitching
   spacing, so it reopens the same way.
@@ -1400,7 +1403,14 @@ the same control: a grey strip with the chosen option raised in white.
   sketch and use vias. **Maze** searches a fine grid (0.1 mm) round the
   two ends on every layer, taking a via where one fits, and searches the
   whole board when the box round the ends is blocked; it then lays the
-  exact copper along the way it found. It can't follow a sketch. The choice is remembered for next time in the app, not
+  exact copper along the way it found. It can't follow a sketch.
+  **Best of all** routes each connection with every engine and keeps the
+  cheapest (shortest, fewest vias and bends, least pushed aside, as
+  Route's Compare reckons it), so it takes about as long as both together;
+  a sketch or painted layer is followed by Topological alone. The row
+  shows a picture for each (a triangle cut into triangles for
+  Topological, a path over a grid of dots for Maze, a star for Best of
+  all), named in its tooltip. The choice is remembered for next time in the app, not
   saved with the drawing. A connection that's cheaper through a copper pour
   still joins through the pour, whichever engine is chosen.
 - Sketch, Paint, Nudge and pair routing need an engine that can follow a

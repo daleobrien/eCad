@@ -2126,3 +2126,17 @@ original Swift sources have been removed from the repository.
   named in their tooltips. Tests: `rules::tests::the_board_style_sets_
   every_class_at_once`, `band::tests::a_piece_no_bend_reaches_is_stepped_
   along_at_45`. No drawing file format change.
+- 2026-12-15 — Best of all as an engine choice, icons for Engine and Show.
+  `engine::BEST` (`engine/best.rs`) routes a connection with each engine
+  (only those that can be steered when a guide or painted layer is
+  given), costs each laying as Compare would one connection
+  (`laying_cost`: length, vias, bends, detour, copper pushed aside), and
+  keeps the cheapest; with none, the first engine's reason. It's a choice,
+  not an engine: `engines()` is unchanged (so Compare never runs it),
+  `choices()` adds it for the Engine row and `by_id`, and with it chosen
+  `compare_engines` runs every engine in order. The Engine row and the
+  Connections card's Show toggles show icons (`EngineTopo`, `EngineMaze`,
+  `EngineBest`, `ShowBundle`, `ShowCongestion`, `ShowRouter`), named in
+  their tooltips. Tests: `engine::tests::best_of_all_is_a_choice_but_not_
+  an_engine`, `best_of_all_keeps_the_cheapest_engines_route`, and `best`
+  read back from `engine.txt`. No drawing file format change.

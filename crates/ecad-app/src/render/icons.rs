@@ -66,6 +66,18 @@ pub enum Icon {
     Angles45,
     /// A track at any angle.
     AnyAngle,
+    /// A triangle cut into triangles: the Topological engine.
+    EngineTopo,
+    /// A stepped path over a grid of dots: the Maze engine.
+    EngineMaze,
+    /// A star: Best of all, every engine tried.
+    EngineBest,
+    /// Three lines joined into one and parted again: bundled connections.
+    ShowBundle,
+    /// Lines crossing over a solid spot: congestion.
+    ShowCongestion,
+    /// A dashed route between two ends: the new router's ghost.
+    ShowRouter,
     /// A pin's electrical type, as shown in the pin list.
     PinType(PinType),
 }
@@ -142,6 +154,12 @@ impl Icon {
             Icon::PlaceByHand => "Placed by hand",
             Icon::Angles45 => "0/45/90° tracks",
             Icon::AnyAngle => "Any-angle tracks",
+            Icon::EngineTopo => "Topological engine",
+            Icon::EngineMaze => "Maze engine",
+            Icon::EngineBest => "Best of all engines",
+            Icon::ShowBundle => "Bundle connections",
+            Icon::ShowCongestion => "Show congestion",
+            Icon::ShowRouter => "Show the new router",
             Icon::PinType(ty) => ty.title(),
         }
     }
@@ -478,7 +496,13 @@ pub fn paint_icon(
         | Icon::PlaceAuto
         | Icon::PlaceByHand
         | Icon::Angles45
-        | Icon::AnyAngle => {
+        | Icon::AnyAngle
+        | Icon::EngineTopo
+        | Icon::EngineMaze
+        | Icon::EngineBest
+        | Icon::ShowBundle
+        | Icon::ShowCongestion
+        | Icon::ShowRouter => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::PinType(ty) => {

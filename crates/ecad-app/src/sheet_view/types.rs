@@ -127,6 +127,15 @@ pub(crate) enum BoardDrag {
         recorded: bool,
         pitch: f64,
     },
+    /// Moving via `id` from `from`, pressed at `start`, with the track ends
+    /// on it (`SheetView::via_drag_ends`).
+    Via {
+        id: Uuid,
+        start: Pt,
+        from: Pt,
+        recorded: bool,
+        pitch: f64,
+    },
     /// Moving corner `index` of pour `zone`'s outline.
     PourCorner {
         zone: Uuid,

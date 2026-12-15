@@ -2063,3 +2063,48 @@ original Swift sources have been removed from the repository.
   via in the pad; Design Check flags two vias of one net too close),
   `trim::tests::two_overlapping_vias_of_one_net_merge_into_one`; each
   fails without the fix. No drawing file format change.
+
+- 2026-12-15 — Dragging a via. Pressing a via (not with shift/⌘) and
+  dragging moves it, taking along the track ends on it: `Board::ends_on_via`
+  (each track on a layer the via reaches with an end within its ring) and
+  `Board::move_via` in `track_edit.rs`. In the app, `BoardDrag::Via`
+  (`track_drag.rs`: `press_via`, `drag_via`, `end_via_drag`) moves in
+  pitch steps from where the via was, one undo, and tidies the moved
+  tracks on release. A via over a pad still picks the footprint. Tests:
+  `track_edit::tests::dragging_a_via_takes_the_track_ends_on_it_along`,
+  `a_blind_via_takes_only_the_ends_on_its_layers`. No drawing file format
+  change.
+
+- 2026-12-15 — One via in a pad, in its middle. On 36Keys, U1 pad 23
+  (top) and U2 pad 24 (bottom), a reversible pair, had two vias of
+  their net in them: one joining the faces with a top stub to the
+  middle, the other at the end of an Inner(2) route with a top stub of
+  its own. The cause: the search puts a via in the middle of a triangle
+  of free space, and `laid::vias_to_pads` moves an end via to the pad's
+  middle only where one fits, which a via already in the pad stops
+  (`own_via_in_the_way`); and `Aim::new` reused only a via over the
+  pad's middle (`suggest::pad_via_layers`), so a via elsewhere in the
+  pad was never used and a second went beside it. Now
+  `suggest::pad_via` (replacing `pad_via_layers`) gives an end pad's
+  via of its net wherever in the pad: one over the middle as before
+  (the end stays at the middle), else the one nearest it, and the
+  route ends at that via on any of its layers (`Aim`'s end moves to
+  it; `Ready::shape` takes the ends from the `Aim`, so the record's end
+  is the via's point, on no pad). Trim Dead Copper merges two vias of
+  one net or more in one pad (same span, on a layer of the pad) into
+  one (`trim::merge_pad_vias`, `pad_merge`): the one in the middle
+  kept, else the one more tracks meet, moved to the middle where a via
+  fits (clear of other nets' copper, keep-outs and the net's other
+  vias by the via gap, and inside every pad the vias were in); the
+  others' track corners move onto it, each moved piece checked clear
+  (`Router::in_the_way`), and tracks left lying all in a pad holding it
+  go. It's undone for that pad if the pads joined change.
+  `Trimmed.vias_centred` counts the moves ("moved 1 via to its pad's
+  middle"). 36Keys, read-only, in memory, Trim: 35 tracks, 40 vias, 10
+  still to route, 0 Design Check errors before; 33, 39, 10, 0 after,
+  the pad with one via at its middle and the Inner(2) track ending
+  there. Laying that route again with the old via still in the pad
+  ends it at that via, with no new via. Tests: `tests/doubled_vias.rs`
+  (`a_route_into_a_pad_uses_a_via_of_its_net_off_the_pad_middle`,
+  `trimming_merges_two_vias_in_a_pad_into_one_in_its_middle`), each
+  failing without the fix. No drawing file format change.

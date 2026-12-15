@@ -11,7 +11,7 @@ use crate::connections::End;
 use crate::geometry::Pt;
 use crate::laid::{Ends, Laying};
 use crate::route::Start;
-use crate::suggest::{diagnose, end_layers, end_pads, pad_ref, pad_via_layers, Request, Why};
+use crate::suggest::{diagnose, end_layers, end_pads, pad_ref, pad_via, Request, Why};
 use crate::topo::{LayerPaint, Map, NoWay, Plan, Steer};
 
 /// Finds a way from one end to the other: a corridor of legs, with vias
@@ -111,7 +111,7 @@ impl RouteEngine for Staged {
             .finder
             .find(job, &ready.map, ready.from, ready.to, steer)
             .map_err(|no| diagnose(job.router, ready.start, ready.half, no))?;
-        Ok(ready.shape(job, request, &plan, self.shaper))
+        Ok(ready.shape(job, &plan, self.shaper))
     }
 }
 
@@ -140,12 +140,20 @@ impl Aim {
             .find(|layer| request.from_layers.unwrap_or(pad_from) & layer_bit(*layer) != 0)
             .unwrap_or(CopperLayer::Top);
         // An end pad with a via of its net in it already is reached on
-        // every layer that via is on: the route reuses it rather than
-        // adding a second via beside it.
+        // every layer that via is on, at the via: the route reuses it
+        // rather than adding a second via beside it.
         let (from_pad, to_pad) = end_pads(copper, request.from, request.to);
-        let vias = |pad: Option<usize>| pad.map_or(0, |p| pad_via_layers(router, p));
-        let from_layers = request.from_layers.unwrap_or(pad_from | vias(from_pad));
-        let to_layers = request.to_layers.unwrap_or(pad_to | vias(to_pad));
+        let end = |at: Pt, layers: Option<u32>, pad: Option<usize>, pad_layers: u32| {
+            if let Some(layers) = layers {
+                return (at, layers);
+            }
+            match pad.and_then(|p| pad_via(router, p)) {
+                Some((via, more)) => (via, pad_layers | more),
+                None => (at, pad_layers),
+            }
+        };
+        let from = end(request.from, request.from_layers, from_pad, pad_from);
+        let to = end(request.to, request.to_layers, to_pad, pad_to);
         let start = router.start_at(request.from, layer);
         let net = start
             .net
@@ -159,8 +167,8 @@ impl Aim {
             net,
             width,
             half: width / 2.0,
-            from: (request.from, from_layers),
-            to: (request.to, to_layers),
+            from,
+            to,
         })
     }
 }
@@ -209,21 +217,17 @@ impl Ready {
         })
     }
 
-    /// The copper for `plan`, a way across its map for `request`, shaped
-    /// by `shaper` in its net's style.
-    pub(crate) fn shape(
-        &self,
-        job: &Job,
-        request: Request,
-        plan: &Plan,
-        shaper: &dyn Shaper,
-    ) -> Laying {
+    /// The copper for `plan`, a way across its map between its ends,
+    /// shaped by `shaper` in its net's style.
+    pub(crate) fn shape(&self, job: &Job, plan: &Plan, shaper: &dyn Shaper) -> Laying {
         let copper = job.router.copper();
+        // The ends as found: at an end pad's via, when it has one off its
+        // middle (on no pad, then: the via doesn't move with it).
         let ends = Ends {
-            from: request.from,
-            from_pad: pad_ref(copper, request.from, self.from.1),
-            to: request.to,
-            to_pad: pad_ref(copper, request.to, self.to.1),
+            from: self.from.0,
+            from_pad: pad_ref(copper, self.from.0, self.from.1),
+            to: self.to.0,
+            to_pad: pad_ref(copper, self.to.0, self.to.1),
         };
         let style = (job.style_of)(self.net);
         shaper.shape(job, &self.map, plan, (style, self.width), ends)

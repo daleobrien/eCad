@@ -140,6 +140,72 @@ impl SheetView {
         }
     }
 
+    /// A press at `bp` on via `id`: get ready to drag it, the tracks ending
+    /// on it following.
+    pub(crate) fn press_via(&mut self, id: Uuid, bp: Pt, pitch: f64) {
+        let Some(board) = self.board_ref() else {
+            return;
+        };
+        let Some(from) = board.vias.iter().find(|v| v.id == id).map(|v| v.at) else {
+            return;
+        };
+        self.via_drag_ends = board.ends_on_via(id);
+        self.board_drag = BoardDrag::Via {
+            id,
+            start: bp,
+            from,
+            recorded: false,
+            pitch,
+        };
+    }
+
+    /// Drag the via being dragged to `bp`, by whole steps of its pitch from
+    /// where it was. Whether it moved.
+    pub(crate) fn drag_via(&mut self, bp: Pt) -> bool {
+        let BoardDrag::Via {
+            id,
+            start,
+            from,
+            recorded,
+            pitch,
+        } = self.board_drag
+        else {
+            return false;
+        };
+        let to = from + (bp - start).snapped(pitch);
+        let at = self
+            .board_ref()
+            .and_then(|board| board.vias.iter().find(|v| v.id == id))
+            .map(|v| v.at);
+        if at.is_none_or(|at| at == to) {
+            return false;
+        }
+        if !recorded {
+            self.push_undo();
+        }
+        let ends = std::mem::take(&mut self.via_drag_ends);
+        if let Some(board) = self.board_mut() {
+            board.move_via(id, &ends, to);
+        }
+        self.via_drag_ends = ends;
+        if let BoardDrag::Via { recorded, .. } = &mut self.board_drag {
+            *recorded = true;
+        }
+        true
+    }
+
+    /// Letting go of a via: tidy the tracks it took along, if it moved.
+    pub(crate) fn end_via_drag(&mut self) {
+        let ends = std::mem::take(&mut self.via_drag_ends);
+        if let BoardDrag::Via { recorded: true, .. } = self.board_drag {
+            let mut tracks: Vec<Uuid> = ends.into_iter().map(|(track, _)| track).collect();
+            tracks.dedup();
+            if !tracks.is_empty() {
+                self.tidy_board_tracks(&tracks);
+            }
+        }
+    }
+
     /// Take the picked piece out of its track. Whether there was one.
     pub(crate) fn delete_track_piece(&mut self) -> bool {
         let Some(piece) = self.picked_piece() else {

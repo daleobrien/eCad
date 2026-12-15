@@ -54,6 +54,7 @@ impl SheetView {
             board_selection: HashSet::new(),
             track_piece: None,
             track_drag_from: Vec::new(),
+            via_drag_ends: Vec::new(),
             board_hover: None,
             outline_selected: false,
             outline_hover: false,

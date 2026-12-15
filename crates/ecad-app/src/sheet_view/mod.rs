@@ -207,6 +207,8 @@ pub struct SheetView {
     track_piece: Option<TrackPiece>,
     /// A track's corners as they were when dragging part of it began.
     track_drag_from: Vec<Pt>,
+    /// The track ends (track, corner) on the via being dragged.
+    via_drag_ends: Vec<(Uuid, usize)>,
     board_hover: Option<Uuid>,
     /// The board's outline is selected (its corners can be dragged), or the
     /// pointer is over its edge.

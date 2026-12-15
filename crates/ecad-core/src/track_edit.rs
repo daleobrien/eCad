@@ -165,6 +165,51 @@ impl Board {
         Some(id)
     }
 
+    /// The track ends on via `id`: each track (on a layer the via reaches)
+    /// with an end within the via's ring, and which corner that end is. A
+    /// track with both ends on it is listed twice.
+    pub fn ends_on_via(&self, id: Uuid) -> Vec<(Uuid, usize)> {
+        let Some(via) = self.vias.iter().find(|v| v.id == id) else {
+            return Vec::new();
+        };
+        let reach = via.diameter / 2.0 + TOLERANCE;
+        let mut ends = Vec::new();
+        for track in self.tracks.iter().filter(|t| via.on(t.layer)) {
+            let last = track.points.len().saturating_sub(1);
+            for index in [0, last] {
+                if track.points[index].distance(via.at) <= reach
+                    && !ends.contains(&(track.id, index))
+                {
+                    ends.push((track.id, index));
+                }
+            }
+        }
+        ends
+    }
+
+    /// Move via `id` to `to`, taking the track ends in `ends` (from
+    /// [`Board::ends_on_via`]) with it. Whether anything moved.
+    pub fn move_via(&mut self, id: Uuid, ends: &[(Uuid, usize)], to: Pt) -> bool {
+        let Some(via) = self.vias.iter_mut().find(|v| v.id == id) else {
+            return false;
+        };
+        if via.at == to {
+            return false;
+        }
+        via.at = to;
+        for &(track, index) in ends {
+            if let Some(corner) = self
+                .tracks
+                .iter_mut()
+                .find(|t| t.id == track)
+                .and_then(|t| t.points.get_mut(index))
+            {
+                *corner = to;
+            }
+        }
+        true
+    }
+
     /// Take piece `index` out of track `id`, leaving what's either side as
     /// tracks of their own. Whether it was there to take.
     pub fn delete_piece(&mut self, id: Uuid, index: usize) -> bool {
@@ -361,5 +406,45 @@ mod tests {
         );
         // Not on another layer.
         assert!(!board.replace_stretch(CopperLayer::Bottom, Pt::new(1.0, 0.0), Pt::new(2.0, 0.0)));
+    }
+
+    #[test]
+    fn dragging_a_via_takes_the_track_ends_on_it_along() {
+        let at = Pt::new(5.0, 0.0);
+        let left = Track::new(CopperLayer::Top, 0.25, pts(&[(0.0, 0.0), (5.0, 0.0)]));
+        let right = Track::new(CopperLayer::Bottom, 0.25, pts(&[(5.1, 0.0), (10.0, 0.0)]));
+        // Passing by, its ends away from the via: it stays.
+        let by = Track::new(CopperLayer::Top, 0.25, pts(&[(0.0, 2.0), (10.0, 2.0)]));
+        let mut board = Board {
+            tracks: vec![left.clone(), right.clone(), by.clone()],
+            ..Board::default()
+        };
+        let via = board.place_via(at, 0.6, 0.3).unwrap();
+        let ends = board.ends_on_via(via);
+        assert_eq!(ends, vec![(left.id, 1), (right.id, 0)]);
+
+        let to = Pt::new(5.0, 1.0);
+        assert!(board.move_via(via, &ends, to));
+        assert_eq!(board.vias[0].at, to);
+        let track = |id| board.tracks.iter().find(|t| t.id == id).unwrap();
+        assert_eq!(track(left.id).points, pts(&[(0.0, 0.0), (5.0, 1.0)]));
+        assert_eq!(track(right.id).points, pts(&[(5.0, 1.0), (10.0, 0.0)]));
+        assert_eq!(track(by.id).points, by.points);
+        // Already there: nothing moves.
+        assert!(!board.move_via(via, &ends, to));
+    }
+
+    #[test]
+    fn a_blind_via_takes_only_the_ends_on_its_layers() {
+        let at = Pt::new(5.0, 0.0);
+        let top = Track::new(CopperLayer::Top, 0.25, pts(&[(0.0, 0.0), (5.0, 0.0)]));
+        let bottom = Track::new(CopperLayer::Bottom, 0.25, pts(&[(5.0, 0.0), (9.0, 0.0)]));
+        let mut board = Board {
+            tracks: vec![top.clone(), bottom],
+            ..Board::default()
+        };
+        let via = board.place_via(at, 0.6, 0.3).unwrap();
+        board.vias[0].span = Some([CopperLayer::Top, CopperLayer::Inner(1)]);
+        assert_eq!(board.ends_on_via(via), vec![(top.id, 1)]);
     }
 }

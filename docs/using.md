@@ -968,6 +968,11 @@ the same control: a grey strip with the chosen option raised in white.
   — and **Delete** removes the selected copper. A track or via running over
   a footprint is picked before the footprint, unless you click on one of
   the footprint's pads.
+- **Drag a via** to move it: the tracks ending on it (on the layers it
+  reaches) come along, their ends kept on the via, and are tidied when you
+  let go. It moves in steps of 0.5 mm from where it was (0.1 mm with
+  **Option**); one undo puts it all back. A via in a pad is dragged with
+  the footprint instead.
 - With one track or via selected, the PCB details show it: a via's X, Y, pad
   diameter and drill, or a track's length, layer (the same chooser as the
   toolbar's), width
@@ -1205,7 +1210,12 @@ the same control: a grey strip with the chosen option raised in white.
   on two layers or more stays: it stitches them. Two vias of one net that
   overlap, or sit closer than the fab's via gap, become one: the one in
   a pad's middle stays (else the one more tracks meet), and the other's
-  tracks move onto it. A pour joins only copper of its own net (it fills
+  tracks move onto it. Two vias of one net or more in one pad become one
+  too: the one in the pad's middle stays, else the one more tracks meet,
+  moved to the middle where a via fits there; the others' tracks move
+  onto it, and a stub left lying all in the pad goes. It's done only
+  where every track moved stays clear and nothing comes apart. A pour
+  joins only copper of its own net (it fills
   round the rest), so a via of another net sitting in it still counts as
   going nowhere. It repeats until nothing more is dead, as one undo,
   and the line under the Connections list says what went. Re-route, Fix
@@ -1249,10 +1259,12 @@ the same control: a grey strip with the chosen option raised in white.
   via in the pad itself; that's used when it's shorter than the track
   across (a via counting as 3 mm), so a short hop stays a track. The
   router never puts a via within the fab's via gap of another via, even
-  of the same net: a pad that already has a via of its net in its
-  middle (a reversible part's two faces joined, say) is reached on any
-  layer that via is on, so the route reuses it rather than adding a
-  second beside it. Re-route leaves a via another route still uses. A
+  of the same net: a pad that already has a via of its net in it (a
+  reversible part's two faces joined, say) is reached on any layer that
+  via is on, at the via, so the route reuses it rather than adding a
+  second beside it with a stub of track to the pad's middle. A route
+  that needs a via of its own at a pad puts it in the pad's middle where
+  one fits there. Re-route leaves a via another route still uses. A
   connection the pour already makes is left out. The Route buttons and
   **Re-route** do the same. **Return** (or **Accept all**) lays them all as one
   undo, clicking a ghost lays just that one, and **Esc** (or **Dismiss**)

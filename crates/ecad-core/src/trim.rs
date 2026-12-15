@@ -13,6 +13,11 @@
 //!   gap, are merged first ([`merge_vias`]): the one at a pad's centre is
 //!   kept (else the one more tracks meet), and the other's tracks are
 //!   moved onto it.
+//! - Two vias of one net or more in one pad are merged too
+//!   ([`merge_pad_vias`]): one in the pad's middle is kept, else the one
+//!   more tracks meet, moved to the middle where a via fits; the others'
+//!   tracks are moved onto it, and stubs left lying all in the pad go. Only
+//!   when every track moved stays clear and no pads joined come apart.
 //!
 //! A pour joins only copper of its own net (it fills round the rest).
 //!
@@ -26,11 +31,13 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::board::{Board, CopperLayer, Track, Via};
-use crate::board_copper::{polygon_contains, BoardCopper};
+use crate::board_copper::{polygon_contains, BoardCopper, PadSite};
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
 use crate::model::Drawing;
 use crate::netlist::{Netlist, TOLERANCE};
+use crate::route::Router;
+use crate::rules::NetLimits;
 
 /// What [`trim_dead_copper`] took away.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,8 +45,11 @@ pub struct Trimmed {
     pub tracks_removed: usize,
     pub tracks_shortened: usize,
     pub vias_removed: usize,
-    /// Vias merged into another of their net too close to them.
+    /// Vias merged into another of their net too close to them, or in
+    /// the same pad.
     pub vias_merged: usize,
+    /// Vias moved to the middle of their pad as others merged into them.
+    pub vias_centred: usize,
 }
 
 impl Trimmed {
@@ -66,6 +76,15 @@ impl Trimmed {
         if self.vias_merged > 0 {
             let merged = count(self.vias_merged, "doubled via", "doubled vias");
             parts.push(format!("Merged {merged}"));
+        }
+        if self.vias_centred > 0 {
+            let centred = if self.vias_centred == 1 {
+                "1 via to its pad's middle".to_string()
+            } else {
+                format!("{} vias to their pads' middles", self.vias_centred)
+            };
+            let verb = if parts.is_empty() { "Moved" } else { "moved" };
+            parts.push(format!("{verb} {centred}"));
         }
         if !removed.is_empty() {
             let verb = if parts.is_empty() {
@@ -105,6 +124,11 @@ fn trim_using(drawing: &mut Drawing, copper_of: impl Fn(&Drawing) -> BoardCopper
         trimmed.vias_merged = merged.vias.len();
         touched.extend(merged.vias.iter().chain(&merged.tracks));
     }
+    let in_pads = merge_pad_vias(drawing, &copper_of);
+    trimmed.vias_merged += in_pads.vias.len();
+    trimmed.vias_centred = in_pads.centred;
+    touched.extend(in_pads.vias.iter().chain(&in_pads.tracks));
+    trimmed.tracks_removed += in_pads.stubs;
     // Each pass removes at least one item, so this always ends; the limit
     // only guards against a mistake.
     for _ in 0..1000 {
@@ -300,6 +324,260 @@ fn merge_vias(board: &mut Board, copper: &BoardCopper) -> Merged {
         merged.vias.insert(gone.id);
     }
     merged
+}
+
+/// What [`merge_pad_vias`] changed: the vias it took away, the tracks and
+/// vias it moved or took away, how many vias it moved to a pad's middle
+/// and how many stubs it took away.
+#[derive(Default)]
+struct PadMerged {
+    vias: HashSet<Uuid>,
+    tracks: HashSet<Uuid>,
+    centred: usize,
+    stubs: usize,
+}
+
+/// Merge the vias of one net in one pad (on a layer of the pad, the
+/// same span) into one: the one in the pad's middle is kept, else the
+/// one more tracks meet, else the first; it moves to the pad's middle
+/// where a via fits there. The others go, and the corners of their tracks
+/// that met them move onto the one kept; a track left lying all in a pad
+/// of its net it meets goes (a stub from the via to the pad it's in now).
+/// Done for a pad only when every track moved stays clear of other nets'
+/// copper and the pads stay joined just as they were (`copper_of` works
+/// out the connections); else that pad's vias are left as they are.
+fn merge_pad_vias(
+    drawing: &mut Drawing,
+    copper_of: &impl Fn(&Drawing) -> BoardCopper,
+) -> PadMerged {
+    let mut merged = PadMerged::default();
+    let Some(page) = drawing.board_page_index() else {
+        return merged;
+    };
+    let netlist = Netlist::new(drawing);
+    let Some(board) = drawing.pages[page].board.as_ref() else {
+        return merged;
+    };
+    let limits = NetLimits::new(drawing, &netlist, board);
+    let names: Vec<String> = netlist.nets.iter().map(|n| n.name.clone()).collect();
+    let mut tried: HashSet<(Uuid, usize)> = HashSet::new();
+    let mut copper = copper_of(drawing);
+    for _ in 0..1000 {
+        let Some(board) = drawing.pages[page].board.as_ref() else {
+            break;
+        };
+        let nets = copper.net_of_group();
+        let via_base = copper.track_base() + copper.tracks.len();
+        let via_net = |id: Uuid| {
+            let v = copper.vias.iter().position(|v| v.id == id)?;
+            nets.get(&copper.group[via_base + v]).copied()
+        };
+        // The next pad with two vias of its net in it or more.
+        let found = copper.pads.iter().find_map(|pad| {
+            let net = pad.net?;
+            if tried.contains(&(pad.placement, pad.index)) {
+                return None;
+            }
+            let ins: Vec<&Via> = board
+                .vias
+                .iter()
+                .filter(|v| {
+                    pad.layers & v.layers() != 0 && pad.contains(v.at) && via_net(v.id) == Some(net)
+                })
+                .collect();
+            let span = ins
+                .iter()
+                .map(|v| v.span)
+                .find(|span| ins.iter().filter(|v| v.span == *span).count() >= 2)?;
+            let ids: Vec<Uuid> = ins
+                .iter()
+                .filter(|v| v.span == span)
+                .map(|v| v.id)
+                .collect();
+            Some((pad.clone(), ids))
+        });
+        let Some((pad, ids)) = found else {
+            break;
+        };
+        tried.insert((pad.placement, pad.index));
+        let router = Router::from_parts(copper.clone(), limits.clone(), names.clone());
+        let Some(change) = pad_merge(&router, board, &pad, &ids) else {
+            continue;
+        };
+        let before = pads_joined(&copper);
+        let Some(board) = board_mut(drawing) else {
+            break;
+        };
+        let old = (board.tracks.clone(), board.vias.clone());
+        board.vias.retain(|v| !change.gone.contains(&v.id));
+        if let Some(kept) = board.vias.iter_mut().find(|v| v.id == change.kept) {
+            kept.at = change.at;
+        }
+        for (id, points) in &change.moved {
+            if let Some(track) = board.tracks.iter_mut().find(|t| t.id == *id) {
+                track.points = points.clone();
+            }
+        }
+        board.tracks.retain(|t| !change.stubs.contains(&t.id));
+        let after = copper_of(drawing);
+        if pads_joined(&after) != before {
+            if let Some(board) = board_mut(drawing) {
+                (board.tracks, board.vias) = old;
+            }
+            continue;
+        }
+        copper = after;
+        merged.vias.extend(change.gone.iter().copied());
+        merged.tracks.extend(change.moved.iter().map(|(id, _)| *id));
+        merged.tracks.extend(change.stubs.iter().copied());
+        merged.tracks.insert(change.kept);
+        merged.stubs += change.stubs.len();
+        merged.centred += usize::from(change.centred);
+    }
+    merged
+}
+
+/// One pad's vias merged ([`pad_merge`]).
+struct PadChange {
+    /// The via kept, and where it goes.
+    kept: Uuid,
+    at: Pt,
+    centred: bool,
+    /// The vias that go.
+    gone: Vec<Uuid>,
+    /// Tracks with corners moved, and their corners now.
+    moved: Vec<(Uuid, Vec<Pt>)>,
+    /// Tracks that go: left lying all in a pad.
+    stubs: Vec<Uuid>,
+}
+
+/// How the vias `ids` of one net in `pad` merge into one (see
+/// [`merge_pad_vias`]), round the copper `router` knows; `None` when a
+/// track moved would clash.
+fn pad_merge(router: &Router, board: &Board, pad: &PadSite, ids: &[Uuid]) -> Option<PadChange> {
+    let copper = router.copper();
+    let vias: Vec<&Via> = ids
+        .iter()
+        .filter_map(|id| board.vias.iter().find(|v| v.id == *id))
+        .collect();
+    let centred = |via: &Via| via.at.distance(pad.center) < 1e-3;
+    let met = |via: &Via| board.tracks.iter().filter(|t| meets_via(t, via)).count();
+    let keep = *vias
+        .iter()
+        .enumerate()
+        .max_by_key(|(i, via)| (centred(via), met(via), std::cmp::Reverse(*i)))?
+        .1;
+    let via_base = copper.track_base() + copper.tracks.len();
+    let start_of_via = |via: &Via| {
+        let v = copper.vias.iter().position(|c| c.id == via.id)?;
+        Some(router.start_of(via_base + v))
+    };
+    let start = start_of_via(keep)?;
+    // Every pad of the net any of them is in must hold the via kept too.
+    let pads_in: Vec<&PadSite> = copper
+        .pads
+        .iter()
+        .filter(|p| {
+            p.net == pad.net
+                && p.layers & keep.layers() != 0
+                && vias.iter().any(|v| p.contains(v.at))
+        })
+        .collect();
+    let holds = |at: Pt| pads_in.iter().all(|p| p.contains(at));
+    // A via at the pad's middle: clear of other nets' copper, keep-outs
+    // and the net's other vias.
+    let r = keep.diameter / 2.0;
+    let gap = router.limits().fab.via_gap;
+    let fits = |at: Pt| {
+        crate::keepout::via_clear(&copper.keepouts, at, r)
+            && router.via_in_the_way(start, at, r).is_none()
+            && board
+                .vias
+                .iter()
+                .filter(|v| !ids.contains(&v.id) && v.layers() & keep.layers() != 0)
+                .all(|v| v.at.distance(at) - (v.diameter / 2.0 + r) >= gap - 1e-6)
+    };
+    let mut places = Vec::new();
+    if !centred(keep) && holds(pad.center) && fits(pad.center) {
+        places.push((pad.center, true));
+    }
+    if holds(keep.at) {
+        places.push((keep.at, false));
+    }
+    let track_base = copper.track_base();
+    places.into_iter().find_map(|(at, centred)| {
+        let mut moved = Vec::new();
+        for track in &board.tracks {
+            let on: Vec<&&Via> = vias.iter().filter(|v| meets_via(track, v)).collect();
+            if on.is_empty() {
+                continue;
+            }
+            let mut points = track.points.clone();
+            let mut shifted = vec![false; points.len()];
+            for (p, s) in points.iter_mut().zip(&mut shifted) {
+                if on.iter().any(|v| p.distance(v.at) <= v.diameter / 2.0) && p.distance(at) > 1e-9
+                {
+                    *p = at;
+                    *s = true;
+                }
+            }
+            if !shifted.contains(&true) {
+                continue;
+            }
+            // Each piece that moved stays clear of other nets' copper.
+            let t = copper.tracks.iter().position(|c| c.id == track.id)?;
+            let from = router.start_of(track_base + t);
+            let half = track.width / 2.0;
+            for i in 0..points.len().saturating_sub(1) {
+                let (a, b) = (points[i], points[i + 1]);
+                if (shifted[i] || shifted[i + 1])
+                    && a.distance(b) > 1e-9
+                    && router
+                        .in_the_way(from, track.layer, half, a, &[b], b)
+                        .is_some()
+                {
+                    return None;
+                }
+            }
+            points.dedup_by(|a, b| a.distance(*b) < 1e-9);
+            moved.push((track.id, points));
+        }
+        // Tracks of the net left lying all in a pad of their layer that
+        // holds the via: stubs from it to the pad it's in.
+        let stubs = moved
+            .iter()
+            .filter(|(id, points)| {
+                let Some(track) = board.tracks.iter().find(|t| t.id == *id) else {
+                    return false;
+                };
+                points.len() < 2
+                    || copper.pads.iter().any(|p| {
+                        p.net == pad.net
+                            && p.has_layer(track.layer)
+                            && p.contains(at)
+                            && points.iter().all(|q| p.contains(*q))
+                            && points.windows(2).all(|w| p.contains((w[0] + w[1]) * 0.5))
+                    })
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        Some(PadChange {
+            kept: keep.id,
+            at,
+            centred,
+            gone: ids.iter().copied().filter(|id| *id != keep.id).collect(),
+            moved,
+            stubs,
+        })
+    })
+}
+
+/// Which pads are joined: for each pad, the first pad of its group.
+fn pads_joined(copper: &BoardCopper) -> Vec<usize> {
+    let mut first: HashMap<usize, usize> = HashMap::new();
+    (0..copper.pads.len())
+        .map(|i| *first.entry(copper.group[i]).or_insert(i))
+        .collect()
 }
 
 /// What's dead on `board` as it is (`copper` is its connections).
@@ -600,6 +878,7 @@ mod tests {
                 tracks_shortened: 1,
                 vias_removed: 2,
                 vias_merged: 0,
+                vias_centred: 0,
             }
         );
         let board = drawing.pages[0].board.as_ref().expect("board");
@@ -785,10 +1064,21 @@ mod tests {
             tracks_shortened: 1,
             vias_removed: 1,
             vias_merged: 0,
+            vias_centred: 0,
         };
         assert_eq!(
             t.note(),
             "Removed 3 dead tracks and 1 lone via; shortened 1 track."
+        );
+        let t = Trimmed {
+            tracks_removed: 2,
+            vias_merged: 1,
+            vias_centred: 1,
+            ..Trimmed::default()
+        };
+        assert_eq!(
+            t.note(),
+            "Merged 1 doubled via; moved 1 via to its pad's middle; removed 2 dead tracks."
         );
     }
 }

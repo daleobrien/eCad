@@ -164,6 +164,10 @@ impl SheetView {
                 self.show_properties();
             }
             self.board_drag = BoardDrag::Idle;
+            // A via can be dragged, the tracks ending on it following.
+            if !toggling {
+                self.press_via(id, bp, pitch);
+            }
             cx.notify();
             return;
         }
@@ -331,6 +335,11 @@ impl SheetView {
                     cx.notify();
                 }
             }
+            BoardDrag::Via { .. } => {
+                if self.drag_via(bp) {
+                    cx.notify();
+                }
+            }
             BoardDrag::PourCorner {
                 zone,
                 index,
@@ -381,6 +390,7 @@ impl SheetView {
             return;
         }
         self.end_track_drag();
+        self.end_via_drag();
         // A click (not a drag) on a pour's copper, with nothing else
         // there, picks the pour.
         if let BoardDrag::Band { origin, current } = self.board_drag {

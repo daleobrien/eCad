@@ -664,7 +664,7 @@ pub(crate) fn lay_runs(job: &Job, request: Request, runs: &[Run]) -> Result<Layi
     let ready = Ready::new(job, request)?;
     let plan = follow(job, &ready.map, runs, ready.from, ready.to)
         .map_err(|no| diagnose(job.router, ready.start, ready.half, no))?;
-    Ok(ready.shape(job, request, &plan, &BandShaper))
+    Ok(ready.shape(job, &plan, &BandShaper))
 }
 
 impl MazeFinder {

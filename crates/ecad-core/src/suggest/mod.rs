@@ -167,28 +167,39 @@ pub(crate) fn end_layers(copper: &BoardCopper, a: Pt, b: Pt) -> (u32, u32) {
     (layers(x), layers(y))
 }
 
-/// The copper layers (a bitmask) the vias already in pad `pad` reach: a
-/// via of the pad's net with its centre in the pad and its copper over the
-/// pad's middle joins the pad to every layer it's on, so a route may end
-/// at the pad on any of them with no via of its own (where it would add a
-/// second via on top of the first). 0 when there's none.
-pub(crate) fn pad_via_layers(router: &Router, pad: usize) -> u32 {
+/// Where a route ending at pad `pad` ends when a via of the pad's net is
+/// in it already, and the copper layers (a bitmask) it may end on there:
+/// the via joins the pad to every layer it's on, so the route reaches it
+/// on any of them with no via of its own (where it would add a second via
+/// beside the first, with a stub of track to the pad's middle). A via
+/// whose copper covers the pad's middle is ended at there (with the layers
+/// of every such via); else the one nearest the middle, at its own centre.
+/// `None` when there's none.
+pub(crate) fn pad_via(router: &Router, pad: usize) -> Option<(Pt, u32)> {
     let copper = router.copper();
     let site = &copper.pads[pad];
-    let Some(net) = site.net else {
-        return 0;
-    };
+    let net = site.net?;
     let base = copper.track_base() + copper.tracks.len();
-    copper
+    let vias: Vec<_> = copper
         .vias
         .iter()
         .enumerate()
-        .filter(|(v, via)| {
-            site.contains(via.at)
-                && via.at.distance(site.center) <= via.diameter / 2.0
-                && router.start_of(base + v).net == Some(net)
+        .filter(|(v, via)| site.contains(via.at) && router.start_of(base + v).net == Some(net))
+        .map(|(_, via)| via)
+        .collect();
+    let over = vias
+        .iter()
+        .filter(|via| via.at.distance(site.center) <= via.diameter / 2.0)
+        .fold(0, |layers, via| layers | via.layers());
+    if over != 0 {
+        return Some((site.center, over));
+    }
+    vias.iter()
+        .min_by(|a, b| {
+            a.at.distance(site.center)
+                .total_cmp(&b.at.distance(site.center))
         })
-        .fold(0, |layers, (_, via)| layers | via.layers())
+        .map(|via| (via.at, via.layers()))
 }
 
 /// The route `request` asks for, round the copper `router` knows, styled by

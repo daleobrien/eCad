@@ -1970,10 +1970,10 @@ original Swift sources have been removed from the repository.
   `PUSH_MM` (2 mm) a move and the summary says "· pushes N". In the app,
   with Push copper aside on, Suggest, Route, the Route buttons and Tab
   push; ghosts show the moved copper, a moved track fades, notes say
-  "(pushed 2 tracks aside)". As the user asked, R16a changed too: any
-  track or via may be pushed (hand-drawn, pinned, placed with V), only
-  pads, holes, keep-outs, vias in pads and copper met away from its ends
-  stay; `check_shove` checks no joined pads come apart; a pushed 45°
+  "(pushed 2 tracks aside)". As the user asked, R16a changed too: anything
+  but a pad may now be pushed, however it was placed (a track or via, laid,
+  drawn by hand, pinned, or placed with V); pads, holes, keep-outs, vias in
+  pads and copper met away from its ends stay; `check_shove` checks no joined pads come apart; a pushed 45°
   track hugs the pusher's room with 45° turns (`Shove::hug`) instead of
   keeping its walked corners. 36Keys: Best of all 4.75 s with push off
   and on (14/14, nothing moved); crowded with the shortest 7 laid first,
@@ -1981,4 +1981,13 @@ original Swift sources have been removed from the repository.
   directly routes 4 of 7 (moving at most one track, 0.71 mm) in
   82–185 ms each. Tests: `tests/push_route.rs` (9), `tests/shove.rs`
   (16), `route/tests.rs`, `suggest/tests.rs`. No drawing file format
-  change.
+  change. Known limit: the final tightening of a pushing way only goes
+  round fixed copper, so a way can still be refused as crossing a
+  pushable track (the plain reason stands).
+- **2026-12-15 (R16 docs):** docs pass. `using.md` now says the
+  Backspace/Esc behaviour of a pushing track, where the push check box
+  sits (under the Engine row), that Best of all and Fix faulty push too,
+  and the pushing note for the Route tool. `CLAUDE.md` names `push.rs`
+  under `suggest/`. The R16b entry says anything but a pad may be pushed
+  and records the known limit above. Checklists in `routing_algorithms_plan.md`
+  were all ticked already.

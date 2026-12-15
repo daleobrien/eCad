@@ -1052,9 +1052,12 @@ the same control: a grey strip with the chosen option raised in white.
   the board until the track is finished, and the track and everything it
   pushed are one undo. If the moves would break a Design Check rule, the
   click is refused and the rule shows by the cursor. **Tab**, **Route**,
-  the Route buttons and **Suggest** push too, as below. Turn it off with
-  **Push copper aside** in the Connections card's Advanced fold (or Cmd-K,
-  "Push Copper Aside On or Off").
+  the Route buttons and **Suggest** push too, as below. **Backspace**
+  takes back the last corner and the moves made for it; **Esc** cancels as
+  before, and nothing has moved on the board until the track is finished.
+  Turn it off with **Push copper aside**, the check box under the Engine
+  row in the Connections card's Advanced fold (or Cmd-K, "Push Copper
+  Aside On or Off").
 - A track finished with the Route tool is a laid route, like the
   router's: it follows its parts when they move and can be pushed aside
   later. Editing it by hand pins it where it is.
@@ -1254,7 +1257,8 @@ the same control: a grey strip with the chosen option raised in white.
   does: a way is found that may pass through other copper's room (at a
   cost, so it does only where it must), then the copper in its way is
   pushed aside, and kept only if Design Check finds nothing new. This
-  goes for **Suggest**, the Route buttons, **Tab** and **Route**. The
+  goes for **Suggest**, **Best of all**, **Fix faulty**, the Route buttons,
+  **Tab** and **Route**. The
   ghosts show the moved copper where it would go (faded where it is),
   the card and notes say how much moved ("Routed 4 (pushed 2 tracks
   aside)"), and accepting puts it all as one undo. If even pushing

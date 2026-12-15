@@ -102,7 +102,7 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   the rest plainly; Best of all's "Bus" way), `mcts` (tree search: the
   best way's stuck connections and the routes in their way laid again in
   the order, and by the engine, a small Monte Carlo tree search picks;
-  Best of all's "Tree search" way), `push` (`plan_pushing`, the fallback
+  Best of all's "Tree search" way), `push.rs` (`plan_pushing`, the fallback
   when `Steer.push` is given: Maze through other copper's room at a toll,
   laid round fixed copper, shoved, checked)
 - `pour/` — copper pours (`i_overlay`), outlines, stitching vias

@@ -2140,3 +2140,7 @@ original Swift sources have been removed from the repository.
   their tooltips. Tests: `engine::tests::best_of_all_is_a_choice_but_not_
   an_engine`, `best_of_all_keeps_the_cheapest_engines_route`, and `best`
   read back from `engine.txt`. No drawing file format change.
+
+### 2026-12-15 — Reversible footprints' pads routed
+
+- Same-numbered pads of one footprint stayed joined even when they were surface pads on opposite faces (the Kailh PG1350 reversible socket's front and back copies of pins 1 and 2), so no connection joined them and they were never routed. `board_copper::joined_inside` now leaves such pairs apart; through-hole and same-face pads are joined as before. No file or library change.

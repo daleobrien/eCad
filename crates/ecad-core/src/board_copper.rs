@@ -288,9 +288,7 @@ impl BoardCopper {
         // Pads of one footprint with the same number are joined inside it.
         for a in 0..copper.pads.len() {
             for b in (a + 1)..copper.pads.len() {
-                let pa = &copper.pads[a];
-                let pb = &copper.pads[b];
-                if pa.placement == pb.placement && pa.number == pb.number && pa.number != 0 {
+                if joined_inside(&copper.pads[a], &copper.pads[b]) {
                     join(&mut parent, a, b);
                 }
             }
@@ -715,9 +713,43 @@ pub fn segment_distance(a1: Pt, a2: Pt, b1: Pt, b2: Pt) -> f64 {
         .min(Geometry::distance_to_segment(b2, a1, a2))
 }
 
+/// Whether the part joins two of its pads inside itself: same footprint,
+/// same pin number. Surface pads on opposite faces are not joined (a
+/// reversible footprint's two copies of a pin): the part sits on one face
+/// only, so the board's copper has to join them.
+fn joined_inside(a: &PadSite, b: &PadSite) -> bool {
+    let opposite_faces = a.drill.is_none() && b.drill.is_none() && a.bottom != b.bottom;
+    a.placement == b.placement && a.number == b.number && a.number != 0 && !opposite_faces
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_numbered_pads_join_unless_surface_pads_on_opposite_faces() {
+        let front = crate::test_copper::pad("SW1", 0.0, 0.0, 0);
+        let back = PadSite {
+            bottom: true,
+            layers: layer_bit(CopperLayer::Bottom),
+            ..crate::test_copper::pad("SW1", 6.0, 0.0, 0)
+        };
+        let twin = crate::test_copper::pad("SW1", 0.0, 4.0, 0);
+        assert!(joined_inside(&front, &twin));
+        assert!(!joined_inside(&front, &back));
+        // Through-hole pads go through both faces: still joined.
+        let hole_a = PadSite {
+            drill: Some(1.0),
+            ..front.clone()
+        };
+        let hole_b = PadSite {
+            drill: Some(1.0),
+            ..back.clone()
+        };
+        assert!(joined_inside(&hole_a, &hole_b));
+        let other = PadSite { number: 2, ..twin };
+        assert!(!joined_inside(&front, &other));
+    }
 
     #[test]
     fn polygon_and_segment_helpers() {

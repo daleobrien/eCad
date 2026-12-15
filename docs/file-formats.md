@@ -374,7 +374,7 @@ front pads and drawing on the bottom and its back ones on the top.
 
 | Pad key | Meaning |
 | ------- | ------- |
-| `number` | The symbol pin it connects to; 0 for a mechanical pad. Pads with the same number are joined inside the footprint. |
+| `number` | The symbol pin it connects to; 0 for a mechanical pad. Pads with the same number are joined inside the footprint, except surface pads on opposite faces (a reversible footprint's two copies of a pin), which the board's copper has to join. |
 | `shape` | `"rect"`, `"roundRect"`, `"circle"` or `"oval"`. A KiCad custom pad becomes a rectangle round its shapes. |
 | `center`, `size`, `rotation` | Where it is, how big, and its turn. |
 | `drill` | A hole's diameter (a slot's width). A pad with a drill is through-hole, on every layer. |

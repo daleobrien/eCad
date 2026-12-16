@@ -31,6 +31,20 @@ impl SheetView {
             .clone()
     }
 
+    /// Parts back to back on the board (worked out once per change).
+    fn twins(&self) -> Rc<swaps::Twins> {
+        let derived = self.derived();
+        let mut cached = derived.twins.borrow_mut();
+        cached
+            .get_or_insert_with(|| {
+                Rc::new(match derived.copper.as_ref() {
+                    Some(copper) => swaps::twins(&self.drawing, copper),
+                    None => swaps::Twins::new(),
+                })
+            })
+            .clone()
+    }
+
     /// The Connections card's Swaps, when there are any worth making.
     pub(crate) fn swaps_section(&self, cx: &mut Context<Self>) -> Option<Div> {
         let found = self.swap_suggestions();
@@ -122,6 +136,16 @@ impl SheetView {
                         "Trades places with unit {} (the same pins).",
                         gates.join(", ")
                     ))
+                }))
+                .children(self.twins().get(&group).map(|(twin, _)| {
+                    let name = ecad_core::units::members(drawing, *twin)
+                        .first()
+                        .and_then(|p| p.info.as_ref())
+                        .map(|i| i.reference())
+                        .unwrap_or_else(|| "?".into());
+                    quiet(format!(
+                        "Back to back with {name}: its pins under these swap with them, and get these sets too."
+                    ))
                 })),
         )
     }
@@ -209,6 +233,16 @@ impl SheetView {
         let Some(sets) = swaps::parse_sets(text) else {
             return false;
         };
-        swaps::set_sets(Arc::make_mut(&mut self.drawing), group, sets)
+        // A twin's pins under these get the same sets.
+        let twin = self
+            .twins()
+            .get(&group)
+            .map(|(twin, map)| (*twin, swaps::twin_sets(&sets, map)));
+        let drawing = Arc::make_mut(&mut self.drawing);
+        let mut changed = swaps::set_sets(drawing, group, sets);
+        if let Some((twin, sets)) = twin {
+            changed |= swaps::set_sets(drawing, twin, sets);
+        }
+        changed
     }
 }

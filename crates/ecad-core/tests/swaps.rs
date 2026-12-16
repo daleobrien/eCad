@@ -266,3 +266,170 @@ fn a_swap_stays_when_the_part_is_redrawn_from_the_library() {
     swaps::keep_swaps(&old, &mut moved);
     assert_eq!(moved[0].number, 1);
 }
+
+/// Twins: U1 on top and U2 flipped under it (pads 1 2 / 3 4 in a square,
+/// so U1's pin 1 lies on U2's pin 2 and 3 on 4), each switch wired to a
+/// U1 pin and the U2 pin under it. SW1 sits by pins 3 and 4 but is wired
+/// to U1-1 and U2-2, SW2 the other way, so the two connections cross.
+/// `u2_sets`: U2's swappable pins. Returns the drawing, footprints, U1, U2.
+fn twins(u2_sets: Vec<Vec<i32>>) -> (Drawing, HashMap<String, Footprint>, Uuid, Uuid) {
+    let module = |x: f64| {
+        (1..=4)
+            .map(|n| pin(n, &format!("D{n}"), Pt::new(x, f64::from(n - 1) * 20.0)))
+            .collect::<Vec<_>>()
+    };
+    let mut u1 = part("U", "MOD", module(100.0));
+    let mut u2 = part("U", "MOD", module(200.0));
+    u2.info.as_mut().unwrap().index = Some(2);
+    u1.info.as_mut().unwrap().swaps = vec![vec![1, 3], vec![2, 4]];
+    u2.info.as_mut().unwrap().swaps = u2_sets;
+    let sw1 = part("SW", "ONE", vec![pin(1, "", Pt::new(0.0, 0.0))]);
+    let mut sw2 = part("SW", "ONE", vec![pin(1, "", Pt::new(0.0, 40.0))]);
+    sw2.info.as_mut().unwrap().index = Some(2);
+    let path = |points: &[(f64, f64)]| {
+        Part::new(
+            vec![Primitive::new(
+                PrimitiveKind::Wire,
+                points.iter().map(|&(x, y)| Pt::new(x, y)).collect(),
+            )],
+            None,
+        )
+    };
+    let (u1_id, u2_id) = (u1.id, u2.id);
+    let mut bottom = placement(&u2, "MOD", Pt::new(20.0, 10.0));
+    bottom.side = Some(CopperLayer::Bottom);
+    let placements = vec![
+        placement(&u1, "MOD", Pt::new(20.0, 10.0)),
+        bottom,
+        placement(&sw1, "ONE", Pt::new(20.0, 20.0)),
+        placement(&sw2, "ONE", Pt::new(20.0, 0.0)),
+    ];
+    let mut drawing = Drawing::new_drawing();
+    drawing.pages[0].parts = vec![
+        u1,
+        u2,
+        sw1,
+        sw2,
+        // SW1 to U1-1 to U2-2; SW2 to U1-3 to U2-4.
+        wire(Pt::new(0.0, 0.0), Pt::new(100.0, 0.0)),
+        path(&[(100.0, 0.0), (150.0, 0.0), (150.0, 20.0), (200.0, 20.0)]),
+        wire(Pt::new(0.0, 40.0), Pt::new(100.0, 40.0)),
+        path(&[(100.0, 40.0), (160.0, 40.0), (160.0, 60.0), (200.0, 60.0)]),
+    ];
+    drawing.pages.push(Page {
+        board: Some(Board {
+            outline: vec![
+                Pt::new(0.0, -5.0),
+                Pt::new(40.0, -5.0),
+                Pt::new(40.0, 25.0),
+                Pt::new(0.0, 25.0),
+            ],
+            placements,
+            ..Board::default()
+        }),
+        ..Page::new("Board")
+    });
+    let square = |number: i32, x: f64, y: f64| Pad {
+        number,
+        center: Pt::new(x, y),
+        size: Size::new(0.8, 0.8),
+        ..Pad::default()
+    };
+    let footprints = HashMap::from([
+        (
+            "MOD".to_string(),
+            Footprint {
+                name: "MOD".into(),
+                pads: vec![
+                    square(1, -1.0, -1.0),
+                    square(2, 1.0, -1.0),
+                    square(3, -1.0, 1.0),
+                    square(4, 1.0, 1.0),
+                ],
+                ..Footprint::default()
+            },
+        ),
+        footprint("ONE", &[(1, 0.0)]),
+    ]);
+    (drawing, footprints, u1_id, u2_id)
+}
+
+#[test]
+fn twins_are_found_from_pads_lying_on_one_another() {
+    let (drawing, footprints, u1, u2) = twins(vec![vec![2, 4], vec![1, 3]]);
+    let found = swaps::twins(&drawing, &BoardCopper::new(&drawing, &footprints));
+    let (twin, map) = &found[&u1];
+    assert_eq!(*twin, u2);
+    assert_eq!(map[&1], 2);
+    assert_eq!(map[&3], 4);
+    assert_eq!(found[&u2].0, u1);
+    assert_eq!(found.len(), 2, "the switches have no twins");
+}
+
+#[test]
+fn a_twins_pins_swap_only_with_the_pins_under_them() {
+    let (mut drawing, footprints, u1, u2) = twins(vec![vec![2, 4], vec![1, 3]]);
+    assert!(crossings(&drawing, &footprints) >= 1);
+    let found = swaps::suggest(&drawing, &BoardCopper::new(&drawing, &footprints));
+    // No swap on U1 or U2 alone.
+    assert!(
+        found.iter().all(|s| matches!(s.swap, Swap::Linked(_))),
+        "{found:?}"
+    );
+    let best = &found[0];
+    assert_eq!(best.swap, Swap::Linked(vec![(u1, 1, 3), (u2, 2, 4)]));
+    assert_eq!(
+        best.text,
+        "U1: swap pins 1 (D1) and 3 (D3), U2: swap pins 2 (D2) and 4 (D4)"
+    );
+    assert!(swaps::apply(&mut drawing, &best.swap));
+    assert_eq!(crossings(&drawing, &footprints), 0);
+    // Each part's swap noted; U1's pin under U2's pin still shares its net.
+    assert_eq!(drawing.swapped.len(), 2);
+    let copper = BoardCopper::new(&drawing, &footprints);
+    let net_of = |part: Uuid, n: i32| {
+        copper
+            .pads
+            .iter()
+            .find(|p| p.part == part && p.number == n)
+            .unwrap()
+            .net
+    };
+    for (a, b) in [(1, 2), (2, 1), (3, 4), (4, 3)] {
+        assert_eq!(net_of(u1, a), net_of(u2, b), "U1-{a} over U2-{b}");
+    }
+}
+
+#[test]
+fn twins_swap_with_vias_joining_them_but_not_without_the_twins_pins() {
+    // Vias joining each U1 pad to the U2 pad under it don't hold them.
+    let (mut drawing, footprints, _, _) = twins(vec![vec![2, 4], vec![1, 3]]);
+    let board = drawing.pages[1].board.as_mut().unwrap();
+    for (x, y) in [(19.0, 9.0), (19.0, 11.0)] {
+        board.vias.push(ecad_core::board::Via {
+            id: Uuid::new_v4(),
+            at: Pt::new(x, y),
+            diameter: 0.6,
+            drill: 0.3,
+            span: None,
+        });
+    }
+    let found = swaps::suggest(&drawing, &BoardCopper::new(&drawing, &footprints));
+    assert!(
+        matches!(found.first().map(|s| &s.swap), Some(Swap::Linked(_))),
+        "{found:?}"
+    );
+
+    // U2's pins under U1's 1 and 3 can't trade: nothing is suggested.
+    let (drawing, footprints, _, _) = twins(vec![vec![1, 2], vec![3, 4]]);
+    let found = swaps::suggest(&drawing, &BoardCopper::new(&drawing, &footprints));
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
+fn a_twin_gets_the_pins_under_a_parts_sets() {
+    let map = HashMap::from([(1, 2), (2, 1), (3, 4), (4, 3)]);
+    // Pin 9 has none under it; a set left with one pin goes.
+    let sets = swaps::twin_sets(&[vec![1, 3, 9], vec![2, 9]], &map);
+    assert_eq!(sets, vec![vec![2, 4]]);
+}

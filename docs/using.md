@@ -762,6 +762,16 @@ listed in **Swaps to review**, with nothing selected on the sheet or the
 board, until you press **Reviewed** (or **All Reviewed**). A swapped part
 redrawn from the library keeps its swap.
 
+**Twins.** Two parts back to back, one on each face with their pads lying
+on one another (a module on top and its copy flipped under it, each
+switch wired to a pin of one and the pin of the other under it), are
+twins. A twin's pins swap only together with the twin's pins under them,
+so the two stay lined up: a swap reads "U1: swap pins 4 (D3) and 15
+(D11), U2: swap pins 11 (D10) and 22 (D18)", and each part's swap is
+listed in Swaps to review. Typing a twin's **Pin swaps** gives its twin
+the pins under them too (the card says which part is its twin). Vias
+joining a twin's pads to the pads under them don't stop a swap.
+
 ## Numbering parts
 
 **Edit ▸ Annotate Parts…** opens a preview in the **Tidy** activity before

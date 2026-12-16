@@ -42,7 +42,9 @@ with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   the BOM and placement files follow the one chosen
 - `swaps.rs` — pin and gate swaps (P6, S6): swappable pins
   (`PartInfo.swaps`), gates, swaps suggested from the ratsnest, applied to
-  the schematic and noted for review (`Drawing.swapped`)
+  the schematic and noted for review (`Drawing.swapped`); twins (parts
+  back to back on opposite faces, pads on one another: `twins`) swap
+  together (`Swap::Linked`)
 - `nudges.rs` — placement nudges (P6): small moves or turns of parts that
   leave fewer ratsnest crossings, scored by `connections::Score`
 - `dc.rs` — live values (S9): a DC operating point (net volts, part

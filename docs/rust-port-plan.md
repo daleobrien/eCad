@@ -2144,3 +2144,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-15 — Reversible footprints' pads routed
 
 - Same-numbered pads of one footprint stayed joined even when they were surface pads on opposite faces (the Kailh PG1350 reversible socket's front and back copies of pins 1 and 2), so no connection joined them and they were never routed. `board_copper::joined_inside` now leaves such pairs apart; through-hole and same-face pads are joined as before. No file or library change.
+
+### 2026-12-16 — Linked swaps for twins
+
+- Two parts back to back on opposite faces, their numbered surface pads lying on one another (36Keys's U1 on top and U2 flipped under it), are twins: `swaps::twins` finds them from the board's copper, each with the twin's pin under each pin. Suggestions never swap a twin's pins alone: `Swap::Linked` swaps them with the twin's pins under them, as one undo, only when the twin's swap sets allow it; `apply` notes each part's swap. A twin's pads joined to the pads under them by vias (and nothing else) still move. Typing a twin's Pin swaps gives its twin the mapped sets (`twin_sets`), and the card names the twin. No saved field. On a copy of 36Keys with pins 4-11 and 15-30 swappable, taking the best suggestion each time went from 92 crossings to 16 in 19 swaps. Tests: `tests/swaps.rs` (twins found, linked swap keeps the pins lined up, vias, the twin's sets, `twin_sets`).

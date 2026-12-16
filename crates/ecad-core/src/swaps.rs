@@ -16,6 +16,12 @@
 //!
 //! Suggestions only move pads nothing is joined to yet: a pad with a track,
 //! a via or a pour on it stays as it is.
+//!
+//! Twins are two parts back to back, one on each face, their pads lying
+//! on one another (two copies of a module, one flipped under the other):
+//! see [`twins`]. A twin's pins swap only together with the pins of its
+//! twin that lie under them ([`Swap::Linked`]), so the two stay lined up;
+//! vias joining a twin's pad to the pad under it may already be there.
 
 use std::collections::{HashMap, HashSet};
 
@@ -35,6 +41,9 @@ pub enum Swap {
     Pins { group: Uuid, a: i32, b: i32 },
     /// Placed units `a` and `b` (of one part) trade places.
     Gates { a: Uuid, b: Uuid },
+    /// Pin swaps on several physical parts made together, each
+    /// `(group, a, b)`: a part's and its twin's (see [`twins`]).
+    Linked(Vec<(Uuid, i32, i32)>),
 }
 
 /// A swap made, kept until reviewed: the placed parts it changed and the
@@ -276,12 +285,25 @@ pub fn describe(drawing: &Drawing, swap: &Swap) -> String {
             };
             format!("Swap gates {} and {}", unit_label(pa), unit_label(pb))
         }
+        Swap::Linked(ref swaps) => swaps
+            .iter()
+            .map(|&(group, a, b)| describe(drawing, &Swap::Pins { group, a, b }))
+            .collect::<Vec<_>>()
+            .join(", "),
     }
 }
 
 /// Make `swap` on the schematic and note it for review. Returns whether
 /// anything changed.
 pub fn apply(drawing: &mut Drawing, swap: &Swap) -> bool {
+    if let Swap::Linked(swaps) = swap {
+        // Each part's swap, each noted on its own.
+        let mut any = false;
+        for &(group, a, b) in swaps {
+            any |= apply(drawing, &Swap::Pins { group, a, b });
+        }
+        return any;
+    }
     let text = describe(drawing, swap).replacen("swap ", "", 1);
     let note = match *swap {
         Swap::Pins { group, a, b } => {
@@ -371,6 +393,7 @@ pub fn apply(drawing: &mut Drawing, swap: &Swap) -> bool {
                 text: format!("{text} swapped").replacen("Swap gates", "Gates", 1),
             }
         }
+        Swap::Linked(_) => return false,
     };
     drawing.swapped.push(note);
     true
@@ -460,6 +483,88 @@ pub fn shown(drawing: &Drawing) -> HashMap<Uuid, Option<HashSet<i32>>> {
     out
 }
 
+/// Each twin's twin and, by its pin number, the twin's pin under it.
+pub type Twins = HashMap<Uuid, (Uuid, HashMap<i32, i32>)>;
+
+/// Pads that can be twins' (surface copper with a pin number).
+fn twin_pad(pad: &crate::board_copper::PadSite) -> bool {
+    pad.number != 0 && pad.drill.is_none() && !pad.unplated
+}
+
+/// Twins on the board in `copper`: physical parts back to back, on
+/// opposite faces, two or more of their numbered surface pads lying on one
+/// another, and no pin lying on two. Each part maps to its twin and, pin by
+/// pin, the twin's pin under it (U1 on top, U2 flipped beneath it: U1's pin
+/// 4 to U2's pin 11). A part lying on several keeps the one it shares the
+/// most pads with.
+pub fn twins(drawing: &Drawing, copper: &BoardCopper) -> Twins {
+    let mut group_of: HashMap<Uuid, Uuid> = HashMap::new();
+    for part in drawing.pages.iter().flat_map(|p| p.parts.iter()) {
+        group_of.insert(part.id, group_id(part));
+    }
+    let group =
+        |pad: &crate::board_copper::PadSite| group_of.get(&pad.part).copied().unwrap_or(pad.part);
+    // Pins lying on one another, by the pair of parts.
+    let mut lying: HashMap<(Uuid, Uuid), Vec<(i32, i32)>> = HashMap::new();
+    let pads: Vec<&crate::board_copper::PadSite> =
+        copper.pads.iter().filter(|p| twin_pad(p)).collect();
+    for (i, a) in pads.iter().enumerate() {
+        for b in &pads[i + 1..] {
+            if a.bottom == b.bottom
+                || a.placement == b.placement
+                || a.center.distance(b.center) > 10.0
+                || !(a.contains(b.center) || b.contains(a.center))
+            {
+                continue;
+            }
+            let (ga, gb) = (group(a), group(b));
+            if ga == gb {
+                continue;
+            }
+            lying
+                .entry((ga, gb))
+                .or_default()
+                .push((a.number, b.number));
+            lying
+                .entry((gb, ga))
+                .or_default()
+                .push((b.number, a.number));
+        }
+    }
+    let mut out: HashMap<Uuid, (Uuid, HashMap<i32, i32>)> = HashMap::new();
+    let mut pairs: Vec<_> = lying.into_iter().collect();
+    // Most pads first; ties in a fixed order.
+    pairs.sort_by(|x, y| y.1.len().cmp(&x.1.len()).then(x.0.cmp(&y.0)));
+    for ((part, twin), list) in pairs {
+        if out.contains_key(&part) {
+            continue;
+        }
+        let mut map: HashMap<i32, i32> = HashMap::new();
+        let mut back: HashMap<i32, i32> = HashMap::new();
+        let one_to_one = list
+            .iter()
+            .all(|&(a, b)| *map.entry(a).or_insert(b) == b && *back.entry(b).or_insert(a) == a);
+        if one_to_one && map.len() >= 2 {
+            out.insert(part, (twin, map));
+        }
+    }
+    out
+}
+
+/// Swappable pin sets for a twin: `sets` with each pin the pin under it
+/// (`map`, from [`twins`]); pins with none under them are left out, and so
+/// are sets left with fewer than two.
+pub fn twin_sets(sets: &[Vec<i32>], map: &HashMap<i32, i32>) -> Vec<Vec<i32>> {
+    sets.iter()
+        .map(|set| {
+            set.iter()
+                .filter_map(|n| map.get(n).copied())
+                .collect::<Vec<_>>()
+        })
+        .filter(|set| set.len() >= 2)
+        .collect()
+}
+
 /// The swaps worth making on the board in `copper`: each that leaves fewer
 /// connections crossing, or as few but shorter by half a millimetre or
 /// more, best first.
@@ -470,6 +575,20 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
         *count.entry(g).or_default() += 1;
     }
     let free = |i: usize| count.get(&copper.group[i]) == Some(&1);
+    // Whether the islands of `pads` hold nothing but those pads and vias
+    // (a twin's pad joined to the pad under it).
+    let first_via = copper.pads.len() + copper.tracks.len();
+    let mut island: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (k, &g) in copper.group.iter().enumerate() {
+        island.entry(g).or_default().push(k);
+    }
+    let only = |pads: &[usize]| {
+        pads.iter().all(|&i| {
+            island[&copper.group[i]]
+                .iter()
+                .all(|&k| k >= first_via || pads.contains(&k))
+        })
+    };
     // Each physical part's pads, by number.
     let mut pads: HashMap<(Uuid, i32), Vec<usize>> = HashMap::new();
     let mut group_of: HashMap<Uuid, Uuid> = HashMap::new();
@@ -487,10 +606,14 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
     let mut out = Vec::new();
     // Try moving each pad in `moves` to the net of its partner; keep the
     // swap if it helps.
-    let mut try_swap = |swap: Swap, moves: Vec<(Vec<usize>, Vec<usize>)>| {
+    // `checked`: the moves' pads are already known free to move.
+    let mut try_swap = |swap: Swap, moves: Vec<(Vec<usize>, Vec<usize>)>, checked: bool| {
         let mut changed = Vec::new();
         for (from, to) in &moves {
-            if from.is_empty() || to.is_empty() || !from.iter().chain(to).all(|&i| free(i)) {
+            if from.is_empty()
+                || to.is_empty()
+                || !(checked || from.iter().chain(to).all(|&i| free(i)))
+            {
                 return;
             }
             let (nf, nt) = (copper.pads[from[0]].net, copper.pads[to[0]].net);
@@ -543,12 +666,53 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
             .collect()
     };
     let pads_of = |group: Uuid, n: i32| pads.get(&(group, n)).cloned().unwrap_or_default();
+    let twins = twins(drawing, copper);
+    let mut linked: HashSet<Uuid> = HashSet::new();
     for &group in &groups {
+        let twin = twins.get(&group);
+        if let Some((other, _)) = twin {
+            // A pair of twins is tried once, from whichever comes first.
+            if !linked.insert(group) || linked.contains(other) {
+                continue;
+            }
+        }
+        let other_sets = twin.map(|(other, _)| swap_sets(drawing, *other));
         for set in swap_sets(drawing, group) {
             for (x, &a) in set.iter().enumerate() {
                 for &b in &set[x + 1..] {
-                    let moves = vec![(pads_of(group, a), pads_of(group, b))];
-                    try_swap(Swap::Pins { group, a, b }, moves);
+                    let Some((other, map)) = twin else {
+                        let moves = vec![(pads_of(group, a), pads_of(group, b))];
+                        try_swap(Swap::Pins { group, a, b }, moves, false);
+                        continue;
+                    };
+                    // The twin's pins under them swap too, or neither does.
+                    let (Some(&ta), Some(&tb)) = (map.get(&a), map.get(&b)) else {
+                        continue;
+                    };
+                    let swappable = other_sets
+                        .iter()
+                        .flatten()
+                        .any(|s| s.contains(&ta) && s.contains(&tb));
+                    let pin_a: Vec<usize> = pads_of(group, a)
+                        .into_iter()
+                        .chain(pads_of(*other, ta))
+                        .collect();
+                    let pin_b: Vec<usize> = pads_of(group, b)
+                        .into_iter()
+                        .chain(pads_of(*other, tb))
+                        .collect();
+                    if !swappable || !only(&pin_a) || !only(&pin_b) {
+                        continue;
+                    }
+                    let moves = vec![
+                        (pads_of(group, a), pads_of(group, b)),
+                        (pads_of(*other, ta), pads_of(*other, tb)),
+                    ];
+                    try_swap(
+                        Swap::Linked(vec![(group, a, b), (*other, ta, tb)]),
+                        moves,
+                        true,
+                    );
                 }
             }
         }
@@ -562,7 +726,7 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
                     .iter()
                     .map(|&(a, b)| (pads_of(group, a), pads_of(group, b)))
                     .collect();
-                try_swap(Swap::Gates { a: ua.id, b: ub.id }, moves);
+                try_swap(Swap::Gates { a: ua.id, b: ub.id }, moves, false);
             }
         }
     }

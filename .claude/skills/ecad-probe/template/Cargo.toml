@@ -1,0 +1,9 @@
+[package]
+name = "probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+ecad-core = { path = "/Users/dale/Code/eCad/crates/ecad-core" }
+
+[workspace]

@@ -59,6 +59,11 @@ impl SheetView {
         );
         for (i, suggestion) in found.iter().take(SHOWN).enumerate() {
             let swap = suggestion.swap.clone();
+            // A linked swap's parts each on a line of their own.
+            let lines: Vec<String> = match swap {
+                Swap::Linked(_) => suggestion.text.split(", ").map(str::to_string).collect(),
+                _ => vec![suggestion.text.clone()],
+            };
             out = out.child(
                 div()
                     .flex()
@@ -69,17 +74,18 @@ impl SheetView {
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .child(div().text_sm().child(suggestion.text.clone()))
+                            .min_w(px(0.0))
+                            .children(lines.into_iter().map(|line| div().text_sm().child(line)))
                             .child(quiet(suggestion.gain())),
                     )
-                    .child(action_button_at(
+                    .child(div().flex_none().child(action_button_at(
                         cx,
                         "swap",
                         i,
                         "Swap",
                         false,
                         move |this, cx| this.make_swap(&swap, cx),
-                    )),
+                    ))),
             );
         }
         if found.len() > SHOWN {

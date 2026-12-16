@@ -2148,3 +2148,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-16 — Linked swaps for twins
 
 - Two parts back to back on opposite faces, their numbered surface pads lying on one another (36Keys's U1 on top and U2 flipped under it), are twins: `swaps::twins` finds them from the board's copper, each with the twin's pin under each pin. Suggestions never swap a twin's pins alone: `Swap::Linked` swaps them with the twin's pins under them, as one undo, only when the twin's swap sets allow it; `apply` notes each part's swap. A twin's pads joined to the pads under them by vias (and nothing else) still move. Typing a twin's Pin swaps gives its twin the mapped sets (`twin_sets`), and the card names the twin. No saved field. On a copy of 36Keys with pins 4-11 and 15-30 swappable, taking the best suggestion each time went from 92 crossings to 16 in 19 swaps. Tests: `tests/swaps.rs` (twins found, linked swap keeps the pins lined up, vias, the twin's sets, `twin_sets`).
+
+### 2026-12-16 — Compact swap rows
+
+- The Swaps list shows each swap short (`swaps::short`: "U1 6↔23 · U2 9↔24") with a short gain (`Suggestion::gain_short`: "−12 crossings · −15.1 mm") and a small ⇄ button (`Icon::SwapPins`), so long linked swaps fit the panel. Swap notes now say the short form; a linked swap's notes share it, and Swaps to review shows notes in a row with the same words as one row (`swaps::review_groups`) with a ✓ button that reviews them together, as one undo. No saved field. Tests: `tests/swaps.rs`.

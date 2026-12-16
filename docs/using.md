@@ -751,7 +751,8 @@ same names (the gates of a quad op amp) trade places too.
 
 With nothing picked on the board, the Connections card lists under
 **Swaps** each swap that would leave fewer connections crossing, or as
-few but shorter, and by how much. **Swap** makes it: the schematic's pins
+few but shorter, and by how much, short: "R3 1↔2", "−2 crossings · −4.1
+mm". The ⇄ button makes it: the schematic's pins
 are renumbered (a gate swap trades the two units), the wiring stays where
 it is, and the board's connections follow, as one undo. Only pads with
 nothing on them yet are moved: a pad with a track, via or pour stays as
@@ -759,7 +760,8 @@ it is.
 
 Each swap made is marked on the sheet (an orange dot on its pins) and
 listed in **Swaps to review**, with nothing selected on the sheet or the
-board, until you press **Reviewed** (or **All Reviewed**). A swapped part
+board, until you press its ✓ (Reviewed) or **All reviewed**; a twins'
+swap is one row. A swapped part
 redrawn from the library keeps its swap.
 
 **Twins.** Two parts back to back, one on each face with their pads lying

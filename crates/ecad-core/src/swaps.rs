@@ -86,6 +86,22 @@ impl Suggestion {
         }
         out.join(", ")
     }
+
+    /// The gain, short: "−2 crossings · −4.1 mm".
+    pub fn gain_short(&self) -> String {
+        let crossings = self.before.crossings as i64 - self.after.crossings as i64;
+        let length = self.before.length - self.after.length;
+        let mut out = Vec::new();
+        match crossings {
+            1 => out.push("−1 crossing".to_string()),
+            n if n > 1 => out.push(format!("−{n} crossings")),
+            _ => {}
+        }
+        if length >= 0.05 {
+            out.push(format!("−{length:.1} mm"));
+        }
+        out.join(" · ")
+    }
 }
 
 /// The placed units of physical part `group`.
@@ -293,18 +309,43 @@ pub fn describe(drawing: &Drawing, swap: &Swap) -> String {
     }
 }
 
+/// What `swap` does, short: "R3 1↔2", "U1 6↔23 · U2 9↔24", "U1A↔U1B".
+pub fn short(drawing: &Drawing, swap: &Swap) -> String {
+    match swap {
+        Swap::Pins { group, a, b } => format!("{} {a}↔{b}", reference(drawing, *group)),
+        Swap::Gates { a, b } => {
+            let (Some(pa), Some(pb)) = (find_part(drawing, *a), find_part(drawing, *b)) else {
+                return "Gates".into();
+            };
+            format!("{}↔{}", unit_label(pa), unit_label(pb))
+        }
+        Swap::Linked(swaps) => swaps
+            .iter()
+            .map(|&(group, a, b)| short(drawing, &Swap::Pins { group, a, b }))
+            .collect::<Vec<_>>()
+            .join(" · "),
+    }
+}
+
 /// Make `swap` on the schematic and note it for review. Returns whether
 /// anything changed.
 pub fn apply(drawing: &mut Drawing, swap: &Swap) -> bool {
+    let text = short(drawing, swap);
     if let Swap::Linked(swaps) = swap {
-        // Each part's swap, each noted on its own.
+        // Each part's swap noted on its own, all with the whole swap's
+        // words, so they're reviewed together (see [`review_groups`]).
         let mut any = false;
         for &(group, a, b) in swaps {
-            any |= apply(drawing, &Swap::Pins { group, a, b });
+            any |= apply_noted(drawing, &Swap::Pins { group, a, b }, &text);
         }
         return any;
     }
-    let text = describe(drawing, swap).replacen("swap ", "", 1);
+    apply_noted(drawing, swap, &text)
+}
+
+/// [`apply`] one pin or gate swap, its note saying `text`.
+fn apply_noted(drawing: &mut Drawing, swap: &Swap, text: &str) -> bool {
+    let text = text.to_string();
     let note = match *swap {
         Swap::Pins { group, a, b } => {
             if a == b {
@@ -351,7 +392,7 @@ pub fn apply(drawing: &mut Drawing, swap: &Swap) -> bool {
             Swapped {
                 parts,
                 pins: vec![a, b],
-                text: format!("{text} swapped"),
+                text,
             }
         }
         Swap::Gates { a, b } => {
@@ -390,7 +431,7 @@ pub fn apply(drawing: &mut Drawing, swap: &Swap) -> bool {
             Swapped {
                 parts: vec![a, b],
                 pins: Vec::new(),
-                text: format!("{text} swapped").replacen("Swap gates", "Gates", 1),
+                text,
             }
         }
         Swap::Linked(_) => return false,
@@ -465,6 +506,19 @@ pub fn reviewed(drawing: &mut Drawing, index: Option<usize>) -> bool {
             any
         }
     }
+}
+
+/// The swap notes to review, a linked swap's together: runs of notes in a
+/// row with the same words, as their indices.
+pub fn review_groups(drawing: &Drawing) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    for (i, note) in drawing.swapped.iter().enumerate() {
+        match out.last_mut() {
+            Some(group) if drawing.swapped[group[0]].text == note.text => group.push(i),
+            _ => out.push(vec![i]),
+        }
+    }
+    out
 }
 
 /// The pins to show as swapped, by placed part: the pin numbers, or `None`

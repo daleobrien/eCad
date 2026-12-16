@@ -366,6 +366,18 @@ pub(crate) fn action_shape(
             icon_dot(fill, sp.pt(3.0, 5.0), 2.2 * s);
             icon_dot(fill, sp.pt(17.0, 20.0), 2.2 * s);
         }
+        Icon::SwapPins => {
+            // An arrow to the right above one to the left.
+            icon_line(stroke, sp, (4.0, 16.0), (20.0, 16.0));
+            icon_poly(
+                stroke,
+                sp,
+                &[(16.0, 20.0), (20.0, 16.0), (16.0, 12.0)],
+                false,
+            );
+            icon_line(stroke, sp, (20.0, 8.0), (4.0, 8.0));
+            icon_poly(stroke, sp, &[(8.0, 12.0), (4.0, 8.0), (8.0, 4.0)], false);
+        }
         Icon::Plus => {
             icon_line(stroke, sp, (12.0, 5.0), (12.0, 19.0));
             icon_line(stroke, sp, (5.0, 12.0), (19.0, 12.0));

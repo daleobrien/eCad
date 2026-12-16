@@ -78,6 +78,8 @@ pub enum Icon {
     ShowCongestion,
     /// A dashed route between two ends: the new router's ghost.
     ShowRouter,
+    /// Two arrows, one each way: make a pin swap.
+    SwapPins,
     /// A pin's electrical type, as shown in the pin list.
     PinType(PinType),
 }
@@ -160,6 +162,7 @@ impl Icon {
             Icon::ShowBundle => "Bundle connections",
             Icon::ShowCongestion => "Show congestion",
             Icon::ShowRouter => "Show the new router",
+            Icon::SwapPins => "Swap",
             Icon::PinType(ty) => ty.title(),
         }
     }
@@ -502,7 +505,8 @@ pub fn paint_icon(
         | Icon::EngineBest
         | Icon::ShowBundle
         | Icon::ShowCongestion
-        | Icon::ShowRouter => {
+        | Icon::ShowRouter
+        | Icon::SwapPins => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::PinType(ty) => {

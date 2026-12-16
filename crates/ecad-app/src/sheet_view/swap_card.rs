@@ -7,9 +7,9 @@
 
 use std::rc::Rc;
 
-use super::cards::card;
+use super::cards::{card, icon_button};
 use super::rules_panel::quiet;
-use super::segmented::{action_button, action_button_at};
+use super::segmented::action_button;
 use super::*;
 use ecad_core::swaps::{self, Suggestion, Swap};
 
@@ -59,11 +59,7 @@ impl SheetView {
         );
         for (i, suggestion) in found.iter().take(SHOWN).enumerate() {
             let swap = suggestion.swap.clone();
-            // A linked swap's parts each on a line of their own.
-            let lines: Vec<String> = match swap {
-                Swap::Linked(_) => suggestion.text.split(", ").map(str::to_string).collect(),
-                _ => vec![suggestion.text.clone()],
-            };
+            // "U1 6↔23 · U2 9↔24", the gain under it, the button beside.
             out = out.child(
                 div()
                     .flex()
@@ -75,17 +71,17 @@ impl SheetView {
                             .flex_col()
                             .flex_1()
                             .min_w(px(0.0))
-                            .children(lines.into_iter().map(|line| div().text_sm().child(line)))
-                            .child(quiet(suggestion.gain())),
+                            .child(div().text_sm().child(swaps::short(&self.drawing, &swap)))
+                            .child(quiet(suggestion.gain_short())),
                     )
-                    .child(div().flex_none().child(action_button_at(
-                        cx,
-                        "swap",
-                        i,
-                        "Swap",
+                    .child(icon_button(
+                        ("swap", i),
+                        Icon::SwapPins,
                         false,
+                        "Make this swap on the schematic",
+                        cx,
                         move |this, cx| this.make_swap(&swap, cx),
-                    ))),
+                    )),
             );
         }
         if found.len() > SHOWN {
@@ -172,28 +168,37 @@ impl SheetView {
             .child(quiet(
                 "Their pins are marked on the sheet until reviewed.".into(),
             ));
-        for (i, note) in notes.iter().enumerate() {
+        // A linked swap's notes as one row.
+        let groups = swaps::review_groups(&self.drawing);
+        for (i, group) in groups.iter().enumerate() {
+            let group = group.clone();
             out = out.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .child(div().flex_1().text_sm().child(note.text.clone()))
-                    .child(action_button_at(
-                        cx,
-                        "swap-reviewed",
-                        i,
-                        "Reviewed",
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .text_sm()
+                            .child(notes[group[0]].text.clone()),
+                    )
+                    .child(icon_button(
+                        ("swap-reviewed", i),
+                        Icon::Check,
                         false,
-                        move |this, cx| this.swaps_reviewed(Some(i), cx),
+                        "Reviewed",
+                        cx,
+                        move |this, cx| this.swap_group_reviewed(&group, cx),
                     )),
             );
         }
-        if notes.len() > 1 {
+        if groups.len() > 1 {
             out = out.child(action_button(
                 cx,
                 "swaps-all-reviewed",
-                "All Reviewed",
+                "All reviewed",
                 false,
                 |this, cx| this.swaps_reviewed(None, cx),
             ));
@@ -205,6 +210,21 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if !swaps::apply(Arc::make_mut(&mut self.drawing), swap) {
+            self.undo.pop();
+        }
+        cx.notify();
+    }
+
+    /// Mark the notes at `indices` reviewed, as one undo.
+    fn swap_group_reviewed(&mut self, indices: &[usize], cx: &mut Context<Self>) {
+        self.commit_edit(cx);
+        self.push_undo();
+        let drawing = Arc::make_mut(&mut self.drawing);
+        let mut any = false;
+        for &i in indices.iter().rev() {
+            any |= swaps::reviewed(drawing, Some(i));
+        }
+        if !any {
             self.undo.pop();
         }
         cx.notify();

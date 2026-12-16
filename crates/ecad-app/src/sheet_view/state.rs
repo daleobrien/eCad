@@ -26,6 +26,7 @@ impl SheetView {
             focus: cx.focus_handle(),
             selection: HashSet::new(),
             hover: None,
+            pin_lit: Vec::new(),
             drag: Drag::Idle,
             undo: Vec::new(),
             redo: Vec::new(),

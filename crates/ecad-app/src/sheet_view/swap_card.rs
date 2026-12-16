@@ -32,7 +32,7 @@ impl SheetView {
     }
 
     /// Parts back to back on the board (worked out once per change).
-    fn twins(&self) -> Rc<swaps::Twins> {
+    pub(crate) fn twins(&self) -> Rc<swaps::Twins> {
         let derived = self.derived();
         let mut cached = derived.twins.borrow_mut();
         cached
@@ -43,6 +43,32 @@ impl SheetView {
                 })
             })
             .clone()
+    }
+
+    /// The swappable pin at `p` on this sheet and its twin's pin under it,
+    /// or none.
+    pub(crate) fn swappable_pin_at(&self, p: Pt) -> Vec<(Uuid, i32)> {
+        /// How near a pin's end the pointer must be, sheet units.
+        const NEAR: f64 = 3.0;
+        let Some(page) = self.drawing.pages.get(self.page_index) else {
+            return Vec::new();
+        };
+        let twins = self.twins();
+        let swappable = swaps::swappable(&self.drawing, &twins);
+        for part in &page.parts {
+            let Some(pins) = swappable.get(&part.id) else {
+                continue;
+            };
+            let at = part.items.iter().find(|i| {
+                i.kind == PrimitiveKind::Pin
+                    && pins.contains(&i.number)
+                    && i.points.first().is_some_and(|q| q.distance(p) <= NEAR)
+            });
+            if let Some(item) = at {
+                return swaps::pin_pair(&self.drawing, &twins, part.id, item.number);
+            }
+        }
+        Vec::new()
     }
 
     /// The Connections card's Swaps, when there are any worth making.

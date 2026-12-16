@@ -147,6 +147,9 @@ pub struct Overlay {
     pub net: HashSet<ItemRef>,
     /// Parts whose footprint is selected on the PCB, drawn as selected.
     pub linked: HashSet<Uuid>,
+    /// A swappable pin under the pointer and its twin's pin, lit: each
+    /// placed part and pin number.
+    pub pins_lit: Vec<(Uuid, i32)>,
 }
 
 pub(crate) use crate::settings::canvas::{HOVER, INK, NET_LIT, SELECT};
@@ -182,6 +185,8 @@ pub struct PageContext<'a> {
     /// Pins swapped and not yet reviewed, by part: their numbers, or
     /// `None` for all its pins (see [`ecad_core::swaps::shown`]).
     pub swapped: &'a HashMap<Uuid, Option<HashSet<i32>>>,
+    /// Pins that can swap, by part (see [`ecad_core::swaps::swappable`]).
+    pub swappable: &'a HashMap<Uuid, HashSet<i32>>,
     /// Changes marked while comparing with another version.
     pub changes: &'a ChangeMarks,
 }
@@ -258,6 +263,36 @@ pub fn paint_page(
         };
         let unfitted = context.unfitted.contains(&part.id);
         let variant_value = context.values.get(&part.id);
+        // Pins that can swap: a ring.
+        if let Some(pins) = context.swappable.get(&part.id) {
+            for item in &part.items {
+                if item.kind == PrimitiveKind::Pin && pins.contains(&item.number) {
+                    if let Some(&at) = item.points.first() {
+                        primitives::stroke_circle(
+                            view.sp(at),
+                            view.len(4.0),
+                            1.2,
+                            crate::settings::canvas::SWAPPABLE,
+                            window,
+                        );
+                    }
+                }
+            }
+        }
+        // A hovered swappable pin and its twin's: a bold ring.
+        for &(lit_part, number) in &overlay.pins_lit {
+            if lit_part != part.id {
+                continue;
+            }
+            let at = part
+                .items
+                .iter()
+                .find(|i| i.kind == PrimitiveKind::Pin && i.number == number)
+                .and_then(|i| i.points.first());
+            if let Some(&at) = at {
+                primitives::stroke_circle(view.sp(at), view.len(6.0), 2.5, NET_LIT, window);
+            }
+        }
         // Swapped pins, marked until reviewed.
         if let Some(pins) = context.swapped.get(&part.id) {
             for item in &part.items {

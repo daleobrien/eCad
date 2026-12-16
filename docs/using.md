@@ -749,6 +749,12 @@ inductor needs none: its ends trade anyway (unless they're named `+` and
 `−`, or `A` and `K`). The units of a multi-unit part whose pins have the
 same names (the gates of a quad op amp) trade places too.
 
+On the sheet, a pin that can swap has an orange ring; a pin swapped
+and not yet reviewed has a filled orange dot. Only a part's own sets are
+ringed (not a resistor's ends), and a twin's pin only when the pin under
+it can swap too. Point at a ringed pin and it is lit with a bold ring,
+and with it the pin under it on its twin.
+
 With nothing picked on the board, the Connections card lists under
 **Swaps** each swap that would leave fewer connections crossing, or as
 few but shorter, and by how much, short: "R3 1↔2", "−2 crossings · −4.1

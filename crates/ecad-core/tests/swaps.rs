@@ -433,6 +433,35 @@ fn twins_swap_with_vias_joining_them_but_not_without_the_twins_pins() {
 }
 
 #[test]
+fn swappable_pins_are_those_that_can_really_trade() {
+    // A resistor's ends trade anyway, but aren't marked.
+    let (drawing, footprints, _) = crossed(Vec::new());
+    let found = swaps::twins(&drawing, &BoardCopper::new(&drawing, &footprints));
+    assert!(swaps::swappable(&drawing, &found).is_empty());
+    let (drawing, footprints, _) = crossed(vec![vec![1, 2]]);
+    let found = swaps::twins(&drawing, &BoardCopper::new(&drawing, &footprints));
+    let marked = swaps::swappable(&drawing, &found);
+    assert_eq!(marked.len(), 1);
+    assert_eq!(marked.values().next().unwrap().len(), 2);
+
+    // Twins: every pin, when the pins under them can trade too.
+    let (drawing, footprints, u1, u2) = twins(vec![vec![2, 4], vec![1, 3]]);
+    let found = swaps::twins(&drawing, &BoardCopper::new(&drawing, &footprints));
+    let marked = swaps::swappable(&drawing, &found);
+    assert_eq!(marked[&u1].len(), 4);
+    assert_eq!(marked[&u2].len(), 4);
+    // A pin and the pin under it, lit together.
+    assert_eq!(
+        swaps::pin_pair(&drawing, &found, u1, 3),
+        vec![(u1, 3), (u2, 4)]
+    );
+    // None, when they can't.
+    let (drawing, footprints, _, _) = twins(vec![vec![1, 2], vec![3, 4]]);
+    let found = swaps::twins(&drawing, &BoardCopper::new(&drawing, &footprints));
+    assert!(swaps::swappable(&drawing, &found).is_empty());
+}
+
+#[test]
 fn a_twin_gets_the_pins_under_a_parts_sets() {
     // Pins 1-4 lie on one another's twins; 5 on 9, a pin not in the set
     // (a power pin under a GPIO); 6 on nothing.

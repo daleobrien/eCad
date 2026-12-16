@@ -2152,3 +2152,11 @@ original Swift sources have been removed from the repository.
 ### 2026-12-16 — Compact swap rows
 
 - The Swaps list shows each swap short (`swaps::short`: "U1 6↔23 · U2 9↔24") with a short gain (`Suggestion::gain_short`: "−12 crossings · −15.1 mm") and a small ⇄ button (`Icon::SwapPins`), so long linked swaps fit the panel. Swap notes now say the short form; a linked swap's notes share it, and Swaps to review shows notes in a row with the same words as one row (`swaps::review_groups`) with a ✓ button that reviews them together, as one undo. No saved field. Tests: `tests/swaps.rs`.
+
+### 2026-12-16 — Swappable pins ringed on the sheet
+
+- Pins that can swap get an orange ring on the sheet (`settings::canvas::SWAPPABLE`), apart from the filled dot on pins swapped and not yet reviewed. `swaps::swappable` gives them by placed part: the pins of a part's own sets (a plain two-pin part's ends aren't ringed), and for a twin only pins whose pin under them can swap with the pin under another of their set. Test: `tests/swaps.rs` (`swappable_pins_are_those_that_can_really_trade`).
+
+### 2026-12-16 — A swappable pin lit with its twin's
+
+- Pointing at a ringed (swappable) pin on the sheet lights it with a bold ring, and the pin under it on its twin with it (`swaps::pin_pair`; the app's `swappable_pin_at`, kept in `SheetView::pin_lit`, drawn from `Overlay::pins_lit`). Test: `tests/swaps.rs`.

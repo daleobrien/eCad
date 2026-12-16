@@ -85,6 +85,7 @@ impl Render for SheetView {
         let unfitted = ecad_core::variants::unfitted(&drawing);
         let variant_values = ecad_core::variants::values(&drawing);
         let swapped = ecad_core::swaps::shown(&drawing);
+        let swappable = ecad_core::swaps::swappable(&drawing, &self.twins());
         let unfitted_placements: HashSet<Uuid> = drawing
             .board_page_index()
             .and_then(|i| drawing.pages[i].board.as_ref())
@@ -255,6 +256,7 @@ impl Render for SheetView {
             issues: issue_marks,
             net: net_items,
             linked: linked_parts,
+            pins_lit: self.pin_lit.clone(),
         };
 
         let toolbar = self.toolbar(cx);
@@ -318,6 +320,7 @@ impl Render for SheetView {
                                 unfitted: &unfitted,
                                 values: &variant_values,
                                 swapped: &swapped,
+                                swappable: &swappable,
                                 changes: &changes,
                             };
                             // An endless board covers the whole view: no sheet.

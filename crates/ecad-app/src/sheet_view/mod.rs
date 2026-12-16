@@ -161,6 +161,9 @@ pub struct SheetView {
 
     selection: HashSet<Uuid>,
     hover: Option<Uuid>,
+    /// A swappable pin under the pointer and its twin's pin under it, lit
+    /// on the sheet: each placed unit and pin number.
+    pin_lit: Vec<(Uuid, i32)>,
     drag: Drag,
     undo: Vec<Drawing>,
     redo: Vec<Drawing>,

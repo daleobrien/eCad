@@ -190,6 +190,13 @@ pub(crate) mod canvas {
         b: 0.10,
         a: 1.0,
     };
+    /// Pins that can swap (on the sheet): a ring.
+    pub(crate) const SWAPPABLE: Rgba = Rgba {
+        r: 0.95,
+        g: 0.55,
+        b: 0.10,
+        a: 0.9,
+    };
     /// Pins swapped (on the sheet), until reviewed.
     pub(crate) const SWAPPED: Rgba = Rgba {
         r: 0.95,

@@ -457,6 +457,11 @@ impl SheetView {
                     self.hover = hover;
                     cx.notify();
                 }
+                let lit = self.swappable_pin_at(p);
+                if lit != self.pin_lit {
+                    self.pin_lit = lit;
+                    cx.notify();
+                }
             }
         }
     }

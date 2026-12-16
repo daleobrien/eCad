@@ -508,6 +508,82 @@ pub fn reviewed(drawing: &mut Drawing, index: Option<usize>) -> bool {
     }
 }
 
+/// The pins that can swap, by placed part, for marking on the sheet: the
+/// pins in a part's own sets (not a plain two-pin part's ends). A twin's
+/// pin counts only when the pin under it can swap too, with the pin under
+/// another of its set (see [`twins`]).
+pub fn swappable(drawing: &Drawing, twins: &Twins) -> HashMap<Uuid, HashSet<i32>> {
+    let mut out: HashMap<Uuid, HashSet<i32>> = HashMap::new();
+    let mut by_group: HashMap<Uuid, HashSet<i32>> = HashMap::new();
+    for part in drawing.pages.iter().flat_map(|p| p.parts.iter()) {
+        if part.info.is_none() {
+            continue;
+        }
+        let group = group_id(part);
+        let pins = by_group.entry(group).or_insert_with(|| {
+            if !has_own_sets(drawing, group) {
+                return HashSet::new();
+            }
+            let sets = swap_sets(drawing, group);
+            let Some((twin, map)) = twins.get(&group) else {
+                return sets
+                    .iter()
+                    .filter(|s| s.len() >= 2)
+                    .flatten()
+                    .copied()
+                    .collect();
+            };
+            let twin_sets = swap_sets(drawing, *twin);
+            let together =
+                |x: i32, y: i32| twin_sets.iter().any(|s| s.contains(&x) && s.contains(&y));
+            let mut pins = HashSet::new();
+            for set in &sets {
+                for &n in set {
+                    let Some(&tn) = map.get(&n) else { continue };
+                    let partner = set
+                        .iter()
+                        .filter(|&&m| m != n)
+                        .any(|m| map.get(m).is_some_and(|&tm| together(tn, tm)));
+                    if partner {
+                        pins.insert(n);
+                    }
+                }
+            }
+            pins
+        });
+        if !pins.is_empty() {
+            out.insert(part.id, pins.clone());
+        }
+    }
+    out
+}
+
+/// Pin `pin` of placed part `part`, and for a twin the pin under it on the
+/// twin (see [`twins`]): each as the placed unit that holds it and its
+/// number, for lighting the pair on the sheet.
+pub fn pin_pair(drawing: &Drawing, twins: &Twins, part: Uuid, pin: i32) -> Vec<(Uuid, i32)> {
+    let holder = |group: Uuid, n: i32| {
+        members(drawing, group)
+            .into_iter()
+            .find(|p| {
+                p.items
+                    .iter()
+                    .any(|i| i.kind == PrimitiveKind::Pin && i.number == n)
+            })
+            .map(|p| (p.id, n))
+    };
+    let Some(group) = find_part(drawing, part).map(group_id) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(Uuid, i32)> = holder(group, pin).into_iter().collect();
+    if let Some((twin, map)) = twins.get(&group) {
+        if let Some(under) = map.get(&pin).and_then(|&n| holder(*twin, n)) {
+            out.push(under);
+        }
+    }
+    out
+}
+
 /// The swap notes to review, a linked swap's together: runs of notes in a
 /// row with the same words, as their indices.
 pub fn review_groups(drawing: &Drawing) -> Vec<Vec<usize>> {

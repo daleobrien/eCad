@@ -769,7 +769,10 @@ twins. A twin's pins swap only together with the twin's pins under them,
 so the two stay lined up: a swap reads "U1: swap pins 4 (D3) and 15
 (D11), U2: swap pins 11 (D10) and 22 (D18)", and each part's swap is
 listed in Swaps to review. Typing a twin's **Pin swaps** gives its twin
-the pins under them too (the card says which part is its twin). Vias
+the pins under them too (the card says which part is its twin), leaving
+out any pin whose pin underneath isn't in the set: type all of a
+module's GPIOs as one set (`1-11 15-31`) and a GPIO lying on a power pin
+never swaps. Vias
 joining a twin's pads to the pads under them don't stop a swap.
 
 ## Numbering parts

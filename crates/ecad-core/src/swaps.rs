@@ -551,14 +551,17 @@ pub fn twins(drawing: &Drawing, copper: &BoardCopper) -> Twins {
     out
 }
 
-/// Swappable pin sets for a twin: `sets` with each pin the pin under it
-/// (`map`, from [`twins`]); pins with none under them are left out, and so
-/// are sets left with fewer than two.
+/// Swappable pin sets for a twin of the same part: `sets` with each pin
+/// the pin under it (`map`, from [`twins`]). A pin is left out when the pin
+/// under it isn't in its set too (all of a module's GPIOs typed, but a
+/// GPIO lying on a power pin), or has none; so are sets left with fewer
+/// than two.
 pub fn twin_sets(sets: &[Vec<i32>], map: &HashMap<i32, i32>) -> Vec<Vec<i32>> {
     sets.iter()
         .map(|set| {
             set.iter()
                 .filter_map(|n| map.get(n).copied())
+                .filter(|under| set.contains(under))
                 .collect::<Vec<_>>()
         })
         .filter(|set| set.len() >= 2)

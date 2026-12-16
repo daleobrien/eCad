@@ -428,8 +428,12 @@ fn twins_swap_with_vias_joining_them_but_not_without_the_twins_pins() {
 
 #[test]
 fn a_twin_gets_the_pins_under_a_parts_sets() {
-    let map = HashMap::from([(1, 2), (2, 1), (3, 4), (4, 3)]);
-    // Pin 9 has none under it; a set left with one pin goes.
-    let sets = swaps::twin_sets(&[vec![1, 3, 9], vec![2, 9]], &map);
-    assert_eq!(sets, vec![vec![2, 4]]);
+    // Pins 1-4 lie on one another's twins; 5 on 9, a pin not in the set
+    // (a power pin under a GPIO); 6 on nothing.
+    let map = HashMap::from([(1, 4), (4, 1), (2, 3), (3, 2), (5, 9)]);
+    let sets = swaps::twin_sets(&[vec![1, 2, 3, 4, 5, 6]], &map);
+    assert_eq!(sets, vec![vec![4, 3, 2, 1]]);
+    // A set left with one pin goes.
+    let sets = swaps::twin_sets(&[vec![1, 2], vec![5, 6]], &map);
+    assert!(sets.is_empty(), "{sets:?}");
 }

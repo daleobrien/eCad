@@ -1,3 +1,7 @@
+//! Schematic editing: moving, rotating, flipping and deleting the selection,
+//! copy and paste, placing library parts (and the next unit of a multi-unit
+//! part), ink style, and laying wires and buses.
+
 use super::*;
 
 impl SheetView {

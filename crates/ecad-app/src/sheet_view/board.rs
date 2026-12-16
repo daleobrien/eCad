@@ -1,3 +1,7 @@
+//! The board's selection: editing board and placement fields, finding the
+//! footprint, edge, corner or copper under a point, and rotating, nudging,
+//! flipping and deleting what is selected.
+
 use super::*;
 
 impl SheetView {

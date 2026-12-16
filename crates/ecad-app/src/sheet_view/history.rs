@@ -1,3 +1,5 @@
+//! Undo and redo, and saving the window's state after a change.
+
 use super::*;
 
 impl SheetView {

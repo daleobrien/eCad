@@ -1,3 +1,6 @@
+//! The right panel: the selection's properties (schematic or board), the
+//! board's settings, and the frame the inspector cards sit in.
+
 use super::rules_panel::quiet;
 use super::segmented::{chooser, Choice};
 use super::*;

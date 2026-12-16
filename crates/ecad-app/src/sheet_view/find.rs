@@ -1,3 +1,6 @@
+//! Moving between sheets and Find: typing a search, showing each hit and
+//! selecting it.
+
 use super::*;
 
 impl SheetView {

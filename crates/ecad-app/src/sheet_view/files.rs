@@ -1,3 +1,7 @@
+//! Files: autosave, open and save (also as text), KiCad import, exports
+//! (BOM, netlist, SVG, PDF, manufacturing files), printing, and upgrading
+//! library files.
+
 use super::*;
 
 impl SheetView {

@@ -1,3 +1,6 @@
+//! Mouse and keys on the canvas: press, drag, release, scroll and key
+//! presses, and telling the canvas from the panels over it.
+
 use super::*;
 
 impl SheetView {

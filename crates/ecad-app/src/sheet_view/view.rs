@@ -1,3 +1,6 @@
+//! Rendering the editor: the canvas, panels and overlays, and the colours
+//! nets are tinted with.
+
 use super::*;
 
 impl Render for SheetView {

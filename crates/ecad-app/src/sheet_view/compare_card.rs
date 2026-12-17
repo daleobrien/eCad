@@ -150,8 +150,7 @@ impl SheetView {
             cx.update(|app| {
                 this.update(app, |view, cx| view.compare_with(name, old, cx))
                     .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }

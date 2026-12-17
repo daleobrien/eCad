@@ -73,7 +73,7 @@ fn field_text(edit: &TextEdit, caret_on: bool, spot: &FieldSpot) -> AnyElement {
                             rgb(SELECTION_BG),
                         ));
                     }
-                    let _ = line.paint(origin, height, window, cx);
+                    let _ = line.paint(origin, height, gpui::TextAlign::Left, None, window, cx);
                     if caret_on {
                         let x = origin.x + line.x_for_index(caret) - px(0.75);
                         window.paint_quad(fill(
@@ -126,10 +126,10 @@ pub(crate) fn clipboard_key(key: &str, secondary: bool, edit: &mut TextEdit, cx:
 }
 
 /// The modifiers of a key press, as [`TextEdit::key`] wants them.
-pub(crate) fn key_mods(modifiers: &Modifiers) -> KeyMods {
+pub(crate) fn key_mods(modifiers: &Modifiers, cx: &App) -> KeyMods {
     KeyMods {
         alt: modifiers.alt,
-        secondary: modifiers.secondary(),
+        secondary: modifiers.secondary(cx),
         shift: modifiers.shift,
     }
 }
@@ -354,15 +354,13 @@ impl SheetView {
         }
         self.caret_blink = Some(cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(CARET_BLINK).await;
-            let alive = cx
-                .update(|app| {
-                    this.update(app, |view, cx| {
-                        view.caret_on = !view.caret_on;
-                        cx.notify();
-                    })
-                    .is_ok()
+            let alive = cx.update(|app| {
+                this.update(app, |view, cx| {
+                    view.caret_on = !view.caret_on;
+                    cx.notify();
                 })
-                .unwrap_or(false);
+                .is_ok()
+            });
             if !alive {
                 break;
             }

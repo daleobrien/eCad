@@ -25,7 +25,7 @@ impl SheetView {
             cx.notify();
             return;
         }
-        let toggling = ev.modifiers.shift || ev.modifiers.secondary();
+        let toggling = ev.modifiers.shift || ev.modifiers.secondary(cx);
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         self.board_pad = None;
         self.picked_connections.clear();

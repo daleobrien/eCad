@@ -238,7 +238,7 @@ impl SheetView {
         });
         self.reveal_picked(true);
         self.update_caret_blink(cx);
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
         cx.notify();
     }
 

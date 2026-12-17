@@ -2160,3 +2160,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-16 — A swappable pin lit with its twin's
 
 - Pointing at a ringed (swappable) pin on the sheet lights it with a bold ring, and the pin under it on its twin with it (`swaps::pin_pair`; the app's `swappable_pin_at`, kept in `SheetView::pin_lit`, drawn from `Overlay::pins_lit`). Test: `tests/swaps.rs`.
+
+### 2026-12-18 — GPUI 0.3.0
+
+- GPUI moved from 0.2.2 to 0.3.0. The platform backend is now its own crate, `gpui_platform` (pinned with GPUI); the app starts from `gpui_platform::application()`. Its `font-kit` feature must be on: without it macOS draws no text at all. Changes that followed: `open_window` is async (the window's opening failure is reported when it lands), `AsyncApp::update` returns its value instead of a `Result`, `Window::focus` and `Modifiers::secondary` take the app, `ShapedLine::paint` takes an alignment, `Window::paint_svg` takes optional SVG data, `Corner` is `Anchor`, scroll-wheel events are `ScrollEvent`/`on_scroll`, and menus carry `disabled`. `KeyBinding::new` no longer reads `secondary-`, so the app's key equivalents go through `bind` in `main.rs` (`KeyBinding::load`). No saved field; nothing the user sees changes.

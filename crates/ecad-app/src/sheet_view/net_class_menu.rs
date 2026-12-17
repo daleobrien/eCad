@@ -133,7 +133,7 @@ impl SheetView {
             // window.
             deferred(
                 anchored()
-                    .anchor(gpui::Corner::TopLeft)
+                    .anchor(gpui::Anchor::TopLeft)
                     .snap_to_window()
                     .child(list),
             )

@@ -129,7 +129,7 @@ impl SheetView {
                 edit: TextEdit::default(),
                 selected: 0,
             });
-            window.focus(&self.focus);
+            window.focus(&self.focus, cx);
         }
         self.caret_on = true;
         self.update_caret_blink(cx);
@@ -175,9 +175,9 @@ impl SheetView {
             }
             _ => {
                 if let Some(palette) = self.command_palette.as_mut() {
-                    if !clipboard_key(&key, modifiers.secondary(), &mut palette.edit, cx) {
+                    if !clipboard_key(&key, modifiers.secondary(cx), &mut palette.edit, cx) {
                         let typed = ev.keystroke.key_char.as_deref();
-                        palette.edit.key(&key, typed, key_mods(modifiers));
+                        palette.edit.key(&key, typed, key_mods(modifiers, cx));
                     }
                     // The list changed under it: start from the best.
                     palette.selected = 0;

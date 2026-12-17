@@ -34,8 +34,7 @@ impl SheetView {
                     }
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }
@@ -119,8 +118,7 @@ impl SheetView {
                     cx.notify();
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }
@@ -183,8 +181,7 @@ impl SheetView {
                     cx.notify();
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }
@@ -243,8 +240,7 @@ impl SheetView {
                     cx.notify();
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }
@@ -302,8 +298,7 @@ impl SheetView {
                     cx.notify();
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }
@@ -480,8 +475,7 @@ impl SheetView {
             }
             cx.update(|app| {
                 this.update(app, |_view, cx| cx.notify()).ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }
@@ -581,8 +575,7 @@ impl SheetView {
             };
             cx.update(|app| {
                 this.update(app, |view, cx| view.load_path(&path, cx)).ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }

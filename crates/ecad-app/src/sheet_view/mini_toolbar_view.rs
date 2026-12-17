@@ -298,7 +298,7 @@ impl SheetView {
             MiniAction::Width => {
                 if let Some(id) = self.mini_track() {
                     self.show_properties_held();
-                    self.take_typing(window);
+                    self.take_typing(window, cx);
                     self.start_copper_edit(id, CopperField::Width, cx);
                 }
             }
@@ -329,7 +329,7 @@ impl SheetView {
             MiniAction::NetName => {
                 if let Some(id) = self.lone_sheet_part().map(|part| part.id) {
                     self.show_properties_held();
-                    self.take_typing(window);
+                    self.take_typing(window, cx);
                     self.start_net_edit(id, None, cx);
                 }
             }

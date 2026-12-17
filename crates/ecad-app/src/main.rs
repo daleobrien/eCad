@@ -89,12 +89,12 @@ pub(crate) struct OpenRecentFile {
 fn main() {
     // Turned text is drawn as SVG served by `TextAssets` (GPUI can't rotate
     // shaped text).
-    Application::new()
+    gpui_platform::application()
         .with_assets(render::TextAssets)
         .run(|cx: &mut App| {
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.on_action(|_: &NewWindow, cx| {
-                let _ = open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
+                open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
             });
 
             // Menu actions act on the active window's sheet.
@@ -244,29 +244,36 @@ fn main() {
             // Key equivalents, shown beside the menu items on macOS. `secondary` is
             // ⌘ on macOS and Ctrl on Linux and Windows.
             cx.bind_keys([
-                KeyBinding::new("secondary-q", Quit, None),
-                KeyBinding::new("secondary-n", NewWindow, None),
-                KeyBinding::new("secondary-o", Open, None),
-                KeyBinding::new("secondary-s", Save, None),
-                KeyBinding::new("secondary-shift-s", SaveAs, None),
-                KeyBinding::new("secondary-p", Print, None),
-                KeyBinding::new("secondary-z", Undo, None),
-                KeyBinding::new("secondary-shift-z", Redo, None),
-                KeyBinding::new("secondary-f", Find, None),
-                KeyBinding::new("secondary-shift-f", FindReplace, None),
-                KeyBinding::new("secondary-k", CommandPalette, None),
+                bind("secondary-q", Quit, cx),
+                bind("secondary-n", NewWindow, cx),
+                bind("secondary-o", Open, cx),
+                bind("secondary-s", Save, cx),
+                bind("secondary-shift-s", SaveAs, cx),
+                bind("secondary-p", Print, cx),
+                bind("secondary-z", Undo, cx),
+                bind("secondary-shift-z", Redo, cx),
+                bind("secondary-f", Find, cx),
+                bind("secondary-shift-f", FindReplace, cx),
+                bind("secondary-k", CommandPalette, cx),
             ]);
 
             let (drawing, name, path) = load_initial();
-            if let Err(error) = open_window(cx, drawing, name, path) {
-                eprintln!("could not open the eCad window: {error:#}");
-            }
+            open_window(cx, drawing, name, path);
 
             // After the initial drawing is loaded, so it heads the recent list.
             cx.set_menus(menus());
 
             cx.activate(true);
         });
+}
+
+/// A key binding whose `secondary-` means Cmd on macOS and Ctrl elsewhere.
+///
+/// Since GPUI 0.3 only [`KeyBinding::load`] resolves `secondary-` (it asks the
+/// app which OS it runs on); [`KeyBinding::new`] panics on it.
+fn bind<A: Action>(keys: &str, action: A, cx: &App) -> KeyBinding {
+    KeyBinding::load(keys, Box::new(action), None, false, None, cx)
+        .unwrap_or_else(|error| panic!("bad key binding {keys:?}: {error:?}"))
 }
 
 /// Run `f` on the active window's [`SheetView`], if the active window is one.
@@ -324,12 +331,7 @@ fn load_initial() -> (Drawing, String, Option<PathBuf>) {
     (Drawing::new_drawing(), "Untitled".to_string(), None)
 }
 
-fn open_window(
-    cx: &mut App,
-    drawing: Drawing,
-    name: String,
-    path: Option<PathBuf>,
-) -> Result<WindowHandle<SheetView>> {
+fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBuf>) {
     let bounds = WindowBounds::Windowed(load_window_bounds(cx));
     let options = WindowOptions {
         window_bounds: Some(bounds),
@@ -341,9 +343,16 @@ fn open_window(
         }),
         ..Default::default()
     };
-    cx.open_window(options, move |_window, cx| {
+    // Opening is asynchronous since GPUI 0.3; report a failure when it lands.
+    let opening = cx.open_window(options, move |_window, cx| {
         cx.new(move |cx| SheetView::new(drawing, name, path, cx))
+    });
+    cx.spawn(async move |_| {
+        if let Err(error) = opening.await {
+            eprintln!("could not open the eCad window: {error:#}");
+        }
     })
+    .detach();
 }
 
 /// Rebuild the menus so File ▸ Open Recent shows the current list.
@@ -359,6 +368,7 @@ fn open_recent_menu() -> MenuItem {
         .collect();
     if files.is_empty() {
         return MenuItem::submenu(Menu {
+            disabled: false,
             name: "Open Recent".into(),
             items: vec![MenuItem::action("No Recent Files", NoRecentFiles)],
         });
@@ -372,6 +382,7 @@ fn open_recent_menu() -> MenuItem {
     items.push(MenuItem::separator());
     items.push(MenuItem::action("Clear Menu", ClearRecent));
     MenuItem::submenu(Menu {
+        disabled: false,
         name: "Open Recent".into(),
         items,
     })
@@ -399,6 +410,7 @@ fn load_window_bounds(cx: &App) -> Bounds<Pixels> {
 fn menus() -> Vec<Menu> {
     vec![
         Menu {
+            disabled: false,
             name: "eCad".into(),
             items: vec![
                 MenuItem::action("New Window", NewWindow),
@@ -407,6 +419,7 @@ fn menus() -> Vec<Menu> {
             ],
         },
         Menu {
+            disabled: false,
             name: "File".into(),
             items: vec![
                 MenuItem::action("New Window", NewWindow),
@@ -420,6 +433,7 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("Compare With…", CompareVersions),
                 MenuItem::separator(),
                 MenuItem::submenu(Menu {
+                    disabled: false,
                     name: "Export".into(),
                     items: vec![
                         MenuItem::action("BOM (CSV)", ExportBom),
@@ -430,6 +444,7 @@ fn menus() -> Vec<Menu> {
                     ],
                 }),
                 MenuItem::submenu(Menu {
+                    disabled: false,
                     name: "Import".into(),
                     items: vec![
                         MenuItem::action("KiCad Footprint…", ImportKicadFootprint),
@@ -448,6 +463,7 @@ fn menus() -> Vec<Menu> {
             ],
         },
         Menu {
+            disabled: false,
             name: "Edit".into(),
             items: vec![
                 MenuItem::action("Undo", Undo),
@@ -468,6 +484,7 @@ fn menus() -> Vec<Menu> {
             ],
         },
         Menu {
+            disabled: false,
             name: "View".into(),
             items: vec![
                 MenuItem::action("Command Palette…", CommandPalette),

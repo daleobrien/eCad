@@ -123,8 +123,7 @@ impl SheetView {
                     cx.notify();
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }

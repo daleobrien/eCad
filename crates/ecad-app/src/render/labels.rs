@@ -281,7 +281,7 @@ fn draw_turned(
         .translate(center.scale(scale))
         .rotate(radians(screen_rotation(piece.rotation)))
         .translate(point(px(-x), px(-y)).scale(scale));
-    let _ = window.paint_svg(bounds, text.path().into(), matrix, color.into(), cx);
+    let _ = window.paint_svg(bounds, text.path().into(), None, matrix, color.into(), cx);
 }
 
 /// A run of text without an SVG renderer: each character upright, in its place

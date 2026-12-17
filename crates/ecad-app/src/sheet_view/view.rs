@@ -300,9 +300,7 @@ impl Render for SheetView {
             .on_drop(cx.listener(|this, drag: &LibraryDrag, window, cx| {
                 this.drop_library_part(drag, window, cx)
             }))
-            .on_scroll_wheel(
-                cx.listener(|this, ev: &ScrollWheelEvent, _window, cx| this.on_scroll(ev, cx)),
-            )
+            .on_scroll(cx.listener(|this, ev: &ScrollEvent, _window, cx| this.on_scroll(ev, cx)))
             .child(
                 canvas(
                     move |_bounds, _window, _cx| (),

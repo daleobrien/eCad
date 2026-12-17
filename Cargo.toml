@@ -23,7 +23,10 @@ i_overlay = "9"
 spade = "2.15"
 
 # GPUI is pre-1.0 and its API moves; pin the exact version.
-gpui = "=0.2.2"
+gpui = "=0.3.0"
+# Since 0.3 the platform backend (`Application` constructor) is its own crate.
+# `font-kit` is the macOS text system: without it no text is drawn.
+gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
 
 [profile.release]
 lto = "thin"

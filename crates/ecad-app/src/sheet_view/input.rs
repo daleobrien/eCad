@@ -54,7 +54,7 @@ impl SheetView {
         if self.in_chrome(ev.position) {
             return;
         }
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
 
         if self.editing.is_some() {
             self.commit_edit(cx);
@@ -113,7 +113,7 @@ impl SheetView {
             return;
         }
 
-        let toggling = ev.modifiers.secondary() || ev.modifiers.shift;
+        let toggling = ev.modifiers.secondary(cx) || ev.modifiers.shift;
 
         // A folded block's box: picks its whole copy to move, and opens
         // on a double-click.
@@ -479,7 +479,7 @@ impl SheetView {
         cx.notify();
     }
 
-    pub(crate) fn on_scroll(&mut self, ev: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    pub(crate) fn on_scroll(&mut self, ev: &ScrollEvent, cx: &mut Context<Self>) {
         if self.in_chrome(ev.position) {
             return;
         }
@@ -494,7 +494,7 @@ impl SheetView {
         if dx == 0.0 && dy == 0.0 {
             return;
         }
-        if ev.modifiers.secondary() {
+        if ev.modifiers.secondary(cx) {
             let factor = 1.1f32.powf(dy / 30.0).clamp(0.5, 2.0);
             self.zoom_around(ev.position, factor);
         } else {
@@ -513,7 +513,7 @@ impl SheetView {
     ) {
         let key = ev.keystroke.key.to_lowercase();
         let modifiers = &ev.keystroke.modifiers;
-        let command = modifiers.secondary();
+        let command = modifiers.secondary(cx);
 
         // While the command palette is open, keys go to it.
         if self.command_palette.is_some() {
@@ -554,7 +554,7 @@ impl SheetView {
                     let typed = ev.keystroke.key_char.as_deref();
                     if let Some(edit) = self.editing.as_mut() {
                         if !clipboard_key(&key, command, &mut edit.buffer, cx) {
-                            edit.buffer.key(&key, typed, key_mods(modifiers));
+                            edit.buffer.key(&key, typed, key_mods(modifiers, cx));
                         }
                     }
                     self.find_as_typed();

@@ -440,7 +440,7 @@ impl SheetView {
                         this.show_connection(&first, middle, true, cx);
                         return;
                     }
-                    let adding = ev.modifiers.shift || ev.modifiers.secondary();
+                    let adding = ev.modifiers.shift || ev.modifiers.secondary(cx);
                     this.pick_connections(&keys, adding);
                     this.show_connection(&first, middle, false, cx);
                 }),

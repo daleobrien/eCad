@@ -137,8 +137,7 @@ impl SheetView {
                     }
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }

@@ -92,26 +92,24 @@ impl SheetView {
         cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(TICK).await;
             let done = finished.load(Ordering::Acquire);
-            let alive = cx
-                .update(|app| {
-                    this.update(app, |view, cx| {
-                        let ours = view.routing_job.as_ref().is_some_and(|j| j.id == id);
-                        if done && ours {
-                            view.routing_job = None;
-                            let out = result.lock().ok().and_then(|mut slot| slot.take());
-                            let current = made_from
-                                .upgrade()
-                                .is_some_and(|d| Arc::ptr_eq(&d, &view.drawing));
-                            if let (Some(out), Some(apply)) = (out, apply.take()) {
-                                apply(view, out, current, cx);
-                            }
+            let alive = cx.update(|app| {
+                this.update(app, |view, cx| {
+                    let ours = view.routing_job.as_ref().is_some_and(|j| j.id == id);
+                    if done && ours {
+                        view.routing_job = None;
+                        let out = result.lock().ok().and_then(|mut slot| slot.take());
+                        let current = made_from
+                            .upgrade()
+                            .is_some_and(|d| Arc::ptr_eq(&d, &view.drawing));
+                        if let (Some(out), Some(apply)) = (out, apply.take()) {
+                            apply(view, out, current, cx);
                         }
-                        cx.notify();
-                        ours && !done
-                    })
-                    .unwrap_or(false)
+                    }
+                    cx.notify();
+                    ours && !done
                 })
-                .unwrap_or(false);
+                .unwrap_or(false)
+            });
             if !alive {
                 break;
             }

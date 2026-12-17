@@ -74,7 +74,7 @@ impl SheetView {
 
     /// Open the find box, with the typing in it.
     pub(crate) fn start_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.take_typing(window);
+        self.take_typing(window, cx);
         self.drag = Drag::Idle;
         self.wire_mode = false;
         self.pending.clear();
@@ -91,11 +91,11 @@ impl SheetView {
     /// Give the sheet the keyboard, from the library's search box or
     /// anything else, so a box opened from a menu or shortcut can be typed
     /// into straight away.
-    pub(crate) fn take_typing(&mut self, window: &mut Window) {
+    pub(crate) fn take_typing(&mut self, window: &mut Window, cx: &mut App) {
         if let Some(search) = self.library_search.as_mut() {
             search.focused = false;
         }
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
     }
 
     /// While the find box is being typed into: show what it matches as soon

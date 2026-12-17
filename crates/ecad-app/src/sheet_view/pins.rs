@@ -138,9 +138,9 @@ impl SheetView {
             // (on the side it sits, at the left or right of its panel) and
             // kept inside the window.
             let corner = if named {
-                gpui::Corner::TopLeft
+                gpui::Anchor::TopLeft
             } else {
-                gpui::Corner::TopRight
+                gpui::Anchor::TopRight
             };
             deferred(anchored().anchor(corner).snap_to_window().child(list)).with_priority(1)
         });

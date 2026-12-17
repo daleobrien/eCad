@@ -95,7 +95,14 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
             ));
         }
         let top = edit.y + edit.h / 2.0 - edit.size_px / 2.0;
-        let _ = line.paint(point(px(left), px(top)), px(edit.size_px), window, cx);
+        let _ = line.paint(
+            point(px(left), px(top)),
+            px(edit.size_px),
+            gpui::TextAlign::Left,
+            None,
+            window,
+            cx,
+        );
         if edit.caret_on {
             let caret = left + at(edit.caret);
             stroke_screen_line(
@@ -577,7 +584,14 @@ pub(crate) fn draw_face_centered(
         window
             .text_system()
             .shape_line(shared, px(size_px), std::slice::from_ref(&run), None);
-    let _ = shaped.paint(origin, px(line_height), window, cx);
+    let _ = shaped.paint(
+        origin,
+        px(line_height),
+        gpui::TextAlign::Left,
+        None,
+        window,
+        cx,
+    );
 }
 
 /// How wide `text` is drawn at `size_px`, in pixels.
@@ -632,7 +646,7 @@ pub(crate) fn draw_text_left(
         window
             .text_system()
             .shape_line(shared, px(size_px), std::slice::from_ref(&run), None);
-    let _ = shaped.paint(origin, px(size_px), window, cx);
+    let _ = shaped.paint(origin, px(size_px), gpui::TextAlign::Left, None, window, cx);
 }
 
 /// A hovered bus's members, in a dark box under its name.

@@ -109,7 +109,7 @@ impl SheetView {
                 edit: TextEdit::default(),
                 focused: true,
             });
-            window.focus(&self.focus);
+            window.focus(&self.focus, cx);
         }
         self.update_caret_blink(cx);
         cx.notify();
@@ -131,9 +131,9 @@ impl SheetView {
             }
             _ => {
                 if let Some(search) = self.library_search.as_mut() {
-                    if !clipboard_key(&key, modifiers.secondary(), &mut search.edit, cx) {
+                    if !clipboard_key(&key, modifiers.secondary(cx), &mut search.edit, cx) {
                         let typed = ev.keystroke.key_char.as_deref();
-                        search.edit.key(&key, typed, key_mods(modifiers));
+                        search.edit.key(&key, typed, key_mods(modifiers, cx));
                     }
                 }
             }
@@ -217,7 +217,7 @@ impl SheetView {
                             click_text(&mut search.edit, at, ev);
                         }
                     }
-                    window.focus(&this.focus);
+                    window.focus(&this.focus, cx);
                     this.caret_on = true;
                     this.update_caret_blink(cx);
                     cx.notify();

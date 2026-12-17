@@ -98,8 +98,7 @@ impl SheetView {
                     cx.notify();
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }
@@ -164,8 +163,7 @@ impl SheetView {
                     cx.notify();
                 })
                 .ok();
-            })
-            .ok();
+            });
         })
         .detach();
     }

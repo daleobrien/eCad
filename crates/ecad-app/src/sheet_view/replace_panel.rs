@@ -30,7 +30,7 @@ enum Switch {
 impl SheetView {
     /// Open Find and Replace in the inspector, typing what to find.
     pub(crate) fn start_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.take_typing(window);
+        self.take_typing(window, cx);
         self.commit_edit(cx);
         self.annotating = None;
         self.pin_table = None;

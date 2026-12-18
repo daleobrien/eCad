@@ -1274,7 +1274,10 @@ the same control: a grey strip with the chosen option raised in white.
   answering. While one runs, the toolbar shows what it is, how far it's
   got and **Stop**. If the board changes before it's done, its result
   isn't used; starting another stops it. Routes carried by a footprint
-  you drop settle into place a moment after.
+  you drop settle into place a moment after. If a job takes more than a
+  few seconds and you've switched to another window or app, a
+  notification says when it's done (and what it did); click it to come
+  back to the drawing. macOS asks once whether eCad may notify you.
 - **Suggestions.** **Suggest** (in a pad's or track's routing, and in
   Cmd-K) works out the new
   router's way for the selected footprints' connections (or every

@@ -262,6 +262,7 @@ fn main() {
 
             // After the initial drawing is loaded, so it heads the recent list.
             cx.set_menus(menus());
+            sheet_view::on_job_notice_clicked(cx);
 
             cx.activate(true);
         });

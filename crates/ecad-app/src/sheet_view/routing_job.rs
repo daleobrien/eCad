@@ -4,11 +4,12 @@
 //! stops answering. The toolbar shows the job going: what it is, how far
 //! it's got and a **Stop** button. When it finishes, its result is used
 //! only if the board is still as it was when it started; a job started
-//! while another runs stops the other.
+//! while another runs stops the other. One that ran a while and ends with
+//! its window in the background posts a notification (`job_notice.rs`).
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::segmented::action_button;
 use super::*;
@@ -76,6 +77,7 @@ impl SheetView {
         let made_from: Weak<Drawing> = Arc::downgrade(&self.drawing);
         let result: Arc<Mutex<Option<T>>> = Arc::default();
         let finished = Arc::new(AtomicBool::new(false));
+        let started = Instant::now();
         {
             let (result, finished) = (result.clone(), finished.clone());
             cx.background_executor()
@@ -96,13 +98,22 @@ impl SheetView {
                 this.update(app, |view, cx| {
                     let ours = view.routing_job.as_ref().is_some_and(|j| j.id == id);
                     if done && ours {
-                        view.routing_job = None;
+                        let job = view.routing_job.take();
+                        let note_before = view.lay_note.clone();
                         let out = result.lock().ok().and_then(|mut slot| slot.take());
                         let current = made_from
                             .upgrade()
                             .is_some_and(|d| Arc::ptr_eq(&d, &view.drawing));
                         if let (Some(out), Some(apply)) = (out, apply.take()) {
                             apply(view, out, current, cx);
+                        }
+                        if let Some(job) = job {
+                            view.tell_job_done(
+                                &job.label,
+                                started.elapsed(),
+                                note_before.as_deref(),
+                                cx,
+                            );
                         }
                     }
                     cx.notify();

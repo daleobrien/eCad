@@ -85,6 +85,7 @@ fn board(layer_count: u32) -> (Drawing, HashMap<String, Footprint>) {
                 diameter: 0.6,
                 drill: 0.3,
                 span: Some([CopperLayer::Top, CopperLayer::Inner(1)]),
+                net: None,
             }],
             ..Board::default()
         }),

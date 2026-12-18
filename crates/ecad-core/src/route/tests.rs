@@ -153,6 +153,7 @@ fn a_laid_route_is_in_the_way_of_the_next() {
         diameter: 0.6,
         drill: 0.3,
         span: None,
+        net: None,
     };
     let mut c = copper(
         vec![

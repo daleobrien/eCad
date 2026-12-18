@@ -81,6 +81,7 @@ pub(crate) fn copper(
         pads,
         tracks: tracks.into_iter().map(|(t, _)| t).collect(),
         vias,
+        via_nets: Vec::new(),
         zone_nets: Vec::new(),
         group,
         keepouts: Vec::new(),

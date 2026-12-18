@@ -130,6 +130,7 @@ fn design_check_finds_tracks_vias_and_parts_inside() {
         diameter: 0.6,
         drill: 0.3,
         span: None,
+        net: None,
     });
     board.placements[1].offset = Pt::new(22.0, 25.0);
     let mut found = in_keepout(&drawing, &footprints);
@@ -164,6 +165,7 @@ fn what_it_keeps_out_and_where_counts() {
         diameter: 0.6,
         drill: 0.3,
         span: None,
+        net: None,
     });
     assert_eq!(
         in_keepout(&drawing, &footprints),

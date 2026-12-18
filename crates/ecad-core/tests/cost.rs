@@ -89,6 +89,7 @@ fn a_boards_features_are_read_from_it() {
             diameter: 0.45,
             drill: 0.25,
             span: Some([CopperLayer::Top, CopperLayer::Inner(1)]),
+            net: None,
         }],
         ..Board::default()
     };

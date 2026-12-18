@@ -218,6 +218,7 @@ mod tests {
             diameter: 0.6,
             drill: 0.3,
             span: None,
+            net: None,
         });
         board.tidy_tracks(&[], None);
         assert_eq!(board.tracks.len(), 2);
@@ -239,6 +240,7 @@ mod tests {
             diameter: 0.6,
             drill: 0.3,
             span: None,
+            net: None,
         });
         with_via.tidy_tracks(&[], None);
         assert_eq!(with_via.tracks[0].points.len(), 5);

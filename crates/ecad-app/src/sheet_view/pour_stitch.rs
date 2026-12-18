@@ -136,7 +136,7 @@ impl SheetView {
 
     /// Put in the suggested vias, as one undo.
     fn add_stitching(&mut self, cx: &mut Context<Self>) {
-        let Some((_, points)) = self.stitch_preview.take() else {
+        let Some((zone, points)) = self.stitch_preview.take() else {
             return;
         };
         if points.is_empty() {
@@ -145,6 +145,12 @@ impl SheetView {
         let (diameter, drill) = self.stitch_via();
         self.push_undo();
         if let Some(board) = self.board_mut() {
+            // On the pour's net: no pad reaches them, only the pour.
+            let net = board
+                .zones
+                .iter()
+                .find(|z| z.id == zone)
+                .map(|z| z.net.clone());
             board
                 .vias
                 .extend(points.into_iter().map(|at| ecad_core::Via {
@@ -153,6 +159,7 @@ impl SheetView {
                     diameter,
                     drill,
                     span: None,
+                    net: net.clone(),
                 }));
         }
         cx.notify();

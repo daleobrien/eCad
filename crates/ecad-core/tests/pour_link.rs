@@ -313,6 +313,7 @@ fn through_a_via(pour: CopperLayer) -> (Drawing, [Uuid; 3]) {
         diameter: 0.6,
         drill: 0.3,
         span: None,
+        net: None,
     });
     board.zones.push(Zone::new(&net, pour));
     (drawing, ids)
@@ -620,6 +621,7 @@ fn a_long_stub_into_the_pour_is_laid_again_short() {
         diameter: 0.6,
         drill: 0.3,
         span: None,
+        net: None,
     });
     assert!(pads_joined(&drawing, A, B));
     let after = reroute_track(&drawing, id);

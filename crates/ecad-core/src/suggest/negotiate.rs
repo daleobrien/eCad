@@ -255,6 +255,7 @@ fn holding(router: &Router, setup: &Setup, request: Request, runs: &[Run]) -> Op
             diameter: setup.via.0 + pitch,
             drill: setup.via.1,
             span: None,
+            net: None,
         })
         .collect();
     Some((tracks, vias, pad))

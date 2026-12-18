@@ -185,6 +185,7 @@ fn copper_near_the_edge_is_found() {
         diameter: 0.5,
         drill: 0.25,
         span: None,
+        net: None,
     };
     let (d, f) = drawing(Pt::new(max.x - 0.7, m.y), vec![], vec![track], vec![via]);
     let near = of(Rule::NearEdge, &found(&d, &f, None));

@@ -850,6 +850,7 @@ mod tests {
             diameter: 0.6,
             drill: 0.3,
             span: None,
+            net: None,
         }
     }
 
@@ -936,6 +937,7 @@ mod tests {
             pads: vec![pad("A", 10.0, 10.0, 1), pad("B", 30.0, 10.0, 1)],
             tracks: vec![joined, down],
             vias: vec![end],
+            via_nets: Vec::new(),
             zone_nets: vec![Some(pour_net)],
             group: vec![0, 0, 0, 0, 0],
             keepouts: Vec::new(),

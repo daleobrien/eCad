@@ -34,6 +34,7 @@ fn a_via_is_on_every_layer() {
         diameter: 0.6,
         drill: 0.3,
         span: None,
+        net: None,
     };
     let c = copper(Vec::new(), Vec::new(), vec![via]);
     let index = CopperIndex::new(&c, 0.2);

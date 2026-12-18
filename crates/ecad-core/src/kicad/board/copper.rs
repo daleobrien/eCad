@@ -45,7 +45,7 @@ pub(crate) fn read(
                     .push(Track::new(layer, width(item, board), arc_line(arc)));
             }
             Some("via") => {
-                if let Some(via) = via(item, layers) {
+                if let Some(via) = via(item, layers, nets) {
                     board.vias.push(via);
                 }
             }
@@ -73,7 +73,7 @@ fn width(item: &SExpr, board: &Board) -> f64 {
         .unwrap_or(board.track_width)
 }
 
-fn via(item: &SExpr, layers: &Layers) -> Option<Via> {
+fn via(item: &SExpr, layers: &Layers, nets: &Nets) -> Option<Via> {
     let at = xy(item.child("at"))?;
     let diameter = item.child("size").and_then(|s| s.number(1)).unwrap_or(0.6);
     let drill = item.child("drill").and_then(|d| d.number(1)).unwrap_or(0.3);
@@ -95,6 +95,8 @@ fn via(item: &SExpr, layers: &Layers) -> Option<Via> {
         diameter,
         drill,
         span,
+        // Kept, so a stitching via only a pour reaches stays on its net.
+        net: nets.of_item(item),
     })
 }
 

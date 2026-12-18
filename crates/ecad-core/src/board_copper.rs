@@ -142,6 +142,9 @@ pub struct BoardCopper {
     pub pads: Vec<PadSite>,
     pub tracks: Vec<Track>,
     pub vias: Vec<Via>,
+    /// The net index of each via's own net ([`Via::net`]; nil when it has
+    /// none or it isn't in the schematic).
+    pub via_nets: Vec<Option<usize>>,
     /// The net index of each zone (nil if its net isn't in the schematic).
     pub zone_nets: Vec<Option<usize>>,
     /// Connected group of each pad, track and via (pads, then tracks, then vias).
@@ -168,6 +171,7 @@ impl BoardCopper {
             pads: Vec::new(),
             tracks: Vec::new(),
             vias: Vec::new(),
+            via_nets: Vec::new(),
             zone_nets: Vec::new(),
             group: Vec::new(),
             keepouts: Vec::new(),
@@ -236,6 +240,14 @@ impl BoardCopper {
         }
         copper.tracks = board.tracks.clone();
         copper.vias = board.vias.clone();
+        copper.via_nets = copper
+            .vias
+            .iter()
+            .map(|via| {
+                let name = via.net.as_deref()?;
+                netlist.nets.iter().position(|n| n.name == name)
+            })
+            .collect();
 
         let pad_count = copper.pads.len();
         let track_count = copper.tracks.len();
@@ -248,6 +260,8 @@ impl BoardCopper {
         // Tracks over a pad's centre with no corner on it, joined once the
         // rest is (see below).
         let mut over: Vec<(usize, usize)> = Vec::new();
+        // Vias whose ring overlaps a track with no corner of it inside.
+        let mut over_vias: Vec<(usize, usize)> = Vec::new();
         for (t, track) in copper.tracks.iter().enumerate() {
             for (p, pad) in copper.pads.iter().enumerate() {
                 if !pad.has_layer(track.layer) {
@@ -280,13 +294,20 @@ impl BoardCopper {
                 }
             }
             for (v, via) in copper.vias.iter().enumerate() {
-                if via.on(track.layer)
-                    && track
-                        .points
-                        .iter()
-                        .any(|pt| pt.distance(via.at) <= via.diameter / 2.0)
+                if !via.on(track.layer) {
+                    continue;
+                }
+                if track
+                    .points
+                    .iter()
+                    .any(|pt| pt.distance(via.at) <= via.diameter / 2.0)
                 {
                     join(&mut parent, track_base + t, via_base + v);
+                } else if track.points.windows(2).any(|w| {
+                    Geometry::distance_to_segment(via.at, w[0], w[1])
+                        <= (via.diameter + track.width) / 2.0
+                }) {
+                    over_vias.push((t, v));
                 }
             }
         }
@@ -308,11 +329,18 @@ impl BoardCopper {
         // A track running over a pad's centre joins it, as KiCad joins them,
         // unless the track is already another net's: that's a short, left
         // apart so the spacing check finds it.
-        if !over.is_empty() {
+        if !over.is_empty() || !over_vias.is_empty() {
             let mut net_of_root: HashMap<usize, usize> = HashMap::new();
             for (p, pad) in copper.pads.iter().enumerate() {
                 if let Some(net) = pad.net {
                     net_of_root.insert(find(&mut parent, p), net);
+                }
+            }
+            for (v, net) in copper.via_nets.iter().enumerate() {
+                if let Some(net) = net {
+                    net_of_root
+                        .entry(find(&mut parent, via_base + v))
+                        .or_insert(*net);
                 }
             }
             for (t, p) in over {
@@ -325,6 +353,22 @@ impl BoardCopper {
                 join(&mut parent, track_base + t, p);
                 if let Some(net) = ours.or(theirs.copied()) {
                     net_of_root.insert(find(&mut parent, pad_root), net);
+                }
+            }
+            // So does a via overlapping a track, as KiCad joins copper that
+            // overlaps, unless they're on different nets (a short).
+            for (t, v) in over_vias {
+                let (a, b) = (
+                    find(&mut parent, track_base + t),
+                    find(&mut parent, via_base + v),
+                );
+                let (na, nb) = (net_of_root.get(&a).copied(), net_of_root.get(&b).copied());
+                if na.is_some() && nb.is_some() && na != nb {
+                    continue;
+                }
+                join(&mut parent, a, b);
+                if let Some(net) = na.or(nb) {
+                    net_of_root.insert(find(&mut parent, a), net);
                 }
             }
         }
@@ -420,6 +464,13 @@ impl BoardCopper {
         for (i, pad) in self.pads.iter().enumerate() {
             if let Some(net) = pad.net {
                 map.insert(self.group[i], net);
+            }
+        }
+        // A group no pad reaches takes a via's own net (a stitching via).
+        let base = self.track_base() + self.tracks.len();
+        for (v, net) in self.via_nets.iter().enumerate() {
+            if let Some(net) = net {
+                map.entry(self.group[base + v]).or_insert(*net);
             }
         }
         map

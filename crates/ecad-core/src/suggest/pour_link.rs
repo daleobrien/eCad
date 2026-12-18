@@ -467,6 +467,7 @@ impl End<'_> {
             diameter: self.setup.via.0,
             drill: self.setup.via.1,
             span: None,
+            net: None,
         }
     }
 }

@@ -1122,7 +1122,8 @@ the same control: a grey strip with the chosen option raised in white.
   connections on different nets cross. A track joins a pad when a corner
   of it is on the pad, or when it runs over the pad's centre (as KiCad
   joins them), even with no corner there, unless it's another net's track:
-  that's a short, which Design Check reports.
+  that's a short, which Design Check reports. A via joins a track whose copper
+  overlaps its ring in the same way.
 - **Copper pours** are always right: there's no Refill. **Edit ▸ Add
   Copper Pour**, or **+** on the board's **Pours** card, adds a pour over
   the whole board on the active copper layer, on the ground net if there is
@@ -1154,7 +1155,8 @@ the same control: a grey strip with the chosen option raised in white.
   shows rings where vias would join it to its net's pours on other layers,
   on a grid across it and closer together along the board's edge, each
   wholly in the copper of both pours and clear of pads and vias already
-  there; **Add them** puts them in as one undo, **Clear** drops the
+  there; **Add them** puts them in as one undo, on the pour's net (so the
+  pour fills round them as its own and joins them), **Clear** drops the
   suggestion. **Show** at the top of the card sets how strongly
   pours are filled on screen: **Solid**, **See-through** (the default),
   **Faint** or **Hatched** (barely filled and lined across, falling to

@@ -344,6 +344,52 @@ fn a_kicad_10_board_names_its_nets_and_has_arcs() {
 }
 
 #[test]
+fn stitching_vias_keep_their_nets_and_join_through_the_pours() {
+    let import = import("stitching.kicad_pcb");
+    let b = board(&import);
+    assert!(b.vias.iter().all(|v| v.net.as_deref() == Some("GND")));
+    // TP1's track reaches the first via only by overlapping it (no corner
+    // inside it); the bottom pour joins that to the stitching via, which
+    // no pad or track reaches, and the top pour joins that to TP2.
+    let fills = ecad_core::pour::fill_board(&import.drawing, &import.footprints);
+    let copper = BoardCopper::with_fills(&import.drawing, &import.footprints, Some(&fills));
+    assert!(copper.unrouted().is_empty(), "{:?}", copper.unrouted());
+    // Unfilled, a pour joins only pads, so TP1 and TP2 are apart.
+    assert_eq!(
+        BoardCopper::new(&import.drawing, &import.footprints)
+            .unrouted()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn a_via_overlapping_another_nets_track_is_a_short_not_a_join() {
+    let text = r#"(kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        (footprint "Test:Two" (layer "F.Cu") (at 5 5)
+            (property "Reference" "J1" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "A"))
+            (pad "2" smd rect (at 0 5) (size 1 1) (layers "F.Cu") (net "B")))
+        (footprint "Test:Two" (layer "F.Cu") (at 15 5)
+            (property "Reference" "J2" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "A"))
+            (pad "2" smd rect (at 0 5) (size 1 1) (layers "F.Cu") (net "B")))
+        (gr_rect (start 0 0) (end 20 12) (layer "Edge.Cuts"))
+        (segment (start 5 5) (end 10 5) (width 0.25) (layer "F.Cu") (net "A"))
+        (via (at 10 5) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "A"))
+        (segment (start 5 10) (end 10.4 10) (width 0.25) (layer "F.Cu") (net "B"))
+        (segment (start 10.4 10) (end 10.4 3) (width 0.25) (layer "F.Cu") (net "B")))"#;
+    let import = import_board(text, "short").unwrap();
+    let copper = BoardCopper::new(&import.drawing, &import.footprints);
+    // The via's ring overlaps B's track 0.4 mm from its centre: copper
+    // touching, but on A, so it stays apart (and Design Check has a short).
+    let via = copper.track_base() + copper.tracks.len();
+    let b_track = copper.track_base() + 2;
+    assert_ne!(copper.group[via], copper.group[b_track]);
+}
+
+#[test]
 fn what_isnt_a_board_ecad_reads_is_refused() {
     let three = r#"(kicad_pcb (version 20221018) (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (31 "B.Cu" signal)))"#;
     assert!(import_board(three, "x").is_err());

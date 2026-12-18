@@ -318,6 +318,18 @@ fn keep_outs_load_at_revision_twenty() {
 }
 
 #[test]
+fn a_via_keeps_its_net_at_revision_twenty_one() {
+    let drawing = round_trips("drawing-v2-r21.json");
+    let board = drawing.pages[0].board.as_ref().unwrap();
+    let nets: Vec<Option<&str>> = board.vias.iter().map(|v| v.net.as_deref()).collect();
+    assert_eq!(nets, vec![Some("GND"), None]);
+    // An older board's vias have none.
+    let older = read_drawing(&fixture("drawing-v2-r20.json")).unwrap();
+    let older = older.pages[0].board.as_ref().unwrap();
+    assert!(older.vias.iter().all(|v| v.net.is_none()));
+}
+
+#[test]
 fn a_library_part_keeps_its_load_capacitors_at_part_revision_four() {
     use ecad_core::document::{read_part, write_part, PART_REVISION};
     let drawing = read_drawing(&fixture("drawing-v2-r9.json")).unwrap();
@@ -444,7 +456,7 @@ fn the_view_keeps_how_the_board_is_shown_and_the_open_cards() {
 #[test]
 fn the_text_form_reads_back_the_same_and_is_stable() {
     use ecad_core::document::write_drawing_text;
-    let drawing = read_drawing(&fixture("drawing-v2-r20.json")).unwrap();
+    let drawing = read_drawing(&fixture("drawing-v2-r21.json")).unwrap();
     let text = write_drawing_text(&drawing).unwrap();
     // Readable text, the envelope first.
     let shown = String::from_utf8(text.clone()).unwrap();
@@ -468,7 +480,7 @@ fn the_text_form_reads_back_the_same_and_is_stable() {
 #[test]
 fn a_saved_text_file_is_known_as_one() {
     use ecad_core::document::{is_text_file, save_drawing_as};
-    let drawing = read_drawing(&fixture("drawing-v2-r20.json")).unwrap();
+    let drawing = read_drawing(&fixture("drawing-v2-r21.json")).unwrap();
     let dir = std::env::temp_dir().join(format!("ecad-text-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("a.ecad");

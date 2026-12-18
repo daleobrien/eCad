@@ -202,6 +202,11 @@ pub struct Via {
     /// too); `None` for one through the whole board.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub span: Option<[CopperLayer; 2]>,
+    /// The net it's on when no pad's copper reaches it: a stitching via
+    /// reached only by a pour (KiCad keeps a via's net; an imported one
+    /// carries it here). The pads' net wins wherever they reach it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net: Option<String>,
 }
 
 impl Via {
@@ -765,6 +770,7 @@ mod tests {
             diameter: 0.4,
             drill: 0.2,
             span,
+            net: None,
         };
         let through = via(None);
         assert_eq!(through.kind(), ViaKind::Through);

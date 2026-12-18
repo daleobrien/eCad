@@ -418,6 +418,7 @@ fn twins_swap_with_vias_joining_them_but_not_without_the_twins_pins() {
             diameter: 0.6,
             drill: 0.3,
             span: None,
+            net: None,
         });
     }
     let found = swaps::suggest(&drawing, &BoardCopper::new(&drawing, &footprints));

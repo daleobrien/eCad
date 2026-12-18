@@ -86,6 +86,7 @@ fn a_via_on_a_pad_is_part_of_the_pad_not_a_gap() {
         diameter: 0.5,
         drill: 0.3,
         span: None,
+        net: None,
     };
     let mut board = copper(pads, Vec::new(), vec![via]);
     // The via joins U0's pad.

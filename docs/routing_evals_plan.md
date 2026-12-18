@@ -281,19 +281,19 @@ out or looked at.
 
 ### For K2 to watch
 
-Found on the KiCad 10 board while building K1 (all but 4 of its
-connections join):
+Found on the KiCad 10 board while building K1 (it now joins up
+completely):
 
 - **Check with pours filled** (`pour::fill_board`, then
   `BoardCopper::with_fills`): unfilled, a pour joins only its net's pads
   inside it, not the vias and tracks in it, so every connection through a
   plane looks open.
-- **Stitching vias reached only by a pour** (no track to a pad) have no
-  net in eCad, so the fill keeps clear of them as another net's copper
-  and never joins them. That leaves the board's last 4 open. KiCad keeps
-  a via's net in the file; eCad works nets out from copper. A fix is in
-  the pour fill (take a netless via inside a pour as the pour's) or a net
-  kept on the via, which is a saved field.
+- **Stitching vias reached only by a pour** (no track to a pad) had no
+  net in eCad, so the fill kept clear of them as another net's copper
+  and never joined them. That left the board's last 4 open. Fixed after
+  K1: vias keep their net (`Via::net`, drawing revision 21), read from
+  KiCad's file, and a via joins a track that overlaps its ring. The
+  board now joins up completely.
 - A track running over a pad's centre with no corner on it was taken as
   not joining it; KiCad joins them. Fixed in K1 (`BoardCopper`).
 

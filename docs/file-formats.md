@@ -78,6 +78,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing | 18 | `swapped`; parts' `swaps` (in `info`). |
 | Drawing | 19 | Placements' `locked`. |
 | Drawing | 20 | Boards' `keepouts`. |
+| Drawing | 21 | Vias' `net`. An older app keeps it and finds a via's net from its copper only, so a via that only a pour reaches stays apart from it. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -263,7 +264,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `outline` | The board's shape, a polygon's corners in order. |
 | `placements` | One per physical part on the board: its `part` id (one unit of a multi-unit part), the `group` shared by that part's units, `footprint` name, where the footprint's origin sits (`offset`), its turn, its `side` (`"bottom"`, or missing for the top), and `locked: true` when it's kept where it is (missing when free). A multi-unit part has one placement, not one per unit. A footprint on the bottom is mirrored left to right before it is turned. |
 | `tracks` | Copper tracks: a layer, a width and the corners. |
-| `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. A blind or buried via has a `span`, the two layers it joins (`["top", "inner1"]`), joining those between too; missing for one through the whole board. |
+| `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. A blind or buried via has a `span`, the two layers it joins (`["top", "inner1"]`), joining those between too; missing for one through the whole board. `net` (a net's name) is the net it's on when no pad's copper reaches it, such as a stitching via that only a pour reaches; where a pad's copper does reach it, that pad's net wins. Missing for none. |
 | `routes` | Routes the new router laid, so they can follow their parts: each with its `id`, `style`, track `width`, `from` and `to` points (with `from_pad` and `to_pad`, `{"placement": …, "pad": 0}`, when on a pad), its `legs` (one per layer, each a `layer` and the `wraps` it bends round in order: `{"around": {"kind": "pad", "placement": …, "pad": 1}, "offset": [0.8, 0]}`, or `"via"`/`"track"` with an `id`, or `"board"` for a fixed point), the ids of its `tracks` and `vias`, and a `fingerprint` of that copper as laid. A route whose copper no longer matches its fingerprint was changed by hand and is just tracks. Written only when there are some. |
 | `zones` | Copper pours, each on one `layer` and joined to one `net`. Optional: `outline` (board millimetres; missing fills the whole board), `priority` (higher fills first; missing follows the net's kind), `gap` (a wider gap to other nets, mm), `spoke` (thermal spoke width, mm; 0.3 if missing) and `keep_islands` (`true` keeps fill that reaches none of its net). The fill itself isn't saved: it's worked out from these. |
 | `keepouts` | Keep-out areas (missing when there are none): each an `outline` (board millimetres, at least three corners), an optional `name`, an optional `layer` (missing for every layer; for parts, `"top"` or `"bottom"` means parts on that side) and whether it keeps out `tracks`, `vias`, `pours` and `parts` (each `true` or `false`; `true` if missing). |

@@ -63,7 +63,7 @@ pub(crate) fn atoms(e: &SExpr) -> Vec<&str> {
 }
 
 /// `(attr smd exclude_from_bom …)`, or KiCad 5's `(attr virtual)`.
-fn attributes(root: &SExpr) -> FootprintAttributes {
+pub(crate) fn attributes(root: &SExpr) -> FootprintAttributes {
     let words = root.child("attr").map(atoms).unwrap_or_default();
     let has = |w: &str| words.contains(&w);
     FootprintAttributes {
@@ -76,6 +76,14 @@ fn attributes(root: &SExpr) -> FootprintAttributes {
 }
 
 fn pad(item: &SExpr) -> Option<Pad> {
+    placed_pad(item, 0.0)
+}
+
+/// A pad whose angle in the file includes `frame` (radians): a board file
+/// gives pads their angle on the board, the footprint's own included.
+/// `None` for a pad with no copper (a paste or mask window), which isn't a
+/// pad to eCad.
+pub(crate) fn placed_pad(item: &SExpr, frame: f64) -> Option<Pad> {
     let center = xy(item.child("at"))?;
     let size = item.child("size");
     let w = size.and_then(|s| s.number(1))?;
@@ -85,7 +93,11 @@ fn pad(item: &SExpr) -> Option<Pad> {
         .child("at")
         .and_then(|a| a.number(3))
         .unwrap_or(0.0)
-        .to_radians();
+        .to_radians()
+        - frame;
+    if kind != "np_thru_hole" && !has_copper(item) {
+        return None;
+    }
 
     // The hole: `(drill 1)`, `(drill oval 1 2)`, either with `(offset x y)`.
     let drill_expr = item
@@ -145,6 +157,15 @@ fn pad(item: &SExpr) -> Option<Pad> {
         widen_to_primitives(&mut pad, item);
     }
     Some(pad)
+}
+
+/// Whether a pad is on any copper layer; one with no `layers` at all is
+/// taken to be.
+pub(crate) fn has_copper(item: &SExpr) -> bool {
+    match item.child("layers") {
+        Some(layers) => atoms(layers).iter().any(|l| l.ends_with(".Cu")),
+        None => true,
+    }
 }
 
 /// A custom-shaped pad, approximated by a rectangle around its anchor and

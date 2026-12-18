@@ -64,8 +64,21 @@ never needs it.
 
 ## K1: board import, core
 
-A new `kicad/board.rs` next to the footprint, symbol and schematic
+**Done 2026-12-19** (see the progress log). Design settled the same day,
+against the importers and board model as they are and a KiCad 10 board
+(`version 20260206`) for the file's conventions. What changed from the
+first sketch is marked **(changed)**.
+
+A new `kicad/board/` folder next to the footprint, symbol and schematic
 importers, on the same S-expression parser:
+
+| File | Holds |
+|---|---|
+| `board/mod.rs` | `import_board`, `BoardImport`, layers, nets, the notes |
+| `board/placed.rs` | placed footprints back to library form, one per shape |
+| `board/outline.rs` | `Edge.Cuts` joined into loops: the outline and cut-outs |
+| `board/copper.rs` | tracks, arcs, vias, zones, rule areas |
+| `board/stand_in.rs` | the stand-in schematic |
 
 ```rust
 pub struct BoardImport {
@@ -81,102 +94,239 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport>;
 `BoardCopper::new` already takes the footprints as a map, so the eval
 never writes a footprint file; only the app import (K4) does.
 
+Files from KiCad 6 to 10 (`kicad_pcb` with `footprint`). KiCad 5's
+`module` is K5; until then it is refused with an error naming K5's
+words.
+
+### Coordinates
+
+Checked on a real board: with the rule below, all but 3 of 198 lone
+track ends land on a pad of their own net; with the angle negated, 97
+miss.
+
+- KiCad is y-down millimetres, eCad's board y-up millimetres, so
+  `(x, y)` → `(x, −y)`, then everything moves so the outline's lower
+  left corner is at the board's origin.
+- **Angles keep their sign (changed).** KiCad's positive angle turns
+  anticlockwise on screen, and so does eCad's once y is flipped; the
+  `.kicad_mod` converter already keeps pad and text angles as they are.
+  The first sketch had this wrong.
+- **One rule for where a footprint's things are on the board:**
+  `board = at + R(θ) · local`, `at` and `local` y-flipped, `θ` the
+  footprint's `(at x y θ)`, for either side. Footprint `Edge.Cuts`
+  drawing uses it. Zones inside a footprint are already in board
+  coordinates.
+- **Pad and text angles are absolute** in a board file: a pad's own
+  angle is its `(at … ψ)` less `θ`.
+
+### Footprints
+
+A `.kicad_pcb` holds each footprint in full, placed. Each becomes a
+footprint in library form plus a placement:
+
+- **Top side (`F.Cu`):** the pads, drawing and text as `import_footprint`
+  reads them, with `θ` taken off each pad's and text's angle; the
+  placement has `offset = at`, `rotation = θ`.
+- **Bottom side (`B.Cu`) (changed).** KiCad flips a footprint about its
+  own x axis (local y negated, angles negated), not x as the sketch
+  said; eCad's bottom placement mirrors x. So the library form is the
+  footprint read as usual and then mirrored in y: pad centres, drill
+  offsets, drawing and text y negated, pad and text angles negated, and
+  `back` swapped on pads, drawing and text (a `B.Cu` pad becomes a front
+  one). The placement has `side = Bottom` and `rotation = θ + 180°`,
+  which puts every pad back where KiCad has it. A custom pad's bounding
+  rectangle comes out right through the mirror too.
+- **Pads with no copper layer are dropped (changed).** KiCad's
+  library footprints draw paste windows as pads named `""` on `F.Paste`
+  alone (exposed pads, 0201 chips); `import_footprint` makes copper of them today. The
+  fix goes in the shared pad reader, so `.kicad_mod` import gains it too
+  (a user-facing fix for `using.md`).
+- **One footprint per distinct shape:** placements of one library name
+  share a footprint when their library-form pads match (number, shape,
+  centre, size, angle, drill, slot, face; to 1 µm). Text and drawing
+  aren't compared: the reference's place differs per placement in
+  KiCad and only the first is kept. One that differs gets its own,
+  named `R_0603~2`. The name drops the library (`Resistor_SMD:`), as
+  `.kicad_mod` import does.
+- Pad shapes eCad lacks (custom, trapezoid, chamfered) come in as their
+  bounding rectangle or round rectangle, with a note.
+- A footprint with no pads at all (a logo) gives no part or placement;
+  its `Edge.Cuts` still count.
+
+### Pads and pin numbers
+
+eCad pads and pins are numbered (`i32`), 0 for a mechanical pad, and a
+pad finds its net by its number through its part's pin. KiCad pad names
+are text: `1`, `A1` on a BGA, `A1_B12` on a USB-C socket, `EP`, or
+empty.
+
+- A footprint whose copper pad names are all whole numbers of 1 or more
+  keeps them.
+- Otherwise its distinct names are numbered 1, 2, 3… in natural order
+  (A1, A2, …, A10, B1), and the pin keeps the KiCad name as its pin
+  name so it still reads A1. A pad named `0` counts as "otherwise", so
+  it doesn't become mechanical.
+- Pads sharing a name share a pin (a thermal pad in several pieces), as
+  in KiCad; `BoardCopper` already joins same-numbered pads of one
+  placement. Pads sharing a name but not a net are noted.
+- An empty name or an unplated hole is number 0, with no pin. One that
+  KiCad has on a net is noted.
+
+### Nets **(changed)**
+
+- KiCad 6 to 9 number nets: a `(net 3 "/SDA")` table at the top, and
+  `(net 3 "/SDA")` on pads (tracks and vias carry the number alone).
+  KiCad 10 (a `20260206` file) drops the numbers: `(net "/SDA")` on pads, tracks, vias and
+  zones, and no table. Read a pad's net as its last atom when that isn't
+  a number, else through the table.
+- Track and via nets are not used: eCad works copper's nets out from
+  what it touches. They are kept only to count, in K2.
+- Names stay as KiCad has them (`/SDA`, `Net-(U1-Pad3)`), so a result
+  can be matched against the corpus's own numbers.
+- The S-expression reader builds quoted strings a byte at a time as
+  Latin-1, so `µ` or `Ω` in a net name or value comes in garbled. It
+  should gather bytes and decode UTF-8 once; a small fix in `sexpr.rs`
+  with its own test.
+
 ### The stand-in schematic
 
 eCad works nets out from the schematic (`Netlist::new`: wires, pins and
 net labels), and a board's placements hang off schematic parts. A board
 file has no schematic, so the import makes one:
 
-- Each footprint becomes a part: a plain box with one pin per distinct pad
-  name, its Reference, Value and Footprint fields from the footprint's
-  properties, and a placement on the board.
-- Each pin on a net gets a short wire and a net label naming it, with
-  `pin_net::connect_pin` (the same as connecting a pin by net name in the
-  app). Same-named labels join across pages, so the parts are spread over
-  pages of about 50 parts each. That keeps each page readable and keeps
-  `Netlist::new`, which compares every pin with every other on a page,
-  quick on boards with thousands of pads.
+- Each footprint with pads becomes a part: `pin_table::symbol`'s box
+  (pins down both sides, already used for parts from pin tables), one
+  pin per distinct non-zero pad number. Pin names are the KiCad pad name
+  for renumbered footprints, else the pad's `pinfunction`; pin types come
+  from `pintype` through the symbol importer's `pin_type` (a `+no_connect`
+  suffix marks the pin no-connect).
+- **Fields:** Reference split into prefix and number (`R12` → `R`, 12;
+  one that doesn't end in digits keeps it all as the prefix, unnumbered),
+  Value, Footprint (the footprint's map name), Datasheet and Description;
+  any other property becomes a field. KiCad 6's `fp_text reference` and
+  KiCad 7+'s `property "Reference"` both count.
+- A footprint with only unnumbered pads (a mounting hole) still gets a
+  part, with no pins, so its placement has one.
+- Each pin on a net gets a short wire and a plain net label naming it,
+  with `pin_net::connect_pin` (`NetStyle::Label` for every net: the look
+  doesn't matter and labels join by name whatever their look).
 - No label for a pad whose net is KiCad's `unconnected-(…)` or that is
   alone on its net.
-- Net names are kept as KiCad has them (`/SDA`, `Net-(U1-Pad3)`), so a
-  result can be matched against the corpus's own numbers.
+- Same-named labels join across pages, so the parts are spread over
+  pages of about 50 parts each, in reference order. That keeps each page
+  readable and keeps `Netlist::new`, which compares every pin with every
+  other on a page, quick on boards with thousands of pads.
+- Parts are laid out in rows on the grid, each kept a stub and a label
+  clear of the next, so no pin, stub end or label lands on another's
+  point and joins a net by accident. The sheet grows to fit the largest
+  page.
 
-### Pads and pin numbers
+### The board page
 
-eCad pads and pins are numbered (`i32`), 0 for a mechanical pad. KiCad pad
-names are text: `1`, `A1` on a BGA, `EP`, or empty.
-
-- A footprint whose pad names are all whole numbers keeps them.
-- Otherwise its distinct names are numbered 1, 2, 3… in natural order (A1,
-  A2, …, A10, B1), and the pin keeps the KiCad name as its pin name so it
-  still reads A1.
-- Pads sharing a name share a pin (a thermal pad in several pieces), as in
-  KiCad.
-- An empty name or an unplated hole is number 0.
-
-### Footprints
-
-A `.kicad_pcb` holds each footprint in full, placed. Turning one back into
-a footprint the way `.kicad_mod` import does:
-
-- **Placement:** `(at x y angle)` is the placement's offset and rotation.
-  KiCad is y-down, eCad y-up, so y flips and the angle changes sign, as in
-  the footprint converter.
-- **Pad angles are absolute** in a board file (the footprint's angle
-  included); take the footprint's angle off to get the pad's own.
-- **Bottom-side footprints are stored mirrored** (pads on `B.Cu`, x
-  flipped). Mirror them back to their top-side form and set the
-  placement's `side` to the bottom; eCad does the mirroring itself.
-- **One footprint per distinct shape:** two placements of
-  `Resistor_SMD:R_0603` with the same pads share one footprint. One that
-  differs (a pad changed on that board only) gets its own, named
-  `R_0603~2`.
-- Pad shapes eCad lacks (custom, trapezoid, chamfered) come in as their
-  bounding rectangle or round rectangle, with a note.
+- The board goes on its own page, first, named after the board; the parts
+  pages follow (`Parts 1`, `Parts 2`…).
+- `scale` is 2 when the board fits the sheet at that, else the largest
+  of 1, ½, ¼ that does; `origin` centres it on the sheet.
+- `auto_place` is off. The board, not a schematic, says where parts go,
+  and with it on the app would drop the pin-less parts' placements
+  (mounting holes) on first look. K4 can revisit.
+- `thickness` from `(general (thickness …))`. Track width, clearance and
+  fab limits stay eCad's defaults until K3.
 
 ### Board, copper and zones
 
 - **Outline:** from `Edge.Cuts` (lines, arcs, circles, rectangles,
-  polygons, and those inside footprints), joined end to end into loops.
-  The largest loop is the outline; a loop inside it is a cut-out and
-  becomes a keepout for everything. Arcs become short lines (0.05 mm at
-  most from the curve). Moved so the outline's lower left corner is at the
-  board's origin.
-- **Layers:** the copper layers in `(layers …)`: `F.Cu` → Top, `In1.Cu` →
-  Inner(1) and so on, `B.Cu` → Bottom. The count must be one of
-  `LAYER_COUNTS`.
-- **Tracks:** each `segment` becomes a track, each `arc` a track of short
-  lines. Joining runs of segments into longer tracks can wait.
-- **Vias:** position, diameter and drill; blind and micro vias keep the
-  layers they span.
-- **Zones:** each copper zone becomes a `Zone` per layer, with its net
-  name, outline, priority, clearance (gap) and spoke width. The fill in
-  the file is dropped, since eCad pours its own. A rule area (`keepout`)
-  becomes a `Keepout` with the same tracks / vias / pours / footprints
-  choices.
+  polygons, and those inside footprints), joined end to end into loops
+  (ends within 0.01 mm). The largest loop by area is the outline; a loop
+  inside it is a cut-out and becomes a keepout for everything on every
+  layer. Loops outside it and open chains are dropped with a note. Arcs
+  and circles become short lines (0.05 mm at most from the curve). With
+  no closed loop, the outline is a rectangle round everything, 1 mm out,
+  with a note.
+- **Layers:** the copper layers in `(layers …)`, by name, not number
+  (newer files renumber them: `F.Cu` 0, `B.Cu` 2, `In1.Cu` 4): `F.Cu` →
+  Top, `In1.Cu` → Inner(1) and so on, `B.Cu` → Bottom. The count must be
+  one of `LAYER_COUNTS`, else an error.
+- **Tracks:** each `segment` becomes a track, each `arc` one track of
+  short lines. Zero-length ones are dropped. Joining runs of segments
+  into longer tracks can wait.
+- **Vias:** position, diameter and drill. A via from `F.Cu` to `B.Cu` is
+  through (`span: None`); a blind or micro via keeps the layers it spans.
+- **Zones:** each copper zone becomes a `Zone` per layer (`layers` may
+  list several, or say `*.Cu` or `F&B.Cu`), with its net name, outline,
+  `priority`, `connect_pads (clearance)` as `gap`,
+  `thermal_bridge_width` as `spoke`, and `island_removal_mode 1` as
+  `keep_islands`. The fill in the file is dropped, since eCad pours its
+  own. A zone with no net is dropped; extra `polygon`s (holes) are
+  dropped; solid or no pad connection is kept as eCad's own: each with a
+  note.
+- **Rule areas:** a zone with `(keepout …)` becomes a `Keepout` per
+  layer, or one with no layer when it covers every copper layer, with
+  the tracks / vias / copperpour / footprints choices; `pads` has no
+  match and is noted. One that allows everything, or a placement rule
+  area, is dropped.
 - **Left out:** silkscreen and other drawing outside footprints, text,
-  dimensions, groups. Nothing routing needs.
+  dimensions, groups, the file's fills, teardrops, via tenting. Nothing
+  routing needs.
 
 ### Losses
 
 Each `notes` line says what didn't come in exactly and how many: shapes
-approximated, arcs flattened, rules skipped. The eval keeps the notes for
-each board, so a board with a large loss can be left out or looked at.
+approximated, arcs flattened, pads without copper dropped, zone holes,
+pads on a net with no name, net-tie and jumper footprints (KiCad's
+`net_tie_pad_groups`, `jumper_pad_groups`: their pads come in as
+separate pins on separate nets, which K2 will see as a short). The eval
+keeps the notes for each board, so a board with a large loss can be left
+out or looked at.
+
+### For K2 to watch
+
+Found on the KiCad 10 board while building K1 (all but 4 of its
+connections join):
+
+- **Check with pours filled** (`pour::fill_board`, then
+  `BoardCopper::with_fills`): unfilled, a pour joins only its net's pads
+  inside it, not the vias and tracks in it, so every connection through a
+  plane looks open.
+- **Stitching vias reached only by a pour** (no track to a pad) have no
+  net in eCad, so the fill keeps clear of them as another net's copper
+  and never joins them. That leaves the board's last 4 open. KiCad keeps
+  a via's net in the file; eCad works nets out from copper. A fix is in
+  the pour fill (take a netless via inside a pour as the pour's) or a net
+  kept on the via, which is a saved field.
+- A track running over a pad's centre with no corner on it was taken as
+  not joining it; KiCad joins them. Fixed in K1 (`BoardCopper`).
+
+Still to see on the corpus:
+
+- `BoardCopper` joins pads, tracks and vias pair by pair. A hard board's
+  thousands of pads and segments make that the slowest part of a check;
+  if it is too slow, joining segment runs into tracks comes first.
+- `PadSite::rotation` is `placement.rotation + pad.rotation`, which is
+  wrong for a pad turned other than by a quarter turn on a bottom
+  placement (mirroring makes it `placement − pad`). Its corners are
+  right; anything that uses the angle may not be.
+- Unfilled zones join every pad of their net inside the outline, so the
+  check is lenient there; with fills it is exact.
 
 ### No new saved fields
 
 Everything maps onto fields eCad already saves, so there's no format
-revision. If one turns out to be needed (the board's source, say), follow
-the saved-field steps in `CLAUDE.md`.
+revision. If one turns out to be needed (the board's source, say),
+follow the saved-field steps in `CLAUDE.md`.
 
 ### Tests
 
 Small boards written by hand in `tests/fixtures/kicad/`, each checking
-one convention: two parts and a track and via; a part rotated 90° on the
-bottom; a BGA-named footprint; an arc outline with a cut-out; a zone and a
-rule area; a 4-layer board with a blind via. Each test imports the board
-and checks pad positions in eCad's coordinates, the nets, and that the
-ratsnest is empty where the fixture is fully routed.
+one convention: two parts and a track and via; a part turned 90° on the
+bottom, with a pad turned 30° on its own; a BGA-named footprint; an arc
+outline with a cut-out; a zone and a rule area; a 4-layer board with a
+blind via; one in KiCad 10's net-name form. Each test imports the board
+and checks pad positions in eCad's coordinates (worked out from
+`board = at + R(θ) · local`, not from the importer), the nets, and that
+the ratsnest is empty where the fixture is fully routed. Unit tests in
+`board/` for the loop joining, the natural-order numbering, the shape
+matching and the UTF-8 strings.
 
 ## K2: corpus check
 

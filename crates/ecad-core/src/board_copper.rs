@@ -245,10 +245,22 @@ impl BoardCopper {
 
         let mut parent: Vec<usize> = (0..(pad_count + track_count + via_count)).collect();
 
+        // Tracks over a pad's centre with no corner on it, joined once the
+        // rest is (see below).
+        let mut over: Vec<(usize, usize)> = Vec::new();
         for (t, track) in copper.tracks.iter().enumerate() {
             for (p, pad) in copper.pads.iter().enumerate() {
-                if pad.has_layer(track.layer) && track.points.iter().any(|pt| pad.contains(*pt)) {
+                if !pad.has_layer(track.layer) {
+                    continue;
+                }
+                if track.points.iter().any(|pt| pad.contains(*pt)) {
                     join(&mut parent, track_base + t, p);
+                } else if !pad.unplated
+                    && track.points.windows(2).any(|w| {
+                        Geometry::distance_to_segment(pad.center, w[0], w[1]) <= track.width / 2.0
+                    })
+                {
+                    over.push((t, p));
                 }
             }
             for (u, other) in copper.tracks.iter().enumerate().skip(t + 1) {
@@ -290,6 +302,29 @@ impl BoardCopper {
             for b in (a + 1)..copper.pads.len() {
                 if joined_inside(&copper.pads[a], &copper.pads[b]) {
                     join(&mut parent, a, b);
+                }
+            }
+        }
+        // A track running over a pad's centre joins it, as KiCad joins them,
+        // unless the track is already another net's: that's a short, left
+        // apart so the spacing check finds it.
+        if !over.is_empty() {
+            let mut net_of_root: HashMap<usize, usize> = HashMap::new();
+            for (p, pad) in copper.pads.iter().enumerate() {
+                if let Some(net) = pad.net {
+                    net_of_root.insert(find(&mut parent, p), net);
+                }
+            }
+            for (t, p) in over {
+                let track_root = find(&mut parent, track_base + t);
+                let pad_root = find(&mut parent, p);
+                let (theirs, ours) = (net_of_root.get(&track_root), copper.pads[p].net);
+                if theirs.is_some() && theirs.copied() != ours {
+                    continue;
+                }
+                join(&mut parent, track_base + t, p);
+                if let Some(net) = ours.or(theirs.copied()) {
+                    net_of_root.insert(find(&mut parent, pad_root), net);
                 }
             }
         }

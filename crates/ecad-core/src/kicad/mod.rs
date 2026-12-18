@@ -2,13 +2,15 @@
 //!
 //! A small S-expression reader for KiCad 6+ files, plus a `.kicad_mod`
 //! footprint converter (KiCad is y-down millimetres; eCad is y-up). The symbol
-//! library and schematic importers build on the same parser.
+//! library, schematic and board (`board/`) importers build on the same parser.
 
+mod board;
 mod footprint;
 mod footprint_graphics;
 mod schematic;
 mod sexpr;
 mod symbol;
+pub use self::board::{import_board, BoardImport};
 pub use self::footprint::*;
 pub use self::schematic::*;
 pub use self::sexpr::*;
@@ -229,6 +231,22 @@ mod tests {
                 (false, false, Some(1.0)),
             ]
         );
+    }
+
+    #[test]
+    fn paste_windows_are_not_pads() {
+        // KiCad's library draws an exposed pad's paste as pads named ""
+        // on paste alone; only the copper pad is a pad.
+        let text = r#"(footprint "Test:QFN"
+            (pad "9" smd rect (at 0 0) (size 2 2) (layers "F.Cu" "F.Mask"))
+            (pad "" smd rect (at -0.5 -0.5) (size 0.8 0.8) (layers "F.Paste"))
+            (pad "" smd rect (at 0.5 0.5) (size 0.8 0.8) (layers "F.Paste"))
+            (pad "" np_thru_hole circle (at 3 0) (size 1 1) (drill 1) (layers "*.Mask"))
+        )"#;
+        let fp = import_footprint(text).unwrap();
+        let numbers: Vec<i32> = fp.pads.iter().map(|p| p.number).collect();
+        assert_eq!(numbers, vec![9, 0]);
+        assert!(fp.pads[1].unplated);
     }
 
     #[test]

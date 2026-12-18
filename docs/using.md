@@ -1119,7 +1119,10 @@ the same control: a grey strip with the chosen option raised in white.
 - Pale **ratsnest** lines join the pads still to be connected. Connections between the
   same two footprints are **bundled** into one thick line with a count,
   fanning out to their pads, and a small red ring marks each place where
-  connections on different nets cross.
+  connections on different nets cross. A track joins a pad when a corner
+  of it is on the pad, or when it runs over the pad's centre (as KiCad
+  joins them), even with no corner there, unless it's another net's track:
+  that's a short, which Design Check reports.
 - **Copper pours** are always right: there's no Refill. **Edit ▸ Add
   Copper Pour**, or **+** on the board's **Pours** card, adds a pour over
   the whole board on the active copper layer, on the ground net if there is
@@ -1523,6 +1526,8 @@ drawing leaves the edit without saving.
 Under **File ▸ Import** (or ⌘K):
 
 - **Import KiCad Footprint…** — adds `.kicad_mod` files to `Library/Footprints`.
+  Pads with no copper (the paste windows KiCad draws over an exposed pad)
+  are left out.
 - **Import KiCad Symbols…** — converts `.kicad_sym` symbols to parts in
   `Library/Imported`, one file per symbol; a multi-unit symbol stays one part
   with its units.

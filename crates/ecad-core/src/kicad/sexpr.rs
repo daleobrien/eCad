@@ -94,11 +94,16 @@ pub(crate) fn parse_value(bytes: &[u8], i: &mut usize) -> Result<SExpr> {
         b')' => bail!("unexpected ')'"),
         b'"' => {
             *i += 1;
-            let mut s = String::new();
+            // Bytes first, decoded once, so UTF-8 (µ, Ω) comes through whole.
+            let mut s: Vec<u8> = Vec::new();
             while *i < bytes.len() {
                 let c = bytes[*i];
                 if c == b'\\' && *i + 1 < bytes.len() {
-                    s.push(bytes[*i + 1] as char);
+                    s.push(match bytes[*i + 1] {
+                        b'n' => b'\n',
+                        b't' => b'\t',
+                        other => other,
+                    });
                     *i += 2;
                     continue;
                 }
@@ -106,10 +111,10 @@ pub(crate) fn parse_value(bytes: &[u8], i: &mut usize) -> Result<SExpr> {
                     *i += 1;
                     break;
                 }
-                s.push(c as char);
+                s.push(c);
                 *i += 1;
             }
-            Ok(SExpr::Atom(s))
+            Ok(SExpr::Atom(String::from_utf8_lossy(&s).into_owned()))
         }
         _ => {
             let start = *i;

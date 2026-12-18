@@ -2184,3 +2184,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-18 — Icon buttons named for VoiceOver
 
 - The toolbar's buttons (`toolbar_button`) and the cards' icon buttons (`cards::icon_button`) carry GPUI 0.3's accessibility: role Button, their tooltip name as label (the toolbar's help line as description), selected when lit, and an accessible Click that does what a click does. Checked in the app: the buttons show in the macOS accessibility tree by name, and pressing **Via** through it picks the via tool.
+
+### 2026-12-18 — App-level tests on GPUI's test platform
+
+- `ecad-app` takes GPUI's `test-support` as a dev-dependency, for tests of the app itself on GPUI's test platform (no screen). The key equivalents moved into `key_bindings` in `main.rs`; tests there check they parse (`KeyBinding::new` with `secondary-` panicked at startup after GPUI 0.3, unseen by any test: the test fails on it), that `secondary-` is ⌘ on macOS and Ctrl elsewhere, and that the menus build. They only read the state folder. Turning the feature on rebuilds GPUI's Metal shaders, so the build needs `metal` reachable through `xcrun` (Xcode, or the Metal toolchain's `usr/bin` on `PATH`).

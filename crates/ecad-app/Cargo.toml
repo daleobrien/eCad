@@ -14,3 +14,9 @@ ecad-core.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+# GPUI's test platform, for app-level tests without a screen. Turning it on
+# rebuilds GPUI's Metal shaders, which needs `metal` (Xcode's or the Metal
+# toolchain) reachable through `xcrun`.
+gpui = { workspace = true, features = ["test-support"] }

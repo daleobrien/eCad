@@ -240,21 +240,7 @@ fn main() {
                 refresh_menus(cx);
             });
 
-            // Key equivalents, shown beside the menu items on macOS. `secondary` is
-            // ⌘ on macOS and Ctrl on Linux and Windows.
-            cx.bind_keys([
-                bind("secondary-q", Quit, cx),
-                bind("secondary-n", NewWindow, cx),
-                bind("secondary-o", Open, cx),
-                bind("secondary-s", Save, cx),
-                bind("secondary-shift-s", SaveAs, cx),
-                bind("secondary-p", Print, cx),
-                bind("secondary-z", Undo, cx),
-                bind("secondary-shift-z", Redo, cx),
-                bind("secondary-f", Find, cx),
-                bind("secondary-shift-f", FindReplace, cx),
-                bind("secondary-k", CommandPalette, cx),
-            ]);
+            cx.bind_keys(key_bindings(cx));
 
             let (drawing, name, path) = load_initial();
             open_window(cx, drawing, name, path);
@@ -265,6 +251,24 @@ fn main() {
 
             cx.activate(true);
         });
+}
+
+/// The app's key equivalents, shown beside the menu items on macOS.
+/// `secondary` is ⌘ on macOS and Ctrl on Linux and Windows.
+fn key_bindings(cx: &App) -> Vec<KeyBinding> {
+    vec![
+        bind("secondary-q", Quit, cx),
+        bind("secondary-n", NewWindow, cx),
+        bind("secondary-o", Open, cx),
+        bind("secondary-s", Save, cx),
+        bind("secondary-shift-s", SaveAs, cx),
+        bind("secondary-p", Print, cx),
+        bind("secondary-z", Undo, cx),
+        bind("secondary-shift-z", Redo, cx),
+        bind("secondary-f", Find, cx),
+        bind("secondary-shift-f", FindReplace, cx),
+        bind("secondary-k", CommandPalette, cx),
+    ]
 }
 
 /// A key binding whose `secondary-` means Cmd on macOS and Ctrl elsewhere.
@@ -500,4 +504,59 @@ fn menus() -> Vec<Menu> {
             ],
         },
     ]
+}
+
+/// App-level tests on GPUI's test platform: an app with no screen and no
+/// windows unless a test opens one. They only read eCad's state folder
+/// (the recent-files list), never write it.
+#[cfg(test)]
+mod tests {
+    use super::{key_bindings, menus, Quit, Save};
+    use gpui::{Keystroke, TestAppContext};
+
+    /// The key equivalents parse. A bad one panics as the app starts,
+    /// which no other test sees (GPUI 0.3 stopped reading `secondary-` in
+    /// `KeyBinding::new`).
+    #[gpui::test]
+    fn the_key_bindings_parse(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let bindings = key_bindings(cx);
+            assert_eq!(bindings.len(), 11);
+            cx.bind_keys(bindings);
+        });
+    }
+
+    /// `secondary-` is the platform's own modifier: ⌘ on macOS, Ctrl
+    /// elsewhere, as the test platform reports itself.
+    #[gpui::test]
+    fn secondary_is_the_platforms_command_key(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.bind_keys(key_bindings(cx));
+            let save: &dyn gpui::Action = &Save;
+            let quit: &dyn gpui::Action = &Quit;
+            let pressed = if cx.platform_info().is_mac() {
+                [("cmd-s", save), ("cmd-q", quit)]
+            } else {
+                [("ctrl-s", save), ("ctrl-q", quit)]
+            };
+            for (keys, action) in pressed {
+                let stroke = Keystroke::parse(keys).unwrap();
+                let bound = cx.all_bindings_for_input(&[stroke]);
+                assert!(
+                    bound.iter().any(|b| b.action().partial_eq(action)),
+                    "{keys} should be bound to {}",
+                    action.name()
+                );
+            }
+        });
+    }
+
+    /// The menu bar builds and is accepted.
+    #[gpui::test]
+    fn the_menus_build(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.bind_keys(key_bindings(cx));
+            cx.set_menus(menus());
+        });
+    }
 }

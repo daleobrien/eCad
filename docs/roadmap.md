@@ -136,6 +136,17 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 (See [`routing_algorithms_plan.md`](routing_algorithms_plan.md), which also
 says which Claude model and effort suits each step.)
 
+## Stage 11: routing evals
+
+- [ ] **K1–K5:** KiCad board import: a `.kicad_pcb` as a drawing with a
+  stand-in schematic, checked on a corpus of real boards, with the board's
+  own rules; in the app as File ▸ Import ▸ KiCad Board….
+- [ ] **E1–E3:** the eval: every engine on every corpus board, runs
+  compared board by board, settings tuned on a held-out split.
+
+(See [`routing_evals_plan.md`](routing_evals_plan.md), which also says
+which Claude model and effort suits each step.)
+
 ## Keeping this page current
 
 When a stage is done, note it in the progress log in `rust-port-plan.md`.

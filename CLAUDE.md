@@ -6,7 +6,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 ## Rules
 
 - Follow the stage order in `docs/roadmap.md`. Open plans: `schematic_plan.md`,
-  `routing_algorithms_plan.md`, `ui_plan.md`. Finished plans are deleted.
+  `routing_algorithms_plan.md`, `ui_plan.md`, `routing_evals_plan.md`.
+  Finished plans are deleted.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
 - A new saved field: update `docs/file-formats.md`, bump the format revision,
   add a fixture in `crates/ecad-core/tests/fixtures` and a test in `tests/format.rs`.

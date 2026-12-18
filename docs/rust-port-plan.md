@@ -2168,3 +2168,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-18 — A notification when routing finishes unseen
 
 - A routing job (`run_routing`: Route, Suggest, Sketch, Re-route and the rest) that ran 5 s or more and ends with its window not in front posts a system notification (`sheet_view/job_notice.rs`, GPUI 0.3's `show_system_notification`): the job's label and drawing as title, its new toolbar note (or "Done.") as body. It's tagged by the window's view, so a newer one replaces the last; clicking it brings that window to the front (`on_job_notice_clicked`, set up in `main`). A stopped job says nothing. Notifications need the app bundle; the bare debug binary skips them. No saved field. Tests: `job_notice.rs`.
+
+### 2026-12-18 — Settling routes notify too
+
+- Routes settling after a move (`reflow_live.rs`'s `start_settle`, timed from when settling began, across starts again) post the same notification when they took 5 s or more with the window in the background: "Settling routes finished", saying how many routes were laid again (`job_notice::reflow_body`). `tell_job_done` now takes the body. Compare's engine runs already went through `run_routing`, so they notified already; File ▸ Compare With has no long work. No saved field. Tests: `job_notice.rs`.

@@ -1,6 +1,8 @@
 //! Telling the user a routing job has finished when they aren't looking: a
 //! system notification (GPUI 0.3's `show_system_notification`) when a job
-//! that ran a while ends with its window in the background. Clicking the
+//! that ran a while ends with its window in the background. The routing
+//! runner's jobs (Route, Suggest, Compare's engine runs and the rest) and
+//! routes settling after a move (`reflow_live.rs`) say so. Clicking the
 //! notification brings that window back to the front.
 
 use std::time::Duration;
@@ -34,10 +36,18 @@ fn tagged_view(tag: &str) -> Option<u64> {
 
 /// What the notification says: the job's own note when it left a new one
 /// (how many routes it laid, what failed), else just that it's done.
-fn notice_body(note_before: Option<&str>, note_after: Option<&str>) -> String {
+pub(super) fn notice_body(note_before: Option<&str>, note_after: Option<&str>) -> String {
     match note_after {
         Some(note) if note_after != note_before => note.to_string(),
         _ => "Done.".to_string(),
+    }
+}
+
+/// What routes settling after a move say: how many were laid again.
+pub(super) fn reflow_body(routes: usize) -> String {
+    match routes {
+        1 => "1 route laid again after the move.".to_string(),
+        n => format!("{n} routes laid again after the move."),
     }
 }
 
@@ -55,14 +65,13 @@ pub(crate) fn on_job_notice_clicked(cx: &mut App) {
 }
 
 impl SheetView {
-    /// Post a notification that the job `label` has finished, if it took
-    /// a while and its window isn't the one in front. `note_before` is the
-    /// toolbar note from before the job's result was used.
+    /// Post a notification that the job `label` has finished, saying
+    /// `body`, if it took a while and its window isn't the one in front.
     pub(super) fn tell_job_done(
         &self,
         label: &str,
         took: Duration,
-        note_before: Option<&str>,
+        body: String,
         cx: &mut Context<Self>,
     ) {
         if took < WORTH_TELLING {
@@ -78,7 +87,7 @@ impl SheetView {
         cx.show_system_notification(SystemNotification {
             tag: format!("{TAG_PREFIX}{view}").into(),
             title: format!("{label} finished — {}", self.display_name).into(),
-            body: notice_body(note_before, self.lay_note.as_deref()).into(),
+            body: body.into(),
             actions: Vec::new(),
         });
     }
@@ -86,7 +95,7 @@ impl SheetView {
 
 #[cfg(test)]
 mod tests {
-    use super::{notice_body, tagged_view, TAG_PREFIX};
+    use super::{notice_body, reflow_body, tagged_view, TAG_PREFIX};
 
     #[test]
     fn a_tag_names_its_view() {
@@ -99,5 +108,11 @@ mod tests {
         assert_eq!(notice_body(None, Some("Laid 3 routes.")), "Laid 3 routes.");
         assert_eq!(notice_body(Some("Old."), Some("Old.")), "Done.");
         assert_eq!(notice_body(Some("Old."), None), "Done.");
+    }
+
+    #[test]
+    fn settling_counts_its_routes() {
+        assert_eq!(reflow_body(1), "1 route laid again after the move.");
+        assert_eq!(reflow_body(4), "4 routes laid again after the move.");
     }
 }

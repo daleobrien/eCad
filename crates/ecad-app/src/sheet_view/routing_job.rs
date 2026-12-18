@@ -108,12 +108,11 @@ impl SheetView {
                             apply(view, out, current, cx);
                         }
                         if let Some(job) = job {
-                            view.tell_job_done(
-                                &job.label,
-                                started.elapsed(),
+                            let body = job_notice::notice_body(
                                 note_before.as_deref(),
-                                cx,
+                                view.lay_note.as_deref(),
                             );
+                            view.tell_job_done(&job.label, started.elapsed(), body, cx);
                         }
                     }
                     cx.notify();

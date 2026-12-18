@@ -5,9 +5,12 @@
 //! (a drag let go, a nudge, a turn or a flip) they're laid again for real,
 //! as part of the move's undo: at once from the ghosts if they're up to
 //! date, else worked out away from the screen (moves made meanwhile join
-//! in, and it starts again if the board changes before it's done).
+//! in, and it starts again if the board changes before it's done). Settling
+//! that takes a while with the window in the background posts a
+//! notification (`job_notice.rs`).
 
 use std::sync::Weak;
+use std::time::Instant;
 
 use super::*;
 use ecad_core::laid::{reflow_routes, Reflowed};
@@ -126,13 +129,14 @@ impl SheetView {
         }
         self.reflow.settling.extend(moved.iter().copied());
         if !self.reflow.settle_running {
-            self.start_settle(cx);
+            self.start_settle(Instant::now(), cx);
         }
     }
 
     /// Work out the routes the footprints waiting to settle carry, away
-    /// from the screen, and lay them when done.
-    fn start_settle(&mut self, cx: &mut Context<Self>) {
+    /// from the screen, and lay them when done. `since` is when settling
+    /// began (before any start again), for the notification.
+    fn start_settle(&mut self, since: Instant, cx: &mut Context<Self>) {
         let moved = self.reflow.settling.clone();
         let drawing = self.drawing.clone();
         let loaded = self.derived().footprints.clone();
@@ -156,9 +160,13 @@ impl SheetView {
                     if current {
                         view.reflow.settling.clear();
                         view.apply_reflowed(&reflowed);
+                        if !reflowed.is_empty() {
+                            let body = job_notice::reflow_body(reflowed.len());
+                            view.tell_job_done("Settling routes", since.elapsed(), body, cx);
+                        }
                     } else {
                         // The board changed first: again, on it as it is.
-                        view.start_settle(cx);
+                        view.start_settle(since, cx);
                     }
                     cx.notify();
                 })

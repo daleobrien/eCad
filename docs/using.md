@@ -28,7 +28,9 @@ board selection. It is hidden when the drawing has no board.
 Focus is **Board** while you route, draw a pour, place a via, use a footprint tool, have a board item selected or have last clicked the board; otherwise it is **Schematic**. You switch it by clicking the chip, by choosing an activity that suits the other side (one that doesn't suit is greyed in the activity bar), or by running a Cmd-K command for the other side. Activities and palettes follow the focus (see Panels and activities below).
 
 Buttons grey out when they don't apply. Rest the pointer on a button for its
-name and a line on what it does; the same goes for the layers in the Layers activity, the pin types and the fields of a part's details. A layout can be changed by listing
+name and a line on what it does; the same goes for the layers in the Layers activity, the pin types and the fields of a part's details. VoiceOver reads
+the toolbar's buttons and the cards' small icon buttons by the same name and
+can press them. A layout can be changed by listing
 item names, one per line (`space` and `flexible-space` too), in
 `toolbar-schematic.txt` or `toolbar-pcb.txt` in eCad's state folder; a
 Customise Toolbar sheet is planned.

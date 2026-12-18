@@ -2180,3 +2180,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-18 — Text centred by GPUI, badges sized to their text
 
 - `draw_face_centered` lets GPUI centre the line (`TextAlign::Center` in a zero-wide box, new in GPUI 0.3) instead of working out its left edge. The board's note badges (a blocked route's reason, what a route pushes, the topological preview's note, a suggestion's crossing note) go through `draw_badge`, sized to the text as drawn (`text_width`) rather than guessed from the number of characters, and a bus's tooltip is as wide as its widest line.
+
+### 2026-12-18 — Icon buttons named for VoiceOver
+
+- The toolbar's buttons (`toolbar_button`) and the cards' icon buttons (`cards::icon_button`) carry GPUI 0.3's accessibility: role Button, their tooltip name as label (the toolbar's help line as description), selected when lit, and an accessible Click that does what a click does. Checked in the app: the buttons show in the macOS accessibility tree by name, and pressing **Via** through it picks the via tool.

@@ -121,6 +121,8 @@ pub(crate) fn icon_button(
     cx: &Context<SheetView>,
     act: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
 ) -> Stateful<Div> {
+    let act = std::rc::Rc::new(act);
+    let view = cx.entity().downgrade();
     let color = if on {
         rgb(ACCENT)
     } else {
@@ -142,16 +144,30 @@ pub(crate) fn icon_button(
         })
         .hover(|style| style.bg(rgb(HOVER_BG)))
         .tooltip(help_tip(tip, ""))
+        // Only an icon shows; say what it is to VoiceOver and the like.
+        .role(gpui::Role::Button)
+        .aria_label(tip)
+        .aria_selected(on)
         .child(small_icon(icon, 16.0, color))
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                cx.stop_propagation();
+            cx.listener({
+                let act = act.clone();
+                move |this, _ev: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    this.commit_edit(cx);
+                    act(this, cx);
+                    cx.notify();
+                }
+            }),
+        )
+        .on_a11y_action(gpui::AccessibleAction::Click, move |_, _window, cx| {
+            let _ = view.update(cx, |this, cx| {
                 this.commit_edit(cx);
                 act(this, cx);
                 cx.notify();
-            }),
-        )
+            });
+        })
 }
 
 /// A check box with `label` beside it: ticked and blue when `checked`.

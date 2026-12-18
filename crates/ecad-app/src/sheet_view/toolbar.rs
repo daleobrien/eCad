@@ -166,15 +166,28 @@ impl SheetView {
             .items_center()
             .justify_center()
             .tooltip(help_tip(label, help))
+            // Only an icon shows; say what it is to VoiceOver and the like.
+            .role(gpui::Role::Button)
+            .aria_label(label)
+            .aria_description(help)
+            .aria_selected(state.active)
             .child(icon_canvas(icon, color));
         if state.active {
             button = button.bg(rgb(ACTIVE_BG));
         }
         if state.enabled {
-            button = button.hover(|style| style.bg(rgb(HOVER_BG))).on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| this.perform(item, cx)),
-            );
+            let view = cx.entity().downgrade();
+            button = button
+                .hover(|style| style.bg(rgb(HOVER_BG)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                        this.perform(item, cx)
+                    }),
+                )
+                .on_a11y_action(gpui::AccessibleAction::Click, move |_, _window, cx| {
+                    let _ = view.update(cx, |this, cx| this.perform(item, cx));
+                });
         }
         button.into_any_element()
     }

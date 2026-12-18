@@ -2176,3 +2176,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-18 — Open Recent greyed out when empty
 
 - File ▸ Open Recent is a disabled submenu (GPUI 0.3's `Menu::disabled`) while there are no recent files, in place of a "No Recent Files" item tied to an action with no handler (`NoRecentFiles`, gone).
+
+### 2026-12-18 — Text centred by GPUI, badges sized to their text
+
+- `draw_face_centered` lets GPUI centre the line (`TextAlign::Center` in a zero-wide box, new in GPUI 0.3) instead of working out its left edge. The board's note badges (a blocked route's reason, what a route pushes, the topological preview's note, a suggestion's crossing note) go through `draw_badge`, sized to the text as drawn (`text_width`) rather than guessed from the number of characters, and a bus's tooltip is as wide as its widest line.

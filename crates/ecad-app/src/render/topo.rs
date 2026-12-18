@@ -65,11 +65,14 @@ pub(crate) fn paint_topo(
         }
     }
     let (x, y) = screen(topo.to);
-    let width = topo.note.chars().count() as f32 * 6.2 + 12.0;
-    let back = Bounds::new(point(px(x + 14.0), px(y - 27.0)), size(px(width), px(18.0)));
-    window.paint_quad(fill(back, board_colors::RATSNEST_BADGE).corner_radii(Corners::all(px(4.0))));
-    let label = point(px(x + 14.0 + width / 2.0), px(y - 18.0));
-    draw_text_centered(&topo.note, label, 11.0, board_colors::RATSNEST, window, cx);
+    draw_badge(
+        &topo.note,
+        x + 14.0,
+        y - 18.0,
+        board_colors::RATSNEST,
+        window,
+        cx,
+    );
 }
 
 /// Routes laid again as a footprint is dragged: each new track as a faint
@@ -105,13 +108,14 @@ pub(crate) fn paint_suggestions(
                 stroke_circle(centre, 10.0, 2.0, board_colors::CROSSING, window);
                 let text: String = why.reason.chars().take(MAX_NOTE).collect();
                 let (x, y): (f32, f32) = (centre.x.into(), centre.y.into());
-                let width = text.chars().count() as f32 * 6.2 + 12.0;
-                let back = Bounds::new(point(px(x + 14.0), px(y + 9.0)), size(px(width), px(18.0)));
-                window.paint_quad(
-                    fill(back, board_colors::RATSNEST_BADGE).corner_radii(Corners::all(px(4.0))),
+                draw_badge(
+                    &text,
+                    x + 14.0,
+                    y + 18.0,
+                    board_colors::CROSSING,
+                    window,
+                    cx,
                 );
-                let label = point(px(x + 14.0 + width / 2.0), px(y + 18.0));
-                draw_text_centered(&text, label, 11.0, board_colors::CROSSING, window, cx);
             }
         }
     }

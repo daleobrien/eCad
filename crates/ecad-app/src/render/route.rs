@@ -60,21 +60,16 @@ pub(crate) fn paint_route(
         stroke_screen_line(x, y - r, x, y + r, 1.0, ink, window);
         if let Some((at, reason)) = route.blocked {
             stroke_circle(view.sp(bs.pt(at)), 10.0, 2.0, ink, window);
-            let width = reason.chars().count() as f32 * 6.2 + 12.0;
-            let label = point(px(x + 14.0 + width / 2.0), px(y + 18.0));
-            let back = Bounds::new(point(px(x + 14.0), px(y + 9.0)), size(px(width), px(18.0)));
-            window.paint_quad(
-                fill(back, board_colors::RATSNEST_BADGE).corner_radii(Corners::all(px(4.0))),
+            draw_badge(
+                reason,
+                x + 14.0,
+                y + 18.0,
+                board_colors::RATSNEST,
+                window,
+                cx,
             );
-            draw_text_centered(reason, label, 11.0, board_colors::RATSNEST, window, cx);
         } else if let Some(note) = route.pushes {
-            let width = note.chars().count() as f32 * 6.2 + 12.0;
-            let label = point(px(x + 14.0 + width / 2.0), px(y + 18.0));
-            let back = Bounds::new(point(px(x + 14.0), px(y + 9.0)), size(px(width), px(18.0)));
-            window.paint_quad(
-                fill(back, board_colors::RATSNEST_BADGE).corner_radii(Corners::all(px(4.0))),
-            );
-            draw_text_centered(note, label, 11.0, board_colors::RATSNEST, window, cx);
+            draw_badge(note, x + 14.0, y + 18.0, board_colors::RATSNEST, window, cx);
         }
     }
 }

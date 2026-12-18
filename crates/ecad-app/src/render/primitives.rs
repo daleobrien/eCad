@@ -572,13 +572,12 @@ pub(crate) fn draw_face_centered(
         window
             .text_system()
             .layout_line(text, px(size_px), std::slice::from_ref(&run), None);
-    let width: f32 = layout.width.into();
     let ascent: f32 = layout.ascent.into();
     let descent: f32 = layout.descent.into();
     let line_height = (ascent + descent).max(size_px);
-    let cx_f: f32 = center.x.into();
     let cy_f: f32 = center.y.into();
-    let origin = point(px(cx_f - width / 2.0), px(cy_f - line_height / 2.0));
+    // GPUI centres the line on `center.x` (aligned in a zero-wide box).
+    let origin = point(center.x, px(cy_f - line_height / 2.0));
     let shared: SharedString = text.to_string().into();
     let shaped =
         window
@@ -587,11 +586,33 @@ pub(crate) fn draw_face_centered(
     let _ = shaped.paint(
         origin,
         px(line_height),
-        gpui::TextAlign::Left,
-        None,
+        gpui::TextAlign::Center,
+        Some(px(0.0)),
         window,
         cx,
     );
+}
+
+/// A short note in a rounded badge sized to its text: the badge's left
+/// edge at `left`, its middle at `mid_y` (screen pixels).
+pub(crate) fn draw_badge(
+    text: &str,
+    left: f32,
+    mid_y: f32,
+    ink: Rgba,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    const SIZE: f32 = 11.0;
+    const HEIGHT: f32 = 18.0;
+    let width = text_width(text, SIZE, window) + 12.0;
+    let back = Bounds::new(
+        point(px(left), px(mid_y - HEIGHT / 2.0)),
+        size(px(width), px(HEIGHT)),
+    );
+    window.paint_quad(fill(back, board_colors::RATSNEST_BADGE).corner_radii(Corners::all(px(4.0))));
+    let centre = point(px(left + width / 2.0), px(mid_y));
+    draw_text_centered(text, centre, SIZE, ink, window, cx);
 }
 
 /// How wide `text` is drawn at `size_px`, in pixels.
@@ -657,13 +678,12 @@ fn draw_bus_tip(view: &View, tip: &super::BusTip, window: &mut Window, cx: &mut 
     let anchor = view.sp(tip.at);
     let (x, y): (f32, f32) = (anchor.x.into(), anchor.y.into());
     let y = y + 6.0;
-    let longest = tip
+    let widest = tip
         .lines
         .iter()
-        .map(|l| l.chars().count())
-        .max()
-        .unwrap_or(0);
-    let w = longest as f32 * SIZE * 0.56 + 2.0 * PAD;
+        .map(|l| text_width(l, SIZE, window))
+        .fold(0.0, f32::max);
+    let w = widest + 2.0 * PAD;
     let h = tip.lines.len() as f32 * LINE + 2.0 * PAD;
     window.paint_quad(
         fill(

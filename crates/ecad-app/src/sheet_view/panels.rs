@@ -327,6 +327,9 @@ impl SheetView {
                     } else {
                         rgb(palette::WHITE)
                     };
+                    self.tab_stop(EditTarget::PlacementField { id, field }, move |this, cx| {
+                        this.start_placement_field_edit(id, field, cx)
+                    });
                     content = content.child(
                         div()
                             .flex()
@@ -416,6 +419,9 @@ impl SheetView {
             } else {
                 rgb(palette::WHITE)
             };
+            self.tab_stop(EditTarget::BoardField(field), move |this, cx| {
+                this.start_board_field_edit(field, cx)
+            });
             content = content.child(
                 div()
                     .flex()

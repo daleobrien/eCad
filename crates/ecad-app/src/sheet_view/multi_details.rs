@@ -251,6 +251,9 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) -> Div {
         let target = EditTarget::PartsField(field);
+        self.tab_stop(target, move |this, cx| {
+            this.start_parts_field_edit(field, cx)
+        });
         let editing = self.editing.as_ref().filter(|state| state.target == target);
         let spot = FieldSpot::default();
         let mixed = value.is_none() && editing.is_none();

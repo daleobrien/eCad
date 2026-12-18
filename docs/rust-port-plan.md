@@ -2188,3 +2188,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-18 — App-level tests on GPUI's test platform
 
 - `ecad-app` takes GPUI's `test-support` as a dev-dependency, for tests of the app itself on GPUI's test platform (no screen). The key equivalents moved into `key_bindings` in `main.rs`; tests there check they parse (`KeyBinding::new` with `secondary-` panicked at startup after GPUI 0.3, unseen by any test: the test fails on it), that `secondary-` is ⌘ on macOS and Ctrl elsewhere, and that the menus build. They only read the state folder. Turning the feature on rebuilds GPUI's Metal shaders, so the build needs `metal` reachable through `xcrun` (Xcode, or the Metal toolchain's `usr/bin` on `PATH`).
+
+### 2026-12-18 — Tab between card fields
+
+- While a card's field is being typed into, **Tab** commits it and starts the next field (**Shift-Tab** the one before, wrapping round), its text selected. Each field registers itself while drawn (`SheetView::tab_stop`, called from `edit_box` and the other card field rows: Board, Placement, the selected parts', footprints' rotation, copper, draft, shape, Arrange, title block), in drawing order, and the list is cleared at the start of each render (`sheet_view/tab_stops.rs`). A field not registered (a sheet label, Find, a sheet tab's name) keeps its old Tab behaviour; while routing (no field being edited) Tab still lays the route. Checked in the app on the Board card. Tests: `tab_stops.rs`.

@@ -409,6 +409,9 @@ impl SheetView {
     /// A small box for typing Arrange's `value`, showing it meanwhile.
     fn arrange_number(&self, board: bool, value: ArrangeValue, cx: &mut Context<Self>) -> Div {
         let target = EditTarget::Arrange { board, value };
+        self.tab_stop(target, move |this, cx| {
+            this.start_arrange_edit(board, value, cx)
+        });
         let editing = self.editing.as_ref().filter(|state| state.target == target);
         let spot = FieldSpot::with_inset(3.0);
         let shown = edit_text(

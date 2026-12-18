@@ -55,6 +55,9 @@ impl SheetView {
                 self.caret_on,
                 &spot,
             );
+            self.tab_stop(EditTarget::TitleField(field), move |this, cx| {
+                this.start_title_edit(field, cx)
+            });
             content = content.child(
                 div()
                     .flex()

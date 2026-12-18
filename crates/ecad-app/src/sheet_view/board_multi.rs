@@ -204,6 +204,9 @@ impl SheetView {
     /// set it for all.
     fn placements_rotation_row(&self, value: Option<String>, cx: &mut Context<Self>) -> Div {
         let target = EditTarget::PlacementsField(PlacementField::Rotation);
+        self.tab_stop(target, |this, cx| {
+            this.start_placements_field_edit(PlacementField::Rotation, cx)
+        });
         let editing = self.editing.as_ref().filter(|state| state.target == target);
         let spot = FieldSpot::default();
         let shown = if value.is_none() && editing.is_none() {

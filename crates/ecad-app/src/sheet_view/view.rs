@@ -5,6 +5,7 @@ use super::*;
 
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.clear_tab_stops();
         self.save_window_state(window);
         self.update_caret_blink(cx);
         self.sync_board();

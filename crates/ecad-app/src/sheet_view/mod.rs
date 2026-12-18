@@ -84,6 +84,7 @@ mod replace_panel;
 mod route_lay;
 mod route_plan;
 mod routing_job;
+mod tab_stops;
 pub(crate) use job_notice::on_job_notice_clicked;
 mod rules_classes;
 mod rules_edit;
@@ -171,6 +172,8 @@ pub struct SheetView {
     redo: Vec<Drawing>,
     clipboard: Vec<Part>,
     editing: Option<EditState>,
+    /// The cards' fields drawn last time, for Tab (`tab_stops.rs`).
+    tab_stops: tab_stops::TabStops,
     ink_color: RGBA,
     ink_width: f64,
     ink_style: LineStyle,

@@ -24,6 +24,7 @@ impl SheetView {
             save_text: false,
             autosave_scheduled: false,
             focus: cx.focus_handle(),
+            tab_stops: Default::default(),
             selection: HashSet::new(),
             hover: None,
             pin_lit: Vec::new(),

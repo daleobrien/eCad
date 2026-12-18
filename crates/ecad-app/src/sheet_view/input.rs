@@ -550,6 +550,7 @@ impl SheetView {
                     self.commit_edit(cx);
                     return;
                 }
+                "tab" if !command && self.tab_to_field(modifiers.shift, cx) => return,
                 _ => {
                     let typed = ev.keystroke.key_char.as_deref();
                     if let Some(edit) = self.editing.as_mut() {

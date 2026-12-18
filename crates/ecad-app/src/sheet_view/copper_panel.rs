@@ -149,6 +149,9 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) -> Div {
         let target = EditTarget::CopperField { id, field };
+        self.tab_stop(target, move |this, cx| {
+            this.start_copper_edit(id, field, cx)
+        });
         let editing = match &self.editing {
             Some(EditState { target: t, buffer }) if *t == target => Some(buffer.clone()),
             _ => None,

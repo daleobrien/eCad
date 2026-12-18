@@ -302,6 +302,13 @@ that label (in 1 mm steps, **⌥** for free); drag anywhere else on the part to
 move the whole part. Typing "R12" or "R?" on a reference sets its prefix and number. Double-click
 a pin's number or name to edit that one.
 
+In the panels' cards (a part's details, Placement, the Board settings, a
+track's, via's or pad's numbers, Arrange, the title block and the rest),
+**Tab** keeps what you typed and moves to the next field down, with its text
+selected so typing replaces it; **⇧Tab** goes back up. From the last field it
+wraps round to the first. (While routing on the board, **Tab** still lays the
+route.)
+
 Every editable box (labels on the sheet, the panel fields, the title block,
 the sheet tabs and Find) shows a blinking caret. **Click** in the text
 to put the caret there, **drag** or **shift-click** to select, **double-click**

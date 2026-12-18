@@ -275,6 +275,7 @@ impl SheetView {
     /// One editable value of draft `id`.
     fn draft_row(&self, board: &Board, id: Uuid, field: DraftField, cx: &mut Context<Self>) -> Div {
         let target = EditTarget::DraftField { id, field };
+        self.tab_stop(target, move |this, cx| this.start_draft_edit(id, field, cx));
         let editing = match &self.editing {
             Some(EditState { target: t, buffer }) if *t == target => Some(buffer.clone()),
             _ => None,

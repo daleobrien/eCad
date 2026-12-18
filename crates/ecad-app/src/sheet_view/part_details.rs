@@ -255,6 +255,7 @@ impl SheetView {
         cx: &mut Context<Self>,
         start: impl Fn(&mut Self, &mut Context<Self>) + Copy + 'static,
     ) -> Stateful<Div> {
+        self.tab_stop(target, start);
         let editing = self.editing.as_ref().filter(|state| state.target == target);
         let spot = FieldSpot::with_inset(BOX_INSET);
         let shown = edit_text(

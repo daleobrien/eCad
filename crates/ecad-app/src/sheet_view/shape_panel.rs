@@ -28,6 +28,9 @@ impl SheetView {
             };
             let spot = FieldSpot::default();
             let shown = edit_text(editing.as_ref(), field.value(item), self.caret_on, &spot);
+            self.tab_stop(EditTarget::Shape { part: id, field }, move |this, cx| {
+                this.start_shape_edit(id, field, cx)
+            });
             content = content.child(
                 div()
                     .flex()

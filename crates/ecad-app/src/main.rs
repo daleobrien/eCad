@@ -66,7 +66,6 @@ gpui::actions!(
         ImportKicadSymbols,
         ImportKicadSchematic,
         ClearRecent,
-        NoRecentFiles,
         ChooseLibraryFolder,
         ShowLibraryFolder,
         CommandPalette,
@@ -361,7 +360,8 @@ pub(crate) fn refresh_menus(cx: &mut App) {
     cx.defer(|cx| cx.set_menus(menus()));
 }
 
-/// File ▸ Open Recent, built from the stored list.
+/// File ▸ Open Recent, built from the stored list; greyed out (GPUI's
+/// `Menu::disabled`) while there are none.
 fn open_recent_menu() -> MenuItem {
     let files: Vec<PathBuf> = recent::files()
         .into_iter()
@@ -369,9 +369,9 @@ fn open_recent_menu() -> MenuItem {
         .collect();
     if files.is_empty() {
         return MenuItem::submenu(Menu {
-            disabled: false,
+            disabled: true,
             name: "Open Recent".into(),
-            items: vec![MenuItem::action("No Recent Files", NoRecentFiles)],
+            items: Vec::new(),
         });
     }
 

@@ -2172,3 +2172,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-18 — Settling routes notify too
 
 - Routes settling after a move (`reflow_live.rs`'s `start_settle`, timed from when settling began, across starts again) post the same notification when they took 5 s or more with the window in the background: "Settling routes finished", saying how many routes were laid again (`job_notice::reflow_body`). `tell_job_done` now takes the body. Compare's engine runs already went through `run_routing`, so they notified already; File ▸ Compare With has no long work. No saved field. Tests: `job_notice.rs`.
+
+### 2026-12-18 — Open Recent greyed out when empty
+
+- File ▸ Open Recent is a disabled submenu (GPUI 0.3's `Menu::disabled`) while there are no recent files, in place of a "No Recent Files" item tied to an action with no handler (`NoRecentFiles`, gone).

@@ -1,6 +1,7 @@
-//! A result line (one board × router, a line of `results.jsonl`) and a
-//! run's header (`run.json`), as E1 of `docs/routing_evals_plan.md` sets
-//! them out: written here, and read back by E2's compare.
+//! A result line (one board × router, a line of `results.jsonl`), a run's
+//! header (`run.json`) and its budget, as E1 of `docs/routing_evals_plan.md`
+//! sets them out: written here, read back by `--resume` and `--repeat`,
+//! and by E2's compare.
 
 use std::collections::BTreeMap;
 
@@ -14,8 +15,20 @@ use crate::routers::Way;
 pub struct ResultLine {
     pub board: String,
     pub router: String,
-    /// `ok`, `import_failed` or `panicked` (E1b adds `killed`, `crashed`).
+    /// Which time this board × router was routed, with `--repeat`: 2 and
+    /// on are written to `results.<pass>.jsonl`; 1 (or 0, unset) isn't
+    /// written.
+    #[serde(skip_serializing_if = "is_first")]
+    pub pass: usize,
+    /// `ok`, `import_failed`, `panicked` (caught in the child), `killed`
+    /// (past its limit, by the parent) or `crashed` (the child died with no
+    /// line).
     pub status: String,
+    /// Where a killed or crashed child had got to: `import`, `fill`,
+    /// `check` (the problems it starts with), `route`, `judge` (which
+    /// refills) or `picture`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
     /// What went wrong, when it isn't `ok`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -42,7 +55,8 @@ pub struct ResultLine {
     pub cpu_s: Option<f64>,
     pub fill_s: f64,
     pub refill_s: f64,
-    /// Peak memory, megabytes: E1b, once each result has its own process.
+    /// The child's peak memory, MiB (`ru_maxrss`); `None` in process (the
+    /// smoke test) or for a child that left no line.
     pub peak_mb: Option<f64>,
     pub copper: String,
     pub notes: usize,
@@ -54,17 +68,28 @@ pub struct ResultLine {
 impl ResultLine {
     /// A short line for the terminal.
     pub fn summary(&self) -> String {
+        let pass = if self.pass > 1 {
+            format!(" (pass {})", self.pass)
+        } else {
+            String::new()
+        };
         if self.status != "ok" {
             return format!(
-                "{} {}: {} {}",
+                "{} {}{pass}: {}{} {}",
                 self.board,
                 self.router,
                 self.status,
+                self.stage
+                    .as_deref()
+                    .map_or(String::new(), |s| format!(" in {s}")),
                 self.error.as_deref().unwrap_or("")
             );
         }
+        let peak = self
+            .peak_mb
+            .map_or(String::new(), |mb| format!(", {mb:.0} MiB"));
         format!(
-            "{} {}: {}/{} routed, gate {}{}, {:.1} mm, {} vias, {} steps{}, route {:.1} s, fill {:.1}+{:.1} s",
+            "{} {}{pass}: {}/{} routed, gate {}{}, {:.1} mm, {} vias, {} steps{}, route {:.1} s, fill {:.1}+{:.1} s{peak}",
             self.board,
             self.router,
             self.wanted.saturating_sub(self.open),
@@ -99,6 +124,12 @@ pub struct RunHeader {
     pub routers: Vec<String>,
     pub budget: Budget,
     pub jobs: usize,
+    /// How many times each board × router is routed, each in its own
+    /// process (`--repeat`): 1, or 2 to check the copper repeats.
+    pub repeat: usize,
+    /// eCad drawings routed beside the corpus's boards (`--extra`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra: Vec<String>,
     /// The settings file and its hash: E3.
     pub settings: Option<String>,
     pub machine: Machine,
@@ -106,11 +137,36 @@ pub struct RunHeader {
     pub started: String,
 }
 
-/// A run's budget.
+/// A run's budget: steps or seconds, never both.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Budget {
-    /// Asks to go on before a router is stopped.
-    pub steps: u64,
+    /// Asks to go on before a router is stopped (`--steps`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steps: Option<u64>,
+    /// Wall time routing before a router is stopped (`--seconds`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
+}
+
+impl Budget {
+    /// The flags that give a child this budget.
+    pub fn args(&self) -> Vec<String> {
+        match (self.steps, self.seconds) {
+            (_, Some(s)) => vec!["--seconds".into(), s.to_string()],
+            (Some(n), None) => vec!["--steps".into(), n.to_string()],
+            (None, None) => Vec::new(),
+        }
+    }
+
+    /// As a person reads it.
+    pub fn text(&self) -> String {
+        match (self.steps, self.seconds) {
+            (_, Some(s)) => format!("{s} s"),
+            (Some(n), None) => format!("{n} steps"),
+            (None, None) => "no budget".into(),
+        }
+    }
 }
 
 /// The machine a run ran on.
@@ -118,6 +174,10 @@ pub struct Budget {
 pub struct Machine {
     pub model: String,
     pub cores: usize,
+}
+
+fn is_first(pass: &usize) -> bool {
+    *pass <= 1
 }
 
 /// `x` to `places` decimal places, for lines a person reads.

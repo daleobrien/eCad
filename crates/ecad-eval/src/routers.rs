@@ -1,15 +1,19 @@
 //! The routers the eval runs, by name, each one call into `ecad-core`
-//! (E1 of `docs/routing_evals_plan.md`), and the steps budget handed to
-//! each through its go-on callback. A new engine or way is a new line here.
+//! (E1 of `docs/routing_evals_plan.md`), and the budget (steps or wall
+//! seconds) handed to each through its go-on callback. A new engine or way
+//! is a new line here.
 
 use ecad_core::engine::{engines, RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::suggest::{
     best_first, candidates_every, suggest_negotiated, suggest_steered, Suggestion,
 };
 use ecad_core::topo::Steer;
+use std::time::{Duration, Instant};
+
 use serde::{Deserialize, Serialize};
 
 use crate::board::Ready;
+use crate::judge::copper_hash;
 
 /// A router the eval runs.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -56,6 +60,10 @@ pub struct Way {
     pub name: String,
     pub routed: usize,
     pub clashes: usize,
+    /// A hash of the way's copper, so `--repeat` checks every way, not
+    /// only the one kept.
+    #[serde(default)]
+    pub copper: String,
 }
 
 /// What a router made of a board.
@@ -69,29 +77,34 @@ pub struct Routed {
     pub stopped: bool,
 }
 
-/// Counts a router's asks to go on, and says stop after `most`.
+/// Counts a router's asks to go on, and says stop after `most` of them
+/// or once `until` has passed.
 struct Budget {
     most: u64,
+    until: Option<Instant>,
     steps: u64,
     stopped: bool,
 }
 
 impl Budget {
-    /// Whether to go on: yes for the first `most` asks.
+    /// Whether to go on: yes for the first `most` asks, until `until`.
     fn go_on(&mut self) -> bool {
         self.steps += 1;
-        if self.steps > self.most {
+        if self.steps > self.most || self.until.is_some_and(|t| Instant::now() >= t) {
             self.stopped = true;
         }
         !self.stopped
     }
 }
 
-/// Route `board`'s wanted connections with `router`, stopping it after
-/// `steps` asks to go on.
-pub fn route(router: Router, board: &Ready, steps: u64) -> Routed {
+/// Route `board`'s wanted connections with `router`, stopping it at
+/// `budget`: after so many asks to go on, or so many seconds.
+pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> Routed {
     let mut budget = Budget {
-        most: steps,
+        most: budget.steps.unwrap_or(u64::MAX),
+        until: budget
+            .seconds
+            .map(|s| Instant::now() + Duration::from_secs_f64(s)),
         steps: 0,
         stopped: false,
     };
@@ -114,6 +127,7 @@ pub fn route(router: Router, board: &Ready, steps: u64) -> Routed {
                     name: c.name.clone(),
                     routed: c.routed,
                     clashes: c.clashes,
+                    copper: copper_hash(&c.suggestions),
                 })
                 .collect();
             let best = best_first(&found)

@@ -700,7 +700,10 @@ impl BoardCopper {
         let mut parent: Vec<usize> = (0..n).collect();
         let mut result: Vec<RatsnestLine> = Vec::new();
 
-        let mut by_net: HashMap<usize, Vec<usize>> = HashMap::new();
+        // Net by net, in order. Each net joins its own groups: a ratsnest
+        // line isn't copper, so where copper shorts two nets (a group with
+        // pads of both), one net's lines mustn't join the other's groups.
+        let mut by_net: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
         for (i, pad) in self.pads.iter().enumerate() {
             if let Some(net) = pad.net.filter(|n| only.is_none_or(|o| o.contains(n))) {
                 by_net.entry(net).or_default().push(i);
@@ -709,6 +712,9 @@ impl BoardCopper {
         for (net, members) in by_net {
             if members.len() < 2 {
                 continue;
+            }
+            for &a in &members {
+                parent[self.group[a]] = self.group[a];
             }
             let mut edges: Vec<(f64, usize, usize)> = Vec::new();
             for (x, &a) in members.iter().enumerate() {
@@ -1122,6 +1128,33 @@ fn pieces_touch(a: &[Vec<Pt>], b: &[Vec<Pt>]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_doesnt_hide_another_nets_connection() {
+        // Two groups of copper, each shorting a pad of net 0 to one of net
+        // 1. Each net still wants its own line between the two groups:
+        // net 0's line isn't copper, so it doesn't join them for net 1.
+        // (Sharing the joins between nets dropped one line, and which
+        // depended on the order a HashMap gave the nets.)
+        use crate::test_copper::pad;
+        let copper = BoardCopper {
+            pads: vec![
+                pad("A", 0.0, 0.0, 0),
+                pad("B", 10.0, 0.0, 0),
+                pad("C", 0.0, 2.0, 1),
+                pad("D", 10.0, 2.0, 1),
+            ],
+            tracks: Vec::new(),
+            vias: Vec::new(),
+            via_nets: Vec::new(),
+            zone_nets: Vec::new(),
+            group: vec![0, 1, 0, 1],
+            keepouts: Vec::new(),
+        };
+        let lines = copper.unrouted();
+        let found: Vec<(usize, (usize, usize))> = lines.iter().map(|l| (l.net, l.pads)).collect();
+        assert_eq!(found, [(0, (0, 1)), (1, (2, 3))]);
+    }
 
     #[test]
     fn same_numbered_pads_join_unless_surface_pads_on_opposite_faces() {

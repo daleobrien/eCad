@@ -869,7 +869,7 @@ what it's for.
 | Step | What | Done when |
 |---|---|---|
 | E1a (done) | the crate, `one` and `run` one board at a time, routers, judging, result lines | one corpus board end to end; the smoke test passes |
-| E1b | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | a full run, repeated to the same hashes (leaks fixed) |
+| E1b (done) | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | repeats to the same hashes (leaks fixed); **(changed)** the full run moved to E2 |
 | E2 | `score.rs`, `compare`, `baseline`; `baseline.json` committed | a run against itself is all "same"; a worse setting shows its boards |
 | E3a | `Tuning`, the constants moved | a full run with the same hashes |
 | E3b | `split`, `splits.json` | committed before any `tune` |
@@ -947,6 +947,103 @@ What the first runs showed (for E1b and after):
 - The smoke test's copper hashes match twice in one process; whether they
   match across processes (fresh `Uuid`s and `HashMap` seeds) is E1b's
   `--repeat`.
+
+### E1b: what was built (done)
+
+Done 2026-12-20. New in `crates/ecad-eval/src/`: `pool.rs` (the
+children), `picture.rs` (the SVGs); `main.rs`, `result.rs`, `routers.rs`,
+`board.rs` and `judge.rs` grew. What differs from the design above:
+
+- **Done without a full corpus run (changed).** A full run is days, not
+  hours: the 600-step `--repeat 2` run did 234 of 1,880 results in about
+  2.5 hours at 10 jobs (the biggest boards go first, so the rest is
+  quicker, but not enough), and 5,000 steps is several times that. E1b
+  closed on the parts below; a full run is E2's first job, unattended,
+  with E2 settling what keeps one affordable (a lower default, or the
+  boards that are always killed left out of `quick`).
+- **The kill limit (changed):** `--limit S` is the whole time a child
+  gets; without it, the seconds budget, or 20 minutes for a steps budget,
+  plus 5 minutes' grace. A child killed says the stage it was in
+  (`import`, `fill`, `check`, `route`, `judge` (it refills), `picture`):
+  the child prints `stage <name>` lines before its result line.
+- **A child exits when its stdin closes (changed):** the parent holds the
+  pipe, so stopping `run` leaves no children routing on.
+- **`crashed`** is a child that died without a line, with its exit status
+  or signal and the last lines it wrote to stderr in `error`. With
+  `ECAD_EVAL_SHOW` the children's stderr comes through.
+- **`peak_mb` is MiB** of `ru_maxrss` (bytes on macOS, KiB on Linux).
+- **`--seconds` (changed: wall time, not CPU)** stops the routers at a
+  time, as `--steps` at a count; one or the other, and `run.json`'s
+  `budget` says which (`{"steps": N}` or `{"seconds": S}`). A seconds
+  budget isn't repeatable, so `--repeat` wants steps.
+- **`--repeat N`** writes pass 1 to `results.jsonl` and pass k to
+  `results.k.jsonl` (a line's `pass`, left out for 1), each in its own
+  child, then `repeat.txt`: copper differences (the leaks) apart from
+  status differences (a kill near the limit is the machine's load, not a
+  leak), and the ways that differ. **Each way carries its own `copper`
+  hash (changed)**, so a repeat checks every way, not only the one kept.
+  Killed and crashed lines carry no hash.
+- **`--resume`** keeps every line written, killed and crashed too, and
+  refuses a different budget; without it a run's old results, notes,
+  pictures and `repeat.txt` go first.
+- **`--extra a.ecad,b.ecad` (changed: eCad drawings, a comma list):** the
+  board's tracks, vias and routes taken out, footprints from
+  `Library/Footprints`, the id the file's stem; `ECAD_CORPUS` isn't
+  needed with it. KiCad's count is empty for these.
+- **Biggest boards first (changed):** jobs go by file size, so the long
+  ones don't start last.
+- **Pictures** (`svg/<board>.<router>.svg`): outline, cut-outs and
+  keepouts, fills faint, tracks by layer, pads, vias; open connections as
+  red lines, gate problems as red rings; the title says routed, gate and
+  budget. **The picture takes in pads and tracks off the board (changed)**,
+  so a board whose outline is wrong still shows.
+- **A leak fixed in `ecad-core` (changed):** `BoardCopper::unrouted_of`
+  took nets from a `HashMap` and joined them all in one union-find, so
+  where copper shorts two nets (a group with pads of both) one net's
+  ratsnest lines hid the other's connections, and which net lost went
+  with the hash seed: `wanted` changed from run to run
+  (`Open-Muscle__OpenMuscle-FlexGrid__OM-FlexGrid-Flex_3d9dc0`, 33 to 75).
+  Now net by net in order, each from its own groups; tested
+  (`a_short_doesnt_hide_another_nets_connection`). K2/K3 still pass on all
+  235 boards.
+
+What the runs showed (Apple M3 Pro, 12 cores, 10 jobs):
+
+- **Repeats match after the fix:** 98 pairs on the corpus's biggest
+  boards at 600 steps, 20 on a small set at 5,000, and 36Keys (a scratch
+  copy, `--extra`) on all four routers: no copper differs. Before it,
+  only the FlexGrid board did.
+- **The biggest 30 boards at 600 steps** (pass 1, partial; killed lines
+  left out of the counts):
+
+  | Router | Clean | Breaking rules | Open | Killed | Routed | Route s, median / p90 / total | Peak MiB |
+  |---|---|---|---|---|---|---|---|
+  | `route` | 2 | 3 | 18 | 6 | 3,891 / 6,696 | 112 / 372 / 4,472 | 540 |
+  | `suggest-topo` | 3 | 3 | 18 | 5 | 5,098 / 6,813 | 67 / 494 / 4,743 | 229 |
+  | `suggest-maze` | 3 | 3 | 18 | 5 | 5,327 / 6,813 | 136 / 544 / 5,832 | 190 |
+  | `pathfinder` | 1 | 1 | 25 | 3 | 537 / 7,594 | 51 / 297 / 3,095 | 592 |
+
+  `pathfinder` lays nothing when stopped, and 19 of its 30 were.
+- **36Keys** (74 wanted, 5,000 steps): `suggest-topo` 69 in 3.4 s,
+  30 MiB; `suggest-maze` 71 in 4.8 s, 111 MiB; `pathfinder` 71 in 9.4 s,
+  274 MiB, gate 5 (TooClose); `route` 70 in 16.3 s, 155 MiB.
+- **Slowest fills:** `UzixLS__zx-sizif-128__sizif128_0b0235` 175 s (and
+  175 s again to refill), `daneski13__Junco__Junco` 150 s, `RKD` 61 s;
+  the rest under 12 s.
+- **Killed on every router, even at 600 steps:**
+  `rhaamo__kicad-amiga2000__amiga2000`, `sufst__pcb__16Ch-Sensor-Hub`,
+  both sizif128 boards; Junco on three. `camrbuss__pinci__pinci` has 48
+  connections, yet `route` took 978 s and `pathfinder` 734 s.
+- **`route` runs 0.2–0.5 s a step on hard boards,** so 5,000 steps can
+  pass the 25-minute limit. `CRImier__MyKiCad__vaio_re`'s `pathfinder` at
+  5,000 took 1,166 s and 943 MiB.
+- **Panel and board in one file:**
+  `DIYSynthMNL__Eurorack-Multi-Saturation-Module` (and probably
+  `TweetyDaBird Little_Big_Scroll_6`) has its outline taken from the
+  panel, the pads off it, and routes 0 of 166 on every router: an import
+  question, not a router's.
+- **Default jobs (half the cores) is slow for big runs;** 10 of 12 ran
+  without trouble at 36 GB.
 
 ### Tests (in `make check`)
 

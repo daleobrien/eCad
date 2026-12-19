@@ -1,8 +1,10 @@
 //! A board made ready to route (E1 of `docs/routing_evals_plan.md`): a
-//! corpus board's `unrouted.kicad_pcb` imported, its project file's rules
-//! added, its pours filled with eCad's own fill, the connections wanted
-//! (as Route with nothing selected), and the problem keys it starts with,
-//! so the routed board is judged only on new ones.
+//! corpus board's `unrouted.kicad_pcb` imported with its project file's
+//! rules, or an eCad drawing (`--extra`) with its laid copper taken away
+//! and its footprints from `Library/`; then its pours filled with eCad's
+//! own fill, the connections wanted (as Route with nothing selected), and
+//! the problem keys it starts with, so the routed board is judged only on
+//! new ones.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -11,6 +13,7 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use ecad_core::checks::{self, Rule};
 use ecad_core::connections::{Connections, End};
+use ecad_core::document::{load_drawing, load_footprint};
 use ecad_core::kicad::{import_board, BoardImport};
 use ecad_core::model::Drawing;
 use ecad_core::pour::fill_board;
@@ -73,11 +76,60 @@ impl Ready {
             relaxed,
             ..
         } = import;
+        Ok(Self::filled(
+            drawing,
+            footprints,
+            notes,
+            rule_notes,
+            custom_rules,
+            relaxed,
+        ))
+    }
 
+    /// eCad drawing `path`, its footprints from `Library/Footprints`, with
+    /// its tracks, vias and their records taken away.
+    pub fn from_ecad(path: &Path) -> Result<Self> {
+        let mut drawing =
+            load_drawing(path).with_context(|| format!("reading {}", path.display()))?;
+        if drawing.board_page_index().is_none() {
+            anyhow::bail!("{} has no board", path.display());
+        }
+        strip_board(&mut drawing);
+        let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Library/Footprints");
+        let mut footprints = HashMap::new();
+        for entry in std::fs::read_dir(&library)
+            .with_context(|| format!("reading {}", library.display()))?
+            .flatten()
+        {
+            if let Ok(footprint) = load_footprint(entry.path()) {
+                footprints.insert(footprint.name.clone(), footprint);
+            }
+        }
+        Ok(Self::filled(
+            drawing,
+            footprints,
+            Vec::new(),
+            0,
+            false,
+            Vec::new(),
+        ))
+    }
+
+    /// A board, filled, its wanted connections and starting problems found.
+    fn filled(
+        drawing: Drawing,
+        footprints: HashMap<String, Footprint>,
+        notes: Vec<String>,
+        rule_notes: usize,
+        custom_rules: bool,
+        relaxed: Vec<Rule>,
+    ) -> Self {
+        crate::stage("fill");
         let started = Instant::now();
         let fill = fill_board(&drawing, &footprints);
         let fill_s = started.elapsed().as_secs_f64();
 
+        crate::stage("check");
         let copper = BoardCopper::with_fills(&drawing, &footprints, Some(&fill));
         let wanted = Connections::new(&copper)
             .list
@@ -89,7 +141,7 @@ impl Ready {
             .into_iter()
             .map(|issue| issue.key)
             .collect();
-        Ok(Self {
+        Self {
             drawing,
             footprints,
             notes,
@@ -99,17 +151,21 @@ impl Ready {
             fill_s,
             wanted,
             start_keys,
-        })
+        }
     }
 }
 
 /// Take the tracks, vias and their records off the board in `import`.
 #[cfg(test)]
 pub fn strip_copper(import: &mut BoardImport) {
-    if let Some(board) = import
-        .drawing
+    strip_board(&mut import.drawing);
+}
+
+/// Take the tracks, vias and their records off the board in `drawing`.
+fn strip_board(drawing: &mut Drawing) {
+    if let Some(board) = drawing
         .board_page_index()
-        .and_then(|page| import.drawing.pages[page].board.as_mut())
+        .and_then(|page| drawing.pages[page].board.as_mut())
     {
         board.tracks.clear();
         board.vias.clear();

@@ -3,14 +3,18 @@
 //! again, the connections still open counted, the problems new since the
 //! board was made ready sorted into the gate (rules a fab or KiCad's DRC
 //! would fail), the board's relaxed rules and the rest, and the laid
-//! copper measured and hashed.
+//! copper measured and hashed. What was laid, the new fill and where the
+//! open connections and gate problems are stay in [`Judged`] for the
+//! picture.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 use ecad_core::checks::{self, Rule};
 use ecad_core::connections::Connections;
-use ecad_core::pour::fill_board;
+use ecad_core::geometry::Pt;
+use ecad_core::model::Drawing;
+use ecad_core::pour::{fill_board, Fill};
 use ecad_core::suggest::{figures_of, put, Suggestion};
 use ecad_core::BoardCopper;
 
@@ -72,10 +76,26 @@ pub struct Judged {
     pub copper: String,
     /// Each gate problem: its rule, message and place, board millimetres.
     pub gate_problems: Vec<String>,
+    /// Where each gate problem is, board millimetres.
+    pub gate_at: Vec<Pt>,
+    /// Each connection left open: its two pads' places.
+    pub open_ends: Vec<(Pt, Pt)>,
+    /// The board with the routing laid, its fill and its copper.
+    pub laid: Drawing,
+    pub fill: Vec<Fill>,
+    pub laid_copper: BoardCopper,
+}
+
+impl Judged {
+    /// Whether nothing is open and nothing broke the gate.
+    pub fn clean(&self) -> bool {
+        self.open == 0 && self.gate == 0
+    }
 }
 
 /// Judge `suggestions` routed on `board`.
 pub fn judge(board: &Ready, suggestions: &[Suggestion]) -> Judged {
+    crate::stage("judge");
     // 1. Lay every suggestion that found a way, as Lay route does.
     let mut laid = board.drawing.clone();
     for laying in suggestions.iter().filter_map(|s| s.result.as_ref().ok()) {
@@ -87,13 +107,16 @@ pub fn judge(board: &Ready, suggestions: &[Suggestion]) -> Judged {
     let refill_s = started.elapsed().as_secs_f64();
     // 3. Open: a connection a pour now makes is routed.
     let copper = BoardCopper::with_fills(&laid, &board.footprints, Some(&fill));
-    let open = Connections::new(&copper).list.len();
+    let open_list = Connections::new(&copper).list;
+    let open = open_list.len();
+    let open_ends = open_list.iter().map(|c| (c.from.at, c.to.at)).collect();
     // 4. Problems new since the board was made ready.
     let report = checks::run(&laid, &board.footprints, Some(&fill));
     let (mut gate, mut relaxed_problems) = (0, 0);
     let mut gate_by_rule = BTreeMap::new();
     let mut other = BTreeMap::new();
     let mut gate_problems = Vec::new();
+    let mut gate_at = Vec::new();
     for issue in report
         .open
         .iter()
@@ -107,7 +130,10 @@ pub fn judge(board: &Ready, suggestions: &[Suggestion]) -> Judged {
         } else {
             gate += 1;
             let at = match issue.place {
-                checks::Place::Board { at, .. } => format!(" at ({:.3}, {:.3})", at.x, at.y),
+                checks::Place::Board { at, .. } => {
+                    gate_at.push(at);
+                    format!(" at ({:.3}, {:.3})", at.x, at.y)
+                }
                 _ => String::new(),
             };
             gate_problems.push(format!("{name}: {}{at}", issue.message));
@@ -131,6 +157,11 @@ pub fn judge(board: &Ready, suggestions: &[Suggestion]) -> Judged {
         refill_s,
         copper: copper_hash(suggestions),
         gate_problems,
+        gate_at,
+        open_ends,
+        laid,
+        fill,
+        laid_copper: copper,
     }
 }
 

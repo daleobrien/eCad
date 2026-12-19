@@ -2,44 +2,73 @@
 //! and judged, a JSON line per board × router (E1 of
 //! `docs/routing_evals_plan.md`). The commands:
 //!
-//! - `ecad-eval one --board <id> --router <r> [--steps N]` routes one
-//!   board with one router and prints its line.
-//! - `ecad-eval run --name <n> [--routers r,…] [--boards part,…] [--steps N]`
-//!   routes the boards whose ids hold any `part` (every board by default)
-//!   with each router, one board at a time, and writes
-//!   `target/eval/<n>/`: `run.json`, `results.jsonl` and
-//!   `notes/<board>.txt`.
+//! - `ecad-eval one --board <id> --router <r> [--steps N | --seconds S]`
+//!   routes one board with one router, in this process, and prints its
+//!   line. `--extra <drawing.ecad>` in place of `--board` routes an eCad
+//!   drawing. `run` starts it as a child with `--child` (stage lines too),
+//!   `--out <dir>` (where its notes and picture go), `--pictures` and
+//!   `--pass`.
+//! - `ecad-eval run --name <n> [--routers r,…] [--boards part,…]
+//!   [--steps N | --seconds S] [--jobs N] [--limit S] [--extra a.ecad,…]
+//!   [--repeat 2] [--resume] [--pictures failed|all]` routes the boards
+//!   whose ids hold any `part` (every board by default) with each router,
+//!   each board × router a child of its own, `--jobs` at once (half the
+//!   cores by default), and writes `<target>/eval/<n>/`: `run.json`,
+//!   `results.jsonl` (`results.<pass>.jsonl` for repeats), `repeat.txt`,
+//!   `notes/<board>.txt` and `svg/<board>.<router>.svg`.
 //!
 //! The corpus is `--corpus <dir>`, else `ECAD_CORPUS`. With
-//! `ECAD_EVAL_SHOW` set, each gate problem is printed as it's found. Children side by
-//! side, the seconds budget, pictures and the rest are E1b.
+//! `ECAD_EVAL_SHOW` set, each gate problem is printed as it's found.
 //!
 //! `board` makes a board ready, `routers` routes it, `judge` judges what
-//! was routed, and `result` holds the lines written.
+//! was routed, `picture` draws it, `pool` runs the children, and `result`
+//! holds the lines written.
 
 mod board;
 mod judge;
+mod picture;
+mod pool;
 mod result;
 mod routers;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 
 use board::Ready;
+use picture::Pictures;
 use result::{rounded, Budget, Machine, ResultLine, RunHeader};
 use routers::Router;
 
 /// Asks to go on before a router is stopped, unless `--steps` says
 /// otherwise; set from E1a's first runs (see the plan).
 pub const DEFAULT_STEPS: u64 = 5_000;
+
+/// The wall time a child on a steps budget has before its grace: steps
+/// have no clock, so a child gets this, unless `--limit` says otherwise.
+pub const STEPS_LIMIT_S: f64 = 20.0 * 60.0;
+
+/// How long past its budget a child runs before it's killed.
+pub const GRACE_S: f64 = 5.0 * 60.0;
+
+/// Whether this process is a child of `run`, which reads its stages.
+static CHILD: AtomicBool = AtomicBool::new(false);
+
+/// In a child, say the stage it has got to (`pool` keeps the last, for
+/// a child it kills).
+pub fn stage(name: &str) {
+    if CHILD.load(Ordering::Relaxed) {
+        println!("stage {name}");
+    }
+}
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -55,11 +84,18 @@ fn main() -> Result<()> {
 }
 
 const USAGE: &str = "usage:
-  ecad-eval one --board <id> --router <r> [--steps N] [--corpus dir]
-  ecad-eval run --name <n> [--routers r,…] [--boards part,…] [--steps N] [--corpus dir]
+  ecad-eval one (--board <id> | --extra <drawing.ecad>) --router <r>
+                [--steps N | --seconds S] [--corpus dir]
+  ecad-eval run --name <n> [--routers r,…] [--boards part,…]
+                [--steps N | --seconds S] [--jobs N] [--limit S]
+                [--extra a.ecad,…] [--repeat N] [--resume]
+                [--pictures failed|all] [--corpus dir]
 routers: route, suggest-topo, suggest-maze, pathfinder";
 
-/// The flags after the command, `--name value` each.
+/// Flags that take no value.
+const SWITCHES: [&str; 2] = ["resume", "child"];
+
+/// The flags after the command: `--name value` each, or a switch alone.
 struct Flags(HashMap<String, String>);
 
 impl Flags {
@@ -70,6 +106,10 @@ impl Flags {
             let Some(name) = flag.strip_prefix("--") else {
                 bail!("expected a --flag, not {flag:?}\n{USAGE}");
             };
+            if SWITCHES.contains(&name) {
+                map.insert(name.to_string(), String::new());
+                continue;
+            }
             let Some(value) = it.next() else {
                 bail!("--{name} needs a value");
             };
@@ -82,29 +122,77 @@ impl Flags {
         self.0.get(name).map(String::as_str)
     }
 
+    fn has(&self, name: &str) -> bool {
+        self.0.contains_key(name)
+    }
+
     fn list(&self, name: &str) -> Option<Vec<String>> {
         self.get(name)
             .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
     }
 
-    fn steps(&self) -> Result<u64> {
-        match self.get("steps") {
-            Some(n) => n.parse().context("--steps takes a whole number"),
-            None => Ok(DEFAULT_STEPS),
+    fn number<T: std::str::FromStr>(&self, name: &str, or: T) -> Result<T> {
+        match self.get(name) {
+            Some(n) => n
+                .parse()
+                .ok()
+                .with_context(|| format!("--{name} takes a number, not {n:?}")),
+            None => Ok(or),
         }
     }
 
-    fn corpus(&self) -> Result<PathBuf> {
+    /// `--steps` or `--seconds`, not both; `DEFAULT_STEPS` without either.
+    fn budget(&self) -> Result<Budget> {
+        match (self.has("steps"), self.has("seconds")) {
+            (true, true) => bail!("give --steps or --seconds, not both"),
+            (_, true) => {
+                let seconds: f64 = self.number("seconds", 0.0)?;
+                if seconds <= 0.0 {
+                    bail!("--seconds must be more than 0");
+                }
+                Ok(Budget {
+                    steps: None,
+                    seconds: Some(seconds),
+                })
+            }
+            _ => Ok(Budget {
+                steps: Some(self.number("steps", DEFAULT_STEPS)?),
+                seconds: None,
+            }),
+        }
+    }
+
+    /// When a child is killed: after `--limit` seconds, else its budget's
+    /// seconds (the seconds budget, else [`STEPS_LIMIT_S`]) and the grace.
+    fn limit(&self, budget: &Budget) -> Result<Duration> {
+        let grace = budget.seconds.unwrap_or(STEPS_LIMIT_S) + GRACE_S;
+        Ok(Duration::from_secs_f64(
+            self.number("limit", grace)?.max(0.0),
+        ))
+    }
+
+    fn pictures(&self) -> Result<Pictures> {
+        match self.get("pictures") {
+            None => Ok(Pictures::Failed),
+            Some(p) => {
+                Pictures::by_name(p).with_context(|| format!("--pictures failed or all, not {p:?}"))
+            }
+        }
+    }
+
+    /// `--corpus`, else `ECAD_CORPUS`; `None` if neither is given.
+    fn corpus(&self) -> Result<Option<PathBuf>> {
         let dir = match self.get("corpus") {
             Some(dir) => PathBuf::from(dir),
-            None => PathBuf::from(
-                std::env::var("ECAD_CORPUS").context("give --corpus or set ECAD_CORPUS")?,
-            ),
+            None => match std::env::var_os("ECAD_CORPUS") {
+                Some(dir) => PathBuf::from(dir),
+                None => return Ok(None),
+            },
         };
         if !dir.join("boards").is_dir() {
             bail!("{} has no boards folder", dir.display());
         }
-        Ok(dir)
+        Ok(Some(dir))
     }
 
     fn routers(&self) -> Result<Vec<Router>> {
@@ -118,51 +206,181 @@ impl Flags {
     }
 }
 
+/// A board to route: a corpus board, or an eCad drawing (`--extra`).
+#[derive(Clone, Debug)]
+enum BoardRef {
+    Corpus { id: String, dir: PathBuf },
+    Extra(PathBuf),
+}
+
+impl BoardRef {
+    /// Its id in result lines and file names: the corpus's, or the
+    /// drawing's file name without `.ecad`.
+    fn id(&self) -> String {
+        match self {
+            Self::Corpus { id, .. } => id.clone(),
+            Self::Extra(path) => path
+                .file_stem()
+                .map_or_else(|| "extra".into(), |s| s.to_string_lossy().into_owned()),
+        }
+    }
+
+    /// The flags that name it to a child.
+    fn args(&self) -> Vec<String> {
+        match self {
+            Self::Corpus { id, .. } => vec!["--board".into(), id.clone()],
+            Self::Extra(path) => vec!["--extra".into(), path.display().to_string()],
+        }
+    }
+
+    fn load(&self) -> Result<Ready> {
+        match self {
+            Self::Corpus { dir, .. } => Ready::from_corpus(dir),
+            Self::Extra(path) => Ready::from_ecad(path),
+        }
+    }
+
+    /// Its file's size, so the biggest start first.
+    fn size(&self) -> u64 {
+        let file = match self {
+            Self::Corpus { dir, .. } => dir.join("unrouted.kicad_pcb"),
+            Self::Extra(path) => path.clone(),
+        };
+        std::fs::metadata(file).map_or(0, |m| m.len())
+    }
+}
+
+/// The `--extra` drawings, each checked to be there.
+fn extras(flags: &Flags) -> Result<Vec<PathBuf>> {
+    let paths: Vec<PathBuf> = flags
+        .list("extra")
+        .unwrap_or_default()
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    for path in &paths {
+        if !path.is_file() {
+            bail!("no drawing {}", path.display());
+        }
+    }
+    Ok(paths)
+}
+
 /// `one`: a board, a router, a line printed.
 fn one(flags: &Flags) -> Result<()> {
+    if flags.has("child") {
+        CHILD.store(true, Ordering::Relaxed);
+        // The parent holds stdin open; when it closes, the parent has gone.
+        std::thread::spawn(|| {
+            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            std::process::exit(3);
+        });
+    }
     let corpus = flags.corpus()?;
-    let Some(id) = flags.get("board") else {
-        bail!("one needs --board\n{USAGE}");
+    let board = match (flags.get("extra"), flags.get("board")) {
+        (Some(path), None) => BoardRef::Extra(PathBuf::from(path)),
+        (None, Some(asked)) => {
+            let corpus = corpus
+                .as_deref()
+                .context("give --corpus or set ECAD_CORPUS")?;
+            let id = board_id(corpus, asked)?;
+            BoardRef::Corpus {
+                dir: corpus.join("boards").join(&id),
+                id,
+            }
+        }
+        _ => bail!("one needs --board or --extra\n{USAGE}"),
     };
-    let id = board_id(&corpus, id)?;
     let router = flags
         .get("router")
         .context("one needs --router")
         .and_then(|n| Router::by_name(n).with_context(|| format!("no router {n:?}")))?;
-    let kicad = kicad_connections(&corpus);
-    let (lines, _) = evaluate(
-        &corpus.join("boards").join(&id),
-        &id,
-        &[router],
-        flags.steps()?,
-        kicad.get(&id).copied(),
+    let kicad = match (&board, &corpus) {
+        (BoardRef::Corpus { id, .. }, Some(corpus)) => kicad_connections(corpus).get(id).copied(),
+        _ => None,
+    };
+    let out = flags.get("out").map(PathBuf::from);
+    let pictures = flags.pictures()?;
+    stage("import");
+    let (mut line, notes) = evaluate(
+        &board,
+        router,
+        &flags.budget()?,
+        kicad,
+        out.as_deref().map(|dir| (dir, pictures)),
     );
-    for line in lines {
-        println!("{}", serde_json::to_string(&line)?);
+    line.pass = flags.number("pass", 1)?;
+    line.peak_mb = peak_mb();
+    if let Some(out) = &out {
+        if !notes.is_empty() {
+            write_whole(
+                &out.join("notes").join(format!("{}.txt", line.board)),
+                &notes,
+            )?;
+        }
     }
+    println!("{}", serde_json::to_string(&line)?);
     Ok(())
 }
 
-/// `run`: every board asked for, each router, one at a time.
+/// `run`: every board asked for × each router, each in a child, so many
+/// at once.
 fn run(flags: &Flags) -> Result<()> {
     let corpus = flags.corpus()?;
+    let extras = extras(flags)?;
     let Some(name) = flags.get("name") else {
         bail!("run needs --name\n{USAGE}");
     };
     let routers = flags.routers()?;
-    let steps = flags.steps()?;
-    let mut ids = board_ids(&corpus)?;
-    if let Some(parts) = flags.list("boards") {
-        ids.retain(|id| parts.iter().any(|p| id.contains(p.as_str())));
+    let budget = flags.budget()?;
+    let limit = flags.limit(&budget)?;
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let at_once: usize = flags.number("jobs", (cores / 2).max(1))?;
+    let repeat: usize = flags.number("repeat", 1)?;
+    if repeat == 0 {
+        bail!("--repeat is at least 1");
     }
-    if ids.is_empty() {
+    let resume = flags.has("resume");
+    let pictures = flags.pictures()?;
+
+    let mut boards: Vec<BoardRef> = Vec::new();
+    if let Some(corpus) = &corpus {
+        let mut ids = board_ids(corpus)?;
+        if let Some(parts) = flags.list("boards") {
+            ids.retain(|id| parts.iter().any(|p| id.contains(p.as_str())));
+        }
+        boards.extend(ids.into_iter().map(|id| BoardRef::Corpus {
+            dir: corpus.join("boards").join(&id),
+            id,
+        }));
+    } else if extras.is_empty() {
+        bail!("give --corpus or set ECAD_CORPUS (or route only --extra drawings)");
+    }
+    boards.extend(extras.iter().cloned().map(BoardRef::Extra));
+    if boards.is_empty() {
         bail!("no boards to run");
     }
 
     let out = target_dir().join("eval").join(name);
-    std::fs::create_dir_all(out.join("notes"))
-        .with_context(|| format!("making {}", out.display()))?;
-    let header = RunHeader {
+    if !resume && out.is_dir() {
+        // A fresh run: what an earlier run of this name wrote goes.
+        for entry in std::fs::read_dir(&out)?.flatten() {
+            let path = entry.path();
+            let ours = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                n == "notes" || n == "svg" || n == "repeat.txt" || n.starts_with("results")
+            });
+            if ours && path.is_dir() {
+                std::fs::remove_dir_all(&path)?;
+            } else if ours {
+                std::fs::remove_file(&path)?;
+            }
+        }
+    }
+    for folder in ["notes", "svg"] {
+        std::fs::create_dir_all(out.join(folder))
+            .with_context(|| format!("making {}", out.join(folder).display()))?;
+    }
+    let mut header = RunHeader {
         name: name.to_string(),
         ecad_commit: git(
             Path::new(env!("CARGO_MANIFEST_DIR")),
@@ -173,101 +391,311 @@ fn run(flags: &Flags) -> Result<()> {
             &["status", "--porcelain"],
         )
         .is_empty(),
-        corpus: corpus.display().to_string(),
-        corpus_commit: git(&corpus, &["rev-parse", "HEAD"]),
+        corpus: corpus
+            .as_ref()
+            .map_or_else(String::new, |c| c.display().to_string()),
+        corpus_commit: corpus
+            .as_ref()
+            .map_or_else(String::new, |c| git(c, &["rev-parse", "HEAD"])),
         routers: routers.iter().map(|r| r.name().to_string()).collect(),
-        budget: Budget { steps },
-        jobs: 1,
+        budget: budget.clone(),
+        jobs: at_once,
+        repeat,
+        extra: extras.iter().map(|p| p.display().to_string()).collect(),
         settings: None,
         machine: machine(),
         started: now_utc(),
     };
-    std::fs::write(out.join("run.json"), serde_json::to_string_pretty(&header)?)?;
-    let mut results = std::fs::File::create(out.join("results.jsonl"))?;
-    let kicad = kicad_connections(&corpus);
+    let header_path = out.join("run.json");
+    if resume {
+        if let Ok(text) = std::fs::read_to_string(&header_path) {
+            let old: RunHeader = serde_json::from_str(&text).context("reading run.json")?;
+            if old.budget != budget {
+                bail!(
+                    "{name} ran with {}; resume it with the same budget",
+                    old.budget.text()
+                );
+            }
+            header.started = old.started;
+        }
+    }
+    std::fs::write(&header_path, serde_json::to_string_pretty(&header)?)?;
+
+    // What's done already, and the files to add to, one per pass.
+    let mut files = Vec::new();
+    let mut done: Vec<HashSet<(String, String)>> = Vec::new();
+    for pass in 1..=repeat {
+        let path = results_path(&out, pass);
+        done.push(if resume {
+            read_results(&path)?
+                .into_iter()
+                .map(|l| (l.board, l.router))
+                .collect()
+        } else {
+            HashSet::new()
+        });
+        files.push(
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .with_context(|| format!("opening {}", path.display()))?,
+        );
+    }
+
+    // The jobs, biggest board first so the long ones don't come last; a
+    // board's repeats side by side.
+    boards.sort_by_key(|b| std::cmp::Reverse(b.size()));
+    let kicad = corpus.as_deref().map(kicad_connections).unwrap_or_default();
+    let exe = std::env::current_exe().context("finding ecad-eval")?;
+    let mut jobs = Vec::new();
+    for board in &boards {
+        let id = board.id();
+        for &router in &routers {
+            for pass in 1..=repeat {
+                if done[pass - 1].contains(&(id.clone(), router.name().to_string())) {
+                    continue;
+                }
+                let mut command = Command::new(&exe);
+                command
+                    .args(["one", "--child", "--router", router.name()])
+                    .args(["--pass", &pass.to_string()])
+                    .args(["--pictures", pictures.name()])
+                    .arg("--out")
+                    .arg(&out)
+                    .args(budget.args())
+                    .args(board.args());
+                if let Some(corpus) = &corpus {
+                    command.arg("--corpus").arg(corpus);
+                }
+                jobs.push(pool::Job {
+                    command,
+                    blank: ResultLine {
+                        board: id.clone(),
+                        router: router.name().to_string(),
+                        pass,
+                        kicad_connections: kicad.get(&id).copied(),
+                        ..ResultLine::default()
+                    },
+                });
+            }
+        }
+    }
+    let total = jobs.len();
     eprintln!(
-        "{} boards × {} routers, {steps} steps, into {}",
-        ids.len(),
+        "{} boards × {} routers{}, {} ({total} to run), {at_once} at once, killed after {} s, into {}",
+        boards.len(),
         routers.len(),
+        if repeat > 1 {
+            format!(" × {repeat}")
+        } else {
+            String::new()
+        },
+        budget.text(),
+        limit.as_secs(),
         out.display()
     );
-    for (n, id) in ids.iter().enumerate() {
-        eprintln!("[{}/{}] {id}", n + 1, ids.len());
-        let (lines, notes) = evaluate(
-            &corpus.join("boards").join(id),
-            id,
-            &routers,
-            steps,
-            kicad.get(id).copied(),
+    let started = Instant::now();
+    let mut finished = 0;
+    pool::run(jobs, at_once, limit, |line| {
+        finished += 1;
+        let file = &mut files[line.pass.max(1) - 1];
+        writeln!(file, "{}", serde_json::to_string(&line)?)?;
+        file.flush()?;
+        println!(
+            "[{finished}/{total} {:.0} s] {}",
+            started.elapsed().as_secs_f64(),
+            line.summary()
         );
-        std::fs::write(out.join("notes").join(format!("{id}.txt")), notes)?;
-        for line in lines {
-            writeln!(results, "{}", serde_json::to_string(&line)?)?;
-            results.flush()?;
-            println!("{}", line.summary());
-        }
+        Ok(())
+    })?;
+    if repeat > 1 {
+        let report = repeat_report(&out, repeat)?;
+        std::fs::write(out.join("repeat.txt"), &report)?;
+        print!("{report}");
     }
     Ok(())
 }
 
-/// Board `id` (in `dir`) made ready and routed by each of `routers`: a
-/// line each, and the board's notes.
-fn evaluate(
-    dir: &Path,
-    id: &str,
-    routers: &[Router],
-    steps: u64,
-    kicad_connections: Option<u64>,
-) -> (Vec<ResultLine>, String) {
-    let failed = |status: &str, error: String| -> Vec<ResultLine> {
-        routers
-            .iter()
-            .map(|r| ResultLine {
-                board: id.to_string(),
-                router: r.name().to_string(),
-                status: status.to_string(),
-                error: Some(error.clone()),
-                kicad_connections,
-                ..ResultLine::default()
-            })
-            .collect()
+/// Where pass `pass`'s lines go: `results.jsonl`, then `results.2.jsonl`…
+fn results_path(out: &Path, pass: usize) -> PathBuf {
+    if pass <= 1 {
+        out.join("results.jsonl")
+    } else {
+        out.join(format!("results.{pass}.jsonl"))
+    }
+}
+
+/// The lines in a results file; none if it isn't there.
+fn read_results(path: &Path) -> Result<Vec<ResultLine>> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(Vec::new());
     };
-    let ready = match catch_unwind(|| Ready::from_corpus(dir)) {
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).with_context(|| format!("a line of {}", path.display())))
+        .collect()
+}
+
+/// Each pass after the first set beside the first: every board × router
+/// whose copper (or any way's) or status differs.
+fn repeat_report(out: &Path, repeat: usize) -> Result<String> {
+    let first = read_results(&results_path(out, 1))?;
+    let mut report = String::new();
+    for pass in 2..=repeat {
+        let again = read_results(&results_path(out, pass))?;
+        report.push_str(&repeat_differences(&first, &again, pass));
+    }
+    Ok(report)
+}
+
+/// Lines `again` (pass `pass`) set beside `first`, as text: the counts,
+/// then a line for each board × router whose copper (or any way's)
+/// differs, which is a leaked order, then each whose status differs (one
+/// pass killed or crashed, the other not), which may be the machine (a
+/// child near its limit), not the code.
+fn repeat_differences(first: &[ResultLine], again: &[ResultLine], pass: usize) -> String {
+    let key = |l: &ResultLine| (l.board.clone(), l.router.clone());
+    let again: HashMap<_, _> = again.iter().map(|l| (key(l), l)).collect();
+    let (mut compared, mut not_ok) = (0, 0);
+    let (mut copper, mut status) = (Vec::new(), Vec::new());
+    let mut sorted: Vec<&ResultLine> = first.iter().collect();
+    sorted.sort_by_key(|l| key(l));
+    for a in sorted {
+        let Some(b) = again.get(&key(a)) else {
+            continue;
+        };
+        if a.status != b.status {
+            status.push(format!(
+                "{} {}: {} then {}",
+                a.board, a.router, a.status, b.status
+            ));
+            continue;
+        }
+        if a.status != "ok" {
+            not_ok += 1;
+            continue;
+        }
+        compared += 1;
+        let ways_a: BTreeMap<&str, &str> = a
+            .ways
+            .iter()
+            .map(|w| (w.name.as_str(), w.copper.as_str()))
+            .collect();
+        let ways: Vec<&str> = b
+            .ways
+            .iter()
+            .filter(|w| ways_a.get(w.name.as_str()) != Some(&w.copper.as_str()))
+            .map(|w| w.name.as_str())
+            .collect();
+        if a.copper != b.copper || !ways.is_empty() {
+            copper.push(format!(
+                "{} {}: copper {} then {}{}{}",
+                a.board,
+                a.router,
+                a.copper,
+                b.copper,
+                if a.open == b.open {
+                    String::new()
+                } else {
+                    format!(", open {} then {}", a.open, b.open)
+                },
+                if ways.is_empty() {
+                    String::new()
+                } else {
+                    format!(", ways differing: {}", ways.join("; "))
+                }
+            ));
+        }
+    }
+    let mut text = format!(
+        "repeat pass {pass}: {compared} compared, {} differ in copper, {} in status, {not_ok} not ok in both\n",
+        copper.len(),
+        status.len()
+    );
+    for line in copper.iter().chain(&status) {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
+}
+
+/// `board` made ready and routed by `router`: its line (bar the pass and
+/// peak memory), and the board's notes. With `picture`, a picture is drawn
+/// into its folder's `svg/` when its choice wants one.
+fn evaluate(
+    board: &BoardRef,
+    router: Router,
+    budget: &Budget,
+    kicad_connections: Option<u64>,
+    picture: Option<(&Path, Pictures)>,
+) -> (ResultLine, String) {
+    let id = board.id();
+    let blank = ResultLine {
+        board: id.clone(),
+        router: router.name().to_string(),
+        kicad_connections,
+        ..ResultLine::default()
+    };
+    let failed = |status: &str, error: String| ResultLine {
+        status: status.to_string(),
+        error: Some(error),
+        ..blank.clone()
+    };
+    let ready = match catch_unwind(AssertUnwindSafe(|| board.load())) {
         Ok(Ok(ready)) => ready,
         Ok(Err(e)) => return (failed("import_failed", format!("{e:#}")), String::new()),
         Err(panic) => return (failed("panicked", panic_message(&*panic)), String::new()),
     };
     let notes = notes_text(&ready);
-    let lines = routers
-        .iter()
-        .map(|&router| {
-            let line = catch_unwind(AssertUnwindSafe(|| route_and_judge(&ready, router, steps)));
-            let mut line = line.unwrap_or_else(|panic| ResultLine {
-                router: router.name().to_string(),
-                status: "panicked".to_string(),
-                error: Some(panic_message(&*panic)),
-                wanted: ready.wanted.len(),
-                ..ResultLine::default()
-            });
-            line.board = id.to_string();
-            line.kicad_connections = kicad_connections;
-            line
-        })
-        .collect();
-    (lines, notes)
+    let line = catch_unwind(AssertUnwindSafe(|| {
+        route_and_judge(&ready, router, budget, picture, &id)
+    }));
+    let mut line = line.unwrap_or_else(|panic| ResultLine {
+        wanted: ready.wanted.len(),
+        fill_s: rounded(ready.fill_s, 3),
+        ..failed("panicked", panic_message(&*panic))
+    });
+    line.board = id;
+    line.kicad_connections = kicad_connections;
+    (line, notes)
 }
 
 /// `ready` routed by `router` and judged: its line, bar the board's id and
-/// KiCad's count.
-fn route_and_judge(ready: &Ready, router: Router, steps: u64) -> ResultLine {
+/// KiCad's count; drawn into `picture`'s folder if it wants it.
+fn route_and_judge(
+    ready: &Ready,
+    router: Router,
+    budget: &Budget,
+    picture: Option<(&Path, Pictures)>,
+    id: &str,
+) -> ResultLine {
+    stage("route");
     let (started, cpu) = (Instant::now(), cpu_seconds());
-    let routed = routers::route(router, ready, steps);
+    let routed = routers::route(router, ready, budget);
     let route_s = started.elapsed().as_secs_f64();
     let cpu_s = cpu.zip(cpu_seconds()).map(|(a, b)| b - a);
     let judged = judge::judge(ready, &routed.suggestions);
     if std::env::var_os("ECAD_EVAL_SHOW").is_some() {
         for problem in &judged.gate_problems {
-            eprintln!("  {} {problem}", router.name());
+            eprintln!("  {id} {} {problem}", router.name());
+        }
+    }
+    if let Some((out, pictures)) = picture {
+        if pictures.wants(&judged) {
+            stage("picture");
+            let title = format!(
+                "{id} · {} · {}/{} routed · gate {} · {}",
+                router.name(),
+                ready.wanted.len().saturating_sub(judged.open),
+                ready.wanted.len(),
+                judged.gate,
+                budget.text()
+            );
+            let path = out.join("svg").join(format!("{id}.{}.svg", router.name()));
+            if let Err(e) = write_whole(&path, &picture::draw(&judged, &title)) {
+                eprintln!("{}: {e:#}", path.display());
+            }
         }
     }
     ResultLine {
@@ -298,6 +726,14 @@ fn route_and_judge(ready: &Ready, router: Router, steps: u64) -> ResultLine {
         ways: routed.ways,
         ..ResultLine::default()
     }
+}
+
+/// Write `text` to `path` whole: to a file of this process's own, then
+/// renamed, so children writing the same file never mix.
+fn write_whole(path: &Path, text: &str) -> Result<()> {
+    let part = path.with_extension(format!("part{}", std::process::id()));
+    std::fs::write(&part, text).with_context(|| format!("writing {}", part.display()))?;
+    std::fs::rename(&part, path).with_context(|| format!("writing {}", path.display()))
 }
 
 /// A board's notes file: what it starts with, then the import's and the
@@ -439,18 +875,35 @@ fn machine() -> Machine {
     }
 }
 
-/// The process's CPU time so far, user and system, every thread.
-fn cpu_seconds() -> Option<f64> {
+/// The process's resource use so far.
+fn usage() -> Option<libc::rusage> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
     // SAFETY: getrusage fills the struct it's handed when it returns 0.
-    let usage = unsafe {
+    unsafe {
         if libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) != 0 {
             return None;
         }
-        usage.assume_init()
-    };
+        Some(usage.assume_init())
+    }
+}
+
+/// The process's CPU time so far, user and system, every thread.
+fn cpu_seconds() -> Option<f64> {
+    let usage = usage()?;
     let seconds = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
     Some(seconds(usage.ru_utime) + seconds(usage.ru_stime))
+}
+
+/// The process's peak memory so far, MiB: `ru_maxrss` is bytes on macOS,
+/// KiB on Linux.
+fn peak_mb() -> Option<f64> {
+    let rss = usage()?.ru_maxrss as f64;
+    let bytes = if cfg!(target_os = "macos") {
+        rss
+    } else {
+        rss * 1024.0
+    };
+    Some(rounded(bytes / (1024.0 * 1024.0), 1))
 }
 
 /// Now, UTC, as `2026-12-19T10:04:05Z`.

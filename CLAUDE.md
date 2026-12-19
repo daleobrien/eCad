@@ -24,6 +24,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   menus and keys; `sheet_view/` is the editor (one `SheetView`, split by
   feature); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`
   files at the top keep UI choices in the state folder (`*.txt`).
+- `crates/ecad-eval/` — the routing eval (binary `ecad-eval`): KiCad corpus
+  boards routed by each router and judged, a JSON line each
+  (`docs/routing_evals_plan.md`, E1–E3).
 - `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`.
 - `Resources/` — macOS bundle `Info.plist` and icon.
 

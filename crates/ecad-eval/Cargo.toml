@@ -1,0 +1,17 @@
+[package]
+name = "ecad-eval"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "eCad's routing eval: KiCad corpus boards routed by each router and judged (docs/routing_evals_plan.md, E1–E3)."
+
+[[bin]]
+name = "ecad-eval"
+path = "src/main.rs"
+
+[dependencies]
+ecad-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+libc.workspace = true

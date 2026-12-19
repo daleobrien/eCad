@@ -49,7 +49,8 @@ have it stop when that step's checks pass.
 | K3 Rules | Opus 5.5, high | Sonnet 5.5, high | The mapping onto net classes and fab limits is the design; the code is plain once it's agreed. |
 | K4 In the app | none | Sonnet 5.5, medium | Follows the three KiCad imports already there. |
 | K5 KiCad 5 | none | Sonnet 5.5, high | The same parser with older names. |
-| E1–E3 | Opus 5.5, high | Opus 5.5, high | Designed after K2, when it's known what the boards look like in eCad. |
+| E1a, E1b, E3c | done (below) | Opus 5.5, high | Debugging against the corpus (leaked orders, slow fills) and judging what the numbers say. |
+| E2, E3a, E3b | done (below) | Sonnet 5.5, high | Plain once the design is agreed. |
 | Docs, any step | none | Haiku 5.5, low | When only `using.md`, the progress log and the `CLAUDE.md` map are left. |
 
 ## Where the boards live
@@ -503,22 +504,484 @@ its layout (a `boards/*/board.kicad_pcb` per board) is matched.
 
 ## E1–E3: the eval
 
-Designed after K2, in outline:
+Designed 2026-12-19, after K1–K5, against the corpus as eCad imports it
+and the routing code as it is. What changed from the first outline is
+marked **(changed)**.
 
-- **E1 Runner:** a binary that routes every board × engine × setting from
-  `unrouted.kicad_pcb`, with a fixed seed, thread count and time budget,
-  then runs the design check. One JSON line per run: connections routed of
-  all, problems, length against the straight lines, vias, time, peak
-  memory, and the import notes. An SVG of each result.
-- **Scoring:** problems are a gate, not a weight; then connections routed;
-  then length and vias. Totals are a geometric mean of each board against
-  its baseline, so one big board doesn't decide. The corpus's tiers
-  (clean, ≥ 98% connected, open) and its easy / medium / hard split are
-  reported as they are, so eCad can be set against TraceMaker's numbers.
-- **E2 Compare:** two runs side by side, board by board, every board that
-  got worse in red even when the total got better. A `baseline.json` kept
-  in the repo and updated on purpose.
-- **E3 Tuning:** routing's settings (costs, rip-up rounds, grid pitch, via
-  price) moved into one struct the runner can set; searched on a training
-  split; kept only if no worse on a held-out split chosen before any
-  tuning.
+### What shapes it
+
+- **No randomness, but maybe no determinism (changed).** Nothing in
+  `ecad-core` takes a seed, so the outline's "fixed seed" has nothing to
+  fix. But the import makes fresh `Uuid`s (v4) for every part, placement
+  and track, and each `HashMap` is seeded afresh, so an order leaking from
+  either into routing gives a different result each run. E1 checks for it
+  (Determinism, below) before E2 trusts a difference.
+- **Routing is one thread, bar the topological map,** which builds each
+  layer on its own (`topo/mod.rs`, `thread::scope`). So the runner runs
+  boards side by side, and records CPU time as well as wall time.
+- **Pours.** `unrouted.kicad_pcb` keeps its zones but not their fills.
+  The app counts connections with its own fill (`derived.rs`,
+  `BoardCopper::with_fills`) and Route routes those, so the eval does the
+  same: eCad's fill (`pour::fill_board`) before routing, to find what's
+  wanted, and again after, to judge (the corpus refills before DRC too).
+  KiCad's fills in `board.kicad_pcb` can't be used: they are poured round
+  the designer's tracks. eCad's fill took 12 minutes on one board (1,231
+  pours): see Budget.
+- **Route is `candidates_every`** with both engines
+  (`candidates_card.rs`), stopped through its `each` callback with the
+  ways done so far kept. That callback is where a budget goes.
+- **No board picture to reuse:** `svg.rs` and `plot.rs` draw schematic
+  pages. The eval draws its own.
+- **The corpus brings splits, groups and a baseline:** `splits.json`
+  (easy / medium / hard), `groups.json` (size, stackup, technology, the
+  `difficulty-*` tiers, `clean-reference`), and
+  `baselines/tracemaker-30s.json` (per board: `connections`, `open`,
+  `drv`, `clean`, `seconds`). Its `connections` is KiCad's count of
+  unconnected items on the unrouted board, not eCad's, so the two are
+  shown side by side, never mixed.
+
+### A crate of its own: `crates/ecad-eval` **(changed)**
+
+A new workspace member, binary `ecad-eval`, on `ecad-core`, `serde`,
+`serde_json`, `anyhow` and `libc` (for `getrusage`; `ecad-core` stays as
+it is). `make check` builds, lints and tests it like the others; only a
+corpus run needs `ECAD_CORPUS`.
+
+| File | Holds |
+|---|---|
+| `main.rs` | the commands: `run`, `one`, `compare`, `baseline`, `split`, `tune` |
+| `board.rs` | a board made ready: import, rules, fill, what's wanted, the problems it starts with |
+| `routers.rs` | the routers by name, each one call into `ecad-core` |
+| `judge.rs` | the routed board laid, refilled, checked and measured |
+| `result.rs` | a result line and a run's header, read and written |
+| `score.rs` | a board's verdict, the totals, the geometric means |
+| `compare.rs` | E2 |
+| `picture.rs` | the SVG |
+| `tune.rs` | E3's search |
+
+### E1: the runner
+
+```
+ecad-eval run --name <name> [--routers r,…] [--boards part,…]
+              [--split train|held-out|quick|all] [--steps N | --seconds S]
+              [--jobs N] [--settings file.json] [--extra drawing.ecad]
+              [--repeat 2] [--resume] [--pictures failed|all]
+```
+
+writes `target/eval/<name>/` (under `target/`, so never committed: the
+pictures are the boards' own geometry, under their own licences):
+
+- `run.json`: eCad's commit and whether the tree was dirty, the corpus's
+  commit, routers, budget, jobs, settings and their hash, the machine
+  (model, cores), when it started.
+- `results.jsonl`: one line per board × router, written as each ends, so
+  a run stopped part way keeps what it did and `--resume` carries on.
+- `notes/<board>.txt`: the import and rule notes, once per board.
+- `svg/<board>.<router>.svg`.
+
+**One process per board × router (changed from "a binary").** The parent
+runs `ecad-eval one --board <id> --router <r> …` as children, `--jobs` at
+once (default half the cores, so the map's layer threads have room). A
+child prints its line and exits. That gives each result its own peak
+memory (`getrusage(RUSAGE_SELF).ru_maxrss`: bytes on macOS, KiB on
+Linux) and CPU time, a hard limit (the parent kills a child past it and
+writes its line, `status: "killed"`), and survives a stack overflow or
+abort (`"crashed"`). A panic is caught in the child: `"panicked"`, with
+its message.
+
+#### A board made ready (`board.rs`)
+
+1. `import_board` on `unrouted.kicad_pcb`, then `add_rules` with
+   `board.kicad_pro` and `board.kicad_dru`. An error is
+   `"import_failed"`.
+2. Fill the pours with eCad's fill, timed (`fill_s`).
+3. What's wanted: every connection in `Connections::new` of the filled
+   copper, as Route with nothing selected (`wanted_connections`).
+4. The problems it starts with: `checks::run` with the fill, kept by key.
+   The routed board is judged only on keys not among these, so the
+   designer's own problems (overlapping courtyards, K3's `DIFFERENCES`)
+   aren't the router's.
+
+Each child makes its board ready again: it takes seconds, and children
+that share nothing are simpler. If the fill turns out to dominate, cache
+it per board under `target/eval/cache/`, keyed by eCad's commit; not
+before it's measured.
+
+#### The routers (`routers.rs`)
+
+A router is a name and one call. It gives the suggestions to lay and,
+where it tries several ways, each `Candidate`'s name and figures.
+
+| Name | Calls | Why |
+|---|---|---|
+| `route` | `candidates_every` with `[&TOPOLOGICAL, &MAZE]`, push `None`; the best by `best_first` | the Route button, exactly |
+| `suggest-topo` | `suggest_steered`, topological engine | one way, the cheapest: the default engine alone |
+| `suggest-maze` | `suggest_steered`, Maze | the grid engine alone |
+| `pathfinder` | `suggest_negotiated` | negotiated congestion alone |
+
+No push: an unrouted board has nothing laid to push. A new engine or way
+is a new line here.
+
+#### Budget **(changed)**
+
+A time limit makes a result depend on the machine and on what else is
+running, so there are two:
+
+- **Steps (`--steps`, the default):** how many times the router asks its
+  callback whether to go on (about one connection routed, once). Stopping
+  after N is the same anywhere, so two runs differ only where the code
+  does. The default is set from E1a's first runs: enough that most
+  medium boards finish.
+- **Seconds (`--seconds`):** wall time, for setting eCad against
+  TraceMaker's 30 s. Never used to keep or drop a change.
+
+A router stopped by its budget keeps what it found (`stopped: true`).
+The fills aren't in the budget (TraceMaker's seconds leave out KiCad's
+refill too) but are recorded. The parent kills a child at its budget plus
+5 minutes; a board killed while filling (`stage: "fill"`) is listed as one
+to measure eCad's fill on (K2's open item).
+
+#### Judging (`judge.rs`)
+
+1. **Lay** every routed suggestion on a copy of the drawing as Lay route
+   does (`accept_all_suggestions`; the code session finds the core calls
+   it makes, `suggest::put` and `Pours::put`, and makes the same).
+2. **Refill**, timed (`refill_s`).
+3. **Open:** `Connections` on the refilled copper; `routed = wanted −
+   open`. A connection a pour now makes is routed, as in KiCad's DRC.
+4. **Problems:** `checks::run` with the new fill, new keys only, counted
+   by rule. The **gate** is the board rules that a fab or KiCad's DRC
+   would fail: TooClose, NarrowForFab, NearEdge, the hole gap, via and
+   keepout problems (the code session lists the `Rule`s in one `GATE`,
+   each with why). Not in it: NarrowForNet (K3: a class width is what
+   KiCad routes at, not a least), Unrouted (that is `open`), the stand-in
+   schematic's rules, and the rules in the board's `relaxed`, which are
+   counted apart (`relaxed_problems`) so a board can be judged with them
+   too.
+5. **Measures** of what was laid: track length, straight-line length of
+   the connections routed, vias, bends and sharp ones, worst detour (as
+   Candidates score them, `figures_of`), and a hash of the copper (each
+   track's points and each via to 1 µm, sorted, as `same_copper`
+   compares).
+
+#### A result line
+
+```json
+{"board":"0rax__esphome-xiao-base__pcb","router":"route","status":"ok",
+ "stopped":false,"wanted":28,"open":0,"kicad_connections":28,
+ "gate":0,"gate_by_rule":{},"relaxed_problems":0,"other":{"NarrowForNet":3},
+ "length_mm":312.4,"direct_mm":281.0,"vias":6,"bends":41,"sharp":0,
+ "worst_detour":1.9,"steps":3121,"route_s":4.2,"cpu_s":5.0,"fill_s":0.4,
+ "refill_s":0.5,"peak_mb":180,"copper":"9f3c…","notes":4,"rule_notes":1,
+ "custom_rules":true,
+ "ways":[{"name":"Topological · Shortest first","routed":28,"clashes":0}]}
+```
+
+`kicad_connections` is the corpus's count (from the TraceMaker file), for
+the side by side.
+
+#### Pictures (`picture.rs`)
+
+One SVG per result, y flipped as `svg.rs` does: outline and cut-outs,
+pads, tracks coloured by layer (inner ones faint), vias, the fill faint,
+each open connection as a red straight line, each gate problem as a red
+ring. Plain SVG text, no new crate. By default only results that aren't
+clean are drawn (`--pictures all` for every one).
+
+#### Determinism
+
+`--repeat 2` routes every board × router twice, in separate processes,
+and lists each whose copper hash differs. E1 is done when a full corpus
+run repeats to the same hashes. Each difference is a leaked order (a
+`HashMap` walked, a sort by `Uuid`), fixed in `ecad-core` with a test.
+Until then E2 can't tell a change from noise.
+
+#### Extra boards
+
+`--extra <drawing.ecad>` adds an eCad drawing (footprints from
+`Library/`) as a board, routed with its laid copper taken away. 36Keys is
+measured with the rest, so the routing plan's numbers carry on.
+
+### Scoring (`score.rs`)
+
+**A board's verdict** for one router, first that applies:
+
+1. Not `ok` (crashed, killed, import failed): **failed**.
+2. `gate > 0`: **breaks rules**, however much it routed (problems are a
+   gate, not a weight).
+3. `open == 0`: **clean**; else **open**, with `routed / wanted`.
+
+The corpus's tiers (clean, ≥ 98% connected, open) are shown too, worked
+out the same way.
+
+**Quality**, on a board left clean: `q = length_mm + VIA_MM × vias`
+(`suggest::cost::VIA_MM`, so a via weighs what it does in Candidates),
+and `detour = length_mm / direct_mm`.
+
+**A run's totals, per router:**
+
+- boards clean, breaking rules, open, failed; connections routed of all
+  (Σ routed / Σ wanted), the number to set beside TraceMaker's 94.5%;
+- the same per split and group (`splits.json`, `groups.json`), a row
+  each;
+- time: median, 90th percentile and total of `route_s` and `cpu_s`; the
+  largest `peak_mb`;
+- for a `--seconds 30` run only, against TraceMaker: boards clean in
+  both, in eCad only, in TraceMaker only; each one's share routed on
+  KiCad's count.
+
+**Against a baseline** (another run or `baseline.json`), per router, on
+the boards in both:
+
+- **open ratio:** the geometric mean of `(open_new + 1) / (open_base +
+  1)`. The +1 keeps 0 → 1 open finite, and a big board with 80 open can't
+  drown a small one going from 0 to 2.
+- **quality ratio:** the geometric mean of `q_new / q_base`, on boards
+  clean in both.
+- **time ratio:** the geometric mean of `cpu_s` ratios, on boards taking
+  1 s or more in either.
+
+Better means, in this order: fewer boards breaking rules; more clean; a
+lower open ratio; a lower quality ratio. Time is a limit, not a score: a
+time ratio over 1.25 is said at the top whatever else changed.
+
+### E2: compare
+
+`ecad-eval compare <base> <new> [--router r] [--md file] [--fail-on-worse]`,
+each a run folder or `baseline.json`.
+
+- **First,** each router's totals, base → new, the three ratios, and a
+  one-line verdict ("better: 3 more clean, open ratio 0.91").
+- **Then every board that got worse, in red,** whatever the totals did: a
+  verdict that dropped, more open, new gate problems, a quality ratio over
+  1.02, or CPU time over 1.5× and 2 s more. Each with both lines' numbers
+  and its picture.
+- **Then the boards that got better,** in green. Boards the same are
+  counted, not listed.
+- Boards in one run only are listed apart. Different budgets or settings
+  refuse (`--anyway` to go on); different machines or job counts hide
+  the time columns, with a line saying why.
+- `--md` writes it as Markdown for the progress log; `--fail-on-worse`
+  exits 1 when any board's verdict dropped.
+
+**`baseline.json`**, in `crates/ecad-eval/`: per board × router the
+verdict, wanted, open, gate, length, vias, `cpu_s`, steps and copper
+hash, plus the run's header. No geometry, so nothing of the boards'
+own is in the repo (their names are the corpus manifest's, CC0). Written
+by `ecad-eval baseline <run>`, from a run with the default budget in
+steps (so it compares on any machine), and committed on purpose with the
+routing change it measures.
+
+**How a routing change is measured from now on** (for the Measure
+sections in `routing_algorithms_plan.md`, in place of throwaway 36Keys
+tests):
+
+1. While working: `run --split quick`, then `compare` with
+   `crates/ecad-eval/baseline.json`.
+2. Before keeping: the same on `--split train`; every worse board looked
+   at in its picture, and fixed or explained in the progress log.
+3. Kept: `ecad-eval baseline` on that run, committed with the change.
+
+### E3: tuning
+
+#### E3a: the settings in one struct
+
+`ecad-core/src/tuning.rs`: `Tuning`, a field per price or limit routing
+chooses, grouped by where it is used. Facts of geometry (`STEPS`) and
+words (`NO_WAY`) stay constants.
+
+| Group | Today's constants (a start) |
+|---|---|
+| `maze` | `MAZE_PITCH`, `BEND_COST`, `AGAINST`, `MAZE_SEARCH_LIMIT`, `MAZE_CELLS` |
+| `negotiate` | `NEGOTIATE_ROUNDS`, `NEGOTIATE_STALL`, `NEGOTIATE_WIDEN`, `PRESENT_FIRST`, `PRESENT_GROWTH`, `PRESENT_MOST`, `HISTORY_STEP` |
+| `topo` | `VIA_COST`, `SEARCH_LIMIT`, `STEER_SAMPLE` |
+| `rip_up` | `RIP_REACH`, `RIP_AT_ONCE`, `RIP_RETRIES`, `RIP_MOST` |
+| `cost` | `VIA_MM`, `BEND_MM`, `SHARP_MM`, `DETOUR`, `MARGIN`, `MARGIN_CAP`, `PUSH_MM` |
+| `best` | `PATHFINDER_MOST`, `MCTS_MOST_ROUTINGS`, `MCTS_C`, `MCTS_STUCK` |
+| `push` | `PUSH_TOLL` |
+
+The code session goes through every `const` in `engine/`, `suggest/`,
+`topo/`, `route/`, `laid/`, `shove/` and `band/` (about 90) and says in
+the struct's doc which stayed constants and why.
+
+- `Tuning::default()` is today's values exactly; a test says so, field
+  by field.
+- `serde` with every field optional, so a settings file names only what
+  it changes. Never in a drawing: no format revision.
+- **How code reaches it:** `tuning::current()`, a `&'static Tuning` from
+  a process-wide `OnceLock`, `Default` when unset. Only `ecad-eval` sets
+  it, once, at start, from `--settings` (one process per result makes
+  that safe). The other way, a `&Tuning` on `Setup` and passed to every
+  free function that reads one, changes dozens of signatures in nine
+  folders for values the app never changes. If the app ever lets a person
+  set one (a via's price, say), that field moves onto `Setup` then.
+- **Its check:** a full run before and after gives the same copper hash
+  on every board. E3a changes no behaviour.
+
+#### E3b: splits
+
+`crates/ecad-eval/splits.json`, made once by `ecad-eval split` and
+committed before any tuning. Changing it later takes a progress-log entry
+saying why.
+
+- **held-out:** a quarter (about 59 boards), within each of six strata
+  (easy / medium / hard × two / four layers), the ids with the lowest
+  FNV-1a hashes, so it can be remade and checked.
+- **train:** the rest (about 176), and any `--extra` board.
+- **quick:** 30 of train, 5 per stratum the same way, for runs while
+  working.
+
+#### E3c: the search
+
+`ecad-eval tune --router r --knob group.field=v1,v2,… [--knob …] [--grid] [--split quick|train]`
+
+- One knob at a time by default, each value against `Default` with the
+  rest left; `--grid` for two that work together
+  (`negotiate.present_first × present_growth`). Each value is a `run`
+  with its settings, compared with the default's run on the same split.
+  A table lists the values best first by Scoring's order, time over
+  1.25× marked.
+- Tune on `quick`; the best two or three values go to a full `train`
+  run.
+- **Held-out:** the one value kept on train is run once on held-out, and
+  kept if held-out is no worse by Scoring's order (no more boards breaking
+  rules, no fewer clean, open and quality ratios at most 1.0) with a time
+  ratio under 1.25. Every look at held-out goes in
+  `crates/ecad-eval/tuning.md` (knob, value, train and held-out numbers,
+  kept or not), so it can't be worn out unseen; after ten looks, ask
+  whether to draw a fresh one (PCBench's boards, say).
+- Kept: the value becomes `Tuning::default()`'s, the baseline is run and
+  committed again, and the progress log has the numbers.
+
+Not in E3: black-box search over many knobs at once (Bayesian,
+evolutionary). A train run is hours, and one knob at a time keeps each
+change explainable. Revisit once it's known which knobs matter.
+
+### What a run costs
+
+To check in E1: 235 boards × 4 routers, most done in seconds, the big
+ones at their budget, `route` the most. At 30 s, about 4 hours of CPU
+at worst, half an hour at 8 jobs. `quick` should take minutes; that's
+what it's for.
+
+### Steps
+
+| Step | What | Done when |
+|---|---|---|
+| E1a (done) | the crate, `one` and `run` one board at a time, routers, judging, result lines | one corpus board end to end; the smoke test passes |
+| E1b | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | a full run, repeated to the same hashes (leaks fixed) |
+| E2 | `score.rs`, `compare`, `baseline`; `baseline.json` committed | a run against itself is all "same"; a worse setting shows its boards |
+| E3a | `Tuning`, the constants moved | a full run with the same hashes |
+| E3b | `split`, `splits.json` | committed before any `tune` |
+| E3c | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |
+
+### E1a: what was built (done)
+
+Done 2026-12-19. `crates/ecad-eval/src/`: `main.rs` (`one`, `run`),
+`board.rs` (`Ready::from_corpus`, `Ready::from_text`), `routers.rs`
+(`Router`, `route`, the steps budget), `judge.rs` (`judge`, `GATE`,
+`copper_hash`), `result.rs` (`ResultLine`, `RunHeader`), and `tests.rs`
+(the smoke test). Run one board at a time in one process; everything the
+Steps table gives E1b is still E1b. What differs from the design above:
+
+- **The default budget is 5,000 steps (changed: a number now).** First
+  runs, with no limit, on nine medium boards of 28 to 135 connections:
+  `route` asks to go on about 18–21 times per connection wanted (every
+  way, its rip-up twin, Bus, PathFinder and Tree search), `pathfinder`
+  about 4, `suggest-topo` and `suggest-maze` once. The largest medium
+  board has 144 connections on KiCad's count (eCad's `wanted` is never
+  more), so `route` needs about 3,000 there: 5,000 lets every medium
+  board finish with room, and stops `route` part way on hard boards above
+  about 240 connections (the median hard board has 266). At their rates
+  the other three should finish every corpus board inside it (the most
+  is 499 connections, about 2,000 steps for `pathfinder`); not yet
+  measured on hard boards. `--steps` sets another.
+- **`libc` came in E1a (changed),** for CPU time: `getrusage(RUSAGE_SELF)`
+  before and after routing (user and system, every thread), as a
+  difference, since one process runs many results. `peak_mb` is `null`
+  until E1b's children.
+- **A board is made ready once per board, not per router (changed),**
+  since `run` is in process; E1b's children make it again each.
+- **Laying is `suggest::put` (changed):** what Lay route does
+  (`accept_all_suggestions` → `put_laying` → `put`). `Pours::put` is `put`
+  plus forgetting a cached fill, which the judge has no use for.
+- **`GATE`** is TooClose (it holds the hole gap too: holes closer than the
+  fab's), NarrowForFab, NearEdge, TrackOffBoard, ViaSpan and InKeepout,
+  each with why in `judge.rs`. Every other new problem is counted by rule
+  in `other`.
+- **`figures_of` is public in `ecad-core` (changed),** so the eval
+  measures as Candidates score; nothing else in `ecad-core` changed.
+- **PathFinder stopped by its budget lays nothing (changed):**
+  `suggest_negotiated` returns `None` when stopped, so `stopped: true`
+  comes with everything open, unlike the others, which keep what they
+  laid.
+- **Status** is `ok`, `import_failed` or `panicked` (a panic is caught in
+  process, with its message in `error`); `killed` and `crashed` are E1b.
+- **The output folder** is cargo's target folder (`CARGO_TARGET_DIR`,
+  else the one the binary was built in), `eval/<name>/`: `target/` only
+  when that's where cargo builds. With `ECAD_EVAL_SHOW` set, each gate
+  problem is printed with its place.
+- **The smoke test** is a unit test of the binary (`src/tests.rs`), not a
+  library's: no `lib.rs` was needed.
+
+What the first runs showed (for E1b and after):
+
+- **eCad's fill is fast on these boards:** 0.003–0.1 s each way. The slow
+  one (12 minutes, 1,231 pours) wasn't among them.
+- **`route` is slow on some small boards:** `beekeeb__piantor__keyboard_pcb`,
+  28 connections, took 92 s (the same board's other copy 27 s).
+- **Routers lay tracks off the board** where the outline is concave:
+  `0rax__esphome-xiao-base__pcb`'s outline has a deep notch for its
+  module, and every router crosses it (`TrackOffBoard`, `NearEdge` in the
+  gate).
+- **Pour joins come apart when the board is refilled:** on
+  `siderakb__pmw3610-pcb__pmw3610_pcb`, `suggest-maze` routes 33 of 35
+  suggestions, but 8 connections are open once the routed board is
+  refilled: 8 with islands kept too, and only the 2 not routed when the
+  pours are taken as joining their net's pads. Tracks laid later cut the pour links earlier connections
+  counted on. A way's own `routed` is therefore not the judged count: the
+  result line's `ways` shows both.
+- **eCad wants fewer connections than KiCad counts** (16 against 28 on
+  the XIAO board): eCad's fill joins pads before routing that KiCad's
+  unfilled count doesn't. The two are side by side in each line.
+- The smoke test's copper hashes match twice in one process; whether they
+  match across processes (fresh `Uuid`s and `HashMap` seeds) is E1b's
+  `--repeat`.
+
+### Tests (in `make check`)
+
+- `score.rs`, `compare.rs`: verdicts, the +1 open ratio, the geometric
+  means, refusing different budgets, a worse board listed when the totals
+  are better; from hand-written result lines.
+- A smoke test through the same `board.rs` and `judge.rs` the binary
+  uses, in process: K1's `two_parts.kicad_pcb` (with its `.kicad_pro`) and
+  its 4-layer blind-via board, their tracks and vias taken out after
+  import, routed by every router: everything routed, gate 0, and the same
+  hash twice.
+- `Tuning::default()` against the old constants; a settings file with
+  one field changes only that one.
+- `splits.json` remade from the manifest is the one committed, with the
+  strata above.
+
+Corpus runs stay outside `make check`, as K2's do.
+
+### Docs
+
+- `CLAUDE.md`'s Layout: `crates/ecad-eval/`.
+- `routing_algorithms_plan.md`'s "Conventions for every step": measure
+  with the eval, as above, not a throwaway 36Keys test.
+- A progress-log entry per step, with its run's totals.
+- Not `using.md`: nothing in it is something a person using eCad sees.
+
+### Left for later
+
+- **Judging by KiCad's DRC:** write the routed board out as a
+  `.kicad_pcb` and run `kicad-cli pcb drc`, as the corpus's baselines are
+  judged. Needs a board exporter eCad hasn't got; until then the 22
+  `custom-rules` boards are judged without their custom rules, and
+  flagged (`custom_rules`).
+- **PCBench**, with its routers' results as more baselines (K5 says how).
+- **eCad's fill against KiCad's** (K2's open item), starting with the
+  boards E1 finds slow to fill.
+- **Placement:** move parts, then route and judge the same way (the
+  corpus is built for it).

@@ -585,7 +585,7 @@ fn score(
 /// The figures of `suggestions` as a way's: routed, length, vias,
 /// bends, straight length and worst detour; no clashes and no margin
 /// (`score` adds those).
-pub(crate) fn figures_of(suggestions: &[Suggestion]) -> Figures {
+pub fn figures_of(suggestions: &[Suggestion]) -> Figures {
     let layings: Vec<_> = suggestions
         .iter()
         .filter_map(|s| s.result.as_ref().ok())

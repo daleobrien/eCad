@@ -23,8 +23,8 @@ mod why;
 
 pub use bus::{bus_bundles, suggest_bus, Bused, BUS_LEAST, BUS_TRUNK_LEAST};
 pub use candidates::{
-    best_first, candidates_among, candidates_each, candidates_every, candidates_using, ways_tried,
-    Candidate, BUS_SHARE, MCTS_SHARE, PATHFINDER_SHARE,
+    best_first, candidates_among, candidates_each, candidates_every, candidates_using, figures_of,
+    ways_tried, Candidate, BUS_SHARE, MCTS_SHARE, PATHFINDER_SHARE,
 };
 pub use mcts::{suggest_mcts, Searched, MCTS_KNOT};
 pub use negotiate::{suggest_negotiated, Negotiated};

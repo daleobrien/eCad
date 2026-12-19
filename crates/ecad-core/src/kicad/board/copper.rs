@@ -59,7 +59,7 @@ pub(crate) fn read(
             Some(head) if head.starts_with("gr_") => shape(item, layers, nets, board, fills, notes),
             // A footprint's zones (an antenna's keep-out) are in board
             // coordinates already.
-            Some("footprint") => {
+            Some("footprint" | "module") => {
                 for z in item.children("zone") {
                     zone(z, layers, nets, board, fills, notes);
                 }
@@ -233,10 +233,10 @@ fn zone(
             .children("filled_polygon")
             .into_iter()
             .filter(|f| {
+                // KiCad 5's fill has no layer of its own: the zone's.
                 f.child("layer")
                     .and_then(|l| l.atom(1))
-                    .and_then(|n| layers.get(n))
-                    == Some(layer)
+                    .is_none_or(|n| layers.get(n) == Some(layer))
             })
             .filter_map(|f| f.child("pts"))
             .map(|pts| open_polygon(pts_of(pts)))

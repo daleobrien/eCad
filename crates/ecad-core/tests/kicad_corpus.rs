@@ -31,26 +31,19 @@ use ecad_core::kicad::{import_board, parse, BoardImport, SExpr};
 use ecad_core::{Board, BoardCopper, Netlist};
 
 /// Boards left out, with the reason. Empty: every board passes.
-const LEFT_OUT: &[(&str, &str)] = &[
-    (
-        "Hydra-Designs__project-hydra-meshtastic-pcb__meshtastic-diy",
-        KICAD_5,
-    ),
-    ("JaninaWibker__jdkbd__jade", KICAD_5),
-    ("Miceuz__i2c-moisture-sensor__i2c-moist-sensor", KICAD_5),
-    ("Miceuz__rs485-moist-sensor__rs485-moist-sensor", KICAD_5),
-    ("RespiraWorks__Ventilator__pressure_XGZP6897A", KICAD_5),
-    ("openeew__openeew-sensor__pcb", KICAD_5),
-];
-
-const KICAD_5: &str = "a KiCad 5 file (modules), K5";
+const LEFT_OUT: &[(&str, &str)] = &[];
 
 /// KiCad's own pads on each net, read straight from the file: by net
 /// name, the pads with that net and the pins (reference, pad name) they
 /// are.
 fn kicad_pads(root: &SExpr) -> BTreeMap<String, (usize, BTreeSet<(String, String)>)> {
     let mut nets: BTreeMap<String, (usize, BTreeSet<_>)> = BTreeMap::new();
-    for footprint in root.children("footprint") {
+    // KiCad 5 calls a footprint a `module`.
+    let footprints = root
+        .children("footprint")
+        .into_iter()
+        .chain(root.children("module"));
+    for footprint in footprints {
         let reference = footprint_reference(footprint);
         for pad in footprint.children("pad") {
             let Some(net) = pad.child("net") else {

@@ -138,7 +138,7 @@ says which Claude model and effort suits each step.)
 
 ## Stage 11: routing evals
 
-- [ ] **K1–K5:** KiCad board import: a `.kicad_pcb` as a drawing with a
+- [x] **K1–K5:** KiCad board import: a `.kicad_pcb` as a drawing with a
   stand-in schematic, checked on a corpus of real boards, with the board's
   own rules; in the app as File ▸ Import ▸ KiCad Board….
 - [ ] **E1–E3:** the eval: every engine on every corpus board, runs

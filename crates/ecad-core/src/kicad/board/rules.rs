@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::BoardImport;
 use crate::checks::Rule;
+use crate::kicad::SExpr;
 use crate::model::Drawing;
 use crate::net_props::{BaseClass, NetClass};
 use crate::netlist::Netlist;
@@ -32,7 +33,12 @@ impl BoardImport {
         if !json.is_object() {
             bail!("the project file isn't a KiCad project (.kicad_pro)");
         }
-        apply(&mut self.drawing, &json, &mut self.notes);
+        apply(
+            &mut self.drawing,
+            &json,
+            "The project file",
+            &mut self.notes,
+        );
         self.relaxed = relaxed(&json["board"]["design_settings"]["rule_severities"]);
         if !self.relaxed.is_empty() {
             let names: Vec<&str> = self.relaxed.iter().map(|r| r.slug()).collect();
@@ -225,8 +231,76 @@ fn patterns(net_settings: &Value) -> Vec<(&str, &str)> {
         .unwrap_or_default()
 }
 
+/// A KiCad 5 board's rules, from its own file: `(setup …)` for the
+/// minimums and each `(net_class …)` as the project file's JSON has it, so
+/// they come in as [`BoardImport::add_rules`] brings in a project's.
+pub(super) fn from_file(root: &SExpr, drawing: &mut Drawing, notes: &mut Vec<String>) {
+    let classes = root.children("net_class");
+    if classes.is_empty() {
+        return;
+    }
+    let number = |item: &SExpr, key: &str| item.child(key).and_then(|c| c.number(1));
+    let default_via = classes
+        .iter()
+        .find(|c| c.atom(1) == Some("Default"))
+        .map(|c| (number(c, "via_dia"), number(c, "via_drill")));
+    let mut list = Vec::new();
+    for class in &classes {
+        let Some(name) = class.atom(1) else {
+            continue;
+        };
+        let mut json = serde_json::json!({ "name": name });
+        for (from, to) in [("trace_width", "track_width"), ("clearance", "clearance")] {
+            if let Some(v) = number(class, from) {
+                json[to] = v.into();
+            }
+        }
+        // Every KiCad 5 class has a via size; only one unlike Default's
+        // is the class's own.
+        let via = (number(class, "via_dia"), number(class, "via_drill"));
+        if name != "Default" && Some(via) != default_via {
+            json["via_diameter"] = via.0.into();
+            json["via_drill"] = via.1.into();
+        }
+        if name != "Default" {
+            let nets: Vec<&str> = class
+                .children("add_net")
+                .into_iter()
+                .filter_map(|n| n.atom(1))
+                .collect();
+            json["nets"] = nets.into();
+        }
+        list.push(json);
+    }
+    let mut rules = serde_json::Map::new();
+    if let Some(setup) = root.child("setup") {
+        for (from, to) in [
+            ("trace_min", "min_track_width"),
+            ("via_min_size", "min_via_diameter"),
+            ("via_min_drill", "min_through_hole_diameter"),
+        ] {
+            if let Some(v) = number(setup, from) {
+                rules.insert(to.to_string(), v.into());
+            }
+        }
+    }
+    // KiCad 5 has no board-wide clearance: the least any class asks.
+    if let Some(least) = classes
+        .iter()
+        .filter_map(|c| number(c, "clearance"))
+        .min_by(f64::total_cmp)
+    {
+        rules.insert("min_clearance".to_string(), least.into());
+    }
+    let json = serde_json::json!({
+        "board": { "design_settings": { "rules": rules } },
+        "net_settings": { "classes": list },
+    });
+    apply(drawing, &json, "The board file", notes);
+}
+
 /// The board's rules from the project file `json`, onto `drawing`.
-fn apply(drawing: &mut Drawing, json: &Value, notes: &mut Vec<String>) {
+fn apply(drawing: &mut Drawing, json: &Value, source: &str, notes: &mut Vec<String>) {
     let Some(page) = drawing.board_page_index() else {
         return;
     };
@@ -235,7 +309,7 @@ fn apply(drawing: &mut Drawing, json: &Value, notes: &mut Vec<String>) {
     let (limits, missing) = fab_limits(rules);
     if !missing.is_empty() {
         notes.push(format!(
-            "The project file has no {}; KiCad's default came in.",
+            "{source} has no {}; KiCad's default came in.",
             missing.join(", ")
         ));
     }

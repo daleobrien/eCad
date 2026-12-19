@@ -2,7 +2,7 @@
 //! polygon and curve on it (on the board or in a footprint), joined end to end
 //! into loops. The largest loop is the outline; loops inside it are cut-outs.
 
-use super::{arc_line, circle_line, open_polygon, pts_of, Frame, Notes};
+use super::{arc_line, circle_line, is_footprint, open_polygon, pts_of, Frame, Notes};
 use crate::board_copper::polygon_contains;
 use crate::geometry::Pt;
 use crate::kicad::footprint::xy;
@@ -23,7 +23,7 @@ pub(crate) fn read(root: &SExpr, notes: &mut Notes) -> Option<Outline> {
     let mut open: Vec<Vec<Pt>> = Vec::new();
     let mut closed: Vec<Vec<Pt>> = Vec::new();
     for item in root.items() {
-        if item.head() == Some("footprint") {
+        if is_footprint(item) {
             let frame = Frame::of(item);
             for child in item.items() {
                 shape(child, frame, &mut open, &mut closed);

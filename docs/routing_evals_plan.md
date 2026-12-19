@@ -30,7 +30,7 @@ the eval on top of it.
 | K2 | **Corpus check**: every corpus board imports, and its designer's routing leaves nothing unrouted | The corpus is its own test of the importer: any open connection is an importer bug. |
 | K3 | **Rules** from `.kicad_pro`: classes, widths, clearances, fab minimums | Without the board's own rules a route can't be judged. Checked on the 77 clean boards. |
 | K4 | **In the app**: File ▸ Import ▸ KiCad Board… | Lets a person look at a board the eval did badly on. Not needed by the eval itself. |
-| K5 | **KiCad 5 boards** (PCBench) | A second corpus with other routers' results to compare with. Optional. |
+| K5 | **KiCad 5 boards** | The corpus has six, and PCBench (a second corpus with other routers' results) is all KiCad 5. |
 | E1 | **Runner**: every board × engine, results as JSON | Needs K2 (boards that import right) and K3 (rules to check against). |
 | E2 | **Compare** two runs, board by board | What makes a change a keep or a drop. |
 | E3 | **Tuning**: settings in one struct, searched on a held-out split | Needs E2. |
@@ -94,9 +94,8 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport>;
 `BoardCopper::new` already takes the footprints as a map, so the eval
 never writes a footprint file; only the app import (K4) does.
 
-Files from KiCad 6 to 10 (`kicad_pcb` with `footprint`). KiCad 5's
-`module` is K5; until then it is refused with an error naming K5's
-words.
+Files from KiCad 5 to 10 (`kicad_pcb` with `footprint`, or KiCad 5's
+`module`, K5).
 
 ### Coordinates
 
@@ -342,8 +341,8 @@ It prints a failing board as soon as it's checked, then a total.
 `ECAD_CORPUS_ONLY` checks the boards whose names hold it and prints each
 open connection; `ECAD_CORPUS_SKIP` skips some. In release it takes 15 s.
 
-**Result: 229 of 235 pass.** Left out (`LEFT_OUT`): 6 KiCad 5 files
-(modules), for K5. It began at 96. What it found, each now fixed:
+**Result: 235 of 235 pass** (229 before K5 read the 6 KiCad 5 files,
+which were `LEFT_OUT`). It began at 96. What it found, each now fixed:
 
 - KiCad joins copper that overlaps; `BoardCopper` joined only corners on
   copper. Now tracks side by side, a track's edge on a pad, a via's ring
@@ -475,11 +474,32 @@ board's footprints go into `Library/Footprints`, named after the board
 (`<board> R_0603.ecadfoot`) so they never overwrite the user's own. Update
 `using.md` and `library.md`.
 
-## K5: KiCad 5 boards
+## K5: KiCad 5 boards (done)
 
-PCBench's boards are KiCad 5: `module` for `footprint`, net classes in
-the board file itself (`net_class … (add_net …)`), older layer and pad
-words. Same importer, older names, with a fixture of each.
+**Done 2026-12-19.** `import_board` reads KiCad 5 files (`module` for
+`footprint`) with the same parser. What differed:
+
+- `module` is a footprint (`kicad::board::footprints`, `is_footprint`,
+  also in the outline and a footprint's own zones). Pad, text, layer and
+  arc words were already read (`.kicad_mod` import has the older names);
+  `gr_arc` as centre, start and angle was too.
+- A zone's `filled_polygon` has no `layer` of its own: it is the zone's.
+- The net classes and minimums are in the board file, not a project:
+  `(net_class Name "" (clearance …) (trace_width …) (via_dia …) (add_net …))`
+  and `(setup (trace_min …) (via_min_size …) (via_min_drill …))`. A board
+  from before KiCad 6 (file version before 20211014, or with a `module`)
+  has them read as the project file's JSON would hold them
+  (`rules::from_file`, then the same `apply`), so a class, its width and
+  gap, and each net's class come in as in K3. KiCad 5 has no board-wide
+  clearance: the least any class asks is the gap. A class's via size is
+  noted only when it differs from Default's (every class has one).
+  `add_rules` with a project file beside it still applies after.
+- No saved field.
+
+The corpus's six KiCad 5 files pass K2's check; `LEFT_OUT` is empty. The
+fixture is `fixtures/kicad/kicad5.kicad_pcb`. PCBench itself wasn't
+cloned: its boards are the same files, so run it with `ECAD_CORPUS` if
+its layout (a `boards/*/board.kicad_pcb` per board) is matched.
 
 ## E1–E3: the eval
 

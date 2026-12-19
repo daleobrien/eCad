@@ -1551,13 +1551,13 @@ Under **File ▸ Import** (or ⌘K):
   unnumbered units, U?, each stay their own part); buses,
   hierarchical sheets and images are skipped (and reported). It replaces the
   current window's drawing, unsaved until you Save As.
-- **Import KiCad Board…** — opens a `.kicad_pcb` (KiCad 6 to 10) as a drawing:
+- **Import KiCad Board…** — opens a `.kicad_pcb` (KiCad 5 to 10) as a drawing:
   the board with its outline, tracks, vias, pours and keep-outs, and a
   stand-in schematic (a box per part) after it. A `.kicad_pro` with the same
-  name beside it brings in the board's rules, and a `.kicad_dru` is noted and
-  skipped. The board's footprints are saved in `Library/Footprints` named
+  name beside it brings in the board's rules (a KiCad 5 board has its own in
+  the file), and a `.kicad_dru` is noted and skipped. The board's footprints are saved in `Library/Footprints` named
   after the board (`<board> R_0603`), so they never overwrite your own. What
-  didn't come in exactly is reported. KiCad 5 boards aren't read yet. It
+  didn't come in exactly is reported. It
   replaces the current window's drawing, unsaved until you Save As.
 
 ## Keyboard

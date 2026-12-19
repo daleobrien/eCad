@@ -52,7 +52,7 @@ pub(crate) fn read(root: &SExpr, nets: &Nets, notes: &mut Notes) -> Placed {
     };
     // Each library name's shapes so far: the pads as text, and the name used.
     let mut shapes: HashMap<String, Vec<(String, String)>> = HashMap::new();
-    for item in root.children("footprint") {
+    for item in super::footprints(root) {
         let Some((footprint, mut part)) = one(item, nets, notes) else {
             continue;
         };

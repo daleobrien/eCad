@@ -409,8 +409,6 @@ fn what_isnt_a_board_ecad_reads_is_refused() {
     let three = r#"(kicad_pcb (version 20221018) (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (31 "B.Cu" signal)))"#;
     assert!(import_board(three, "x").is_err());
     assert!(import_board("(kicad_sch)", "x").is_err());
-    let kicad5 = r#"(kicad_pcb (version 20171130) (layers (0 F.Cu signal) (31 B.Cu signal)) (module R_0603 (layer F.Cu)))"#;
-    assert!(import_board(kicad5, "x").is_err());
 }
 
 #[test]
@@ -698,4 +696,55 @@ fn a_project_files_rules_come_in_as_the_boards() {
         .map(|i| i.message.clone())
         .collect();
     assert!(rules_broken.is_empty(), "{rules_broken:?}");
+}
+
+/// K5: a KiCad 5 board (`module`s, net classes and minimums in the file,
+/// an arc given as centre, start and angle, a fill with no layer of its
+/// own).
+#[test]
+fn a_kicad_5_board_comes_in_with_its_classes_and_routed() {
+    let import = import("kicad5.kicad_pcb");
+    let b = board(&import);
+    assert_eq!(b.layer_count, 2);
+    // The outline's corner is an arc, from (17, 0) round to (20, 3).
+    assert!(b.outline.len() > 6, "{:?}", b.outline);
+    let bounds = (
+        b.outline.iter().map(|p| p.x).fold(f64::MIN, f64::max),
+        b.outline.iter().map(|p| p.y).fold(f64::MIN, f64::max),
+    );
+    assert_eq!(bounds, (20.0, 12.0));
+    // Pads at KiCad's (5, 5), (5, 7), (5, 9) and (14.2 / 15.8, 6), y flipped.
+    pad_at(&import, "J1", 1, (5.0, 7.0), Some("+5V"));
+    pad_at(&import, "J1", 2, (5.0, 5.0), Some("/SIG"));
+    pad_at(&import, "J1", 3, (5.0, 3.0), Some("GND"));
+    pad_at(&import, "J1", 4, (5.0, 1.0), Some("+5V"));
+    pad_at(&import, "R1", 1, (14.2, 6.0), Some("/SIG"));
+    pad_at(&import, "R1", 2, (15.8, 6.0), Some("GND"));
+    assert_eq!(import.footprints.len(), 2);
+    // The fill has no layer of its own in KiCad 5: it's the zone's.
+    assert_eq!(b.zones.len(), 1);
+    assert_eq!(import.fills.len(), 1);
+    assert_eq!(import.fills[0].shapes.len(), 1);
+    assert_eq!(import.fills[0].layer, CopperLayer::Bottom);
+    let copper = BoardCopper::with_fills(&import.drawing, &import.footprints, Some(&import.fills));
+    let unrouted = copper.unrouted();
+    assert!(unrouted.is_empty(), "unrouted: {unrouted:?}");
+
+    // Net classes: Default is the board's width and gap, Power a class of
+    // its own holding +5V, and the minimums are the setup's.
+    assert_eq!((b.track_width, b.clearance), (0.25, 0.2));
+    let power = import.drawing.net_class("Power").expect("a Power class");
+    assert_eq!((power.track_width, power.clearance), (Some(0.5), Some(0.3)));
+    assert_eq!(
+        import.drawing.net_props("+5V").class.as_deref(),
+        Some("Power")
+    );
+    assert_eq!(import.drawing.net_props("GND").class, None);
+    assert_eq!(b.fab, ecad_core::rules::Fab::Custom);
+    let limits = b.limits();
+    assert_eq!(
+        (limits.track, limits.gap, limits.via_diameter),
+        (0.15, 0.2, 0.4)
+    );
+    has_note(&import, "1 net classes set a via size");
 }

@@ -1,4 +1,4 @@
-//! KiCad board (`.kicad_pcb`, KiCad 6 to 10) import: the board's footprints
+//! KiCad board (`.kicad_pcb`, KiCad 5 to 10) import: the board's footprints
 //! back in library form, its outline, tracks, vias, pours and keep-outs, and
 //! a stand-in schematic (a box per part, a label on each connected pin) so
 //! eCad works its nets out as for any drawing. The conventions (y flipped,
@@ -50,14 +50,11 @@ pub struct BoardImport {
     pub relaxed: Vec<crate::checks::Rule>,
 }
 
-/// Read a KiCad 6 to 10 board. `name` names the drawing's pages.
+/// Read a KiCad 5 to 10 board. `name` names the drawing's pages.
 pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
     let root = parse(text)?;
     if root.head() != Some("kicad_pcb") {
         bail!("this file isn't a KiCad board (.kicad_pcb)");
-    }
-    if root.child("footprint").is_none() && root.child("module").is_some() {
-        bail!("this is a KiCad 5 board (its parts are modules), which eCad can't read yet");
     }
     let mut notes = Notes::default();
     let layers = Layers::of(&root)?;
@@ -71,7 +68,7 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
             .iter()
             .any(|key| item.child(key).and_then(|c| c.number(1)).is_some())
     };
-    for footprint in root.children("footprint") {
+    for footprint in footprints(&root) {
         if own_clearance(footprint) || footprint.children("pad").into_iter().any(own_clearance) {
             notes.count("footprints with a clearance of their own, over their nets': eCad keeps to the nets'");
         }
@@ -134,14 +131,40 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
     }
 
     let title = root.child("title_block");
-    let drawing = stand_in::build(name, parts, board, title);
+    let mut drawing = stand_in::build(name, parts, board, title);
+    let mut notes = notes.finish();
+    // Before KiCad 6 the net classes were in the board file; later ones
+    // are in the project file (`BoardImport::add_rules`).
+    if is_legacy(&root) {
+        rules::from_file(&root, &mut drawing, &mut notes);
+    }
     Ok(BoardImport {
         drawing,
         footprints: placed.footprints,
-        notes: notes.finish(),
+        notes,
         fills,
         relaxed: Vec::new(),
     })
+}
+
+/// A footprint: `footprint`, or KiCad 5's `module`.
+pub(crate) fn is_footprint(item: &SExpr) -> bool {
+    matches!(item.head(), Some("footprint" | "module"))
+}
+
+/// The board's placed footprints.
+pub(crate) fn footprints(root: &SExpr) -> impl Iterator<Item = &SExpr> {
+    root.items().iter().filter(|item| is_footprint(item))
+}
+
+/// A board from before KiCad 6 (file version before 20211014), or with
+/// `module`s: its net classes and minimums are in the file, not a project.
+fn is_legacy(root: &SExpr) -> bool {
+    let version = root
+        .child("version")
+        .and_then(|v| v.number(1))
+        .unwrap_or(f64::MAX);
+    version < 20_211_014.0 || root.child("module").is_some()
 }
 
 /// Move everything on the board by `d`.

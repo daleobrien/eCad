@@ -102,6 +102,9 @@ have the same footprint.
   with its units. Libraries imported before multi-unit parts have one file
   per unit: import them again, then delete the old `unit A`, `unit B`… files.
 - **File ▸ Import ▸ KiCad Schematic…** opens a `.kicad_sch` as a drawing.
+- **File ▸ Import ▸ KiCad Board…** opens a `.kicad_pcb` as a drawing and saves
+  its footprints in `Library/Footprints`, each named after the board
+  (`<board> R_0603`) so they never overwrite your own.
 
 ## Upgrading files
 

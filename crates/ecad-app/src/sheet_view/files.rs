@@ -186,6 +186,105 @@ impl SheetView {
         .detach();
     }
 
+    /// Open a KiCad board (`.kicad_pcb`) as a new drawing. Its project
+    /// file's rules come in if one sits beside it, and its footprints go
+    /// into the library's `Footprints`, named after the board.
+    pub(crate) fn import_kicad_board(&mut self, cx: &mut Context<Self>) {
+        let root = crate::library_location::library_root();
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Import a KiCad board (.kicad_pcb)".into()),
+        };
+        let receiver = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Imported")
+                .to_string();
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                eprintln!("could not read {}", path.display());
+                return;
+            };
+            let result = ecad_core::kicad::import_board(&text, &name).map(|mut imported| {
+                let project = std::fs::read_to_string(path.with_extension("kicad_pro")).ok();
+                let custom = std::fs::read_to_string(path.with_extension("kicad_dru")).ok();
+                if let Some(project) = project {
+                    if let Err(error) = imported.add_rules(&project, custom.as_deref()) {
+                        imported
+                            .notes
+                            .push(format!("the project file's rules: {error:#}"));
+                    }
+                }
+                imported.name_footprints_after(&name);
+                imported
+            });
+            cx.update(|app| {
+                this.update(app, |view, cx| {
+                    match result {
+                        Ok(imported) => {
+                            let (mut written, mut failed) = (0usize, 0usize);
+                            match root.as_ref() {
+                                Some(root) => {
+                                    let dir = root.join("Footprints");
+                                    let _ = std::fs::create_dir_all(&dir);
+                                    for (footprint_name, footprint) in &imported.footprints {
+                                        let saved = ecad_core::document::write_footprint(footprint)
+                                            .ok()
+                                            .and_then(|bytes| {
+                                                std::fs::write(
+                                                    dir.join(format!("{footprint_name}.ecadfoot")),
+                                                    bytes,
+                                                )
+                                                .ok()
+                                            });
+                                        if saved.is_some() {
+                                            written += 1;
+                                        } else {
+                                            failed += 1;
+                                        }
+                                    }
+                                }
+                                None => eprintln!("no library folder found"),
+                            }
+                            eprintln!(
+                                "KiCad board {name}: {written} footprints saved, {failed} failed"
+                            );
+                            for note in &imported.notes {
+                                eprintln!("{note}");
+                            }
+                            view.library = None;
+                            view.footprint_cache.clear();
+                            view.drawing = Arc::new(imported.drawing);
+                            view.path = None;
+                            view.display_name = name;
+                            view.undo.clear();
+                            view.redo.clear();
+                            view.dirty = true;
+                            view.clear_for_drawing();
+                            view.fits = true;
+                            view.fold_library_categories();
+                        }
+                        Err(error) => {
+                            eprintln!("could not import {}: {error:#}", path.display())
+                        }
+                    }
+                    cx.notify();
+                })
+                .ok();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn import_kicad_symbols(&mut self, cx: &mut Context<Self>) {
         let Some(root) = crate::library_location::library_root() else {
             eprintln!("no library folder found");

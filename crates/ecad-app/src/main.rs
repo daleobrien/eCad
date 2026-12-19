@@ -65,6 +65,7 @@ gpui::actions!(
         ImportKicadFootprint,
         ImportKicadSymbols,
         ImportKicadSchematic,
+        ImportKicadBoard,
         ClearRecent,
         ChooseLibraryFolder,
         ShowLibraryFolder,
@@ -191,6 +192,9 @@ fn main() {
             });
             cx.on_action(|_: &ImportKicadSchematic, cx| {
                 with_sheet(cx, |view, _window, cx| view.import_kicad_schematic(cx));
+            });
+            cx.on_action(|_: &ImportKicadBoard, cx| {
+                with_sheet(cx, |view, _window, cx| view.import_kicad_board(cx));
             });
             cx.on_action(|action: &OpenRecentFile, cx| {
                 let path = action.path.clone();
@@ -455,6 +459,7 @@ fn menus() -> Vec<Menu> {
                         MenuItem::action("KiCad Footprint…", ImportKicadFootprint),
                         MenuItem::action("KiCad Symbols…", ImportKicadSymbols),
                         MenuItem::action("KiCad Schematic…", ImportKicadSchematic),
+                        MenuItem::action("KiCad Board…", ImportKicadBoard),
                     ],
                 }),
                 MenuItem::action("Print…", Print),

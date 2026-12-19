@@ -177,6 +177,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         None,
         Schematic,
     ),
+    cmd("import-board", "Import KiCad Board…", "Tools", None, Both),
     // Activities
     cmd("show-library", "Show Library", "Activity", None, Both),
     cmd(

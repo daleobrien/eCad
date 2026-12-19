@@ -128,6 +128,21 @@ fn two_parts_a_track_and_vias_come_in_routed() {
 }
 
 #[test]
+fn footprints_named_after_the_board_in_the_map_the_placements_and_the_parts() {
+    let mut import = import("two_parts.kicad_pcb");
+    import.name_footprints_after("My: board");
+    assert_eq!(import.footprints.len(), 1);
+    let footprint = &import.footprints["My- board R_0603"];
+    assert_eq!(footprint.name, "My- board R_0603");
+    assert!(board(&import)
+        .placements
+        .iter()
+        .all(|p| p.footprint == "My- board R_0603"));
+    let info = part(&import, "R1").info.clone().unwrap();
+    assert_eq!(info.footprint, "My- board R_0603");
+}
+
+#[test]
 fn a_bottom_part_mirrors_back_and_lands_where_kicad_has_it() {
     let import = import("bottom.kicad_pcb");
     // U1 is on the bottom, a quarter turn, at (110, 105): its pads at

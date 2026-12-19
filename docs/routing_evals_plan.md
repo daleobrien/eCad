@@ -467,10 +467,10 @@ First run: 63 of 77 failed (TooClose 2,348 on 61 boards, NarrowForNet
 - Via sizes per class, and diff-pair width and gap per class.
 - Regular-expression net class patterns.
 
-## K4: in the app
+## K4: in the app (done)
 
-**File ▸ Import ▸ KiCad Board…** opens the `.kicad_pcb` as a new drawing,
-reads `.kicad_pro` (and `.kicad_dru`) beside it if there is one (`BoardImport::add_rules`), and shows the notes. The
+**Done 2026-12-19.** **File ▸ Import ▸ KiCad Board…** opens the `.kicad_pcb` as a new drawing,
+reads `.kicad_pro` (and `.kicad_dru`) beside it if there is one (`BoardImport::add_rules`), and reports the notes. The
 board's footprints go into `Library/Footprints`, named after the board
 (`<board> R_0603.ecadfoot`) so they never overwrite the user's own. Update
 `using.md` and `library.md`.

@@ -360,7 +360,7 @@ The window has these parts besides the canvas and the toolbar.
   first; one for the other side says "other side" and switches the focus
   before it runs. With nothing typed, the last eight you ran come first
   (kept in `recent-commands.txt` in the state folder). The menus are eCad,
-  File (Export and Import are submenus), Edit and View: there is no **Tools** menu. The three KiCad imports moved to **File ▸ Import**, New
+  File (Export and Import are submenus), Edit and View: there is no **Tools** menu. The four KiCad imports moved to **File ▸ Import**, New
   Part from Pin Table… and Upgrade Files… to **File**, and Annotate Parts…
   and Tidy Sheet…, Route Tracks, Add Copper Pour, Draw Keep-out Area, Trim
   Dead Copper and Delete All Tracks and Vias… to **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
@@ -1551,6 +1551,14 @@ Under **File ▸ Import** (or ⌘K):
   unnumbered units, U?, each stay their own part); buses,
   hierarchical sheets and images are skipped (and reported). It replaces the
   current window's drawing, unsaved until you Save As.
+- **Import KiCad Board…** — opens a `.kicad_pcb` (KiCad 6 to 10) as a drawing:
+  the board with its outline, tracks, vias, pours and keep-outs, and a
+  stand-in schematic (a box per part) after it. A `.kicad_pro` with the same
+  name beside it brings in the board's rules, and a `.kicad_dru` is noted and
+  skipped. The board's footprints are saved in `Library/Footprints` named
+  after the board (`<board> R_0603`), so they never overwrite your own. What
+  didn't come in exactly is reported. KiCad 5 boards aren't read yet. It
+  replaces the current window's drawing, unsaved until you Save As.
 
 ## Keyboard
 

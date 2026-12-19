@@ -8,11 +8,13 @@
 //! `placed` turns placed footprints back into library ones, `outline` joins
 //! `Edge.Cuts` into the outline and cut-outs, `copper` reads tracks, vias,
 //! zones and rule areas, `stand_in` makes the schematic, and `rules`
-//! brings in the project file's rules (`BoardImport::add_rules`, K3).
+//! brings in the project file's rules (`BoardImport::add_rules`, K3), and
+//! `rename` names the footprints after the board for the app's import (K4).
 
 mod copper;
 mod outline;
 mod placed;
+mod rename;
 mod rules;
 mod stand_in;
 

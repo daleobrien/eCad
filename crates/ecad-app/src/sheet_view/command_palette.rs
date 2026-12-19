@@ -81,6 +81,7 @@ fn run_for(id: &str) -> Option<Run> {
         "import-footprint" => action(Box::new(crate::ImportKicadFootprint)),
         "import-symbols" => action(Box::new(crate::ImportKicadSymbols)),
         "import-schematic" => action(Box::new(crate::ImportKicadSchematic)),
+        "import-board" => action(Box::new(crate::ImportKicadBoard)),
         "zoom-in" => action(Box::new(crate::ZoomIn)),
         "zoom-out" => action(Box::new(crate::ZoomOut)),
         "zoom-fit" => action(Box::new(crate::ZoomToFit)),

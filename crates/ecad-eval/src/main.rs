@@ -13,7 +13,8 @@
 //!   [--repeat 2] [--resume] [--pictures failed|all]` routes the boards
 //!   whose ids hold any `part` (every board by default) with each router,
 //!   each board × router a child of its own, `--jobs` at once (half the
-//!   cores by default), and writes `<target>/eval/<n>/`: `run.json`,
+//!   cores by default), and writes `evals/<n>/` at the repo's root
+//!   (git-ignored; `ECAD_EVAL_DIR` moves it): `run.json`,
 //!   `results.jsonl` (`results.<pass>.jsonl` for repeats), `repeat.txt`,
 //!   `notes/<board>.txt` and `svg/<board>.<router>.svg`.
 //!
@@ -364,7 +365,7 @@ fn run(flags: &Flags) -> Result<()> {
         bail!("no boards to run");
     }
 
-    let out = target_dir().join("eval").join(name);
+    let out = evals_dir().join(name);
     if !resume && out.is_dir() {
         // A fresh run: what an earlier run of this name wrote goes.
         for entry in std::fs::read_dir(&out)?.flatten() {
@@ -830,25 +831,17 @@ fn kicad_connections(corpus: &Path) -> HashMap<String, u64> {
         .unwrap_or_default()
 }
 
-/// Where cargo builds: `CARGO_TARGET_DIR`, else the folder this binary
-/// was built in (`<target>/release/ecad-eval`), else the workspace's
-/// `target`.
-fn target_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("CARGO_TARGET_DIR") {
+/// Where runs go: `ECAD_EVAL_DIR`, else `evals/` at the repo's root
+/// (git-ignored: the pictures are the corpus boards' own geometry, under
+/// their own licences).
+fn evals_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("ECAD_EVAL_DIR") {
         return PathBuf::from(dir);
     }
-    let built = std::env::current_exe().ok().and_then(|exe| {
-        let profile = exe.parent()?;
-        matches!(profile.file_name()?.to_str()?, "release" | "debug")
-            .then(|| profile.parent().map(Path::to_path_buf))
-            .flatten()
-    });
-    built.unwrap_or_else(|| {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .map_or_else(|| PathBuf::from("target"), |root| root.join("target"))
-    })
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .map_or_else(|| PathBuf::from("evals"), |root| root.join("evals"))
 }
 
 /// `git args` in `dir`, trimmed; empty if it fails.

@@ -20,8 +20,8 @@
 #   4. setup/eval.sh: packages, rustup, the corpus at this machine's
 #      corpus commit, `cargo build --release -p ecad-eval`
 #   5. start `ecad-eval run --name <name> <eval-args>` under nohup
-#   6. every --pull-every seconds, pull target/eval/<name>/ into this
-#      repo's own target/eval/<name>/ (where `compare` finds it)
+#   6. every --pull-every seconds, pull evals/<name>/ into this repo's
+#      own evals/<name>/ (git-ignored; where `compare` finds it)
 #   7. on the way out, whatever the way: pull once more, terminate,
 #      cancel the spot request, delete an ephemeral key, defer the
 #      security group (lib/pending_sg.sh)
@@ -129,22 +129,19 @@ ITYPES="$ITYPE"
 IROLES=""
 REMOTE=""
 AWSC=()                 # set once a region is chosen
-# Where this machine's own runs go, so `compare` finds the pulled one
-# beside them: cargo's target folder, which a ~/.cargo/config.toml
-# `target-dir` can move out of the repo.
-LOCAL_TARGET="$(cargo metadata --format-version 1 --no-deps 2>/dev/null \
-    | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
-LOCAL_EVAL="${LOCAL_TARGET:-$REPO/target}/eval"
+# Where this repo's own runs go (git-ignored), so `compare` finds the
+# pulled one beside them; ecad-eval writes there on the box too.
+LOCAL_EVAL="$REPO/evals"
 
 # ── pulling the results home ──────────────────────────────────────────
 # Best-effort and repeatable: called every --pull-every seconds and once
-# on the way out. Streams target/eval/<name>/ as a tarball and unpacks it
+# on the way out. Streams evals/<name>/ as a tarball and unpacks it
 # over the local copy, so the local copy is never behind by more than one
 # pull. A failed pull leaves the previous one in place.
 pull_results() {
     [ -n "$REMOTE" ] || return 0
     mkdir -p "$LOCAL_EVAL"
-    rsh "tar -czf - -C ~/ecad/target/eval '$NAME' 2>/dev/null" \
+    rsh "tar -czf - -C ~/ecad/evals '$NAME' 2>/dev/null" \
         > "$WORK/pull.tar.gz" 2>/dev/null || true
     [ -s "$WORK/pull.tar.gz" ] || return 1
     tar -xzf "$WORK/pull.tar.gz" -C "$LOCAL_EVAL" 2>/dev/null || true
@@ -212,7 +209,7 @@ if [ "$SWEEP_ONLY" = 1 ]; then
 fi
 
 # ── checks while the bill is zero ─────────────────────────────────────
-[ -n "$NAME" ] || die "--name is required (the run's folder under target/eval/)"
+[ -n "$NAME" ] || die "--name is required (the run's folder under evals/)"
 case "$NAME" in *[!A-Za-z0-9._-]*) die "--name may hold letters, digits, . _ - only" ;; esac
 [ -n "${ECAD_CORPUS:-}" ] || die "ECAD_CORPUS is not set (a clone of punkfab/pcb-corpus)"
 CORPUS_COMMIT="$(git -C "$ECAD_CORPUS" rev-parse HEAD 2>/dev/null)" \
@@ -323,7 +320,7 @@ say "Uploading the working tree"
 upload_tree "ubuntu@$PUBLIC_IP" "${SSH_OPTS[@]}"
 if [ "$RESUME" = 1 ]; then
     tar -czf - -C "$LOCAL_EVAL" "$NAME" \
-        | rsh "mkdir -p ~/ecad/target/eval && tar -xzf - -C ~/ecad/target/eval"
+        | rsh "mkdir -p ~/ecad/evals && tar -xzf - -C ~/ecad/evals"
     info "and the $(lines_done) lines pulled so far"
 fi
 # From here on the box has a tree, so a pull can mean something.

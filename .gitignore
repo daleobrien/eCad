@@ -11,6 +11,10 @@ build/
 # Rust
 /target/
 
+# Routing eval runs (ecad-eval run, make eval-ec2): the pictures are the
+# corpus boards' own geometry, under their own licences
+/evals/
+
 # The app bundle `make app` builds
 /eCad.app/
 

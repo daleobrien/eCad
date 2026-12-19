@@ -55,8 +55,8 @@ cover: ## Redraw docs/cover.png from the library
 	python3 docs/cover.py $(LIBRARY) docs/cover.png
 
 # The routing eval on an EC2 spot box (scripts/aws/eval_ec2.sh; E1c of
-# docs/routing_evals_plan.md). NAME is the run's folder under
-# $(TARGET_DIR)/eval; ARGS go to `ecad-eval run` (every core is used
+# docs/routing_evals_plan.md). NAME is the run's folder under evals/
+# (git-ignored); ARGS go to `ecad-eval run` (every core is used
 # unless they set --jobs). Needs ECAD_CORPUS and AWS credentials.
 #   make eval-ec2 NAME=full HOURS=30
 #   make eval-ec2 NAME=quick TYPE=c8g.4xlarge HOURS=1 ARGS='--boards PAW3222 --steps 600'

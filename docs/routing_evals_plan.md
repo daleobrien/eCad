@@ -569,8 +569,11 @@ ecad-eval run --name <name> [--routers r,…] [--boards part,…]
               [--repeat 2] [--resume] [--pictures failed|all]
 ```
 
-writes `target/eval/<name>/` (under `target/`, so never committed: the
-pictures are the boards' own geometry, under their own licences):
+writes `evals/<name>/` at the repo's root (git-ignored, so never
+committed: the pictures are the boards' own geometry, under their own
+licences; `ECAD_EVAL_DIR` moves it). **Changed 2026-12-20** from
+`target/eval/`, which a `~/.cargo/config.toml` `target-dir` takes out of
+the repo:
 
 - `run.json`: eCad's commit and whether the tree was dirty, the corpus's
   commit, routers, budget, jobs, settings and their hash, the machine
@@ -605,7 +608,7 @@ its message.
 
 Each child makes its board ready again: it takes seconds, and children
 that share nothing are simpler. If the fill turns out to dominate, cache
-it per board under `target/eval/cache/`, keyed by eCad's commit; not
+it per board under `evals/cache/`, keyed by eCad's commit; not
 before it's measured.
 
 #### The routers (`routers.rs`)
@@ -1104,12 +1107,9 @@ taken out):
 5. Start `ecad-eval run --name <name> …` under `nohup` (arguments passed
    through from `--eval-args`), so a dropped ssh doesn't stop it. Its
    children exit if `run` does (E1b), so nothing is left routing.
-6. Every 5 minutes, pull `target/eval/<name>/` into the laptop's own
-   `<target>/eval/<name>/`, where E2's `compare` finds it beside local
-   runs. Print the count of lines done and the load average. **The
-   laptop's target is cargo's (changed):** `cargo metadata`'s
-   `target_directory`, since `~/.cargo/config.toml` can move it out of
-   the repo (here `~/Code/.target_dir`).
+6. Every 5 minutes, pull `evals/<name>/` into the repo's own
+   `evals/<name>/` (git-ignored), where E2's `compare` finds it beside
+   local runs. Print the count of lines done and the load average.
 7. When `run` exits (or on Ctrl-C, a failure, the local watchdog): pull
    once more, terminate, cancel the spot request by tag, delete an
    ephemeral key, defer the security group (sarm's list).
@@ -1129,7 +1129,7 @@ cost for `--hours`, and asks.
 
 **Spot taken back:** the box goes, with up to 5 minutes of lines not yet
 pulled. `eval_ec2.sh --resume --name <name>` launches again, uploads the
-pulled `target/eval/<name>/`, and runs `ecad-eval run --resume`, which
+pulled `evals/<name>/`, and runs `ecad-eval run --resume`, which
 keeps every line and refuses a different budget. A child cut off by the
 interruption has no line and is run again.
 

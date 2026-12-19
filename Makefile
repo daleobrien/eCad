@@ -16,7 +16,7 @@ help: ## Show this help message
 	@echo "Usage: make [target]"
 	@echo ""
 	@echo "Targets:"
-	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 build: ## Build debug: cargo build --workspace (debug)
 	cargo build --workspace
@@ -53,6 +53,28 @@ open: app ## Build the OSX app and open
 
 cover: ## Redraw docs/cover.png from the library
 	python3 docs/cover.py $(LIBRARY) docs/cover.png
+
+# The routing eval on an EC2 spot box (scripts/aws/eval_ec2.sh; E1c of
+# docs/routing_evals_plan.md). NAME is the run's folder under
+# $(TARGET_DIR)/eval; ARGS go to `ecad-eval run` (every core is used
+# unless they set --jobs). Needs ECAD_CORPUS and AWS credentials.
+#   make eval-ec2 NAME=full HOURS=30
+#   make eval-ec2 NAME=quick TYPE=c8g.4xlarge HOURS=1 ARGS='--boards PAW3222 --steps 600'
+#   make eval-ec2 NAME=full HOURS=30 RESUME=1    # after spot took the box
+NAME   ?=
+ARGS   ?=
+HOURS  ?= 30
+TYPE   ?=
+RESUME ?=
+YES    ?=
+.PHONY: eval-ec2 eval-ec2-sweep
+eval-ec2: ## Run the routing eval on EC2 spot (NAME= ARGS= HOURS= TYPE= RESUME=1 YES=1)
+	@test -n "$(NAME)" || { echo "make eval-ec2: NAME= is required"; exit 2; }
+	./scripts/aws/eval_ec2.sh --name "$(NAME)" --hours "$(HOURS)" --eval-args "$(ARGS)" \
+		$(if $(TYPE),--type "$(TYPE)") $(if $(RESUME),--resume) $(if $(YES),--yes)
+
+eval-ec2-sweep: ## Delete security groups earlier EC2 runs left to delete later
+	./scripts/aws/eval_ec2.sh --sweep-only
 
 clean: ## Remove the OSX APP and build files but keeps the cargo cache
 	rm -rf "$(APP)" build

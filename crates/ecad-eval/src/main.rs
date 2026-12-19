@@ -19,6 +19,9 @@
 //!
 //! The corpus is `--corpus <dir>`, else `ECAD_CORPUS`. With
 //! `ECAD_EVAL_SHOW` set, each gate problem is printed as it's found.
+//! `ECAD_EVAL_COMMIT`, `ECAD_EVAL_DIRTY` and `ECAD_EVAL_MACHINE` say, in
+//! `run.json`, what a tree with no `.git` was and what it ran on
+//! (`scripts/aws/eval_ec2.sh` sets them).
 //!
 //! `board` makes a board ready, `routers` routes it, `judge` judges what
 //! was routed, `picture` draws it, `pool` runs the children, and `result`
@@ -382,15 +385,24 @@ fn run(flags: &Flags) -> Result<()> {
     }
     let mut header = RunHeader {
         name: name.to_string(),
-        ecad_commit: git(
-            Path::new(env!("CARGO_MANIFEST_DIR")),
-            &["rev-parse", "HEAD"],
+        // A tree uploaded without its `.git` (scripts/aws) says what it
+        // was through these two.
+        ecad_commit: std::env::var("ECAD_EVAL_COMMIT").unwrap_or_else(|_| {
+            git(
+                Path::new(env!("CARGO_MANIFEST_DIR")),
+                &["rev-parse", "HEAD"],
+            )
+        }),
+        ecad_dirty: std::env::var("ECAD_EVAL_DIRTY").map_or_else(
+            |_| {
+                !git(
+                    Path::new(env!("CARGO_MANIFEST_DIR")),
+                    &["status", "--porcelain"],
+                )
+                .is_empty()
+            },
+            |d| d == "1" || d == "true",
         ),
-        ecad_dirty: !git(
-            Path::new(env!("CARGO_MANIFEST_DIR")),
-            &["status", "--porcelain"],
-        )
-        .is_empty(),
         corpus: corpus
             .as_ref()
             .map_or_else(String::new, |c| c.display().to_string()),
@@ -852,14 +864,33 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
-/// The machine's model and cores.
+/// The machine's model and cores. `ECAD_EVAL_MACHINE` wins (scripts/aws
+/// sets it to the EC2 instance type); then macOS's brand string, then
+/// `lscpu`'s model name (Graviton's `/proc/cpuinfo` has none), then
+/// `/proc/cpuinfo`'s.
 fn machine() -> Machine {
-    let model = Command::new("sysctl")
-        .args(["-n", "machdep.cpu.brand_string"])
-        .output()
+    let output = |program: &str, args: &[&str]| {
+        Command::new(program)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+    };
+    let model = std::env::var("ECAD_EVAL_MACHINE")
         .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|m| !m.trim().is_empty())
+        .or_else(|| {
+            output("sysctl", &["-n", "machdep.cpu.brand_string"]).map(|s| s.trim().to_string())
+        })
+        .or_else(|| {
+            output("lscpu", &[]).and_then(|t| {
+                t.lines()
+                    .find(|l| l.trim_start().starts_with("Model name"))
+                    .and_then(|l| l.split(':').nth(1))
+                    .map(|m| m.trim().to_string())
+            })
+        })
         .or_else(|| {
             std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|t| {
                 t.lines()

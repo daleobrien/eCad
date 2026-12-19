@@ -51,6 +51,7 @@ have it stop when that step's checks pass.
 | K5 KiCad 5 | none | Sonnet 5.5, high | The same parser with older names. |
 | E1a, E1b, E3c | done (below) | Opus 5.5, high | Debugging against the corpus (leaked orders, slow fills) and judging what the numbers say. |
 | E2, E3a, E3b | done (below) | Sonnet 5.5, high | Plain once the design is agreed. |
+| E1c EC2 runs | done (below) | Opus 5.5, medium | Mostly sarm's scripts carried over; the care is in never leaving a machine running. |
 | Docs, any step | none | Haiku 5.5, low | When only `using.md`, the progress log and the `CLAUDE.md` map are left. |
 
 ## Where the boards live
@@ -1044,6 +1045,167 @@ What the runs showed (Apple M3 Pro, 12 cores, 10 jobs):
   question, not a router's.
 - **Default jobs (half the cores) is slow for big runs;** 10 of 12 ran
   without trouble at 36 GB.
+
+### E1c: full runs on EC2 spot (built; the full run is next)
+
+Planned and built 2026-12-20; what changed in the building is marked
+**(changed)**, and what the test runs showed is at the end. A full run is days on the laptop (E1b), and E2 wants
+two of them for every change it judges. The children share nothing and
+need no GPU, so one big CPU box runs the same `ecad-eval run`, many more
+at once. The scripts come from sarm's `scripts/aws/` (quick_test_ec2.sh
+and `lib/`), which already does the hard parts: picking a region,
+spot by the cheapest zone, a key pair per region, port 22 from this
+machine's address only, a deadman timer, and cleanup on every exit.
+
+#### Where and what
+
+- **Melbourne (`ap-southeast-4`) first, Sydney as the fallback.** The
+  account has Melbourne enabled, a default VPC there, key pair
+  `DaleMelbourne` (with `~/.ssh/DaleMelbourne.pem`), and a spot quota of
+  128 vCPUs (`L-34B43A08`).
+- **`c8g.24xlarge`: Graviton4, 96 vCPUs, 192 GiB, arm64.** Offered in all
+  three Melbourne zones. Spot on 2026-12-20: $0.51–0.55 an hour, about
+  what `c8g.16xlarge` (64) costs, so the bigger one. **The biggest that
+  fits the quota (changed):** Melbourne's only 128-vCPU types are
+  `c6in.32xlarge` (x86, network-optimised, $0.95) and storage or memory
+  boxes (`i4i`, `x2idn`, $1.85 up), dearer per core. `c8g.48xlarge` (192,
+  $1.32–1.43) wants the spot quota raised to 192: twice the cores for 2.6
+  times the price, so only when a run's hours matter more than its cost.
+  `c7i.16xlarge` (64, x86, $0.49–0.57) is the fallback type. Memory isn't a limit: the worst child E1b saw was
+  943 MiB.
+- **Ubuntu 26.04 arm64,** from Canonical's SSM parameter, as sarm does.
+  gp3 root of 40 GB (toolchain, `target/`, the 727 MB corpus).
+- **Only `ecad-eval` is built** (`cargo build --release -p ecad-eval`):
+  it needs `ecad-core` and nothing of GPUI, so the box needs no UI
+  libraries. The repo's `rust-toolchain.toml` (nightly) is installed by
+  rustup on first build; `rustc -V` goes in the run's log.
+
+#### The scripts (`scripts/aws/`, new)
+
+| File | Runs on | Holds |
+|---|---|---|
+| `eval_ec2.sh` | laptop | the whole run: launch, upload, set up, start, pull, give back |
+| `lib/common.sh`, `region.sh`, `pricing.sh`, `ec2.sh`, `pending_sg.sh`, `upload.sh` | laptop | sarm's, renamed (`ECAD_` guards, `Purpose=ecad-eval` tags), otherwise as they are |
+| `setup/eval.sh` | instance | packages, rustup, the corpus, the build |
+
+`eval_ec2.sh`, in order (sarm's quick_test_ec2.sh with the perf suite
+taken out):
+
+1. Pick a region, price spot per zone, key pair, security group.
+2. Launch one-time spot, terminate on interruption and on shutdown, with
+   a deadman of the run's `--hours` plus one (`shutdown -h +N` in
+   user-data): if the laptop goes away, the box still dies.
+3. Upload the working tree as it is on disk (tracked files, so a dirty
+   tree runs as it is and `run.json` says dirty).
+4. `setup/eval.sh`: `build-essential`, `pkg-config`, git, rustup; clone
+   `punkfab/pcb-corpus` at the laptop corpus's commit
+   (`git -C $ECAD_CORPUS rev-parse HEAD`, now `1e999b4`), which is quicker
+   than uploading it; build.
+5. Start `ecad-eval run --name <name> …` under `nohup` (arguments passed
+   through from `--eval-args`), so a dropped ssh doesn't stop it. Its
+   children exit if `run` does (E1b), so nothing is left routing.
+6. Every 5 minutes, pull `target/eval/<name>/` into the laptop's own
+   `<target>/eval/<name>/`, where E2's `compare` finds it beside local
+   runs. Print the count of lines done and the load average. **The
+   laptop's target is cargo's (changed):** `cargo metadata`'s
+   `target_directory`, since `~/.cargo/config.toml` can move it out of
+   the repo (here `~/Code/.target_dir`).
+7. When `run` exits (or on Ctrl-C, a failure, the local watchdog): pull
+   once more, terminate, cancel the spot request by tag, delete an
+   ephemeral key, defer the security group (sarm's list).
+
+**Every core (changed):** without `--jobs` in `--eval-args`, the run gets
+`--jobs $(nproc)` on the box, not `ecad-eval`'s half: the box does
+nothing else.
+
+**`make eval-ec2` (changed):** `NAME=`, `ARGS=` (to `ecad-eval run`),
+`HOURS=` (30), `TYPE=`, `RESUME=1`, `YES=1`; `make eval-ec2-sweep`
+deletes the security groups left for later.
+
+Flags: `--name`, `--eval-args '…'`, `--hours` (deadman and watchdog),
+`--type`, `--region`/`--regions`, `--on-demand`, `--keep`, `--resume`,
+`--yes`. Before launching, it prints the type, zone, spot price and the
+cost for `--hours`, and asks.
+
+**Spot taken back:** the box goes, with up to 5 minutes of lines not yet
+pulled. `eval_ec2.sh --resume --name <name>` launches again, uploads the
+pulled `target/eval/<name>/`, and runs `ecad-eval run --resume`, which
+keeps every line and refuses a different budget. A child cut off by the
+interruption has no line and is run again.
+
+#### Changes in `ecad-eval`
+
+- **The machine on Graviton:** `/proc/cpuinfo` there has no
+  `model name`, so `run.json` would say `unknown`. Read
+  `ECAD_EVAL_MACHINE` first (`eval_ec2.sh` sets it to the instance
+  type), then `lscpu`'s `Model name`, then `/proc/cpuinfo`.
+- **The commit with no `.git` (changed):** the uploaded tree has none, so
+  `ECAD_EVAL_COMMIT` and `ECAD_EVAL_DIRTY`, stamped on the laptop, say
+  what it was.
+- Nothing else was needed: `ru_maxrss` is already KiB on Linux.
+
+#### Things to watch
+
+- **Compare like with like.** The kill limit is wall time, and a
+  Graviton4 core is slower than an M3 Pro's, so a board that finishes on
+  the laptop can be killed on EC2. E2 compares two runs from the same
+  instance type only; `compare` should refuse (or warn on) runs whose
+  `run.json` machines differ.
+- **Linux and arm64 may route differently from macOS.** glibc's `libm`
+  isn't Apple's, so `sin`, `atan2` and the like can differ in the last
+  bit and move copper. That's fine as long as EC2 agrees with itself:
+  the repeat check below is what matters, not matching the laptop.
+- **Jobs.** Half the cores (48) is the default. The topological map
+  takes a thread per layer, and most boards have two, so 64–80 jobs may
+  be fine: test 2 settles it from the load average and the kill counts.
+
+#### Testing it, in three runs
+
+1. **Smoke** (`c8g.4xlarge`, 16 vCPUs, about 15 minutes, under $0.20):
+   five small boards, every router, 600 steps. It builds on Linux arm64,
+   `run.json` names the machine, `peak_mb` looks right, the pulled
+   pictures open, and afterwards nothing is left: no instance, spot
+   request, key pair or security group (`aws ec2 describe-*` by the
+   `Run` tag). Then once more with Ctrl-C part way: it still pulls and
+   terminates.
+2. **Repeat and speed** (`c8g.24xlarge`, an hour or two, about $1): the
+   biggest 30 boards at 600 steps, `--repeat 2`, 64 jobs; E1b's numbers
+   on the laptop are the reference. `repeat.txt` shows no copper
+   differences; note how kills and route seconds compare with the
+   laptop's, and the load average. Also try `--resume` by terminating
+   the box from the console part way (as spot would).
+3. **The first full run** (`c8g.24xlarge`): all 235 boards × 4 routers
+   at 5,000 steps, `--pictures failed`: E2's first baseline. From E1b's
+   rate (234 results in 2.5 hours at 10 jobs, biggest first) it should
+   be under a day at 64 jobs; `--hours 30`, so at most about $17 of spot.
+   Its totals go in the progress log.
+
+#### What the test runs showed (2026-12-20)
+
+- **Smoke** (`c8g.4xlarge`, 5 small boards × 4 routers, 600 steps,
+  pictures all): 20 lines in 4 minutes from launch to terminate, about
+  $0.01. Builds on Ubuntu 26.04 arm64 with rustc 1.103 nightly
+  (2026-12-18); `run.json` says `c8g.4xlarge`, 16 cores, the laptop's
+  commit and dirty. **Every copper hash matches the laptop's** (M3 Pro,
+  same boards and steps): glibc and Apple's `libm` didn't move a track.
+- **30 smallest boards, `--repeat 2`:** 240 lines in 55 s; no copper or
+  status differs between the passes.
+- **Ctrl-C:** cleanup pulled 22 lines, terminated, cancelled the spot
+  request, deferred the security group. It found two bugs, both fixed:
+  the start's ssh never returned while the eval ran (`cd && nohup … &`
+  puts the whole list in a background subshell that holds ssh's output;
+  now `cd … || exit; nohup … &`), and the watchdog's `sleep` was left
+  running for an hour after the script ended.
+- **Every core** (`c8g.24xlarge`, through `make eval-ec2`, 120 smallest
+  boards × 4 routers, 600 steps): 96 jobs, 480 lines in 252 s, 7 minutes
+  launch to terminate.
+- Afterwards nothing is left in Melbourne: instances terminated, spot
+  requests cancelled, the security groups deleted on the next run's
+  sweep (or `make eval-ec2-sweep`), no key pairs but `DaleMelbourne`.
+
+Left: test 2 (the biggest 30 at 600 steps, `--repeat 2`, against E1b's
+laptop numbers, and `--resume` after terminating the box from the
+console) and test 3 (the full run).
 
 ### Tests (in `make check`)
 

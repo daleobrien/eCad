@@ -7,11 +7,13 @@
 //!
 //! `placed` turns placed footprints back into library ones, `outline` joins
 //! `Edge.Cuts` into the outline and cut-outs, `copper` reads tracks, vias,
-//! zones and rule areas, and `stand_in` makes the schematic.
+//! zones and rule areas, `stand_in` makes the schematic, and `rules`
+//! brings in the project file's rules (`BoardImport::add_rules`, K3).
 
 mod copper;
 mod outline;
 mod placed;
+mod rules;
 mod stand_in;
 
 use std::collections::{BTreeMap, HashMap};
@@ -40,6 +42,10 @@ pub struct BoardImport {
     /// ([`crate::BoardCopper::with_fills`]). Not part of the drawing:
     /// eCad pours its own.
     pub fills: Vec<Fill>,
+    /// eCad's rules whose KiCad checks the project sets to warning or
+    /// ignore (see [`BoardImport::add_rules`]): the designer's routing may
+    /// break them and still pass KiCad's DRC, which counts only errors.
+    pub relaxed: Vec<crate::checks::Rule>,
 }
 
 /// Read a KiCad 6 to 10 board. `name` names the drawing's pages.
@@ -56,6 +62,18 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
     let nets = Nets::of(&root);
 
     let placed = placed::read(&root, &nets, &mut notes);
+    // A footprint's or pad's own clearance comes before its net's in
+    // KiCad; eCad has no place for it yet.
+    let own_clearance = |item: &SExpr| {
+        ["clearance", "local_clearance"]
+            .iter()
+            .any(|key| item.child(key).and_then(|c| c.number(1)).is_some())
+    };
+    for footprint in root.children("footprint") {
+        if own_clearance(footprint) || footprint.children("pad").into_iter().any(own_clearance) {
+            notes.count("footprints with a clearance of their own, over their nets': eCad keeps to the nets'");
+        }
+    }
     let mut board = Board {
         layer_count: layers.count,
         placements: Vec::new(),
@@ -120,6 +138,7 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
         footprints: placed.footprints,
         notes: notes.finish(),
         fills,
+        relaxed: Vec::new(),
     })
 }
 

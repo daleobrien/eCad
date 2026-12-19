@@ -62,7 +62,7 @@ fn piece_too_close(
         match other.item {
             Item::Pad(p) => {
                 let pad = &copper.pads[p];
-                let gap = pad.distance_to_segment(a, b) - track.width / 2.0;
+                let gap = pad.exact_distance_to_segment(a, b) - track.width / 2.0;
                 // A plated hole's pad wants more room than the net's gap.
                 let hole = if pad.drill.is_some() {
                     limits.fab.hole_track
@@ -135,11 +135,11 @@ fn piece_too_close(
     }
 }
 
-/// Via `a` against the later vias near it, of any net: two of one net
-/// still want the fab's via gap between them (closer, they overlap and
-/// their holes are drilled into each other); of different nets, the
-/// larger of that and the nets' gap. (Tracks are measured against vias
-/// from the track's side.)
+/// Via `a` against the later vias near it, of any net: any two want the
+/// fab's hole gap between their holes (closer, the drill wanders into the
+/// other hole), as KiCad's hole-to-hole rule; of different nets, their
+/// copper wants the larger of the fab's via gap and the nets' gap too.
+/// (Tracks are measured against vias from the track's side.)
 fn via_too_close(
     copper: &BoardCopper,
     limits: &NetLimits,
@@ -159,20 +159,26 @@ fn via_too_close(
             continue;
         }
         let same = shape.joined_to(other);
-        let needs = if same {
-            limits.fab.via_gap
-        } else {
-            limits
-                .gap_between(shape.net, other.net)
-                .max(limits.fab.via_gap)
-        };
-        let gap = va.at.distance(vb.at) - (va.diameter + vb.diameter) / 2.0;
-        if gap < needs - 0.001 {
+        // Every two vias' holes want the fab's hole gap between them;
+        // of different nets, their copper the nets' gap too.
+        let holes = va.at.distance(vb.at) - (va.drill + vb.drill) / 2.0;
+        let copper = va.at.distance(vb.at) - (va.diameter + vb.diameter) / 2.0;
+        let copper_needs = limits
+            .gap_between(shape.net, other.net)
+            .max(limits.fab.via_gap);
+        let (gap, needs, what) = if !same && copper < copper_needs - 0.001 {
+            (copper, copper_needs, "two vias")
+        } else if holes < limits.fab.hole_gap - 0.001 {
             let what = if same {
-                "two vias of one net"
+                "the holes of two vias of one net"
             } else {
-                "two vias"
+                "the holes of two vias"
             };
+            (holes, limits.fab.hole_gap, what)
+        } else {
+            continue;
+        };
+        {
             found.push(Problem {
                 tracks: Vec::new(),
                 error: true,
@@ -209,7 +215,7 @@ fn pad_too_close(
         if b <= a || shape.joined_to(other) || pa.placement == pb.placement || pb.unplated {
             continue;
         }
-        let gap = pa.distance_to_segment(pb.center, pb.center) - pb.radius;
+        let gap = pa.exact_distance_to_segment(pb.center, pb.center) - pb.radius;
         let needs = limits
             .gap_between(shape.net, other.net)
             .max(limits.fab.pad_gap);

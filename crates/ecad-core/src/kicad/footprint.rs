@@ -232,17 +232,16 @@ fn bare_pad(item: &SExpr, frame: f64) -> Option<Pad> {
         Some("roundrect") => PadShape::RoundRect,
         _ => PadShape::Rect,
     };
-    // An SMD pad's `(drill (offset x y))` moves its copper off its anchor
-    // (and turns with it); with no hole, the copper is the pad.
-    let center = match item.child("drill").filter(|_| drill_expr.is_none()) {
-        Some(d) => {
-            center
-                + xy(d.child("offset"))
-                    .unwrap_or(Pt::ORIGIN)
-                    .rotated(rotation, Pt::ORIGIN)
-        }
-        None => center,
-    };
+    // `(drill (offset x y))` moves the pad's copper off its anchor, which
+    // is where the hole is (and turns with the pad). eCad's pad is its
+    // copper, with the hole offset from it: the other way round.
+    let shift = item
+        .child("drill")
+        .and_then(|d| xy(d.child("offset")))
+        .unwrap_or(Pt::ORIGIN)
+        .rotated(rotation, Pt::ORIGIN);
+    let center = center + shift;
+    let drill_offset = drill_offset.map(|p| Pt::ORIGIN - p);
     let pad = Pad {
         number: item
             .atom(1)

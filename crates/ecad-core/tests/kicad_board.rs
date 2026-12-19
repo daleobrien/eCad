@@ -622,3 +622,65 @@ fn fills_from_the_file_join_what_they_touch_and_each_other() {
     assert_eq!(group("J1"), group("J2"));
     assert_ne!(group("J1"), group("J3"));
 }
+
+/// K3: the project file's rules on the two-part board. `/A` is in
+/// Signals (assigned) and Wide (by pattern): it takes Wide's width, which
+/// counts more, and Signals' clearance, which Wide doesn't set. GND stays in
+/// Default, at the board's width, though eCad would guess it Ground.
+#[test]
+fn a_project_files_rules_come_in_as_the_boards() {
+    let mut import = import("two_parts.kicad_pcb");
+    let dir = format!("{}/tests/fixtures/kicad", env!("CARGO_MANIFEST_DIR"));
+    let project = std::fs::read_to_string(format!("{dir}/two_parts.kicad_pro")).unwrap();
+    let custom = "(version 1)\n(rule \"a\"\n  (constraint clearance (min 1mm)))\n(rule \"b\"\n  (constraint track_width (min 1mm)))\n";
+    import.add_rules(&project, Some(custom)).unwrap();
+
+    let board = board(&import);
+    assert_eq!(board.fab, ecad_core::rules::Fab::Custom);
+    let limits = board.limits();
+    assert_eq!(
+        (limits.track, limits.gap, limits.pad_gap),
+        (0.127, 0.15, 0.15)
+    );
+    assert_eq!(
+        (limits.drill, limits.via_diameter, limits.ring),
+        (0.2, 0.45, 0.1)
+    );
+    assert_eq!((limits.hole_gap, limits.edge), (0.25, 0.3));
+    assert_eq!((board.track_width, board.clearance), (0.25, 0.2));
+
+    let drawing = &import.drawing;
+    let netlist = Netlist::new(drawing);
+    let rules = |name: &str| {
+        let net = netlist.nets.iter().find(|n| n.name == name).unwrap();
+        let guess = ecad_core::rules::guessed_base(drawing, net);
+        let r = ecad_core::rules::net_rules(drawing, board, name, guess);
+        (r.class, r.track_width.value, r.clearance.value)
+    };
+    assert_eq!(rules("/A"), ("Wide + Signals".to_string(), 0.4, 0.18));
+    let (_, width, gap) = rules("GND");
+    assert_eq!((width, gap), (0.25, 0.2));
+    assert!(drawing.net_class("Signals").is_some());
+
+    let notes = import.notes.join("\n");
+    for expected in [
+        "2 custom rules",
+        "1 nets are in more than one net class",
+        "1 net class patterns match no net",
+        "1 net classes set a via size",
+    ] {
+        assert!(notes.contains(expected), "no note {expected:?} in\n{notes}");
+    }
+    // Every rule is met by the designer's routing.
+    let report = ecad_core::checks::run(drawing, &import.footprints, Some(&import.fills));
+    let rules_broken: Vec<_> = report
+        .open
+        .iter()
+        .filter(|i| {
+            use ecad_core::checks::Rule;
+            matches!(i.rule, Rule::TooClose | Rule::NarrowForFab)
+        })
+        .map(|i| i.message.clone())
+        .collect();
+    assert!(rules_broken.is_empty(), "{rules_broken:?}");
+}

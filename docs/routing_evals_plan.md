@@ -369,32 +369,108 @@ Still open, for later steps:
 - `PadSite::rotation` for a pad turned other than by a quarter turn on a
   bottom placement (see K1); nothing in the check depends on it.
 
-## K3: rules
+## K3: rules (done)
 
-From `board.kicad_pro` (JSON):
+**Done 2026-12-19** (see the progress log). `BoardImport::add_rules(project,
+custom)` in `kicad/board/rules.rs` reads `board.kicad_pro` (JSON) and, if
+there is one, `board.kicad_dru`, onto the imported drawing. No saved field:
+everything maps onto fields eCad already saves.
 
-- `board.design_settings.rules`: the minimum clearance, track width, via
-  size and drill become the board's own fab limits (`Fab::Custom`,
-  `fab_limits`).
-- `net_settings.classes`: the `Default` class gives the board's
-  `track_width` and `clearance`. Each other class becomes a `NetClass`
-  based on Signal, with its `track_width` and `clearance` set.
-- Nets are given classes from `netclass_assignments` and
-  `netclass_patterns` (KiCad 7 and later) or a class's `nets` list
-  (KiCad 6).
-- Via sizes per class have no place in eCad's classes yet; note them.
-- `.kicad_dru` custom rules are skipped, with a note giving how many.
+### The board's minimums
 
-Check: on the 77 boards that pass KiCad's DRC as designed, eCad's design
-check on the designer's routing should find no spacing or width problems.
-Each problem it does find is a rule that came in wrong, or a difference
-between eCad's check and KiCad's worth knowing about before scoring
-against it.
+`board.design_settings.rules` become the board's own fab limits
+(`Fab::Custom`, `fab_limits`), to a tenth of a micrometre (KiCad writes 0.2 as
+0.19999999999999998):
+
+| eCad | KiCad | If missing |
+|---|---|---|
+| `track` | `min_track_width` | 0 |
+| `gap`, `pad_gap`, `via_gap`, `hole_track` | `min_clearance` (KiCad has one clearance for all copper) | 0 |
+| `drill` | `min_through_hole_diameter` | 0.3 |
+| `via_diameter` | `min_via_diameter` | 0.5 |
+| `ring` | `min_via_annular_width` (older: `min_via_annulus`) | 0.1 |
+| `hole_gap` | `min_hole_to_hole` | 0.25 |
+| `edge` | `min_copper_edge_clearance` | 0 |
+
+A missing key takes KiCad's default, with a note. `min_hole_clearance`
+(from a hole's wall, not its pad) has no place in eCad.
+
+### Classes and nets
+
+- The `Default` class gives the board's `track_width` and `clearance`. eCad
+  guesses Power and Ground from a net's name and makes them wider; KiCad
+  doesn't, so the import sets the Power and Ground classes' own width
+  (`class_rules`) to Default's.
+- Each other class becomes a `NetClass` on Signal with its `track_width`
+  and `clearance` (a missing one follows Default, as in KiCad 8).
+- A net's classes come from `netclass_assignments` (a name or, KiCad 8+, a
+  list), then `netclass_patterns` in order (KiCad's wildcards `*` and `?`,
+  matched against the whole name; not regular expressions), then a
+  class's `nets` list (KiCad 6). In KiCad 8+ (classes have a `priority`)
+  a net in several takes each rule from the one with the lowest priority
+  that sets it: a class of its own, `"A + B"`. Before that the first wins.
+- Notes: nets in several classes, classes named but not defined, patterns
+  that match no net (19 boards: regular expressions, mostly), classes
+  with a via size (eCad's classes have none yet), how many `.kicad_dru`
+  rules were skipped, and footprints with a clearance of their own.
+- `BoardImport::relaxed`: the eCad rules whose KiCad check the project's
+  `rule_severities` sets to warning or ignore (`clearance` → TooClose,
+  `copper_edge_clearance` → NearEdge, `track_width` → NarrowForFab).
+  KiCad's DRC as the corpus ran it counts only errors, so the designer's
+  routing may break these. E1 should judge a board without them too.
+
+### The check
+
+`tests/kicad_corpus.rs`'s `clean_boards_meet_their_own_rules` (ignored,
+under `ECAD_CORPUS`; 2 s in release) takes the 77 boards with `ref_drv` 0
+in `manifest.json`, imports each with its rules, and runs Design Check
+with KiCad's fills. A board fails on any TooClose, NarrowForFab or NearEdge
+not in its `relaxed`.
+
+First run: 63 of 77 failed (TooClose 2,348 on 61 boards, NarrowForNet
+4,255 on 34, NearEdge 35 on 5). Now none fail. What it found:
+
+- **eCad's spacing check measured round-cornered and oval pads as their
+  square** (most of the first run). Fixed for the check
+  (`PadSite::exact_distance_to_segment`): routing keeps the square, a
+  little farther off.
+- **The pad reader had KiCad's drill offset backwards.** KiCad's pad `at`
+  is the hole and `(drill (offset …))` moves the copper; eCad's pad is its
+  copper with the hole offset from it. Fixed in the shared reader, so
+  `.kicad_mod` import is fixed too.
+- **Two vias of one net were held to the via gap** (via to track) between
+  their copper. KiCad holds them to `hole_to_hole` between their holes,
+  as the fab does; eCad's `hole_gap` wasn't checked anywhere. Now every
+  two vias' holes keep the hole gap, and different nets' copper the gap
+  as before.
+- **NarrowForNet** (a warning): KiCad's class width is the width it routes
+  new tracks at, not a least width it checks, so designers neck down
+  freely. Allowed in the check (`ALLOWED`); E1 shouldn't count it.
+- **Custom rules** (`.kicad_dru`, 11 clean boards): they set clearances
+  and widths eCad skips (5 mil between tracks, say), so those boards are
+  reported apart and not failed.
+- **Severities:** two boards set clearance or edge clearance to ignore or
+  warning (`relaxed`, above).
+- **Known differences** (`DIFFERENCES`, 6 boards, each reported with why):
+  a footprint's own clearance, which KiCad puts before its net's (3
+  boards); a custom pad as boxes round its shapes; a bare hole with no
+  copper, held by KiCad to the hole clearance; vias on no net, which
+  KiCad takes as one net and doesn't space.
+
+### Left for later
+
+- A pad's or footprint's own clearance (KiCad's local clearance): a saved
+  field and a rule in the spacing check (either side's own clearance
+  wins over the nets'). Three clean boards need it.
+- `.kicad_dru` custom rules, at least the plain ones (a clearance or width
+  for a layer, or between two kinds of item).
+- Via sizes per class, and diff-pair width and gap per class.
+- Regular-expression net class patterns.
 
 ## K4: in the app
 
 **File ▸ Import ▸ KiCad Board…** opens the `.kicad_pcb` as a new drawing,
-reads `.kicad_pro` beside it if there is one, and shows the notes. The
+reads `.kicad_pro` (and `.kicad_dru`) beside it if there is one (`BoardImport::add_rules`), and shows the notes. The
 board's footprints go into `Library/Footprints`, named after the board
 (`<board> R_0603.ecadfoot`) so they never overwrite the user's own. Update
 `using.md` and `library.md`.

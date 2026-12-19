@@ -190,13 +190,17 @@ mod tests {
             fp.silk().next().map(|p| p.kind),
             Some(PrimitiveKind::Arc3pt)
         );
-        // A slot, offset in the pad, with its own mask margin.
+        // A slot, offset in the pad, with its own mask margin. KiCad's
+        // offset moves the copper off the hole, which stays at the pad's
+        // `at` (0.2 down the page is 0.2 down in eCad's y-up).
         let slot = &fp.pads[0];
         assert_eq!(
             (slot.drill, slot.slot),
             (Some(1.0), Some(Size::new(1.0, 1.8)))
         );
-        assert_eq!(slot.drill_offset, Some(Pt::new(0.0, -0.2)));
+        assert_eq!(slot.center, Pt::new(0.0, -0.2));
+        assert_eq!(slot.drill_offset, Some(Pt::new(0.0, 0.2)));
+        assert_eq!(slot.hole_center(), Pt::ORIGIN);
         assert_eq!(slot.mask_margin, Some(0.05));
         // A rounded pad without paste.
         let round = &fp.pads[1];

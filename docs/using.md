@@ -492,10 +492,12 @@ orange warnings); click a line to jump to it. It runs the schematic electrical
 rules — unconnected or single-pin nets, outputs fighting, unsupplied power,
 ground pins on a net with no ground symbol (a warning) or on a power net (an
 error), duplicate or missing references, loose wire ends — and, when the page has a
-PCB, the board rules: copper of different nets too close (and two vias too
-close, even of one net: they'd overlap and be drilled into each other), nets still to route,
+PCB, the board rules: copper of different nets too close (and two vias whose
+holes are closer than the fab's hole gap, even of one net: one would be drilled
+into the other), nets still to route,
 parts or tracks off the board, parts whose courtyards overlap, and
-anything inside a keep-out area that it keeps out.
+anything inside a keep-out area that it keeps out. A round-cornered or oval
+pad is measured to its rounded copper, not to the square round it.
 
 It also warns of things the fab can make, but badly (judged by the board's
 fab profile):
@@ -1536,7 +1538,9 @@ Under **File ▸ Import** (or ⌘K):
 
 - **Import KiCad Footprint…** — adds `.kicad_mod` files to `Library/Footprints`.
   Pads with no copper (the paste windows KiCad draws over an exposed pad)
-  are left out.
+  are left out. A pad whose copper KiCad moves off its hole (a drill offset)
+  keeps the hole where KiCad has it; footprints imported before this had the
+  copper and hole swapped round, so import them again.
 - **Import KiCad Symbols…** — converts `.kicad_sym` symbols to parts in
   `Library/Imported`, one file per symbol; a multi-unit symbol stays one part
   with its units.

@@ -108,6 +108,49 @@ impl PadSite {
             None => (Geometry::distance_to_segment(self.center, a, b) - self.radius).max(0.0),
         }
     }
+
+    /// How round the pad's corners are: a round-cornered pad's corner
+    /// radius, half an oval's short side, else 0.
+    pub fn rounding(&self) -> f64 {
+        let half = self.size.0.min(self.size.1) / 2.0;
+        match self.shape {
+            PadShape::RoundRect => self.corner_radius.clamp(0.0, half),
+            PadShape::Oval => half,
+            _ => 0.0,
+        }
+    }
+
+    /// [`Self::distance_to_segment`] to the copper as it is, its corners
+    /// rounded (an oval's ends, a round-cornered pad's corners), where
+    /// that takes them as square: for the spacing check, which wants the
+    /// true gap. Routing keeps to the square corners, a little farther off.
+    pub fn exact_distance_to_segment(&self, a: Pt, b: Pt) -> f64 {
+        let r = self.rounding();
+        let Some(corners) = self.corners.filter(|_| !self.unplated && r > 1e-9) else {
+            return self.distance_to_segment(a, b);
+        };
+        // The pad is the rectangle `r` in from its edges, grown by `r`.
+        let along = |from: Pt, to: Pt| {
+            let d = to - from;
+            let len = (d.x * d.x + d.y * d.y).sqrt().max(1e-12);
+            Pt::new(d.x / len * r, d.y / len * r)
+        };
+        let (u, v) = (along(corners[0], corners[1]), along(corners[0], corners[3]));
+        let inner = [
+            corners[0] + u + v,
+            corners[1] - u + v,
+            corners[2] - u - v,
+            corners[3] + u - v,
+        ];
+        if polygon_contains(&inner, a) || polygon_contains(&inner, b) {
+            return 0.0;
+        }
+        let mut best = f64::MAX;
+        for i in 0..4 {
+            best = best.min(segment_distance(a, b, inner[i], inner[(i + 1) % 4]));
+        }
+        (best - r).max(0.0)
+    }
 }
 
 /// A board design-rule problem.

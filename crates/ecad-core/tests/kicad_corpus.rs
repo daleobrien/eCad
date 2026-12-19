@@ -12,6 +12,13 @@
 //! whose names hold it (and prints every open connection), and
 //! `ECAD_CORPUS_SKIP=<part>,<part>` skips those. A failing board is
 //! printed as soon as it's checked.
+//!
+//! K3's check, `clean_boards_meet_their_own_rules`: the boards that pass
+//! KiCad's DRC as designed (`ref_drv` 0 in `manifest.json`), with their
+//! `.kicad_pro` rules, break none of them in eCad's Design Check (spacing,
+//! fab width, edge), bar the rules the project relaxes, boards with custom
+//! rules (reported apart) and the known differences (`DIFFERENCES`).
+//! `ECAD_CORPUS_ONLY` prints each problem and the rule notes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -19,6 +26,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use ecad_core::checks::{self, Rule};
 use ecad_core::kicad::{import_board, parse, BoardImport, SExpr};
 use ecad_core::{Board, BoardCopper, Netlist};
 
@@ -324,4 +332,206 @@ fn every_corpus_board_imports_and_its_routing_joins_up() {
         slowest.map_or(Duration::ZERO, |r| r.time),
     );
     assert_eq!(failed, 0, "{failed} corpus boards fail");
+}
+
+/// The boards that pass KiCad's DRC under their own rules, as designed:
+/// `ref_drv` 0 in the corpus's `manifest.json`.
+fn clean_boards(corpus: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(corpus.join("manifest.json")).expect("a manifest.json");
+    let manifest: serde_json::Value = serde_json::from_str(&text).expect("the manifest is JSON");
+    manifest
+        .as_array()
+        .expect("the manifest is a list")
+        .iter()
+        .filter(|b| b["ref_drv"].as_u64() == Some(0))
+        .filter_map(|b| b["id"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// The rules the K3 check holds the designer's routing to: spacing and
+/// width.
+fn k3_rule(rule: Rule) -> bool {
+    matches!(
+        rule,
+        Rule::TooClose | Rule::NarrowForFab | Rule::NarrowForNet | Rule::NearEdge
+    )
+}
+
+/// A clean board's spacing and width problems under its own rules, by
+/// rule (each message with where it is, in eCad's board millimetres), its
+/// rule notes, and whether it has custom rules (`.kicad_dru`), which eCad
+/// skips.
+struct RuleProblems {
+    by_rule: BTreeMap<String, Vec<String>>,
+    notes: Vec<String>,
+    custom: bool,
+}
+
+fn rule_problems(dir: &Path) -> Result<RuleProblems, String> {
+    let read = |file: &str| std::fs::read_to_string(dir.join(file));
+    let text = read("board.kicad_pcb").map_err(|e| e.to_string())?;
+    let mut import = import_board(&text, "board").map_err(|e| format!("{e:#}"))?;
+    let notes_before = import.notes.len();
+    let project = read("board.kicad_pro").map_err(|e| e.to_string())?;
+    import
+        .add_rules(&project, read("board.kicad_dru").ok().as_deref())
+        .map_err(|e| format!("{e:#}"))?;
+    let notes = import.notes[notes_before..].to_vec();
+    let custom = notes.iter().any(|n| n.contains(".kicad_dru"));
+    let report = checks::run(&import.drawing, &import.footprints, Some(&import.fills));
+    let mut by_rule: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let held = |rule: Rule| k3_rule(rule) && !import.relaxed.contains(&rule);
+    for issue in report.open.iter().filter(|i| held(i.rule)) {
+        by_rule
+            .entry(format!("{:?}", issue.rule))
+            .or_default()
+            .push(match issue.place {
+                checks::Place::Board { at, .. } => {
+                    format!("{} at ({:.3}, {:.3})", issue.message, at.x, at.y)
+                }
+                _ => issue.message.clone(),
+            });
+    }
+    Ok(RuleProblems {
+        by_rule,
+        notes,
+        custom,
+    })
+}
+
+#[test]
+#[ignore = "reads the corpus at ECAD_CORPUS; run in release"]
+fn clean_boards_meet_their_own_rules() {
+    let Ok(corpus) = std::env::var("ECAD_CORPUS") else {
+        eprintln!("ECAD_CORPUS isn't set; nothing to check");
+        return;
+    };
+    let corpus = PathBuf::from(corpus);
+    let only = std::env::var("ECAD_CORPUS_ONLY").ok();
+    let mut names: Vec<String> = clean_boards(&corpus)
+        .into_iter()
+        .filter(|n| only.as_ref().is_none_or(|o| n.contains(o.as_str())))
+        .filter(|n| !LEFT_OUT.iter().any(|(l, _)| l == n))
+        .collect();
+    names.sort();
+
+    let next = AtomicUsize::new(0);
+    let results = Mutex::new(Vec::new());
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let start = Instant::now();
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(name) = names.get(i) else { break };
+                let dir = corpus.join("boards").join(name);
+                let found = std::panic::catch_unwind(|| rule_problems(&dir))
+                    .unwrap_or_else(|_| Err("panicked".to_string()));
+                match &found {
+                    Err(e) => eprintln!("{name}: {e}"),
+                    Ok(found) if !breaks(found).is_empty() || only.is_some() => {
+                        let counts: Vec<String> = found
+                            .by_rule
+                            .iter()
+                            .map(|(rule, m)| format!("{} {rule}", m.len()))
+                            .collect();
+                        let custom = if found.custom { " (custom rules)" } else { "" };
+                        eprintln!("{name}{custom}: {}", counts.join(", "));
+                        if only.is_some() {
+                            for m in breaks(found).into_iter().take(60) {
+                                eprintln!("  {m}");
+                            }
+                            for note in &found.notes {
+                                eprintln!("  note: {note}");
+                            }
+                        } else if let Some(m) = breaks(found).first() {
+                            eprintln!("  first: {m}");
+                        }
+                    }
+                    Ok(_) => {}
+                }
+                results.lock().unwrap().push((name.clone(), found));
+            });
+        }
+    });
+    let results = results.into_inner().unwrap();
+    let mut totals: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let (mut failed, mut custom) = (0, 0);
+    for (name, found) in &results {
+        match found {
+            Err(_) => failed += 1,
+            Ok(found) => {
+                for (rule, messages) in &found.by_rule {
+                    let t = totals.entry(rule.clone()).or_default();
+                    t.0 += 1;
+                    t.1 += messages.len();
+                }
+                let differs = DIFFERENCES.iter().any(|(n, _)| n == name);
+                if found.custom {
+                    custom += 1;
+                } else if differs && breaks(found).is_empty() {
+                    eprintln!("{name}: meets its rules now; take it off DIFFERENCES");
+                    failed += 1;
+                } else if !differs && !breaks(found).is_empty() {
+                    failed += 1;
+                }
+            }
+        }
+    }
+    for (rule, (boards, problems)) in &totals {
+        eprintln!("{rule}: {problems} on {boards} boards");
+    }
+    for (name, why) in DIFFERENCES {
+        eprintln!("{name}: a known difference ({why})");
+    }
+    eprintln!(
+        "{} clean boards, {failed} break their own rules, {custom} have custom rules eCad skips, in {:.1?}",
+        results.len(),
+        start.elapsed()
+    );
+    assert_eq!(failed, 0, "{failed} clean boards break their own rules");
+}
+
+/// Rules eCad's check holds the designer's routing to that KiCad's DRC
+/// doesn't, so a clean board may break them (see K3 in the plan): a net
+/// class's track width is the width KiCad routes at, not a least width it
+/// checks.
+const ALLOWED: &[&str] = &["NarrowForNet"];
+
+/// Clean boards where eCad's check and KiCad's differ on purpose, with
+/// why (see K3 in the plan). They break their rules in eCad's check and
+/// aren't counted as failing; one that meets them is.
+const DIFFERENCES: &[(&str, &str)] = &[
+    ("Jana-Marie__analog-toolkit__analog-toolkit", OWN_CLEARANCE),
+    (
+        "KabukiFlux__Duplicanator-Scart-Duplicator__scart_duplicator",
+        OWN_CLEARANCE,
+    ),
+    ("sufst__pcb__16Ch-Sensor-Hub", OWN_CLEARANCE),
+    (
+        "ZSWatch__Watch-DevKit-HW__ZSWatch-Watch-DevKit",
+        "a custom pad comes in as boxes round its shapes, nearer than its copper",
+    ),
+    (
+        "kkckrnz__treble__treble",
+        "a bare hole with no copper: KiCad holds it to the hole clearance, eCad to the copper one",
+    ),
+    (
+        "ojg__thatmicpre__thatmicpre_v2",
+        "vias on no net: KiCad takes them as one net and doesn't space them, eCad does",
+    ),
+];
+
+const OWN_CLEARANCE: &str =
+    "a footprint's own clearance, which KiCad puts before its net's and eCad has no place for";
+
+/// A board's problems under rules KiCad checks too: the ones a clean
+/// board shouldn't have.
+fn breaks(found: &RuleProblems) -> Vec<&String> {
+    found
+        .by_rule
+        .iter()
+        .filter(|(rule, _)| !ALLOWED.contains(&rule.as_str()))
+        .flat_map(|(_, m)| m)
+        .collect()
 }

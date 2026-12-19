@@ -18,7 +18,7 @@ step "packages"
 if ! command -v cc >/dev/null || ! command -v git >/dev/null; then
     sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq \
-        build-essential pkg-config git curl ca-certificates >/tmp/apt.log 2>&1 || { cat /tmp/apt.log; exit 1; }
+        build-essential pkg-config git curl btop ca-certificates >/tmp/apt.log 2>&1 || { cat /tmp/apt.log; exit 1; }
 fi
 cc --version | head -1
 

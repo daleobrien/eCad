@@ -1123,7 +1123,14 @@ the same control: a grey strip with the chosen option raised in white.
   of it is on the pad, or when it runs over the pad's centre (as KiCad
   joins them), even with no corner there, unless it's another net's track:
   that's a short, which Design Check reports. A via joins a track whose copper
-  overlaps its ring in the same way.
+  overlaps its ring in the same way. Other copper that overlaps joins too,
+  as KiCad joins it, once both pieces are known to be on the same net: two
+  tracks side by side, a track's edge over a pad, a via's ring over a pad,
+  two pads stacked on one spot. A stray track of no net that another runs
+  into stays apart (too close, so Design Check reports it), unless it
+  links two pieces of one net. A piece of a pour's fill joins what it
+  touches on its own net, and two pours of one net whose fills meet are
+  joined.
 - **Copper pours** are always right: there's no Refill. **Edit ▸ Add
   Copper Pour**, or **+** on the board's **Pours** card, adds a pour over
   the whole board on the active copper layer, on the ground net if there is

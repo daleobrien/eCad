@@ -84,6 +84,109 @@ fn pad(item: &SExpr) -> Option<Pad> {
 /// `None` for a pad with no copper (a paste or mask window), which isn't a
 /// pad to eCad.
 pub(crate) fn placed_pad(item: &SExpr, frame: f64) -> Option<Pad> {
+    let mut pad = bare_pad(item, frame)?;
+    if item.atom(3) == Some("custom") {
+        widen_to_primitives(&mut pad, item);
+    }
+    Some(pad)
+}
+
+/// [`placed_pad`], but a custom-shaped pad on one face as its anchor and a
+/// pad of the same number for each shape it is drawn with (a line as a
+/// bar, a circle as a round pad, anything else as the rectangle round it),
+/// so its copper is about where KiCad's is. A through-hole one is the
+/// rectangle round it all, as [`placed_pad`] has it.
+pub(crate) fn placed_pad_pieces(item: &SExpr, frame: f64) -> Vec<Pad> {
+    let Some(mut anchor) = bare_pad(item, frame) else {
+        return Vec::new();
+    };
+    let primitives = item.child("primitives");
+    if item.atom(3) != Some("custom") || primitives.is_none() {
+        return vec![anchor];
+    }
+    if anchor.drill.is_some() {
+        widen_to_primitives(&mut anchor, item);
+        return vec![anchor];
+    }
+    let anchor_shape = item
+        .child("options")
+        .and_then(|o| o.child("anchor"))
+        .and_then(|a| a.atom(1));
+    if anchor_shape == Some("circle") {
+        anchor.shape = PadShape::Circle;
+    }
+    let mut out = vec![anchor.clone()];
+    // A piece centred at `at` (pad-local, unturned), `size`, turned
+    // `turn` more than the pad.
+    let piece = |shape: PadShape, at: Pt, size: Size, turn: f64| Pad {
+        shape,
+        center: anchor.center + at.rotated(anchor.rotation, Pt::ORIGIN),
+        size,
+        rotation: anchor.rotation + turn,
+        ..anchor.clone()
+    };
+    let bar = |a: Pt, b: Pt, w: f64| {
+        let d = b - a;
+        piece(
+            PadShape::Oval,
+            (a + b) * 0.5,
+            Size::new(a.distance(b) + w, w),
+            d.y.atan2(d.x),
+        )
+    };
+    for shape in primitives.unwrap().items().iter().skip(1) {
+        let width = shape
+            .child("width")
+            .or_else(|| shape.child("stroke").and_then(|s| s.child("width")))
+            .and_then(|w| w.number(1))
+            .unwrap_or(0.0);
+        let start = xy(shape.child("start"));
+        let end = xy(shape.child("end"));
+        match shape.head() {
+            Some("gr_line") => {
+                if let (Some(a), Some(b)) = (start, end) {
+                    out.push(bar(a, b, width.max(1e-3)));
+                }
+            }
+            Some("gr_arc") => {
+                if let Some(arc) = super::footprint_graphics::arc_points(shape) {
+                    let line = super::board::arc_line(arc);
+                    out.extend(line.windows(2).map(|w| bar(w[0], w[1], width.max(1e-3))));
+                }
+            }
+            Some("gr_circle") => {
+                if let (Some(c), Some(e)) = (xy(shape.child("center")), end) {
+                    let d = 2.0 * c.distance(e) + width;
+                    out.push(piece(PadShape::Circle, c, Size::new(d, d), 0.0));
+                }
+            }
+            _ => {
+                let mut points: Vec<Pt> = [start, end].into_iter().flatten().collect();
+                if let Some(pts) = shape.child("pts") {
+                    points.extend(pts.children("xy").into_iter().filter_map(|p| xy(Some(p))));
+                }
+                let Some(first) = points.first().copied() else {
+                    continue;
+                };
+                let r = points
+                    .iter()
+                    .fold(Rect::new(first.x, first.y, 0.0, 0.0), |r, p| {
+                        r.union(Rect::new(p.x, p.y, 0.0, 0.0))
+                    });
+                out.push(piece(
+                    PadShape::Rect,
+                    r.center(),
+                    Size::new(r.w + width, r.h + width),
+                    0.0,
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// A pad as the file gives it, a custom one as its anchor alone.
+fn bare_pad(item: &SExpr, frame: f64) -> Option<Pad> {
     let center = xy(item.child("at"))?;
     let size = item.child("size");
     let w = size.and_then(|s| s.number(1))?;
@@ -129,7 +232,18 @@ pub(crate) fn placed_pad(item: &SExpr, frame: f64) -> Option<Pad> {
         Some("roundrect") => PadShape::RoundRect,
         _ => PadShape::Rect,
     };
-    let mut pad = Pad {
+    // An SMD pad's `(drill (offset x y))` moves its copper off its anchor
+    // (and turns with it); with no hole, the copper is the pad.
+    let center = match item.child("drill").filter(|_| drill_expr.is_none()) {
+        Some(d) => {
+            center
+                + xy(d.child("offset"))
+                    .unwrap_or(Pt::ORIGIN)
+                    .rotated(rotation, Pt::ORIGIN)
+        }
+        None => center,
+    };
+    let pad = Pad {
         number: item
             .atom(1)
             .and_then(|s| s.parse::<i32>().ok())
@@ -153,9 +267,6 @@ pub(crate) fn placed_pad(item: &SExpr, frame: f64) -> Option<Pad> {
         no_mask: !any("Mask"),
         ..Pad::default()
     };
-    if item.atom(3) == Some("custom") {
-        widen_to_primitives(&mut pad, item);
-    }
     Some(pad)
 }
 

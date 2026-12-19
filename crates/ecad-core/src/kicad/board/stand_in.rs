@@ -34,8 +34,7 @@ pub(crate) fn build(
             *pins_on.entry(net.clone()).or_default() += 1;
         }
     }
-    let labelled =
-        |net: &str| pins_on.get(net).is_some_and(|n| *n > 1) && !net.starts_with("unconnected-");
+    let labelled = |net: &str| pins_on.get(net).is_some_and(|n| *n > 1);
     parts.sort_by_key(|part| natural(&part.reference));
 
     // Each part with its stubs and labels, at the origin, and what it covers.

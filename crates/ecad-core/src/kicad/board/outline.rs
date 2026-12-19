@@ -67,60 +67,68 @@ fn shape(item: &SExpr, frame: Frame, open: &mut Vec<Vec<Pt>>, closed: &mut Vec<V
     if item.child("layer").and_then(|l| l.atom(1)) != Some("Edge.Cuts") {
         return;
     }
-    let Some(head) = item.head() else {
-        return;
-    };
+    match shape_points(item, frame) {
+        Some(Shape::Open(points)) => open.push(points),
+        Some(Shape::Closed(points)) => closed.push(points),
+        None => {}
+    }
+}
+
+/// A drawing's points: a line, arc or curve is open, a circle, rectangle
+/// or polygon closed.
+pub(crate) enum Shape {
+    Open(Vec<Pt>),
+    Closed(Vec<Pt>),
+}
+
+/// A `gr_` or `fp_` drawing (line, arc, circle, rectangle, polygon, curve)
+/// as points placed by `frame`; `None` for anything else.
+pub(crate) fn shape_points(item: &SExpr, frame: Frame) -> Option<Shape> {
+    let head = item.head()?;
     let kind = head
         .strip_prefix("gr_")
-        .or_else(|| head.strip_prefix("fp_"))
-        .unwrap_or("");
+        .or_else(|| head.strip_prefix("fp_"))?;
     let place =
         |points: Vec<Pt>| -> Vec<Pt> { points.into_iter().map(|p| frame.place(p)).collect() };
     let start = xy(item.child("start"));
     let end = xy(item.child("end"));
     match kind {
         "line" => {
-            if let (Some(a), Some(b)) = (start, end) {
-                open.push(place(vec![a, b]));
-            }
+            let (a, b) = (start?, end?);
+            Some(Shape::Open(place(vec![a, b])))
         }
-        "arc" => {
-            if let Some(arc) = arc_points(item) {
-                open.push(place(arc_line(arc)));
-            }
-        }
+        "arc" => Some(Shape::Open(place(arc_line(arc_points(item)?)))),
         "circle" => {
-            if let (Some(c), Some(e)) = (xy(item.child("center")), end) {
-                closed.push(place(circle_line(c, c.distance(e))));
-            }
+            let c = xy(item.child("center"))?;
+            Some(Shape::Closed(place(circle_line(c, c.distance(end?)))))
         }
         "rect" => {
-            if let (Some(a), Some(b)) = (start, end) {
-                closed.push(place(vec![a, Pt::new(b.x, a.y), b, Pt::new(a.x, b.y)]));
-            }
+            let (a, b) = (start?, end?);
+            Some(Shape::Closed(place(vec![
+                a,
+                Pt::new(b.x, a.y),
+                b,
+                Pt::new(a.x, b.y),
+            ])))
         }
         "poly" => {
-            if let Some(pts) = item.child("pts") {
-                let points = open_polygon(pts_of(pts));
-                if points.len() >= 3 {
-                    closed.push(place(points));
-                }
-            }
+            let points = open_polygon(pts_of(item.child("pts")?));
+            (points.len() >= 3).then(|| Shape::Closed(place(points)))
         }
         "curve" => {
             let pts: Vec<Pt> = item.child("pts").map(pts_of).unwrap_or_default();
-            if let [a, b, c, d] = pts[..] {
-                let at = |t: f64| {
-                    let u = 1.0 - t;
-                    a * (u * u * u)
-                        + b * (3.0 * u * u * t)
-                        + c * (3.0 * u * t * t)
-                        + d * (t * t * t)
-                };
-                open.push(place((0..=16).map(|i| at(i as f64 / 16.0)).collect()));
-            }
+            let [a, b, c, d] = pts[..] else {
+                return None;
+            };
+            let at = |t: f64| {
+                let u = 1.0 - t;
+                a * (u * u * u) + b * (3.0 * u * u * t) + c * (3.0 * u * t * t) + d * (t * t * t)
+            };
+            Some(Shape::Open(place(
+                (0..=16).map(|i| at(i as f64 / 16.0)).collect(),
+            )))
         }
-        _ => {}
+        _ => None,
     }
 }
 

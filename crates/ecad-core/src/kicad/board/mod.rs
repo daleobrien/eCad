@@ -25,6 +25,7 @@ use crate::board::{Board, CopperLayer, Footprint, LAYER_COUNTS};
 use crate::geometry::{Pt, Rect};
 use crate::keepout::Keepout;
 use crate::model::Drawing;
+use crate::pour::Fill;
 
 /// A board read from a `.kicad_pcb`.
 pub struct BoardImport {
@@ -34,6 +35,11 @@ pub struct BoardImport {
     pub footprints: HashMap<String, Footprint>,
     /// What didn't come in exactly, and how many of each.
     pub notes: Vec<String>,
+    /// KiCad's own fill of each pour, as the file has it, in board
+    /// coordinates: to check the board's connections against
+    /// ([`crate::BoardCopper::with_fills`]). Not part of the drawing:
+    /// eCad pours its own.
+    pub fills: Vec<Fill>,
 }
 
 /// Read a KiCad 6 to 10 board. `name` names the drawing's pages.
@@ -63,7 +69,8 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
     {
         board.thickness = thickness;
     }
-    copper::read(&root, &layers, &nets, &mut board, &mut notes);
+    let mut fills = Vec::new();
+    copper::read(&root, &layers, &nets, &mut board, &mut fills, &mut notes);
 
     match outline::read(&root, &mut notes) {
         Some(edges) => {
@@ -100,6 +107,11 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
     let shift = Pt::ORIGIN - corner;
     let mut parts = placed.parts;
     move_board(&mut board, &mut parts, shift);
+    for fill in &mut fills {
+        for contour in fill.shapes.iter_mut().flatten() {
+            contour.iter_mut().for_each(|p| *p = round(*p + shift));
+        }
+    }
 
     let title = root.child("title_block");
     let drawing = stand_in::build(name, parts, board, title);
@@ -107,6 +119,7 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
         drawing,
         footprints: placed.footprints,
         notes: notes.finish(),
+        fills,
     })
 }
 

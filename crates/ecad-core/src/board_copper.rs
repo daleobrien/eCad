@@ -257,28 +257,35 @@ impl BoardCopper {
 
         let mut parent: Vec<usize> = (0..(pad_count + track_count + via_count)).collect();
 
-        // Tracks over a pad's centre with no corner on it, joined once the
-        // rest is (see below).
-        let mut over: Vec<(usize, usize)> = Vec::new();
-        // Vias whose ring overlaps a track with no corner of it inside.
-        let mut over_vias: Vec<(usize, usize)> = Vec::new();
+        // Copper that overlaps without a corner on the other (a track over
+        // a pad, two tracks crossing or side by side, a via's ring on a
+        // track, two pads), joined once the rest is (see below), as group
+        // indices.
+        let mut over: Vec<(usize, usize, bool)> = Vec::new();
+        let track_boxes: Vec<Bounds> = copper.tracks.iter().map(track_box).collect();
+        let pad_boxes: Vec<Bounds> = copper.pads.iter().map(pad_box).collect();
         for (t, track) in copper.tracks.iter().enumerate() {
+            let tb = track_boxes[t];
             for (p, pad) in copper.pads.iter().enumerate() {
-                if !pad.has_layer(track.layer) {
+                if !pad.has_layer(track.layer) || !tb.intersects(&pad_boxes[p]) {
                     continue;
                 }
                 if track.points.iter().any(|pt| pad.contains(*pt)) {
                     join(&mut parent, track_base + t, p);
                 } else if !pad.unplated
-                    && track.points.windows(2).any(|w| {
-                        Geometry::distance_to_segment(pad.center, w[0], w[1]) <= track.width / 2.0
-                    })
+                    && track
+                        .points
+                        .windows(2)
+                        .any(|w| pad.distance_to_segment(w[0], w[1]) <= track.width / 2.0)
                 {
-                    over.push((t, p));
+                    let over_centre = track.points.windows(2).any(|w| {
+                        Geometry::distance_to_segment(pad.center, w[0], w[1]) <= track.width / 2.0
+                    });
+                    over.push((track_base + t, p, over_centre));
                 }
             }
             for (u, other) in copper.tracks.iter().enumerate().skip(t + 1) {
-                if other.layer != track.layer {
+                if other.layer != track.layer || !tb.intersects(&track_boxes[u]) {
                     continue;
                 }
                 let touches = track
@@ -291,10 +298,12 @@ impl BoardCopper {
                         .any(|pt| Netlist::is_on(*pt, &track.points));
                 if touches {
                     join(&mut parent, track_base + t, track_base + u);
+                } else if tracks_overlap(track, other) {
+                    over.push((track_base + t, track_base + u, false));
                 }
             }
             for (v, via) in copper.vias.iter().enumerate() {
-                if !via.on(track.layer) {
+                if !via.on(track.layer) || !tb.intersects(&via_box(via)) {
                     continue;
                 }
                 if track
@@ -307,137 +316,294 @@ impl BoardCopper {
                     Geometry::distance_to_segment(via.at, w[0], w[1])
                         <= (via.diameter + track.width) / 2.0
                 }) {
-                    over_vias.push((t, v));
+                    over.push((track_base + t, via_base + v, true));
                 }
             }
         }
         for (v, via) in copper.vias.iter().enumerate() {
             for (p, pad) in copper.pads.iter().enumerate() {
-                if pad.layers & via.layers() != 0 && pad.contains(via.at) {
+                if pad.layers & via.layers() == 0 {
+                    continue;
+                }
+                if pad.contains(via.at) {
                     join(&mut parent, via_base + v, p);
+                } else if !pad.unplated
+                    && pad_boxes[p].intersects(&via_box(via))
+                    && pad.distance_to_segment(via.at, via.at) <= via.diameter / 2.0
+                {
+                    over.push((p, via_base + v, false));
                 }
             }
         }
-        // Pads of one footprint with the same number are joined inside it.
+        // Pads of one footprint with the same number are joined inside it;
+        // other pads whose copper overlaps (two pads stacked on one spot)
+        // join as KiCad joins them.
         for a in 0..copper.pads.len() {
             for b in (a + 1)..copper.pads.len() {
-                if joined_inside(&copper.pads[a], &copper.pads[b]) {
+                let (pa, pb) = (&copper.pads[a], &copper.pads[b]);
+                if joined_inside(pa, pb) {
                     join(&mut parent, a, b);
+                } else if pad_boxes[a].intersects(&pad_boxes[b]) && pads_overlap(pa, pb) {
+                    over.push((a, b, false));
                 }
             }
         }
-        // A track running over a pad's centre joins it, as KiCad joins them,
-        // unless the track is already another net's: that's a short, left
-        // apart so the spacing check finds it.
-        if !over.is_empty() || !over_vias.is_empty() {
-            let mut net_of_root: HashMap<usize, usize> = HashMap::new();
-            for (p, pad) in copper.pads.iter().enumerate() {
-                if let Some(net) = pad.net {
-                    net_of_root.insert(find(&mut parent, p), net);
-                }
+        // Overlapping copper joins, as KiCad joins it, unless the two are
+        // already on different nets: that's a short, left apart so the
+        // spacing check finds it.
+        let mut net_of_root: HashMap<usize, usize> = HashMap::new();
+        for (p, pad) in copper.pads.iter().enumerate() {
+            if let Some(net) = pad.net {
+                net_of_root.insert(find(&mut parent, p), net);
             }
-            for (v, net) in copper.via_nets.iter().enumerate() {
-                if let Some(net) = net {
-                    net_of_root
-                        .entry(find(&mut parent, via_base + v))
-                        .or_insert(*net);
-                }
+        }
+        for (v, net) in copper.via_nets.iter().enumerate() {
+            if let Some(net) = net {
+                net_of_root
+                    .entry(find(&mut parent, via_base + v))
+                    .or_insert(*net);
             }
-            for (t, p) in over {
-                let track_root = find(&mut parent, track_base + t);
-                let pad_root = find(&mut parent, p);
-                let (theirs, ours) = (net_of_root.get(&track_root), copper.pads[p].net);
-                if theirs.is_some() && theirs.copied() != ours {
-                    continue;
+        }
+        // Overlaps join once both sides are known to be on one net (each
+        // join can tell the next), so stray copper of no net that a track
+        // runs into stays apart, too close. A track over a pad's centre,
+        // or a via's ring on a track, joins copper of no net too.
+        loop {
+            let before = over.len();
+            over.retain(|&(a, b, lenient)| {
+                let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+                if ra == rb {
+                    return false;
                 }
-                join(&mut parent, track_base + t, p);
-                if let Some(net) = ours.or(theirs.copied()) {
-                    net_of_root.insert(find(&mut parent, pad_root), net);
+                let (na, nb) = (net_of_root.get(&ra).copied(), net_of_root.get(&rb).copied());
+                let joins = match (na, nb) {
+                    (Some(x), Some(y)) => x == y,
+                    (None, None) => false,
+                    _ => lenient,
+                };
+                if joins {
+                    join(&mut parent, ra, rb);
+                    if let Some(net) = na.or(nb) {
+                        net_of_root.insert(find(&mut parent, ra), net);
+                    }
                 }
+                // Kept for another pass while a side's net is unknown.
+                !joins && (na.is_none() || nb.is_none())
+            });
+            if over.len() == before {
+                break;
             }
-            // So does a via overlapping a track, as KiCad joins copper that
-            // overlaps, unless they're on different nets (a short).
-            for (t, v) in over_vias {
-                let (a, b) = (
-                    find(&mut parent, track_base + t),
-                    find(&mut parent, via_base + v),
-                );
-                let (na, nb) = (net_of_root.get(&a).copied(), net_of_root.get(&b).copied());
-                if na.is_some() && nb.is_some() && na != nb {
-                    continue;
+        }
+        // Copper of no net that overlaps two groups or more of one net (a
+        // run of track reached only by overlaps) joins them; one that
+        // overlaps a single group is a stray, left apart.
+        let mut bridge: HashMap<usize, usize> = HashMap::new();
+        fn top(map: &mut HashMap<usize, usize>, x: usize) -> usize {
+            let next = *map.entry(x).or_insert(x);
+            if next == x {
+                return x;
+            }
+            let root = top(map, next);
+            map.insert(x, root);
+            root
+        }
+        let mut reaches: Vec<(usize, usize)> = Vec::new();
+        for &(a, b, _) in &over {
+            let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+            match (net_of_root.contains_key(&ra), net_of_root.contains_key(&rb)) {
+                (false, false) => {
+                    let (x, y) = (top(&mut bridge, ra), top(&mut bridge, rb));
+                    bridge.insert(x, y);
                 }
-                join(&mut parent, a, b);
+                (false, true) => reaches.push((ra, rb)),
+                (true, false) => reaches.push((rb, ra)),
+                (true, true) => {}
+            }
+        }
+        let mut known_of: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (unknown, known) in reaches {
+            let cluster = top(&mut bridge, unknown);
+            known_of.entry(cluster).or_default().push(known);
+        }
+        let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
+        for x in bridge.keys().copied().collect::<Vec<_>>() {
+            let cluster = top(&mut bridge, x);
+            members.entry(cluster).or_default().push(x);
+        }
+        for (cluster, mut known) in known_of {
+            known.sort_unstable();
+            known.dedup();
+            let nets: Vec<usize> = known.iter().map(|k| net_of_root[k]).collect();
+            if known.len() < 2 || nets.iter().any(|n| *n != nets[0]) {
+                continue;
+            }
+            let mut all = members.remove(&cluster).unwrap_or_else(|| vec![cluster]);
+            all.extend(known);
+            for &x in &all[1..] {
+                join(&mut parent, all[0], x);
+            }
+            net_of_root.insert(find(&mut parent, all[0]), nets[0]);
+        }
+        // What's left with a side of no net, a centre-over or ring join.
+        for (a, b, lenient) in over {
+            let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+            let (na, nb) = (net_of_root.get(&ra).copied(), net_of_root.get(&rb).copied());
+            if lenient && ra != rb && (na.is_none() || nb.is_none()) {
+                join(&mut parent, ra, rb);
                 if let Some(net) = na.or(nb) {
-                    net_of_root.insert(find(&mut parent, a), net);
+                    net_of_root.insert(find(&mut parent, ra), net);
                 }
             }
         }
         // A pour joins what its fill touches; until it's filled, its net's
-        // pads inside its outline.
+        // pads inside its outline. Not another net's copper, though it
+        // touch: that's a short too. Each piece of fill is a node of its
+        // own, so two pieces of one net that touch join (two pours side
+        // by side), whether or not anything else reaches them.
+        let item_count = parent.len();
+        let mut pieces_of_fill: Vec<(usize, CopperLayer, usize, &Piece)> = Vec::new();
         for zone in &board.zones {
             let net = netlist.nets.iter().position(|n| n.name == zone.net);
             copper.zone_nets.push(net);
             let filled = fills.and_then(|fills| fills.iter().find(|f| f.zone == zone.id));
-            let pieces: Vec<Vec<usize>> = match filled {
+            let pieces: Vec<(Option<&Piece>, Vec<usize>)> = match filled {
                 Some(fill) => fill
                     .shapes
                     .iter()
-                    .map(|piece| copper.touching(piece, zone.layer))
+                    .map(|piece| (Some(piece), copper.touching(piece, zone.layer)))
                     .collect(),
                 None => {
                     let Some(net) = net else {
                         continue;
                     };
                     let outline = crate::pour::outline_of(zone, board);
-                    vec![copper
-                        .pads
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, pad)| {
-                            pad.net == Some(net)
-                                && pad.has_layer(zone.layer)
-                                && polygon_contains(outline, pad.center)
-                        })
-                        .map(|(i, _)| i)
-                        .collect()]
+                    vec![(
+                        None,
+                        copper
+                            .pads
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, pad)| {
+                                pad.net == Some(net)
+                                    && pad.has_layer(zone.layer)
+                                    && polygon_contains(outline, pad.center)
+                            })
+                            .map(|(i, _)| i)
+                            .collect(),
+                    )]
                 }
             };
-            for members in pieces {
-                if let Some((&first, rest)) = members.split_first() {
-                    for &m in rest {
-                        join(&mut parent, first, m);
+            for (shape, members) in pieces {
+                let node = parent.len();
+                parent.push(node);
+                if let Some(net) = net {
+                    net_of_root.insert(node, net);
+                }
+                if let (Some(shape), Some(net)) = (shape, net) {
+                    pieces_of_fill.push((node, zone.layer, net, shape));
+                }
+                for m in members {
+                    let (root, ours) = (find(&mut parent, m), find(&mut parent, node));
+                    let (theirs, piece_net) = (
+                        net_of_root.get(&root).copied(),
+                        net_of_root.get(&ours).copied(),
+                    );
+                    if piece_net.is_some() && theirs.is_some() && theirs != piece_net {
+                        continue;
+                    }
+                    join(&mut parent, ours, root);
+                    if let Some(n) = piece_net.or(theirs) {
+                        net_of_root.insert(find(&mut parent, node), n);
                     }
                 }
             }
         }
-        copper.group = (0..parent.len()).map(|i| find(&mut parent, i)).collect();
+        let boxes: Vec<Bounds> = pieces_of_fill
+            .iter()
+            .map(|(_, _, _, shape)| Bounds::round(shape.iter().flatten().copied(), 0.0))
+            .collect();
+        for i in 0..pieces_of_fill.len() {
+            for j in (i + 1)..pieces_of_fill.len() {
+                let ((a, la, na, sa), (b, lb, nb, sb)) = (pieces_of_fill[i], pieces_of_fill[j]);
+                if la == lb && na == nb && boxes[i].intersects(&boxes[j]) && pieces_touch(sa, sb) {
+                    join(&mut parent, a, b);
+                }
+            }
+        }
+        // Each group is named by an item in it, not by a piece of fill.
+        let roots: Vec<usize> = (0..item_count).map(|i| find(&mut parent, i)).collect();
+        let mut name_of: HashMap<usize, usize> = HashMap::new();
+        for (i, &root) in roots.iter().enumerate() {
+            name_of
+                .entry(root)
+                .or_insert(if root < item_count { root } else { i });
+        }
+        copper.group = roots.iter().map(|root| name_of[root]).collect();
         copper
     }
 
     /// The pads, tracks and vias (as group indices: pads, then tracks,
     /// then vias) on `layer` that a piece of fill touches: a pad or via
-    /// whose centre, or a track with a corner, inside it.
+    /// whose centre, or a track with a corner, inside it, or whose copper
+    /// reaches over its edge.
     pub(crate) fn touching(&self, piece: &[Vec<Pt>], layer: CopperLayer) -> Vec<usize> {
         let inside = |p: Pt| crate::pour::piece_contains(piece, p);
+        let area = Bounds::round(piece.iter().flatten().copied(), 0.0);
+        let edges: Vec<(Pt, Pt)> = piece
+            .iter()
+            .flat_map(|c| (0..c.len()).map(move |i| (c[i], c[(i + 1) % c.len()])))
+            .collect();
+        // Copper reaching over the piece's edge (a thermal spoke ending
+        // on a pad's side, as KiCad fills them).
+        let crosses = |near: Bounds, reach: &dyn Fn(Pt, Pt) -> bool| {
+            edges
+                .iter()
+                .any(|&(a, b)| Bounds::round([a, b], 0.0).intersects(&near) && reach(a, b))
+        };
         let base = self.track_base();
         let pads = self
             .pads
             .iter()
             .enumerate()
-            .filter(|(_, pad)| pad.has_layer(layer) && inside(pad.center))
+            .filter(|(_, pad)| {
+                let near = pad_box(pad);
+                pad.has_layer(layer)
+                    && near.intersects(&area)
+                    && (inside(pad.center)
+                        || (!pad.unplated
+                            && crosses(near, &|a, b| pad.distance_to_segment(a, b) <= 0.0)))
+            })
             .map(|(i, _)| i);
-        let tracks = self
-            .tracks
-            .iter()
-            .enumerate()
-            .filter(|(_, track)| track.layer == layer && track.points.iter().any(|p| inside(*p)))
-            .map(|(t, _)| base + t);
+        let tracks =
+            self.tracks
+                .iter()
+                .enumerate()
+                .filter(|(_, track)| {
+                    let near = track_box(track);
+                    track.layer == layer
+                        && near.intersects(&area)
+                        && (track.points.iter().any(|p| inside(*p))
+                            || crosses(near, &|a, b| {
+                                track.points.windows(2).any(|w| {
+                                    segment_distance(w[0], w[1], a, b) <= track.width / 2.0
+                                })
+                            }))
+                })
+                .map(|(t, _)| base + t);
         let base = base + self.tracks.len();
         let vias = self
             .vias
             .iter()
             .enumerate()
-            .filter(|(_, via)| via.on(layer) && inside(via.at))
+            .filter(|(_, via)| {
+                let near = via_box(via);
+                via.on(layer)
+                    && near.intersects(&area)
+                    && (inside(via.at)
+                        || crosses(near, &|a, b| {
+                            Geometry::distance_to_segment(via.at, a, b) <= via.diameter / 2.0
+                        }))
+            })
             .map(|(v, _)| base + v);
         pads.chain(tracks).chain(vias).collect()
     }
@@ -806,6 +972,108 @@ pub fn segment_distance(a1: Pt, a2: Pt, b1: Pt, b2: Pt) -> f64 {
 fn joined_inside(a: &PadSite, b: &PadSite) -> bool {
     let opposite_faces = a.drill.is_none() && b.drill.is_none() && a.bottom != b.bottom;
     a.placement == b.placement && a.number == b.number && a.number != 0 && !opposite_faces
+}
+
+/// A piece of fill: its outline, then its holes.
+type Piece = Vec<Vec<Pt>>;
+
+/// An axis-aligned box round a piece of copper, to skip pairs far apart.
+#[derive(Copy, Clone)]
+struct Bounds {
+    min: Pt,
+    max: Pt,
+}
+
+impl Bounds {
+    fn round(points: impl IntoIterator<Item = Pt>, grow: f64) -> Bounds {
+        let mut b = Bounds {
+            min: Pt::new(f64::MAX, f64::MAX),
+            max: Pt::new(f64::MIN, f64::MIN),
+        };
+        for p in points {
+            b.min = Pt::new(b.min.x.min(p.x), b.min.y.min(p.y));
+            b.max = Pt::new(b.max.x.max(p.x), b.max.y.max(p.y));
+        }
+        b.min = Pt::new(b.min.x - grow, b.min.y - grow);
+        b.max = Pt::new(b.max.x + grow, b.max.y + grow);
+        b
+    }
+
+    fn intersects(&self, o: &Bounds) -> bool {
+        self.min.x <= o.max.x
+            && o.min.x <= self.max.x
+            && self.min.y <= o.max.y
+            && o.min.y <= self.max.y
+    }
+}
+
+fn track_box(track: &Track) -> Bounds {
+    Bounds::round(track.points.iter().copied(), track.width / 2.0)
+}
+
+fn pad_box(pad: &PadSite) -> Bounds {
+    match &pad.corners {
+        Some(corners) if !pad.unplated => Bounds::round(corners.iter().copied(), 0.0),
+        _ => Bounds::round(
+            [pad.center, pad.hole],
+            pad.radius.max(pad.drill.unwrap_or(0.0) / 2.0) + pad.size.0.max(pad.size.1),
+        ),
+    }
+}
+
+fn via_box(via: &Via) -> Bounds {
+    Bounds::round([via.at], via.diameter / 2.0)
+}
+
+/// Whether two tracks' copper overlaps: a segment of one within the two
+/// half-widths of a segment of the other.
+fn tracks_overlap(a: &Track, b: &Track) -> bool {
+    let reach = (a.width + b.width) / 2.0;
+    a.points.windows(2).any(|s| {
+        b.points
+            .windows(2)
+            .any(|t| segment_distance(s[0], s[1], t[0], t[1]) <= reach)
+    })
+}
+
+/// Whether two plated pads on a layer in common overlap.
+fn pads_overlap(a: &PadSite, b: &PadSite) -> bool {
+    if a.unplated || b.unplated || a.disjoint_layers(b) {
+        return false;
+    }
+    if a.contains(b.center) || b.contains(a.center) {
+        return true;
+    }
+    match &a.corners {
+        Some(corners) => {
+            (0..4).any(|i| b.distance_to_segment(corners[i], corners[(i + 1) % 4]) <= 0.0)
+        }
+        None => b.distance_to_segment(a.center, a.center) <= a.radius,
+    }
+}
+
+/// Whether two pieces of fill (each an outline then its holes) touch or
+/// overlap: a corner of one in the other, or edges crossing.
+fn pieces_touch(a: &[Vec<Pt>], b: &[Vec<Pt>]) -> bool {
+    let corner_in = |x: &[Vec<Pt>], y: &[Vec<Pt>]| {
+        x.first()
+            .is_some_and(|c| c.iter().any(|p| crate::pour::piece_contains(y, *p)))
+    };
+    if corner_in(a, b) || corner_in(b, a) {
+        return true;
+    }
+    let edges = |x: &[Vec<Pt>]| -> Vec<(Pt, Pt)> {
+        x.iter()
+            .flat_map(|c| (0..c.len()).map(move |i| (c[i], c[(i + 1) % c.len()])))
+            .collect()
+    };
+    let (ea, eb) = (edges(a), edges(b));
+    ea.iter().any(|&(p, q)| {
+        let near = Bounds::round([p, q], 1e-6);
+        eb.iter().any(|&(r, t)| {
+            Bounds::round([r, t], 0.0).intersects(&near) && segment_distance(p, q, r, t) <= 1e-6
+        })
+    })
 }
 
 #[cfg(test)]

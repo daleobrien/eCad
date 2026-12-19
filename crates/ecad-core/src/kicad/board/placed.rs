@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use super::{turn, Frame, Nets, Notes};
 use crate::board::{BoardPlacement, CopperLayer, Footprint, Pad};
-use crate::kicad::footprint::{attributes, has_copper, placed_pad};
+use crate::kicad::footprint::{attributes, has_copper, placed_pad_pieces};
 use crate::kicad::footprint_graphics::{graphic, layer_of, text};
 use crate::kicad::symbol::pin_type;
 use crate::kicad::SExpr;
@@ -121,20 +121,14 @@ fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, Place
                     continue;
                 }
                 match child.atom(3) {
-                    Some("custom") => {
-                        notes.count("custom-shaped pads came in as the rectangle round them")
-                    }
+                    Some("custom") => notes
+                        .count("custom-shaped pads came in as a pad per shape they are drawn with"),
                     Some("trapezoid") => notes.count("trapezoid pads came in as rectangles"),
                     _ => {}
                 }
                 if child.child("chamfer").is_some() {
                     notes.count("chamfered pads came in with their corners square or round");
                 }
-                let Some(mut pad) = placed_pad(child, frame.angle) else {
-                    continue;
-                };
-                pad.center = super::round(pad.center);
-                pad.rotation = turn(pad.rotation);
                 let attribute = |name: &str| {
                     child
                         .child(name)
@@ -142,16 +136,20 @@ fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, Place
                         .unwrap_or("")
                         .to_string()
                 };
-                pads.push(FilePad {
-                    name: child.atom(1).unwrap_or("").trim().to_string(),
-                    net: nets.of_item(child),
-                    // KiCad writes "~" for a pin with no name.
-                    function: Some(attribute("pinfunction"))
-                        .filter(|f| f != "~")
-                        .unwrap_or_default(),
-                    kind: attribute("pintype"),
-                    pad,
-                });
+                for mut pad in placed_pad_pieces(child, frame.angle) {
+                    pad.center = super::round(pad.center);
+                    pad.rotation = turn(pad.rotation);
+                    pads.push(FilePad {
+                        name: child.atom(1).unwrap_or("").trim().to_string(),
+                        net: nets.of_item(child),
+                        // KiCad writes "~" for a pin with no name.
+                        function: Some(attribute("pinfunction"))
+                            .filter(|f| f != "~")
+                            .unwrap_or_default(),
+                        kind: attribute("pintype"),
+                        pad,
+                    });
+                }
             }
             Some("fp_text") | Some("property") => {
                 match (child.head(), child.atom(1), child.atom(2)) {
@@ -216,8 +214,12 @@ fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, Place
 
     let mut pins: Vec<PinRow> = Vec::new();
     let mut no_connect: Vec<i32> = Vec::new();
-    // Each pin's net: its first pad's.
+    // Each pin's net. Pads that share a name but not a net (a footprint
+    // that fits either way round) are a pin per net: the first net keeps
+    // the name's number, each other one takes the next free number.
     let mut first_net: HashMap<i32, Option<String>> = HashMap::new();
+    let mut split: HashMap<(i32, Option<String>), i32> = HashMap::new();
+    let mut next_free = number_of.values().copied().max().unwrap_or(0) + 1;
     for p in &mut pads {
         p.pad.number = if named(p) {
             number_of.get(&p.name).copied().unwrap_or(0)
@@ -225,18 +227,37 @@ fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, Place
             0
         };
         if p.pad.number == 0 {
-            if p.net.is_some() {
-                notes.count("pads with no name on a net came in unconnected");
+            // A pad with no name on a net (a copy of a pin on the other
+            // side) is a pin of its own for that net.
+            let Some(net) = p.net.clone().filter(|_| !p.pad.unplated) else {
+                continue;
+            };
+            let key = (0, Some(net));
+            if let Some(&number) = split.get(&key) {
+                p.pad.number = number;
+                continue;
             }
-            continue;
+            notes.count("pads with no name on a net came in as a pin of their own");
+            split.insert(key, next_free);
+            p.pad.number = next_free;
+            next_free += 1;
+        } else if let Some(net) = first_net.get(&p.pad.number) {
+            if *net == p.net {
+                continue;
+            }
+            let key = (p.pad.number, p.net.clone());
+            if let Some(&number) = split.get(&key) {
+                p.pad.number = number;
+                continue;
+            }
+            notes.count(
+                "pads share a name but not a net; each other net's pads are a pin of their own",
+            );
+            split.insert(key, next_free);
+            p.pad.number = next_free;
+            next_free += 1;
         }
         let number = p.pad.number;
-        if let Some(net) = first_net.get(&number) {
-            if *net != p.net {
-                notes.count("pads share a name but not a net; the first one's net is used");
-            }
-            continue;
-        }
         first_net.insert(number, p.net.clone());
         let name = if numeric {
             p.function.clone()

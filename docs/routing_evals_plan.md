@@ -210,8 +210,8 @@ file has no schematic, so the import makes one:
 - Each pin on a net gets a short wire and a plain net label naming it,
   with `pin_net::connect_pin` (`NetStyle::Label` for every net: the look
   doesn't matter and labels join by name whatever their look).
-- No label for a pad whose net is KiCad's `unconnected-(…)` or that is
-  alone on its net.
+- No label for a pad alone on its net. (A KiCad `unconnected-(…)` net
+  on two pins gets its labels: K2 found one.)
 - Same-named labels join across pages, so the parts are spread over
   pages of about 50 parts each, in reference order. That keeps each page
   readable and keeps `Netlist::new`, which compares every pin with every
@@ -256,8 +256,9 @@ file has no schematic, so the import makes one:
   list several, or say `*.Cu` or `F&B.Cu`), with its net name, outline,
   `priority`, `connect_pads (clearance)` as `gap`,
   `thermal_bridge_width` as `spoke`, and `island_removal_mode 1` as
-  `keep_islands`. The fill in the file is dropped, since eCad pours its
-  own. A zone with no net is dropped; extra `polygon`s (holes) are
+  `keep_islands`. The fill in the file isn't part of the drawing, since
+  eCad pours its own, but comes back as `BoardImport::fills` to check
+  connections against (K2). A zone with no net is dropped; extra `polygon`s (holes) are
   dropped; solid or no pad connection is kept as eCad's own: each with a
   note.
 - **Rule areas:** a zone with `(keepout …)` becomes a `Keepout` per
@@ -284,8 +285,8 @@ out or looked at.
 Found on the KiCad 10 board while building K1 (it now joins up
 completely):
 
-- **Check with pours filled** (`pour::fill_board`, then
-  `BoardCopper::with_fills`): unfilled, a pour joins only its net's pads
+- **Check with pours filled** (K2 uses KiCad's fills from the file,
+  `BoardImport::fills`, with `BoardCopper::with_fills`): unfilled, a pour joins only its net's pads
   inside it, not the vias and tracks in it, so every connection through a
   plane looks open.
 - **Stitching vias reached only by a pour** (no track to a pad) had no
@@ -297,17 +298,12 @@ completely):
 - A track running over a pad's centre with no corner on it was taken as
   not joining it; KiCad joins them. Fixed in K1 (`BoardCopper`).
 
-Still to see on the corpus:
-
-- `BoardCopper` joins pads, tracks and vias pair by pair. A hard board's
-  thousands of pads and segments make that the slowest part of a check;
-  if it is too slow, joining segment runs into tracks comes first.
-- `PadSite::rotation` is `placement.rotation + pad.rotation`, which is
-  wrong for a pad turned other than by a quarter turn on a bottom
-  placement (mirroring makes it `placement − pad`). Its corners are
-  right; anything that uses the angle may not be.
-- Unfilled zones join every pad of their net inside the outline, so the
-  check is lenient there; with fills it is exact.
+Seen on the corpus (K2): `BoardCopper`'s pair-by-pair joining, with boxes
+to skip pairs far apart, checks the largest board in 11 s, so segment
+runs needn't be joined first. `PadSite::rotation` is still wrong for a
+pad turned other than by a quarter turn on a bottom placement (mirroring
+makes it `placement − pad`); its corners are right, and no check uses
+the angle.
 
 ### No new saved fields
 
@@ -328,22 +324,50 @@ the ratsnest is empty where the fixture is fully routed. Unit tests in
 `board/` for the loop joining, the natural-order numbering, the shape
 matching and the UTF-8 strings.
 
-## K2: corpus check
+## K2: corpus check (done)
 
-An ignored test over every `boards/*/board.kicad_pcb` in `ECAD_CORPUS`:
+`tests/kicad_corpus.rs`, an ignored test over every
+`boards/*/board.kicad_pcb` in `ECAD_CORPUS`:
 
 1. It imports without an error.
 2. **The designer's routing leaves nothing unrouted**: `BoardCopper`'s
-   `unrouted()` is empty. The corpus kept only boards routed in full, so a
-   connection left open means a pad came in at the wrong place, side,
-   angle or net. This is the main check of the importer.
-3. Pad and net counts match KiCad's.
+   `unrouted()` is empty, with the pours as KiCad filled them
+   (`BoardImport::fills`).
+3. Every net KiCad has on two pins or more is on as many pins in eCad,
+   and no others (pins, not pads: a custom pad comes in as several).
 4. `unrouted.kicad_pcb` imports with the same parts and pads, and with no
-   tracks or vias.
+   tracks or vias of its own (copper drawn as shapes stays in it).
 
-It prints one line per failing board and a total. The target is all
-boards, with any left out named and the reason given. Run it in release:
-the hard boards have thousands of pads.
+It prints a failing board as soon as it's checked, then a total.
+`ECAD_CORPUS_ONLY` checks the boards whose names hold it and prints each
+open connection; `ECAD_CORPUS_SKIP` skips some. In release it takes 15 s.
+
+**Result: 229 of 235 pass.** Left out (`LEFT_OUT`): 6 KiCad 5 files
+(modules), for K5. It began at 96. What it found, each now fixed:
+
+- KiCad joins copper that overlaps; `BoardCopper` joined only corners on
+  copper. Now tracks side by side, a track's edge on a pad, a via's ring
+  on a pad and stacked pads join, once both sides are known to be on one
+  net; copper of no net joins only where it links two groups of one net.
+- Fills: eCad's own differ from KiCad's (thermal spokes where KiCad joins
+  solidly, spokes that don't fit), so the check uses the file's. A fill
+  joins copper reaching over its edge (a spoke on a pad's side), never
+  another net's, and two pours of one net whose fills meet are joined.
+- Copper drawn as shapes with a net (`gr_arc` on F.Cu: one board's whole
+  LED chain) is copper: tracks, or a pour when filled.
+- A track's layer can be `(layers "B.Cu" "B.Mask")` (KiCad 9, bare of mask).
+- An SMD pad's `(drill (offset …))` moves its copper (RP2040 Pico pads).
+- Pads sharing a name on two nets (a footprint that fits either way
+  round), and nameless pads on a net, are a pin per net.
+- A custom pad as one box round its shapes shorted an antenna to the
+  tracks under it; on a board it is now its anchor plus a pad per shape.
+
+Still open, for later steps:
+
+- eCad's own fill on these boards, against KiCad's: worth an eval of its
+  own (the 1,231-pour board took 12 minutes to fill).
+- `PadSite::rotation` for a pad turned other than by a quarter turn on a
+  bottom placement (see K1); nothing in the check depends on it.
 
 ## K3: rules
 

@@ -1,21 +1,27 @@
 //! A board file's copper: tracks (`segment`s, and `arc`s as short lines),
-//! vias with the layers they span, pours (`zone`) by net and layer, and rule
-//! areas as keep-outs. Fills in the file are left: eCad pours its own.
+//! vias with the layers they span, pours (`zone`) by net and layer, rule
+//! areas as keep-outs, and drawings on copper with a net as tracks or
+//! pours. The file's fills come back apart from the board, to check
+//! against (`BoardImport::fills`): eCad pours its own.
 
 use uuid::Uuid;
 
-use super::{arc_line, open_polygon, pts_of, Layers, Nets, Notes};
+use super::outline::{shape_points, Shape};
+use super::{arc_line, open_polygon, pts_of, Frame, Layers, Nets, Notes};
 use crate::board::{Board, CopperLayer, Track, Via, Zone};
+use crate::geometry::Pt;
 use crate::keepout::Keepout;
 use crate::kicad::footprint::{atoms, xy};
 use crate::kicad::footprint_graphics::arc_points;
 use crate::kicad::SExpr;
+use crate::pour::Fill;
 
 pub(crate) fn read(
     root: &SExpr,
     layers: &Layers,
     nets: &Nets,
     board: &mut Board,
+    fills: &mut Vec<Fill>,
     notes: &mut Notes,
 ) {
     for item in root.items() {
@@ -49,12 +55,13 @@ pub(crate) fn read(
                     board.vias.push(via);
                 }
             }
-            Some("zone") => zone(item, layers, nets, board, notes),
+            Some("zone") => zone(item, layers, nets, board, fills, notes),
+            Some(head) if head.starts_with("gr_") => shape(item, layers, nets, board, fills, notes),
             // A footprint's zones (an antenna's keep-out) are in board
             // coordinates already.
             Some("footprint") => {
                 for z in item.children("zone") {
-                    zone(z, layers, nets, board, notes);
+                    zone(z, layers, nets, board, fills, notes);
                 }
             }
             _ => {}
@@ -62,8 +69,63 @@ pub(crate) fn read(
     }
 }
 
+/// A drawing on a copper layer with a net (KiCad 9 joins those as copper):
+/// a line, arc or curve becomes a track, as does an unfilled shape's
+/// edge; a filled one becomes a pour of its net. One with no net doesn't
+/// join anything in KiCad either, so is left out.
+fn shape(
+    item: &SExpr,
+    layers: &Layers,
+    nets: &Nets,
+    board: &mut Board,
+    fills: &mut Vec<Fill>,
+    notes: &mut Notes,
+) {
+    let Some(layer) = layer_of(item, layers) else {
+        return;
+    };
+    let Some(points) = shape_points(item, Frame::BOARD) else {
+        return;
+    };
+    let Some(net) = nets.of_item(item) else {
+        notes.count("copper drawings with no net left out");
+        return;
+    };
+    let width = item
+        .child("stroke")
+        .and_then(|s| s.child("width"))
+        .or_else(|| item.child("width"))
+        .and_then(|w| w.number(1))
+        .filter(|w| *w > 0.0)
+        .unwrap_or(board.track_width);
+    let filled = matches!(
+        item.child("fill").and_then(|f| f.atom(1)),
+        Some("solid" | "yes")
+    );
+    match points {
+        Shape::Closed(outline) if filled => {
+            notes.count("filled copper drawings came in as pours");
+            let mut z = Zone::new(&net, layer);
+            fills.push(file_fill(&z, vec![outline.clone()]));
+            z.outline = outline;
+            board.zones.push(z);
+        }
+        Shape::Closed(mut edge) => {
+            notes.count("copper drawings came in as tracks");
+            edge.push(edge[0]);
+            board.tracks.push(Track::new(layer, width, edge));
+        }
+        Shape::Open(line) => {
+            notes.count("copper drawings came in as tracks");
+            board.tracks.push(Track::new(layer, width, line));
+        }
+    }
+}
+
+/// An item's copper layer: `(layer "F.Cu")`, or the copper one of KiCad 9's
+/// `(layers "B.Cu" "B.Mask")` (a track bare of solder mask).
 fn layer_of(item: &SExpr, layers: &Layers) -> Option<CopperLayer> {
-    layers.get(item.child("layer")?.atom(1)?)
+    layers.of_item(item).first().copied()
 }
 
 fn width(item: &SExpr, board: &Board) -> f64 {
@@ -100,7 +162,14 @@ fn via(item: &SExpr, layers: &Layers, nets: &Nets) -> Option<Via> {
     })
 }
 
-fn zone(item: &SExpr, layers: &Layers, nets: &Nets, board: &mut Board, notes: &mut Notes) {
+fn zone(
+    item: &SExpr,
+    layers: &Layers,
+    nets: &Nets,
+    board: &mut Board,
+    fills: &mut Vec<Fill>,
+    notes: &mut Notes,
+) {
     let polygons = item.children("polygon");
     let Some(outline) = polygons
         .first()
@@ -158,7 +227,36 @@ fn zone(item: &SExpr, layers: &Layers, nets: &Nets, board: &mut Board, notes: &m
             .and_then(|f| f.child("island_removal_mode"))
             .and_then(|m| m.number(1))
             == Some(1.0);
+        // KiCad's fill on this layer: each filled polygon is one piece,
+        // its holes cut in to its edge.
+        let pieces: Vec<Vec<Pt>> = item
+            .children("filled_polygon")
+            .into_iter()
+            .filter(|f| {
+                f.child("layer")
+                    .and_then(|l| l.atom(1))
+                    .and_then(|n| layers.get(n))
+                    == Some(layer)
+            })
+            .filter_map(|f| f.child("pts"))
+            .map(|pts| open_polygon(pts_of(pts)))
+            .filter(|p| p.len() >= 3)
+            .collect();
+        fills.push(file_fill(&z, pieces));
         board.zones.push(z);
+    }
+}
+
+/// A fill read from the file for `zone`, one piece per polygon.
+fn file_fill(zone: &Zone, pieces: Vec<Vec<Pt>>) -> Fill {
+    Fill {
+        zone: zone.id,
+        layer: zone.layer,
+        net: None,
+        priority: zone.priority.unwrap_or(0),
+        shapes: pieces.into_iter().map(|p| vec![p]).collect(),
+        islands: 0,
+        area: 0.0,
     }
 }
 
@@ -166,7 +264,7 @@ fn zone(item: &SExpr, layers: &Layers, nets: &Nets, board: &mut Board, notes: &m
 fn keepout(
     item: &SExpr,
     rules: &SExpr,
-    outline: Vec<crate::geometry::Pt>,
+    outline: Vec<Pt>,
     on: &[CopperLayer],
     layers: &Layers,
     board: &mut Board,

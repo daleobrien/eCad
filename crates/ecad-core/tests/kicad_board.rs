@@ -454,3 +454,171 @@ fn a_board_from_anywhere_imports_and_its_routing_joins_up() {
         unrouted.len()
     );
 }
+
+// Conventions found on the corpus (K2): each was a board whose designer's
+// routing came in with connections open.
+
+/// A KiCad 10 board 20 × 12 mm with `body` in it. eCad's y is `12 − y`.
+fn board_with(body: &str) -> BoardImport {
+    let text = format!(
+        r#"(kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        (gr_rect (start 0 0) (end 20 12) (layer "Edge.Cuts"))
+        {body})"#
+    );
+    import_board(&text, "k2").unwrap()
+}
+
+/// A one-pad footprint `reference` at `at` on net `net`.
+fn one_pad(reference: &str, at: (f64, f64), net: &str) -> String {
+    format!(
+        r#"(footprint "Test:One" (layer "F.Cu") (at {} {})
+            (property "Reference" "{reference}" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "{net}")))"#,
+        at.0, at.1
+    )
+}
+
+#[test]
+fn tracks_side_by_side_and_a_via_ring_over_a_pad_join() {
+    let import = board_with(&format!(
+        r#"{}{}
+        (segment (start 5 5) (end 10 5) (width 0.5) (layer "F.Cu") (net "A"))
+        (segment (start 10.2 5.3) (end 14 5.3) (width 0.5) (layer "F.Cu") (net "A"))
+        (via (at 14 5.3) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "A"))
+        (segment (start 14 5.3) (end 15 6.6) (width 0.25) (layer "B.Cu") (net "A"))
+        (via (at 15 6.6) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "A"))"#,
+        one_pad("J1", (5.0, 5.0), "A"),
+        one_pad("J2", (15.0, 6.0), "A"),
+    ));
+    // The second track starts 0.3 mm off the first's end, inside its
+    // width; the last via's centre is outside J2's pad, its ring on it.
+    routed(&import);
+}
+
+#[test]
+fn pads_stacked_on_one_spot_join() {
+    let import = board_with(&format!(
+        r#"(footprint "Test:Stack" (layer "F.Cu") (at 5 5)
+            (property "Reference" "J1" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "A"))
+            (pad "2" smd rect (at 0 0) (size 0.6 1.4) (layers "F.Cu") (net "A")))
+        {}
+        (segment (start 5 5.5) (end 15 5) (width 0.25) (layer "F.Cu") (net "A"))"#,
+        one_pad("J2", (15.0, 5.0), "A"),
+    ));
+    routed(&import);
+}
+
+#[test]
+fn copper_drawn_with_a_net_is_copper_and_tracks_may_list_mask_layers() {
+    let import = board_with(&format!(
+        r#"{}{}{}
+        (gr_arc (start 5 5) (mid 10 3) (end 15 5) (stroke (width 0.3) (type solid)) (layer "F.Cu") (net "A"))
+        (gr_line (start 1 1) (end 2 1) (stroke (width 0.3) (type solid)) (layer "F.Cu"))
+        (segment (start 15 5) (end 15 9) (width 0.25) (layers "F.Cu" "F.Mask") (net "A"))"#,
+        one_pad("J1", (5.0, 5.0), "A"),
+        one_pad("J2", (15.0, 5.0), "A"),
+        one_pad("J3", (15.0, 9.0), "A"),
+    ));
+    routed(&import);
+    has_note(&import, "copper drawings came in as tracks");
+    has_note(&import, "copper drawings with no net left out");
+}
+
+#[test]
+fn an_smd_pads_drill_offset_moves_its_copper() {
+    let import = board_with(
+        r#"(footprint "Test:Offset" (layer "F.Cu") (at 5 5 90)
+            (property "Reference" "U1" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0 90) (size 3.5 1.7) (drill (offset -0.9 0)) (layers "F.Cu") (net "A")))"#,
+    );
+    // The offset turns with the pad: at 90° KiCad's (−0.9, 0) is 0.9 mm
+    // down the page (y + 0.9), so eCad's y is 12 − 5.9.
+    pad_at(&import, "U1", 1, (5.0, 6.1), None);
+}
+
+#[test]
+fn pads_sharing_a_name_on_two_nets_and_nameless_pads_on_a_net_are_pins() {
+    let import = board_with(&format!(
+        r#"(footprint "Test:Either" (layer "F.Cu") (at 5 5)
+            (property "Reference" "U1" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "A"))
+            (pad "1" smd rect (at 3 0) (size 1 1) (layers "F.Cu") (net "B"))
+            (pad "" smd rect (at 0 3) (size 1 1) (layers "F.Cu") (net "C"))
+            (pad "2" smd rect (at 3 3) (size 1 1) (layers "F.Cu") (net "D")))
+        {}{}{}"#,
+        one_pad("J1", (15.0, 5.0), "A"),
+        one_pad("J2", (15.0, 7.0), "B"),
+        one_pad("J3", (15.0, 9.0), "C"),
+    ));
+    // A pin of their own: B's copy of "1" and the nameless pad take the
+    // numbers after the footprint's own (1, 2).
+    pad_at(&import, "U1", 1, (5.0, 7.0), Some("A"));
+    pad_at(&import, "U1", 3, (8.0, 7.0), Some("B"));
+    pad_at(&import, "U1", 4, (5.0, 4.0), Some("C"));
+    has_note(&import, "pads share a name but not a net");
+    has_note(
+        &import,
+        "pads with no name on a net came in as a pin of their own",
+    );
+}
+
+#[test]
+fn an_unconnected_net_on_two_pins_keeps_them_joined() {
+    let import = board_with(
+        r#"(footprint "Test:Two" (layer "F.Cu") (at 5 5)
+            (property "Reference" "U1" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "unconnected-(U1-Pad1)"))
+            (pad "10" smd rect (at 3 0) (size 1 1) (layers "F.Cu") (net "unconnected-(U1-Pad1)")))"#,
+    );
+    pad_at(&import, "U1", 1, (5.0, 7.0), Some("unconnected-(U1-Pad1)"));
+    pad_at(&import, "U1", 10, (8.0, 7.0), Some("unconnected-(U1-Pad1)"));
+}
+
+#[test]
+fn a_custom_pad_is_its_anchor_and_a_pad_per_shape() {
+    let import = board_with(&format!(
+        r#"(footprint "Test:Antenna" (layer "F.Cu") (at 5 5)
+            (property "Reference" "AE1" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd custom (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "A")
+                (options (clearance outline) (anchor circle))
+                (primitives
+                    (gr_line (start 0 0) (end 10 0) (width 0.3))
+                    (gr_line (start 10 0) (end 10 4) (width 0.3)))))
+        {}"#,
+        one_pad("J1", (15.0, 9.5), "A"),
+    ));
+    // The meander's end overlaps J1, with no track: KiCad joins them.
+    routed(&import);
+    let copper = BoardCopper::new(&import.drawing, &import.footprints);
+    let pieces = copper.pads.iter().filter(|p| p.reference == "AE1").count();
+    assert_eq!(pieces, 3, "the anchor and a bar per line");
+    let anchor = copper.pads.iter().find(|p| p.reference == "AE1").unwrap();
+    assert!(anchor.center.distance(Pt::new(5.0, 7.0)) < 1e-6);
+}
+
+#[test]
+fn fills_from_the_file_join_what_they_touch_and_each_other() {
+    // Two pours of A side by side, their fills meeting at x = 10, each
+    // over one pad. B's pad J3 sits in the first fill (J4, outside, gives
+    // B a second pin, so a net): touched, but another net's, so not joined.
+    let import = board_with(&format!(
+        r#"{}{}{}{}
+        (zone (net "A") (net_name "A") (layer "F.Cu")
+            (polygon (pts (xy 1 1) (xy 10 1) (xy 10 11) (xy 1 11)))
+            (filled_polygon (layer "F.Cu") (pts (xy 1 1) (xy 10 1) (xy 10 11) (xy 1 11))))
+        (zone (net "A") (net_name "A") (layer "F.Cu")
+            (polygon (pts (xy 10 1) (xy 19 1) (xy 19 11) (xy 10 11)))
+            (filled_polygon (layer "F.Cu") (pts (xy 10 1) (xy 19 1) (xy 19 11) (xy 10 11))))"#,
+        one_pad("J1", (5.0, 5.0), "A"),
+        one_pad("J2", (15.0, 5.0), "A"),
+        one_pad("J3", (5.0, 8.0), "B"),
+        one_pad("J4", (0.4, 0.4), "B"),
+    ));
+    assert_eq!(import.fills.len(), 2);
+    let copper = BoardCopper::with_fills(&import.drawing, &import.footprints, Some(&import.fills));
+    let group = |r: &str| copper.group[copper.pads.iter().position(|p| p.reference == r).unwrap()];
+    assert_eq!(group("J1"), group("J2"));
+    assert_ne!(group("J1"), group("J3"));
+}

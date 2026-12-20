@@ -487,14 +487,12 @@ impl Own {
     }
 }
 
-/// `f` of each of `items`, in order, worked out on as many threads as
-/// there are cores, each taking the next item as it finishes one.
+/// `f` of each of `items`, in order, worked out on [`threads`] threads,
+/// each taking the next item as it finishes one.
 fn in_parallel<T: Send, R: Send>(items: &mut [T], f: impl Fn(&mut T) -> R + Sync) -> Vec<R> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(items.len());
+    let threads = threads().min(items.len());
     if threads <= 1 {
         return items.iter_mut().map(f).collect();
     }
@@ -518,6 +516,18 @@ fn in_parallel<T: Send, R: Send>(items: &mut [T], f: impl Fn(&mut T) -> R + Sync
         .into_iter()
         .map(|r| r.into_inner().expect("a result").expect("worked out"))
         .collect()
+}
+
+/// How many threads PathFinder's searches run on: `ECAD_THREADS` if it's
+/// set to a count, else one per core. The routing eval sets it for each
+/// child, so many children at once don't each take every core (and hold a
+/// search's state on each). The ways don't depend on it.
+pub fn threads() -> usize {
+    std::env::var("ECAD_THREADS")
+        .ok()
+        .and_then(|n| n.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
 }
 
 /// One connection in the rounds.
@@ -868,26 +878,26 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
         // and made again if one did. The ways are those of one at a time.
         round += 1;
         present = (PRESENT_FIRST * PRESENT_GROWTH.powi(round as i32 - 2)).min(PRESENT_MOST);
-        let mut guessing: Vec<(usize, Area, Own)> = Vec::new();
-        for i in 0..lanes.len() {
-            let lane = &lanes[i];
+        // A lane's own marks are worked out by the thread that searches
+        // for it and dropped after: held for every lane at once, they'd
+        // take a window's states each.
+        let mut guessing: Vec<(usize, Area)> = Vec::new();
+        for (i, lane) in lanes.iter_mut().enumerate() {
             if lane.fight.is_none() || lane.aim.is_none() {
                 continue;
             }
-            let Some(area) = &lane.area else {
-                continue;
-            };
-            let own = Own::new(&crowd, &lanes, lane.net, lane.key, area);
-            let area = lanes[i].area.take().expect("its area");
-            guessing.push((i, area, own));
+            if let Some(area) = lane.area.take() {
+                guessing.push((i, area));
+            }
         }
-        let guessed = in_parallel(&mut guessing, |(i, area, own)| {
+        let guessed = in_parallel(&mut guessing, |(i, area)| {
             let lane = &lanes[*i];
             let aim = lane.aim.as_ref()?;
-            Some(search(&crowd, aim, area, lane.key, present, Some(&*own)))
+            let own = Own::new(&crowd, &lanes, lane.net, lane.key, area);
+            Some(search(&crowd, aim, area, lane.key, present, Some(&own)))
         });
         let mut guesses: Vec<Option<Searched>> = (0..lanes.len()).map(|_| None).collect();
-        for ((i, area, _), guess) in guessing.into_iter().zip(guessed) {
+        for ((i, area), guess) in guessing.into_iter().zip(guessed) {
             lanes[i].area = Some(area);
             guesses[i] = guess;
         }

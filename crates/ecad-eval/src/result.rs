@@ -124,6 +124,9 @@ pub struct RunHeader {
     pub routers: Vec<String>,
     pub budget: Budget,
     pub jobs: usize,
+    /// Threads each child routes on (`--threads`, set as `ECAD_THREADS`);
+    /// 0 in runs from before it, which took every core each.
+    pub threads: usize,
     /// How many times each board × router is routed, each in its own
     /// process (`--repeat`): 1, or 2 to check the copper repeats.
     pub repeat: usize,

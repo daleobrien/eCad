@@ -1335,7 +1335,7 @@ interruption has no line and is run again.
   **Odd:** a 126-connection board that no router finishes in 25
   minutes, when every other medium board finishes, is worth a look
   before E2 leans on the medium stratum; `route`'s five lone kills are
-  its own slowness (its route time is 3x the others').
+  its own slowness (its summed route time is 1.8 to 3x the others', on fewer finished boards).
   Afterwards nothing is left in Melbourne: the instance terminated, its
   spot request cancelled, its security group deleted by
   `make eval-ec2-sweep`.

@@ -751,6 +751,15 @@ time ratio over 1.25 is said at the top whatever else changed.
 
 ### E2: compare
 
+**Built 2026-12-20** (see the progress log), all but the committed
+`baseline.json`. Test 3's `core` run is at b96e958, before the routing
+speedups (67a0caf): the same copper, but CPU about twice what it is now
+and kills at 1,500 s that may now finish. So `baseline.json` comes from a
+fresh `core` run at the current commit (`make eval-ec2 NAME=core …` as
+test 3, then `ecad-eval baseline core`). The per-split and per-group
+totals are the corpus's splits and its two stackups (`--corpus` or
+`ECAD_CORPUS`); the other groups are left for later.
+
 `ecad-eval compare <base> <new> [--router r] [--md file] [--fail-on-worse]`,
 each a run folder or `baseline.json`.
 
@@ -907,7 +916,7 @@ confirming.
 |---|---|---|
 | E1a (done) | the crate, `one` and `run` one board at a time, routers, judging, result lines | one corpus board end to end; the smoke test passes |
 | E1b (done) | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | repeats to the same hashes (leaks fixed); **(changed)** the full run moved to E2 |
-| E2 | `score.rs`, `compare`, `baseline`; `baseline.json` from E1c's `core` run, committed | a run against itself is all "same"; a worse setting shows its boards |
+| E2 (built 2026-12-20; `baseline.json` waits) | `score.rs`, `compare`, `baseline`; `baseline.json` from a `core` run at the current commit, committed | a run against itself is all "same"; a worse setting shows its boards |
 | E3a | `Tuning`, the constants moved | a `core` run with the same hashes |
 | E3b | `split`, `splits.json` | committed before any `tune` |
 | E3c | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |

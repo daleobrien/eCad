@@ -3,7 +3,8 @@
 //! 4-layer blind-via board, their tracks and vias taken out after import,
 //! routed by every router: everything routed, nothing in the gate, and
 //! the same copper twice. Then the budgets, the picture and the repeat
-//! check, from hand-written lines.
+//! check, and E2's verdicts, ratios, compare and baseline, from
+//! hand-written lines.
 
 use std::path::PathBuf;
 
@@ -196,4 +197,203 @@ fn a_whole_id_in_boards_names_that_board_alone() {
         crate::picked(ids, &parts(&["minuet", "siz"])),
         ["minuet", "sizif"]
     );
+}
+
+/// A finished line for E2's tests: `open` of `wanted` open, `gate` in
+/// the gate (as `TooClose`), `mm` long with `vias`, `cpu` seconds.
+fn scored(board: &str, wanted: usize, open: usize, gate: usize, mm: f64, cpu: f64) -> ResultLine {
+    ResultLine {
+        board: board.into(),
+        router: "route".into(),
+        status: "ok".into(),
+        wanted,
+        open,
+        gate,
+        gate_by_rule: if gate > 0 {
+            [("TooClose".to_string(), gate)].into()
+        } else {
+            Default::default()
+        },
+        length_mm: mm,
+        direct_mm: mm,
+        vias: 2,
+        cpu_s: Some(cpu),
+        ..Default::default()
+    }
+}
+
+fn side(name: &str, lines: Vec<ResultLine>, budget: Budget) -> crate::compare::Side {
+    crate::compare::Side {
+        label: name.into(),
+        header: crate::result::RunHeader {
+            name: name.into(),
+            budget,
+            ..Default::default()
+        },
+        lines,
+        dir: None,
+    }
+}
+
+#[test]
+fn a_verdict_is_the_first_that_applies() {
+    use crate::score::{quality, Verdict};
+    let mut killed = scored("a", 5, 0, 3, 1.0, 1.0);
+    killed.status = "killed".into();
+    assert_eq!(Verdict::of(&killed), Verdict::Failed);
+    assert_eq!(
+        Verdict::of(&scored("a", 5, 0, 3, 1.0, 1.0)),
+        Verdict::BreaksRules
+    );
+    assert_eq!(
+        Verdict::of(&scored("a", 5, 2, 3, 1.0, 1.0)),
+        Verdict::BreaksRules
+    );
+    assert_eq!(Verdict::of(&scored("a", 5, 0, 0, 1.0, 1.0)), Verdict::Clean);
+    assert_eq!(Verdict::of(&scored("a", 5, 2, 0, 1.0, 1.0)), Verdict::Open);
+    assert!(Verdict::Failed < Verdict::BreaksRules && Verdict::Open < Verdict::Clean);
+    let q = quality(&scored("a", 5, 0, 0, 10.0, 1.0)).unwrap();
+    assert!((q - (10.0 + 2.0 * ecad_core::suggest::cost::VIA_MM)).abs() < 1e-9);
+    assert_eq!(quality(&scored("a", 5, 1, 0, 10.0, 1.0)), None);
+}
+
+#[test]
+fn ratios_are_geometric_means_with_one_added_to_open() {
+    use crate::score::Ratios;
+    // 0 → 1 open is 2; 3 → 1 is 0.5: their geometric mean is 1.
+    let (a0, a1) = (
+        scored("a", 9, 0, 0, 10.0, 0.5),
+        scored("a", 9, 1, 0, 10.0, 0.5),
+    );
+    let (b0, b1) = (
+        scored("b", 9, 3, 0, 10.0, 2.0),
+        scored("b", 9, 1, 0, 10.0, 8.0),
+    );
+    // Clean in both: 10 + 3 → 20 + 3 mm (vias 1.5 mm each, 2 of them).
+    let (c0, c1) = (
+        scored("c", 9, 0, 0, 10.0, 0.1),
+        scored("c", 9, 0, 0, 20.0, 0.2),
+    );
+    let r = Ratios::of(&[(&a0, &a1), (&b0, &b1), (&c0, &c1)]);
+    let open = r.open.unwrap();
+    assert_eq!(open.over, 3);
+    assert!((open.value - 1.0).abs() < 1e-9, "{open:?}");
+    let quality = r.quality.unwrap();
+    assert_eq!(quality.over, 1);
+    assert!((quality.value - 23.0 / 13.0).abs() < 1e-9);
+    // Only b takes 1 s or more.
+    let time = r.time.unwrap();
+    assert_eq!((time.over, time.value), (1, 4.0));
+}
+
+#[test]
+fn a_run_against_itself_is_the_same() {
+    let lines = vec![
+        scored("a", 9, 0, 0, 10.0, 1.0),
+        scored("b", 9, 2, 0, 10.0, 3.0),
+        scored("c", 9, 0, 1, 10.0, 3.0),
+    ];
+    let base = side("base", lines.clone(), steps(5));
+    let new = side("new", lines, steps(5));
+    let report = crate::compare::compare(&base, &new, &Default::default()).unwrap();
+    assert!(
+        report.text.contains("**same** on 3 boards"),
+        "{}",
+        report.text
+    );
+    assert!(report.text.contains("The same: 3."));
+    assert!(!report.text.contains("### Worse") && !report.dropped);
+}
+
+#[test]
+fn different_budgets_refuse_unless_asked() {
+    let base = side("base", vec![scored("a", 9, 0, 0, 10.0, 1.0)], steps(5));
+    let new = side("new", vec![scored("a", 9, 0, 0, 10.0, 1.0)], steps(6));
+    let refused = crate::compare::compare(&base, &new, &Default::default());
+    assert!(refused.is_err());
+    let asked = crate::compare::Asked {
+        anyway: true,
+        ..Default::default()
+    };
+    let report = crate::compare::compare(&base, &new, &asked).unwrap();
+    assert!(report.text.contains("budgets differ"), "{}", report.text);
+}
+
+#[test]
+fn a_worse_board_is_listed_when_the_totals_are_better() {
+    let base = side(
+        "base",
+        vec![
+            scored("a", 9, 4, 0, 10.0, 1.0),
+            scored("b", 9, 4, 0, 10.0, 1.0),
+            scored("c", 9, 0, 0, 10.0, 1.0),
+            scored("d", 9, 0, 0, 10.0, 1.0),
+        ],
+        steps(5),
+    );
+    let new = side(
+        "new",
+        vec![
+            // a and b go clean; c leaves one open; d is ten times as
+            // slow (worse only with times shown, which they are: the
+            // same machine and jobs).
+            scored("a", 9, 0, 0, 10.0, 1.0),
+            scored("b", 9, 0, 0, 10.0, 1.0),
+            scored("c", 9, 1, 0, 10.0, 1.0),
+            scored("d", 9, 0, 0, 10.0, 10.0),
+            scored("e", 9, 0, 0, 10.0, 1.0),
+        ],
+        steps(5),
+    );
+    let report = crate::compare::compare(&base, &new, &Default::default()).unwrap();
+    let t = &report.text;
+    assert!(t.contains("**better: 1 more clean, open ratio"), "{t}");
+    assert!(t.contains("### Worse (2)"), "{t}");
+    assert!(t.contains("`c`: clean → open; open 0 → 1"), "{t}");
+    assert!(t.contains("`d`: CPU 1.0 → 10.0 s"));
+    assert!(t.contains("### Better (2)"));
+    assert!(t.contains("In new only (1): e"));
+    assert!(report.dropped);
+    // A new gate problem is worse, and the run with it too, first of all.
+    let gated = crate::score::Change::of(
+        &scored("c", 9, 0, 0, 10.0, 1.0),
+        &scored("c", 9, 0, 2, 10.0, 1.0),
+        true,
+    );
+    assert_eq!(
+        gated.worse,
+        ["clean → breaks rules", "new gate problems: TooClose 0 → 2"]
+    );
+}
+
+#[test]
+fn a_baseline_reads_back_as_the_lines_compare_needs() {
+    let mut lines = vec![
+        scored("b", 9, 2, 0, 10.1234567, 3.0),
+        scored("a", 9, 0, 1, 10.0, 1.0),
+    ];
+    lines[1].ways = line("a", "1", "x").ways;
+    let run = side("run", lines, steps(5));
+    let baseline = crate::compare::Baseline::of(&run).unwrap();
+    let text = baseline.text().unwrap();
+    assert_eq!(text.lines().count(), 7, "{text}");
+    let back: crate::compare::Baseline = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.results[0].board, "a");
+    assert_eq!(back.results[1].length_mm, 10.123);
+    let read = side(
+        "read",
+        back.results.into_iter().map(ResultLine::from).collect(),
+        steps(5),
+    );
+    let report = crate::compare::compare(&run, &read, &Default::default()).unwrap();
+    assert!(report.text.contains("The same: 2."), "{}", report.text);
+    let seconds = side(
+        "s",
+        Vec::new(),
+        Budget {
+            steps: None,
+            seconds: Some(30.0),
+        },
+    );
+    assert!(crate::compare::Baseline::of(&seconds).is_err());
 }

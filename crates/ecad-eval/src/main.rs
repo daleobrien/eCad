@@ -19,6 +19,13 @@
 //!   `results.jsonl` (`results.<pass>.jsonl` for repeats), `repeat.txt`,
 //!   `notes/<board>.txt` and `svg/<board>.<router>.svg`.
 //!
+//! - `ecad-eval compare <base> <new> [--router r] [--md file]
+//!   [--fail-on-worse] [--anyway]` sets two runs (each a run under
+//!   `evals/`, a folder, or a `baseline.json`) side by side per router:
+//!   totals, ratios and a verdict, then the boards worse and better (E2).
+//! - `ecad-eval baseline <run> [--out file]` writes the run as
+//!   `crates/ecad-eval/baseline.json`.
+//!
 //! The corpus is `--corpus <dir>`, else `ECAD_CORPUS`. With
 //! `ECAD_EVAL_SHOW` set, each gate problem is printed as it's found.
 //! `ECAD_EVAL_COMMIT`, `ECAD_EVAL_DIRTY` and `ECAD_EVAL_MACHINE` say, in
@@ -27,14 +34,16 @@
 //!
 //! `board` makes a board ready, `routers` routes it, `judge` judges what
 //! was routed, `picture` draws it, `pool` runs the children, and `result`
-//! holds the lines written.
+//! holds the lines written; `score` and `compare` are E2.
 
 mod board;
+mod compare;
 mod judge;
 mod picture;
 mod pool;
 mod result;
 mod routers;
+mod score;
 #[cfg(test)]
 mod tests;
 
@@ -80,10 +89,18 @@ fn main() -> Result<()> {
     let Some(command) = args.first() else {
         bail!("{USAGE}");
     };
-    let flags = Flags::parse(&args[1..])?;
-    match command.as_str() {
-        "one" => one(&flags),
-        "run" => run(&flags),
+    let rest = &args[1..];
+    let leading = rest.iter().take_while(|a| !a.starts_with("--")).count();
+    let (positional, rest) = rest.split_at(leading);
+    let flags = Flags::parse(rest)?;
+    match (command.as_str(), positional) {
+        ("one", []) => one(&flags),
+        ("run", []) => run(&flags),
+        ("compare", [base, new]) => compare_runs(base, new, &flags),
+        ("baseline", [run]) => write_baseline(run, &flags),
+        ("one" | "run" | "compare" | "baseline", _) => {
+            bail!("{command}: wrong arguments {positional:?}\n{USAGE}")
+        }
         _ => bail!("no command {command:?}\n{USAGE}"),
     }
 }
@@ -95,10 +112,15 @@ const USAGE: &str = "usage:
                 [--steps N | --seconds S] [--jobs N] [--limit S]
                 [--extra a.ecad,…] [--repeat N] [--resume]
                 [--pictures failed|all] [--corpus dir]
+  ecad-eval compare <base> <new> [--router r] [--md file]
+                [--fail-on-worse] [--anyway] [--corpus dir]
+  ecad-eval baseline <run> [--out file]
+    (a <run> is a folder under evals/ or a path; a <base> or <new> may
+    also be a baseline .json file)
 routers: route, suggest-topo, suggest-maze, pathfinder";
 
 /// Flags that take no value.
-const SWITCHES: [&str; 2] = ["resume", "child"];
+const SWITCHES: [&str; 4] = ["resume", "child", "anyway", "fail-on-worse"];
 
 /// The flags after the command: `--name value` each, or a switch alone.
 struct Flags(HashMap<String, String>);
@@ -528,6 +550,65 @@ fn run(flags: &Flags) -> Result<()> {
         std::fs::write(out.join("repeat.txt"), &report)?;
         print!("{report}");
     }
+    Ok(())
+}
+
+/// `compare`: `base` against `new`, printed (and written to `--md`); with
+/// `--fail-on-worse`, exits 1 when any board's verdict dropped.
+fn compare_runs(base: &str, new: &str, flags: &Flags) -> Result<()> {
+    use std::io::IsTerminal;
+    let evals = evals_dir();
+    let (base, new) = (
+        compare::Side::load(base, &evals)?,
+        compare::Side::load(new, &evals)?,
+    );
+    let mut asked = compare::Asked {
+        router: flags.get("router").map(str::to_string),
+        anyway: flags.has("anyway"),
+        colour: std::io::stdout().is_terminal(),
+        groups: flags
+            .corpus()?
+            .map_or_else(Vec::new, |c| score::corpus_groups(&c)),
+    };
+    let report = compare::compare(&base, &new, &asked)?;
+    print!("{}", report.text);
+    if let Some(md) = flags.get("md") {
+        asked.colour = false;
+        let plain = compare::compare(&base, &new, &asked)?;
+        write_whole(Path::new(md), &plain.text)?;
+        eprintln!("wrote {md}");
+    }
+    if report.dropped && flags.has("fail-on-worse") {
+        eprintln!("a board's verdict dropped");
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// `baseline`: `run` as `baseline.json` (`--out`, else
+/// `crates/ecad-eval/baseline.json`).
+fn write_baseline(run: &str, flags: &Flags) -> Result<()> {
+    let side = compare::Side::load(run, &evals_dir())?;
+    if side.dir.is_none() {
+        bail!("{run} is a baseline file already; give a run");
+    }
+    let baseline = compare::Baseline::of(&side)?;
+    let out = flags.get("out").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("baseline.json"),
+        PathBuf::from,
+    );
+    write_whole(&out, &baseline.text()?)?;
+    eprintln!(
+        "wrote {} ({} lines from {}{})",
+        out.display(),
+        baseline.results.len(),
+        run,
+        if side.header.ecad_dirty {
+            ", a dirty tree"
+        } else {
+            ""
+        }
+    );
     Ok(())
 }
 

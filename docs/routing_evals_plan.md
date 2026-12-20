@@ -764,9 +764,10 @@ b96e958, before the routing speedups (67a0caf), so `baseline.json` is
 from `core2`, the same boards and budget at 8792d4e: the same copper on
 all 195 lines finished in both, CPU 0.29× to 0.49× by router, and 8 of
 test 3's 13 kills now finish (the medium `Mitayi-Pico-RP2040-r0.4` for
-every router). **Odd:** PathFinder's peak memory went from 852 to 4,066
-MiB (`Z280-SBC`), and 2 to 5 times on its other big boards: its
-searches now run a thread per core. The per-split and per-group totals
+every router). PathFinder's peak memory went from 852 to 4,066
+MiB (`Z280-SBC`) with a thread per core; capped to cores ÷ jobs
+(`--threads`), the `core3` run at 0c84482 has the same copper and
+868 MiB, and `baseline.json` is now from `core3`. The per-split and per-group totals
 are the corpus's splits and its two stackups (`--corpus` or
 `ECAD_CORPUS`); the other groups are left for later.
 
@@ -926,7 +927,7 @@ confirming.
 |---|---|---|
 | E1a (done) | the crate, `one` and `run` one board at a time, routers, judging, result lines | one corpus board end to end; the smoke test passes |
 | E1b (done) | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | repeats to the same hashes (leaks fixed); **(changed)** the full run moved to E2 |
-| E2 (done 2026-12-20) | `score.rs`, `compare`, `baseline`; `baseline.json` from the `core2` run at 8792d4e, committed | a run against itself is all "same"; a worse setting shows its boards |
+| E2 (done 2026-12-20) | `score.rs`, `compare`, `baseline`; `baseline.json` from the `core3` run at 0c84482, committed | a run against itself is all "same"; a worse setting shows its boards |
 | E3a | `Tuning`, the constants moved | a `core` run with the same hashes |
 | E3b | `split`, `splits.json` | committed before any `tune` |
 | E3c | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |

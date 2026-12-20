@@ -1,4 +1,4 @@
-//! Each part's shape saved once (L3 of `docs/part_store_plan.md`).
+//! Each part's shape saved once (drawing version 3; `docs/file-formats.md`).
 //!
 //! In memory every part keeps its own `items`. Only the saved body changes:
 //! [`reduce`] finds components that look the same, turned to any angle,

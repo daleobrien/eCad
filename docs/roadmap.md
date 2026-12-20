@@ -149,14 +149,11 @@ which Claude model and effort suits each step.)
 
 ## Stage 12: the part store
 
-- [ ] **L1–L4:** a drawing that keeps the footprints its board uses, so
+- [x] **L1–L4:** a drawing that keeps the footprints its board uses, so
   it opens whole without the library; each part's shape saved once,
   linked or not, copies saving only what makes them different; footprints
-  and copies behind the library marked and updated. (L1, measuring, is
-  done.)
-
-(See [`part_store_plan.md`](part_store_plan.md), which also says which
-Claude model and effort suits each step.)
+  and copies behind the library marked and updated. (Done; the plan is
+  deleted. The format is in `file-formats.md`, the marks in `library.md`.)
 
 ## Keeping this page current
 

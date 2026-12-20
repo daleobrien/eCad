@@ -2391,3 +2391,7 @@ original Swift sources have been removed from the repository.
 - New `sheet_view/library_behind.rs` (the checks, actions, note and `row_action` button); rows in `library.rs` and `library_rows.rs`. No saved field.
 - Not in the design check, unlike the plan: it has no finding that isn't a problem.
 - Tests: `tests/behind_library.rs` (a footprint behind and not, by case; footprints only in the drawing; copies behind before and after `refresh_copies`, a moved label not counting; missing library parts named once).
+
+### 2026-12-21 — Part store plan finished
+
+- L1–L4 are done, so `part_store_plan.md` is deleted: roadmap Stage 12 ticked, `CLAUDE.md`'s open plans and the two module docs that pointed at it updated. Its decisions live on in `file-formats.md` (version 3, `footprints`, `shapes`) and `library.md` (the drawing's footprints, the Library marks). No code change.

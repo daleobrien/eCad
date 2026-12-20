@@ -1,5 +1,5 @@
-//! Where the library has moved on from the drawing (L4 of
-//! `docs/part_store_plan.md`): the Library activity marks a footprint whose
+//! Where the library has moved on from the drawing (`docs/library.md`,
+//! Footprints): the Library activity marks a footprint whose
 //! library file differs from the drawing's own copy, with **Update** and
 //! **Keep**, and a library part some of whose copies it would redraw, with
 //! **Update copies**; each list names what the drawing keeps that the

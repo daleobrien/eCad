@@ -772,8 +772,9 @@ each a run folder or `baseline.json`.
 verdict, wanted, open, gate, length, vias, `cpu_s`, steps and copper
 hash, plus the run's header. No geometry, so nothing of the boards'
 own is in the repo (their names are the corpus manifest's, CC0). Written
-by `ecad-eval baseline <run>`, from a run with the default budget in
-steps (so it compares on any machine), and committed on purpose with the
+by `ecad-eval baseline <run>`, from a `core` run (52 boards, E1c's test
+3; **changed 2026-12-20** from all 235) with the default budget in steps
+(so it compares on any machine), and committed on purpose with the
 routing change it measures.
 
 **How a routing change is measured from now on** (for the Measure
@@ -782,9 +783,13 @@ tests):
 
 1. While working: `run --split quick`, then `compare` with
    `crates/ecad-eval/baseline.json`.
-2. Before keeping: the same on `--split train`; every worse board looked
-   at in its picture, and fixed or explained in the progress log.
-3. Kept: `ecad-eval baseline` on that run, committed with the change.
+2. Before keeping: the same on `--split core` (the boards
+   `baseline.json` has); every worse board looked at in its picture, and
+   fixed or explained in the progress log. A change that reaches far
+   (an engine's search, a cost every route pays) also gets a `train` run
+   on EC2, compared with a `train` run of the commit before it.
+3. Kept: `ecad-eval baseline` on the `core` run, committed with the
+   change.
 
 ### E3: tuning
 
@@ -819,7 +824,7 @@ the struct's doc which stayed constants and why.
   free function that reads one, changes dozens of signatures in nine
   folders for values the app never changes. If the app ever lets a person
   set one (a via's price, say), that field moves onto `Setup` then.
-- **Its check:** a full run before and after gives the same copper hash
+- **Its check:** a `core` run before and after gives the same copper hash
   on every board. E3a changes no behaviour.
 
 #### E3b: splits
@@ -828,12 +833,19 @@ the struct's doc which stayed constants and why.
 committed before any tuning. Changing it later takes a progress-log entry
 saying why.
 
-- **held-out:** a quarter (about 59 boards), within each of six strata
+- **held-out:** a quarter (59 boards: each stratum's count over four,
+  to the nearest, a half down), within each of six strata
   (easy / medium / hard × two / four layers), the ids with the lowest
   FNV-1a hashes, so it can be remade and checked.
 - **train:** the rest (about 176), and any `--extra` board.
-- **quick:** 30 of train, 5 per stratum the same way, for runs while
+- **quick:** 27 of train, 5 per stratum the same way (easy four-layer
+  has only two), for runs while
   working.
+- **core (changed 2026-12-20):** 52 of train, the next 10 per stratum
+  after held-out (both of easy four-layer), so `quick` is inside it.
+  E1c's test 3 made it first, as `crates/ecad-eval/core.txt`; `split`
+  must give the same ids (a test says so), and then `core.txt` goes.
+  It is the baseline's split: `baseline.json` is a `core` run.
 
 #### E3c: the search
 
@@ -866,7 +878,10 @@ change explainable. Revisit once it's known which knobs matter.
 To check in E1: 235 boards × 4 routers, most done in seconds, the big
 ones at their budget, `route` the most. At 30 s, about 4 hours of CPU
 at worst, half an hour at 8 jobs. `quick` should take minutes; that's
-what it's for.
+what it's for. **(changed 2026-12-20)** At 5,000 steps it is much more (E1b: days
+on the laptop), so the baseline is `core`, 52 boards, about 5 hours
+and $3–5 on an EC2 spot box; the whole corpus only when a change wants
+confirming.
 
 ### Steps
 
@@ -874,8 +889,8 @@ what it's for.
 |---|---|---|
 | E1a (done) | the crate, `one` and `run` one board at a time, routers, judging, result lines | one corpus board end to end; the smoke test passes |
 | E1b (done) | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | repeats to the same hashes (leaks fixed); **(changed)** the full run moved to E2 |
-| E2 | `score.rs`, `compare`, `baseline`; `baseline.json` committed | a run against itself is all "same"; a worse setting shows its boards |
-| E3a | `Tuning`, the constants moved | a full run with the same hashes |
+| E2 | `score.rs`, `compare`, `baseline`; `baseline.json` from E1c's `core` run, committed | a run against itself is all "same"; a worse setting shows its boards |
+| E3a | `Tuning`, the constants moved | a `core` run with the same hashes |
 | E3b | `split`, `splits.json` | committed before any `tune` |
 | E3c | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |
 
@@ -1049,7 +1064,7 @@ What the runs showed (Apple M3 Pro, 12 cores, 10 jobs):
 - **Default jobs (half the cores) is slow for big runs;** 10 of 12 ran
   without trouble at 36 GB.
 
-### E1c: full runs on EC2 spot (built; the full run is next)
+### E1c: full runs on EC2 spot (built; the core run is next)
 
 Planned and built 2026-12-20; what changed in the building is marked
 **(changed)**, and what the test runs showed is at the end. A full run is days on the laptop (E1b), and E2 wants
@@ -1174,11 +1189,34 @@ interruption has no line and is run again.
    differences; note how kills and route seconds compare with the
    laptop's, and the load average. Also try `--resume` by terminating
    the box from the console part way (as spot would).
-3. **The first full run** (`c8g.24xlarge`): all 235 boards × 4 routers
-   at 5,000 steps, `--pictures failed`: E2's first baseline. From E1b's
-   rate (234 results in 2.5 hours at 10 jobs, biggest first) it should
-   be under a day at 64 jobs; `--hours 30`, so at most about $17 of spot.
-   Its totals go in the progress log.
+3. **The first core run (changed 2026-12-20,** from all 235 boards):
+   the 52 boards of `core` (below) × 4 routers at 5,000 steps,
+   `--pictures failed`: E2's first baseline. All 235 at once was most of
+   a day and up to $17 for a first look, and every change E2 judges
+   wants two runs; `core` has 21% of the corpus's connections (7,503 of
+   36,435), 5,423 of them on its 20 hard boards, so about 5 hours on
+   the box `pick_type` gives it; `--hours 8`, at most about $5 of spot.
+   Its totals go in the progress log. The whole corpus waits until a
+   change has been kept on `core` and wants confirming (E3c's train
+   runs), or the numbers on `core` look odd.
+
+   **`core`:** in each of the six strata (easy / medium / hard by
+   connections, two / four layers), sort the ids by FNV-1a 64 of the id,
+   skip the first quarter (to the nearest, a half down: easy 9 and 0,
+   medium 23 and 5, hard 13 and 9 for two and four layers; the boards
+   E3b's held-out will take, so the baseline never looks at them), and
+   take the next 10. Easy four-layer has only two boards, so
+   52 in all: 12 easy, 20 medium, 20 hard. E3b's `quick` (5 a stratum,
+   the same way) is then inside `core`, and `core` inside `train`. The
+   run session writes the ids to `crates/ecad-eval/core.txt`, one a line
+   (names only, the manifest's, CC0) and runs with
+   `--boards $(paste -sd, crates/ecad-eval/core.txt)`.
+
+   **`--boards` first:** it matches parts of ids, so three of `core`'s
+   names each take one more board (`fanpico_31b08e`, `minuet_086b34`,
+   `sizif128_0b0235`). The run session makes an entry that is a whole
+   id match that board only (a test in `tests.rs`), so `pick_type`'s
+   count, which already takes each entry as one board, is right too.
 
 #### What the test runs showed (2026-12-20)
 
@@ -1222,10 +1260,10 @@ interruption has no line and is run again.
   once, the jobs being `--jobs` but no more than are left (boards x
   routers x passes, less what a `--resume` has), on the smallest c8g of
   16, 32, 48, 64 or 96 vCPUs. Test 2 would have had a `c8g.16xlarge`
-  and its resume a `c8g.8xlarge`; the full run still gets a 24xlarge.
+  and its resume a `c8g.8xlarge`; the core run (208 jobs) still gets a 24xlarge.
   The `--resume` hint names `--type` only when it was given.
 
-Left: test 3 (the full run).
+Left: test 3 (the core run, 52 boards; changed from the full 235).
 
 ### Tests (in `make check`)
 

@@ -2256,3 +2256,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-20 — Eval runs in the repo, git-ignored
 
 - `ecad-eval run` writes `evals/<name>/` at the repo's root (`main::evals_dir`; `ECAD_EVAL_DIR` moves it), not cargo's `target/eval/`, which `~/.cargo/config.toml`'s `target-dir` had put in `~/Code/.target_dir`. `/evals/` is in `.gitignore`: the pictures are the corpus boards' geometry, under their licences. `eval_ec2.sh` pulls into the same folder. Earlier runs moved there. No saved field.
+
+### 2026-12-20 — E1c test 3 cut to `core`, 52 boards
+
+- Plan only (`routing_evals_plan.md`, E1c test 3, E2, E3b): the first baseline run is `core`, not all 235 boards. `core` is 10 boards per stratum (easy / medium / hard × two / four layers; both of easy four-layer), the next by FNV-1a 64 of the id after the quarter E3b's held-out will take, so 52 boards, 21% of the connections, `quick` inside it and held-out never seen. About 5 hours and $5 at most on EC2, against most of a day and $17. `baseline.json` will be a `core` run; `train` runs confirm far-reaching changes. Test 3's session writes `crates/ecad-eval/core.txt` and first makes `--boards` take a whole id as that board only (three of `core`'s names match a second board). No code or saved field.

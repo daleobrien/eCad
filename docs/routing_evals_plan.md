@@ -1300,7 +1300,47 @@ interruption has no line and is run again.
   and its resume a `c8g.8xlarge`; the core run gives `TYPE=c8g.24xlarge` with 64 jobs (test 3).
   The `--resume` hint names `--type` only when it was given.
 
-Left: test 3 (the core run, 52 boards; changed from the full 235).
+- **Test 3, `core`** (`c8g.24xlarge`, `make eval-ec2 NAME=core`, the
+  52 boards of `core.txt` × 4 routers, 5,000 steps, `--jobs 64`,
+  `--pictures failed`, at b96e958): 208 lines, no spot interruption.
+  The eval took 26 minutes (1,577 s, the last job a kill at its 1,500 s
+  limit), the box 29 minutes, about $0.25 at $0.51/hr spot: far under
+  the 100 minutes guessed, as most boards finish in seconds and the
+  tail is a few big ones. 175 lines were in after 5 minutes of
+  running; load fell from 43.
+
+  | router | clean | breaking rules | open | killed | routed | peak MiB | route s (sum) |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `route` | 6 | 10 | 29 | 7 | 4,147 of 4,792 | 336 | 7,842 |
+  | `suggest-topo` | 5 | 8 | 37 | 2 | 5,225 of 6,527 | 261 | 2,563 |
+  | `suggest-maze` | 7 | 9 | 34 | 2 | 5,401 of 6,527 | 261 | 3,253 |
+  | `pathfinder` | 6 | 26 | 18 | 2 | 5,596 of 6,527 | 852 | 4,355 |
+
+  Clean is nothing open and nothing in the gate; breaking rules is
+  anything in the gate (open or not); routed counts the finished lines
+  only. On the 45 boards all four finished (4,792 connections):
+  `route` 86.5% routed, `pathfinder` 84.9%, `suggest-maze` 83.7%,
+  `suggest-topo` 82.1%; vias 2,605 / 2,053 / 2,373 / 2,365.
+  `pathfinder`'s gate is mostly `TooClose` (151 of 159). `route` hit
+  its steps budget twice.
+
+  **Kills, 13 of 208** (6%), all in the route stage at the 1,500 s
+  limit: easy none; medium two-layer 4 of 40, all four routers on one
+  board (`CIRCUITSTATE__Mitayi-Pico-D1__Mitayi-Pico-RP2040-r0.4`, 126
+  connections); hard two-layer 7 of 40, hard four-layer 2 of 40.
+  `UzixLS__zx-sizif-128__sizif128` (238) is killed for all four;
+  `route` alone is killed on five more hard boards (`murexrobotics
+  carrier`, `tzarc ghoul`, `zx-multisound_7e5c86`, `reflow-hot-plate
+  control_board`, `z280 Z280-SBC`). Hard boards are not all killed.
+  **Odd:** a 126-connection board that no router finishes in 25
+  minutes, when every other medium board finishes, is worth a look
+  before E2 leans on the medium stratum; `route`'s five lone kills are
+  its own slowness (its route time is 3x the others').
+  Afterwards nothing is left in Melbourne: the instance terminated, its
+  spot request cancelled, its security group deleted by
+  `make eval-ec2-sweep`.
+
+Test 3 done 2026-12-20; the whole corpus waits, as planned.
 
 ### Tests (in `make check`)
 

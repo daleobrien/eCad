@@ -27,7 +27,7 @@ Phases are **L1–L4**. Each is one commit-sized step that leaves
 | ----- | ---- | ------------- |
 | L1 | Measure first | done |
 | L2 | Footprints in the drawing | done |
-| L3 | Shapes saved once | Opus, high |
+| L3 | Shapes saved once | done |
 | L4 | Behind the library: mark and update | Sonnet, medium |
 
 ## Footprints in the drawing (L2)
@@ -79,9 +79,13 @@ is no table to keep up to date while editing.
 Only parts with `info` (components; wires and plain drawing are left as
 they are). Each copy gets a **placement**:
 
-- a linked copy: its link's offset, turn and mirroring;
-- any other: its first pin's place as the offset, no turn, not mirrored
-  (its first item's first point if it has no pin).
+its first pin's place as the offset (its first item's first point if it
+has no pin), and the flip and turn, **in degrees**, that bring it to its
+shape: turned so it faces along +x (from its anchor to its first other
+point), then a quarter turn or none, flipped or not, whichever of the
+eight sorts first. So copies turned to any angle or flipped against each
+other share a shape, linked or not. A whole number of quarter turns is
+made exactly; any other comes back within 1e-9 mm.
 
 Its items taken back through the placement (`unapply`), with the text of
 its field labels left out (`sync_labels` puts that back from `info`) and
@@ -133,9 +137,8 @@ format says, rather than damaged. Part and footprint files don't change.
 
 ### Left out
 
-- Copies that aren't linked and are turned or mirrored against each
-  other don't share a shape (nothing says how they're turned). Add a
-  search over the eight turns later if a real drawing shows it's worth it.
+- A part that is all one point (a lone pin) can't say which way it
+  faces, so only quarter turns of it share a shape.
 - Changing the in-memory model so copies hold only a reference. Every
   reader of `items` would have to resolve it, for little gain over doing
   it on save.
@@ -192,21 +195,29 @@ on:
 
 ### L3: shapes saved once
 
-- [ ] `crates/ecad-core/src/part_store.rs`: placement, key, fingerprint,
+- [x] `crates/ecad-core/src/part_store.rs`: placement, key, fingerprint,
   `reduce` and `expand`, with the write-time check and the fallback to a
   whole copy; parts in `grouped_from` and blocks' parts too.
-- [ ] `document.rs`: `DRAWING_VERSION` 3, revision 0, the no-op step in
+- [x] `document.rs`: `DRAWING_VERSION` 3, revision 0, the no-op step in
   `migrate`; writing reduces (both forms), reading expands. A copy whose
   shape is missing is an error naming the part, not an empty part.
-- [ ] Tests: every fixture loads, saves and loads equal (within 1e-9 mm);
+- [x] Tests: every fixture loads, saves and loads equal (within 1e-9 mm);
   saving twice gives the same bytes; a turned, mirrored multi-unit linked
   copy with moved labels, a no-connect pin and a swap reduces to
   `changed` and expands exactly; unlinked identical copies at different
   places share one shape; a hand-edited copy falls back to whole.
-- [ ] `docs/file-formats.md` (version 3, `shapes`, `shape`, `changed`), a
+- [x] `docs/file-formats.md` (version 3, `shapes`, `shape`, `changed`), a
   `drawing-v3.json` fixture and its test.
-- [ ] Measure again with the probe on a copy of 36Keys: the gzipped and
+- [x] Measure again with the probe on a copy of 36Keys: the gzipped and
   text sizes before and after, in the progress log.
+
+  **Done (2026-12-21):** the turn is saved in degrees (`rotation`), and
+  any angle is matched, not only quarter turns. Pins' numbers, names,
+  types and no-connect marks are left out of the match, so swapped or
+  marked copies still share a shape and keep those in `changed`. An angle
+  that comes back a whole turn apart is kept in `changed` rather than
+  rewritten. 36Keys (a copy): text form 422 KB to 294 KB, 18 parts from 2
+  shapes; gzipped 19.6 KB with its footprints (21.6 KB after L2 alone).
 
 ### L4: behind the library
 

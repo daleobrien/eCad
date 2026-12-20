@@ -55,6 +55,7 @@ pub mod netlist;
 pub mod no_connect;
 pub mod nudges;
 pub mod part_library;
+pub mod part_store;
 pub mod path_tidy;
 pub mod pdf;
 pub mod pin_net;

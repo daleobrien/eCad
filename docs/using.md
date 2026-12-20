@@ -846,6 +846,15 @@ the app are refused with a message. The saved body also carries the view (page,
 zoom and pan, open panels, folded library folders, selection); a drawing without
 it opens with sensible defaults.
 
+Parts that look the same, such as a keyboard's switches, are saved once:
+each copy keeps only where it sits, its turn in degrees, whether it's
+flipped, and what's its own (its labels' places, its marks, swapped pins).
+Copies turned to any angle or flipped share one drawing in the file, linked
+to the library or not. This makes the text form much smaller (36Keys': 422
+KB to 294 KB) and nothing about the drawing changes. A drawing saved so is
+file version 3, which an eCad from before it refuses rather than opens
+with empty parts; older drawings open as before.
+
 To keep a drawing under version control (git), use **File ▸ Save as Text
 (for Version Control)**: it's saved, and from then on autosaved, as
 readable JSON rather than compressed, in a fixed order with one setting

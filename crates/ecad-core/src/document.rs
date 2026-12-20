@@ -40,14 +40,14 @@ pub const FORMAT_FOOTPRINT: &str = "ecad.footprint";
 
 /// Current on-disk version of each file kind. Bump one when its shape changes,
 /// and add the matching step to [`migrate`].
-pub const DRAWING_VERSION: u32 = 2;
+pub const DRAWING_VERSION: u32 = 3;
 pub const PART_VERSION: u32 = 2;
 pub const FOOTPRINT_VERSION: u32 = 3;
 
 /// Current revision of each file kind: the additive changes since its
 /// version, listed in `docs/file-formats.md`. Bump one when a kind gains
 /// fields an older app wouldn't show.
-pub const DRAWING_REVISION: u32 = 22;
+pub const DRAWING_REVISION: u32 = 0;
 pub const PART_REVISION: u32 = 5;
 pub const FOOTPRINT_REVISION: u32 = 1;
 
@@ -76,11 +76,12 @@ pub fn inspect(bytes: &[u8]) -> Result<FileInfo> {
     })
 }
 
-/// A note for a file from a newer revision than `current`: it opens, and
-/// what this app doesn't know is kept, but doesn't show.
-fn newer_note(bytes: &[u8], current: u32) -> Option<String> {
+/// A note for a file from a newer revision than `current` of the
+/// `version` this app writes: it opens, and what this app doesn't know is
+/// kept, but doesn't show. (An older version's revisions count apart.)
+fn newer_note(bytes: &[u8], version: u32, current: u32) -> Option<String> {
     let info = inspect(bytes).ok()?;
-    (info.revision > current).then(|| {
+    (info.version == version && info.revision > current).then(|| {
         format!(
             "made by a newer eCad (revision {}; this one knows up to {current}): \
              what this app doesn't know is kept when saving, but doesn't show",
@@ -169,6 +170,9 @@ fn migrate(format: &str, from: u32, to: u32, body: &mut Value) -> Result<()> {
             // Footprints v3: the one silkscreen list became drawing on
             // layers, tagged with its layer and face.
             (FORMAT_FOOTPRINT, 2) => silk_to_graphics(body),
+            // Drawings v3: copies may share a shape (`part_store`); a
+            // version 2 drawing has every part's items, so nothing to do.
+            (FORMAT_DRAWING, 2) => {}
             (_, other) => bail!("no way to upgrade a version {other} {format} file"),
         }
         version += 1;
@@ -231,11 +235,26 @@ fn to_snake(key: &str) -> String {
 // MARK: - Drawings
 
 pub fn read_drawing(bytes: &[u8]) -> Result<Drawing> {
-    decode(bytes, FORMAT_DRAWING, DRAWING_VERSION)
+    let mut body = decode_value(bytes, FORMAT_DRAWING, DRAWING_VERSION)?;
+    crate::part_store::expand(&mut body)?;
+    Ok(serde_json::from_value(body)?)
+}
+
+/// The drawing's body as saved: each shape copies share saved once
+/// ([`crate::part_store::reduce`]).
+fn drawing_body(drawing: &Drawing) -> Result<Value> {
+    let mut body = serde_json::to_value(drawing)?;
+    crate::part_store::reduce(drawing, &mut body)?;
+    Ok(body)
 }
 
 pub fn write_drawing(drawing: &Drawing) -> Result<Vec<u8>> {
-    encode(drawing, FORMAT_DRAWING, DRAWING_VERSION, DRAWING_REVISION)
+    encode(
+        &drawing_body(drawing)?,
+        FORMAT_DRAWING,
+        DRAWING_VERSION,
+        DRAWING_REVISION,
+    )
 }
 
 pub fn load_drawing(path: impl AsRef<Path>) -> Result<Drawing> {
@@ -246,7 +265,10 @@ pub fn load_drawing(path: impl AsRef<Path>) -> Result<Drawing> {
 pub fn load_drawing_noted(path: impl AsRef<Path>) -> Result<(Drawing, Option<String>)> {
     let bytes = std::fs::read(path)?;
     let drawing = read_drawing(&bytes)?;
-    Ok((drawing, newer_note(&bytes, DRAWING_REVISION)))
+    Ok((
+        drawing,
+        newer_note(&bytes, DRAWING_VERSION, DRAWING_REVISION),
+    ))
 }
 
 pub fn save_drawing(drawing: &Drawing, path: impl AsRef<Path>) -> Result<()> {
@@ -261,7 +283,7 @@ pub fn write_drawing_text(drawing: &Drawing) -> Result<Vec<u8>> {
         "format": FORMAT_DRAWING,
         "version": DRAWING_VERSION,
         "revision": DRAWING_REVISION,
-        "body": serde_json::to_value(drawing)?,
+        "body": drawing_body(drawing)?,
     });
     Ok(crate::text_form::to_text(&envelope).into_bytes())
 }

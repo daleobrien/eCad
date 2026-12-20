@@ -380,12 +380,20 @@ fn a_newer_revision_opens_with_a_note() {
     assert_eq!(note, None);
 
     let mut file = saved_json(&fixture("drawing-v2-r1.json"));
+    file["version"] = json!(DRAWING_VERSION);
     file["revision"] = json!(DRAWING_REVISION + 1);
     let newer = dir.join("newer.ecad");
     std::fs::write(&newer, serde_json::to_vec(&file).unwrap()).unwrap();
     let (drawing, note) = load_drawing_noted(&newer).unwrap();
     assert!(note.unwrap().contains("newer eCad"));
     assert!(drawing.hop_overs);
+    // An older version's revisions count apart: a version 2 file from its
+    // last revision is no newer.
+    let mut older = saved_json(&fixture("drawing-v2-r22.json"));
+    older["revision"] = json!(22);
+    let path = dir.join("older.ecad");
+    std::fs::write(&path, serde_json::to_vec(&older).unwrap()).unwrap();
+    assert_eq!(load_drawing_noted(&path).unwrap().1, None);
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -500,4 +508,34 @@ fn a_drawing_keeps_its_footprints_at_revision_twenty_two() {
     // An older drawing keeps none of its own.
     let older = read_drawing(&fixture("drawing-v2-r21.json")).unwrap();
     assert!(older.footprints.is_empty());
+}
+
+#[test]
+fn version_three_saves_each_shape_copies_share_once() {
+    let drawing = round_trips("drawing-v3.json");
+    let file = saved_json(&write_drawing(&drawing).unwrap());
+    assert_eq!(file["version"], json!(3));
+    let body = &file["body"];
+    assert_eq!(body["shapes"].as_object().unwrap().len(), 2);
+    // The three switches: drawn from one shape, as drawn, turned 30
+    // degrees, and turned and flipped; each keeps its own reference.
+    let parts = drawing.pages[0]
+        .parts
+        .iter()
+        .filter(|p| p.info.as_ref().is_some_and(|info| info.prefix == "SW"));
+    let references: Vec<String> = parts.map(|p| p.items[3].text.clone()).collect();
+    assert_eq!(references, ["SW1", "SW2", "SW3"]);
+    let saved: Vec<&Value> = body["pages"][0]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["info"]["prefix"] == "SW")
+        .collect();
+    assert!(saved
+        .iter()
+        .all(|p| p.get("items").is_none() && p.get("shape").is_some()));
+    assert_eq!(saved[1]["shape"]["rotation"], json!(30.0));
+    // A version 2 drawing opens as it was: every part has its items.
+    let older = read_drawing(&fixture("drawing-v2-r22.json")).unwrap();
+    assert!(older.pages[0].parts.iter().all(|p| !p.items.is_empty()));
 }

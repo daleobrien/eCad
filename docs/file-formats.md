@@ -18,13 +18,13 @@ The three eCad files share one shape: gzip-compressed JSON, an envelope
 around the data.
 
 ```json
-{"format": "ecad.drawing", "version": 2, "revision": 1, "body": { … }}
+{"format": "ecad.drawing", "version": 3, "revision": 0, "body": { … }}
 ```
 
 - **`format`** is `ecad.drawing`, `ecad.part` or `ecad.footprint`. Opening a
   file of the wrong kind is refused.
-- **`version`** is the body's version. Each kind has its own: currently 2 for
-  drawings and parts, 3 for footprints. A file **newer** than the app understands is refused (rather than
+- **`version`** is the body's version. Each kind has its own: currently 3 for
+  drawings and footprints, 2 for parts. A file **newer** than the app understands is refused (rather than
   half-read and saved back damaged); an **older** one is upgraded as it loads.
 - **`revision`** counts the additive changes since the version: new fields
   with defaults, which need no migration (below). A file from a **newer**
@@ -51,7 +51,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | ------- | ------ |
 | 1 | The Swift app's files: camelCase keys (`lineWidth`, `sheetSize`). |
 | 2 | snake_case keys (`line_width`, `sheet_size`). Upgrading renames every key. |
-| 3 | Footprints only: `silk` became `graphics`, drawing tagged with its layer and face, and footprints gained `texts` and `attributes`. A version 2 footprint's silkscreen becomes front silkscreen. |
+| 3 | Footprints: `silk` became `graphics`, drawing tagged with its layer and face, and footprints gained `texts` and `attributes`. A version 2 footprint's silkscreen becomes front silkscreen. Drawings: copies that look the same share a shape (`shapes`; parts' `shape` and `changed`), and such a part has no `items`. Upgrading a version 2 drawing changes nothing: its parts have their items. |
 
 ### Revisions
 
@@ -80,6 +80,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing | 20 | Boards' `keepouts`. |
 | Drawing | 21 | Vias' `net`. An older app keeps it and finds a via's net from its copper only, so a via that only a pour reaches stays apart from it. |
 | Drawing | 22 | `footprints`, the drawing's own copy of each footprint its board uses. An older app keeps them but goes on using the library's. |
+| Drawing (version 3) | 0 | Revisions count again from 0 with version 3; revisions 1–22 above are of version 2. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -152,6 +153,7 @@ file.
 | `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`, and `style`, how the new router draws them (`"diagonal"`, 45°, if missing, or `"anyAngle"`). Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
 | `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width`, `clearance` and `style` replacing the base's (missing keeps them). Written only when there are some. |
 | `footprints` | The footprints the board uses, by the name its placements and parts give (`"0603"`, `"Lib:0603"`), each the same body a `.ecadfoot` file holds (below). The drawing's own copy is used before the library's, so the board opens whole without the library. Saving keeps one for each footprint the board uses that was found, and leaves out the rest. Written only when there are some. |
+| `shapes` | Drawings of parts that two or more copies share, by an id (a fingerprint): `{"52f6…": {"items": [ … ], "from": "Switches/PG1350.ecadpart"}}`. Each shape is a copy's items taken back to where it sits (below), points on a 1e-10 mm grid; `from` names the library part when its first copy was linked. Written only when there are some. |
 
 A **page** has a `name` (unique, ignoring case), its `parts`, and, on at most
 one page of the drawing, the PCB as `board`.
@@ -177,7 +179,9 @@ or a symbol is a part of several.
 
 | Key | Meaning |
 | --- | ------- |
-| `items` | The drawing primitives, in sheet coordinates. |
+| `items` | The drawing primitives, in sheet coordinates. Left out for a part drawn from a shape (`shape`). |
+| `shape` | For a copy drawn from a shared shape: `{"of": "52f6…", "offset": [200, 50], "rotation": 30, "mirrored": true}`. Its items are the shape's, flipped left to right about the shape's origin when `mirrored` (missing for not), turned `rotation` degrees anticlockwise (missing for 0; a whole number of quarter turns is made exactly), then moved by `offset`, with its field labels showing its own `info`. `offset` is the copy's first pin (or its first item's first point). A shape the file doesn't hold is an error naming the part. |
+| `changed` | With `shape`: the copy's items that aren't the shape's, each `[index, primitive]` in place of the shape's item at that index: a label moved, a pin marked not connected or renumbered by a swap. Missing when there are none. Items come back within 1e-9 mm (and radians) of where they were; a copy that wouldn't, or whose changes would be most of it, is saved whole with `items`. |
 | `info` | A component's details; missing for plain drawing. `index` is missing until the part is numbered (shown as `R?`). `fields` are any extra name and value pairs; an `LCSC` field goes into the manufacturing BOM. `ports` are its interfaces, each `{"name": "I2C1", "kind": "I2C", "pins": [{"role": "SDA", "pin": 3}, …]}`: the kind is a built-in one (`I2C`, `SPI`, `UART`, `USB`, `CAN`, `JTAG`, `SWD`) or any other name, and each pin is by number; left out when there are none. `facts` are what its datasheet says matters around it, each with a `kind`, its `pins` (by number) and the `source` it comes from (left out if none): `{"kind": "decoupling", "farads": 1e-7, "within": 2.0}` (a capacitor to ground on each pin, `within` millimetres of it, optional), `{"kind": "load", "farads": 1.2e-11}` (a crystal's load capacitor to ground on each pin), `{"kind": "pull_up", "ohms": 10000.0}` and `pull_down` (`ohms` optional), `{"kind": "rated", "min": -0.3, "max": 3.6}` (volts; `min` optional) and `{"kind": "supply", "min": 1.8, "max": 3.6}`; left out when there are none. `swaps` are sets of its pins that can trade places on the board, each a list of pin numbers: `[[1, 2], [5, 6, 7]]`; left out when there are none. |
 | `link` | For a copy of a library part: the library file (relative to the library folder), where the copy sits (its library origin's place, turn and mirroring), and a fingerprint of the library file it was drawn from. |
 | `exploded_from` | For a piece of an exploded part: what it came from, so it can be put back. |

@@ -20,7 +20,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 ## Layout
 
 - `crates/ecad-core/` — UI-free: model (`model/`), geometry, file formats
-  (`document.rs`), netlist, board and copper, routing, checks, exports. Tested.
+  (`document.rs`; shapes copies share, saved once, in `part_store.rs`),
+  netlist, board and copper, routing, checks, exports. Tested.
 - `crates/ecad-app/` — the GPUI app (binary `ecad`). `main.rs` has actions,
   menus and keys; `sheet_view/` is the editor (one `SheetView`, split by
   feature); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`

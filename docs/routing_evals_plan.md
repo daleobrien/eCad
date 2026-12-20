@@ -962,6 +962,36 @@ default changes every router that reads the knob, so before keeping it
 the train run is made for each of them (`topo` is read by
 `suggest-topo` and Route's Candidates).
 
+**First search, done 2026-12-20:** `pathfinder`'s present price, on
+the laptop (M3 Pro, 6 jobs × 2 threads, 5,000 steps). On `quick`,
+`negotiate.present_first` 0.25, 1.0, 2.0 and `present_growth` 1.25,
+2.0, 3.0 one at a time against the default (0.5, 1.5): every value
+moved a board or two between clean, breaking rules and open, none with
+an open ratio under 1; higher prices were 10–17% faster for the same
+result. The top two went to `train` (176): 0.25 had 5 fewer breaking
+rules, 6 more open and 1 fewer clean (open ratio 0.975, time 1.067),
+1.0 had 6 more breaking rules. 0.25 failed held-out (look 2 in
+`tuning.md`: clean 12 → 10, breaking rules 28 → 29, open ratio 1.060)
+and was dropped. What it says: PathFinder's present price trades a
+board breaking rules for one left open, and doesn't make more boards
+clean; its 27 of 52 `core` boards breaking rules (mostly `TooClose`)
+want a change to how it routes, not to this price. Each `quick` trial
+took about 25 minutes, set by `sizif128` running to its 1,500 s limit.
+
+**Second search, done 2026-12-20:** `suggest-topo`'s via price, on the
+laptop (6 jobs, 5,000 steps), at the same time as the first search, so
+its time ratios are rough. On `quick`, `topo.via_cost` 1.0, 1.5, 2.0,
+4.5 and 6.0 against 3.0: cheaper vias did better (1.5: 2 fewer breaking
+rules, open ratio 0.874), dearer worse. On `train` 1.0, 1.5 and 2.0:
+2.0 best (breaking rules 26 → 24, clean 20 → 23, open ratio 0.946),
+1.5 two more breaking rules. 2.0 failed held-out (look 1: clean 9 → 8,
+breaking rules 10 → 12, one board failed), and was dropped. The failed
+board, and one for Route on `train` with 2.0, is spade panicking
+("Failed to locate position") while the map is built: a bug to find,
+whatever the price. What it says: like PathFinder's price, the via's
+moves a board or two each way, train and held-out disagree, and
+`quick` is too small to pick a value.
+
 Not in E3: black-box search over many knobs at once (Bayesian,
 evolutionary). A train run is hours, and one knob at a time keeps each
 change explainable. Revisit once it's known which knobs matter.
@@ -987,7 +1017,7 @@ confirming.
 | E2 (done 2026-12-20) | `score.rs`, `compare`, `baseline`; `baseline.json` from the `core3` run at 0c84482, committed | a run against itself is all "same"; a worse setting shows its boards |
 | E3a (done 2026-12-20) | `Tuning`, the constants moved | a `core` run with the same hashes (on the laptop: 24 `core` boards, see E3a) |
 | E3b (done 2026-12-20) | `split`, `splits.json` | committed before any `tune` |
-| E3c (`tune` built 2026-12-20) | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |
+| E3c (done 2026-12-20) | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers: `negotiate.present_first` for `pathfinder` and `topo.via_cost` for `suggest-topo`, both dropped |
 
 ### E1a: what was built (done)
 

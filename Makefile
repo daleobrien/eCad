@@ -57,7 +57,8 @@ cover: ## Redraw docs/cover.png from the library
 # The routing eval on an EC2 spot box (scripts/aws/eval_ec2.sh; E1c of
 # docs/routing_evals_plan.md). NAME is the run's folder under evals/
 # (git-ignored); ARGS go to `ecad-eval run` (every core is used
-# unless they set --jobs). Needs ECAD_CORPUS and AWS credentials.
+# unless they set --jobs; without TYPE the box is sized to the jobs at
+# once). Needs ECAD_CORPUS and AWS credentials.
 #   make eval-ec2 NAME=full HOURS=30
 #   make eval-ec2 NAME=quick TYPE=c8g.4xlarge HOURS=1 ARGS='--boards PAW3222 --steps 600'
 #   make eval-ec2 NAME=full HOURS=30 RESUME=1    # after spot took the box

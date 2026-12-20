@@ -36,7 +36,8 @@
 #   ./scripts/aws/eval_ec2.sh --sweep-only   # retry deferred security groups
 #
 # Flags: --name N, --eval-args '…', --hours H (watchdog; deadman H+1),
-#   --type T (c8g.24xlarge), --region R / --regions "R1 R2", --on-demand,
+#   --type T (else the smallest c8g with a vCPU per job; see
+#   pick_type), --region R / --regions "R1 R2", --on-demand,
 #   --pull-every S (300), --resume, --keep, --yes, --ubuntu V (26.04),
 #   --volume-gb G (40), --ssh-cidr C, --key-name K --key-file F,
 #   --ephemeral-key, --sweep-only.
@@ -59,7 +60,8 @@ LIB="$REPO/scripts/aws/lib"
 REGION_CANDIDATES="${ECAD_EC2_REGIONS:-ap-southeast-4 ap-southeast-2}"
 REGION=""
 PRICE_GROUP=""          # list order is the preference: Melbourne first
-ITYPE="c8g.24xlarge"    # Graviton4, 96 vCPUs, 192 GiB
+ITYPE="c8g.24xlarge"    # Graviton4, 96 vCPUs, 192 GiB; pick_type sizes it
+TYPE_EXPLICIT=0
 AMI=""
 UBUNTU="26.04"
 VOLUME_GB=40
@@ -86,7 +88,7 @@ while [ $# -gt 0 ]; do
         --region|--regions) REGION_CANDIDATES="$2"; shift ;;
         --spot)        SPOT=1 ;;
         --on-demand)   SPOT=0 ;;
-        --type)        ITYPE="$2"; shift ;;
+        --type)        ITYPE="$2"; TYPE_EXPLICIT=1; shift ;;
         --ami)         AMI="$2"; shift ;;
         --ubuntu)      UBUNTU="$2"; shift ;;
         --volume-gb)   VOLUME_GB="$2"; shift ;;
@@ -224,6 +226,62 @@ if [ "$RESUME" = 1 ]; then
 elif [ -e "$LOCAL_EVAL/$NAME" ]; then
     die "$LOCAL_EVAL/$NAME exists: pick another --name, or --resume it"
 fi
+# ── the box's size, from the jobs it will run at once ─────────────────
+# A value of `ecad-eval run`'s flag $1 in --eval-args, else $2.
+eval_arg() {
+    local want="--$1" prev="" w
+    set -f
+    for w in $ASKED_ARGS; do
+        [ "$prev" = "$want" ] && { set +f; printf '%s' "$w"; return; }
+        prev="$w"
+    done
+    set +f
+    printf '%s' "$2"
+}
+# Words in a comma list.
+count_list() { printf '%s' "$1" | tr ',' '\n' | grep -c .; }
+# Jobs at once: --jobs if given, but never more than there are jobs left
+# (boards × routers × passes, less the lines a --resume already has). The
+# boards are --boards' entries (each names one board here, though a part
+# of an id may match more) or the whole corpus; --extra adds its own.
+jobs_wanted() {
+    local boards routers passes work asked
+    if [ -n "$(eval_arg boards '')" ]; then
+        boards="$(count_list "$(eval_arg boards '')")"
+    else
+        boards="$(find "$ECAD_CORPUS/boards" -mindepth 2 -maxdepth 2 \
+            -name unrouted.kicad_pcb 2>/dev/null | wc -l | tr -d ' ')"
+    fi
+    set -f
+    for w in $ASKED_ARGS; do [ "$w" = --extra ] && boards=$(( boards + 1 )); done
+    set +f
+    routers=4
+    [ -n "$(eval_arg routers '')" ] && routers="$(count_list "$(eval_arg routers '')")"
+    passes="$(eval_arg repeat 1)"
+    work=$(( boards * routers * passes ))
+    [ "$RESUME" = 1 ] && work=$(( work - $(lines_done) ))
+    [ "$work" -ge 1 ] || work=1
+    asked="$(eval_arg jobs '')"
+    if [ -n "$asked" ] && [ "$asked" -lt "$work" ]; then echo "$asked"; else echo "$work"; fi
+}
+# Each child is one thread (64 jobs held the load at 65 on 96 vCPUs), so
+# a vCPU per job; c8g gives 2 GiB a vCPU against a child's 600 MiB at
+# most. 16 at least, so the build stays a couple of minutes; 96 at most,
+# the biggest under the 128-vCPU spot quota.
+pick_type() {
+    local n="$1" size vcpus
+    for size in 4xlarge:16 8xlarge:32 12xlarge:48 16xlarge:64 24xlarge:96; do
+        vcpus="${size#*:}"
+        [ "$n" -le "$vcpus" ] && { echo "c8g.${size%%:*}"; return; }
+    done
+    echo c8g.24xlarge
+}
+JOBS_AT_ONCE="$(jobs_wanted)"
+if [ "$TYPE_EXPLICIT" = 0 ]; then
+    ITYPE="$(pick_type "$JOBS_AT_ONCE")"
+    ITYPES="$ITYPE"
+fi
+
 # Every core unless asked otherwise: the box is rented for this alone, and
 # ecad-eval's own default (half the cores) is for a laptop that is also
 # used for other things. Its children are one thread each, bar the
@@ -258,7 +316,8 @@ price_region
 say "Plan"
 printf '   %-12s %s\n' region "$REGION — $(region_name "$REGION")" type "$ITYPE ($ARCH)" \
     zones "$AZS" market "$(market_summary)" \
-    eval "ecad-eval run --name $NAME $EVAL_ARGS" jobs "$JOBS_NOTE" \
+    eval "ecad-eval run --name $NAME $EVAL_ARGS" \
+    jobs "$JOBS_NOTE; about $JOBS_AT_ONCE at once$([ "$TYPE_EXPLICIT" = 0 ] && echo ', the type sized to them')" \
     corpus "$(printf '%s' "$CORPUS_COMMIT" | cut -c1-9)" \
     tree "$(printf '%s' "$TREE_COMMIT" | cut -c1-9)$([ "$TREE_DIRTY" = 1 ] && echo ' (dirty)')" \
     limit "${HOURS} h watchdog, deadman $(( DEADMAN / 60 )) h" \
@@ -367,7 +426,7 @@ while :; do
                     --query 'Reservations[0].Instances[0].StateReason.Message' 2>/dev/null || true)"
                 REMOTE=""
                 die "the instance is $state ($reason). $(lines_done) lines were pulled; carry on with:
-      $0 --name $NAME --resume --eval-args '$ASKED_ARGS' --hours $HOURS --type $ITYPE" ;;
+      $0 --name $NAME --resume --eval-args '$ASKED_ARGS' --hours $HOURS$([ "$TYPE_EXPLICIT" = 1 ] && echo " --type $ITYPE")" ;;
         esac
         warn "pull failed ($FAILS in a row; instance $state)"
         [ "$FAILS" -ge 6 ] && die "no contact with the instance for six pulls"

@@ -2248,6 +2248,11 @@ original Swift sources have been removed from the repository.
 - `make help` lists targets with digits in their names.
 - Tried on EC2: 5 small boards on `c8g.4xlarge`, every copper hash the same as the laptop's; 30 small with `--repeat 2`, no differences; Ctrl-C mid-run (found the start's ssh never returning, and the watchdog's sleep left behind: fixed); 120 small × 4 routers on `c8g.24xlarge` at 96 jobs in 252 s. Nothing left running after. Details in `routing_evals_plan.md` under E1c. No saved field.
 
+### 2026-12-20 — E1c test 2, and the box sized to the jobs
+
+- E1c's test 2 on `c8g.24xlarge`: E1b's biggest boards (32, `--boards` matching parts of ids) at 600 steps, `--repeat 2`, 64 jobs, 256 lines. The box was terminated from outside at 214 lines; `make eval-ec2 ... RESUME=1` ran only the 42 left. No copper or status differs between passes, every copper hash matches the laptop's 117 pairs, and the kills per router are the same; a job's route time is 1.19x the M3 Pro's. About $3. Details in `routing_evals_plan.md` under E1c.
+- `scripts/aws/eval_ec2.sh` picks the instance type when `--type` isn't given (`pick_type`): the smallest c8g with a vCPU per job at once (16 to 96 vCPUs), the jobs being `--jobs` capped at what's left to run. No saved field.
+
 ### 2026-12-20 — Eval runs in the repo, git-ignored
 
 - `ecad-eval run` writes `evals/<name>/` at the repo's root (`main::evals_dir`; `ECAD_EVAL_DIR` moves it), not cargo's `target/eval/`, which `~/.cargo/config.toml`'s `target-dir` had put in `~/Code/.target_dir`. `/evals/` is in `.gitignore`: the pictures are the corpus boards' geometry, under their licences. `eval_ec2.sh` pulls into the same folder. Earlier runs moved there. No saved field.

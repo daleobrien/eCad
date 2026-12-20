@@ -1203,9 +1203,29 @@ interruption has no line and is run again.
   requests cancelled, the security groups deleted on the next run's
   sweep (or `make eval-ec2-sweep`), no key pairs but `DaleMelbourne`.
 
-Left: test 2 (the biggest 30 at 600 steps, `--repeat 2`, against E1b's
-laptop numbers, and `--resume` after terminating the box from the
-console) and test 3 (the full run).
+- **Test 2** (`c8g.24xlarge`, `make eval-ec2 NAME=ec2-big30`, E1b's
+  `e1b-hunt` boards at 600 steps, `--repeat 2`, `--jobs 64`): `--boards`
+  matches parts of ids, so the 30 names took 32 boards (`..._board_a` and
+  `RKD_943d37` too), 256 lines. Terminated from the CLI at 214 lines
+  (28 min in): the script saw it within a pull, printed the `--resume`
+  command, and cleaned up. `RESUME=1` on a new box ran just the 42
+  missing, 256 in all, no line twice; 34 + 28 min of the box, about $3.
+  `repeat.txt`: 103 compared, 0 differ in copper or status. Against the
+  laptop's 117 pairs: **every copper hash the same**, and the same kills
+  per router (`route` 6, `suggest-topo` 5, `suggest-maze` 5,
+  `pathfinder` 3). A job's route time is 1.19x the M3 Pro's (median of
+  97; 0.74 to 1.57). Load held at 65 with 64 jobs; with 26 big jobs
+  left it was 42, so a big board's child uses more than one core for a
+  while (the topological map's layer threads).
+- **(changed)** Half that box sat idle, so the script now sizes the box
+  when `--type` isn't given (`pick_type`): about one vCPU per job at
+  once, the jobs being `--jobs` but no more than are left (boards x
+  routers x passes, less what a `--resume` has), on the smallest c8g of
+  16, 32, 48, 64 or 96 vCPUs. Test 2 would have had a `c8g.16xlarge`
+  and its resume a `c8g.8xlarge`; the full run still gets a 24xlarge.
+  The `--resume` hint names `--type` only when it was given.
+
+Left: test 3 (the full run).
 
 ### Tests (in `make check`)
 

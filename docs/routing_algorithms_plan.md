@@ -65,6 +65,11 @@ tries, or PathFinder not settling. Do that before changing the design.
 
 ## Conventions for every step
 
+- **(2026-12-20, E3a)** Routing's prices and limits are no longer
+  constants: `PRESENT_FIRST`, `VIA_COST`, `VIA_MM` and the rest named
+  below are fields of `ecad_core::tuning::Tuning` (`negotiate.present_first`,
+  `topo.via_cost`, `cost.via_mm`…), read through `tuning::current()`. A new
+  price or limit a step adds goes there too, with its default.
 - Run checks with the repo's nightly:
   `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"; make check`.
   Homebrew's stable cargo shadows it otherwise.

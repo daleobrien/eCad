@@ -6,9 +6,7 @@ mod common;
 
 use common::*;
 use ecad_core::band::Style;
-use ecad_core::engine::{
-    negotiate, Ask, Job, Rounds, RouteEngine, MAZE, NEGOTIATE_ROUNDS, TOPOLOGICAL,
-};
+use ecad_core::engine::{negotiate, Ask, Job, Rounds, RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::route::Router;
 use ecad_core::suggest::{candidates_every, put, setup, suggest_negotiated, Negotiated, Request};
 use ecad_core::topo::Steer;
@@ -113,7 +111,11 @@ fn pathfinder_lays_one_and_says_where_the_other_fought() {
     assert!(why.at.unwrap().distance(GAP) < 1.5, "{why:?}");
     assert!(why.reason.contains("rounds"), "{}", why.reason);
     assert_eq!(found.fighting, 2);
-    assert!(found.rounds < NEGOTIATE_ROUNDS, "{}", found.rounds);
+    assert!(
+        found.rounds < ecad_core::tuning::current().negotiate.rounds,
+        "{}",
+        found.rounds
+    );
 }
 
 #[test]

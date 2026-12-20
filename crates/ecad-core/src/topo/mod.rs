@@ -22,13 +22,6 @@ use crate::board::CopperLayer;
 use crate::geometry::Pt;
 use crate::route::{Router, Start};
 
-/// What a via costs, as millimetres of track: enough that a route only
-/// changes layer when it saves going a long way round.
-pub const VIA_COST: f64 = 3.0;
-
-/// The most triangles a search looks at before giving up.
-const SEARCH_LIMIT: usize = 200_000;
-
 /// One route's map of the board: each layer's free space, for a route
 /// that started on `start`, `half` its width either side.
 pub struct Map {

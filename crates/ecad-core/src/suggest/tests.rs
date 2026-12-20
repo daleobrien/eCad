@@ -2,6 +2,7 @@ use super::*;
 use crate::rules::{FabLimits, NetLimits};
 use crate::test_copper::{copper, pad};
 use crate::topo::{Guide, LayerPaint};
+use crate::tuning;
 
 const TOP: CopperLayer = CopperLayer::Top;
 
@@ -775,8 +776,8 @@ fn the_soft_toll_charges_only_another_route_s_room() {
     // In the track's room: open, at a toll, a via there too.
     let room = at(10.0, -2.7);
     assert!(!shut[0][room]);
-    assert_eq!(toll.step(0, room), PUSH_TOLL);
-    assert_eq!(toll.via(room), PUSH_TOLL);
+    assert_eq!(toll.step(0, room), tuning::current().push.toll);
+    assert_eq!(toll.via(room), tuning::current().push.toll);
     // Over its copper: shut.
     assert!(shut[0][at(10.0, -3.0)]);
     // By the pad: shut, as Maze has it, and no toll.

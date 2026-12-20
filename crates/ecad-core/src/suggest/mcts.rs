@@ -10,7 +10,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use super::candidates::figures_of;
-use super::rip_up::{distance, net_of, RIP_REACH};
+use super::rip_up::{distance, net_of};
 use super::{grow, joined, plan_connection_in, put, Pours, Request, Suggestion, Why};
 use crate::connections::End;
 use crate::engine::{default_engine, RouteEngine};
@@ -21,17 +21,10 @@ use crate::netlist::Netlist;
 use crate::route::Router;
 use crate::shove::Pushable;
 use crate::topo::Steer;
+use crate::tuning;
 
 /// The most connections laid again.
 pub const MCTS_KNOT: usize = 5;
-/// Of those, the most the best way left unrouted.
-const MCTS_STUCK: usize = 3;
-/// How near where one got stuck a route is in its way, millimetres.
-const MCTS_REACH: f64 = RIP_REACH;
-/// How much the tree tries less-visited steps (UCT's constant; about
-/// 1/√2, Kocsis and Szepesvári's for rewards from 0 to 1).
-const MCTS_C: f64 = 0.7;
-
 /// What tree search made of the connections asked for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Searched {
@@ -80,7 +73,7 @@ pub fn suggest_mcts(
     search.run(budget, go_on).ok()
 }
 
-/// Which child to go down to: the largest `total / visits + MCTS_C *
+/// Which child to go down to: the largest `total / visits + best.mcts_c *
 /// sqrt(ln(parent) / visits)` among those not exhausted (each `(visits,
 /// total, exhausted)`), the first on ties; `None` when all are exhausted.
 pub(super) fn pick(children: &[(u32, f64, bool)], parent: u32) -> Option<usize> {
@@ -91,7 +84,7 @@ pub(super) fn pick(children: &[(u32, f64, bool)], parent: u32) -> Option<usize> 
             continue;
         }
         let n = f64::from(visits.max(1));
-        let value = total / n + MCTS_C * (ln / n).sqrt();
+        let value = total / n + tuning::current().best.mcts_c * (ln / n).sqrt();
         if best.is_none_or(|(_, b)| value > b) {
             best = Some((i, value));
         }
@@ -212,7 +205,7 @@ impl<'a> Search<'a> {
             .copied()
             .filter(|&i| routed_elsewhere(i))
             .chain(failed.iter().copied().filter(|&i| !routed_elsewhere(i)))
-            .take(MCTS_STUCK)
+            .take(tuning::current().best.mcts_stuck)
             .collect();
         if knot.is_empty() {
             return None;
@@ -245,7 +238,7 @@ impl<'a> Search<'a> {
                     .fold(f64::INFINITY, f64::min);
                 (d, j)
             })
-            .filter(|(d, _)| *d <= MCTS_REACH)
+            .filter(|(d, _)| *d <= tuning::current().best.mcts_reach)
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         for (_, j) in near {

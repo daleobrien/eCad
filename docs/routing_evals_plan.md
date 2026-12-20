@@ -831,6 +831,25 @@ security group, and that both are gone after.
 
 #### E3a: the settings in one struct
 
+**Done 2026-12-20** (see the progress log). As planned, with these
+choices made in the building: the plan's 31 constants plus `MAZE_MARGIN`
+(`maze.margin`) and Tree search's reach (`best.mcts_reach`, 3 mm, which
+was `RIP_REACH` itself, now a knob of its own). What stayed a constant,
+and why, is the `//!` of `ecad-core/src/tuning.rs`; the pour joins'
+choices (`suggest::pour_link`) are named there as next to move.
+`run.json`'s `settings` is what the file changes from the default, as
+compact JSON (`Tuning::changes`), so two files saying the same compare
+as the same. A field name the struct doesn't know is an error. **The
+check** was a laptop run, not EC2: 24 `core` boards × 4 routers before
+and after, all 96 lines the same in copper, every way's copper, open,
+gate, steps and vias. It found two `route` lines on the laptop
+(`tGB-prog`, `Schematics_d1e5bd`) that differ from `core3` on EC2 before
+E3a as well, the same at 1, 2 or 6 threads: Graviton and the M3 Pro now
+break a tie between two ways differently (`Schematics_d1e5bd`'s two are
+the same length, 0 vias). E1c's laptop-against-EC2 match predates the
+speedups. A steps budget still compares across machines, but not every
+hash does.
+
 `ecad-core/src/tuning.rs`: `Tuning`, a field per price or limit routing
 chooses, grouped by where it is used. Facts of geometry (`STEPS`) and
 words (`NO_WAY`) stay constants.
@@ -928,7 +947,7 @@ confirming.
 | E1a (done) | the crate, `one` and `run` one board at a time, routers, judging, result lines | one corpus board end to end; the smoke test passes |
 | E1b (done) | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | repeats to the same hashes (leaks fixed); **(changed)** the full run moved to E2 |
 | E2 (done 2026-12-20) | `score.rs`, `compare`, `baseline`; `baseline.json` from the `core3` run at 0c84482, committed | a run against itself is all "same"; a worse setting shows its boards |
-| E3a | `Tuning`, the constants moved | a `core` run with the same hashes |
+| E3a (done 2026-12-20) | `Tuning`, the constants moved | a `core` run with the same hashes (on the laptop: 24 `core` boards, see E3a) |
 | E3b | `split`, `splits.json` | committed before any `tune` |
 | E3c | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |
 

@@ -43,6 +43,7 @@ use crate::netlist::Netlist;
 use crate::rules::NetLimits;
 use crate::shove::Pushable;
 use crate::topo::Steer;
+use crate::tuning;
 
 /// How many ways' worth of steps PathFinder counts for the progress in
 /// Best of all: round 1, the laying, and as many again for later rounds.
@@ -52,16 +53,9 @@ pub const PATHFINDER_SHARE: usize = 3;
 /// Best of all.
 pub const BUS_SHARE: usize = 1;
 
-/// The most connections PathFinder is run on in Best of all.
-const PATHFINDER_MOST: usize = 200;
-
 /// How many ways' worth of steps Tree search counts for the progress in
 /// Best of all; also its budget: this many routings per connection.
 pub const MCTS_SHARE: usize = 4;
-
-/// The most routings Tree search makes in Best of all, however many
-/// connections there are.
-const MCTS_MOST_ROUTINGS: usize = 64;
 
 /// One way of routing the connections asked for, and how it scores.
 #[derive(Clone, Debug, PartialEq)]
@@ -407,7 +401,7 @@ fn ways(
             .iter()
             .any(|c| c.routed == c.suggestions.len() && c.clashes == 0);
         let mut made = 0;
-        if !clean && wanted.len() <= PATHFINDER_MOST {
+        if !clean && wanted.len() <= tuning::current().best.pathfinder_most {
             let order = ShortestFirst.order(board, wanted);
             let mut counted = || {
                 made += 1;
@@ -436,7 +430,8 @@ fn ways(
             .iter()
             .any(|c| c.routed == c.suggestions.len() && c.clashes == 0);
         let mut made = 0;
-        if !clean && wanted.len() <= PATHFINDER_MOST && order_mattered(&out) {
+        if !clean && wanted.len() <= tuning::current().best.pathfinder_most && order_mattered(&out)
+        {
             let order = ShortestFirst.order(board, wanted);
             let mut counted = || {
                 made += 1;
@@ -454,7 +449,7 @@ fn ways(
                     &tried,
                     engines,
                     push,
-                    share.min(MCTS_MOST_ROUTINGS),
+                    share.min(tuning::current().best.mcts_most_routings),
                     &mut counted,
                 )
             };

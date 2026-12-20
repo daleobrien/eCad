@@ -10,37 +10,15 @@
 //! of the same grid. The rounds never change the board: the ways found are
 //! laid afterwards ([`crate::suggest::suggest_negotiated`]).
 
-use super::maze::{blocked_for, find_path, runs_of, Toll, Window, MAZE_MARGIN, NO_WAY};
+use super::maze::{blocked_for, find_path, runs_of, Toll, Window, NO_WAY};
 use super::stage::Aim;
 use super::{Job, Run};
 use crate::geometry::{Geometry, Pt};
 use crate::laid::Laying;
 use crate::rules::NetLimits;
 use crate::suggest::{diagnose, Request, Why};
-use crate::topo::{via_fits, NoWay, VIA_COST};
-
-/// The most rounds.
-pub const NEGOTIATE_ROUNDS: usize = 30;
-
-/// Rounds without fewer fights, once the present factor is at its cap,
-/// before it stops.
-const NEGOTIATE_STALL: usize = 6;
-
-/// Every this many rounds, a way still fighting has its window's margin
-/// doubled.
-const NEGOTIATE_WIDEN: usize = 2;
-
-/// The present factor in round 2 (round 1 is 0).
-const PRESENT_FIRST: f64 = 0.5;
-
-/// The present factor's growth each round after.
-const PRESENT_GROWTH: f64 = 1.5;
-
-/// The present factor's cap, so costs stay well inside `f32`.
-const PRESENT_MOST: f64 = 100.0;
-
-/// Added to a cell's history each round it's over-used.
-const HISTORY_STEP: f64 = 0.5;
+use crate::topo::{via_fits, NoWay};
+use crate::tuning;
 
 /// The most kinds of lane given their own marks.
 const MARK_KEYS: usize = 8;
@@ -558,6 +536,7 @@ impl Lane {
 /// where they do, until none does or the rounds run out. `go_on` is
 /// called after each search; `None` when it stopped the work.
 pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Option<Rounds> {
+    let settings = &tuning::current().negotiate;
     let (router, setup) = (job.router, job.setup);
     let limits = router.limits();
     let via_radius = setup.via.0 / 2.0;
@@ -705,7 +684,7 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
         .collect();
     let found_first = in_parallel(&mut firsts, |&mut i| {
         let (aim, key) = (lanes[i].aim.as_ref()?, lanes[i].key);
-        let mut area = Area::new(job, aim, &crowd.board, Some(MAZE_MARGIN));
+        let mut area = Area::new(job, aim, &crowd.board, Some(tuning::current().maze.margin));
         let found = match search(&crowd, aim, &mut area, key, 0.0, None) {
             Err(no) if no.reason == NO_WAY && area.margin.is_some() => {
                 let mut whole = Area::new(job, aim, &crowd.board, None);
@@ -754,7 +733,8 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
                     .flat_map(|run| run.line.windows(2))
                     .map(|w| w[0].distance(w[1]))
                     .sum();
-                let grid = length + VIA_COST * runs.len().saturating_sub(1) as f64;
+                let grid =
+                    length + tuning::current().topo.via_cost * runs.len().saturating_sub(1) as f64;
                 if *cost <= grid {
                     lane.marked =
                         crowd.stamps_laying(limits, via_radius, net, laying, &setup.stack);
@@ -846,20 +826,20 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
                 .map(|l| (l.path.clone(), l.fight.clone()))
                 .collect();
         }
-        stall = if present >= PRESENT_MOST && !fewer {
+        stall = if present >= settings.present_most && !fewer {
             stall + 1
         } else {
             0
         };
-        if fighting == 0 || round == NEGOTIATE_ROUNDS || stall >= NEGOTIATE_STALL {
+        if fighting == 0 || round == settings.rounds || stall >= settings.stall {
             break;
         }
         over_used.sort_unstable();
         over_used.dedup();
         for s in over_used {
-            crowd.history[s as usize] += HISTORY_STEP as f32;
+            crowd.history[s as usize] += settings.history_step as f32;
         }
-        if round % NEGOTIATE_WIDEN == 0 {
+        if round % settings.widen == 0 {
             for lane in lanes.iter_mut().filter(|l| l.fight.is_some()) {
                 let (Some(aim), Some(area)) = (&lane.aim, &lane.area) else {
                     continue;
@@ -877,7 +857,8 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
         // way of another net moved earlier in the round within its window,
         // and made again if one did. The ways are those of one at a time.
         round += 1;
-        present = (PRESENT_FIRST * PRESENT_GROWTH.powi(round as i32 - 2)).min(PRESENT_MOST);
+        present = (settings.present_first * settings.present_growth.powi(round as i32 - 2))
+            .min(settings.present_most);
         // A lane's own marks are worked out by the thread that searches
         // for it and dropped after: held for every lane at once, they'd
         // take a window's states each.

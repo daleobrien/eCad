@@ -40,6 +40,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (Suggest, Compare's `candidates`, Sketch, Paint, rip-up, bus, tree search,
   push fallback), `laid/` (routes laid, reflow), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
+- Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
+  `ecad-eval --settings` changes them for a run.
 - Schematic stage names: blocks and variants (S6), `text_form.rs` (S8),
   `dc.rs` live values (S9), `knowledge.rs` (datasheet facts),
   `interface.rs` (ports).

@@ -1,7 +1,7 @@
 //! Pushing aside in Route, Suggest and Best of all (R16b): a connection the
 //! engine can't route is tried again on Maze's grid, where other nets'
 //! copper that may move is soft. The way may run through the room that
-//! copper needs (at a toll, [`PUSH_TOLL`]) but never over the copper
+//! copper needs (at a toll, `tuning.push.toll`) but never over the copper
 //! itself, so it can always be pushed to one side. The way is laid and
 //! pulled tight round the copper that can't move and up against the copper
 //! that may, never across it ([`Router::squeezing`]); then the copper in
@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use super::{setup, style_of, Request, Why};
 use crate::board_copper::layer_bit;
 use crate::engine::{
-    blocked_for, find_path, lay_runs, runs_of, Job, Ready, Run, Toll, Window, MAZE_MARGIN, NO_WAY,
+    blocked_for, find_path, lay_runs, runs_of, Job, Ready, Run, Toll, Window, NO_WAY,
 };
 use crate::footprint::Footprint;
 use crate::geometry::Rect;
@@ -24,13 +24,11 @@ use crate::netlist::Netlist;
 use crate::route::Router;
 use crate::shove::{check_shove, shove, Pushable};
 use crate::topo::NoWay;
-
-/// A grid step (or via) in another route's room costs this many free ones.
-pub const PUSH_TOLL: f64 = 4.0;
+use crate::tuning;
 
 /// The toll for a pushing way on Maze's grid: a step onto a cell in the
 /// room of copper that may move (`near`, per stack layer) costs
-/// [`PUSH_TOLL`], and so does a via on a cell in such room on any layer
+/// `tuning.push.toll`, and so does a via on a cell in such room on any layer
 /// (`any`); everything else costs as Maze's own.
 pub(crate) struct Soft {
     pub(crate) near: Vec<Vec<bool>>,
@@ -40,7 +38,7 @@ pub(crate) struct Soft {
 impl Toll for Soft {
     fn step(&self, k: usize, cell: usize) -> f64 {
         if self.near[k][cell] {
-            PUSH_TOLL
+            tuning::current().push.toll
         } else {
             1.0
         }
@@ -48,7 +46,7 @@ impl Toll for Soft {
 
     fn via(&self, cell: usize) -> f64 {
         if self.any[cell] {
-            PUSH_TOLL
+            tuning::current().push.toll
         } else {
             1.0
         }
@@ -57,7 +55,7 @@ impl Toll for Soft {
 
 /// The route `request` asks for on the board in `drawing` (whose copper
 /// `router` knows), made by pushing aside copper in `may`: a way found on
-/// Maze's grid that may cross other routes' room (at [`PUSH_TOLL`]) but
+/// Maze's grid that may cross other routes' room (at `tuning.push.toll`) but
 /// not their copper, laid round the fixed copper and squeezed up against
 /// the copper in `may` (never across it), then the copper in its room
 /// shoved aside and Design Check run. The laying with its `shoved`, its
@@ -96,7 +94,7 @@ pub fn plan_pushing(
         at: no.near.map(|(at, _)| at),
         fix: None,
     };
-    let first = Window::round(from.0, to.0, outline, Some(MAZE_MARGIN))
+    let first = Window::round(from.0, to.0, outline, Some(tuning::current().maze.margin))
         .ok_or_else(|| Why::plain("The board has no outline"))?;
     let runs = match search(&job, router, &ready, &first) {
         Err(no) if no.reason == NO_WAY => match Window::round(from.0, to.0, outline, None) {

@@ -5,8 +5,8 @@
 //! look short). Past the gates, one number in which lower is better:
 //!
 //! ```text
-//! (length + VIA_MM·vias + BEND_MM·bends + SHARP_MM·sharp + PUSH_MM·moved) / direct
-//!     + DETOUR·(worst detour − 1) − MARGIN·room to spare
+//! (length + cost.via_mm·vias + cost.bend_mm·bends + cost.sharp_mm·sharp + cost.push_mm·moved) / direct
+//!     + cost.detour·(worst detour − 1) − cost.margin·room to spare
 //! ```
 //!
 //! `direct` is the straight-line length of the connections routed, so the
@@ -21,24 +21,7 @@ use std::cmp::Ordering;
 
 use crate::board::Track;
 use crate::geometry::Pt;
-
-/// A via costs as much as this much track, millimetres.
-pub const VIA_MM: f64 = 1.5;
-/// A bend (any turn) costs as much as this much track, millimetres.
-pub const BEND_MM: f64 = 0.2;
-/// A sharp bend (turning more than 90°) costs this much more.
-pub const SHARP_MM: f64 = 5.0;
-/// Weight of the worst connection's detour (its length over its straight
-/// distance) beyond straight.
-pub const DETOUR: f64 = 0.2;
-/// Weight of the room to spare, millimetres, up to [`MARGIN_CAP`].
-pub const MARGIN: f64 = 0.02;
-/// Room to spare beyond this earns nothing more, millimetres.
-pub const MARGIN_CAP: f64 = 0.5;
-/// A track or via of another net pushed aside costs as much as this much
-/// track, millimetres (R16b): of two ways that route as many, the one that
-/// moves less wins.
-pub const PUSH_MM: f64 = 2.0;
+use crate::tuning;
 
 /// What a way of routing costs: its gates, then its quality.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,11 +67,12 @@ pub struct Figures {
 
 impl Figures {
     pub fn cost(&self) -> Cost {
+        let cost = &tuning::current().cost;
         let charged = self.length
-            + VIA_MM * self.vias as f64
-            + BEND_MM * self.bends as f64
-            + SHARP_MM * self.sharp as f64
-            + PUSH_MM * self.moved as f64;
+            + cost.via_mm * self.vias as f64
+            + cost.bend_mm * self.bends as f64
+            + cost.sharp_mm * self.sharp as f64
+            + cost.push_mm * self.moved as f64;
         let ratio = if self.direct > 1e-9 {
             charged / self.direct
         } else if charged > 1e-9 {
@@ -97,11 +81,13 @@ impl Figures {
         } else {
             1.0
         };
-        let room = self.margin.map_or(MARGIN_CAP, |m| m.clamp(0.0, MARGIN_CAP));
+        let room = self
+            .margin
+            .map_or(cost.margin_cap, |m| m.clamp(0.0, cost.margin_cap));
         Cost {
             clashes: self.clashes,
             unrouted: self.unrouted,
-            quality: ratio + DETOUR * (self.worst_detour - 1.0).max(0.0) - MARGIN * room,
+            quality: ratio + cost.detour * (self.worst_detour - 1.0).max(0.0) - cost.margin * room,
         }
     }
 }

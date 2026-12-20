@@ -1,17 +1,18 @@
 //! Finding a corridor: an A* search over the free triangles of every
 //! layer. Going from one triangle to the next costs the distance between
 //! the middles of the sides crossed; a via, from the middle of a triangle
-//! to the triangle under it on another layer, costs [`VIA_COST`] more. On a
+//! to the triangle under it on another layer, costs `tuning.topo.via_cost` more. On a
 //! board with inner layers, the outer ones cost a little more ([`OUTER`]).
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
-use super::{Face, Leg, Map, Plan, Steer, SEARCH_LIMIT, VIA_COST};
+use super::{Face, Leg, Map, Plan, Steer};
 use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, polygon_contains};
 use crate::geometry::{Geometry, Pt};
 use crate::route::{Router, Start};
+use crate::tuning;
 
 /// Why a search found no way, and where it got stuck: the nearest it got
 /// to the end, and on which layer.
@@ -32,10 +33,6 @@ impl std::fmt::Display for NoWay {
         f.write_str(&self.reason)
     }
 }
-
-/// How far apart a step's cost is sampled when a search is steered,
-/// millimetres.
-const STEER_SAMPLE: f64 = 0.5;
 
 /// What a millimetre of track costs on the top or bottom of a board with
 /// inner layers: a little more than inside, so a route that takes vias
@@ -167,6 +164,7 @@ impl Map {
         vias: bool,
         steer: Steer<'_>,
     ) -> Result<Plan, NoWay> {
+        let topo = &tuning::current().topo;
         // What going from `a` to `b` on `layer` costs: its length, more away
         // from the guide or off the painted layer. Never less than its
         // length, so the search stays A*.
@@ -187,7 +185,7 @@ impl Map {
             }
             // Averaged along it, so a long step across a small painted
             // area or past the guide still counts it.
-            let n = ((length / STEER_SAMPLE).ceil() as usize).clamp(1, 64);
+            let n = ((length / topo.steer_sample).ceil() as usize).clamp(1, 64);
             let sum: f64 = (0..n)
                 .map(|i| {
                     let t = (i as f64 + 0.5) / n as f64;
@@ -256,7 +254,7 @@ impl Map {
                 return Ok(self.plan(&reached, node, from, to));
             }
             looked += 1;
-            if looked > SEARCH_LIMIT {
+            if looked > topo.search_limit {
                 break;
             }
             let (layer, face) = node;
@@ -287,7 +285,7 @@ impl Map {
                 let p = space.middle(face);
                 let fits = *fits.entry(node).or_insert_with(|| self.via_fits(router, p));
                 if fits {
-                    let cost = here.cost + step(here.at, p, space.layer) + VIA_COST;
+                    let cost = here.cost + step(here.at, p, space.layer) + topo.via_cost;
                     for (other, below) in self.layers.iter().enumerate() {
                         if other == layer {
                             continue;

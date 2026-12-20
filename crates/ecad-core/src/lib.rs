@@ -84,6 +84,7 @@ pub mod track_edit;
 pub mod tracktidy;
 pub mod trim;
 pub mod tune;
+pub mod tuning;
 pub mod units;
 pub mod variants;
 pub mod wire_route;

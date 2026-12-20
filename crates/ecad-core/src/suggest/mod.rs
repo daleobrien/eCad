@@ -31,12 +31,12 @@ pub use negotiate::{suggest_negotiated, Negotiated};
 pub use nudge::{nudge, nudge_using, nudge_with};
 pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, plan_connection_along, plan_connection_in, Pours};
-pub use push::{plan_pushing, PUSH_TOLL};
+pub use push::plan_pushing;
 pub use reroute::{
     for_issues, reroute, reroute_each, reroute_using, widen_where_clear, widenings, PourEnd,
     Reroute,
 };
-pub use rip_up::{suggest_rip_up, RIP_AT_ONCE, RIP_MOST, RIP_REACH, RIP_RETRIES};
+pub use rip_up::suggest_rip_up;
 pub use sketch::{picked, sketch, sketch_each, sketch_using};
 pub use why::diagnose;
 

@@ -133,7 +133,8 @@ pub struct RunHeader {
     /// eCad drawings routed beside the corpus's boards (`--extra`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub extra: Vec<String>,
-    /// The settings file and its hash: E3.
+    /// What `--settings` changed from routing's default tuning, as compact
+    /// JSON (`Tuning::changes`); none for the defaults (E3).
     pub settings: Option<String>,
     pub machine: Machine,
     /// When it started, UTC, ISO 8601.

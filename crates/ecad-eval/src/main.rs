@@ -2,15 +2,17 @@
 //! and judged, a JSON line per board × router (E1 of
 //! `docs/routing_evals_plan.md`). The commands:
 //!
-//! - `ecad-eval one --board <id> --router <r> [--steps N | --seconds S]`
-//!   routes one board with one router, in this process, and prints its
+//! - `ecad-eval one --board <id> --router <r> [--steps N | --seconds S]
+//!   [--settings file.json]` routes one board with one router, in this
+//!   process, and prints its
 //!   line. `--extra <drawing.ecad>` in place of `--board` routes an eCad
 //!   drawing. `run` starts it as a child with `--child` (stage lines too),
 //!   `--out <dir>` (where its notes and picture go), `--pictures` and
 //!   `--pass`.
 //! - `ecad-eval run --name <n> [--routers r,…] [--boards part,…]
 //!   [--steps N | --seconds S] [--jobs N] [--threads N] [--limit S]
-//!   [--extra a.ecad,…] [--repeat 2] [--resume] [--pictures failed|all]`
+//!   [--extra a.ecad,…] [--repeat 2] [--resume] [--pictures failed|all]
+//!   [--settings file.json]`
 //!   routes the boards
 //!   whose ids hold any `part` (a `part` that is a whole id names that
 //!   board alone; every board by default) with each router,
@@ -28,6 +30,11 @@
 //!   totals, ratios and a verdict, then the boards worse and better (E2).
 //! - `ecad-eval baseline <run> [--out file]` writes the run as
 //!   `crates/ecad-eval/baseline.json`.
+//!
+//! `--settings` is routing's tuning for the run (`ecad_core::tuning`, E3):
+//! a JSON file naming only what it changes; `run` records what it changes
+//! in `run.json` and gives the file to each child, which sets it before
+//! routing.
 //!
 //! The corpus is `--corpus <dir>`, else `ECAD_CORPUS`. With
 //! `ECAD_EVAL_SHOW` set, each gate problem is printed as it's found.
@@ -59,6 +66,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
+use ecad_core::tuning;
 
 use board::Ready;
 use picture::Pictures;
@@ -110,11 +118,11 @@ fn main() -> Result<()> {
 
 const USAGE: &str = "usage:
   ecad-eval one (--board <id> | --extra <drawing.ecad>) --router <r>
-                [--steps N | --seconds S] [--corpus dir]
+                [--steps N | --seconds S] [--settings file.json] [--corpus dir]
   ecad-eval run --name <n> [--routers r,…] [--boards part,…]
                 [--steps N | --seconds S] [--jobs N] [--threads N]
                 [--limit S] [--extra a.ecad,…] [--repeat N] [--resume]
-                [--pictures failed|all] [--corpus dir]
+                [--pictures failed|all] [--settings file.json] [--corpus dir]
   ecad-eval compare <base> <new> [--router r] [--md file]
                 [--fail-on-worse] [--anyway] [--corpus dir]
   ecad-eval baseline <run> [--out file]
@@ -298,6 +306,11 @@ fn extras(flags: &Flags) -> Result<Vec<PathBuf>> {
 
 /// `one`: a board, a router, a line printed.
 fn one(flags: &Flags) -> Result<()> {
+    if let Some(tuning) = settings(flags)? {
+        if tuning::set(tuning).is_err() {
+            bail!("routing's tuning was read before --settings was");
+        }
+    }
     if flags.has("child") {
         CHILD.store(true, Ordering::Relaxed);
         // The parent holds stdin open; when it closes, the parent has gone.
@@ -364,6 +377,15 @@ fn run(flags: &Flags) -> Result<()> {
     let routers = flags.routers()?;
     let budget = flags.budget()?;
     let limit = flags.limit(&budget)?;
+    // Read here so a bad file stops the run before any child, and written
+    // as what it changes, so `compare` matches runs by their settings.
+    let tuning = settings(flags)?;
+    let settings_file = match flags.get("settings") {
+        Some(path) => {
+            Some(std::fs::canonicalize(path).with_context(|| format!("--settings {path}"))?)
+        }
+        None => None,
+    };
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
     let at_once: usize = flags.number("jobs", (cores / 2).max(1))?;
     // Each child's threads: every core each, 64 children on 96 cores each
@@ -448,7 +470,7 @@ fn run(flags: &Flags) -> Result<()> {
         threads,
         repeat,
         extra: extras.iter().map(|p| p.display().to_string()).collect(),
-        settings: None,
+        settings: tuning.as_ref().and_then(tuning::Tuning::changes),
         machine: machine(),
         started: now_utc(),
     };
@@ -515,6 +537,9 @@ fn run(flags: &Flags) -> Result<()> {
                 if let Some(corpus) = &corpus {
                     command.arg("--corpus").arg(corpus);
                 }
+                if let Some(file) = &settings_file {
+                    command.arg("--settings").arg(file);
+                }
                 jobs.push(pool::Job {
                     command,
                     blank: ResultLine {
@@ -562,6 +587,17 @@ fn run(flags: &Flags) -> Result<()> {
         print!("{report}");
     }
     Ok(())
+}
+
+/// The tuning `--settings` names (a JSON file naming only what it
+/// changes from `Tuning::default()`), or none.
+fn settings(flags: &Flags) -> Result<Option<tuning::Tuning>> {
+    let Some(path) = flags.get("settings") else {
+        return Ok(None);
+    };
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?;
+    let tuning = tuning::Tuning::from_json(&text).with_context(|| format!("--settings {path}"))?;
+    Ok(Some(tuning))
 }
 
 /// `compare`: `base` against `new`, printed (and written to `--md`); with

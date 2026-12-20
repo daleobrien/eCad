@@ -28,7 +28,8 @@ use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::pour::{outline_of, piece_contains};
-use crate::topo::{Steer, VIA_COST};
+use crate::topo::Steer;
+use crate::tuning;
 
 /// The most pieces a hand-drawn run is followed through.
 const MOST: usize = 256;
@@ -309,7 +310,7 @@ impl<'a> Run<'a> {
             .flat_map(|t| t.points.windows(2))
             .map(|w| w[0].distance(w[1]))
             .sum();
-        length + VIA_COST * self.vias.len() as f64
+        length + tuning::current().topo.via_cost * self.vias.len() as f64
     }
 
     fn via_at(&self, at: Pt) -> Option<&'a crate::board::Via> {

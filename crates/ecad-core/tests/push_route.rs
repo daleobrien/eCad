@@ -215,7 +215,7 @@ fn pushing_is_the_same_twice() {
 
 #[test]
 fn the_way_that_moves_less_wins() {
-    use ecad_core::suggest::cost::{Figures, PUSH_MM};
+    use ecad_core::suggest::cost::Figures;
     let still = Figures {
         length: 20.0,
         direct: 16.0,
@@ -226,7 +226,10 @@ fn the_way_that_moves_less_wins() {
     let pushing = Figures { moved: 1, ..still };
     let (a, b) = (still.cost(), pushing.cost());
     assert!(a.compare(&b).is_lt());
-    assert!((b.quality - a.quality - PUSH_MM / still.direct).abs() < 1e-12);
+    assert!(
+        (b.quality - a.quality - ecad_core::tuning::current().cost.push_mm / still.direct).abs()
+            < 1e-12
+    );
 }
 
 /// Net A laid as a U on one layer, from R1 (30, 5) down to y = 25, along

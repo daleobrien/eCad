@@ -10,6 +10,7 @@ use crate::rules::{FabLimits, NetLimits};
 use crate::suggest::route_along;
 use crate::test_copper::{copper, pad};
 use crate::topo::{Map, NoWay, Plan};
+use crate::tuning;
 
 #[test]
 fn the_registry_starts_with_the_topological_engine() {
@@ -392,7 +393,7 @@ fn maze_blocked_cells_follow_clearance_plus_half_width() {
         Pt::new(0.05, 0.0),
         Pt::new(20.0, 0.0),
         &setup.outline,
-        Some(MAZE_MARGIN),
+        Some(tuning::current().maze.margin),
     )
     .unwrap();
     let blocked = maze::blocked(&job, &ready.map, &window, CopperLayer::Top);
@@ -543,8 +544,13 @@ fn a_toll_sends_the_grid_search_round() {
         setup: &setup,
         style_of: &style,
     };
-    let window =
-        maze::Window::round(ready.from.0, ready.to.0, &setup.outline, Some(MAZE_MARGIN)).unwrap();
+    let window = maze::Window::round(
+        ready.from.0,
+        ready.to.0,
+        &setup.outline,
+        Some(tuning::current().maze.margin),
+    )
+    .unwrap();
     let shut = vec![maze::blocked_for(
         &job,
         ready.start,

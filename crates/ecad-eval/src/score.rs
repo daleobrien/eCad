@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_core::suggest::cost::VIA_MM;
+use ecad_core::tuning;
 use serde::{Deserialize, Serialize};
 
 use crate::result::ResultLine;
@@ -46,9 +46,10 @@ impl Verdict {
 }
 
 /// A clean board's quality: its length with each via weighed as
-/// Candidates weighs it (`VIA_MM`). `None` on a board not clean.
+/// Candidates weighs it (`tuning`'s `cost.via_mm`). `None` on a board not clean.
 pub fn quality(line: &ResultLine) -> Option<f64> {
-    (Verdict::of(line) == Verdict::Clean).then_some(line.length_mm + VIA_MM * line.vias as f64)
+    (Verdict::of(line) == Verdict::Clean)
+        .then_some(line.length_mm + tuning::current().cost.via_mm * line.vias as f64)
 }
 
 /// The corpus's splits and the stackup groups, in the order a compare

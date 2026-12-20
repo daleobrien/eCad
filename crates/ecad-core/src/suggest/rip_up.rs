@@ -19,16 +19,7 @@ use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::route::Router;
 use crate::topo::Steer;
-
-/// How far from where a connection got stuck a route is taken to be in
-/// its way, millimetres (the same reach `diagnose` looks in).
-pub const RIP_REACH: f64 = 3.0;
-/// The most routes taken up for one try.
-pub const RIP_AT_ONCE: usize = 3;
-/// How many times one connection is retried.
-pub const RIP_RETRIES: usize = 2;
-/// The most routes taken up in one run, all tries together.
-pub const RIP_MOST: usize = 50;
+use crate::tuning;
 
 /// `wanted` routed in order as [`super::suggest_steered`] does, except that
 /// a connection that fails takes up the routes this run laid in its way,
@@ -131,7 +122,10 @@ impl<'a> Pass<'a> {
         let mut tries = vec![0; n];
         let (mut taken, mut made) = (0, 0);
         for i in 0..n {
-            while self.failed[i].is_some() && tries[i] < RIP_RETRIES && taken < RIP_MOST {
+            while self.failed[i].is_some()
+                && tries[i] < tuning::current().rip_up.retries
+                && taken < tuning::current().rip_up.most
+            {
                 let Some(at) = self.failed[i].as_ref().and_then(|w| w.at) else {
                     break;
                 };
@@ -293,8 +287,8 @@ pub(super) fn net_of(copper: &BoardCopper, (from, to): &(End, End)) -> Option<us
 }
 
 /// The routes in `laid` (not `i`'s own, none of its net) with copper
-/// within [`RIP_REACH`] of `at` on any layer, nearest first, at most
-/// [`RIP_AT_ONCE`]. A route that pushed copper aside is never offered:
+/// within `tuning.rip_up.reach` of `at` on any layer, nearest first, at most
+/// `tuning.rip_up.at_once`. A route that pushed copper aside is never offered:
 /// taking it up can't put that copper back, and later routes were laid
 /// round it where it went.
 pub(super) fn in_the_way(
@@ -310,10 +304,13 @@ pub(super) fn in_the_way(
         .filter_map(|(j, l)| l.as_ref().map(|l| (j, l)))
         .filter(|(_, l)| l.shoved.is_empty())
         .map(|(j, l)| (distance(at, l), j))
-        .filter(|(d, _)| *d <= RIP_REACH)
+        .filter(|(d, _)| *d <= tuning::current().rip_up.reach)
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
-    near.into_iter().take(RIP_AT_ONCE).map(|(_, j)| j).collect()
+    near.into_iter()
+        .take(tuning::current().rip_up.at_once)
+        .map(|(_, j)| j)
+        .collect()
 }
 
 /// How far `laying`'s copper comes to `at`, from its edges, millimetres.

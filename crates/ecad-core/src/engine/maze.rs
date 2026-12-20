@@ -19,26 +19,8 @@ use crate::geometry::{Geometry, Pt, Rect};
 use crate::laid::Laying;
 use crate::route::Start;
 use crate::suggest::{diagnose, Request, Why};
-use crate::topo::{Map, NoWay, Plan, Steer, OUTER, VIA_COST};
-
-/// The finest pitch, millimetres.
-pub const MAZE_PITCH: f64 = 0.1;
-
-/// About the most cells per layer; a larger area gets a coarser pitch.
-pub const MAZE_CELLS: usize = 1_000_000;
-
-/// The margin round the two ends for the first try, millimetres.
-pub const MAZE_MARGIN: f64 = 5.0;
-
-/// The most states looked at in one try, all layers.
-pub const MAZE_SEARCH_LIMIT: usize = 2_000_000;
-
-/// Millimetres added at each change of direction, any angle.
-const BEND_COST: f64 = 0.2;
-
-/// What a straight step against the layer's preferred direction costs, per
-/// millimetre; a diagonal step costs half as much more.
-const AGAINST: f64 = 1.2;
+use crate::topo::{Map, NoWay, Plan, Steer, OUTER};
+use crate::tuning;
 
 /// `came` for a state reached by a via.
 const VIA: u8 = 8;
@@ -95,12 +77,13 @@ fn area(a: Pt, b: Pt, outline: &[Pt], margin: Option<f64>) -> Option<(Pt, Pt)> {
 }
 
 impl Window {
-    /// The window round `a` and `b` (see [`area`]), at [`MAZE_PITCH`] or
-    /// coarser so it has about [`MAZE_CELLS`] cells at most.
+    /// The window round `a` and `b` (see [`area`]), at `tuning.maze.pitch` or
+    /// coarser so it has about `tuning.maze.cells` cells at most.
     pub(crate) fn round(a: Pt, b: Pt, outline: &[Pt], margin: Option<f64>) -> Option<Window> {
         let (lo, hi) = area(a, b, outline, margin)?;
         let (w, h) = (hi.x - lo.x, hi.y - lo.y);
-        let pitch = MAZE_PITCH.max((w * h / MAZE_CELLS as f64).sqrt());
+        let maze = &tuning::current().maze;
+        let pitch = maze.pitch.max((w * h / maze.cells as f64).sqrt());
         Some(Window {
             origin: lo,
             pitch,
@@ -233,7 +216,7 @@ impl Window {
 /// The pitch of the whole board's lattice (the one PathFinder's rounds
 /// share), millimetres.
 pub(crate) fn board_pitch(outline: &[Pt]) -> f64 {
-    Window::board(outline).map_or(MAZE_PITCH, |w| w.pitch)
+    Window::board(outline).map_or(tuning::current().maze.pitch, |w| w.pitch)
 }
 
 /// Which cells of `window` on `layer` a track of `map`'s width can't be
@@ -407,6 +390,8 @@ pub(crate) fn find_path(
     prefer: bool,
     toll: Option<&dyn Toll>,
 ) -> Result<Vec<usize>, NoWay> {
+    let maze = &tuning::current().maze;
+    let via_cost = tuning::current().topo.via_cost;
     let (from, to) = ends;
     let stack = &job.setup.stack;
     let first_of = |layers: u32| {
@@ -433,11 +418,11 @@ pub(crate) fn find_path(
         }
         let (di, dj) = STEPS[step];
         if di != 0 && dj != 0 {
-            1.0 + (AGAINST - 1.0) / 2.0
+            1.0 + (maze.against - 1.0) / 2.0
         } else if (dj == 0) == across(stack[k], k) {
             1.0
         } else {
-            AGAINST
+            maze.against
         }
     };
 
@@ -461,7 +446,7 @@ pub(crate) fn find_path(
         .collect();
     let guess = |k: usize, cell: (usize, usize)| {
         let off = if to.1 & layer_bit(stack[k]) == 0 {
-            VIA_COST
+            via_cost
         } else {
             0.0
         };
@@ -523,7 +508,7 @@ pub(crate) fn find_path(
             found = Some(s);
             break;
         }
-        if looked > MAZE_SEARCH_LIMIT {
+        if looked > maze.search_limit {
             break;
         }
         let g = f64::from(cost[s]);
@@ -570,14 +555,14 @@ pub(crate) fn find_path(
                 step *= toll.step(k, next_at);
             }
             if came_here < VIA && usize::from(came_here) != d {
-                step += BEND_COST;
+                step += maze.bend_cost;
             }
             relax(k * n + next_at, g + step, d as u8, &mut heap);
         }
         if stack.len() > 1 && came_here != VIA && fits(at, here) {
             let via = match toll {
-                Some(toll) => VIA_COST * toll.via(at),
-                None => VIA_COST,
+                Some(toll) => via_cost * toll.via(at),
+                None => via_cost,
             };
             for (k2, other) in shut.iter().enumerate() {
                 if k2 != k && !other[at] {
@@ -706,7 +691,9 @@ impl Finder for MazeFinder {
         _steer: Steer<'_>,
     ) -> Result<Plan, NoWay> {
         let outline = &job.setup.outline;
-        let Some(window) = Window::round(from.0, to.0, outline, Some(MAZE_MARGIN)) else {
+        let Some(window) =
+            Window::round(from.0, to.0, outline, Some(tuning::current().maze.margin))
+        else {
             return Err(NoWay {
                 reason: "The board has no outline".into(),
                 near: None,
@@ -714,7 +701,7 @@ impl Finder for MazeFinder {
         };
         let runs = match self.search(job, map, &window, from, to) {
             Err(no) if no.reason == NO_WAY => {
-                let near = area(from.0, to.0, outline, Some(MAZE_MARGIN));
+                let near = area(from.0, to.0, outline, Some(tuning::current().maze.margin));
                 let whole = area(from.0, to.0, outline, None);
                 match Window::round(from.0, to.0, outline, None) {
                     Some(all) if near != whole => self.search(job, map, &all, from, to)?,

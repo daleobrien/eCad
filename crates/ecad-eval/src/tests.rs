@@ -253,7 +253,7 @@ fn a_verdict_is_the_first_that_applies() {
     assert_eq!(Verdict::of(&scored("a", 5, 2, 0, 1.0, 1.0)), Verdict::Open);
     assert!(Verdict::Failed < Verdict::BreaksRules && Verdict::Open < Verdict::Clean);
     let q = quality(&scored("a", 5, 0, 0, 10.0, 1.0)).unwrap();
-    assert!((q - (10.0 + 2.0 * ecad_core::suggest::cost::VIA_MM)).abs() < 1e-9);
+    assert!((q - (10.0 + 2.0 * ecad_core::tuning::current().cost.via_mm)).abs() < 1e-9);
     assert_eq!(quality(&scored("a", 5, 1, 0, 10.0, 1.0)), None);
 }
 

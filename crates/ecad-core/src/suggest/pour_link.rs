@@ -23,7 +23,8 @@ use crate::route::Router;
 use crate::rules::{guessed_base, net_style};
 use crate::shove::Pushable;
 use crate::topo::Steer;
-use crate::topo::{Map, Plan, VIA_COST};
+use crate::topo::{Map, Plan};
+use crate::tuning;
 
 /// How far from a pad's edge a stub reaches for its pour, millimetres.
 const REACH: f64 = 5.0;
@@ -102,9 +103,9 @@ impl Pours {
     }
 }
 
-/// What a laying costs: its length, and [`VIA_COST`] for each via.
+/// What a laying costs: its length, and `tuning.topo.via_cost` for each via.
 pub fn cost(laying: &Laying) -> f64 {
-    laying.length() + VIA_COST * laying.vias.len() as f64
+    laying.length() + tuning::current().topo.via_cost * laying.vias.len() as f64
 }
 
 /// The way to make the connection `request` asks for on the board in
@@ -476,7 +477,7 @@ impl End<'_> {
             extra: Default::default(),
         };
         Some(Reach {
-            cost: VIA_COST + IN_PAD,
+            cost: tuning::current().topo.via_cost + IN_PAD,
             laying: Some(Laying {
                 tracks: Vec::new(),
                 vias: vec![self.via(pad.center)],

@@ -2264,3 +2264,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-20 — E1c test 3 on one box at 64 jobs; regions as two lanes
 
 - Plan only (`routing_evals_plan.md`, E1c and E2): the `core` baseline runs on one Melbourne `c8g.24xlarge` with `--jobs 64` and `TYPE` given (`pick_type` would pick a 64-vCPU box for 64 jobs). No child passes 25 minutes, so it is four rounds, at most about 100 minutes, not the 5 hours first written. 64 and not 96 because the kill is wall time and big boards' children use more than a core. Sydney has its own 128-vCPU spot quota, so a comparison's two runs (before and after a change) go one per region at once, each whole; one run isn't split across boxes. No code or saved field.
+
+### 2026-12-20 — `core` list; `--boards` takes a whole id as one board
+
+- `crates/ecad-eval/core.txt`: the 52 ids of `core` (`routing_evals_plan.md`, E3b), one a line, made from the corpus manifest by the plan's rule (six strata, FNV-1a 64 order, skip the held-out quarter, take 10). `ecad-eval run --boards` now names a board alone when an entry is its whole id (`picked` in `main.rs`); other entries still match every id holding them. Before, three of `core`'s names (`fanpico`, `minuet`, `sizif128`) each took a second board; now `--boards $(paste -sd, crates/ecad-eval/core.txt)` gives exactly 52, which `eval_ec2.sh`'s `pick_type` count already assumed. Test `a_whole_id_in_boards_names_that_board_alone`. No saved field.

@@ -176,3 +176,24 @@ fn a_result_line_reads_back_as_written() {
     let text = serde_json::to_string(&line).unwrap();
     assert_eq!(serde_json::from_str::<ResultLine>(&text).unwrap(), line);
 }
+
+#[test]
+fn a_whole_id_in_boards_names_that_board_alone() {
+    let ids: Vec<String> = ["fanpico", "fanpico_31b08e", "minuet", "sizif"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let parts = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        crate::picked(ids.clone(), &parts(&["fanpico"])),
+        ["fanpico"]
+    );
+    assert_eq!(
+        crate::picked(ids.clone(), &parts(&["fanpi"])),
+        ["fanpico", "fanpico_31b08e"]
+    );
+    assert_eq!(
+        crate::picked(ids, &parts(&["minuet", "siz"])),
+        ["minuet", "sizif"]
+    );
+}

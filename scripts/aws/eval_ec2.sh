@@ -242,8 +242,9 @@ eval_arg() {
 count_list() { printf '%s' "$1" | tr ',' '\n' | grep -c .; }
 # Jobs at once: --jobs if given, but never more than there are jobs left
 # (boards × routers × passes, less the lines a --resume already has). The
-# boards are --boards' entries (each names one board here, though a part
-# of an id may match more) or the whole corpus; --extra adds its own.
+# boards are --boards' entries (each names one board here: a whole id is
+# that board alone, though a part of an id may match more) or the whole
+# corpus; --extra adds its own.
 jobs_wanted() {
     local boards routers passes work asked
     if [ -n "$(eval_arg boards '')" ]; then

@@ -1248,11 +1248,12 @@ interruption has no line and is run again.
    (names only, the manifest's, CC0) and runs with
    `--boards $(paste -sd, crates/ecad-eval/core.txt)`.
 
-   **`--boards` first:** it matches parts of ids, so three of `core`'s
-   names each take one more board (`fanpico_31b08e`, `minuet_086b34`,
-   `sizif128_0b0235`). The run session makes an entry that is a whole
-   id match that board only (a test in `tests.rs`), so `pick_type`'s
-   count, which already takes each entry as one board, is right too.
+   **`--boards` (done 2026-12-20):** it matched parts of ids, so three
+   of `core`'s names each took one more board (`fanpico_31b08e`,
+   `minuet_086b34`, `sizif128_0b0235`). An entry that is a whole id now
+   matches that board only (`picked`, a test in `tests.rs`), so the list
+   gives 52 and `pick_type`'s count, which takes each entry as one
+   board, is right too. The list is in `crates/ecad-eval/core.txt`.
 
 #### What the test runs showed (2026-12-20)
 

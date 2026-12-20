@@ -11,7 +11,8 @@
 //! - `ecad-eval run --name <n> [--routers r,…] [--boards part,…]
 //!   [--steps N | --seconds S] [--jobs N] [--limit S] [--extra a.ecad,…]
 //!   [--repeat 2] [--resume] [--pictures failed|all]` routes the boards
-//!   whose ids hold any `part` (every board by default) with each router,
+//!   whose ids hold any `part` (a `part` that is a whole id names that
+//!   board alone; every board by default) with each router,
 //!   each board × router a child of its own, `--jobs` at once (half the
 //!   cores by default), and writes `evals/<n>/` at the repo's root
 //!   (git-ignored; `ECAD_EVAL_DIR` moves it): `run.json`,
@@ -351,7 +352,7 @@ fn run(flags: &Flags) -> Result<()> {
     if let Some(corpus) = &corpus {
         let mut ids = board_ids(corpus)?;
         if let Some(parts) = flags.list("boards") {
-            ids.retain(|id| parts.iter().any(|p| id.contains(p.as_str())));
+            ids = picked(ids, &parts);
         }
         boards.extend(ids.into_iter().map(|id| BoardRef::Corpus {
             dir: corpus.join("boards").join(&id),
@@ -786,6 +787,24 @@ fn board_ids(corpus: &Path) -> Result<Vec<String>> {
         .collect();
     ids.sort();
     Ok(ids)
+}
+
+/// The ids `--boards`' entries name: an entry that is a whole id names that
+/// board alone; any other names every id holding it.
+fn picked(ids: Vec<String>, parts: &[String]) -> Vec<String> {
+    let whole: Vec<bool> = parts.iter().map(|p| ids.contains(p)).collect();
+    ids.iter()
+        .filter(|id| {
+            parts.iter().zip(&whole).any(|(p, &whole)| {
+                if whole {
+                    *id == p
+                } else {
+                    id.contains(p.as_str())
+                }
+            })
+        })
+        .cloned()
+        .collect()
 }
 
 /// The board `asked` names: its id, or the one id holding it.

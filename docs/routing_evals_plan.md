@@ -938,6 +938,30 @@ run is now `ARGS="--split core --jobs 64 --pictures failed"`.
 - Kept: the value becomes `Tuning::default()`'s, the baseline is run and
   committed again, and the progress log has the numbers.
 
+**Built 2026-12-20** (`tune.rs`): `ecad-eval tune --name <n> --router r
+--knob group.field=v1,v2,… [--knob …] [--grid] [--split quick|train|held-out]
+[--train <n>]`, with `run`'s `--steps`, `--jobs`, `--threads`, `--limit`,
+`--boards` and `--corpus` passed on. Each trial (the default, then each
+value alone, or each mix with `--grid`) is a run under
+`evals/<n>/<label>` (`default`, `topo.via_cost=1.5`, mixes joined by
+`+`) with its settings file in `evals/<n>/settings/`; the runs resume,
+so a stopped tune carries on (a fresh `--name` after changing code). A
+knob is checked against `Tuning` before anything runs: a typo or a
+fraction for a count refuses. The table, in `evals/<n>/tune.md`, ranks
+the trials, the default among them, by fewer failed, fewer breaking
+rules, more clean, then the open and quality ratios, each against the
+default on the boards in both; a time ratio over 1.25 is in bold. On
+`held-out` it takes one value only and appends a look to
+`crates/ecad-eval/tuning.md`, numbered, with the test passed or failed
+(no more failed or breaking rules, no fewer clean, open and quality
+ratios at most 1, time under 1.25; failed is added to the plan's list,
+as Scoring puts it first) and, with `--train <n>`, the value's numbers
+from that tune's train runs; "kept" is filled in by hand. After ten
+looks it says to ask about a fresh held-out. A value that changes the
+default changes every router that reads the knob, so before keeping it
+the train run is made for each of them (`topo` is read by
+`suggest-topo` and Route's Candidates).
+
 Not in E3: black-box search over many knobs at once (Bayesian,
 evolutionary). A train run is hours, and one knob at a time keeps each
 change explainable. Revisit once it's known which knobs matter.
@@ -963,7 +987,7 @@ confirming.
 | E2 (done 2026-12-20) | `score.rs`, `compare`, `baseline`; `baseline.json` from the `core3` run at 0c84482, committed | a run against itself is all "same"; a worse setting shows its boards |
 | E3a (done 2026-12-20) | `Tuning`, the constants moved | a `core` run with the same hashes (on the laptop: 24 `core` boards, see E3a) |
 | E3b (done 2026-12-20) | `split`, `splits.json` | committed before any `tune` |
-| E3c | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |
+| E3c (`tune` built 2026-12-20) | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |
 
 ### E1a: what was built (done)
 

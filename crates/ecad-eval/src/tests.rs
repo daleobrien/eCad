@@ -4,7 +4,7 @@
 //! routed by every router: everything routed, nothing in the gate, and
 //! the same copper twice. Then the budgets, the picture and the repeat
 //! check, and E2's verdicts, ratios, compare and baseline, from
-//! hand-written lines; and E3b's splits.
+//! hand-written lines; and E3b's splits and E3c's tune.
 
 use std::path::PathBuf;
 
@@ -483,4 +483,112 @@ fn the_committed_splits_nest_and_core_is_the_baselines_boards() {
         assert_eq!(made.quick, splits.quick);
         assert_eq!(made.core, splits.core);
     }
+}
+
+#[test]
+fn a_knob_takes_values_and_refuses_what_tuning_has_not() {
+    use crate::tune::{trials, Knob};
+    let rounds = Knob::parse("negotiate.rounds=20,40").unwrap();
+    let via = Knob::parse("topo.via_cost = 2.0, 4.5").unwrap();
+    assert_eq!(rounds.values.len(), 2);
+    let one_at_a_time = trials(&[rounds.clone(), via.clone()], false).unwrap();
+    let labels: Vec<&str> = one_at_a_time.iter().map(|t| t.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "default",
+            "negotiate.rounds=20",
+            "negotiate.rounds=40",
+            "topo.via_cost=2.0",
+            "topo.via_cost=4.5"
+        ]
+    );
+    assert_eq!(
+        one_at_a_time[1].settings.as_deref(),
+        Some(r#"{"negotiate":{"rounds":20}}"#)
+    );
+    let grid = trials(&[rounds, via], true).unwrap();
+    assert_eq!(grid.len(), 5);
+    assert_eq!(grid[4].label, "negotiate.rounds=40+topo.via_cost=4.5");
+    let both = ecad_core::tuning::Tuning::from_json(grid[4].settings.as_deref().unwrap()).unwrap();
+    assert_eq!((both.negotiate.rounds, both.topo.via_cost), (40, 4.5));
+    // Tuning's own names and types decide: a typo or a fraction of a count refuses.
+    assert!(trials(&[Knob::parse("negotiate.rouns=20").unwrap()], false).is_err());
+    assert!(trials(&[Knob::parse("negotiate.rounds=2.5").unwrap()], false).is_err());
+    assert!(Knob::parse("rounds=20").is_err());
+    assert!(Knob::parse("negotiate.rounds=many").is_err());
+}
+
+#[test]
+fn knobs_may_be_given_twice() {
+    let args: Vec<String> = [
+        "--knob", "a.b=1", "--knob", "c.d=2", "--grid", "--name", "x",
+    ]
+    .map(String::from)
+    .into();
+    let flags = crate::Flags::parse(&args).unwrap();
+    assert_eq!(flags.get("knob"), Some("a.b=1\nc.d=2"));
+    assert!(flags.has("grid"));
+    let run = flags.without(&["knob"]).with("name", "x/default");
+    assert_eq!(
+        (run.get("knob"), run.get("name")),
+        (None, Some("x/default"))
+    );
+}
+
+#[test]
+fn a_tune_ranks_by_scorings_order_and_held_out_wants_no_worse() {
+    use crate::tune::{held_out_fails, looks, rank, table, Row};
+    let default = vec![
+        scored("a", 9, 0, 0, 10.0, 3.0),
+        scored("b", 9, 2, 0, 10.0, 3.0),
+        scored("c", 9, 0, 1, 10.0, 3.0),
+    ];
+    // Fewer open on b, the same elsewhere.
+    let less_open = vec![
+        scored("a", 9, 0, 0, 10.0, 3.0),
+        scored("b", 9, 1, 0, 10.0, 3.0),
+        scored("c", 9, 0, 1, 10.0, 3.0),
+    ];
+    // c clean now.
+    let fixed = vec![
+        scored("a", 9, 0, 0, 10.0, 3.0),
+        scored("b", 9, 2, 0, 10.0, 3.0),
+        scored("c", 9, 0, 0, 10.0, 3.0),
+    ];
+    // b routed, but breaking a rule: breaking rules decide before open.
+    let traded = vec![
+        scored("a", 9, 0, 0, 10.0, 3.0),
+        scored("b", 9, 0, 1, 10.0, 3.0),
+        scored("c", 9, 0, 1, 10.0, 3.0),
+    ];
+    // Shorter on a, but twice the time.
+    let slow = vec![
+        scored("a", 9, 0, 0, 9.0, 6.0),
+        scored("b", 9, 2, 0, 10.0, 6.0),
+        scored("c", 9, 0, 1, 10.0, 6.0),
+    ];
+    let rows = vec![
+        Row::of("default", &default, &default, "route"),
+        Row::of("fixed", &default, &fixed, "route"),
+        Row::of("traded", &default, &traded, "route"),
+        Row::of("slow", &default, &slow, "route"),
+        Row::of("less-open", &default, &less_open, "route"),
+    ];
+    let ranked: Vec<String> = rank(rows.clone()).into_iter().map(|r| r.label).collect();
+    // fixed: 1 fewer breaking rules; less-open: open ratio under 1; slow:
+    // quality under 1; traded: 1 more breaking rules, whatever it routed.
+    assert_eq!(ranked, ["fixed", "less-open", "slow", "default", "traded"]);
+    let text = table(&rank(rows.clone()), true);
+    assert!(text.contains("**2.000 slower**"), "{text}");
+    assert!(held_out_fails(&rows[0]).is_empty());
+    assert!(held_out_fails(&rows[1]).is_empty());
+    assert!(held_out_fails(&rows[4]).is_empty());
+    assert_eq!(held_out_fails(&rows[2]), ["breaking rules 1 → 2"]);
+    let slow_fails = held_out_fails(&rows[3]);
+    assert_eq!(slow_fails.len(), 1, "{slow_fails:?}");
+    assert!(slow_fails[0].starts_with("time ratio"));
+    let entry = crate::tune::look_entry(1, "today", "route", "abc1234", &rows[4]);
+    assert!(entry.contains("Held-out test: **passes**"), "{entry}");
+    assert_eq!(looks(&format!("# Looks\n\nintro\n\n{entry}{entry}")), 2);
 }

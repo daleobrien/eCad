@@ -29,7 +29,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   sets two runs side by side (`score.rs`, `compare.rs`) and `baseline`
   writes `baseline.json` (`docs/routing_evals_plan.md`, E1–E3); `split`
   deals the boards into `splits.json` (held-out, train, quick, core;
-  `split.rs`), which `run --split` runs.
+  `split.rs`), which `run --split` runs; `tune` tries a knob's values
+  (`tune.rs`), its looks at held-out in `tuning.md`.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`.

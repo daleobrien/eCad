@@ -791,6 +791,22 @@ tests):
 3. Kept: `ecad-eval baseline` on the `core` run, committed with the
    change.
 
+**Two runs side by side, one per region (changed 2026-12-20).** Where a
+comparison wants two fresh runs (the commit before and after, a `train`
+check, E3c's values), each goes to its own region at once: Melbourne
+and Sydney each have a 128-vCPU spot quota, so a `c8g.24xlarge` (96)
+in each, 64 jobs each, with the same `TYPE` so `compare` keeps its time
+columns. Each is a whole run on one box, so nothing is split or merged,
+and the pair takes as long as one. `eval_ec2.sh` keeps each run's state
+in its own temporary folder, so two can go from one laptop in two
+terminals (`--region ap-southeast-4` and `--region ap-southeast-2`,
+different `NAME`s). `make eval-ec2` has no `REGION=` yet: the first
+session to run a pair adds it (passed as `--region`), or calls the
+script itself. The script uploads the working tree, so the
+before-run goes from a `git worktree` of the earlier commit. The first
+time, check that one run's start-up sweep doesn't touch the other's
+security group, and that both are gone after.
+
 ### E3: tuning
 
 #### E3a: the settings in one struct
@@ -879,8 +895,10 @@ To check in E1: 235 boards × 4 routers, most done in seconds, the big
 ones at their budget, `route` the most. At 30 s, about 4 hours of CPU
 at worst, half an hour at 8 jobs. `quick` should take minutes; that's
 what it's for. **(changed 2026-12-20)** At 5,000 steps it is much more (E1b: days
-on the laptop), so the baseline is `core`, 52 boards, about 5 hours
-and $3–5 on an EC2 spot box; the whole corpus only when a change wants
+on the laptop), so the baseline is `core`, 52 boards: on one
+`c8g.24xlarge` at 64 jobs, at most about 100 minutes (no child past 25)
+and a dollar or two. A comparison's two runs go one per region at once,
+so it takes as long as one. The whole corpus only when a change wants
 confirming.
 
 ### Steps
@@ -1080,7 +1098,11 @@ machine's address only, a deadman timer, and cleanup on every exit.
 - **Melbourne (`ap-southeast-4`) first, Sydney as the fallback.** The
   account has Melbourne enabled, a default VPC there, key pair
   `DaleMelbourne` (with `~/.ssh/DaleMelbourne.pem`), and a spot quota of
-  128 vCPUs (`L-34B43A08`).
+  128 vCPUs (`L-34B43A08`). **(changed 2026-12-20)** Sydney
+  (`ap-southeast-2`) has its own 128-vCPU spot quota, so the two regions
+  are two lanes: a `c8g.24xlarge` in each at once (see E2). Sydney's
+  `c8g` spot price and zones aren't checked yet; the first run there
+  does, and its price goes here.
 - **`c8g.24xlarge`: Graviton4, 96 vCPUs, 192 GiB, arm64.** Offered in all
   three Melbourne zones. Spot on 2026-12-20: $0.51–0.55 an hour, about
   what `c8g.16xlarge` (64) costs, so the bigger one. **The biggest that
@@ -1194,8 +1216,22 @@ interruption has no line and is run again.
    `--pictures failed`: E2's first baseline. All 235 at once was most of
    a day and up to $17 for a first look, and every change E2 judges
    wants two runs; `core` has 21% of the corpus's connections (7,503 of
-   36,435), 5,423 of them on its 20 hard boards, so about 5 hours on
-   the box `pick_type` gives it; `--hours 8`, at most about $5 of spot.
+   36,435), 5,423 of them on its 20 hard boards.
+
+   **One Melbourne box, 64 jobs (changed 2026-12-20):**
+   `make eval-ec2 NAME=core TYPE=c8g.24xlarge ARGS='--boards … --jobs 64 --pictures failed' HOURS=3`.
+   No child runs past 25 minutes (the 20-minute steps budget and 5 of
+   grace), so 208 jobs at 64 at once is four rounds, about 100 minutes
+   at worst and likely nearer an hour, a dollar or two. 64 and not 96:
+   a big board's child uses more than one core for a while (test 2's
+   load), and the kill is wall time, so a box with a job per vCPU could
+   kill children that would have finished and put that in the
+   baseline. `TYPE` must be given: `pick_type` would size 64 jobs to a
+   64-vCPU box, the same squeeze. Not split over two boxes: it would
+   save about 50 minutes but need the boards halved and two
+   `results.jsonl` merged into one run for `baseline`; Sydney's use is
+   E2's second lane (below).
+
    Its totals go in the progress log. The whole corpus waits until a
    change has been kept on `core` and wants confirming (E3c's train
    runs), or the numbers on `core` look odd.
@@ -1260,7 +1296,7 @@ interruption has no line and is run again.
   once, the jobs being `--jobs` but no more than are left (boards x
   routers x passes, less what a `--resume` has), on the smallest c8g of
   16, 32, 48, 64 or 96 vCPUs. Test 2 would have had a `c8g.16xlarge`
-  and its resume a `c8g.8xlarge`; the core run (208 jobs) still gets a 24xlarge.
+  and its resume a `c8g.8xlarge`; the core run gives `TYPE=c8g.24xlarge` with 64 jobs (test 3).
   The `--resume` hint names `--type` only when it was given.
 
 Left: test 3 (the core run, 52 boards; changed from the full 235).

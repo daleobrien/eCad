@@ -2260,3 +2260,7 @@ original Swift sources have been removed from the repository.
 ### 2026-12-20 — E1c test 3 cut to `core`, 52 boards
 
 - Plan only (`routing_evals_plan.md`, E1c test 3, E2, E3b): the first baseline run is `core`, not all 235 boards. `core` is 10 boards per stratum (easy / medium / hard × two / four layers; both of easy four-layer), the next by FNV-1a 64 of the id after the quarter E3b's held-out will take, so 52 boards, 21% of the connections, `quick` inside it and held-out never seen. About 5 hours and $5 at most on EC2, against most of a day and $17. `baseline.json` will be a `core` run; `train` runs confirm far-reaching changes. Test 3's session writes `crates/ecad-eval/core.txt` and first makes `--boards` take a whole id as that board only (three of `core`'s names match a second board). No code or saved field.
+
+### 2026-12-20 — E1c test 3 on one box at 64 jobs; regions as two lanes
+
+- Plan only (`routing_evals_plan.md`, E1c and E2): the `core` baseline runs on one Melbourne `c8g.24xlarge` with `--jobs 64` and `TYPE` given (`pick_type` would pick a 64-vCPU box for 64 jobs). No child passes 25 minutes, so it is four rounds, at most about 100 minutes, not the 5 hours first written. 64 and not 96 because the kill is wall time and big boards' children use more than a core. Sydney has its own 128-vCPU spot quota, so a comparison's two runs (before and after a change) go one per region at once, each whole; one run isn't split across boxes. No code or saved field.

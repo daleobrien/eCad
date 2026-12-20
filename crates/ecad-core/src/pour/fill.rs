@@ -1,5 +1,7 @@
 //! Filling one pour: its area, less what other nets need room from, with
-//! thermal spokes to its own pads and islands taken out.
+//! thermal spokes to its own pads and islands taken out. Only copper that
+//! reaches its area counts, and [`FillMemo`] keeps a pour's last fill while
+//! that stays the same (a board being routed refills after each route).
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
@@ -19,7 +21,8 @@ use crate::rules::NetLimits;
 type Shapes = Vec<Vec<Contour>>;
 
 /// Fill `zone` (on net `net`) round `copper`, keeping clear of the pours
-/// `above` it.
+/// `above` it; kept from `memo` when made from the same as last time.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn fill_zone(
     board: &Board,
     copper: &BoardCopper,
@@ -28,6 +31,7 @@ pub(super) fn fill_zone(
     net: Option<usize>,
     above: &[&Zone],
     teardrops: &[crate::teardrop::Teardrop],
+    memo: Option<&mut FillMemo>,
 ) -> Fill {
     let nets = copper.net_of_group();
     let net_at = |i: usize| nets.get(&copper.group[i]).copied();
@@ -118,27 +122,92 @@ pub(super) fn fill_zone(
         others.push(polygon(outline));
         others.extend(edge_strips(outline, gap_to(None)));
     }
+    // Only what reaches its area can take from it: the rest of the board's
+    // copper on this layer is left out, so a pour costs what's near it.
+    let reach = bounds(area.iter().flatten());
+    others.retain(|c| meets(c, reach));
+    rings.retain(|c| meets(c, reach));
     let keep_out: Vec<Contour> = others.iter().chain(&rings).cloned().collect();
-    let mut filled: Shapes = area.overlay(&keep_out, OverlayRule::Difference, FillRule::NonZero);
+    // Thermal spokes from its own pads out into the fill.
+    let width = zone.spoke.unwrap_or(SPOKE).max(limits.fab.track);
+    let spoke_shapes: Vec<Contour> = own_pads
+        .iter()
+        .flat_map(|pad| spokes(pad, gap_to(net) + width, width))
+        .collect();
+    let anchors = if !zone.keep_islands && net.is_some() {
+        Some(anchors(copper, &own_pads, net, &nets, layer))
+    } else {
+        None
+    };
+    // The same inputs fill the same: the last fill, when nothing near the
+    // pour has changed since.
+    let inputs = Inputs {
+        layer,
+        net,
+        area: area.clone(),
+        keep_out,
+        others,
+        spokes: spoke_shapes,
+        anchors,
+    };
+    if let Some((was, fill)) = memo.as_deref().and_then(|m| m.0.get(&zone.id)) {
+        if *was == inputs {
+            return fill.clone();
+        }
+    }
+    let fill = fill_from(zone, &inputs);
+    if let Some(memo) = memo {
+        memo.0.insert(zone.id, (inputs, fill.clone()));
+    }
+    fill
+}
 
-    // Thermal spokes from its own pads out into the fill, kept clear of
-    // everything else.
-    if !own_pads.is_empty() {
-        let width = zone.spoke.unwrap_or(SPOKE).max(limits.fab.track);
-        let spokes: Vec<Contour> = own_pads
-            .iter()
-            .flat_map(|pad| spokes(pad, gap_to(net) + width, width))
-            .collect();
+/// What a pour's fill is made from, so a fill can be kept while they stay
+/// the same.
+#[derive(PartialEq)]
+struct Inputs {
+    layer: crate::board::CopperLayer,
+    net: Option<usize>,
+    /// Where it may fill.
+    area: Shapes,
+    /// What it keeps clear of, its own pads' rings with the rest.
+    keep_out: Vec<Contour>,
+    /// What its spokes keep clear of: other nets' copper and the pours above.
+    others: Vec<Contour>,
+    spokes: Vec<Contour>,
+    /// What a piece must reach to stay; `None` when islands are kept.
+    anchors: Option<Vec<Pt>>,
+}
+
+/// The last fill of each pour and what it was made from, kept across
+/// refills of a board being routed: a route put changes the fills of the
+/// pours it comes near, and only those are filled again.
+#[derive(Default)]
+pub struct FillMemo(std::collections::HashMap<uuid::Uuid, (Inputs, Fill)>);
+
+/// `zone` filled from `inputs`.
+fn fill_from(zone: &Zone, inputs: &Inputs) -> Fill {
+    let Inputs {
+        layer,
+        net,
+        area,
+        keep_out,
+        others,
+        spokes,
+        anchors,
+    } = inputs;
+    let mut filled: Shapes = area.overlay(keep_out, OverlayRule::Difference, FillRule::NonZero);
+    // The spokes, kept clear of everything else.
+    if !spokes.is_empty() {
         let spokes: Shapes =
-            vec![spokes].overlay(&others, OverlayRule::Difference, FillRule::NonZero);
-        let spokes: Shapes = spokes.overlay(&area, OverlayRule::Intersect, FillRule::NonZero);
+            vec![spokes.clone()].overlay(others, OverlayRule::Difference, FillRule::NonZero);
+        let spokes: Shapes = spokes.overlay(area, OverlayRule::Intersect, FillRule::NonZero);
         filled = filled.overlay(&spokes, OverlayRule::Union, FillRule::NonZero);
     }
 
     // Islands: pieces that reach none of its pads, tracks or vias.
     let mut islands = 0;
-    if !zone.keep_islands && net.is_some() {
-        let anchors = anchors(copper, &own_pads, net, &nets, layer);
+    if let Some(anchors) = anchors {
         let before = filled.len();
         filled.retain(|shape| anchors.iter().any(|a| shape_contains(shape, *a)));
         islands = before - filled.len();
@@ -147,8 +216,8 @@ pub(super) fn fill_zone(
     let area = filled.iter().map(|s| shape_area(s)).sum();
     Fill {
         zone: zone.id,
-        layer,
-        net,
+        layer: *layer,
+        net: *net,
         priority: 0,
         shapes: filled
             .into_iter()
@@ -161,6 +230,25 @@ pub(super) fn fill_zone(
             .collect(),
         islands,
         area,
+    }
+}
+
+/// The box round `contours`, as (least x, least y, most x, most y); `None`
+/// round nothing.
+fn bounds<'a>(contours: impl Iterator<Item = &'a Contour>) -> Option<[f64; 4]> {
+    contours.flatten().fold(None, |b, &[x, y]| {
+        Some(match b {
+            None => [x, y, x, y],
+            Some([a, b, c, d]) => [a.min(x), b.min(y), c.max(x), d.max(y)],
+        })
+    })
+}
+
+/// Whether `contour`'s box meets `reach` (none meets nothing).
+fn meets(contour: &Contour, reach: Option<[f64; 4]>) -> bool {
+    match (reach, bounds(std::iter::once(contour))) {
+        (Some([a, b, c, d]), Some([x0, y0, x1, y1])) => x0 <= c && x1 >= a && y0 <= d && y1 >= b,
+        _ => false,
     }
 }
 

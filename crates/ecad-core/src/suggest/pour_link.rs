@@ -18,7 +18,7 @@ use crate::geometry::{Geometry, Pt};
 use crate::laid::{lay, Ends, LaidRoute, Laying, PadRef};
 use crate::model::Drawing;
 use crate::netlist::Netlist;
-use crate::pour::{fill_board, piece_contains, Fill};
+use crate::pour::{fill_board_with, piece_contains, Fill, FillMemo};
 use crate::route::Router;
 use crate::rules::{guessed_base, net_style};
 use crate::shove::Pushable;
@@ -40,11 +40,21 @@ const IN_PAD: f64 = 2.0;
 /// How far a via beside a pad stands off its copper, millimetres.
 const STAND_OFF: f64 = 0.1;
 
-/// The pours' fills on a board being routed in turn: filled when first
-/// asked for, and again once a route has been put since.
+/// The pours' fills on a board being routed in turn, and its copper with
+/// them: worked out when first asked for, and again once a route has been
+/// put since. A run asks whether each connection is joined already and
+/// whether a pour joins it, many times between routes put; working the
+/// whole board out each time was most of a run's time.
 #[derive(Default)]
 pub struct Pours {
     fills: Option<Vec<Fill>>,
+    copper: Option<BoardCopper>,
+    /// The schematic's nets: routes put don't change them, so they're
+    /// kept for the whole run.
+    netlist: Option<Netlist>,
+    /// The last fills, kept for the whole run: a refill fills again only
+    /// the pours a route put has come near.
+    memo: FillMemo,
 }
 
 impl Pours {
@@ -52,6 +62,8 @@ impl Pours {
     /// pour nothing reaches yet (one on the bottom under SMD parts, say)
     /// is still somewhere to go.
     pub fn of(&mut self, drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> &[Fill] {
+        let netlist = self.netlist.get_or_insert_with(|| Netlist::new(drawing));
+        let memo = &mut self.memo;
         self.fills.get_or_insert_with(|| {
             let mut kept = drawing.clone();
             if let Some(board) = kept
@@ -62,14 +74,31 @@ impl Pours {
                     zone.keep_islands = true;
                 }
             }
-            fill_board(&kept, footprints)
+            fill_board_with(&kept, footprints, netlist, Some(memo))
         })
     }
 
-    /// Put `laying` on the board in `drawing`; the fills are out of date.
+    /// [`Pours::of`], and the board's copper with those fills.
+    pub fn with_copper(
+        &mut self,
+        drawing: &Drawing,
+        footprints: &HashMap<String, Footprint>,
+    ) -> (&[Fill], &BoardCopper) {
+        self.of(drawing, footprints);
+        let fills = self.fills.as_deref().unwrap_or_default();
+        let netlist = self.netlist.get_or_insert_with(|| Netlist::new(drawing));
+        let copper = self.copper.get_or_insert_with(|| {
+            BoardCopper::with_netlist(drawing, footprints, Some(fills), netlist)
+        });
+        (fills, copper)
+    }
+
+    /// Put `laying` on the board in `drawing`; the fills and copper are out
+    /// of date.
     pub fn put(&mut self, drawing: &mut Drawing, laying: &Laying) {
         put(drawing, laying);
         self.fills = None;
+        self.copper = None;
     }
 }
 
@@ -182,8 +211,8 @@ pub(crate) fn pour_way(
     if !has_pours {
         return None;
     }
-    let fills = pours.of(drawing, footprints);
-    through_pour(router, drawing, footprints, netlist, fills, request)
+    let (fills, copper) = pours.with_copper(drawing, footprints);
+    through_pour(router, drawing, netlist, fills, copper, request)
 }
 
 /// A piece of a pour of the net being joined.
@@ -220,14 +249,13 @@ struct Reach {
 fn through_pour(
     router: &Router,
     drawing: &Drawing,
-    footprints: &HashMap<String, Footprint>,
     netlist: &Netlist,
     fills: &[Fill],
+    copper: &BoardCopper,
     request: Request,
 ) -> Option<(f64, Laying)> {
     let setup = super::setup(drawing)?;
-    let copper = BoardCopper::with_fills(drawing, footprints, Some(fills));
-    let (a, b) = match super::end_pads(&copper, request.from, request.to) {
+    let (a, b) = match super::end_pads(copper, request.from, request.to) {
         (Some(a), Some(b)) => (a, b),
         _ => return None,
     };
@@ -236,7 +264,6 @@ fn through_pour(
         .iter()
         .filter(|fill| fill.net == Some(net))
         .flat_map(|fill| {
-            let copper = &copper;
             fill.shapes.iter().map(move |shape| Piece {
                 layer: fill.layer,
                 shape,
@@ -261,7 +288,7 @@ fn through_pour(
         .unwrap_or_default();
     let end = End {
         router,
-        copper: &copper,
+        copper,
         setup: &setup,
         style: (style, width),
     };

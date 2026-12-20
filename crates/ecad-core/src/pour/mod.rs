@@ -12,6 +12,7 @@
 
 mod fill;
 pub(crate) mod outlines;
+pub use fill::FillMemo;
 pub mod stitch;
 #[cfg(test)]
 mod tests;
@@ -60,15 +61,41 @@ impl Fill {
 /// Whether `p` is in a piece of fill: inside its outline (the first
 /// contour) and none of its holes.
 pub fn piece_contains(piece: &[Vec<Pt>], p: Pt) -> bool {
-    let contours: Vec<outlines::Contour> = piece
-        .iter()
-        .map(|c| c.iter().map(|q| [q.x, q.y]).collect())
-        .collect();
-    outlines::shape_contains(&contours, p)
+    match piece.split_first() {
+        Some((outline, holes)) => ring_holds(outline, p) && !holes.iter().any(|h| ring_holds(h, p)),
+        None => false,
+    }
+}
+
+/// Whether `p` is inside `ring` (even-odd), worked out just as
+/// [`outlines::shape_contains`] does.
+pub(crate) fn ring_holds(ring: &[Pt], p: Pt) -> bool {
+    let mut inside = false;
+    let mut j = ring.len().wrapping_sub(1);
+    for i in 0..ring.len() {
+        let (a, b) = (ring[i], ring[j]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
 }
 
 /// Every pour on the board in `drawing`, filled, in the board's order.
 pub fn fill_board(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Vec<Fill> {
+    fill_board_with(drawing, footprints, &Netlist::new(drawing), None)
+}
+
+/// [`fill_board`] with the schematic's nets, `netlist`, already worked out,
+/// and with `memo`, the last fills, to keep those whose pours nothing has
+/// come near since.
+pub fn fill_board_with(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    memo: Option<&mut FillMemo>,
+) -> Vec<Fill> {
     let Some(page) = drawing.board_page_index() else {
         return Vec::new();
     };
@@ -78,16 +105,15 @@ pub fn fill_board(drawing: &Drawing, footprints: &HashMap<String, Footprint>) ->
     if board.zones.is_empty() {
         return Vec::new();
     }
-    let copper = BoardCopper::new(drawing, footprints);
-    let netlist = Netlist::new(drawing);
-    let limits = NetLimits::new(drawing, &netlist, board);
+    let copper = BoardCopper::with_netlist(drawing, footprints, None, netlist);
+    let limits = NetLimits::new(drawing, netlist, board);
     let priorities: Vec<i32> = board
         .zones
         .iter()
         .zip(&copper.zone_nets)
-        .map(|(zone, net)| priority(drawing, &netlist, zone, *net))
+        .map(|(zone, net)| priority(drawing, netlist, zone, *net))
         .collect();
-    fill_zones(board, &copper, &limits, &priorities)
+    fill_zones_with(board, &copper, &limits, &priorities, memo)
 }
 
 /// The pours of `board`, filled with `copper` and `limits`, each with its
@@ -97,6 +123,17 @@ pub fn fill_zones(
     copper: &BoardCopper,
     limits: &NetLimits,
     priorities: &[i32],
+) -> Vec<Fill> {
+    fill_zones_with(board, copper, limits, priorities, None)
+}
+
+/// [`fill_zones`] keeping what it can of `memo`'s last fills.
+fn fill_zones_with(
+    board: &Board,
+    copper: &BoardCopper,
+    limits: &NetLimits,
+    priorities: &[i32],
+    mut memo: Option<&mut FillMemo>,
 ) -> Vec<Fill> {
     let drops = crate::teardrop::for_board(board, copper, limits);
     board
@@ -117,7 +154,16 @@ pub fn fill_zones(
                 .map(|(_, other)| other)
                 .collect();
             let net = copper.zone_nets.get(z).copied().flatten();
-            let mut fill = fill::fill_zone(board, copper, limits, zone, net, &above, &drops);
+            let mut fill = fill::fill_zone(
+                board,
+                copper,
+                limits,
+                zone,
+                net,
+                &above,
+                &drops,
+                memo.as_deref_mut(),
+            );
             fill.priority = priorities[z];
             fill
         })

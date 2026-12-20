@@ -26,6 +26,7 @@ use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::rules::NetLimits;
+use crate::topo::SpaceMemo;
 
 /// What a route started on: a piece of copper's connected group and net,
 /// or neither for a route started in the open.
@@ -73,6 +74,8 @@ pub struct Router {
     /// Copper a route may come right up to but never over, as a keep-out
     /// ([`Router::squeezing`]).
     squeezed: Squeezed,
+    /// Free spaces worked out round its copper, for maps to share.
+    spaces: SpaceMemo,
 }
 
 /// Tracks and vias, by id, that a route may squeeze up against: the
@@ -113,7 +116,13 @@ impl Router {
             nets,
             names,
             squeezed: Squeezed::default(),
+            spaces: SpaceMemo::default(),
         }
+    }
+
+    /// The free spaces worked out round its copper so far.
+    pub(crate) fn spaces(&self) -> &SpaceMemo {
+        &self.spaces
     }
 
     /// Add `laying`'s copper, a route from pad `pad` (an index into the

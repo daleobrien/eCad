@@ -38,7 +38,7 @@ use crate::topo::Steer;
 pub struct Job<'a> {
     pub router: &'a Router,
     pub setup: &'a Setup,
-    pub style_of: &'a dyn Fn(usize) -> Style,
+    pub style_of: &'a (dyn Fn(usize) -> Style + Sync),
 }
 
 /// A way of routing, one connection at a time.

@@ -207,7 +207,7 @@ pub(crate) fn pad_via(router: &Router, pad: usize) -> Option<(Pt, u32)> {
 pub fn route_with(
     router: &Router,
     setup: &Setup,
-    style_of: impl Fn(usize) -> Style,
+    style_of: impl Fn(usize) -> Style + Sync,
     request: Request,
 ) -> Result<Laying, Why> {
     route_along(router, setup, style_of, request, Steer::default())
@@ -218,7 +218,7 @@ pub fn route_with(
 pub fn route_along(
     router: &Router,
     setup: &Setup,
-    style_of: impl Fn(usize) -> Style,
+    style_of: impl Fn(usize) -> Style + Sync,
     request: Request,
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
@@ -286,7 +286,7 @@ pub fn plan_route_in(
 
 /// The style each net's tracks are laid in on the board in `drawing`
 /// (whose nets are `netlist`): its net class's.
-fn style_of<'a>(drawing: &'a Drawing, netlist: &'a Netlist) -> impl Fn(usize) -> Style + 'a {
+fn style_of<'a>(drawing: &'a Drawing, netlist: &'a Netlist) -> impl Fn(usize) -> Style + Sync + 'a {
     |net: usize| {
         netlist
             .nets
@@ -416,9 +416,8 @@ pub fn joined(
     a: Pt,
     b: Pt,
 ) -> bool {
-    let fills = pours.of(drawing, footprints);
-    let copper = BoardCopper::with_fills(drawing, footprints, Some(fills));
-    match end_pads(&copper, a, b) {
+    let (_, copper) = pours.with_copper(drawing, footprints);
+    match end_pads(copper, a, b) {
         (Some(x), Some(y)) => copper.group[x] == copper.group[y],
         _ => false,
     }

@@ -443,8 +443,7 @@ fn pour_pad(
     at: Pt,
     layers: &[CopperLayer],
 ) -> Option<Pt> {
-    let fills = pours.of(drawing, footprints);
-    let copper = BoardCopper::with_fills(drawing, footprints, Some(fills));
+    let (fills, copper) = pours.with_copper(drawing, footprints);
     let net = copper
         .pads
         .iter()

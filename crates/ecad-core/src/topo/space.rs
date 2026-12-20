@@ -3,6 +3,8 @@
 //! need plus half the track's width, so a track's centre line may go
 //! anywhere in the free triangles, and the triangles' sides along an
 //! obstacle or the board edge are fixed (constraint) edges it can't cross.
+//! A router keeps the last few worked out ([`SpaceMemo`]), so maps made
+//! from the same copper and room share one.
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
@@ -37,6 +39,7 @@ pub(crate) struct Crossing {
 }
 
 /// One copper layer's free space for one route.
+#[derive(Clone)]
 pub struct FreeSpace {
     pub layer: CopperLayer,
     cdt: Cdt,
@@ -63,8 +66,25 @@ impl FreeSpace {
         let edge = router.limits().fab.edge + room.half;
         let mut clip = edge_strips(outline, edge);
         clip.extend(obstacles(router, room, layer));
-        let board: Shapes = vec![vec![polygon(outline)]];
-        let area: Shapes = board.overlay(&clip, OverlayRule::Difference, FillRule::NonZero);
+        let key = SpaceKey {
+            layer,
+            board: polygon(outline),
+            clip,
+        };
+        if let Some(space) = router.spaces().get(&key) {
+            return space;
+        }
+        let space = Self::build(&key);
+        router.spaces().put(key, &space);
+        space
+    }
+
+    /// The free space `key` describes, worked out.
+    fn build(key: &SpaceKey) -> Self {
+        let SpaceKey { layer, board, clip } = key;
+        let layer = *layer;
+        let board: Shapes = vec![vec![board.clone()]];
+        let area: Shapes = board.overlay(clip, OverlayRule::Difference, FillRule::NonZero);
         let cdt = triangulate(&area);
         let inside = Inside::new(&area);
         let mut free = vec![false; cdt.num_all_faces()];
@@ -257,6 +277,48 @@ impl<'a> Inside<'a> {
             }
             None => false,
         })
+    }
+}
+
+/// What a layer's free space is made from: the board's outline, and the
+/// edge strips and other copper taken from it.
+#[derive(PartialEq)]
+struct SpaceKey {
+    layer: CopperLayer,
+    board: Contour,
+    clip: Vec<Contour>,
+}
+
+/// How many free spaces [`SpaceMemo`] keeps.
+const SPACES_KEPT: usize = 8;
+
+/// The last few layers' free spaces worked out round a router's copper,
+/// with what each was made from. Routing one connection makes a map at
+/// each end and one across, often the same (the route's own net is left
+/// out of each): those after the first are taken from here. Clones of a
+/// router share it.
+#[derive(Clone, Default)]
+pub(crate) struct SpaceMemo(
+    std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(SpaceKey, FreeSpace)>>>,
+);
+
+impl SpaceMemo {
+    /// The free space made from `key`, if it's kept.
+    fn get(&self, key: &SpaceKey) -> Option<FreeSpace> {
+        let kept = self.0.lock().ok()?;
+        kept.iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, space)| space.clone())
+    }
+
+    /// Keep `space`, made from `key`, in place of the oldest.
+    fn put(&self, key: SpaceKey, space: &FreeSpace) {
+        if let Ok(mut kept) = self.0.lock() {
+            if kept.len() >= SPACES_KEPT {
+                kept.pop_front();
+            }
+            kept.push_back((key, space.clone()));
+        }
     }
 }
 

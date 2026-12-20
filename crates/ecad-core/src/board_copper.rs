@@ -210,6 +210,18 @@ impl BoardCopper {
         footprints: &HashMap<String, Footprint>,
         fills: Option<&[Fill]>,
     ) -> BoardCopper {
+        Self::with_netlist(drawing, footprints, fills, &Netlist::new(drawing))
+    }
+
+    /// [`BoardCopper::with_fills`] with the schematic's nets, `netlist`,
+    /// already worked out (from `drawing`, or a drawing with the same
+    /// schematic): a run that routes one board many times makes them once.
+    pub fn with_netlist(
+        drawing: &Drawing,
+        footprints: &HashMap<String, Footprint>,
+        fills: Option<&[Fill]>,
+        netlist: &Netlist,
+    ) -> BoardCopper {
         let mut copper = BoardCopper {
             pads: Vec::new(),
             tracks: Vec::new(),
@@ -232,7 +244,6 @@ impl BoardCopper {
             .cloned()
             .collect();
 
-        let netlist = Netlist::new(drawing);
         let mut net_of_pin: HashMap<Uuid, HashMap<i32, usize>> = HashMap::new();
         let mut references: HashMap<Uuid, String> = HashMap::new();
         let mut part_group: HashMap<Uuid, Uuid> = HashMap::new();
@@ -590,19 +601,12 @@ impl BoardCopper {
     /// whose centre, or a track with a corner, inside it, or whose copper
     /// reaches over its edge.
     pub(crate) fn touching(&self, piece: &[Vec<Pt>], layer: CopperLayer) -> Vec<usize> {
-        let inside = |p: Pt| crate::pour::piece_contains(piece, p);
+        let filed = FiledPiece::new(piece);
+        let inside = |p: Pt| filed.contains(p);
         let area = Bounds::round(piece.iter().flatten().copied(), 0.0);
-        let edges: Vec<(Pt, Pt)> = piece
-            .iter()
-            .flat_map(|c| (0..c.len()).map(move |i| (c[i], c[(i + 1) % c.len()])))
-            .collect();
         // Copper reaching over the piece's edge (a thermal spoke ending
         // on a pad's side, as KiCad fills them).
-        let crosses = |near: Bounds, reach: &dyn Fn(Pt, Pt) -> bool| {
-            edges
-                .iter()
-                .any(|&(a, b)| Bounds::round([a, b], 0.0).intersects(&near) && reach(a, b))
-        };
+        let crosses = |near: Bounds, reach: &dyn Fn(Pt, Pt) -> bool| filed.crosses(&near, reach);
         let base = self.track_base();
         let pads = self
             .pads
@@ -1033,6 +1037,75 @@ struct Bounds {
     max: Pt,
 }
 
+/// How far a contour's box is grown before a point outside it is taken to
+/// be outside the contour, millimetres: far more than the rounding in the
+/// even-odd test, so the answer is the test's own.
+const RING_SLACK: f64 = 1e-6;
+/// The side of the squares a piece's edges are filed in, millimetres.
+const EDGE_CELL: f64 = 1.0;
+
+/// A piece of fill made quick to ask about, for [`BoardCopper::touching`]:
+/// each contour's box, and its edges filed by the squares they're in. A
+/// ground pour's piece can cover the board with a hole for every pad, so
+/// asking of every contour and edge each time was most of the asking.
+struct FiledPiece<'a> {
+    piece: &'a [Vec<Pt>],
+    boxes: Vec<Bounds>,
+    edges: Vec<(Pt, Pt)>,
+    squares: HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl<'a> FiledPiece<'a> {
+    fn new(piece: &'a [Vec<Pt>]) -> Self {
+        let boxes = piece
+            .iter()
+            .map(|c| Bounds::round(c.iter().copied(), RING_SLACK))
+            .collect();
+        let edges: Vec<(Pt, Pt)> = piece
+            .iter()
+            .flat_map(|c| (0..c.len()).map(move |i| (c[i], c[(i + 1) % c.len()])))
+            .collect();
+        let mut squares: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        for (i, &(a, b)) in edges.iter().enumerate() {
+            for square in squares_of(&Bounds::round([a, b], 0.0)) {
+                squares.entry(square).or_default().push(i);
+            }
+        }
+        Self {
+            piece,
+            boxes,
+            edges,
+            squares,
+        }
+    }
+
+    /// [`crate::pour::piece_contains`], skipping the contours whose box
+    /// doesn't hold `p`.
+    fn contains(&self, p: Pt) -> bool {
+        let holds = |i: usize| self.boxes[i].holds(p) && crate::pour::ring_holds(&self.piece[i], p);
+        !self.piece.is_empty() && holds(0) && !(1..self.piece.len()).any(holds)
+    }
+
+    /// Whether `reach` says yes of an edge whose box meets `near`.
+    fn crosses(&self, near: &Bounds, reach: &dyn Fn(Pt, Pt) -> bool) -> bool {
+        squares_of(near).any(|square| {
+            self.squares.get(&square).is_some_and(|edges| {
+                edges.iter().any(|&i| {
+                    let (a, b) = self.edges[i];
+                    Bounds::round([a, b], 0.0).intersects(near) && reach(a, b)
+                })
+            })
+        })
+    }
+}
+
+/// The squares of [`EDGE_CELL`] that `b` covers.
+fn squares_of(b: &Bounds) -> impl Iterator<Item = (i64, i64)> {
+    let at = |v: f64| (v / EDGE_CELL).floor() as i64;
+    let (x0, x1, y0, y1) = (at(b.min.x), at(b.max.x), at(b.min.y), at(b.max.y));
+    (x0..=x1).flat_map(move |x| (y0..=y1).map(move |y| (x, y)))
+}
+
 impl Bounds {
     fn round(points: impl IntoIterator<Item = Pt>, grow: f64) -> Bounds {
         let mut b = Bounds {
@@ -1046,6 +1119,10 @@ impl Bounds {
         b.min = Pt::new(b.min.x - grow, b.min.y - grow);
         b.max = Pt::new(b.max.x + grow, b.max.y + grow);
         b
+    }
+
+    fn holds(&self, p: Pt) -> bool {
+        self.min.x <= p.x && p.x <= self.max.x && self.min.y <= p.y && p.y <= self.max.y
     }
 
     fn intersects(&self, o: &Bounds) -> bool {

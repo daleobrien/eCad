@@ -336,9 +336,31 @@ struct Price<'a> {
     at: (usize, usize),
     key: usize,
     present: f64,
+    /// The lane's own net's marks on its window, to take off the crowd's
+    /// when they're still on it.
+    own: Option<&'a Own>,
 }
 
 impl Price<'_> {
+    /// The marks left in its key on `s`, a board state, which is the
+    /// window's `cell` on layer `k`.
+    fn marks(&self, s: usize, k: usize, cell: usize) -> u8 {
+        let marks = self.crowd.marks[self.key][s];
+        match self.own {
+            Some(own) => marks.saturating_sub(own.states[k * self.window.cells() + cell]),
+            None => marks,
+        }
+    }
+
+    /// The via marks left in its key on board cell `c`, the window's `cell`.
+    fn via_marks(&self, c: usize, cell: usize) -> u8 {
+        let marks = self.crowd.via_marks[self.key][c];
+        match self.own {
+            Some(own) => marks.saturating_sub(own.vias[cell]),
+            None => marks,
+        }
+    }
+
     /// The board cell of the window's `cell`.
     fn board_cell(&self, cell: usize) -> usize {
         let (i, j) = self.window.cell(cell);
@@ -350,7 +372,7 @@ impl Toll for Price<'_> {
     fn step(&self, k: usize, cell: usize) -> f64 {
         let s = k * self.crowd.board.cells() + self.board_cell(cell);
         let history = f64::from(self.crowd.history[s]);
-        let marks = f64::from(self.crowd.marks[self.key][s]);
+        let marks = f64::from(self.marks(s, k, cell));
         (1.0 + history) * (1.0 + self.present * marks)
     }
 
@@ -360,7 +382,7 @@ impl Toll for Price<'_> {
         let history = (0..crowd.layers)
             .map(|k| f64::from(crowd.history[k * cells + c]))
             .fold(0.0, f64::max);
-        let marks = f64::from(crowd.via_marks[self.key][c]);
+        let marks = f64::from(self.via_marks(c, cell));
         (1.0 + history) * (1.0 + self.present * marks)
     }
 }
@@ -394,6 +416,108 @@ impl Area {
             margin,
         }
     }
+}
+
+impl Area {
+    /// The window's cell that is board cell `c`, if it's in the window.
+    fn local(&self, board: &Window, c: usize) -> Option<usize> {
+        let (i, j) = board.cell(c);
+        let (i, j) = (i.checked_sub(self.at.0)?, j.checked_sub(self.at.1)?);
+        (i < self.window.nx() && j < self.window.ny()).then(|| self.window.index((i, j)))
+    }
+
+    /// Whether `marked` has a mark in `key` in the window.
+    fn meets(&self, board: &Window, key: usize, marked: &Marked) -> bool {
+        let Some((states, vias)) = marked.get(key) else {
+            return false;
+        };
+        let cells = board.cells();
+        states
+            .iter()
+            .any(|&s| self.local(board, s as usize % cells).is_some())
+            || vias
+                .iter()
+                .any(|&c| self.local(board, c as usize).is_some())
+    }
+}
+
+/// A lane's search: its way, board states, or why there's none.
+type Searched = Result<Vec<usize>, NoWay>;
+
+/// A lane's own net's marks on its window, in its key: what taking them
+/// off the crowd would take off there.
+struct Own {
+    /// By window state (`k * window.cells() + cell`).
+    states: Vec<u8>,
+    /// By window cell.
+    vias: Vec<u8>,
+}
+
+impl Own {
+    /// The marks of the lanes of `net` on `crowd` (those `lift` takes off),
+    /// in `key`, on `area`'s window.
+    fn new(crowd: &Crowd, lanes: &[Lane], net: Option<usize>, key: usize, area: &Area) -> Own {
+        let (cells, board_cells) = (area.window.cells(), crowd.board.cells());
+        let mut own = Own {
+            states: vec![0; crowd.layers * cells],
+            vias: vec![0; cells],
+        };
+        let Some(net) = net else {
+            return own;
+        };
+        for lane in lanes
+            .iter()
+            .filter(|l| l.net == Some(net) && !l.marked.is_empty())
+        {
+            let (states, vias) = &lane.marked[key];
+            for &s in states {
+                let s = s as usize;
+                if let Some(w) = area.local(&crowd.board, s % board_cells) {
+                    let m = &mut own.states[(s / board_cells) * cells + w];
+                    *m = m.saturating_add(1);
+                }
+            }
+            for &c in vias {
+                if let Some(w) = area.local(&crowd.board, c as usize) {
+                    own.vias[w] = own.vias[w].saturating_add(1);
+                }
+            }
+        }
+        own
+    }
+}
+
+/// `f` of each of `items`, in order, worked out on as many threads as
+/// there are cores, each taking the next item as it finishes one.
+fn in_parallel<T: Send, R: Send>(items: &mut [T], f: impl Fn(&mut T) -> R + Sync) -> Vec<R> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(items.len());
+    if threads <= 1 {
+        return items.iter_mut().map(f).collect();
+    }
+    let items: Vec<Mutex<&mut T>> = items.iter_mut().map(Mutex::new).collect();
+    let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(item) = items.get(i) else {
+                    break;
+                };
+                let mut item = item.lock().expect("an item");
+                let result = f(&mut item);
+                *results[i].lock().expect("a result") = Some(result);
+            });
+        }
+    });
+    results
+        .into_iter()
+        .map(|r| r.into_inner().expect("a result").expect("worked out"))
+        .collect()
 }
 
 /// One connection in the rounds.
@@ -519,49 +643,79 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
         }
     };
     // A lane's search on its area: its way as board states.
-    let search = |crowd: &Crowd, aim: &Aim, area: &mut Area, key: usize, present: f64| {
-        let Area {
-            window,
-            at,
-            shut,
-            fits,
-            ..
-        } = area;
-        let price = Price {
-            crowd,
-            window,
-            at: *at,
-            key,
-            present,
+    let search =
+        |crowd: &Crowd, aim: &Aim, area: &mut Area, key: usize, present: f64, own: Option<&Own>| {
+            let Area {
+                window,
+                at,
+                shut,
+                fits,
+                ..
+            } = area;
+            let price = Price {
+                crowd,
+                window,
+                at: *at,
+                key,
+                present,
+                own,
+            };
+            let mut fit = |c: usize, here: Pt| {
+                if fits[c] == 0 {
+                    let ok = via_fits(router, aim.start, via_radius, &setup.outline, here);
+                    fits[c] = if ok { 1 } else { 2 };
+                }
+                fits[c] == 1
+            };
+            let path = find_path(
+                job,
+                window,
+                shut,
+                &mut fit,
+                (aim.from, aim.to),
+                false,
+                Some(&price),
+            )?;
+            let (wcells, bcells) = (window.cells(), crowd.board.cells());
+            Ok::<Vec<usize>, NoWay>(
+                path.into_iter()
+                    .map(|s| {
+                        let (i, j) = window.cell(s % wcells);
+                        (s / wcells) * bcells + crowd.board.index((i + at.0, j + at.1))
+                    })
+                    .collect(),
+            )
         };
-        let mut fit = |c: usize, here: Pt| {
-            if fits[c] == 0 {
-                let ok = via_fits(router, aim.start, via_radius, &setup.outline, here);
-                fits[c] = if ok { 1 } else { 2 };
-            }
-            fits[c] == 1
-        };
-        let path = find_path(
-            job,
-            window,
-            shut,
-            &mut fit,
-            (aim.from, aim.to),
-            false,
-            Some(&price),
-        )?;
-        let (wcells, bcells) = (window.cells(), crowd.board.cells());
-        Ok::<Vec<usize>, NoWay>(
-            path.into_iter()
-                .map(|s| {
-                    let (i, j) = window.cell(s % wcells);
-                    (s / wcells) * bcells + crowd.board.index((i + at.0, j + at.1))
-                })
-                .collect(),
-        )
-    };
 
-    // Round 1: every lane in turn, present and history 0.
+    // Round 1: every lane in turn, present and history 0. Every step
+    // costs 1 then, whatever's marked, so the searches don't depend on
+    // each other: they're all made at once, then taken in turn.
+    let mut firsts: Vec<usize> = (0..lanes.len())
+        .filter(|&i| lanes[i].aim.is_some())
+        .collect();
+    let found_first = in_parallel(&mut firsts, |&mut i| {
+        let (aim, key) = (lanes[i].aim.as_ref()?, lanes[i].key);
+        let mut area = Area::new(job, aim, &crowd.board, Some(MAZE_MARGIN));
+        let found = match search(&crowd, aim, &mut area, key, 0.0, None) {
+            Err(no) if no.reason == NO_WAY && area.margin.is_some() => {
+                let mut whole = Area::new(job, aim, &crowd.board, None);
+                let found = search(&crowd, aim, &mut whole, key, 0.0, None);
+                if found.is_ok() {
+                    area = whole;
+                }
+                found
+            }
+            found => found,
+        };
+        Some((area, found))
+    });
+    let mut found_first: Vec<Option<(Area, Searched)>> = {
+        let mut by_lane: Vec<Option<_>> = (0..lanes.len()).map(|_| None).collect();
+        for (i, found) in firsts.into_iter().zip(found_first) {
+            by_lane[i] = found;
+        }
+        by_lane
+    };
     for i in 0..lanes.len() {
         let pour = asks[i].pour.as_ref();
         let Some(aim) = lanes[i].aim.take() else {
@@ -576,19 +730,10 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
             }
             continue;
         };
-        let (net, key) = (lanes[i].net, lanes[i].key);
+        let net = lanes[i].net;
         let ids = lift(&mut crowd, &lanes, net);
-        let mut area = Area::new(job, &aim, &crowd.board, Some(MAZE_MARGIN));
-        let found = match search(&crowd, &aim, &mut area, key, 0.0) {
-            Err(no) if no.reason == NO_WAY && area.margin.is_some() => {
-                let mut whole = Area::new(job, &aim, &crowd.board, None);
-                let found = search(&crowd, &aim, &mut whole, key, 0.0);
-                if found.is_ok() {
-                    area = whole;
-                }
-                found
-            }
-            found => found,
+        let Some((area, found)) = found_first[i].take() else {
+            unreachable!("every lane with an aim was searched");
         };
         let lane = &mut lanes[i];
         match (found, pour) {
@@ -715,9 +860,40 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
             }
         }
 
-        // The next round: only the lanes that fought, in order.
+        // The next round: only the lanes that fought, in order. Each
+        // lane's search is first made at once with the others, on the
+        // board as the round found it less its own net's marks (which are
+        // always taken off for its search); in turn, it's kept unless a
+        // way of another net moved earlier in the round within its window,
+        // and made again if one did. The ways are those of one at a time.
         round += 1;
         present = (PRESENT_FIRST * PRESENT_GROWTH.powi(round as i32 - 2)).min(PRESENT_MOST);
+        let mut guessing: Vec<(usize, Area, Own)> = Vec::new();
+        for i in 0..lanes.len() {
+            let lane = &lanes[i];
+            if lane.fight.is_none() || lane.aim.is_none() {
+                continue;
+            }
+            let Some(area) = &lane.area else {
+                continue;
+            };
+            let own = Own::new(&crowd, &lanes, lane.net, lane.key, area);
+            let area = lanes[i].area.take().expect("its area");
+            guessing.push((i, area, own));
+        }
+        let guessed = in_parallel(&mut guessing, |(i, area, own)| {
+            let lane = &lanes[*i];
+            let aim = lane.aim.as_ref()?;
+            Some(search(&crowd, aim, area, lane.key, present, Some(&*own)))
+        });
+        let mut guesses: Vec<Option<Searched>> = (0..lanes.len()).map(|_| None).collect();
+        for ((i, area, _), guess) in guessing.into_iter().zip(guessed) {
+            lanes[i].area = Some(area);
+            guesses[i] = guess;
+        }
+        // Other nets' ways moved so far this round: their net, and their
+        // marks before and after.
+        let mut moved: Vec<(Option<usize>, Marked, Marked)> = Vec::new();
         for i in 0..lanes.len() {
             if lanes[i].fight.is_none() {
                 continue;
@@ -726,9 +902,22 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
             let ids = lift(&mut crowd, &lanes, net);
             let lane = &mut lanes[i];
             if let (Some(aim), Some(area)) = (&lane.aim, lane.area.as_mut()) {
+                let stale = moved.iter().any(|(other, before, after)| {
+                    (other.is_none() || *other != net)
+                        && (area.meets(&crowd.board, key, before)
+                            || area.meets(&crowd.board, key, after))
+                });
+                let found = match guesses[i].take() {
+                    Some(guess) if !stale => guess,
+                    _ => search(&crowd, aim, area, key, present, None),
+                };
                 // A search that fails keeps the old way.
-                if let Ok(path) = search(&crowd, aim, area, key, present) {
-                    lane.marked = crowd.stamps(limits, via_radius, net, aim.half, &path);
+                if let Ok(path) = found {
+                    let marked = crowd.stamps(limits, via_radius, net, aim.half, &path);
+                    if path != lane.path {
+                        moved.push((net, std::mem::take(&mut lane.marked), marked.clone()));
+                    }
+                    lane.marked = marked;
                     lane.path = path;
                 }
             }

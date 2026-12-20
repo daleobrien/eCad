@@ -1,168 +1,215 @@
-# Part store plan (L): each library part saved once
+# Part store plan (L): a drawing that stands alone, each shape saved once
 
-Today a drawing saves every placed copy of a library part whole: its
-`items` in sheet coordinates, its `info`, and a `link` (library path,
-offset, turn, mirroring). Five copies of `Resistors/100k 0603.ecadpart`
-are five full drawings of a resistor in the file. The link is only a note
-of where a copy came from; `link.revision` is in the format but nothing
-ever sets it. Footprints, by contrast, are saved once, in the library, and
-named from the drawing, so a drawing isn't whole without its library.
+Today a drawing saves every placed part whole: its `items` in sheet
+coordinates, its `info`, and, for a copy of a library part, a `link`
+(library path, offset, turn, mirroring). Footprints are the other way
+round: the board only names them, and they're looked up in
+`<library>/Footprints/`.
 
-This plan saves each library part's drawing **once**, in a table in the
-drawing, and has each copy refer to it, saving only what makes that copy
-different. A drawing stays whole on its own, gets smaller and its text
-form (S8) diffs more clearly, and the drawing can tell when the library
-has moved on from what its copies were drawn from.
+So, with the library gone, a drawing's schematic still opens complete,
+but its board can't: every footprint is an amber box with a question
+mark, with no pads, so no connections, routing or Gerbers. And 36Keys'
+18 identical key switches are saved 18 times over.
+
+This plan does two things:
+
+1. **The drawing keeps the footprints its board uses.** It opens whole,
+   board and all, on a machine without the library, or after the library
+   has moved on.
+2. **Each part's shape is saved once.** Copies that look the same, linked
+   to the library or not, share one shape in the file and save only what
+   makes each different (its labels' places, its marks).
 
 Phases are **L1–L4**. Each is one commit-sized step that leaves
-`make check` passing and the app usable. L1 decides whether the rest is
-worth doing.
+`make check` passing and the app usable.
 
-## The design
+| Phase | What | Model, effort |
+| ----- | ---- | ------------- |
+| L1 | Measure first | done |
+| L2 | Footprints in the drawing | Opus, high |
+| L3 | Shapes saved once | Opus, high |
+| L4 | Behind the library: mark and update | Sonnet, medium |
+
+## Footprints in the drawing (L2)
+
+### What changes
+
+- **`Drawing.footprints`:** the footprints the board uses, by name, as a
+  real part of the drawing in memory and in the file (a `footprints`
+  table, each the same body a `.ecadfoot` holds). It's additive (drawing
+  revision 22): an older app keeps the table (`model::Extra`) and goes on
+  using the library as it does today.
+- **Where a footprint comes from:** the drawing's own copy first, then the
+  library. The app's `footprint_cache` lookups, `BoardCopper`, the Gerbers
+  and `ecad-eval`'s `from_ecad` all go through one lookup that does this,
+  so the drawing's copy wins everywhere.
+- **Filling it:** a footprint goes into the drawing the first time the
+  board needs it from the library: placing a part, changing a part's
+  footprint, importing a KiCad board, or opening a drawing saved before
+  this (filled on open, saved with the next save, not marked as unsaved
+  on its own). Footprints no placement uses any more are left out when
+  saving.
+- **Editing a footprint:** saving one to the library (Save Footprint,
+  editing it from the Library activity, **Notch pads clear of holes**)
+  also replaces the open drawing's copy, so the board in front of you
+  changes as it does today. Other drawings keep their own copy until they
+  are updated (L4).
+- **Neither has it:** the amber box and the design check's note, as today.
+
+### What it costs
+
+A footprint edit in the library no longer reaches every board by itself.
+That's the point (a board doesn't change under you when the library
+does), and L4 makes catching up one click.
+
+## Shapes saved once (L3)
 
 ### Only saving changes; the model doesn't
 
 `Part.items` stays as it is in memory: every copy's primitives in sheet
 coordinates, which rendering, hit tests, the netlist, the board and
-checks all read. Only `document::write_drawing` and `read_drawing` change.
-They **reduce** linked copies as they write and **expand** them as they
-read. Nothing outside `document.rs` and a new `part_store.rs` needs to
-know about it.
+checks all read. Only `document::write_drawing`, `write_drawing_text` and
+`read_drawing` change. They **reduce** copies as they write and **expand**
+them as they read, in a new `part_store.rs`. Nothing else needs to know.
+Shapes are worked out from the copies as the drawing is saved, so there
+is no table to keep up to date while editing.
 
-### A table of definitions, keyed by fingerprint
+### Which copies share a shape
 
-A new drawing-level table, as `format-plan.md` asks for shared things:
+Only parts with `info` (components; wires and plain drawing are left as
+they are). Each copy gets a **placement**:
 
-```json
-"definitions": {
-  "9c41…": {"path": "Resistors/100k 0603.ecadpart",
-            "items": [ … ], "units": [ … ], "info": { … }}
-}
-```
+- a linked copy: its link's offset, turn and mirroring;
+- any other: its first pin's place as the offset, no turn, not mirrored
+  (its first item's first point if it has no pin).
 
-- **Key:** a fingerprint (a hash of the definition's text form, S8, which
-  is byte-stable) of what the copy was **drawn from**, not of the library
-  file as it is now. Two copies of one path drawn from different versions
-  of the file (one placed before a library edit, one after) get two
-  entries, so expanding either gives back exactly what was saved.
-- **`link.revision`** gets its intended meaning: the key of the copy's
-  definition. Placing a copy (`insert_library_part`) and redrawing it
-  (`refresh_copies`) set it from the definition they used.
-- **Kept only while used:** writing puts in the definitions that some saved
-  copy refers to (`grouped_from` and block members included) and leaves out
-  the rest.
+Its items taken back through the placement (`unapply`), with the text of
+its field labels left out (`sync_labels` puts that back from `info`) and
+its field labels themselves left out, give a key: copies with the same
+key share a shape. The key rounds coordinates to 1e-6 mm so that copies
+placed at different spots still match.
 
-### A copy saves what makes it different
-
-To reduce a copy, the writer rebuilds it from its definition: the unit's
-items through `link.apply`, then `sync_labels` with the copy's own `info`.
-Then it compares the result with the copy's `items`, item by item. A
-copy's own changes are all in-place edits of items the definition already
-has: labels moved by `label_place` or hidden, pins marked no-connect
-(`keep_marks`), pin numbers traded by swaps (`keep_swaps`). So:
+### The table and a reduced copy
 
 ```json
-{"id": "…", "info": { … },
- "link": {"path": "…", "offset": [120, 80], "rotation": 0,
-          "mirrored": false, "revision": "9c41…"},
- "changed": [[3, { …the whole primitive… }], [4, { … }]]}
+"shapes": {
+  "9c41…": {"items": [ … ], "from": "Switches/Kailh PG1350.ecadpart"}
+},
 ```
 
-- **`changed`:** `[index, primitive]` for each item that differs from the
-  rebuilt one. Left out when there are none, and `items` is left out too.
-- **Falling back is always allowed:** if the item counts differ (the copy
-  was edited past what the definition has), or a definition can't be
-  rebuilt, the copy is saved whole with `items`, as it is today. A copy
-  never loses anything by being reduced.
+```json
+{"id": "…", "info": { … }, "link": { … },
+ "shape": {"of": "9c41…", "offset": [120, 80], "rotation": 0,
+           "mirrored": false},
+ "changed": [[3, { …the whole primitive… }]]}
+```
+
+- **A shape** is the first copy's items taken back through its placement,
+  field labels included; keyed by a fingerprint (FNV-1a, 64-bit, of its
+  text form, S8, which is byte-stable); `from` names the library file when
+  that copy was linked. Only shapes shared by two or more copies are
+  written; a part with a shape of its own is saved whole, as today.
+- **Expanding** a copy: the shape's items through `shape`'s placement,
+  then `sync_labels` with the copy's own `info`, then `changed` put in by
+  index. `items` is left out.
+- **`changed`** holds each item that doesn't come out the same as the
+  copy's: labels moved by `label_place` or hidden, no-connect marks, pins
+  renumbered by a swap. If the item counts differ, or `changed` would be
+  at least as big as the items, the copy is saved whole.
 - **Checked as it's written:** the writer expands every copy it reduced
-  and checks the result equals the copy. If it doesn't, it saves that copy
-  whole. This keeps floating-point turns and any future per-copy edit safe
-  without the reducer having to know about them.
+  and compares it with the copy, coordinates within 1e-9 mm (a millionth
+  of the Gerbers' 1e-6 mm). A copy that doesn't compare equal is saved
+  whole. So turns and float rounding can never move anything that
+  matters, and a loaded drawing saves back to the same bytes after its
+  first save.
 
 ### Versions
 
 An older app reading a reduced copy would find no `items` and show an
 empty part, then save it back that way. So this is a **version** (drawing
-version 3), not a revision. The migration from 2 to 3 is a no-op: a
-version 2 copy has its `items` and expands to itself. A version 3 file is
-refused by an older app, as the format says, rather than damaged.
+version 3), not a revision. Upgrading from 2 to 3 is a no-op: a version 2
+copy has its `items`. A version 3 file is refused by an older app, as the
+format says, rather than damaged. Part and footprint files don't change.
 
-Parts and footprint files don't change.
+### Left out
 
-## Phases
+- Copies that aren't linked and are turned or mirrored against each
+  other don't share a shape (nothing says how they're turned). Add a
+  search over the eight turns later if a real drawing shows it's worth it.
+- Changing the in-memory model so copies hold only a reference. Every
+  reader of `items` would have to resolve it, for little gain over doing
+  it on save.
 
-| Phase | What | Model, effort |
-| ----- | ---- | ------------- |
-| L1 | Measure first | Sonnet, medium |
-| L2 | Definitions table, reduce and expand | Opus, high |
-| L3 | Out-of-date copies | Sonnet, medium |
-| L4 | Footprints in the drawing (optional) | Opus, medium |
+## Behind the library (L4)
+
+A drawing now keeps its own footprints and, for linked copies, draws
+from the library only when told to. So it says when the library has moved
+on:
+
+- **Footprints:** one whose library file differs from the drawing's copy
+  is marked in the Library activity's Footprints list and named in the
+  design check (as a note, not a problem). **Update** replaces the
+  drawing's copy and redraws the board; **Keep** leaves it.
+- **Library parts:** a linked copy that `refresh_copies` would redraw
+  differently (its items, ignoring label places) is marked on its row in
+  the Library activity, with **Update copies**, which runs
+  `refresh_copies` as editing the part does today.
+- **A library file that's gone** is noted, not an error: the drawing
+  keeps working from its own footprints and copies.
+
+## Steps
 
 ### L1: measure first
 
-- [x] A throwaway probe (the `ecad-probe` skill) on real drawings (36Keys
-  and the corpus's stand-in schematics): the share of each file's bytes
-  that is linked copies' `items`; how many copies would rebuild exactly
-  from their library file today; and how big `changed` would be for the
-  rest.
-- [x] Note the numbers in the progress log. If linked copies are a small
-  share of real files (boards and tracks may dominate), stop here, say so
-  in `roadmap.md`, and delete this plan.
+- [x] A throwaway probe (the `ecad-probe` skill) on copies of 36Keys and
+  two older drawings: the share of each file that is linked copies'
+  `items`, and how many rebuild from their library file.
+- [x] Numbers in the progress log (2026-12-21). On 36Keys only 3 of 166
+  parts are linked and none rebuilds from today's library; the 18
+  identical key switches aren't linked. Sharing them and the linked
+  copies would make the gzipped file 17% smaller and the text form 42%.
+  So the plan was revised to share copies whether or not they're linked,
+  and to keep footprints in the drawing.
 
-  **Result (2026-12-21):** on 36Keys only 3 of 166 parts are linked, none
-  rebuilds exactly from today's library, and the 18 identical key switches
-  aren't linked at all, so this plan as written saves nothing there. The
-  best case, sharing the switches too, makes the gzipped file 17% smaller
-  and the text form 42% smaller. Waiting on the user: revise the plan to
-  share identical copies whether or not they're linked, or drop it.
+### L2: footprints in the drawing
 
-### L2: definitions table, reduce and expand
+- [ ] `Drawing.footprints` and the one lookup (drawing first, then
+  library) in `ecad-core`, used by `BoardCopper`, the Gerbers and the
+  app's `footprint_cache`, and by `ecad-eval`.
+- [ ] Filling it: placing, changing a footprint, KiCad board import, and
+  opening an older drawing; unused ones left out on save.
+- [ ] A footprint saved to the library replaces the open drawing's copy.
+- [ ] Tests: a drawing opens with every pad when the library is empty; an
+  older drawing gains its footprints on open; a footprint changed in the
+  library doesn't change a drawing that has its own copy; a notched
+  footprint replaces the open drawing's copy.
+- [ ] Drawing revision 22, `docs/file-formats.md`, fixture
+  `drawing-v2-r22.json` and its test in `tests/format.rs`;
+  `docs/using.md` and `docs/library.md` (a drawing carries its
+  footprints).
 
-- [ ] `crates/ecad-core/src/part_store.rs`: `fingerprint(definition)`,
-  `reduce(drawing) -> (definitions, reduced pages)` and
-  `expand(definitions, part)`, with the write-time check and the fallback
-  to a whole copy.
-- [ ] `insert_library_part` and `refresh_copies` set `link.revision`.
-  Copies that have none (every drawing saved before this) get their
-  definition when the drawing is saved: from the library file if it still
-  rebuilds them exactly, else they stay whole.
+### L3: shapes saved once
+
+- [ ] `crates/ecad-core/src/part_store.rs`: placement, key, fingerprint,
+  `reduce` and `expand`, with the write-time check and the fallback to a
+  whole copy; parts in `grouped_from` and blocks' parts too.
 - [ ] `document.rs`: `DRAWING_VERSION` 3, revision 0, the no-op step in
-  `migrate`; `write_drawing` and `write_drawing_text` reduce,
-  `read_drawing` expands. A copy whose definition is missing from the
-  table is an error naming the part, not an empty part.
-- [ ] Tests: every fixture loads, saves and loads equal; a turned,
-  mirrored multi-unit copy with moved labels, a no-connect pin and a
-  swap reduces to `changed` and expands exactly; a hand-edited copy
-  falls back to whole; two copies drawn from different library versions
-  get two definitions.
-- [ ] `docs/file-formats.md` (version 3, `definitions`, `changed`,
-  `link.revision`), a `drawing-v3.json` fixture and its test in
-  `tests/format.rs`.
+  `migrate`; writing reduces (both forms), reading expands. A copy whose
+  shape is missing is an error naming the part, not an empty part.
+- [ ] Tests: every fixture loads, saves and loads equal (within 1e-9 mm);
+  saving twice gives the same bytes; a turned, mirrored multi-unit linked
+  copy with moved labels, a no-connect pin and a swap reduces to
+  `changed` and expands exactly; unlinked identical copies at different
+  places share one shape; a hand-edited copy falls back to whole.
+- [ ] `docs/file-formats.md` (version 3, `shapes`, `shape`, `changed`), a
+  `drawing-v3.json` fixture and its test.
+- [ ] Measure again with the probe on a copy of 36Keys: the gzipped and
+  text sizes before and after, in the progress log.
 
-### L3: out-of-date copies
+### L4: behind the library
 
-- [ ] When a drawing opens, compare each definition with its library
-  file's fingerprint now. The Library activity marks parts whose copies
-  are behind; **Update copies** redraws them with `refresh_copies`, which
-  now moves each copy's `changed` edits across by pin number and field
-  rather than by position.
-- [ ] A library file that's gone is noted, not an error: its copies
-  still draw from the drawing's own definitions.
-- [ ] `docs/using.md` and `docs/library.md`.
-
-### L4: footprints in the drawing (optional)
-
-Decide with the user before starting. The same idea for footprints: a
-`footprints` table of the ones the board uses, keyed by fingerprint, so a
-drawing opens whole on another machine. That makes a footprint edit in
-the library no longer reach every board on its own; it would need L3's
-**Update** too. That changes how footprints behave today, so it's a
-choice, not a fix.
-
-## Left out
-
-- Changing the in-memory model so copies hold only a reference. Every
-  reader of `items` would have to resolve it, for little gain over doing
-  it only on save.
-- Saving library `.ecadpart` files differently. They hold one definition
-  each already.
+- [ ] Footprints and linked copies marked when the library differs;
+  **Update** and **Keep** for footprints, **Update copies** for parts; a
+  missing library file noted.
+- [ ] Tests for each mark and update; `docs/using.md` and
+  `docs/library.md`.

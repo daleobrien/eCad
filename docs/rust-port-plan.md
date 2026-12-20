@@ -2362,3 +2362,7 @@ original Swift sources have been removed from the repository.
 - **Best case**, if every linked copy and 17 of the 18 switches were saved by reference: the gzipped file goes from 18.8 KB to 15.7 KB (17% smaller), and the text form from 423 KB to 246 KB (42%). gzip already finds most of the repetition; the text form, which isn't compressed, is where saving parts once would show.
 - **Older drawings** (`keyboard`, `Test`): linked copies are 81–85% of their bodies, but those files are 25 KB and 19 KB.
 - Going by the numbers, the plan as written isn't worth doing; whether to revise it (store identical copies once whether or not they're linked, for the text form) or drop it is the user's call, noted in `part_store_plan.md`. No code change, no saved field.
+
+### 2026-12-21 — Part store plan revised
+
+- After L1, `part_store_plan.md` now also keeps the footprints the board uses in the drawing (L2, revision 22), so a drawing opens whole, board included, without the library. And it shares a shape between identical copies whether or not they're linked (L3, version 3), which is what reaches 36Keys' key switches. L4 marks footprints and copies that are behind the library and updates them. No code change.

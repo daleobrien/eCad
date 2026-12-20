@@ -371,6 +371,11 @@ pub struct Drawing {
     /// [`crate::swaps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub swapped: Vec<crate::swaps::Swapped>,
+    /// The footprints the board uses, by the name its placements give, so
+    /// the drawing opens whole without the library (see
+    /// [`crate::footprints::look_up`]).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub footprints: std::collections::BTreeMap<String, crate::board::Footprint>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -398,6 +403,7 @@ impl Default for Drawing {
             variants: Vec::new(),
             variant: None,
             swapped: Vec::new(),
+            footprints: Default::default(),
             extra: Default::default(),
         }
     }

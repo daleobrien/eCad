@@ -4,11 +4,18 @@
 //! one by its Footprint field, which may be KiCad-style `Library:Name`; only the
 //! last segment is matched, case-insensitively, like the Swift
 //! `FootprintLibrary`.
+//!
+//! A drawing also keeps its own copy of each footprint its board uses
+//! (`Drawing::footprints`), so it opens whole without the library. Its copy
+//! comes first ([`look_up`], [`for_board`]); [`kept`] works out the copies
+//! to save.
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::board::Footprint;
 use crate::document;
+use crate::model::Drawing;
 
 pub const EXTENSION: &str = "ecadfoot";
 
@@ -43,6 +50,88 @@ pub fn matching<'a>(names: &'a [String], search: &str) -> Vec<&'a String> {
             let name = name.to_lowercase();
             words.iter().all(|word| name.contains(word.as_str()))
         })
+        .collect()
+}
+
+/// The footprint names the drawing's board uses: its placements' and its
+/// board parts' Footprint fields.
+pub fn used_names(drawing: &Drawing) -> BTreeSet<String> {
+    let mut names: BTreeSet<String> = drawing
+        .board_parts()
+        .into_iter()
+        .filter_map(|part| part.info.as_ref())
+        .map(|info| info.footprint.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect();
+    if let Some(board) = drawing
+        .board_page_index()
+        .and_then(|i| drawing.pages[i].board.as_ref())
+    {
+        names.extend(board.placements.iter().map(|p| p.footprint.clone()));
+    }
+    names
+}
+
+/// Footprint `name` for `drawing`: the drawing's own copy, else the
+/// library's.
+pub fn look_up(drawing: &Drawing, library_root: Option<&Path>, name: &str) -> Option<Footprint> {
+    drawing
+        .footprints
+        .get(name)
+        .cloned()
+        .or_else(|| find(library_root?, name))
+}
+
+/// Every footprint the drawing's board uses, by name, each from
+/// [`look_up`]: what the copper, checks and Gerbers are worked out from.
+pub fn for_board(drawing: &Drawing, library_root: Option<&Path>) -> HashMap<String, Footprint> {
+    used_names(drawing)
+        .into_iter()
+        .filter_map(|name| Some((name.clone(), look_up(drawing, library_root, &name)?)))
+        .collect()
+}
+
+/// The footprints `drawing` should save: one for each name its board uses,
+/// from `found` (what has been loaded while editing, which may be newer)
+/// or else the drawing's own copy. Names no longer used are left out.
+pub fn kept(
+    drawing: &Drawing,
+    found: impl Fn(&str) -> Option<Footprint>,
+) -> BTreeMap<String, Footprint> {
+    used_names(drawing)
+        .into_iter()
+        .filter_map(|name| {
+            let footprint = found(&name).or_else(|| drawing.footprints.get(&name).cloned())?;
+            Some((name, footprint))
+        })
+        .collect()
+}
+
+/// Put `footprint`, just saved to the library, in place of the drawing's
+/// copy of it (under whichever names the drawing keeps it). Returns
+/// whether the drawing had one.
+pub fn replace(drawing: &mut Drawing, footprint: &Footprint) -> bool {
+    let names = kept_as(drawing, &footprint.name);
+    for name in &names {
+        drawing.footprints.insert(name.clone(), footprint.clone());
+    }
+    !names.is_empty()
+}
+
+/// Whether the drawing keeps its own copy of footprint `name`.
+pub fn keeps(drawing: &Drawing, name: &str) -> bool {
+    !kept_as(drawing, name).is_empty()
+}
+
+/// The names the drawing keeps footprint `name` under: its own name, or a
+/// KiCad-style `Library:Name` ending in it (ignoring case).
+fn kept_as(drawing: &Drawing, name: &str) -> Vec<String> {
+    let last = |key: &str| key.rsplit(':').next().unwrap_or(key).trim().to_string();
+    drawing
+        .footprints
+        .iter()
+        .filter(|(key, kept)| kept.name == name || last(key).eq_ignore_ascii_case(name))
+        .map(|(key, _)| key.clone())
         .collect()
 }
 

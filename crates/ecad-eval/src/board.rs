@@ -1,7 +1,7 @@
 //! A board made ready to route (E1 of `docs/routing_evals_plan.md`): a
 //! corpus board's `unrouted.kicad_pcb` imported with its project file's
 //! rules, or an eCad drawing (`--extra`) with its laid copper taken away
-//! and its footprints from `Library/`; then its pours filled with eCad's
+//! and its own footprints (`Library/`'s for any it doesn't keep); then its pours filled with eCad's
 //! own fill, the connections wanted (as Route with nothing selected), and
 //! the problem keys it starts with, so the routed board is judged only on
 //! new ones.
@@ -86,8 +86,9 @@ impl Ready {
         ))
     }
 
-    /// eCad drawing `path`, its footprints from `Library/Footprints`, with
-    /// its tracks, vias and their records taken away.
+    /// eCad drawing `path`, its footprints its own (or, for one it doesn't
+    /// keep, from `Library/Footprints`), with its tracks, vias and their
+    /// records taken away.
     pub fn from_ecad(path: &Path) -> Result<Self> {
         let mut drawing =
             load_drawing(path).with_context(|| format!("reading {}", path.display()))?;
@@ -105,6 +106,7 @@ impl Ready {
                 footprints.insert(footprint.name.clone(), footprint);
             }
         }
+        footprints.extend(drawing.footprints.clone());
         Ok(Self::filled(
             drawing,
             footprints,

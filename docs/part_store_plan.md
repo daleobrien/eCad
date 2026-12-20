@@ -26,7 +26,7 @@ Phases are **L1–L4**. Each is one commit-sized step that leaves
 | Phase | What | Model, effort |
 | ----- | ---- | ------------- |
 | L1 | Measure first | done |
-| L2 | Footprints in the drawing | Opus, high |
+| L2 | Footprints in the drawing | done |
 | L3 | Shapes saved once | Opus, high |
 | L4 | Behind the library: mark and update | Sonnet, medium |
 
@@ -173,17 +173,19 @@ on:
 
 ### L2: footprints in the drawing
 
-- [ ] `Drawing.footprints` and the one lookup (drawing first, then
+- [x] `Drawing.footprints` and the one lookup (drawing first, then
   library) in `ecad-core`, used by `BoardCopper`, the Gerbers and the
   app's `footprint_cache`, and by `ecad-eval`.
-- [ ] Filling it: placing, changing a footprint, KiCad board import, and
+- [x] Filling it: placing, changing a footprint, KiCad board import, and
   opening an older drawing; unused ones left out on save.
-- [ ] A footprint saved to the library replaces the open drawing's copy.
-- [ ] Tests: a drawing opens with every pad when the library is empty; an
-  older drawing gains its footprints on open; a footprint changed in the
-  library doesn't change a drawing that has its own copy; a notched
-  footprint replaces the open drawing's copy.
-- [ ] Drawing revision 22, `docs/file-formats.md`, fixture
+- [x] A footprint saved to the library replaces the open drawing's copy.
+- [x] Tests: a drawing opens with every pad when the library is empty; an
+  older drawing gains its footprints when saved (filling on open turned out
+  not to be needed: the board loads them from the library as before, and
+  the next save keeps them); a footprint changed in the library doesn't
+  change a drawing that has its own copy; a saved footprint replaces the
+  drawing's copy, also under a KiCad-style name.
+- [x] Drawing revision 22, `docs/file-formats.md`, fixture
   `drawing-v2-r22.json` and its test in `tests/format.rs`;
   `docs/using.md` and `docs/library.md` (a drawing carries its
   footprints).

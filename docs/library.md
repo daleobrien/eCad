@@ -76,6 +76,15 @@ A part's **Footprint** field names a `.ecadfoot` file in the library's
 `Library:Name` looks up `Name`). The PCB draws each placement from its
 footprint.
 
+A drawing keeps its own copy of each footprint its board uses, saved in the
+drawing, so it opens whole, pads and all, on a machine without your library,
+or after the library has moved on. Its own copy comes first; the library is
+only asked for a footprint the drawing doesn't have yet. Saving a footprint
+to the library from the drawing (**Save Footprint**, editing it from the
+Footprints list, **Notch pads clear of holes**, importing a KiCad footprint
+of the same name) also replaces the drawing's copy, so the board in front of
+you changes. Other drawings keep the copy they have.
+
 Pick it in the part's details, or in its placement's details on the PCB:
 clicking **Footprint** turns the library sidebar's Footprints list into a
 chooser: a strip at the top names the part, with **Cancel** and **Save**, a
@@ -104,7 +113,8 @@ have the same footprint.
 - **File ▸ Import ▸ KiCad Schematic…** opens a `.kicad_sch` as a drawing.
 - **File ▸ Import ▸ KiCad Board…** opens a `.kicad_pcb` as a drawing and saves
   its footprints in `Library/Footprints`, each named after the board
-  (`<board> R_0603`) so they never overwrite your own.
+  (`<board> R_0603`) so they never overwrite your own. The drawing keeps
+  its own copy of them too.
 
 ## Upgrading files
 

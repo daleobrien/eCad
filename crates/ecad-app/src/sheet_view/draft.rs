@@ -255,7 +255,14 @@ impl SheetView {
             }
             cx.update(|app| {
                 this.update(app, |view, cx| {
-                    // Look it up afresh next time, as saved, and list it.
+                    // Look it up afresh next time, as saved, and list it;
+                    // it replaces the drawing's own copy of one so named.
+                    if ecad_core::footprints::keeps(&view.drawing, &name) {
+                        ecad_core::footprints::replace(
+                            Arc::make_mut(&mut view.drawing),
+                            &footprint,
+                        );
+                    }
                     view.footprint_cache.remove(&name);
                     view.library = None;
                     cx.notify();

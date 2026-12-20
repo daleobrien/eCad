@@ -79,6 +79,12 @@ impl SheetView {
             Some(path) => match ecad_core::document::save_footprint(&footprint, &path) {
                 Err(error) => format!("Couldn't save {name}: {error:#}"),
                 Ok(()) => {
+                    // The drawing's own copy is the one notched.
+                    if self.drawing.footprints.contains_key(name) {
+                        Arc::make_mut(&mut self.drawing)
+                            .footprints
+                            .insert(name.to_string(), footprint.clone());
+                    }
                     self.footprint_cache
                         .insert(name.to_string(), Some(footprint));
                     // Work the copper out afresh with the notches.

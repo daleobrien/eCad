@@ -115,10 +115,11 @@ impl Render for SheetView {
                 if let std::collections::hash_map::Entry::Vacant(entry) =
                     self.footprint_cache.entry(placement.footprint.clone())
                 {
-                    let found = root
-                        .as_ref()
-                        .and_then(|root| ecad_core::footprints::find(root, &placement.footprint));
-                    entry.insert(found);
+                    entry.insert(ecad_core::footprints::look_up(
+                        &drawing,
+                        root.as_deref(),
+                        &placement.footprint,
+                    ));
                 }
             }
         }

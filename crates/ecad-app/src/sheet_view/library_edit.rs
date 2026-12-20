@@ -322,6 +322,12 @@ impl SheetView {
                     eprintln!("could not save {}: {error:#}", file.display());
                     return;
                 }
+                // The drawing being edited from takes the saved footprint
+                // in place of its own copy.
+                if ecad_core::footprints::keeps(&edit.drawing, &saved.name) {
+                    ecad_core::footprints::replace(Arc::make_mut(&mut edit.drawing), &saved);
+                    edit.dirty = true;
+                }
                 self.footprint_cache.remove(&saved.name);
                 *original = saved;
             }

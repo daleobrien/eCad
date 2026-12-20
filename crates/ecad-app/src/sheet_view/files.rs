@@ -10,6 +10,7 @@ impl SheetView {
             return;
         };
         self.sync_view_state();
+        self.keep_footprints();
         match ecad_core::document::save_drawing_as(self.drawing.as_ref(), &path, self.save_text) {
             Ok(()) => self.dirty = false,
             Err(error) => eprintln!("autosave failed: {error:#}"),
@@ -46,6 +47,7 @@ impl SheetView {
         // Routes still settling after a move go in first.
         self.settle_now();
         self.sync_view_state();
+        self.keep_footprints();
         match ecad_core::document::save_drawing_as(self.drawing.as_ref(), path, self.save_text) {
             Ok(()) => {
                 self.path = Some(path.to_path_buf());
@@ -263,7 +265,11 @@ impl SheetView {
                             }
                             view.library = None;
                             view.footprint_cache.clear();
-                            view.drawing = Arc::new(imported.drawing);
+                            // The board's footprints go in the drawing too,
+                            // so it opens whole without the library.
+                            let mut drawing = imported.drawing;
+                            drawing.footprints = imported.footprints.into_iter().collect();
+                            view.drawing = Arc::new(drawing);
                             view.path = None;
                             view.display_name = name;
                             view.undo.clear();
@@ -364,6 +370,7 @@ impl SheetView {
             let _ = std::fs::create_dir_all(&dir);
             let mut written = 0usize;
             let mut failed = 0usize;
+            let mut imported = Vec::new();
             for path in paths {
                 let Ok(text) = std::fs::read_to_string(&path) else {
                     failed += 1;
@@ -379,6 +386,7 @@ impl SheetView {
                             });
                         if saved.is_some() {
                             written += 1;
+                            imported.push(footprint);
                         } else {
                             failed += 1;
                         }
@@ -392,6 +400,16 @@ impl SheetView {
             eprintln!("KiCad footprints: {written} imported, {failed} failed");
             cx.update(|app| {
                 this.update(app, |view, cx| {
+                    // What was imported takes the place of the drawing's
+                    // own copies of it.
+                    for footprint in &imported {
+                        if ecad_core::footprints::keeps(&view.drawing, &footprint.name) {
+                            ecad_core::footprints::replace(
+                                Arc::make_mut(&mut view.drawing),
+                                footprint,
+                            );
+                        }
+                    }
                     view.footprint_cache.clear();
                     view.library = None;
                     cx.notify();

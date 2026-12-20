@@ -79,6 +79,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing | 19 | Placements' `locked`. |
 | Drawing | 20 | Boards' `keepouts`. |
 | Drawing | 21 | Vias' `net`. An older app keeps it and finds a via's net from its copper only, so a via that only a pour reaches stays apart from it. |
+| Drawing | 22 | `footprints`, the drawing's own copy of each footprint its board uses. An older app keeps them but goes on using the library's. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -150,6 +151,7 @@ file.
 | `swapped` | Pin and gate swaps made and not yet reviewed, each `{"parts": ["<part>", …], "pins": [1, 2], "text": "R3: pins 1 and 2 swapped"}`: the placed parts it changed and the pin numbers to mark on them (`pins` left out for all their pins, a gate swap). Missing means none. |
 | `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`, and `style`, how the new router draws them (`"diagonal"`, 45°, if missing, or `"anyAngle"`). Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
 | `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width`, `clearance` and `style` replacing the base's (missing keeps them). Written only when there are some. |
+| `footprints` | The footprints the board uses, by the name its placements and parts give (`"0603"`, `"Lib:0603"`), each the same body a `.ecadfoot` file holds (below). The drawing's own copy is used before the library's, so the board opens whole without the library. Saving keeps one for each footprint the board uses that was found, and leaves out the rest. Written only when there are some. |
 
 A **page** has a `name` (unique, ignoring case), its `parts`, and, on at most
 one page of the drawing, the PCB as `board`.
@@ -186,7 +188,8 @@ or a symbol is a part of several.
 | `grouped_placements` | For a group: the board placements of the parts it was made from, taken off the board while grouped and put back when it is exploded. |
 
 A part belongs on the board when it has `info` and at least one pin; its
-`footprint` names a file in the library's `Footprints/` folder.
+`footprint` names the drawing's own copy in `footprints`, or else a file in
+the library's `Footprints/` folder.
 
 ### Primitives
 
@@ -366,7 +369,10 @@ copy.
 ```
 
 A footprint is named after its file: a part with the footprint `0603` uses
-`Footprints/0603.ecadfoot` (a KiCad-style `Library:0603` looks up `0603`).
+`Footprints/0603.ecadfoot` (a KiCad-style `Library:0603` looks up `0603`),
+unless the drawing keeps its own copy (`footprints`, above). A drawing's
+copies are footprints of the current footprint version, so a new footprint
+version must upgrade them too.
 Its millimetres have y up, with the origin at the footprint's centre.
 
 A footprint's **faces** are its own: its *front* is the face its part sits

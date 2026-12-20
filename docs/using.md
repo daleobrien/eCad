@@ -978,9 +978,13 @@ the same control: a grey strip with the chosen option raised in white.
   automatic (a part with a spark) and by hand (a part with a pointer).
 - Selecting a part on the schematic shows its footprint selected on the PCB,
   and selecting a footprint shows its part selected on the schematic.
-- A part whose footprint isn't in the library still gets a place on the
-  board, as an amber box with its reference and a question mark; the design
-  check names it. Give it a footprint the library has (or import the
+- The drawing keeps its own copy of every footprint its board uses, so it
+  opens whole without the library (see Footprints in
+  [`library.md`](library.md)). A drawing
+  saved before this gets them the next time it's saved.
+- A part whose footprint is neither in the drawing nor in the library still
+  gets a place on the board, as an amber box with its reference and a
+  question mark; the design check names it. Give it a footprint the library has (or import the
   footprint) and it's drawn properly.
 - Click a footprint to select it; drag to place it in 0.5 mm steps (**⌥** for
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.

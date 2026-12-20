@@ -33,33 +33,30 @@ impl SheetView {
         self.board_synced = Arc::downgrade(&self.drawing);
     }
 
-    /// Look up every footprint the schematic's parts and the board name.
-    fn cache_board_footprints(&mut self) {
-        let mut names: Vec<String> = self
-            .drawing
-            .board_parts()
-            .into_iter()
-            .filter_map(|part| part.info.as_ref())
-            .map(|info| info.footprint.trim().to_string())
-            .filter(|name| !name.is_empty())
-            .collect();
-        if let Some(board) = self
-            .drawing
-            .board_page_index()
-            .and_then(|i| self.drawing.pages[i].board.as_ref())
-        {
-            names.extend(board.placements.iter().map(|p| p.footprint.clone()));
-        }
+    /// Look up every footprint the schematic's parts and the board name:
+    /// the drawing's own copy first, then the library's.
+    pub(crate) fn cache_board_footprints(&mut self) {
+        let mut names = ecad_core::footprints::used_names(&self.drawing);
         names.retain(|name| !self.footprint_cache.contains_key(name));
         if names.is_empty() {
             return;
         }
         let root = crate::library_location::library_root();
         for name in names {
-            let found = root
-                .as_ref()
-                .and_then(|root| ecad_core::footprints::find(root, &name));
+            let found = ecad_core::footprints::look_up(&self.drawing, root.as_deref(), &name);
             self.footprint_cache.insert(name, found);
+        }
+    }
+
+    /// Keep the drawing's own copies of the footprints its board uses, as
+    /// loaded, so it is saved whole and opens without the library.
+    pub(crate) fn keep_footprints(&mut self) {
+        self.cache_board_footprints();
+        let cache = &self.footprint_cache;
+        let kept =
+            ecad_core::footprints::kept(&self.drawing, |name| cache.get(name).cloned().flatten());
+        if kept != self.drawing.footprints {
+            Arc::make_mut(&mut self.drawing).footprints = kept;
         }
     }
 

@@ -59,6 +59,7 @@ cover: ## Redraw docs/cover.png from the library
 # (git-ignored); ARGS go to `ecad-eval run` (every core is used
 # unless they set --jobs; without TYPE the box is sized to the jobs at
 # once). Needs ECAD_CORPUS and AWS credentials.
+#   make eval-ec2 NAME=core TYPE=c8g.24xlarge HOURS=3 ARGS='--split core --jobs 64 --pictures failed'
 #   make eval-ec2 NAME=full HOURS=30
 #   make eval-ec2 NAME=quick TYPE=c8g.4xlarge HOURS=1 ARGS='--boards PAW3222 --steps 600'
 #   make eval-ec2 NAME=full HOURS=30 RESUME=1    # after spot took the box

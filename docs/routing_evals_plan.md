@@ -882,7 +882,7 @@ the struct's doc which stayed constants and why.
 - **Its check:** a `core` run before and after gives the same copper hash
   on every board. E3a changes no behaviour.
 
-#### E3b: splits
+#### E3b: splits (done 2026-12-20)
 
 `crates/ecad-eval/splits.json`, made once by `ecad-eval split` and
 committed before any tuning. Changing it later takes a progress-log entry
@@ -901,6 +901,20 @@ saying why.
   E1c's test 3 made it first, as `crates/ecad-eval/core.txt`; `split`
   must give the same ids (a test says so), and then `core.txt` goes.
   It is the baseline's split: `baseline.json` is a `core` run.
+
+**Built 2026-12-20** (`split.rs`): `ecad-eval split` deals the corpus at
+1e999b4 into held-out 59, train 176, quick 27 and core 52, and wrote
+`crates/ecad-eval/splits.json` (pretty JSON, an id a line, the corpus
+commit for reference). `split --check` deals again and fails if the
+lists differ. The binary carries the committed file, so `run --split
+held-out|train|quick|core|all` needs no path; `--boards` then picks
+within it. Its `core` is `core.txt`'s 52 ids exactly, so `core.txt` is
+gone: a test checks `core` against `baseline.json`'s boards, which
+needs no corpus, and with `ECAD_CORPUS` set it deals the corpus again
+and checks every list. The six strata come from the corpus's
+`splits.json` and `groups.json`, and `split` refuses a board in none or
+two. `eval_ec2.sh` sizes the box from `--split`'s count. The baseline
+run is now `ARGS="--split core --jobs 64 --pictures failed"`.
 
 #### E3c: the search
 
@@ -948,7 +962,7 @@ confirming.
 | E1b (done) | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | repeats to the same hashes (leaks fixed); **(changed)** the full run moved to E2 |
 | E2 (done 2026-12-20) | `score.rs`, `compare`, `baseline`; `baseline.json` from the `core3` run at 0c84482, committed | a run against itself is all "same"; a worse setting shows its boards |
 | E3a (done 2026-12-20) | `Tuning`, the constants moved | a `core` run with the same hashes (on the laptop: 24 `core` boards, see E3a) |
-| E3b | `split`, `splits.json` | committed before any `tune` |
+| E3b (done 2026-12-20) | `split`, `splits.json` | committed before any `tune` |
 | E3c | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |
 
 ### E1a: what was built (done)
@@ -1285,7 +1299,8 @@ interruption has no line and is run again.
    the same way) is then inside `core`, and `core` inside `train`. The
    run session writes the ids to `crates/ecad-eval/core.txt`, one a line
    (names only, the manifest's, CC0) and runs with
-   `--boards $(paste -sd, crates/ecad-eval/core.txt)`.
+   `--boards $(paste -sd, crates/ecad-eval/core.txt)`. (Since E3b,
+   `--split core`, from `splits.json`; `core.txt` is gone.)
 
    **`--boards` (done 2026-12-20):** it matched parts of ids, so three
    of `core`'s names each took one more board (`fanpico_31b08e`,

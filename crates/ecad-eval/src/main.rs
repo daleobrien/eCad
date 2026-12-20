@@ -9,7 +9,7 @@
 //!   drawing. `run` starts it as a child with `--child` (stage lines too),
 //!   `--out <dir>` (where its notes and picture go), `--pictures` and
 //!   `--pass`.
-//! - `ecad-eval run --name <n> [--routers r,…] [--boards part,…]
+//! - `ecad-eval run --name <n> [--routers r,…] [--boards part,…] [--split s]
 //!   [--steps N | --seconds S] [--jobs N] [--threads N] [--limit S]
 //!   [--extra a.ecad,…] [--repeat 2] [--resume] [--pictures failed|all]
 //!   [--settings file.json]`
@@ -30,6 +30,10 @@
 //!   totals, ratios and a verdict, then the boards worse and better (E2).
 //! - `ecad-eval baseline <run> [--out file]` writes the run as
 //!   `crates/ecad-eval/baseline.json`.
+//! - `ecad-eval split [--out file] [--check]` deals the corpus's boards
+//!   into held-out, train, quick and core (`split`, E3b) and writes
+//!   `crates/ecad-eval/splits.json`, or checks the committed one; `run
+//!   --split <name>` runs one of them (`all`, every board).
 //!
 //! `--settings` is routing's tuning for the run (`ecad_core::tuning`, E3):
 //! a JSON file naming only what it changes; `run` records what it changes
@@ -54,6 +58,7 @@ mod pool;
 mod result;
 mod routers;
 mod score;
+mod split;
 #[cfg(test)]
 mod tests;
 
@@ -109,7 +114,8 @@ fn main() -> Result<()> {
         ("run", []) => run(&flags),
         ("compare", [base, new]) => compare_runs(base, new, &flags),
         ("baseline", [run]) => write_baseline(run, &flags),
-        ("one" | "run" | "compare" | "baseline", _) => {
+        ("split", []) => write_splits(&flags),
+        ("one" | "run" | "compare" | "baseline" | "split", _) => {
             bail!("{command}: wrong arguments {positional:?}\n{USAGE}")
         }
         _ => bail!("no command {command:?}\n{USAGE}"),
@@ -120,18 +126,20 @@ const USAGE: &str = "usage:
   ecad-eval one (--board <id> | --extra <drawing.ecad>) --router <r>
                 [--steps N | --seconds S] [--settings file.json] [--corpus dir]
   ecad-eval run --name <n> [--routers r,…] [--boards part,…]
+                [--split held-out|train|quick|core|all]
                 [--steps N | --seconds S] [--jobs N] [--threads N]
                 [--limit S] [--extra a.ecad,…] [--repeat N] [--resume]
                 [--pictures failed|all] [--settings file.json] [--corpus dir]
   ecad-eval compare <base> <new> [--router r] [--md file]
                 [--fail-on-worse] [--anyway] [--corpus dir]
   ecad-eval baseline <run> [--out file]
+  ecad-eval split [--out file] [--check] [--corpus dir]
     (a <run> is a folder under evals/ or a path; a <base> or <new> may
     also be a baseline .json file)
 routers: route, suggest-topo, suggest-maze, pathfinder";
 
 /// Flags that take no value.
-const SWITCHES: [&str; 4] = ["resume", "child", "anyway", "fail-on-worse"];
+const SWITCHES: [&str; 5] = ["resume", "child", "anyway", "fail-on-worse", "check"];
 
 /// The flags after the command: `--name value` each, or a switch alone.
 struct Flags(HashMap<String, String>);
@@ -404,6 +412,9 @@ fn run(flags: &Flags) -> Result<()> {
     let mut boards: Vec<BoardRef> = Vec::new();
     if let Some(corpus) = &corpus {
         let mut ids = board_ids(corpus)?;
+        if let Some(name) = flags.get("split") {
+            ids = in_split(ids, name)?;
+        }
         if let Some(parts) = flags.list("boards") {
             ids = picked(ids, &parts);
         }
@@ -630,6 +641,72 @@ fn compare_runs(base: &str, new: &str, flags: &Flags) -> Result<()> {
         std::process::exit(1);
     }
     Ok(())
+}
+
+/// `split`: the corpus's boards dealt into the splits (`split.rs`) and
+/// written to `--out`, else `crates/ecad-eval/splits.json`; with
+/// `--check`, compared with the committed file instead, failing if they
+/// differ (the corpus commit aside).
+fn write_splits(flags: &Flags) -> Result<()> {
+    let corpus = flags
+        .corpus()?
+        .context("give --corpus or set ECAD_CORPUS")?;
+    let ids = board_ids(&corpus)?;
+    let made = split::Splits::deal(
+        &split::strata(&corpus, &ids)?,
+        &git(&corpus, &["rev-parse", "HEAD"]),
+    );
+    let counts = |s: &split::Splits| {
+        format!(
+            "held-out {}, train {}, quick {}, core {}",
+            s.held_out.len(),
+            s.train.len(),
+            s.quick.len(),
+            s.core.len()
+        )
+    };
+    if flags.has("check") {
+        let committed = split::committed();
+        let same = split::Splits {
+            corpus_commit: committed.corpus_commit.clone(),
+            ..made.clone()
+        } == committed;
+        if !same {
+            bail!(
+                "the corpus deals differently from the committed splits.json: made {}, committed {}",
+                counts(&made),
+                counts(&committed)
+            );
+        }
+        eprintln!("splits.json is as the corpus deals it ({})", counts(&made));
+        return Ok(());
+    }
+    let out = flags.get("out").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("splits.json"),
+        PathBuf::from,
+    );
+    write_whole(&out, &made.text()?)?;
+    eprintln!("wrote {} ({})", out.display(), counts(&made));
+    Ok(())
+}
+
+/// The ids of `ids` in the committed split `name` (`all` keeps them all).
+fn in_split(ids: Vec<String>, name: &str) -> Result<Vec<String>> {
+    if name == "all" {
+        return Ok(ids);
+    }
+    let splits = split::committed();
+    let Some(wanted) = splits.named(name) else {
+        bail!(
+            "--split is one of {} or all, not {name:?}",
+            split::NAMES.join(", ")
+        );
+    };
+    let missing = wanted.iter().filter(|id| !ids.contains(id)).count();
+    if missing > 0 {
+        eprintln!("{missing} of {name}'s boards are not in this corpus");
+    }
+    Ok(ids.into_iter().filter(|id| wanted.contains(id)).collect())
 }
 
 /// `baseline`: `run` as `baseline.json` (`--out`, else

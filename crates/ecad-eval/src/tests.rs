@@ -4,7 +4,7 @@
 //! routed by every router: everything routed, nothing in the gate, and
 //! the same copper twice. Then the budgets, the picture and the repeat
 //! check, and E2's verdicts, ratios, compare and baseline, from
-//! hand-written lines.
+//! hand-written lines; and E3b's splits.
 
 use std::path::PathBuf;
 
@@ -423,4 +423,64 @@ fn a_board_that_finishes_where_it_was_killed_is_better() {
     let (base, new) = (Totals::of([&killed]), Totals::of([&finished]));
     let verdict = run_verdict(&base, &new, &Ratios::of(&[(&killed, &finished)]));
     assert_eq!(verdict, "better: 1 fewer failed, 1 more breaking rules");
+}
+
+#[test]
+fn the_split_rule_takes_a_quarter_of_each_stratum_by_hash() {
+    use crate::split::{fnv1a, quarter, Splits};
+    assert_eq!(
+        [2, 5, 6, 7, 20, 35, 92].map(quarter),
+        [0, 1, 1, 2, 5, 9, 23]
+    );
+    let stratum =
+        |tag: &str, n: usize| -> Vec<String> { (0..n).map(|i| format!("{tag}{i}")).collect() };
+    let strata = [stratum("a", 2), stratum("b", 20), stratum("c", 7)];
+    let splits = Splits::deal(&strata, "x");
+    assert_eq!(splits.held_out.len(), 5 + 2);
+    assert_eq!(splits.train.len(), 29 - 7);
+    assert_eq!(splits.core.len(), 2 + 10 + 5);
+    assert_eq!(splits.quick.len(), 2 + 5 + 5);
+    let mut b = strata[1].clone();
+    b.sort_by_key(|id| fnv1a(id));
+    assert!(b[..5].iter().all(|id| splits.held_out.contains(id)));
+    assert!(b[5..15].iter().all(|id| splits.core.contains(id)));
+    assert!(!splits.core.contains(&b[15]));
+    // The same strata in another order deal the same boards.
+    let again = Splits::deal(
+        &[strata[2].clone(), strata[0].clone(), strata[1].clone()],
+        "x",
+    );
+    assert_eq!(again, splits);
+}
+
+#[test]
+fn the_committed_splits_nest_and_core_is_the_baselines_boards() {
+    let splits = crate::split::committed();
+    let counts = [
+        splits.held_out.len(),
+        splits.train.len(),
+        splits.quick.len(),
+        splits.core.len(),
+    ];
+    assert_eq!(counts, [59, 176, 27, 52]);
+    assert!(splits.quick.iter().all(|id| splits.core.contains(id)));
+    assert!(splits.core.iter().all(|id| splits.train.contains(id)));
+    assert!(splits.held_out.iter().all(|id| !splits.train.contains(id)));
+    let baseline: crate::compare::Baseline =
+        serde_json::from_str(include_str!("../baseline.json")).unwrap();
+    let boards: std::collections::BTreeSet<&str> =
+        baseline.results.iter().map(|l| l.board.as_str()).collect();
+    assert_eq!(
+        boards.into_iter().collect::<Vec<_>>(),
+        splits.core.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+    // With the corpus at hand, it still deals the committed file.
+    if let Some(corpus) = std::env::var_os("ECAD_CORPUS").map(PathBuf::from) {
+        let ids = crate::board_ids(&corpus).unwrap();
+        let made = crate::split::Splits::deal(&crate::split::strata(&corpus, &ids).unwrap(), "");
+        assert_eq!(made.train, splits.train);
+        assert_eq!(made.held_out, splits.held_out);
+        assert_eq!(made.quick, splits.quick);
+        assert_eq!(made.core, splits.core);
+    }
 }

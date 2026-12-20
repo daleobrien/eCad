@@ -27,7 +27,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `crates/ecad-eval/` — the routing eval (binary `ecad-eval`): KiCad corpus
   boards routed by each router and judged, a JSON line each; `compare`
   sets two runs side by side (`score.rs`, `compare.rs`) and `baseline`
-  writes `baseline.json` (`docs/routing_evals_plan.md`, E1–E3).
+  writes `baseline.json` (`docs/routing_evals_plan.md`, E1–E3); `split`
+  deals the boards into `splits.json` (held-out, train, quick, core;
+  `split.rs`), which `run --split` runs.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`.

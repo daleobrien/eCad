@@ -240,15 +240,23 @@ eval_arg() {
 }
 # Words in a comma list.
 count_list() { printf '%s' "$1" | tr ',' '\n' | grep -c .; }
+# Boards in a split of the committed splits.json (an id a line in its list).
+count_split() {
+    awk -v want="\"$1\": [" 'index($0, want) { on = 1; next }
+        on && /]/ { exit } on { n++ } END { print n + 0 }' \
+        "$REPO/crates/ecad-eval/splits.json"
+}
 # Jobs at once: --jobs if given, but never more than there are jobs left
 # (boards × routers × passes, less the lines a --resume already has). The
 # boards are --boards' entries (each names one board here: a whole id is
-# that board alone, though a part of an id may match more) or the whole
-# corpus; --extra adds its own.
+# that board alone, though a part of an id may match more), else --split's
+# count, else the whole corpus; --extra adds its own.
 jobs_wanted() {
     local boards routers passes work asked
     if [ -n "$(eval_arg boards '')" ]; then
         boards="$(count_list "$(eval_arg boards '')")"
+    elif [ -n "$(eval_arg split '')" ] && [ "$(eval_arg split '')" != all ]; then
+        boards="$(count_split "$(eval_arg split '')")"
     else
         boards="$(find "$ECAD_CORPUS/boards" -mindepth 2 -maxdepth 2 \
             -name unrouted.kicad_pcb 2>/dev/null | wc -l | tr -d ' ')"

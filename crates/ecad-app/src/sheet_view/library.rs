@@ -116,6 +116,7 @@ impl SheetView {
             .map(ecad_core::footprints::names)
             .unwrap_or_default();
         self.library_thumbs.clear();
+        self.footprints_kept.clear();
         self.library = Some(scan_library(root));
         if self.library_default_collapsed {
             self.fold_library_categories();
@@ -197,10 +198,17 @@ impl SheetView {
             .children(banner)
             .child(switch_row)
             .children(self.library_search_field(cx));
+        // Not while a footprint is being chosen: the list picks then.
+        let only_here = self
+            .footprint_choice
+            .is_none()
+            .then(|| self.only_in_drawing_note(tab))
+            .flatten();
         let rows = div()
             .flex()
             .flex_col()
             .gap(px(1.0))
+            .children(only_here)
             .children(self.footprint_choice_none_row(cx))
             .child(rows);
         div()
@@ -335,6 +343,17 @@ impl SheetView {
                 this.edit_library_part(&rel, cx)
             })
         });
+        // Copies the library file would redraw: Update brings them up.
+        let update = (self.library_edit.is_none() && self.copies_behind(entry) > 0).then(|| {
+            let entry = entry.clone();
+            super::library_behind::row_action(
+                ("library-part-update", index),
+                "Update copies",
+                "Copies in this drawing are from an older version: redraw them from the library",
+                cx,
+                move |this, cx| this.update_copies_from_library(&entry, cx),
+            )
+        });
         library_row(("library-part", index), depth)
             .child(part_thumb(self.library_thumbs.part(&entry.path)))
             .child(row_name(label, self.library_query()))
@@ -345,6 +364,7 @@ impl SheetView {
                     .text_color(rgb(palette::TEXT_QUIET))
                     .child(format!("{count} units"))
             }))
+            .children(update)
             .children(edit)
             .on_drag(drag, move |drag: &LibraryDrag, _offset, _window, cx| {
                 cx.new(|_| LibraryDragPreview::new(drag, sheet))

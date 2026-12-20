@@ -241,9 +241,31 @@ impl SheetView {
                 move |this, cx| this.edit_footprint(&name, cx),
             )
         });
+        // The library's differs from the drawing's own copy: Update takes
+        // the library's, Keep leaves the drawing's.
+        let behind = (self.library_edit.is_none() && self.footprint_behind(name)).then(|| {
+            let (update, keep) = (name.clone(), name.clone());
+            [
+                super::library_behind::row_action(
+                    ("library-footprint-update", index),
+                    "Update",
+                    "The library's footprint differs from this drawing's copy: use the library's",
+                    cx,
+                    move |this, cx| this.update_footprint_from_library(&update, cx),
+                ),
+                super::library_behind::row_action(
+                    ("library-footprint-keep", index),
+                    "Keep",
+                    "Keep this drawing's copy as it is",
+                    cx,
+                    move |this, cx| this.keep_footprint(&keep, cx),
+                ),
+            ]
+        });
         library_row(("library-footprint", index), depth)
             .child(footprint_thumb(self.library_thumbs.footprint(name)))
             .child(row_name(name.clone(), self.library_query()))
+            .children(behind.into_iter().flatten())
             .children(edit)
             .into_any_element()
     }

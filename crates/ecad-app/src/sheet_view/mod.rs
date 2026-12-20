@@ -46,6 +46,7 @@ mod knowledge_card;
 mod layers_panel;
 mod lengths_view;
 mod library;
+mod library_behind;
 mod library_edit;
 mod library_folder;
 mod library_rows;
@@ -193,6 +194,9 @@ pub struct SheetView {
     library: Option<Vec<LibraryEntry>>,
     /// The names of the library's footprints, read with `library`.
     library_footprints: Vec<String>,
+    /// Footprints whose library file differs from the drawing's copy that
+    /// Keep has left as they are, until the library is read again.
+    footprints_kept: HashSet<String>,
     /// Which list the library sidebar shows.
     library_tab: LibraryTab,
     /// The library sidebar's search box, while it's open.

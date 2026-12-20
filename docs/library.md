@@ -85,6 +85,17 @@ Footprints list, **Notch pads clear of holes**, importing a KiCad footprint
 of the same name) also replaces the drawing's copy, so the board in front of
 you changes. Other drawings keep the copy they have.
 
+When the library has moved on, the Library activity says so. A footprint
+whose library file differs from the open drawing's copy has **Update** and
+**Keep** on its row: **Update** takes the library's and redraws the board
+(one undo step); **Keep** leaves the drawing's and hides the mark until the
+library is read again. A library part some of whose linked copies its file
+would draw differently (their drawing, not where their labels are) has
+**Update copies**, which redraws them as editing the part does. A note at
+the head of each list names what the drawing keeps that the library
+doesn't have: footprints, or the library parts its copies are linked to.
+Those go on working from the drawing; nothing is lost.
+
 Pick it in the part's details, or in its placement's details on the PCB:
 clicking **Footprint** turns the library sidebar's Footprints list into a
 chooser: a strip at the top names the part, with **Cancel** and **Save**, a

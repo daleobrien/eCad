@@ -2383,3 +2383,11 @@ original Swift sources have been removed from the repository.
 - `DRAWING_VERSION` 3, revision 0; `migrate` 2 → 3 is a no-op; `newer_note` only counts revisions of the version this app writes.
 - 36Keys (a copy): the text form from 422 KB to 294 KB; 18 parts from 2 shapes, with 69 items of their own (mostly labels); gzipped 19.6 KB, with the two footprints L2 added (21.6 KB after L2 alone). It comes back the same and its text is stable on re-saving.
 - Fixture `drawing-v3.json` (three switches: as drawn, turned 30°, turned and flipped); tests `version_three_saves_each_shape_copies_share_once` (`format.rs`, and the newer-note test now checks a version 2 file isn't "newer") and `tests/part_store.rs`: copies at different places, turned by quarter turns and flipped, turned 30° and 47.5°, a copy's own edits kept, a copy edited past its shape and a lone part saved whole, groups' and blocks' parts, the same bytes on saving again, and a missing shape refused by the part's id.
+
+### 2026-12-21 — L4: marking what's behind the library
+
+- The Library activity marks a footprint whose library file differs from the open drawing's copy (`footprints::behind`, through `kept_copy`) with **Update** (`SheetView::update_footprint_from_library`: `footprints::replace`, one undo step, the footprint cache cleared) and **Keep** (`keep_footprint`, a `footprints_kept` set cleared when the library is read again). A library part some of whose linked copies its file would redraw differently has **Update copies** (`part_library::copies_behind`, which rebuilds each copy on its own with `refresh_copies` and compares the drawing with `part_store::close`, labels left out; the button runs `refresh_copies`).
+- A note at the head of each list names what the drawing keeps that the library lacks: `footprints::only_in_drawing` (by the last `:` segment, ignoring case) and `part_library::links_missing`.
+- New `sheet_view/library_behind.rs` (the checks, actions, note and `row_action` button); rows in `library.rs` and `library_rows.rs`. No saved field.
+- Not in the design check, unlike the plan: it has no finding that isn't a problem.
+- Tests: `tests/behind_library.rs` (a footprint behind and not, by case; footprints only in the drawing; copies behind before and after `refresh_copies`, a moved label not counting; missing library parts named once).

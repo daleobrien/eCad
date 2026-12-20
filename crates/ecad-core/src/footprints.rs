@@ -8,7 +8,8 @@
 //! A drawing also keeps its own copy of each footprint its board uses
 //! (`Drawing::footprints`), so it opens whole without the library. Its copy
 //! comes first ([`look_up`], [`for_board`]); [`kept`] works out the copies
-//! to save.
+//! to save, and [`behind`] and [`only_in_drawing`] say where the library
+//! has moved on from it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -116,6 +117,33 @@ pub fn replace(drawing: &mut Drawing, footprint: &Footprint) -> bool {
         drawing.footprints.insert(name.clone(), footprint.clone());
     }
     !names.is_empty()
+}
+
+/// The drawing's own copy of footprint `name`, kept under its own name or
+/// a KiCad-style one ending in it.
+pub fn kept_copy<'a>(drawing: &'a Drawing, name: &str) -> Option<&'a Footprint> {
+    kept_as(drawing, name)
+        .first()
+        .and_then(|key| drawing.footprints.get(key))
+}
+
+/// Whether the drawing keeps its own copy of footprint `name` and the
+/// library's (`library`) differs from it: the library has moved on.
+pub fn behind(drawing: &Drawing, name: &str, library: &Footprint) -> bool {
+    kept_copy(drawing, name).is_some_and(|kept| kept != library)
+}
+
+/// The footprints the drawing keeps that the library doesn't have, by the
+/// names the drawing keeps them under: `library` is the library's footprint
+/// names ([`names`]), matched as [`path_of`] matches a file.
+pub fn only_in_drawing(drawing: &Drawing, library: &[String]) -> Vec<String> {
+    let last = |key: &str| key.rsplit(':').next().unwrap_or(key).trim().to_lowercase();
+    drawing
+        .footprints
+        .keys()
+        .filter(|name| !library.iter().any(|have| have.to_lowercase() == last(name)))
+        .cloned()
+        .collect()
 }
 
 /// Whether the drawing keeps its own copy of footprint `name`.

@@ -1,7 +1,9 @@
 //! Turning drawing on the sheet into a library part: giving a group its own
 //! details (so it has a reference, value, footprint…), the definition that
 //! is saved to the library for it, and redrawing the other copies of a
-//! library part when it is saved again.
+//! library part when it is saved again, and telling which copies are
+//! behind the library (`copies_behind`) or linked to a part it no longer
+//! has (`links_missing`).
 //!
 //! A library part is drawn about its own origin, which is where it lands on
 //! the grid when placed, so the definition is the part moved to put its
@@ -11,7 +13,7 @@
 use crate::geometry::Pt;
 use uuid::Uuid;
 
-use crate::model::{unit_letter, Drawing, Part, PartInfo, Unit, UnitDrawing};
+use crate::model::{unit_letter, Drawing, Page, Part, PartInfo, Unit, UnitDrawing};
 use crate::primitive::{Extent, Transform};
 
 /// Give a group of drawing (a part with no details) the details of a part,
@@ -106,6 +108,58 @@ pub fn refresh_copies(drawing: &mut Drawing, path: &str, definition: &Part, exce
         }
     }
     redrawn
+}
+
+/// How many of the drawing's copies of library part `path` its library
+/// `definition` would redraw differently: their drawing, not where their
+/// labels are. Those copies are behind the library.
+pub fn copies_behind(drawing: &Drawing, path: &str, definition: &Part) -> usize {
+    let drawn = |part: &Part| -> Vec<crate::model::Primitive> {
+        part.items
+            .iter()
+            .filter(|item| item.field.is_none())
+            .cloned()
+            .collect()
+    };
+    drawing
+        .pages
+        .iter()
+        .flat_map(|page| &page.parts)
+        .filter(|part| part.link.as_ref().is_some_and(|link| link.path == path))
+        .filter(|part| {
+            let mut alone = Drawing {
+                pages: vec![Page {
+                    parts: vec![(*part).clone()],
+                    ..Page::new("")
+                }],
+                ..Drawing::default()
+            };
+            refresh_copies(&mut alone, path, definition, Uuid::nil());
+            let (was, now) = (drawn(part), drawn(&alone.pages[0].parts[0]));
+            was.len() != now.len()
+                || !was
+                    .iter()
+                    .zip(&now)
+                    .all(|(a, b)| crate::part_store::close(a, b))
+        })
+        .count()
+}
+
+/// The library parts the drawing's copies are linked to that aren't in the
+/// library (`library`, its parts' paths): the copies keep working, drawn
+/// as they are.
+pub fn links_missing(drawing: &Drawing, library: &[&str]) -> Vec<String> {
+    let mut missing: Vec<String> = drawing
+        .pages
+        .iter()
+        .flat_map(|page| &page.parts)
+        .filter_map(|part| part.link.as_ref())
+        .map(|link| link.path.clone())
+        .filter(|path| !library.contains(&path.as_str()))
+        .collect();
+    missing.sort();
+    missing.dedup();
+    missing
 }
 
 /// Library part `definition` laid out on an editing sheet with its origin

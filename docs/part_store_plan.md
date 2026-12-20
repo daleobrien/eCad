@@ -28,7 +28,7 @@ Phases are **L1–L4**. Each is one commit-sized step that leaves
 | L1 | Measure first | done |
 | L2 | Footprints in the drawing | done |
 | L3 | Shapes saved once | done |
-| L4 | Behind the library: mark and update | Sonnet, medium |
+| L4 | Behind the library: mark and update | done |
 
 ## Footprints in the drawing (L2)
 
@@ -221,8 +221,16 @@ on:
 
 ### L4: behind the library
 
-- [ ] Footprints and linked copies marked when the library differs;
+- [x] Footprints and linked copies marked when the library differs;
   **Update** and **Keep** for footprints, **Update copies** for parts; a
   missing library file noted.
-- [ ] Tests for each mark and update; `docs/using.md` and
+- [x] Tests for each mark and update; `docs/using.md` and
   `docs/library.md`.
+
+  **Done (2026-12-21):** the marks are in the Library activity's rows
+  (`sheet_view/library_behind.rs`), worked out by
+  `footprints::behind`, `footprints::only_in_drawing`,
+  `part_library::copies_behind` and `part_library::links_missing`. The
+  design check doesn't name behind footprints: it has no kind of finding
+  that isn't a problem, and the Library rows say it where it can be acted
+  on. **Keep** lasts until the library is read again; it isn't saved.

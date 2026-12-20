@@ -45,6 +45,7 @@ impl SheetView {
             palette_drag: None,
             library: None,
             library_footprints: Vec::new(),
+            footprints_kept: HashSet::new(),
             library_tab: LibraryTab::default(),
             library_search: None,
             command_palette: None,

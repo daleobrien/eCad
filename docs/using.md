@@ -991,6 +991,10 @@ the same control: a grey strip with the chosen option raised in white.
   opens whole without the library (see Footprints in
   [`library.md`](library.md)). A drawing
   saved before this gets them the next time it's saved.
+- When the library's footprint or part differs from the drawing's, its row
+  in the Library activity shows **Update** and **Keep** (footprints) or
+  **Update copies** (parts), and a note names what the library no longer
+  has.
 - A part whose footprint is neither in the drawing nor in the library still
   gets a place on the board, as an amber box with its reference and a
   question mark; the design check names it. Give it a footprint the library has (or import the

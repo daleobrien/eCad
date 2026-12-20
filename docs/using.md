@@ -1393,9 +1393,13 @@ the same control: a grey strip with the chosen option raised in white.
   bend and 5 mm a sharp bend, over the connections' straight length, with
   a little for the worst detour and for room to spare. A score of 1.00 is
   every connection straight with no vias or bends. Click one, or press
-  **↑**/**↓**, to see it as ghosts instead; **Lay route** (or **Return**)
-  lays the one shown as one undo, and **Dismiss** (or **Esc**) puts them
-  away. Nothing is laid until you choose; changing the board drops them.
+  **↑**/**↓**, to see it as ghosts instead; **Lay** (or **Return**) lays
+  every connection the one shown routed, as one undo; the button says how
+  many ("Lay all 12", or "Lay 30 of 40 routed", the rest left to route).
+  While the run is going, **Lay best so far** stops it and lays the best
+  way found until then (**Stop** puts them all away), and **Dismiss** (or
+  **Esc**) puts them away. Nothing is laid until you choose; changing the
+  board drops them.
   When no way routes anything there is nothing to lay: the card lists
   each engine's reasons instead (a clearance one says which part to
   move, and by how much), and each way that failed is listed on its own.

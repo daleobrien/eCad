@@ -5,8 +5,9 @@
 //! ([`ecad_core::suggest::cost`]: clashes, then unrouted, then length,
 //! vias, bends and detours). When the run ends the best is shown as ghosts
 //! and the top few are listed, best first, each with how it scores. Click
-//! one, or press ↑ ↓, to see it instead; **Lay route** (or Return) lays the
-//! one shown as one undo; **Dismiss** (or Esc) puts them away. Changing the
+//! one, or press ↑ ↓, to see it instead; **Lay** (or Return) lays every
+//! connection the one shown routed, as one undo, and **Lay best so far**
+//! does the same mid-run; **Dismiss** (or Esc) puts them away. Changing the
 //! board drops them.
 
 use std::sync::{Mutex, Weak};
@@ -155,6 +156,16 @@ impl SheetView {
         }
     }
 
+    /// Stop trying more ways, keeping those found, and lay the best.
+    pub(crate) fn lay_best_so_far(&mut self, cx: &mut Context<Self>) {
+        self.stop_routing();
+        self.show_best_candidate(cx);
+        if self.suggesting.is_some() {
+            self.accept_all_suggestions(cx);
+        }
+        cx.notify();
+    }
+
     /// Show the next candidate in rank order (`by` 1) or the one before
     /// (`by` -1), as ghosts. Whether there were candidates to step through.
     pub(crate) fn step_candidate(&mut self, by: isize, cx: &mut Context<Self>) -> bool {
@@ -207,22 +218,43 @@ impl SheetView {
         let (c, list) = self.candidates_now()?;
         let mut out = card();
         if c.running {
+            let any_routed = list.iter().any(|c| c.routed > 0);
             return Some(
                 out.child(quiet(format!(
                     "Trying every engine every way: {} of {} done…",
                     list.len(),
                     c.ways
                 )))
-                .child(action_button(
-                    cx,
-                    "candidates-stop",
-                    "Stop",
-                    false,
-                    |this, cx| {
-                        this.dismiss_candidates();
-                        cx.notify();
-                    },
-                )),
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(6.0))
+                        .children(any_routed.then(|| {
+                            action_button_at(
+                                cx,
+                                "candidates-lay-best",
+                                0,
+                                "Lay best so far",
+                                true,
+                                |this, cx| this.lay_best_so_far(cx),
+                            )
+                            .tooltip(super::help::help_tip(
+                                "Lay best so far",
+                                "Stop trying, and lay every connection the best way found so far routed.",
+                            ))
+                        }))
+                        .child(action_button(
+                            cx,
+                            "candidates-stop",
+                            "Stop",
+                            false,
+                            |this, cx| {
+                                this.dismiss_candidates();
+                                cx.notify();
+                            },
+                        )),
+                ),
             );
         }
         if list.is_empty() {
@@ -375,28 +407,29 @@ impl SheetView {
                 ));
             }
         }
-        let shown_rank = c
-            .shown
-            .and_then(|s| ranked.iter().position(|&i| i == s))
-            .map_or(1, |r| r + 1);
-        let can_lay = c
+        let lay = c
             .shown
             .and_then(|s| list.get(s))
-            .is_some_and(|s| s.routed > 0);
+            .filter(|s| s.routed > 0)
+            .map(|s| lay_label(s.routed, s.suggestions.len()));
         out = out
             .child(
                 div()
                     .flex()
                     .gap(px(6.0))
-                    .children(can_lay.then(|| {
+                    .children(lay.map(|label| {
                         action_button_at(
                             cx,
                             "candidates-lay",
                             0,
-                            format!("Lay route {shown_rank}"),
+                            label,
                             true,
                             |this, cx| this.accept_all_suggestions(cx),
                         )
+                        .tooltip(super::help::help_tip(
+                            "Lay",
+                            "Lay every connection the route shown found a way for, as one undo. The rest stay to route.",
+                        ))
                     }))
                     .child(action_button(
                         cx,
@@ -418,6 +451,27 @@ impl SheetView {
 
 /// Whether the candidates are named by engine ("Grid · Shortest first"),
 /// as when more than one engine ran.
+/// The lay button's words: how many of the shown way's connections it
+/// lays, "Lay all 12" when it routed every one, else "Lay 30 of 40 routed".
+fn lay_label(routed: usize, of: usize) -> String {
+    if routed >= of {
+        format!("Lay all {routed}")
+    } else {
+        format!("Lay {routed} of {of} routed")
+    }
+}
+
 fn engines_named(list: &[Candidate]) -> bool {
     list.iter().any(|c| c.name.contains(" \u{b7} "))
+}
+
+#[cfg(test)]
+mod lay_label_tests {
+    use super::lay_label;
+
+    #[test]
+    fn the_lay_button_says_how_many_it_lays() {
+        assert_eq!(lay_label(12, 12), "Lay all 12");
+        assert_eq!(lay_label(30, 40), "Lay 30 of 40 routed");
+    }
 }

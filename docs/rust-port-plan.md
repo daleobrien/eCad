@@ -2342,3 +2342,9 @@ original Swift sources have been removed from the repository.
 
 - `ecad-eval tune` on `suggest-topo` at 5aea9ca, on the laptop (6 jobs, 5,000 steps), alongside the PathFinder search, so the time ratios are rough. `quick` (`via-quick`): `topo.via_cost` 1.0 / 1.5 / 2.0 / 4.5 / 6.0 against 3.0; 1.5 best (breaking rules 5 → 3, open ratio 0.874, time 1.13), 6.0 worst. `train` (`via-train`, 176): 2.0 best (clean 20 → 23, breaking rules 26 → 24, open ratio 0.946, quality 1.007), 1.5 breaking rules 26 → 28. `held-out` (`via-held-out`, look 1): 2.0 fails, clean 9 → 8, breaking rules 10 → 12, one board failed. Route on `train` with 2.0 (`via-train-route`): clean 24 → 28, breaking rules 33 → 39. Not kept.
 - Two boards panic in spade with `via_cost` 2.0 ("Failed to locate position. This is a bug in spade."): `transistorfet__computie__k30-SBC` (`suggest-topo`, held-out) and `flypie__Ace-2019__acez180` (Route, train). Not looked into yet. No code or saved field.
+
+### 2026-12-21 — Route's candidates: the lay button says how many, and Lay best so far
+
+- The candidates card's lay button now says what it lays: "Lay all 12" when the way shown routed every connection, else "Lay 30 of 40 routed" (`candidates_card::lay_label`); it still lays every connection that way routed, as one undo, and leaves the rest to route. It was "Lay route 1", which read as one route.
+- While Route is still trying ways, **Lay best so far** sits beside Stop once any way has routed something: it stops the run, keeps what was found, shows the best and lays it (`SheetView::lay_best_so_far`). Stop still puts them all away.
+- Test: `the_lay_button_says_how_many_it_lays`. No saved field.

@@ -4,13 +4,16 @@
 //! anywhere in the free triangles, and the triangles' sides along an
 //! obstacle or the board edge are fixed (constraint) edges it can't cross.
 //! A router keeps the last few worked out ([`SpaceMemo`]), so maps made
-//! from the same copper and room share one.
+//! from the same copper and room share one. Points are found in it with
+//! [`Seeds`] and a search over neighbouring triangles, not spade's
+//! `locate`, whose walk can go round for ever in a constrained
+//! triangulation and panic.
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::single::SingleFloatOverlay;
 use spade::handles::{FixedFaceHandle, InnerTag};
-use spade::{ConstrainedDelaunayTriangulation, Point2, PositionInTriangulation, Triangulation};
+use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
 
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
@@ -45,6 +48,8 @@ pub struct FreeSpace {
     cdt: Cdt,
     /// Whether each triangle (by its index) is free.
     free: Vec<bool>,
+    /// Where to start looking for a point, shared by clones.
+    seeds: std::sync::Arc<Seeds>,
 }
 
 /// What a route needs room for: its net and where it started, and half its
@@ -93,7 +98,45 @@ impl FreeSpace {
             let middle = (a + b + c) * (1.0 / 3.0);
             free[face.fix().index()] = inside.contains(middle);
         }
-        Self { layer, cdt, free }
+        let seeds = std::sync::Arc::new(Seeds::new(&cdt));
+        Self {
+            layer,
+            cdt,
+            free,
+            seeds,
+        }
+    }
+
+    /// A triangle (free or not) that `p` is in or on the side or corner
+    /// of; none when it's outside them all. Looks from a triangle near `p`
+    /// through the neighbours nearest `p` first, so it always ends, with
+    /// spade's exact side tests deciding.
+    fn locate(&self, p: Pt) -> Option<Face> {
+        use std::cmp::Reverse;
+        let q = Point2::new(p.x, p.y);
+        let start = self.seeds.near(p)?;
+        let mut seen = std::collections::HashSet::from([start]);
+        // Distances aren't negative, so their bits sort as they do.
+        let mut heap = std::collections::BinaryHeap::from([Reverse((0u64, start))]);
+        while let Some(Reverse((_, face))) = heap.pop() {
+            let edges = self.cdt.face(face).adjacent_edges();
+            if edges
+                .iter()
+                .all(|edge| edge.side_query(q).is_on_left_side_or_on_line())
+            {
+                return Some(face);
+            }
+            for edge in edges {
+                if let Some(next) = edge.rev().face().as_inner() {
+                    let next = next.fix();
+                    if seen.insert(next) {
+                        let far = distance_to_triangle(p, self.corners(next));
+                        heap.push(Reverse((far.to_bits(), next)));
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// Whether `face` is free.
@@ -104,22 +147,28 @@ impl FreeSpace {
     /// The free triangles that `p` is in (more than one when it's on a
     /// side or a corner).
     pub fn faces_at(&self, p: Pt) -> Vec<Face> {
-        let mut faces = match self.cdt.locate(Point2::new(p.x, p.y)) {
-            PositionInTriangulation::OnFace(face) => vec![face],
-            PositionInTriangulation::OnEdge(edge) => {
-                let edge = self.cdt.directed_edge(edge);
-                [edge.face(), edge.rev().face()]
-                    .into_iter()
-                    .filter_map(|face| face.as_inner().map(|face| face.fix()))
-                    .collect()
-            }
-            PositionInTriangulation::OnVertex(vertex) => self
-                .cdt
-                .vertex(vertex)
+        let Some(face) = self.locate(p) else {
+            return Vec::new();
+        };
+        let q = Point2::new(p.x, p.y);
+        let handle = self.cdt.face(face);
+        let corner = handle.vertices().into_iter().find(|v| v.position() == q);
+        let side = handle
+            .adjacent_edges()
+            .into_iter()
+            .find(|edge| edge.side_query(q).is_on_line());
+        let mut faces = if let Some(vertex) = corner {
+            vertex
                 .out_edges()
                 .filter_map(|edge| edge.face().as_inner().map(|face| face.fix()))
-                .collect(),
-            _ => Vec::new(),
+                .collect()
+        } else if let Some(edge) = side {
+            [edge.face(), edge.rev().face()]
+                .into_iter()
+                .filter_map(|face| face.as_inner().map(|face| face.fix()))
+                .collect()
+        } else {
+            vec![face]
         };
         faces.retain(|face| self.is_free(*face));
         faces
@@ -322,6 +371,124 @@ impl SpaceMemo {
     }
 }
 
+/// The inner triangles of a triangulation, each filed under the cell of a
+/// grid its middle is in (about four to a cell), to start a search for a
+/// point from one near it.
+struct Seeds {
+    min: Pt,
+    max: Pt,
+    cell: f64,
+    cols: usize,
+    rows: usize,
+    /// Where each cell's triangles start in `faces`, and one past the last.
+    starts: Vec<u32>,
+    faces: Vec<Face>,
+}
+
+impl Seeds {
+    fn new(cdt: &Cdt) -> Self {
+        let (mut min, mut max) = (Pt::new(f64::MAX, f64::MAX), Pt::new(f64::MIN, f64::MIN));
+        for v in cdt.vertices() {
+            let p = pt(v.position());
+            min = Pt::new(min.x.min(p.x), min.y.min(p.y));
+            max = Pt::new(max.x.max(p.x), max.y.max(p.y));
+        }
+        let faces = cdt.num_inner_faces().max(1) as f64;
+        let (w, h) = ((max.x - min.x).max(0.0), (max.y - min.y).max(0.0));
+        let cell = (w * h * 4.0 / faces).sqrt().max(w / 1024.0).max(h / 1024.0);
+        let cell = if cell > 0.0 { cell } else { 1.0 };
+        let cols = (w / cell) as usize + 1;
+        let rows = (h / cell) as usize + 1;
+        let mut seeds = Self {
+            min,
+            max,
+            cell,
+            cols,
+            rows,
+            starts: Vec::new(),
+            faces: Vec::new(),
+        };
+        let mut filed: Vec<(usize, Face)> = cdt
+            .inner_faces()
+            .map(|face| {
+                let [a, b, c] = face.vertices().map(|v| pt(v.position()));
+                let (i, j) = seeds.cell_of((a + b + c) * (1.0 / 3.0));
+                (j * cols + i, face.fix())
+            })
+            .collect();
+        filed.sort_unstable();
+        let mut starts = Vec::with_capacity(cols * rows + 1);
+        let mut at = 0;
+        for cell in 0..=cols * rows {
+            while at < filed.len() && filed[at].0 < cell {
+                at += 1;
+            }
+            starts.push(at as u32);
+        }
+        seeds.starts = starts;
+        seeds.faces = filed.into_iter().map(|(_, face)| face).collect();
+        seeds
+    }
+
+    /// The grid cell `p` is in, or the nearest one when it's off the grid.
+    fn cell_of(&self, p: Pt) -> (usize, usize) {
+        let at = |v: f64, n: usize| (v.max(0.0) as usize).min(n - 1);
+        (
+            at((p.x - self.min.x) / self.cell, self.cols),
+            at((p.y - self.min.y) / self.cell, self.rows),
+        )
+    }
+
+    /// A triangle near `p`: one in its cell, or in the nearest ring of
+    /// cells round it that has any. None when `p` is off the grid, so
+    /// outside every triangle.
+    fn near(&self, p: Pt) -> Option<Face> {
+        let on = |v: f64, lo: f64, hi: f64| v >= lo && v <= hi;
+        if !(on(p.x, self.min.x, self.max.x) && on(p.y, self.min.y, self.max.y)) {
+            return None;
+        }
+        let (i, j) = self.cell_of(p);
+        for ring in 0..self.cols.max(self.rows) {
+            let (i0, j0) = (i.saturating_sub(ring), j.saturating_sub(ring));
+            let (i1, j1) = ((i + ring).min(self.cols - 1), (j + ring).min(self.rows - 1));
+            for jj in j0..=j1 {
+                for ii in i0..=i1 {
+                    if ii.abs_diff(i).max(jj.abs_diff(j)) != ring {
+                        continue;
+                    }
+                    let cell = jj * self.cols + ii;
+                    let (from, to) = (self.starts[cell], self.starts[cell + 1]);
+                    if from < to {
+                        return Some(self.faces[from as usize]);
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// How far `p` is from the triangle with corners `[a, b, c]` (anticlockwise):
+/// none when it's inside.
+fn distance_to_triangle(p: Pt, [a, b, c]: [Pt; 3]) -> f64 {
+    let cross = |u: Pt, v: Pt| (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x);
+    if cross(a, b) >= 0.0 && cross(b, c) >= 0.0 && cross(c, a) >= 0.0 {
+        return 0.0;
+    }
+    let to_side = |u: Pt, v: Pt| {
+        let d = v - u;
+        let length = d.x * d.x + d.y * d.y;
+        let t = if length > 0.0 {
+            (((p - u).x * d.x + (p - u).y * d.y) / length).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let off = p - (u + d * t);
+        (off.x * off.x + off.y * off.y).sqrt()
+    };
+    to_side(a, b).min(to_side(b, c)).min(to_side(c, a))
+}
+
 /// Whether `p` is inside `contour` (even-odd).
 fn within(contour: &Contour, p: Pt) -> bool {
     shape_contains(std::slice::from_ref(contour), p)
@@ -375,5 +542,83 @@ mod tests {
                 assert_eq!(inside.contains(p), expected, "at {p:?}");
             }
         }
+    }
+
+    /// Twenty-one corners cut down from a corpus board's free space
+    /// (transistorfet's computie k30-SBC with `topo.via_cost` 2.0): from a
+    /// dozen of its vertices spade's walk to the point goes round and
+    /// round until it gives up and panics ("Failed to locate position").
+    /// `faces_at` finds the point without it.
+    #[test]
+    fn faces_at_finds_a_point_spades_walk_loops_on() {
+        let area: Shapes = vec![vec![
+            vec![
+                [84.95685982704163, 24.59724187850952],
+                [85.99243664741516, 25.63281846046448],
+                [117.48499822616576, 27.744121074676514],
+                [117.6614727973938, 27.797653913497925],
+                [88.92201900482178, 27.536911487579346],
+                [92.35503458976746, 27.536911487579346],
+                [92.67882823944092, 26.93400812149048],
+                [79.61782717704773, 26.93400812149048],
+            ],
+            vec![
+                [83.2457926273346, 26.913837909698486],
+                [83.6602783203125, 26.49935221672058],
+                [83.1428747177124, 25.86889410018921],
+                [83.03995656967163, 25.87903070449829],
+                [82.70424103736877, 26.10334873199463],
+                [82.65549111366272, 26.19455337524414],
+                [82.62547087669373, 26.293516397476196],
+            ],
+            vec![
+                [96.648996591568, 26.766352653503414],
+                [96.618976354599, 26.66738963127136],
+                [96.57022643089294, 26.57618498802185],
+            ],
+            vec![
+                [92.680157661438, 25.309690237045288],
+                [89.26090669631958, 25.28548264503479],
+                [89.29092693328857, 25.186519622802734],
+            ],
+        ]];
+        let target = Point2::new(89.40373349189758, 26.6637438138326);
+        let cdt = triangulate(&area);
+        let space = FreeSpace {
+            layer: CopperLayer::Top,
+            free: vec![true; cdt.num_all_faces()],
+            seeds: std::sync::Arc::new(Seeds::new(&cdt)),
+            cdt,
+        };
+
+        // spade's walk loops from some vertices. When it stops doing so,
+        // `faces_at` could go back to `locate`.
+        let hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        let loops = space
+            .cdt
+            .fixed_vertices()
+            .filter(|&v| {
+                let walk = || space.cdt.locate_with_hint(target, v);
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(walk)).is_err()
+            })
+            .count();
+        std::panic::set_hook(hook);
+        assert!(loops > 0, "spade finds the point from every vertex now");
+
+        let p = pt(target);
+        let faces = space.faces_at(p);
+        assert_eq!(faces.len(), 1);
+        assert_eq!(distance_to_triangle(p, space.corners(faces[0])), 0.0);
+        // Every corner and every triangle's middle is found too.
+        for v in space.cdt.vertices() {
+            assert!(!space.faces_at(pt(v.position())).is_empty());
+        }
+        for face in space.cdt.inner_faces() {
+            let face = face.fix();
+            assert!(space.faces_at(space.middle(face)).contains(&face));
+        }
+        // And nothing off the triangles.
+        assert!(space.faces_at(Pt::new(0.0, 0.0)).is_empty());
     }
 }

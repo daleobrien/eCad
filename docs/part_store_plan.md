@@ -100,14 +100,21 @@ Parts and footprint files don't change.
 
 ### L1: measure first
 
-- [ ] A throwaway probe (the `ecad-probe` skill) on real drawings (36Keys
+- [x] A throwaway probe (the `ecad-probe` skill) on real drawings (36Keys
   and the corpus's stand-in schematics): the share of each file's bytes
   that is linked copies' `items`; how many copies would rebuild exactly
   from their library file today; and how big `changed` would be for the
   rest.
-- [ ] Note the numbers in the progress log. If linked copies are a small
+- [x] Note the numbers in the progress log. If linked copies are a small
   share of real files (boards and tracks may dominate), stop here, say so
   in `roadmap.md`, and delete this plan.
+
+  **Result (2026-12-21):** on 36Keys only 3 of 166 parts are linked, none
+  rebuilds exactly from today's library, and the 18 identical key switches
+  aren't linked at all, so this plan as written saves nothing there. The
+  best case, sharing the switches too, makes the gzipped file 17% smaller
+  and the text form 42% smaller. Waiting on the user: revise the plan to
+  share identical copies whether or not they're linked, or drop it.
 
 ### L2: definitions table, reduce and expand
 

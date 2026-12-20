@@ -147,6 +147,15 @@ says which Claude model and effort suits each step.)
 (See [`routing_evals_plan.md`](routing_evals_plan.md), which also says
 which Claude model and effort suits each step.)
 
+## Stage 12: the part store
+
+- [ ] **L1–L4:** each library part's drawing saved once in the drawing,
+  copies saving only what makes them different; copies behind the
+  library marked and updated. L1 measures whether it's worth it first.
+
+(See [`part_store_plan.md`](part_store_plan.md), which also says which
+Claude model and effort suits each step.)
+
 ## Keeping this page current
 
 When a stage is done, note it in the progress log in `rust-port-plan.md`.

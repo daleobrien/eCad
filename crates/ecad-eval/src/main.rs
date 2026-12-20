@@ -9,12 +9,15 @@
 //!   `--out <dir>` (where its notes and picture go), `--pictures` and
 //!   `--pass`.
 //! - `ecad-eval run --name <n> [--routers r,…] [--boards part,…]
-//!   [--steps N | --seconds S] [--jobs N] [--limit S] [--extra a.ecad,…]
-//!   [--repeat 2] [--resume] [--pictures failed|all]` routes the boards
+//!   [--steps N | --seconds S] [--jobs N] [--threads N] [--limit S]
+//!   [--extra a.ecad,…] [--repeat 2] [--resume] [--pictures failed|all]`
+//!   routes the boards
 //!   whose ids hold any `part` (a `part` that is a whole id names that
 //!   board alone; every board by default) with each router,
 //!   each board × router a child of its own, `--jobs` at once (half the
-//!   cores by default), and writes `evals/<n>/` at the repo's root
+//!   cores by default) on `--threads` threads each (`ECAD_THREADS`, for
+//!   PathFinder's searches; the cores over the jobs by default, so the
+//!   children don't oversubscribe the box), and writes `evals/<n>/` at the repo's root
 //!   (git-ignored; `ECAD_EVAL_DIR` moves it): `run.json`,
 //!   `results.jsonl` (`results.<pass>.jsonl` for repeats), `repeat.txt`,
 //!   `notes/<board>.txt` and `svg/<board>.<router>.svg`.
@@ -109,8 +112,8 @@ const USAGE: &str = "usage:
   ecad-eval one (--board <id> | --extra <drawing.ecad>) --router <r>
                 [--steps N | --seconds S] [--corpus dir]
   ecad-eval run --name <n> [--routers r,…] [--boards part,…]
-                [--steps N | --seconds S] [--jobs N] [--limit S]
-                [--extra a.ecad,…] [--repeat N] [--resume]
+                [--steps N | --seconds S] [--jobs N] [--threads N]
+                [--limit S] [--extra a.ecad,…] [--repeat N] [--resume]
                 [--pictures failed|all] [--corpus dir]
   ecad-eval compare <base> <new> [--router r] [--md file]
                 [--fail-on-worse] [--anyway] [--corpus dir]
@@ -363,6 +366,12 @@ fn run(flags: &Flags) -> Result<()> {
     let limit = flags.limit(&budget)?;
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
     let at_once: usize = flags.number("jobs", (cores / 2).max(1))?;
+    // Each child's threads: every core each, 64 children on 96 cores each
+    // ran PathFinder's searches on 96 threads, a search's state on each.
+    let threads: usize = flags.number("threads", (cores / at_once.max(1)).max(1))?;
+    if threads == 0 {
+        bail!("--threads is at least 1");
+    }
     let repeat: usize = flags.number("repeat", 1)?;
     if repeat == 0 {
         bail!("--repeat is at least 1");
@@ -436,6 +445,7 @@ fn run(flags: &Flags) -> Result<()> {
         routers: routers.iter().map(|r| r.name().to_string()).collect(),
         budget: budget.clone(),
         jobs: at_once,
+        threads,
         repeat,
         extra: extras.iter().map(|p| p.display().to_string()).collect(),
         settings: None,
@@ -496,6 +506,7 @@ fn run(flags: &Flags) -> Result<()> {
                 command
                     .args(["one", "--child", "--router", router.name()])
                     .args(["--pass", &pass.to_string()])
+                    .env("ECAD_THREADS", threads.to_string())
                     .args(["--pictures", pictures.name()])
                     .arg("--out")
                     .arg(&out)

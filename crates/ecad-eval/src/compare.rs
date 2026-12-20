@@ -112,20 +112,25 @@ pub fn compare(base: &Side, new: &Side, asked: &Asked) -> Result<Report> {
     if !refusals.is_empty() && !asked.anyway {
         bail!("{}; --anyway to go on", refusals.join("; "));
     }
-    let times = hb.machine == hn.machine && hb.jobs == hn.jobs;
+    let times = hb.machine == hn.machine && hb.jobs == hn.jobs && hb.threads == hn.threads;
 
     let _ = writeln!(text, "# {} → {}\n", base.label, new.label);
     for (label, h) in [("base", hb), ("new", hn)] {
         let _ = writeln!(
             text,
-            "- {label}: `{}`{} at {}, {}, {} × {} cores, {} jobs",
+            "- {label}: `{}`{} at {}, {}, {} × {} cores, {} jobs on {}",
             short(&h.ecad_commit),
             if h.ecad_dirty { " (dirty)" } else { "" },
             h.started,
             h.budget.text(),
             h.machine.model,
             h.machine.cores,
-            h.jobs
+            h.jobs,
+            match h.threads {
+                0 => "every core each".to_string(),
+                1 => "1 thread each".to_string(),
+                n => format!("{n} threads each"),
+            }
         );
     }
     for refusal in &refusals {
@@ -134,7 +139,7 @@ pub fn compare(base: &Side, new: &Side, asked: &Asked) -> Result<Report> {
     if !times {
         let _ = writeln!(
             text,
-            "- Times are left out: the runs differ in machine or job count."
+            "- Times are left out: the runs differ in machine, job or thread count."
         );
     }
     text.push('\n');

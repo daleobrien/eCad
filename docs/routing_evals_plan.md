@@ -565,8 +565,9 @@ corpus run needs `ECAD_CORPUS`.
 ```
 ecad-eval run --name <name> [--routers r,…] [--boards part,…]
               [--split train|held-out|quick|all] [--steps N | --seconds S]
-              [--jobs N] [--settings file.json] [--extra drawing.ecad]
-              [--repeat 2] [--resume] [--pictures failed|all]
+              [--jobs N] [--threads N] [--settings file.json]
+              [--extra drawing.ecad] [--repeat 2] [--resume]
+              [--pictures failed|all]
 ```
 
 writes `evals/<name>/` at the repo's root (git-ignored, so never
@@ -576,7 +577,7 @@ licences; `ECAD_EVAL_DIR` moves it). **Changed 2026-12-20** from
 the repo:
 
 - `run.json`: eCad's commit and whether the tree was dirty, the corpus's
-  commit, routers, budget, jobs, settings and their hash, the machine
+  commit, routers, budget, jobs, threads, settings and their hash, the machine
   (model, cores), when it started.
 - `results.jsonl`: one line per board × router, written as each ends, so
   a run stopped part way keeps what it did and `--resume` carries on.
@@ -585,7 +586,12 @@ the repo:
 
 **One process per board × router (changed from "a binary").** The parent
 runs `ecad-eval one --board <id> --router <r> …` as children, `--jobs` at
-once (default half the cores, so the map's layer threads have room). A
+once (default half the cores, so the map's layer threads have room), each
+with `ECAD_THREADS` set to `--threads` (default the cores over the jobs,
+at least 1: **added 2026-12-20**, after PathFinder's searches went on
+every core and 64 children on 96 cores each spawned 96 threads, peak
+memory up 2–5× on big boards; `compare` leaves times out between runs
+with different thread counts, and runs before it have `threads: 0`). A
 child prints its line and exits. That gives each result its own peak
 memory (`getrusage(RUSAGE_SELF).ru_maxrss`: bytes on macOS, KiB on
 Linux) and CPU time, a hard limit (the parent kills a child past it and

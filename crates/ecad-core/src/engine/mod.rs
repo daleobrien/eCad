@@ -18,7 +18,7 @@ pub(crate) use maze::{
     blocked_for, board_pitch, find_path, lay_runs, runs_of, Toll, Window, NO_WAY,
 };
 pub use maze::{MazeFinder, MAZE, MAZE_CELLS, MAZE_MARGIN, MAZE_PITCH, MAZE_SEARCH_LIMIT};
-pub use negotiate::{negotiate, Ask, Fight, Rounds, Settled, NEGOTIATE_ROUNDS};
+pub use negotiate::{negotiate, threads, Ask, Fight, Rounds, Settled, NEGOTIATE_ROUNDS};
 pub use order::{sequencers, BottomFirst, LongestFirst, ShortestFirst};
 pub(crate) use stage::Ready;
 pub use stage::{Finder, Sequencer, Shaper, Staged};

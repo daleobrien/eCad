@@ -320,6 +320,22 @@ fn different_budgets_refuse_unless_asked() {
 }
 
 #[test]
+fn different_thread_counts_leave_the_times_out() {
+    let base = side("base", vec![scored("a", 9, 0, 0, 10.0, 1.0)], steps(5));
+    let mut new = side("new", vec![scored("a", 9, 0, 0, 10.0, 1.0)], steps(5));
+    let same = crate::compare::compare(&base, &new, &Default::default()).unwrap();
+    assert!(!same.text.contains("Times are left out"), "{}", same.text);
+    new.header.threads = 1;
+    let report = crate::compare::compare(&base, &new, &Default::default()).unwrap();
+    assert!(
+        report.text.contains("Times are left out"),
+        "{}",
+        report.text
+    );
+    assert!(report.text.contains("1 thread each"), "{}", report.text);
+}
+
+#[test]
 fn a_worse_board_is_listed_when_the_totals_are_better() {
     let base = side(
         "base",

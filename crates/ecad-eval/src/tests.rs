@@ -397,3 +397,14 @@ fn a_baseline_reads_back_as_the_lines_compare_needs() {
     );
     assert!(crate::compare::Baseline::of(&seconds).is_err());
 }
+
+#[test]
+fn a_board_that_finishes_where_it_was_killed_is_better() {
+    use crate::score::{run_verdict, Ratios, Totals};
+    let mut killed = scored("a", 9, 0, 0, 10.0, 1.0);
+    killed.status = "killed".into();
+    let finished = scored("a", 9, 2, 1, 10.0, 1.0);
+    let (base, new) = (Totals::of([&killed]), Totals::of([&finished]));
+    let verdict = run_verdict(&base, &new, &Ratios::of(&[(&killed, &finished)]));
+    assert_eq!(verdict, "better: 1 fewer failed, 1 more breaking rules");
+}

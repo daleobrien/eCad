@@ -745,19 +745,23 @@ the boards in both:
 - **time ratio:** the geometric mean of `cpu_s` ratios, on boards taking
   1 s or more in either.
 
-Better means, in this order: fewer boards breaking rules; more clean; a
+Better means, in this order: **(changed 2026-12-20)** fewer boards
+failed (a board killed before that now finishes is better, even
+breaking rules); fewer boards breaking rules; more clean; a
 lower open ratio; a lower quality ratio. Time is a limit, not a score: a
 time ratio over 1.25 is said at the top whatever else changed.
 
 ### E2: compare
 
-**Built 2026-12-20** (see the progress log), all but the committed
-`baseline.json`. Test 3's `core` run is at b96e958, before the routing
-speedups (67a0caf): the same copper, but CPU about twice what it is now
-and kills at 1,500 s that may now finish. So `baseline.json` comes from a
-fresh `core` run at the current commit (`make eval-ec2 NAME=core …` as
-test 3, then `ecad-eval baseline core`). The per-split and per-group
-totals are the corpus's splits and its two stackups (`--corpus` or
+**Done 2026-12-20** (see the progress log). Test 3's `core` run is at
+b96e958, before the routing speedups (67a0caf), so `baseline.json` is
+from `core2`, the same boards and budget at 8792d4e: the same copper on
+all 195 lines finished in both, CPU 0.29× to 0.49× by router, and 8 of
+test 3's 13 kills now finish (the medium `Mitayi-Pico-RP2040-r0.4` for
+every router). **Odd:** PathFinder's peak memory went from 852 to 4,066
+MiB (`Z280-SBC`), and 2 to 5 times on its other big boards: its
+searches now run a thread per core. The per-split and per-group totals
+are the corpus's splits and its two stackups (`--corpus` or
 `ECAD_CORPUS`); the other groups are left for later.
 
 `ecad-eval compare <base> <new> [--router r] [--md file] [--fail-on-worse]`,
@@ -916,7 +920,7 @@ confirming.
 |---|---|---|
 | E1a (done) | the crate, `one` and `run` one board at a time, routers, judging, result lines | one corpus board end to end; the smoke test passes |
 | E1b (done) | children side by side, both budgets, kill, memory, pictures, `--resume`, `--repeat`, `--extra` | repeats to the same hashes (leaks fixed); **(changed)** the full run moved to E2 |
-| E2 (built 2026-12-20; `baseline.json` waits) | `score.rs`, `compare`, `baseline`; `baseline.json` from a `core` run at the current commit, committed | a run against itself is all "same"; a worse setting shows its boards |
+| E2 (done 2026-12-20) | `score.rs`, `compare`, `baseline`; `baseline.json` from the `core2` run at 8792d4e, committed | a run against itself is all "same"; a worse setting shows its boards |
 | E3a | `Tuning`, the constants moved | a `core` run with the same hashes |
 | E3b | `split`, `splits.json` | committed before any `tune` |
 | E3c | `tune`, `tuning.md` | one knob searched, and kept or dropped on the numbers |

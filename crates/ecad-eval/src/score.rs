@@ -312,7 +312,9 @@ impl Change {
 }
 
 /// A router's one-line verdict, base to new: better or worse by the
-/// first that differs of fewer boards breaking rules, more clean, a lower
+/// first that differs of fewer boards failed (a board killed that now
+/// finishes and breaks a rule is better), fewer breaking rules, more
+/// clean, a lower
 /// open ratio, a lower quality ratio; everything that differs is said.
 pub fn run_verdict(base: &Totals, new: &Totals, ratios: &Ratios) -> String {
     let mut direction: Option<bool> = None;
@@ -321,6 +323,17 @@ pub fn run_verdict(base: &Totals, new: &Totals, ratios: &Ratios) -> String {
         direction.get_or_insert(better);
         said.push(text);
     };
+    let failed = new.failed as i64 - base.failed as i64;
+    if failed != 0 {
+        decide(
+            failed < 0,
+            format!(
+                "{} {} failed",
+                failed.abs(),
+                if failed < 0 { "fewer" } else { "more" }
+            ),
+        );
+    }
     let breaks = new.breaks_rules as i64 - base.breaks_rules as i64;
     if breaks != 0 {
         decide(
@@ -349,14 +362,6 @@ pub fn run_verdict(base: &Totals, new: &Totals, ratios: &Ratios) -> String {
                 decide(m.value < 1.0, format!("{name} ratio {:.3}", m.value));
             }
         }
-    }
-    let failed = new.failed as i64 - base.failed as i64;
-    if failed != 0 {
-        said.push(format!(
-            "{} {} failed",
-            failed.abs(),
-            if failed < 0 { "fewer" } else { "more" }
-        ));
     }
     let head = match direction {
         Some(true) => "better",

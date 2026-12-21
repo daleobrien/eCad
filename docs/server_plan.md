@@ -110,11 +110,11 @@ have it stop when that step's checks pass.
 |---|---|---|---|
 | A1 Design | Opus 5.5, high | none | Reading the app to find what each command needs, and deciding what moves, is the judgement. |
 | A2 `ecad-api` | none | Opus 5.5, high | The types here are the spec everything else is made from, and the first code moved out of the app. |
-| A3 MCP | none | Sonnet 5.5, high | A thin mapping once A2's schema exists. |
-| A4 HTTP | none | Sonnet 5.5, high | The same, over axum. |
-| A5 Routing jobs | Opus 5.5, medium | Opus 5.5, high | Threads, stop and resume, and progress through two transports. |
-| A6 Edits | Opus 5.5, high | Opus 5.5, high | Moving code out of `SheetView` without changing what the app does. |
-| A7 Docs | none | Haiku 5.5, low | When only docs are left. |
+| A3 MCP | none | Sonnet 5.6, high | A thin mapping once A2's schema exists. |
+| A4 HTTP | none | Sonnet 5.6, high | The same, over axum. |
+| A5 Routing jobs | Opus 5.6, medium | Opus 5.6, high | Threads, stop and resume, and progress through two transports. |
+| A6 Edits | Opus 5.6, high | Opus 5.6, high | Moving code out of `SheetView` without changing what the app does. |
+| A7 Docs | none | Haiku 5.6, low | When only docs are left. |
 
 ## A1: design
 

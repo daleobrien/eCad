@@ -1,29 +1,24 @@
 //! Carrying out a `tools/call`: the command from the tool's name and
-//! arguments, run on the [`Api`], its reply or its error as JSON. `export`
-//! gets one rule of MCP's own: a result too big to send inline is written
-//! under the first root and the paths returned, through the `to` folder
-//! the command already has.
+//! arguments, run on the [`Api`], its reply or its error as JSON. MCP has a
+//! rule of its own: a reply too big to send is written under the first root
+//! (`large.rs`). An `export`'s files are written there as themselves,
+//! through the `to` folder the command already has.
 
 use std::path::PathBuf;
 
 use ecad_api::command::ExportArgs;
 use ecad_api::reply::Exported;
-use ecad_api::{Api, ApiError, ApiResult, Command, Reply};
+use ecad_api::{Api, ApiResult, Command, Reply};
 use serde_json::Value;
 
+use super::large::{self, FOLDER, INLINE_LIMIT, READ_TOOL};
 use crate::run::{guarded, to_json};
-
-/// Where a large export goes, under the first root.
-pub const EXPORT_FOLDER: &str = "ecad-exports";
-
-/// The most an export may send inline, in bytes of text or base64.
-pub const INLINE_LIMIT: usize = 32 * 1024;
 
 /// Runs tools on an [`Api`].
 pub struct Caller {
-    /// Where [`EXPORT_FOLDER`] goes.
+    /// Where [`FOLDER`] goes.
     first_root: PathBuf,
-    /// The most an export sends inline; [`INLINE_LIMIT`] unless a test says.
+    /// The most a reply sends inline; [`INLINE_LIMIT`] unless a test says.
     inline_limit: usize,
 }
 
@@ -38,10 +33,23 @@ impl Caller {
     /// Run the tool `name`. A panic in a command comes back as a failure,
     /// not the end of the server.
     pub fn call(&self, api: &mut Api, name: &str, args: Value) -> ApiResult<Value> {
+        if name == READ_TOOL {
+            return large::read_written(&self.first_root, &args);
+        }
+        let asked = args.to_string();
         let command = Command::from_args(name, args)?;
         guarded(name, || match command {
             Command::Export(args) => self.export(api, args),
-            other => to_json(api.call(other)?),
+            other => {
+                let reply = to_json(api.call(other)?)?;
+                Ok(large::fit(
+                    reply,
+                    name,
+                    &asked,
+                    &self.first_root,
+                    self.inline_limit,
+                ))
+            }
         })
     }
 
@@ -50,9 +58,8 @@ impl Caller {
         if args.to.is_some() || inline_size(&reply) <= self.inline_limit {
             return to_json(reply);
         }
-        std::fs::create_dir_all(self.first_root.join(EXPORT_FOLDER))
-            .map_err(|e| ApiError::failed(format!("could not make {EXPORT_FOLDER}: {e}")))?;
-        args.to = Some(EXPORT_FOLDER.into());
+        large::folder(&self.first_root)?;
+        args.to = Some(FOLDER.into());
         to_json(api.call(Command::Export(args))?)
     }
 }
@@ -112,7 +119,7 @@ mod tests {
         let roomy = Caller::new(root.clone());
         let inline = roomy.call(&mut api, "export", args.clone()).unwrap();
         assert!(inline["files"][0]["text"].is_string());
-        assert!(!root.join(EXPORT_FOLDER).exists());
+        assert!(!root.join(FOLDER).exists());
 
         let tight = Caller {
             inline_limit: 100,

@@ -42,7 +42,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   arguments; `copper.rs` the ids and keys they take), `stepping.rs` undo
   and redo.
 - `crates/ecad-server/` — the server's binary: `spec`; `mcp` (`mcp/`,
-  JSON-RPC over stdio; `waits.rs` is `job_wait` on its own threads); `http` (`http/`, axum: `guard.rs` checks,
+  JSON-RPC over stdio; `waits.rs` is `job_wait` on its own threads,
+  `large.rs` replies too big to send); `http` (`http/`, axum: `guard.rs` checks,
   `handler.rs` routes); `call` (`cli.rs`, for CI). `options.rs` takes
   `--root` and `--library`; `run.rs` runs a command by name for all three.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box

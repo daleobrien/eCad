@@ -2535,3 +2535,12 @@ original Swift sources have been removed from the repository.
 - The look and the write aren't one step, so two saves within the same moment can still meet.
 - Tests: `file_mark.rs`, `sheet_view/file_watch/tests.rs`, `ecad-api/tests/file_changes.rs`.
 - No saved field.
+
+### 2026-12-22 — Large replies over MCP
+
+- `text_form` of 36Keys was a 490 KB reply, far more than an agent can take in, and only `export` had a limit. Now any reply over 32 KiB is written under `ecad-exports/` in the first root (`mcp/large.rs`), and what's sent is its small fields, what was left out and the path. For 36Keys' `text_form` that's 246 bytes; its other reading commands fit as they were.
+- `read_written`, a tool of MCP's own, gives such a file 24 KiB at a time, for clients that can't open files. It reads only in that folder.
+- The folder isn't written to if it's a link to somewhere else. If a reply can't be written, the call still succeeds, since the edit was made.
+- HTTP and `call` are as they were.
+- Tests: `mcp/large.rs`, `ecad-server/tests/mcp.rs`.
+- No saved field.

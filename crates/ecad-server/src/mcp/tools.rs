@@ -1,13 +1,14 @@
 //! The tool list: one tool per command, named as the command is, with the
 //! command's doc comment for its description and its arguments' schema for
 //! its input. A tool's schema stands on its own: the argument struct is its
-//! top level, and every `$ref` in it points into its own `$defs`.
+//! top level, and every `$ref` in it points into its own `$defs`. One tool
+//! is MCP's own: `read_written` (`large.rs`).
 
 use ecad_api::command::{commands, CommandInfo};
 use schemars::generate::SchemaSettings;
 use serde_json::{json, Map, Value};
 
-use super::call::{EXPORT_FOLDER, INLINE_LIMIT};
+use super::large::{read_tool, FOLDER, INLINE_LIMIT, READ_TOOL};
 
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
@@ -44,9 +45,13 @@ impl Tool {
     }
 }
 
-/// Every command as a tool.
+/// Every command as a tool, and the one that reads large replies.
 pub fn all() -> Vec<Tool> {
-    commands().iter().map(tool).collect()
+    let read = Tool {
+        name: READ_TOOL,
+        definition: read_tool(),
+    };
+    commands().iter().map(tool).chain([read]).collect()
 }
 
 fn tool(info: &CommandInfo) -> Tool {
@@ -54,7 +59,7 @@ fn tool(info: &CommandInfo) -> Tool {
     if info.name == "export" {
         description.push_str(&format!(
             " Over MCP, without `to`, a result of more than {} KiB is written into \
-             `{EXPORT_FOLDER}/` under the server's first folder, and the reply gives \
+             `{FOLDER}/` under the server's first folder, and the reply gives \
              the paths instead of the contents.",
             INLINE_LIMIT / 1024
         ));
@@ -122,7 +127,7 @@ mod tests {
     #[test]
     fn one_tool_per_command_with_its_doc() {
         let tools = all();
-        assert_eq!(tools.len(), commands().len());
+        assert_eq!(tools.len(), commands().len() + 1);
         let open = tools.iter().find(|t| t.name == "open").unwrap();
         let description = open.definition["description"].as_str().unwrap();
         assert!(description.starts_with("Open a drawing"), "{description}");
@@ -155,7 +160,7 @@ mod tests {
         let export = tools.iter().find(|t| t.name == "export").unwrap();
         assert!(export.definition["inputSchema"]["$defs"]["ExportKind"].is_object());
         let description = export.definition["description"].as_str().unwrap();
-        assert!(description.contains(EXPORT_FOLDER));
+        assert!(description.contains(FOLDER));
     }
 
     #[test]

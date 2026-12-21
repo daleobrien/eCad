@@ -140,7 +140,8 @@ only. A `path` to a KiCad board doesn't work; import it first.
 ## Commands
 
 All 40 commands, in groups. Names are exact: they're the MCP tool names,
-the HTTP routes after `/v1/`, and the `call` names.
+the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
+`read_written` (see [Large replies over MCP](#large-replies-over-mcp)).
 
 | Group | Command | What it does |
 |---|---|---|
@@ -267,6 +268,26 @@ the fabrication notes. `files` picks some by name.
 Over `mcp`, an export with no `to` that's more than 32 KiB (text or base64)
 is written under `ecad-exports/` in the first root. The reply gives the
 paths in `written`.
+
+### Large replies over MCP
+
+An agent can't take in a reply of hundreds of kilobytes, so over `mcp` any
+reply of more than 32 KiB is written to a file under `ecad-exports/` in the
+first root. What comes back is:
+
+- the small fields, such as `revision`, `changed` or a report's `summary`
+- `left_out`: what isn't there, and how big it is
+- `written` and `bytes`: the file with the whole reply, and its size
+
+An agent that can open files reads that one. For one that can't,
+`read_written` takes the path as `written` and gives up to 24 KiB at a time.
+Pass the `next` it gives as `from` to carry on, until `next` is null. It only
+reads text files in `ecad-exports/`.
+
+The same call writes the same file again. Nothing clears the folder: delete it
+when you like, and keep it out of version control. `text_form` is the usual
+one. For `copper`, name the `nets` you want. HTTP and `call` always send the
+whole reply.
 
 ## Adding it to Claude Code
 

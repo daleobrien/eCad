@@ -181,7 +181,8 @@ fn every_command_is_a_tool_with_a_schema_of_its_own() {
     for wanted in ["open", "nets", "check", "export", "import_kicad_board"] {
         assert!(names.contains(&wanted), "{names:?}");
     }
-    assert_eq!(names.len(), 40);
+    // Every command, and `read_written`.
+    assert_eq!(names.len(), 41);
     let open = tools.iter().find(|t| t["name"] == "open").unwrap();
     assert!(open["description"]
         .as_str()
@@ -334,6 +335,33 @@ fn an_export_to_a_folder_is_written_there() {
     let first = there["files"][0]["written"].as_str().unwrap();
     assert!(first.starts_with("out/"), "{first}");
     assert!(root.join(first).is_file());
+    assert!(client.finish().success());
+}
+
+#[test]
+fn a_reply_too_big_to_send_is_written_and_read_in_pieces() {
+    let root = folder("large", &["ladder.kicad_pcb"]);
+    let mut client = Client::start(&root);
+    client.handshake();
+    let opened = client.ok("import_kicad_board", json!({"path": "ladder.kicad_pcb"}));
+    let id = opened["session"]["id"].as_str().unwrap();
+    let sent = client.tool("text_form", json!({"session": id}));
+    assert!(sent["content"][0]["text"].as_str().unwrap().len() < 1000);
+    let written = body(&sent)["written"].as_str().unwrap().to_string();
+    let whole = std::fs::read_to_string(root.join(&written)).unwrap();
+
+    let (mut text, mut from) = (String::new(), json!(0));
+    while !from.is_null() {
+        let args = json!({"written": written, "from": from});
+        let piece = client.ok("read_written", args);
+        text.push_str(piece["text"].as_str().unwrap());
+        from = piece["next"].clone();
+    }
+    assert_eq!(text, whole);
+    assert!(serde_json::from_str::<Value>(&text).is_ok());
+    let outside = client.tool("read_written", json!({"written": "ladder.kicad_pcb"}));
+    assert_eq!(outside["isError"], true);
+    assert_eq!(body(&outside)["code"], "outside_root");
     assert!(client.finish().success());
 }
 

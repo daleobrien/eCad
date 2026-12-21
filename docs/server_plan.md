@@ -352,7 +352,8 @@ tool per command, plain JSON-RPC on `std`. As planned, except:*
   result of more than 32 KiB (text, or base64) is written to
   `ecad-exports/` under the first root, by running the export again with
   `to` set, and the reply gives the paths; a small one is inline as before.
-  Other commands' replies are always inline.*
+  Other commands' replies are always inline (since changed: any large reply
+  is written, `mcp/large.rs`).*
 - *A bad argument or a failed command is a tool result with `isError: true`
   and the `ApiError` as JSON text; an unknown tool or a call with no `name`
   is a JSON-RPC error, as the MCP tools page says. A request before

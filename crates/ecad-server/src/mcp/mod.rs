@@ -4,9 +4,10 @@
 //!
 //! - `rpc`: telling lines apart and building replies; `writer`: the shared
 //!   line writer; `tools`: the tool list from the commands; `call`: running
-//!   one; `waits`: `job_wait`, on threads of its own; `server`: the methods.
+//!   one; `large`: replies too big to send; `waits`: `job_wait`, on threads of its own; `server`: the methods.
 
 mod call;
+mod large;
 mod rpc;
 mod server;
 mod tools;

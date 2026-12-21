@@ -38,7 +38,8 @@ const INSTRUCTIONS: &str = "eCad: open a drawing (`open`, a path under the serve
     `delete` (ids from `copper`), `swap_pins` (a key from `swaps`) and `apply_fix` (a \
     `fix_key` from `check`). Each is one undo step; pass the `revision` you last saw as \
     `base_revision` to be refused if the drawing has changed since. `undo` and `redo` step through changes, \
-    and `save` writes them.";
+    and `save` writes them. A reply too big to send whole says what it `left_out` and is \
+    `written` to a file: open it, or use `read_written`.";
 
 pub struct Server {
     api: Api,

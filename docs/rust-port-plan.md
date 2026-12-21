@@ -2453,3 +2453,10 @@ original Swift sources have been removed from the repository.
 - `docs/evals.md` keeps what the eval plan said that's still in use: the KiCad import's conventions, running, judging, scoring, compare and the baseline, how a routing change is measured, the splits and tuning rules, EC2 runs, and what's left for later. Module docs, `Makefile`, `eval_ec2.sh` and `tuning.md` point there now; earlier log entries still name the deleted plans.
 - Roadmap: E1–E3 ticked (built and in use), Stage 13 the server (A1–A7) in the new `docs/server_plan.md`: one API over `ecad-core` (`ecad-api`), reached over MCP, HTTP with a generated OpenAPI spec, and the command line (`ecad-server`); read-only first, then routing jobs, then edits.
 - No code changed beyond `//!` docs.
+
+### 2026-12-21 — Server plan A1: design
+
+- `server_plan.md`'s A1 filled in from reading `sheet_view/`: each command's core calls and what the app does around them (footprint look-ups, `auto_place::synced` every frame, fills, `derived.rs`'s copper and connections, reflowing after moves, undo), the `SheetView` methods A6 needs with a verdict each (moved as is, split, or left out of v1), how a job stops and reports (`candidates_every_from`'s callbacks on a `std::thread`), and the crates.
+- Changed from the outline: no `dfm` command (its problems are in `check`); `gerber`, `drill` and `pick_place` are one `manufacturing` export; `job.wait` added for MCP progress; `import_kicad_board` doesn't write the library; `apply_fix` runs Annotate and refuses Route; MCP is plain JSON-RPC on `std`, not `rmcp`; reply types are `ecad-api`'s own, so core takes no schemars; `UNDO_LIMIT` moves to core in A2.
+- Crates counted against the lock: schemars adds nothing (GPUI has it); axum and tokio add 15 crates plus tokio; rmcp would add 12 and tokio.
+- No code changed.

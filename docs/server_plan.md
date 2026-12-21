@@ -78,10 +78,10 @@ ecad-app       unchanged at first; may call ecad-api for its edits later (A6)
 |---|---|
 | Files | `open`, `new`, `save`, `save_as`, `close`, `sessions`, `import_kicad_board` |
 | Reading | `info` (pages, parts, board size, layers), `parts`, `nets`, `net` (its pins, class, rules), `connections` (made, open, routability), `text_form` (S8's readable form), `diff` against another file |
-| Checks | `check` (Design Check: problems with reasons and fixes), `dfm`, `costs` |
-| Exports | `export` with `gerber`, `drill`, `pdf`, `svg`, `bom`, `pick_place`, `netlist`; written under `--root` or returned as bytes |
-| Routing | `route` (a job: the Route button's every engine every way, or chosen nets), `job.status`, `job.stop`, `job.resume`, `candidates` (the ways found, with figures), `lay` (a way, or the best) |
-| Edits (A6) | `move_part`, `rotate_part`, `flip_part`, `set_field`, `set_net_property`, `delete`, `add_track`, `remove_copper`, `swap_pins`, `annotate`, `apply_fix` (a check's fix by key) |
+| Checks | `check` (Design Check: problems with reasons and fixes; DFM's problems are among them), `costs` **(changed: no `dfm` of its own)** |
+| Exports | `export` with `manufacturing` (Gerbers, drills, positions and BOM CSVs, fabrication notes; all, or some by file name), `pdf`, `svg` (one page), `bom`, `netlist`; written under `--root` or returned as bytes **(changed: `gerber`, `drill`, `pick_place` are one kind)** |
+| Routing | `route` (a job: the Route button's every engine every way, all connections or chosen nets and parts), `job.status`, `job.wait` **(changed: added)**, `job.stop`, `job.resume`, `candidates` (the ways found, with figures), `lay` (a way, or the best) |
+| Edits (A6) | `move_part`, `rotate_part`, `flip_part`, `set_field`, `set_net_property`, `delete` (board copper and drafts by id), `add_track`, `remove_copper` (a net's tracks and vias), `swap_pins`, `annotate`, `apply_fix` (a check's fix by key) |
 | History | `undo`, `redo`, `history` |
 
 Errors are one type: a code (`not_found`, `conflict`, `outside_root`,
@@ -118,20 +118,156 @@ have it stop when that step's checks pass.
 
 ## A1: design
 
-- For each command above: the core functions it calls, and anything the
-  app does around them (fills before connections, settling routes after
-  a move, the footprints a drawing needs). Write it into this plan as a
-  table.
-- The `SheetView` methods A6's edits need, and for each: moved to core
-  as is, split (core part and UI part), or left out of v1.
-- Crates, each with why: `schemars` (schema), `axum` and `tokio` (HTTP
-  only; the API itself stays synchronous), and the MCP crate (`rmcp`, or
-  plain JSON-RPC over stdio if that's smaller). Check each for licence
-  and how much it adds to the build.
-- How a job's thread is stopped (the `each` callback routing already
-  has) and how its progress is read.
-- Mark what A1 changed from this outline **(changed)**, as the other
-  plans did.
+*Done 2026-12-21: the tables below, from reading `sheet_view/` and the
+core calls it makes. No code changed.*
+
+### What a session does that `SheetView` does now
+
+The app keeps several things beside the drawing that the commands need.
+The server does each of them itself, once per revision:
+
+- **Footprints.** `cache_board_footprints` (`auto_place.rs`) looks up
+  `footprints::used_names(drawing)` with `footprints::look_up(drawing,
+  library, name)`: the drawing's own copy first, then the library's. The
+  session keeps the same map (`HashMap<String, Option<Footprint>>`),
+  filled on open and after any change that names a new footprint.
+  `--library` stands in for `library_location::library_root()`.
+- **The board follows the schematic.** `sync_board` runs
+  `auto_place::synced(drawing, keep-out bounds)` on every frame
+  (`view.rs`). The server runs it after open and after every change, in
+  the same undo step and revision. On open it can change the board, which
+  makes the drawing dirty, as in the app.
+- **Fills.** The app fills pours on a background thread (`pours.rs`) and
+  counts them in connections and checks only once they're current. The
+  server calls `pour::fill_board(drawing, footprints)` when a command
+  first needs them, and keeps them for the revision.
+- **What's worked out.** `derived.rs`'s `work_out` is all core calls:
+  `BoardCopper::with_fills`, `Connections::new(&copper)`,
+  `Netlist::new`, and teardrops (`rules::NetLimits::new`,
+  `teardrop::for_board`). `ecad-api` makes the same, cached by revision.
+  (A6 can move it into core for both; A2 doesn't touch the app.)
+- **Routes settling after a move.** The app reflows on a timer or from
+  the drag's ghosts (`reflow_live.rs`). The server calls
+  `laid::reflow_routes(drawing, footprints, moved)` and
+  `Board::apply_reflows` at once, in the move's own undo step. So
+  nothing ever waits to settle, and `save`, `undo` and `redo` don't need
+  `settle_now`.
+- **Name.** The app's `display_name` (the file stem, or the KiCad
+  board's) names the manufacturing files and the netlist's title. The
+  session uses the same, and `export` can take a `name`.
+- **Undo.** `push_undo` (`history.rs`) keeps a whole `Drawing`, drops
+  the oldest past `UNDO_LIMIT` (200, in the app's `settings.rs`), clears
+  redo and sets dirty. The session does the same and bumps the revision.
+  The History card's branches (`branches.keep`) are left out of v1.
+- **Choices kept in the UI.** Route's engine and Push copper aside, and
+  which connections are wanted (`wanted_connections`: picked rows, else
+  the picked pad's net, else the selection, else all), become arguments.
+- **Left in the app:** the selection, drags and their ghosts, the text
+  being typed (`commit_edit` parses it; the API takes numbers in
+  millimetres), notes like `lay_note`, the view state (`sync_view_state`:
+  the server leaves `drawing.view` as it was loaded), recent files.
+
+### Files, reading, checks and exports (A2)
+
+| Command | Core calls | What the app does around them |
+|---|---|---|
+| `open` | `document::load_drawing_noted(path)` gives the drawing and a note; `document::is_text_file(path)` says which form `save` writes | `load_path`: undo and redo cleared, not dirty. Then footprints and `synced` as above. The note goes in the reply. |
+| `new` | `Drawing::new_drawing()` | `load_initial`'s fallback. No path until `save_as`. |
+| `save`, `save_as` | `footprints::kept(drawing, look-up)` into `drawing.footprints` (`keep_footprints`), then `document::save_drawing_as(drawing, path, text)` | `write_to`: settles routes first (never needed here), clears dirty. `save_as` takes `text: bool`, as Save as Text does. |
+| `close` | none | Refused with `conflict` while dirty, unless `discard: true`; stops the session's job. |
+| `sessions` | none | The ids, paths, dirty, revision, and any job. |
+| `import_kicad_board` | `kicad::import_board(text, name)`; `BoardImport::add_rules(.kicad_pro, .kicad_dru)` when they sit beside it; `name_footprints_after(name)`; the footprints go into `drawing.footprints` | The app also writes each footprint into the library's `Footprints/` (`document::write_footprint`). **(changed)** The server doesn't write the library: the drawing holds them, so it opens whole anyway. The notes go in the reply. |
+| `info` | `Drawing.pages`, the board page's `Board` (frame, layers, fab), `BoardCopper` counts | none |
+| `parts` | each page's `parts` (reference, value, footprint, `info`), the board's `placements` (position, rotation, side, locked) | none |
+| `nets` | `Netlist::new(drawing)` | none |
+| `net` | `Netlist`, `Drawing::net_props(name)`, `rules::NetLimits::new(drawing, netlist, board)` for its class and limits | none |
+| `connections` | `Connections::new(&copper)`: its `list` (net, from, to) and `routability()` | Fills counted, as above. |
+| `text_form` | `document::write_drawing_text(drawing)` | none |
+| `diff` | `diff::compare(old, now)`, `old` read with `load_drawing_noted` from a path under `--root` | The Compare card. |
+| `check` | `checks::run(drawing, footprints, fills)` gives the `Report`; DFM is part of it (`checks::board_problems` calls `dfm::problems`) | `check_report` caches by drawing, footprints and fills. **(changed)** No `dfm` command: the problems say which they are. |
+| `costs` | `cost::Features::of(board, drills)`, `cost::Hints::new`, `cost::estimate` | `cost_hints`: the drills are the copper's plated pad drills. |
+| `export bom` | `Bom::csv(drawing)` | none |
+| `export netlist` | `Netlist::kicad_netlist(drawing, name)` | none |
+| `export svg` | `hops::with_hops(page)` when `drawing.hop_overs`; `Svg::page(sheet_size, page, title_block, index, count, off_page_nets)` | One page: `page` (default 0), as the app exports the page shown. |
+| `export pdf` | `Pdf::drawing(drawing)` | none |
+| `export manufacturing` | `gerber::manufacturing(drawing, footprints, name)` gives `Output { files, notes }`: Gerbers, drills, `-positions.csv`, `-bom.csv`, `-fabrication.txt` | The footprints loaded first (`ensure_board_footprints`). **(changed)** One kind for `gerber`, `drill` and `pick_place`; `files` picks some by name. |
+
+### Routing (A5)
+
+| Command | Core calls | What the app does around them |
+|---|---|---|
+| `route` | `ways_tried(board, engines, true)` for the total; `shove::Pushable::of(drawing, footprints)` when pushing; `suggest::candidates_every_from(drawing, footprints, wanted, engines, may, &Resume::default(), each, found, stages)` | `start_candidates` and `run_candidates`. Engines: `compare_engines`, the chosen first, then the rest of `engine::engines()`; the API takes `engines` (ids, default all). `wanted`: `Connections` list filtered by `nets` and `parts` (default all). `push_aside` default false. |
+| `job.status` | none | State (running, stopped, done), `done` of `total` steps, the percent as `percent` in `candidates_card.rs` (never 100 before the end), ways found. |
+| `job.wait` | none | **(changed: added)** Blocks until the job ends or `timeout_s`. Over MCP it sends progress notifications on the call's progress token; over HTTP it is a long poll. |
+| `job.stop` | none | Sets the stop flag; the ways found and the stages finished are kept (`candidates_stopped`). |
+| `job.resume` | `candidates_every_from` with `Resume { found, stages }`, `done` starting at the steps reached | `resume_candidates`. A way stopped partway is tried again from its start. |
+| `candidates` | `suggest::best_first(list)`; each `Candidate`'s `name`, `routed`, `suggestions.len()`, `length`, `vias`, `clashes`, `cost()`, `summary()`, `cost_note()`; each suggestion's ends and `Why` | `candidates_section`: only while the drawing is the one they were made on (`candidates_now`). |
+| `lay` | `suggest::put(drawing, laying)` for each suggestion that found a way, after one `push_undo` | `accept_all_suggestions` with `show_candidate`'s empty `replacing`, so no replacing or trimming. Refused with `conflict` if the revision moved since the job began. Default: the best. |
+| `undo`, `redo`, `history` | none | `history`: how many steps back and forward. |
+
+### Edits (A6): the `SheetView` methods
+
+Every edit, as the app does: `push_undo`, the change, a reflow if parts
+moved, `synced`, the revision bumped. Nothing changed: the undo step is
+dropped (as `undo.pop()` in the app) and the revision stays.
+
+| Command | App method | What it does | In A6 |
+|---|---|---|---|
+| `move_part` | `board_mouse_up` (a drag), `nudge_board_selection`, `commit_placement_field` (X, Y) | `placement.offset`, then `reflow_moved` | **Split.** Core: move placements by id, then `reflow_routes` and `apply_reflows`, returning what reflowed. The app keeps the drag, its ghosts and the timed settle, and calls the core move when the drag ends. Typing X or Y in the details doesn't reflow today: A6 asks whether it should. |
+| `rotate_part` | `rotate_board_selection` | Not locked: rotation + 90°; `Board::rotate_drafts(ids)`; reflow | **Moved as is**, with the reflow above. The API takes `degrees` (default 90), as `commit_placement_field`'s Rotation. |
+| `flip_part` | `flip_board_selection`, `set_placement_side`, `set_placements_side` | Side to the other face; reflow | **Moved as is.** |
+| `set_field` | `commit_inspector_field`, `set_info_field` (`multi_details.rs`), `InspectorField` | Every unit of the part (`units::group_of`, `units::group_id`) takes it; `Part::sync_labels` | **Moved as is**, `InspectorField` with it. Custom fields: `PartInfo::set_field`, in core already. |
+| `set_net_property` | `commit_rule_value` (`RuleNet`), `commit_class_value` | `Drawing::net_props`, `set_net_props` (core); classes by row in the Rules card | Nets: **core already**. Classes: **split**, the row to class name stays in the app, the write by name goes to core. Fab limits: left out of v1. |
+| `delete` | `delete_board_selection` | Tracks, vias and drafts with the ids go | **Moved as is.** A piece of a track (`delete_track_piece`) and schematic deletes (`delete_selection`) are left out of v1. |
+| `add_track` | `finish_route` (`board_route.rs`) | Close points merged; width from the net (`route_width`); `Board::replace_stretch`; `lay_drawn` records it as a laid route, else `Track::new`; `tidy_board_tracks` | **Split.** Core: points, layer and width (default the net's) in, the same steps with a fresh `Router`. The route session and its shove are the app's; pushing copper aside is left out of v1. |
+| `remove_copper` | Edit ▸ Trim Dead Copper (`trim_in_place`) | `trim::trim_dead_copper(drawing, footprints)` (core) | **New in core:** the tracks and vias on named nets (from `BoardCopper`), then the trim. The trim on its own is `nets: []`. |
+| `swap_pins` | `make_swap` (`swap_card.rs`) | `swaps::take(drawing, suggestion)` (core); with reroute, `route_connections` on the swapped nets | **Core already**, the suggestion picked by index from `swaps` of the board. Rerouting is a `route` job afterwards, not part of the edit. |
+| `annotate` | `apply_annotate` | `annotate::plan(drawing, mode)`, `annotate::apply` (core) | **Core already.** |
+| `apply_fix` | `apply_fix` (`live_check.rs`) | `Fix::apply(drawing)` (core); `Fix::Annotate` opens the Annotate card; `Fix::Route` starts the Route tool | **Core already** for the rest. **(changed)** `Annotate` runs `annotate` with the card's default mode; `Route` is refused (`bad_argument`) naming the `route` call that does it. |
+
+### Jobs
+
+- A job runs on a `std::thread`, so `ecad-api` needs no async runtime.
+  It holds the session's `Arc<Drawing>` as the job began, a copy of the
+  footprints, `wanted`, `engines`, `push_aside`, and the base revision.
+- What it shares, as `Candidates` and `Progress` do in the app:
+  `done: AtomicUsize`, `stop: AtomicBool`, `found:
+  Arc<Mutex<Vec<Candidate>>>`, `reached: Arc<Mutex<(stages, steps)>>`.
+- Stopping: the `each` callback `candidates_every_from` already takes is
+  `done += 1; !stop`, as in `run_candidates`. The thread ends at the
+  next connection, keeping what it found. The `found` callback pushes a
+  clone into `found`; the `stages` callback writes `reached`.
+- Progress is read from those without waiting on the thread.
+- One job per session. An edit while it runs is refused (`conflict`).
+  A finished job's ways stay readable, but `lay` is refused once the
+  revision moves, as the app drops them when the board changes.
+
+### Crates
+
+Counted in throwaway projects against this `Cargo.lock`:
+
+| Crate | For | Licence | New to the build |
+|---|---|---|---|
+| `schemars` 1.2 | JSON Schema from the command and reply types | MIT | None: GPUI has it already. |
+| `serde`, `serde_json`, `uuid`, `anyhow` | as core | MIT or Apache-2.0 | None. |
+| `axum` 0.8, `tokio` 1 | HTTP only, in `ecad-server` | MIT | 15 crates not in the lock (`axum`, `axum-core`, `hyper`, `hyper-util`, `tower` and its layers, `matchit`, `mime`, `httparse` and the like), and `tokio`, which is in the lock but not built here. |
+| `rmcp` 3.16 | not used | Apache-2.0 | 12 not in the lock (`rmcp-macros`, `darling`, `chrono`, `tokio-util` and the like), and it needs `tokio` for stdio. |
+
+- **(changed) MCP is plain JSON-RPC over stdio**, in `ecad-server`:
+  one JSON message a line, `initialize`, `notifications/initialized`,
+  `ping`, `tools/list`, `tools/call`, and `notifications/progress` sent
+  for `job.wait`. A few hundred lines on `std`, no `tokio` on the MCP
+  path, and no tie to `rmcp`, whose major version moves fast. A3 checks
+  the protocol revision it answers with against the spec.
+- **No OpenAPI crate.** schemars 1 writes JSON Schema 2020-12, which
+  OpenAPI 3.1 takes as it is. `ecad-api`'s spec puts one path per
+  command together: its arguments, its reply, and `ApiError`.
+- **Reply types are `ecad-api`'s own**, small structs made from core's
+  (a net, a problem, a candidate's figures). Core gets no `JsonSchema`,
+  so the API's spec doesn't follow the file format, and core doesn't
+  take on schemars.
+- `UNDO_LIMIT` moves from the app's `settings.rs` into core in A2, so
+  the app and the server keep the same number of steps.
 
 ## A2: `ecad-api`
 
@@ -140,7 +276,10 @@ have it stop when that step's checks pass.
   it.
 - `Api` holds the sessions and the roots; `Api::call(Command) ->
   Result<Reply, ApiError>` is the one entry point the transports use.
-- Files, reading, checks and exports from the table.
+- Files, reading, checks and exports from A1's table, with the session
+  doing what A1 lists (footprints, `synced`, fills, the worked-out
+  copper, by revision).
+- `UNDO_LIMIT` moved to core; the app uses it there (no other app change).
 - `ecad-server spec` writes `docs/api/openapi.json`; the test compares it
   with what the types give now.
 - **Tests:** open a fixture drawing, read its nets and connections, run

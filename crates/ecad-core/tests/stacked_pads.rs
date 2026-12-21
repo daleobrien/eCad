@@ -257,3 +257,16 @@ fn where_no_via_fits_in_the_overlap_it_is_routed_as_before() {
         );
     }
 }
+
+#[test]
+fn pads_apart_on_opposite_faces_take_the_short_way_down() {
+    // R2 10 mm below R1: a via at one end and a track straight across,
+    // never a detour out to a via far off the line.
+    let b = A + Pt::new(0.0, -10.0);
+    for tracks in [Vec::new(), routed()] {
+        for (name, laying) in lay(&board(b, tracks), b) {
+            assert_eq!(laying.vias.len(), 1, "{name}: one via");
+            assert!(laying.length() < 11.0, "{name}: {:.1} mm", laying.length());
+        }
+    }
+}

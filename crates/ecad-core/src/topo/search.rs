@@ -228,6 +228,8 @@ impl Map {
 
         let mut reached: HashMap<Node, Reached> = HashMap::new();
         let mut open = BinaryHeap::new();
+        // The faces the search starts in, for a via at the start.
+        let first = starts.clone();
         for node in starts {
             reached.insert(
                 node,
@@ -243,7 +245,7 @@ impl Map {
                 node,
             });
         }
-        let mut fits: HashMap<Node, bool> = HashMap::new();
+        let mut fits: HashMap<(Node, u8), bool> = HashMap::new();
         let mut looked = 0;
         while let Some(Open { cost, node, .. }) = open.pop() {
             let here = reached[&node];
@@ -282,9 +284,22 @@ impl Map {
                 .collect();
             let came_by_via = matches!(here.from, Some((_, Link::Via(_))));
             if vias && self.layers.len() > 1 && !came_by_via {
-                let p = space.middle(face);
-                let fits = *fits.entry(node).or_insert_with(|| self.via_fits(router, p));
-                if fits {
+                // At the face's middle, and at either end where the face
+                // holds it: a via at an end pad goes in its middle anyway
+                // (`laid::vias_to_pads`), and in a big face of open board
+                // the middle can be far off the way.
+                let at_from = first.contains(&node).then_some((1, from));
+                let at_to = ends.contains(&node).then_some((2, to));
+                let spots = std::iter::once((0, space.middle(face)))
+                    .chain(at_from)
+                    .chain(at_to);
+                for (spot, p) in spots {
+                    let fits = *fits
+                        .entry((node, spot))
+                        .or_insert_with(|| self.via_fits(router, p));
+                    if !fits {
+                        continue;
+                    }
                     let cost = here.cost + step(here.at, p, space.layer) + topo.via_cost;
                     for (other, below) in self.layers.iter().enumerate() {
                         if other == layer {

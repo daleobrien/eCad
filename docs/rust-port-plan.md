@@ -2544,3 +2544,14 @@ original Swift sources have been removed from the repository.
 - HTTP and `call` are as they were.
 - Tests: `mcp/large.rs`, `ecad-server/tests/mcp.rs`.
 - No saved field.
+
+### 2026-12-22 — Improve: swaps and reroutes judged by routing (core)
+
+- `suggest::improve` tries moves on a copy of the board over and over, routing again what each took up, and keeps those that make the whole board score better: a swap `swaps::suggest` lists (asked of the board bare of the router's copper, and as it is), two of the best together, or a route much longer than straight laid before the routes across its line. With no move that helps it steps to the best try up to 3% worse, at most 4 times in a row. `Improve { budget, finish }`: about the most connections routed, and whether to end by routing everything afresh with `candidates_every`. Nothing is random; stopped, it gives the best so far.
+- `BoardScore` scores whole boards. A way's score divides by the straight length of its own connections, which a swap changes, so a good swap could score worse. Here every board of a run is divided by one length, the given board's ratsnest with no tracks. The worst detour and the room to spare are left out, and an open connection is charged its straight length.
+- Only routes the router laid and nobody changed are taken up, and not those of nets with a pair or a length to keep. A swap that needs a hand-drawn track gone isn't tried.
+- `swaps::moving` gives what a swap moves and rips, whether or not it helps. A via joining a twin's pad to the pad under it has no route record; it stays and goes along with the swap (taken for hand-drawn copper, it had stopped every swap on routed twins).
+- Its limits are `tuning::Improve`.
+- On copies of 36Keys, scores within one board only: as saved (4 open), Route's ways give 1.092 and Improve 1.090. With no tracks, 1.094 and 1.092. With the twins' pins scrambled and no tracks, 1.099 and 1.056 (1393.6 mm and 72 vias to 1336.3 mm and 70), in about 1,500 routings and 65 s. Design Check found nothing new on the first and last; the second got one acid trap, as Route alone does there; the score doesn't look for them.
+- Not in the app, the server or the eval yet. No saved field.
+- Tests: four in `tests/swaps.rs` (`improve_…`): ends swapped and routed the same twice, a hand-drawn track left, stopped at every step, routed twins swapped.

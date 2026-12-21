@@ -49,6 +49,7 @@ pub struct Tuning {
     pub cost: Cost,
     pub best: Best,
     pub push: Push,
+    pub improve: Improve,
 }
 
 /// The grid engine (`engine::maze`).
@@ -254,6 +255,49 @@ impl Default for Push {
     }
 }
 
+/// Swapping and rerouting to better the board (`suggest::improve`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Improve {
+    /// The most swaps tried from each list of suggestions, a round.
+    pub swaps: usize,
+    /// Of those, how many of the best are also tried two at a time.
+    pub paired: usize,
+    /// The most poor routes given the right of way, a round.
+    pub worst: usize,
+    /// How far over straight a route is poor, millimetres, its vias
+    /// charged at `cost.via_mm`.
+    pub over: f64,
+    /// How near a poor route's straight line another is across it,
+    /// millimetres.
+    pub near: f64,
+    /// The most routes across it taken up with it.
+    pub across: usize,
+    /// The most connections open before a move tried again after it.
+    pub others: usize,
+    /// How much worse than the best a board may score and still be stepped
+    /// to when no move helps (0.03: 3%).
+    pub worse: f64,
+    /// The most such steps in a row with no new best.
+    pub sidesteps: usize,
+}
+
+impl Default for Improve {
+    fn default() -> Self {
+        Self {
+            swaps: 12,
+            paired: 4,
+            worst: 8,
+            over: 3.0,
+            near: 0.5,
+            across: 4,
+            others: 4,
+            worse: 0.03,
+            sidesteps: 4,
+        }
+    }
+}
+
 static TUNING: OnceLock<Tuning> = OnceLock::new();
 
 /// The tuning routing uses: what [`set`] was given, else the default.
@@ -348,6 +392,10 @@ mod tests {
         );
         assert_eq!((b.mcts_c, b.mcts_reach), (0.7, 3.0));
         assert_eq!(t.push.toll, 4.0);
+        let i = &t.improve;
+        assert_eq!((i.swaps, i.paired, i.worst), (12, 4, 8));
+        assert_eq!((i.over, i.near, i.worse), (3.0, 0.5, 0.03));
+        assert_eq!((i.across, i.others, i.sidesteps), (4, 4, 4));
         assert_eq!(t.changes(), None);
     }
 

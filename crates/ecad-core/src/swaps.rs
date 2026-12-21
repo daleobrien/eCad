@@ -52,7 +52,7 @@ pub enum Swap {
 
 impl Swap {
     /// What trades places, whichever way round it's given.
-    fn key(&self) -> String {
+    pub(crate) fn key(&self) -> String {
         let pins = |group: &Uuid, a: i32, b: i32| format!("{group}:{}-{}", a.min(b), a.max(b));
         match self {
             Swap::Pins { group, a, b } => format!("pins:{}", pins(group, *a, *b)),
@@ -775,6 +775,86 @@ pub fn twin_sets(sets: &[Vec<i32>], map: &HashMap<i32, i32>) -> Vec<Vec<i32>> {
         })
         .filter(|set| set.len() >= 2)
         .collect()
+}
+
+/// What a swap moves on the board (see [`moving`]).
+pub(crate) struct Moving {
+    /// The pads changing net: their placement and index in its footprint.
+    pub pads: HashSet<(Uuid, usize)>,
+    /// The tracks and vias that would join two nets once it's made.
+    pub rip: HashSet<Uuid>,
+}
+
+/// What making `swap` moves on the board in `copper`, whether or not it
+/// helps. `None` when it has no pads there, or they're held by too much
+/// copper to look through (see [`swap_rip::held`]).
+pub(crate) fn moving(drawing: &Drawing, copper: &BoardCopper, swap: &Swap) -> Option<Moving> {
+    // Each unit: the pins (part and number) that move together.
+    let units: Vec<Vec<(Uuid, i32)>> = match swap {
+        Swap::Pins { group, a, b } => vec![vec![(*group, *a)], vec![(*group, *b)]],
+        Swap::Linked(swaps) => vec![
+            swaps.iter().map(|&(g, a, _)| (g, a)).collect(),
+            swaps.iter().map(|&(g, _, b)| (g, b)).collect(),
+        ],
+        Swap::Gates { a, b } => {
+            let (pa, pb) = (find_part(drawing, *a)?, find_part(drawing, *b)?);
+            let group = group_id(pa);
+            gate_pairs(pa, pb)?
+                .into_iter()
+                .flat_map(|(x, y)| [vec![(group, x)], vec![(group, y)]])
+                .collect()
+        }
+    };
+    let group_of: HashMap<Uuid, Uuid> = drawing
+        .pages
+        .iter()
+        .flat_map(|p| p.parts.iter())
+        .map(|p| (p.id, group_id(p)))
+        .collect();
+    let mut islands: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (k, &g) in copper.group.iter().enumerate() {
+        islands.entry(g).or_default().push(k);
+    }
+    let mut out = Moving {
+        pads: HashSet::new(),
+        rip: HashSet::new(),
+    };
+    let first_via = copper.track_base() + copper.tracks.len();
+    for unit in units {
+        let pads: Vec<usize> = (0..copper.pads.len())
+            .filter(|&i| {
+                let pad = &copper.pads[i];
+                let group = group_of.get(&pad.part).copied().unwrap_or(pad.part);
+                unit.contains(&(group, pad.number))
+            })
+            .collect();
+        if pads.is_empty() {
+            return None;
+        }
+        // A via lying in two of the unit's pads and no other (a twin's
+        // pad joined to the pad under it) goes along with them.
+        let joins = |k: usize| {
+            let on = |i: &usize| copper.touch(k, *i);
+            k >= first_via
+                && pads.iter().filter(|i| on(i)).count() >= 2
+                && !(0..copper.pads.len()).any(|i| !pads.contains(&i) && on(&i))
+        };
+        match swap_rip::held(copper, &islands, &pads) {
+            Held::Free => {}
+            Held::Big => return None,
+            Held::Routed(items) => {
+                let going = items.into_iter().filter(|&k| !joins(k));
+                out.rip
+                    .extend(going.map(|k| match k.checked_sub(first_via) {
+                        Some(via) => copper.vias[via].id,
+                        None => copper.tracks[k - copper.track_base()].id,
+                    }));
+            }
+        }
+        let ends = pads.iter().map(|&i| &copper.pads[i]);
+        out.pads.extend(ends.map(|p| (p.placement, p.index)));
+    }
+    Some(out)
 }
 
 /// The swaps worth making on the board in `copper`: each that leaves fewer

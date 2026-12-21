@@ -1,13 +1,17 @@
 //! Pin and gate swaps on a real drawing: R1's pin 1 wired to J1's pin 1
 //! and pin 2 to pin 2, but J1's pads placed the other way up, so the two
 //! connections cross on the board. Swapping R1's ends uncrosses them; the
-//! schematic's pins are renumbered and noted until reviewed.
+//! schematic's pins are renumbered and noted until reviewed. Improve
+//! (`suggest::improve`), which makes swaps and routes them, is tried on
+//! the same boards.
 
 use std::collections::HashMap;
 
 use ecad_core::connections::Connections;
+use ecad_core::engine::engines;
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size, Unit};
+use ecad_core::suggest::{improve, Improve, Improved};
 use ecad_core::swaps::{self, Swap};
 use ecad_core::units::group_id;
 use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Pt, Track};
@@ -525,4 +529,120 @@ fn a_twin_gets_the_pins_under_a_parts_sets() {
     // A set left with one pin goes.
     let sets = swaps::twin_sets(&[vec![1, 2], vec![5, 6]], &map);
     assert!(sets.is_empty(), "{sets:?}");
+}
+
+/// Improve on `drawing`, stopped after `most` connections routed.
+fn improved(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    most: usize,
+    finish: bool,
+) -> Improved {
+    let mut routed = 0;
+    let ask = Improve {
+        drawing,
+        footprints,
+        engines: engines(),
+        budget: 200,
+        finish,
+    };
+    let mut go_on = || {
+        routed += 1;
+        routed <= most
+    };
+    improve(ask, &mut go_on, &mut |_| {}).expect("a board")
+}
+
+/// The board's copper as numbers, without its ids.
+fn copper_of(drawing: &Drawing) -> String {
+    let board = drawing.pages[1].board.as_ref().unwrap();
+    let tracks: Vec<_> = board.tracks.iter().map(|t| (t.layer, &t.points)).collect();
+    let vias: Vec<_> = board.vias.iter().map(|v| v.at).collect();
+    format!("{tracks:?} {vias:?}")
+}
+
+#[test]
+fn improve_swaps_a_resistors_ends_and_routes_both_connections() {
+    let (drawing, footprints, r1) = crossed(Vec::new());
+    let out = improved(&drawing, &footprints, usize::MAX, false);
+    assert!(out.better() && !out.stopped, "{out:?}");
+    let swap = Swap::Pins {
+        group: r1,
+        a: 1,
+        b: 2,
+    };
+    assert_eq!(out.swaps, vec![swap], "{:?}", out.steps);
+    // Uncrossed, both go straight across on one layer.
+    assert_eq!((out.after.open, out.after.clashes), (0, 0));
+    assert_eq!((out.after.vias, out.after.bends), (0, 0));
+    assert_eq!(out.drawing.swapped.len(), 1);
+    // Every board of a run is measured by one length, though the swap
+    // made the straight lines shorter.
+    assert_eq!(out.before.reference, out.after.reference);
+    assert!(out.after.length < out.after.reference);
+    // The drawing given is as it was, and a run repeats exactly.
+    assert!(drawing.swapped.is_empty());
+    let again = improved(&drawing, &footprints, usize::MAX, false);
+    assert_eq!(copper_of(&again.drawing), copper_of(&out.drawing));
+    assert_eq!(again.steps, out.steps);
+}
+
+#[test]
+fn improve_leaves_a_track_drawn_by_hand() {
+    let (mut drawing, footprints, _) = crossed(Vec::new());
+    let track = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![Pt::new(10.0, 9.0), Pt::new(20.0, 9.0), Pt::new(30.0, 11.0)],
+    );
+    let board = drawing.pages[1].board.as_mut().unwrap();
+    board.tracks.push(track.clone());
+    let out = improved(&drawing, &footprints, usize::MAX, true);
+    // Swapping R1's ends would need the track gone, so it isn't done;
+    // the other connection is routed round it.
+    assert!(out.swaps.is_empty(), "{:?}", out.steps);
+    assert_eq!(out.after.open, 0);
+    let board = out.drawing.pages[1].board.as_ref().unwrap();
+    assert!(board.tracks.contains(&track));
+}
+
+#[test]
+fn improve_stopped_anywhere_keeps_the_best_so_far() {
+    let (drawing, footprints, _) = crossed(Vec::new());
+    let all = improved(&drawing, &footprints, usize::MAX, true);
+    let nothing = improved(&drawing, &footprints, 0, true);
+    assert!(nothing.stopped && !nothing.better());
+    assert_eq!(copper_of(&nothing.drawing), copper_of(&drawing));
+    let mut last = nothing.after.cost();
+    for most in 1..all.routings {
+        let cost = improved(&drawing, &footprints, most, true).after.cost();
+        assert!(cost.compare(&last).is_le(), "worse after {most}");
+        last = cost;
+    }
+}
+
+#[test]
+fn improve_swaps_routed_twins_and_leaves_the_vias_joining_them() {
+    let (mut drawing, footprints, u1, u2) = twins(vec![vec![2, 4], vec![1, 3]]);
+    // The router's own routes on the crossed pins, the twins' pads joined
+    // by vias, which it keeps no record of.
+    let wanted: Vec<_> = Connections::new(&BoardCopper::new(&drawing, &footprints))
+        .list
+        .into_iter()
+        .map(|c| (c.from, c.to))
+        .collect();
+    let routes = ecad_core::suggest::suggest(&drawing, &footprints, &wanted);
+    ecad_core::suggest::lay(&mut drawing, &routes);
+    let vias = drawing.pages[1].board.as_ref().unwrap().vias.clone();
+    assert!(vias.len() >= 2, "{vias:?}");
+    let out = improved(&drawing, &footprints, usize::MAX, false);
+    assert_eq!(
+        out.swaps,
+        vec![Swap::Linked(vec![(u1, 1, 3), (u2, 2, 4)])],
+        "{:?}",
+        out.steps
+    );
+    assert!(out.better());
+    assert_eq!((out.after.open, out.after.clashes), (0, 0));
+    assert!(out.after.length < out.before.length);
 }

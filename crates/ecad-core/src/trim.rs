@@ -163,7 +163,7 @@ fn trim_using(drawing: &mut Drawing, copper_of: impl Fn(&Drawing) -> BoardCopper
 }
 
 /// Drop the records of routes with any of the copper `touched`.
-fn forget_touched(board: &mut Board, touched: &HashSet<Uuid>) {
+pub(crate) fn forget_touched(board: &mut Board, touched: &HashSet<Uuid>) {
     board.routes.retain(|route| {
         let mut own = route.tracks.iter().chain(&route.vias);
         !own.any(|id| touched.contains(id))

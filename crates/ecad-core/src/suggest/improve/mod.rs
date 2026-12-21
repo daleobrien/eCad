@@ -1,0 +1,350 @@
+//! Improve: swapping pins and laying routes again, over and over, keeping
+//! what makes the whole board score better. Swaps alone are judged by the
+//! ratsnest ([`crate::swaps::suggest`]); here each is judged by what
+//! routing makes of it.
+//!
+//! It begins by routing what's open. Then each round tries its moves
+//! ([`moves`]: a swap, two swaps, or a poor route given the right of way)
+//! on a copy of the board, routing again only what the move took up, with
+//! the first engine and then the others. The first try that scores better
+//! ([`whole`]) is taken and the next round starts from it. When a whole
+//! round finds none, it steps to the best try only slightly worse, one it
+//! hasn't been at before, to get past the dip; after a few such steps
+//! with no new best it ends. The best board seen is what it gives back,
+//! never worse than the one it was given.
+//!
+//! Only copper the router laid is taken up ([`LaidRoute::intact`]): tracks
+//! drawn or changed by hand stay, and a swap that would need them gone
+//! isn't tried. So do routes of nets with a pair, a length limit or a
+//! shortest length. Parts never move. Nothing is random, so a run repeats
+//! exactly.
+//!
+//! [`LaidRoute::intact`]: crate::laid::LaidRoute::intact
+
+mod moves;
+mod whole;
+
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
+
+use super::{candidates_every, lay, suggest_rip_up};
+use crate::connections::{Connections, End};
+use crate::engine::RouteEngine;
+use crate::footprint::Footprint;
+use crate::model::Drawing;
+use crate::swaps::Swap;
+use crate::topo::Steer;
+use crate::tuning;
+
+use moves::Move;
+use whole::Whole;
+
+pub use whole::BoardScore;
+
+/// The least a quality must drop to count as better: less is rounding.
+const LEAST_GAIN: f64 = 5e-4;
+
+/// What to improve, and how hard to try.
+#[derive(Clone, Copy)]
+pub struct Improve<'a> {
+    pub drawing: &'a Drawing,
+    pub footprints: &'a HashMap<String, Footprint>,
+    /// Each move is tried with the first; the others only when no move
+    /// with it helps.
+    pub engines: &'a [&'static dyn RouteEngine],
+    /// About the most connections routed in the search (the last try
+    /// finishes).
+    pub budget: usize,
+    /// Whether to end by routing the best board's routes all afresh, every
+    /// engine every way ([`candidates_every`]), kept if that's better
+    /// still. It isn't counted in `budget`.
+    pub finish: bool,
+}
+
+/// What [`improve`] made of a board.
+#[derive(Clone, Debug)]
+pub struct Improved {
+    /// The best board: its swaps made and noted for review, its routes laid.
+    pub drawing: Drawing,
+    /// The swaps made, in order.
+    pub swaps: Vec<Swap>,
+    /// What led to it, in order, in words: "U1 6↔23", "Reroute U1.4 to R2.1".
+    pub steps: Vec<String>,
+    /// How the board scored as given, and as it is now.
+    pub before: BoardScore,
+    pub after: BoardScore,
+    /// Connections routed, and boards tried.
+    pub routings: usize,
+    pub tries: usize,
+    /// Whether it was stopped, by `go_on` or its budget, with moves left.
+    pub stopped: bool,
+}
+
+impl Improved {
+    /// Whether the board is better than the one given.
+    pub fn better(&self) -> bool {
+        beats(&self.after, &self.before)
+    }
+}
+
+/// Whether `a` is better than `b` by more than rounding.
+fn beats(a: &BoardScore, b: &BoardScore) -> bool {
+    let (a, b) = (a.cost(), b.cost());
+    (a.clashes, a.unrouted) < (b.clashes, b.unrouted)
+        || ((a.clashes, a.unrouted) == (b.clashes, b.unrouted)
+            && a.quality < b.quality - LEAST_GAIN)
+}
+
+/// The board in `ask` improved (see the module notes); `None` without a
+/// board. `go_on` is called after each connection routed and stops the
+/// work when it says no, the best so far kept; `found` hears of each new
+/// best board.
+pub fn improve(
+    ask: Improve<'_>,
+    go_on: &mut dyn FnMut() -> bool,
+    found: &mut dyn FnMut(&Improved),
+) -> Option<Improved> {
+    let whole = Whole::new(ask.drawing, ask.footprints)?;
+    let start = Try::new(&whole, ask.drawing.clone(), Vec::new(), Vec::new());
+    let mut search = Search {
+        ask,
+        whole,
+        before: start.score,
+        routings: 0,
+        tries: 0,
+        go_on,
+        found,
+    };
+    let (mut best, mut stopped) = search.run(start);
+    if ask.finish && !(stopped && search.routings < ask.budget) {
+        match search.afresh(&best) {
+            Ok(Some(better)) => {
+                best = better;
+                search.tell(&best);
+            }
+            Ok(None) => {}
+            Err(Stopped) => stopped = true,
+        }
+    }
+    let mut out = search.improved(&best);
+    out.stopped = stopped;
+    Some(out)
+}
+
+/// The work was stopped by `go_on`.
+struct Stopped;
+
+/// A board tried.
+#[derive(Clone)]
+struct Try {
+    drawing: Drawing,
+    score: BoardScore,
+    /// Names the board: its copper and its pads' nets.
+    mark: u64,
+    swaps: Vec<Swap>,
+    steps: Vec<String>,
+    /// Its connections still open, as pairs of pads.
+    open: Vec<(End, End)>,
+    /// The copper a move may take up.
+    loose: HashSet<Uuid>,
+}
+
+impl Try {
+    fn new(whole: &Whole, drawing: Drawing, swaps: Vec<Swap>, steps: Vec<String>) -> Self {
+        let seen = whole.look(&drawing);
+        Self {
+            score: seen.score,
+            mark: seen.mark,
+            loose: seen.loose,
+            open: seen.open,
+            drawing,
+            swaps,
+            steps,
+        }
+    }
+}
+
+struct Search<'a, 'b> {
+    ask: Improve<'a>,
+    whole: Whole<'a>,
+    before: BoardScore,
+    routings: usize,
+    tries: usize,
+    go_on: &'b mut dyn FnMut() -> bool,
+    found: &'b mut dyn FnMut(&Improved),
+}
+
+impl Search<'_, '_> {
+    /// The best board found from `start`, and whether moves were left.
+    fn run(&mut self, start: Try) -> (Try, bool) {
+        let limits = &tuning::current().improve;
+        let mut best = start.clone();
+        let mut now = start;
+        // What's open first, with nothing taken up.
+        if !now.open.is_empty() {
+            for engine in self.ask.engines {
+                let wanted = now.open.clone();
+                let step = vec!["Route what's open".to_string()];
+                match self.route(now.drawing.clone(), &wanted, *engine, Vec::new(), step) {
+                    Ok(next) => {
+                        if beats(&next.score, &best.score) {
+                            best = next;
+                            self.tell(&best);
+                        }
+                    }
+                    Err(Stopped) => return (best, true),
+                }
+            }
+            now = best.clone();
+        }
+        let mut seen: HashSet<u64> = HashSet::from([now.mark]);
+        // How often each move has failed: those that have go last.
+        let mut failed: HashMap<String, usize> = HashMap::new();
+        let mut sidesteps = 0;
+        'round: loop {
+            let mut moves = moves::of(&now, &self.whole);
+            moves.sort_by_key(|m| failed.get(&m.key).copied().unwrap_or(0));
+            let mut least: Option<Try> = None;
+            for engine in self.ask.engines {
+                for m in &moves {
+                    if self.routings >= self.ask.budget {
+                        return (best, true);
+                    }
+                    let next = match self.make(&now, m, *engine) {
+                        Ok(Some(next)) => next,
+                        Ok(None) => continue,
+                        Err(Stopped) => return (best, true),
+                    };
+                    if beats(&next.score, &now.score) && seen.insert(next.mark) {
+                        now = next;
+                        if beats(&now.score, &best.score) {
+                            best = now.clone();
+                            sidesteps = 0;
+                            self.tell(&best);
+                        }
+                        continue 'round;
+                    }
+                    *failed.entry(m.key.clone()).or_default() += 1;
+                    let (cost, least_cost) =
+                        (next.score.cost(), least.as_ref().map(|l| l.score.cost()));
+                    if !seen.contains(&next.mark)
+                        && least_cost.is_none_or(|l| cost.compare(&l).is_lt())
+                    {
+                        least = Some(next);
+                    }
+                }
+            }
+            // No move helps: step past the dip, if it's shallow.
+            let (to, top) = match least {
+                Some(least) => (least.score.cost(), least),
+                None => return (best, false),
+            };
+            let from = best.score.cost();
+            let shallow = (to.clashes, to.unrouted) <= (from.clashes, from.unrouted)
+                && to.quality <= from.quality * (1.0 + limits.worse);
+            if !shallow || sidesteps >= limits.sidesteps {
+                return (best, false);
+            }
+            sidesteps += 1;
+            seen.insert(top.mark);
+            now = top;
+        }
+    }
+
+    /// `m` made on `now` and what it opened routed with `engine`; `None`
+    /// when it can't be made.
+    fn make(
+        &mut self,
+        now: &Try,
+        m: &Move,
+        engine: &'static dyn RouteEngine,
+    ) -> Result<Option<Try>, Stopped> {
+        let mut drawing = now.drawing.clone();
+        if !moves::take_up(&mut drawing, m, &self.whole, &now.loose) {
+            return Ok(None);
+        }
+        let wanted = moves::wanted(&drawing, m, &self.whole, &now.open);
+        let swaps = now.swaps.iter().chain(&m.swaps).cloned().collect();
+        let steps = now.steps.iter().chain([&m.text]).cloned().collect();
+        self.route(drawing, &wanted, engine, swaps, steps).map(Some)
+    }
+
+    /// `drawing` with `wanted` routed by `engine` and laid.
+    fn route(
+        &mut self,
+        mut drawing: Drawing,
+        wanted: &[(End, End)],
+        engine: &'static dyn RouteEngine,
+        swaps: Vec<Swap>,
+        steps: Vec<String>,
+    ) -> Result<Try, Stopped> {
+        let steer = Steer::default().with_engine(Some(engine));
+        let mut counted = || {
+            self.routings += 1;
+            (self.go_on)()
+        };
+        let laid = suggest_rip_up(&drawing, self.ask.footprints, wanted, steer, &mut counted)
+            .ok_or(Stopped)?;
+        lay(&mut drawing, &laid);
+        self.tries += 1;
+        Ok(Try::new(&self.whole, drawing, swaps, steps))
+    }
+
+    /// `best` with everything the router laid routed afresh, every engine
+    /// every way: the best of those, if it beats `best`.
+    fn afresh(&mut self, best: &Try) -> Result<Option<Try>, Stopped> {
+        let mut bare = best.drawing.clone();
+        moves::remove(&mut bare, &best.loose);
+        let wanted = Connections::pairs(&self.whole.open(&bare));
+        let mut stopped = false;
+        let mut counted = || {
+            self.routings += 1;
+            stopped = !(self.go_on)();
+            !stopped
+        };
+        let ways = candidates_every(
+            &bare,
+            self.ask.footprints,
+            &wanted,
+            self.ask.engines,
+            None,
+            &mut counted,
+            &mut |_| {},
+        );
+        let mut top: Option<Try> = None;
+        for way in &ways {
+            let mut drawing = bare.clone();
+            lay(&mut drawing, &way.suggestions);
+            self.tries += 1;
+            let mut steps = best.steps.clone();
+            steps.push(format!("Route all afresh: {}", way.name));
+            let next = Try::new(&self.whole, drawing, best.swaps.clone(), steps);
+            if beats(&next.score, &top.as_ref().unwrap_or(best).score) {
+                top = Some(next);
+            }
+        }
+        if stopped && top.is_none() {
+            return Err(Stopped);
+        }
+        Ok(top)
+    }
+
+    fn tell(&mut self, best: &Try) {
+        let improved = self.improved(best);
+        (self.found)(&improved);
+    }
+
+    fn improved(&self, best: &Try) -> Improved {
+        Improved {
+            drawing: best.drawing.clone(),
+            swaps: best.swaps.clone(),
+            steps: best.steps.clone(),
+            before: self.before,
+            after: best.score,
+            routings: self.routings,
+            tries: self.tries,
+            stopped: false,
+        }
+    }
+}

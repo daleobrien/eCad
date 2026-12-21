@@ -20,6 +20,25 @@ pub enum ErrorCode {
     /// The work itself failed: a file that won't read or write, a board
     /// that won't import.
     Failed,
+    /// Over HTTP: the token is missing or wrong, or the `Host` isn't one
+    /// the server answers. No command gives it.
+    Unauthorized,
+}
+
+impl ErrorCode {
+    /// The HTTP status this code is sent with. The spec documents the same
+    /// table. (`Unauthorized` is 401 for the token and 403 for the host, so
+    /// this is its usual one.)
+    pub fn http_status(self) -> u16 {
+        match self {
+            ErrorCode::NotFound => 404,
+            ErrorCode::Conflict => 409,
+            ErrorCode::OutsideRoot => 403,
+            ErrorCode::BadArgument => 400,
+            ErrorCode::Failed => 500,
+            ErrorCode::Unauthorized => 401,
+        }
+    }
 }
 
 /// A command's failure.
@@ -55,6 +74,10 @@ impl ApiError {
 
     pub fn failed(message: impl Into<String>) -> ApiError {
         Self::new(ErrorCode::Failed, message)
+    }
+
+    pub fn unauthorized(message: impl Into<String>) -> ApiError {
+        Self::new(ErrorCode::Unauthorized, message)
     }
 }
 

@@ -429,6 +429,11 @@
             "const": "failed",
             "description": "The work itself failed: a file that won't read or write, a board\nthat won't import.",
             "type": "string"
+          },
+          {
+            "const": "unauthorized",
+            "description": "Over HTTP: the token is missing or wrong, or the `Host` isn't one\nthe server answers. No command gives it.",
+            "type": "string"
           }
         ]
       },
@@ -1236,6 +1241,13 @@
         ],
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "description": "The server's `--token`, as `Authorization: Bearer <token>`.",
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -1245,6 +1257,27 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The OpenAPI document."
+          },
+          "401": {
+            "description": "The bearer token is missing or wrong."
+          }
+        },
+        "summary": "This document"
+      }
+    },
     "/v1/check": {
       "post": {
         "description": "Design Check: every problem, worst first, with why it matters and its fix. DFM's problems are among them.",
@@ -1270,7 +1303,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1278,7 +1311,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "Design Check: every problem, worst first, with why it matters and its fix"
@@ -1309,7 +1412,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1317,7 +1420,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "End a session"
@@ -1348,7 +1521,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1356,7 +1529,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "The board's connections still to route, and how routable it looks"
@@ -1387,7 +1630,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1395,7 +1638,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "The board's rough cost and making time, and with more or fewer layers"
@@ -1426,7 +1739,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1434,7 +1747,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "What changed between another drawing file and this one: parts and nets"
@@ -1465,7 +1848,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1473,7 +1856,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM or the netlist"
@@ -1504,7 +1957,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1512,7 +1965,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "Import a KiCad board (`.kicad_pcb`) as a new session, with the rules of the `.kicad_pro` and `.kicad_dru` beside it"
@@ -1543,7 +2066,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1551,7 +2074,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "The drawing's pages, parts and board: size, layers, and copper counts"
@@ -1582,7 +2175,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1590,7 +2183,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "One net: its pins, its class, and its track width and clearance"
@@ -1621,7 +2284,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1629,7 +2292,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "The nets, with how many pins each joins"
@@ -1660,7 +2393,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1668,7 +2401,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "Start a new, empty drawing as a session, with no file until `save_as`"
@@ -1699,7 +2502,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1707,7 +2510,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "Open a drawing (`.ecad`) under the server's folders as a new session"
@@ -1738,7 +2611,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1746,7 +2619,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "The parts on the schematic, with where each is placed on the board"
@@ -1777,7 +2720,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1785,7 +2728,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "Write a session's drawing to its file, in the form it was read in"
@@ -1816,7 +2829,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1824,7 +2837,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "Write a session's drawing to a new file, which it then saves to"
@@ -1855,7 +2938,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1863,7 +2946,77 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "The open sessions"
@@ -1894,7 +3047,7 @@
             },
             "description": "The command's reply."
           },
-          "default": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1902,11 +3055,87 @@
                 }
               }
             },
-            "description": "The command failed."
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, net, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
           }
         },
         "summary": "The drawing in its readable text form"
       }
     }
-  }
+  },
+  "security": [
+    {},
+    {
+      "bearer": []
+    }
+  ]
 }

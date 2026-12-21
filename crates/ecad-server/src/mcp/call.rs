@@ -4,13 +4,14 @@
 //! under the first root and the paths returned, through the `to` folder
 //! the command already has.
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 
 use ecad_api::command::ExportArgs;
 use ecad_api::reply::Exported;
 use ecad_api::{Api, ApiError, ApiResult, Command, Reply};
 use serde_json::Value;
+
+use crate::run::{guarded, to_json};
 
 /// Where a large export goes, under the first root.
 pub const EXPORT_FOLDER: &str = "ecad-exports";
@@ -38,11 +39,10 @@ impl Caller {
     /// not the end of the server.
     pub fn call(&self, api: &mut Api, name: &str, args: Value) -> ApiResult<Value> {
         let command = Command::from_args(name, args)?;
-        let run = AssertUnwindSafe(|| match command {
+        guarded(name, || match command {
             Command::Export(args) => self.export(api, args),
             other => to_json(api.call(other)?),
-        });
-        catch_unwind(run).unwrap_or_else(|_| Err(ApiError::failed(format!("{name} panicked"))))
+        })
     }
 
     fn export(&self, api: &mut Api, mut args: ExportArgs) -> ApiResult<Value> {
@@ -71,10 +71,6 @@ fn inline_size(reply: &Reply) -> usize {
     }
 }
 
-fn to_json(reply: Reply) -> ApiResult<Value> {
-    serde_json::to_value(reply).map_err(|e| ApiError::failed(e.to_string()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,7 +79,10 @@ mod tests {
 
     /// An API over a folder holding the two-part board, and a session on it.
     fn board() -> (PathBuf, Api, String) {
-        let root = std::env::temp_dir().join(format!("ecad-mcp-call-{}", std::process::id()));
+        // One folder a call: the tests run side by side.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!("ecad-mcp-call-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

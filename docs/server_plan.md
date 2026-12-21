@@ -378,6 +378,36 @@ tool per command, plain JSON-RPC on `std`. As planned, except:*
 
 ## A4: HTTP and `call`
 
+*Done 2026-12-22: `ecad-server http [--addr] [--token] [--root]...
+[--library]` on axum 0.8 and tokio, and `ecad-server call <command>
+[json]`. As planned, except:*
+
+- *The token covers every path, `/openapi.json` too. No token is
+  needed on loopback; any other address is refused at startup without
+  one. The spec says so: an optional bearer scheme, and the statuses
+  below on every command.*
+- *Statuses **(changed)**: `bad_argument` 400, `outside_root` 403,
+  `not_found` 404 (an unknown command too), `conflict` 409, `failed`
+  500; also 401 (token), 403 (a `Host` not on this machine), 405,
+  413 (over 1 MiB) and 415 (not `application/json`), all with an
+  `ApiError` body. The new code `unauthorized` is for the token and
+  the host; no command gives it. `ErrorCode::http_status` is the one
+  table; the spec and the server both use it.*
+- *Browser safety: no CORS headers ever, so a page can't read a reply
+  or send the preflight JSON needs; a POST must be `application/json`;
+  on loopback with no token, a `Host` that isn't `localhost`,
+  `*.localhost` or a loopback IP is refused (DNS rebinding). With a
+  token the host isn't checked: the token is the guard.*
+- *One handler takes every request, so wrong paths, methods and bad JSON
+  get `ApiError` bodies, not axum's plain text. `Api` is behind an async
+  mutex and each command runs on `spawn_blocking`, the lock held for its
+  length: A5's `job.wait` is answered before the lock is taken. A panic
+  in a command is a `failed` reply (`run.rs`, shared with MCP and
+  `call`); the mutex can't be poisoned.*
+- *`call` exits 1 for an `ApiError` (JSON on stderr) and for `check`
+  with errors (the report still on stdout), 2 for a usage mistake
+  (including an unknown command or JSON that doesn't parse).*
+
 - `ecad-server http [--addr 127.0.0.1:7878] [--token t]`:
   `POST /v1/<command>` with the command's JSON, `GET /openapi.json`.
   Refuses a non-local address without `--token`.

@@ -3,8 +3,12 @@
 //! [`ApiError`]. schemars writes JSON Schema 2020-12, which OpenAPI 3.1
 //! takes as it is. `ecad-server spec` writes it to `docs/api/openapi.json`,
 //! and a test fails when that file is stale.
+//!
+//! The HTTP side is in it too: the statuses a call can get (each with an
+//! [`ApiError`] body), the optional bearer token, and `GET /openapi.json`.
 
 use schemars::generate::SchemaSettings;
+use schemars::Schema;
 use serde_json::{json, Map, Value};
 
 use crate::command::commands;
@@ -39,20 +43,12 @@ pub fn openapi() -> Value {
                         "required": true,
                         "content": { "application/json": { "schema": args } }
                     },
-                    "responses": {
-                        "200": {
-                            "description": "The command's reply.",
-                            "content": { "application/json": { "schema": reply } }
-                        },
-                        "default": {
-                            "description": "The command failed.",
-                            "content": { "application/json": { "schema": error } }
-                        }
-                    }
+                    "responses": responses(reply, &error)
                 }
             }),
         );
     }
+    paths.insert("/openapi.json".into(), spec_path());
     json!({
         "openapi": "3.1.0",
         "info": {
@@ -60,8 +56,62 @@ pub fn openapi() -> Value {
             "version": env!("CARGO_PKG_VERSION"),
             "description": "eCad with no window: open, read, check and export drawings."
         },
+        // A token is optional: the server asks for it when it was given one
+        // (always, off the local machine). Every path then needs it.
+        "security": [{}, { "bearer": [] }],
         "paths": paths,
-        "components": { "schemas": generator.take_definitions(true) }
+        "components": {
+            "schemas": generator.take_definitions(true),
+            "securitySchemes": {
+                "bearer": {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "description": "The server's `--token`, as `Authorization: Bearer <token>`."
+                }
+            }
+        }
+    })
+}
+
+/// The statuses of a command: its reply, then the ways HTTP can refuse it.
+/// The codes' own statuses come from [`crate::error::ErrorCode::http_status`].
+fn responses(reply: Schema, error: &Schema) -> Value {
+    let failure = |text: &str| {
+        json!({
+            "description": text,
+            "content": { "application/json": { "schema": error } }
+        })
+    };
+    json!({
+        "200": {
+            "description": "The command's reply.",
+            "content": { "application/json": { "schema": reply } }
+        },
+        "400": failure("`bad_argument`: not JSON, or arguments that don't fit the command."),
+        "401": failure("`unauthorized`: the bearer token is missing or wrong."),
+        "403": failure("`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."),
+        "404": failure("`not_found`: no such session, net, page or file."),
+        "409": failure("`conflict`: the drawing has moved on, or has unsaved changes."),
+        "413": failure("`bad_argument`: the body is over the size limit."),
+        "415": failure("`bad_argument`: `Content-Type` isn't `application/json`."),
+        "500": failure("`failed`: the work itself failed.")
+    })
+}
+
+/// `GET /openapi.json`, this document.
+fn spec_path() -> Value {
+    json!({
+        "get": {
+            "operationId": "openapi",
+            "summary": "This document",
+            "responses": {
+                "200": {
+                    "description": "The OpenAPI document.",
+                    "content": { "application/json": { "schema": { "type": "object" } } }
+                },
+                "401": { "description": "The bearer token is missing or wrong." }
+            }
+        }
     })
 }
 

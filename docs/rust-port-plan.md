@@ -2484,3 +2484,14 @@ original Swift sources have been removed from the repository.
 - `options.rs` takes `--root` and `--library` off the arguments for A4's `http` and `call` to share.
 - Tests: `ecad-server/tests/mcp.rs` runs the built binary on pipes (handshake and versions, tool list, `open` and `nets` on a fixture, bad arguments, outside root, protocol edges); unit tests for the line parser, options, tool schemas (every `$ref` resolves inside its own schema) and the large export.
 - No saved field. The OpenAPI spec is unchanged.
+
+### 2026-12-22 — A4: HTTP and `call`
+
+- `ecad-server http [--addr 127.0.0.1:7878] [--token t] [--root DIR]... [--library DIR]`: `POST /v1/<command>` with the command's JSON and `GET /openapi.json`, on axum 0.8 and tokio (the fewest features). A non-loopback address without `--token` is refused at startup. With a token, every path needs `Authorization: Bearer`, checked in constant time; `/openapi.json` is no exception.
+- A page the user visits can't drive a local server: no CORS headers, POSTs must be `application/json`, a body over 1 MiB is refused, and on loopback with no token a `Host` that isn't local is refused (DNS rebinding).
+- Errors are always an `ApiError` body, with the status `ErrorCode::http_status` gives (400, 403, 404, 409, 500; also 401, 405, 413, 415). New code `unauthorized`, for the token and the host. The spec lists the statuses and an optional bearer scheme, and `GET /openapi.json`, and was regenerated.
+- One handler takes every request, so unknown commands, bad JSON and wrong methods get `ApiError` bodies. `Api` is behind an async mutex and each command runs on `spawn_blocking`, so a slow command doesn't stop sockets being served; A5's `job.wait` will be answered before the lock. A panic in a command is a `failed` reply. `run.rs` runs a command by name for MCP, HTTP and `call`.
+- `ecad-server call <command> [json] [--root] [--library]`: one command on a fresh `Api`, the reply on stdout. Exit 1 on an `ApiError` (JSON on stderr) and when `check` finds errors (warnings alone are 0); 2 for a usage mistake.
+- New crates in the lock: axum 0.8.9, axum-core, hyper 1.13, hyper-util, tower, tower-layer, tower-service, http-body-util, httparse, httpdate, matchit, mime, sync_wrapper, tokio-macros. tokio was in the lock; it now builds here. The MCP path is unchanged (no tokio).
+- Tests: `ecad-server/tests/http.rs` runs the binary on a random port over a `TcpStream` (A3's calls, statuses and error bodies, the token, foreign Host, content type, no CORS headers, body limit, parallel calls, non-local bind); `tests/call.rs` (exit codes); unit tests for the guards, options and `run.rs`. A flaky shared folder in A3's `mcp/call.rs` tests is fixed.
+- No saved field.

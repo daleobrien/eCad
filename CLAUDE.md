@@ -36,9 +36,10 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
   the replies and the OpenAPI spec (`spec.rs`). After changing a command
   or reply: `cargo run -p ecad-server -- spec` (a test fails otherwise).
-- `crates/ecad-server/` — the server's binary: `spec`, and `mcp` (A3: JSON-RPC
-  over stdio, `mcp/`; `options.rs` takes `--root` and `--library` for `http`
-  and `call` too).
+- `crates/ecad-server/` — the server's binary: `spec`; `mcp` (`mcp/`,
+  JSON-RPC over stdio); `http` (`http/`, axum: `guard.rs` checks,
+  `handler.rs` routes); `call` (`cli.rs`, for CI). `options.rs` takes
+  `--root` and `--library`; `run.rs` runs a command by name for all three.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`.

@@ -351,3 +351,22 @@ fn the_checked_in_spec_is_current() {
         ecad_api::spec::SPEC_FILE
     );
 }
+
+#[test]
+fn every_error_code_has_its_status_in_the_spec() {
+    use ecad_api::ErrorCode::*;
+    let spec = ecad_api::spec::openapi();
+    let responses = &spec["paths"]["/v1/open"]["post"]["responses"];
+    for code in [
+        NotFound,
+        Conflict,
+        OutsideRoot,
+        BadArgument,
+        Failed,
+        Unauthorized,
+    ] {
+        let status = code.http_status().to_string();
+        assert!(responses.get(&status).is_some(), "{code:?}: {status}");
+    }
+    assert!(spec["components"]["securitySchemes"]["bearer"].is_object());
+}

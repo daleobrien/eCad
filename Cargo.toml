@@ -26,6 +26,9 @@ flate2 = "1"
 # JSON Schema for the server's commands (ecad-api); already in the build
 # through GPUI.
 schemars = "1"
+# HTTP for the server (ecad-server `http`); the fewest features that serve.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }
 # Process CPU time (`getrusage`), for the routing eval.
 libc = "0.2"
 # Polygon boolean operations, for copper pours.

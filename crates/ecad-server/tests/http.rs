@@ -1,7 +1,8 @@
 //! `ecad-server http` through its real transport: the built binary on a
 //! random port, spoken to over a plain `TcpStream` (one request a
-//! connection). The same calls as `mcp.rs`, then what the HTTP side adds:
-//! statuses and error bodies, the token, and the browser-safety refusals.
+//! connection). The same calls as `mcp.rs`, routing among them, then what
+//! the HTTP side adds: statuses and error bodies, the token, and the
+//! browser-safety refusals.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -304,7 +305,7 @@ fn the_spec_is_served_as_the_one_in_the_checked_in_file() {
     assert_eq!(response.header("content-type"), Some("application/json"));
     assert_eq!(response.json(), ecad_api::spec::openapi());
     let paths = response.json()["paths"].as_object().unwrap().len();
-    assert_eq!(paths, 17 + 1);
+    assert_eq!(paths, 27 + 1);
 }
 
 #[test]
@@ -539,4 +540,56 @@ fn an_address_off_the_machine_needs_a_token_and_bad_options_are_refused() {
     assert!(line.contains("listening on http://0.0.0.0:"), "{line}");
     assert!(line.contains("token required"), "{line}");
     assert!(!line.contains("t)"), "never prints the token: {line}");
+}
+
+/// KiCad fixture `file` imported, and routing started on all of it: the
+/// server, the session's id and the job's.
+fn routing(name: &str, file: &str) -> (Server, String, String) {
+    let server = Server::start(&folder(name, &[file]), None);
+    let opened = server.ok("import_kicad_board", json!({"path": file}));
+    let session = opened["session"]["id"].as_str().unwrap().to_string();
+    let job = server.ok("route", json!({"session": session}));
+    let job = job["job"].as_str().unwrap().to_string();
+    (server, session, job)
+}
+
+#[test]
+fn a_board_is_routed_a_way_laid_and_undone() {
+    let (server, session, job) = routing("route", "crossed.kicad_pcb");
+    // In turns no longer than the test's socket waits.
+    let done = loop {
+        let status = server.ok("job_wait", json!({"job": job, "timeout_s": 5}));
+        if status["state"] != "running" {
+            break status;
+        }
+    };
+    assert_eq!(
+        (&done["state"], &done["percent"]),
+        (&json!("done"), &json!(100))
+    );
+    let laid = server.ok("lay", json!({"job": job}));
+    assert_eq!(laid["laid"], 2);
+    server.refused("lay", json!({"job": job}), 409, "conflict");
+    let undone = server.ok("undo", json!({"session": session}));
+    assert_eq!(undone["redo"], 1);
+    server.refused("undo", json!({"session": session}), 409, "conflict");
+    server.refused("job_wait", json!({"job": "nope"}), 404, "not_found");
+    let long = json!({"job": job, "timeout_s": 601});
+    server.refused("job_wait", long, 400, "bad_argument");
+}
+
+#[test]
+fn other_commands_are_answered_during_a_wait_and_a_stop_ends_it() {
+    let (server, session, job) = routing("long", "ladder.kicad_pcb");
+    let status = std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| server.ok("job_wait", json!({"job": job, "timeout_s": 120})));
+        // Whichever gets there first, these don't wait for the wait.
+        let sessions = server.ok("sessions", json!({}));
+        assert_eq!(sessions["sessions"][0]["job"]["state"], "running");
+        server.refused("undo", json!({"session": session}), 409, "conflict");
+        let stopped = server.ok("job_stop", json!({"job": job}));
+        assert_eq!(stopped["state"], "stopped");
+        waiting.join().unwrap()
+    });
+    assert_eq!(status["state"], "stopped");
 }

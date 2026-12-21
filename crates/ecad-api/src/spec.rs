@@ -54,7 +54,7 @@ pub fn openapi() -> Value {
         "info": {
             "title": "eCad",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "eCad with no window: open, read, check and export drawings."
+            "description": "eCad with no window: open, read, check, route and export drawings."
         },
         // A token is optional: the server asks for it when it was given one
         // (always, off the local machine). Every path then needs it.
@@ -90,8 +90,8 @@ fn responses(reply: Schema, error: &Schema) -> Value {
         "400": failure("`bad_argument`: not JSON, or arguments that don't fit the command."),
         "401": failure("`unauthorized`: the bearer token is missing or wrong."),
         "403": failure("`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."),
-        "404": failure("`not_found`: no such session, net, page or file."),
-        "409": failure("`conflict`: the drawing has moved on, or has unsaved changes."),
+        "404": failure("`not_found`: no such session, job, net, part, page or file."),
+        "409": failure("`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."),
         "413": failure("`bad_argument`: the body is over the size limit."),
         "415": failure("`bad_argument`: `Content-Type` isn't `application/json`."),
         "500": failure("`failed`: the work itself failed.")

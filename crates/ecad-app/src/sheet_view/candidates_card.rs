@@ -1,7 +1,7 @@
 //! Route's candidates in the Connections card. **Route** routes the
 //! connections picked in the list (else the board's selection, else all)
 //! with every engine every way on a background thread
-//! ([`ecad_core::suggest::candidates_every_from`]), and ranks the ways by cost
+//! ([`ecad_core::suggest::job`]), and ranks the ways by cost
 //! ([`ecad_core::suggest::cost`]: clashes, then unrouted, then length,
 //! vias, bends and detours). When the run ends the best is shown as ghosts
 //! and the top few are listed in a table, best first: connections routed,
@@ -17,16 +17,16 @@
 //! finished, with ×. Done: **Lay**, with ×. × or Esc puts them away;
 //! changing the board drops them.
 
-use std::sync::{Mutex, Weak};
+#[cfg(test)]
+mod tests;
 
 use super::cards::{card, small_icon};
 use super::rules_panel::quiet;
 use super::segmented::action_button_at;
 use super::suggesting::Suggesting;
 use super::*;
-use ecad_core::connections::End;
-use ecad_core::engine::RouteEngine;
-use ecad_core::suggest::{best_first, candidates_every_from, ways_tried, Candidate, Resume};
+use ecad_core::suggest::job::{engine_order, percent, Asked, Job};
+use ecad_core::suggest::{best_first, Candidate};
 
 /// Candidates listed before "Show all".
 const LISTED: usize = 5;
@@ -120,30 +120,27 @@ fn unrouted(c: &Candidate) -> usize {
 
 /// The candidates worked out, and what from.
 pub(crate) struct Candidates {
-    /// Handed over by the routing job as each is scored.
-    found: Arc<Mutex<Vec<Candidate>>>,
-    made_from: Weak<Drawing>,
-    /// Whether more are still being worked out.
+    /// Finds them; it holds the drawing they were worked out on.
+    job: Job,
+    /// Whether more are still being worked out, as the card shows it: this
+    /// and `complete` change on the window's tick, with the best shown.
     running: bool,
     /// Whether the run got to its end (else, not running, it was stopped
     /// and can carry on).
     complete: bool,
-    /// What it routes, with which engines and whether it may push aside:
-    /// kept so carrying on runs the same ways.
-    wanted: Vec<(End, End)>,
-    engines: Vec<&'static dyn RouteEngine>,
-    push: bool,
-    /// The stages finished, and the progress then: where carrying on
-    /// starts.
-    reached: Arc<Mutex<(usize, usize)>>,
-    /// How many ways the run tries.
-    ways: usize,
     /// The one shown as ghosts (an index into `found`).
     shown: Option<usize>,
     /// Whether every candidate is listed, not only the top few.
     all: bool,
     /// The table's order.
     sort: SortBy,
+}
+
+impl Drop for Candidates {
+    /// Put away, however that came about: nothing is left routing for them.
+    fn drop(&mut self) {
+        self.job.stop();
+    }
 }
 
 impl SheetView {
@@ -160,23 +157,20 @@ impl SheetView {
         }
         self.dismiss_suggestions();
         self.lay_note = None;
-        let engines = self.compare_engines();
-        let ways = self
-            .drawing
-            .board_page_index()
-            .and_then(|p| self.drawing.pages[p].board.as_ref())
-            .map_or(1, |board| ways_tried(board, &engines, true))
-            .max(1);
-        self.candidates = Some(Candidates {
-            found: Arc::default(),
-            made_from: Arc::downgrade(&self.drawing),
-            running: true,
-            complete: false,
+        // The run going, if any, while its candidates are still here to
+        // stop it by.
+        self.stop_routing();
+        let job = Job::new(Asked {
+            drawing: self.drawing.clone(),
+            footprints: self.derived().footprints.clone(),
             wanted,
-            engines,
+            engines: engine_order(self.route_engine()),
             push: self.pushable(),
-            reached: Arc::default(),
-            ways,
+        });
+        self.candidates = Some(Candidates {
+            job,
+            running: false,
+            complete: false,
             shown: None,
             all: false,
             sort: SortBy::Score,
@@ -187,63 +181,39 @@ impl SheetView {
     /// Run the candidates' ways, carrying on from the stages already
     /// finished (none, for a new run).
     fn run_candidates(&mut self, cx: &mut Context<Self>) {
-        let loaded = self.derived().footprints.clone();
-        let drawing = self.drawing.clone();
-        let Some(c) = self.candidates.as_ref() else {
+        self.stop_routing();
+        // Out of the view while the run is handed over: that stops any job
+        // going, and would stop this one just as it starts.
+        let Some(mut c) = self.candidates.take() else {
             return;
         };
-        let (stages, steps) = c.reached.lock().map(|r| *r).unwrap_or_default();
-        let from = Resume {
-            found: c.found.lock().map(|f| f.clone()).unwrap_or_default(),
-            stages,
+        let run = c.job.start();
+        c.running = run.is_some();
+        let Some(run) = run else {
+            // Stopped just as it got to its end: there's nothing to carry on.
+            self.candidates = Some(c);
+            self.candidates_done(cx);
+            return;
         };
-        let (sink, reached) = (c.found.clone(), c.reached.clone());
-        let (wanted, engines, push) = (c.wanted.clone(), c.engines.clone(), c.push);
-        let total = wanted.len() * c.ways;
         self.run_routing_at(
             "Routing",
-            total,
-            (steps, true),
-            move |progress| {
-                // What may be pushed aside: the board as the run began.
-                let may = push.then(|| ecad_core::shove::Pushable::of(&drawing, &loaded));
-                candidates_every_from(
-                    &drawing,
-                    &loaded,
-                    &wanted,
-                    &engines,
-                    may.as_ref(),
-                    &from,
-                    &mut || {
-                        progress.step();
-                        !progress.stopped()
-                    },
-                    &mut |c| {
-                        if let Ok(mut found) = sink.lock() {
-                            found.push(c.clone());
-                        }
-                    },
-                    &mut |stages| {
-                        if let Ok(mut r) = reached.lock() {
-                            *r = (stages, progress.done());
-                        }
-                    },
-                );
-            },
-            |view, (), _current, cx| {
-                if let Some(c) = view.candidates.as_mut() {
-                    c.running = false;
-                    c.complete = true;
-                }
-                view.show_best_candidate(cx);
-                cx.notify();
-            },
+            c.job.status().total,
+            true,
+            move |_| run.go(),
+            |view, (), _current, cx| view.candidates_done(cx),
             cx,
         );
-        // Starting the job stopped any before it, this one's included.
+        self.candidates = Some(c);
+        cx.notify();
+    }
+
+    /// The run got to its end: show the best way.
+    fn candidates_done(&mut self, cx: &mut Context<Self>) {
         if let Some(c) = self.candidates.as_mut() {
-            c.running = true;
+            c.running = false;
+            c.complete = true;
         }
+        self.show_best_candidate(cx);
         cx.notify();
     }
 
@@ -254,20 +224,19 @@ impl SheetView {
         }
     }
 
-    /// No more candidates coming: keep those found, and show the best.
+    /// No more candidates coming: stop the run, keeping those found.
     pub(crate) fn candidates_stopped(&mut self) {
         if let Some(c) = self.candidates.as_mut() {
+            c.job.stop();
             c.running = false;
         }
     }
 
     /// Whether Route's candidates are in the card (working or done).
     pub(crate) fn candidates_listed(&self) -> bool {
-        self.candidates.as_ref().is_some_and(|c| {
-            c.made_from
-                .upgrade()
-                .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
-        })
+        self.candidates
+            .as_ref()
+            .is_some_and(|c| Arc::ptr_eq(&c.job.asked().drawing, &self.drawing))
     }
 
     /// Put Route's candidates away, with their ghosts.
@@ -282,17 +251,12 @@ impl SheetView {
     /// The candidates found so far, while the board is as they were worked
     /// out on.
     fn candidates_now(&self) -> Option<(&Candidates, Vec<Candidate>)> {
-        let c = self.candidates.as_ref()?;
-        let current = c
-            .made_from
-            .upgrade()
-            .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
         // Laid, or the board changed: gone.
-        if !current {
+        if !self.candidates_listed() {
             return None;
         }
-        let list = c.found.lock().ok()?.clone();
-        Some((c, list))
+        let c = self.candidates.as_ref()?;
+        Some((c, c.job.found()))
     }
 
     /// Show the best candidate found, as ghosts to lay.
@@ -450,17 +414,18 @@ impl SheetView {
     /// one shown, and ×. `None` with no candidates.
     pub(crate) fn candidate_buttons(&self, cx: &mut Context<Self>) -> Option<Vec<AnyElement>> {
         let (c, list) = self.candidates_now()?;
-        let per = c.wanted.len().max(1);
-        let of = c.ways;
+        let status = c.job.status();
+        // Never 100% here, even once done: that's when Lay takes over.
+        let percent = percent(status.done, status.total);
+        let part = status.done as f32 / status.total.max(1) as f32;
         let mut out: Vec<AnyElement> = Vec::new();
         if c.running {
-            let (done, total) = self.card_job_progress().unwrap_or((0, 1));
             out.push(
                 route_button(
                     cx,
                     Icon::Stop,
-                    format!("Routing {}%", percent(done, total)),
-                    Some((done as f32 / total.max(1) as f32, true)),
+                    format!("Routing {percent}%"),
+                    Some((part, true)),
                     (
                         "Stop",
                         "Stop trying more ways, keeping those found; \u{25b6} carries on.",
@@ -472,13 +437,12 @@ impl SheetView {
             return Some(out);
         }
         if !c.complete {
-            let (_, steps) = c.reached.lock().map(|r| *r).unwrap_or_default();
             out.push(
                 route_button(
                     cx,
                     Icon::Play,
-                    format!("Resume {}%", percent(steps, per * of)),
-                    Some((steps as f32 / (per * of).max(1) as f32, false)),
+                    format!("Resume {percent}%"),
+                    Some((part, false)),
                     (
                         "Carry on",
                         "Carry on trying ways from where it stopped. A way stopped partway is tried again from its start.",
@@ -517,16 +481,6 @@ impl SheetView {
         );
         Some(out)
     }
-}
-
-/// How far a run has got, `done` steps of `total` (a step is one
-/// connection routed one way), as a whole percent: it moves with every
-/// connection, not only when a way ends. Never 100 before the end.
-fn percent(done: usize, total: usize) -> usize {
-    if total == 0 {
-        return 0;
-    }
-    (done * 100 / total).min(99)
 }
 
 /// How wide the Route button is, in every state, so it doesn't jump.
@@ -843,19 +797,7 @@ fn engines_named(list: &[Candidate]) -> bool {
 
 #[cfg(test)]
 mod table_tests {
-    use super::{percent, shade, short_name, Shade};
-
-    #[test]
-    fn the_route_button_counts_every_connection() {
-        // 30 connections, 18 ways: six connections in shows 1%, long
-        // before the first way (30 of them) ends.
-        assert_eq!(percent(0, 540), 0);
-        assert_eq!(percent(6, 540), 1);
-        assert_eq!(percent(270, 540), 50);
-        // Not 100 until it's done; nothing to count is 0.
-        assert_eq!(percent(540, 540), 99);
-        assert_eq!(percent(3, 0), 0);
-    }
+    use super::{shade, short_name, Shade};
 
     #[test]
     fn cells_shade_by_where_they_fall_between_best_and_worst() {

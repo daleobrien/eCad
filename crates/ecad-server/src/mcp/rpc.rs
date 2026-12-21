@@ -35,7 +35,7 @@ pub enum Incoming {
         params: Value,
     },
     /// No `id`: never answered, whatever it is.
-    Notification { method: String },
+    Notification { method: String, params: Value },
     /// A reply to a request we never made, or a notification we can't read.
     Ignored,
     /// Not JSON; the reply has a null `id`.
@@ -72,9 +72,11 @@ pub fn parse(line: &str) -> Incoming {
     let Some(method) = method.as_str() else {
         return invalid(known_id, "`method` must be a string");
     };
+    let params = object.get("params").cloned().unwrap_or(Value::Null);
     if id.is_none() {
         return Incoming::Notification {
             method: method.to_string(),
+            params,
         };
     }
     if known_id.is_null() {
@@ -86,7 +88,7 @@ pub fn parse(line: &str) -> Incoming {
     Incoming::Request {
         id: known_id,
         method: method.to_string(),
-        params: object.get("params").cloned().unwrap_or(Value::Null),
+        params,
     }
 }
 

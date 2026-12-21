@@ -11,8 +11,8 @@ use super::call::{EXPORT_FOLDER, INLINE_LIMIT};
 
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
-/// Commands that change nothing a client keeps: they read a drawing, or
-/// list sessions.
+/// Commands that change nothing a client keeps: they read a drawing, a
+/// routing job or its ways, or list sessions.
 const READ_ONLY: &[&str] = &[
     "sessions",
     "info",
@@ -24,6 +24,10 @@ const READ_ONLY: &[&str] = &[
     "diff",
     "check",
     "costs",
+    "job_status",
+    "job_wait",
+    "candidates",
+    "history",
 ];
 
 /// A tool as `tools/list` gives it.

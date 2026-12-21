@@ -6,6 +6,7 @@ use ecad_core::{document, kicad, Drawing};
 use crate::command::{CloseArgs, SaveArgs, SaveAsArgs};
 use crate::error::{ApiError, ApiResult};
 use crate::reply::{Closed, Opened, SessionInfo, SessionList};
+use crate::routing::RouteJob;
 use crate::session::{stem, Session};
 use crate::{new_id, Api};
 
@@ -98,7 +99,7 @@ impl Api {
         }
     }
 
-    fn info_by_id(&self, id: &str) -> SessionInfo {
+    pub(crate) fn info_by_id(&self, id: &str) -> SessionInfo {
         let session = self.sessions.iter().find(|s| s.id == id);
         self.info_of(session.expect("the session was just used"))
     }
@@ -111,6 +112,7 @@ impl Api {
             dirty: session.dirty,
             revision: session.revision,
             text: session.text,
+            job: session.job.as_ref().map(RouteJob::status),
         }
     }
 }

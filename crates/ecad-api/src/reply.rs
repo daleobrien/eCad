@@ -21,6 +21,8 @@ pub struct SessionInfo {
     pub revision: u64,
     /// `save` writes the readable text form.
     pub text: bool,
+    /// Its routing job, the last one started.
+    pub job: Option<JobStatus>,
 }
 
 /// A session just opened.
@@ -329,4 +331,120 @@ pub struct ExportedFile {
     pub written: Option<String>,
     pub text: Option<String>,
     pub base64: Option<String>,
+}
+
+/// Where a routing job is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobState {
+    Running,
+    /// Told to stop: `job_resume` carries it on.
+    Stopped,
+    Done,
+    /// It broke off by itself: `job_resume` tries again.
+    Failed,
+}
+
+/// How far a routing job has got.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct JobStatus {
+    /// The job's id.
+    pub job: String,
+    /// The session it routes.
+    pub session: String,
+    pub state: JobState,
+    /// Never 100 before it's done.
+    pub percent: usize,
+    /// Steps done, of `total`: a step is one connection routed one way.
+    /// Stopped, those carrying on starts from.
+    pub done: usize,
+    pub total: usize,
+    /// Ways found so far.
+    pub ways: usize,
+    /// Connections it routes.
+    pub connections: usize,
+    /// The drawing's revision when it began: its ways can be laid while the
+    /// drawing is still at it.
+    pub revision: u64,
+    /// What went wrong, when it failed.
+    pub error: Option<String>,
+}
+
+/// The ways a routing job has found.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct CandidateList {
+    pub job: String,
+    pub state: JobState,
+    /// The drawing is as it was when the job began, so `lay` takes them.
+    pub current: bool,
+    /// The best way's number.
+    pub best: Option<usize>,
+    /// Best first: fewest clashes, then fewest unrouted, then the score.
+    pub ways: Vec<WayRow>,
+    /// The way `missed` is about: the one asked for, else the best.
+    pub missed_of: Option<usize>,
+    /// The connections it left unrouted, and why.
+    pub missed: Vec<MissedRow>,
+}
+
+/// A way of routing the connections asked for.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct WayRow {
+    /// Its number, for `lay`. It keeps it as more ways are found.
+    pub way: usize,
+    /// "Topological · Shortest first".
+    pub name: String,
+    /// Connections it routed, and those it couldn't. One already joined by
+    /// its other routes or a pour is in neither.
+    pub routed: usize,
+    pub unrouted: usize,
+    /// Its tracks' length in all.
+    pub length: f64,
+    pub vias: usize,
+    /// Places its copper comes closer to another net's than allowed.
+    pub clashes: usize,
+    /// Tracks and vias of other nets it pushes aside.
+    pub moved: usize,
+    /// Room to spare beyond the gap needed, at its closest to another net.
+    pub margin: Option<f64>,
+    /// Its length, vias, bends and detours weighed together; lower is better.
+    pub score: f64,
+    /// "12 of 14 routed, 86.2 mm, 3 vias, 0.12 mm to spare".
+    pub summary: String,
+    /// "score 1.24, 6 bends, worst detour 1.8×".
+    pub note: String,
+}
+
+/// A connection a way left unrouted.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct MissedRow {
+    /// The pads as "R4.2".
+    pub from: String,
+    pub to: String,
+    /// "A track needs 0.65 mm between U3 pad 2 and U3 pad 3; there's 0.40 mm".
+    pub reason: String,
+    /// Where it got stuck.
+    pub at: Option<[f64; 2]>,
+    /// What to try ("Move J1 0.3 mm right").
+    pub fix: Option<String>,
+}
+
+/// A way laid on the board.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct Laid {
+    pub session: SessionInfo,
+    pub way: usize,
+    pub name: String,
+    /// Connections laid.
+    pub laid: usize,
+    /// Connections it had no way for: still to route.
+    pub missed: usize,
+}
+
+/// A session, and the steps it can go back and forward.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct HistoryInfo {
+    pub session: SessionInfo,
+    pub undo: usize,
+    pub redo: usize,
 }

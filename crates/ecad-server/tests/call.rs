@@ -93,3 +93,13 @@ fn a_mistake_in_usage_is_exit_2() {
         assert!(stderr(&output).contains("usage:"), "{args:?}");
     }
 }
+
+#[test]
+fn a_command_that_needs_a_session_is_a_mistake_here() {
+    for name in ["route", "job_wait", "lay", "undo"] {
+        let output = call(&[name, r#"{"session": "a"}"#]);
+        assert_eq!(output.status.code(), Some(2), "{name}");
+        assert!(output.stdout.is_empty(), "{name}");
+        assert!(stderr(&output).contains("no session"), "{name}");
+    }
+}

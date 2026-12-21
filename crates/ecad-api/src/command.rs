@@ -136,6 +136,39 @@ commands! {
     /// the netlist. Written into the folder `to` (under the server's
     /// folders), or given back in the reply.
     export => Export(ExportArgs) -> Exported;
+    /// Route the board's connections, as the app's Route button does: every
+    /// engine, every way, all of them or those of some nets and parts. It runs
+    /// as a job and the reply comes at once, with the job's id: follow it with
+    /// `job_wait` or `job_status`, then see `candidates` and `lay` one. A
+    /// session has one job at a time; the last one's ways go when another
+    /// starts.
+    route => Route(RouteArgs) -> JobStatus;
+    /// How far a routing job has got.
+    job_status => JobStatus(JobArgs) -> JobStatus;
+    /// Wait for a routing job to end, or for `timeout_s`. The reply is its
+    /// status either way: still `running` when the time ran out, so call it
+    /// again. Giving up the wait doesn't stop the job.
+    job_wait => JobWait(JobWaitArgs) -> JobStatus;
+    /// Stop a routing job, keeping the ways found so far. A job not running is
+    /// left as it is.
+    job_stop => JobStop(JobArgs) -> JobStatus;
+    /// Carry on a stopped (or failed) routing job. A way stopped partway is
+    /// tried again from its start. A job running or done is left as it is.
+    /// Refused once the drawing has changed.
+    job_resume => JobResume(JobArgs) -> JobStatus;
+    /// The ways a routing job has found, best first, with their figures, and
+    /// why one of them left connections unrouted.
+    candidates => Candidates(CandidatesArgs) -> CandidateList;
+    /// Lay one of the ways a routing job found on the board, the best unless
+    /// told which: every connection it routed, as one undo step. Refused once
+    /// the drawing has changed since the job began.
+    lay => Lay(LayArgs) -> Laid;
+    /// Undo the last change to a session's drawing.
+    undo => Undo(StepArgs) -> HistoryInfo;
+    /// Redo the change last undone.
+    redo => Redo(StepArgs) -> HistoryInfo;
+    /// How many steps a session can undo and redo.
+    history => History(SessionArgs) -> HistoryInfo;
 }
 
 /// No arguments.
@@ -263,4 +296,98 @@ pub enum ExportKind {
     Bom,
     /// The netlist, in KiCad's form.
     Netlist,
+}
+
+/// What to route.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RouteArgs {
+    pub session: String,
+    /// Only these nets' connections, by name as `nets` gives them. With
+    /// `parts` too, a connection either names is routed. Default: all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nets: Option<Vec<String>>,
+    /// Only connections with an end on these parts, by reference ("R1").
+    /// Default: all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<String>>,
+    /// The routing engines to try, by id ("topo", "maze"), in this order: the
+    /// first wins a tie. Default: all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engines: Option<Vec<String>>,
+    /// Push copper in the way aside when there's no other way.
+    #[serde(default)]
+    pub push_aside: bool,
+    /// Refused if the drawing has moved on from this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_revision: Option<u64>,
+}
+
+/// A routing job.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct JobArgs {
+    /// The job's id, as `route` gave it.
+    pub job: String,
+}
+
+/// How long to wait when not told, seconds: well under the minute many
+/// clients allow a call.
+pub const WAIT_S: u32 = 30;
+
+/// The most a call may wait, seconds.
+pub const MOST_WAIT_S: u32 = 600;
+
+/// Waiting for a routing job.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct JobWaitArgs {
+    /// The job's id, as `route` gave it.
+    pub job: String,
+    /// Seconds to wait at most, up to 600; 0 gives its status now. Default 30.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(max = 600))]
+    pub timeout_s: Option<u32>,
+}
+
+/// The ways a routing job found.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CandidatesArgs {
+    /// The job's id, as `route` gave it.
+    pub job: String,
+    /// The way to give the unrouted connections of. Default: the best.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<usize>,
+}
+
+/// Laying a way.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LayArgs {
+    /// The job's id, as `route` gave it.
+    pub job: String,
+    /// The way, as `candidates` numbers them. Default: the best.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<usize>,
+    /// Refused if the drawing has moved on from this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_revision: Option<u64>,
+}
+
+/// A step back or forward.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StepArgs {
+    pub session: String,
+    /// Refused if the drawing has moved on from this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_revision: Option<u64>,
+}
+
+/// An open session.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SessionArgs {
+    pub session: String,
 }

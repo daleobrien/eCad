@@ -5,8 +5,13 @@
 //!   made from; [`reply`]: what they give back; [`error`]: how they fail.
 //! - [`session`]: an open drawing and what's kept beside it; [`paths`]:
 //!   the folders files may be under.
-//! - `files`, `reading` and `export` carry the commands out; [`spec`]
-//!   makes the OpenAPI document from the types.
+//! - `files`, `reading`, `export`, [`routing`] (jobs on their own threads,
+//!   and laying what they find) and `stepping` (undo and redo) carry the
+//!   commands out; [`spec`] makes the OpenAPI document from the types.
+//!
+//! Every call holds the [`Api`] for its length. `job_wait` is the one that
+//! can take minutes, so a transport with other calls to answer takes a
+//! [`Waiter`] ([`Api::waiter`]) and waits without it.
 
 pub mod command;
 pub mod error;
@@ -15,13 +20,16 @@ mod files;
 pub mod paths;
 mod reading;
 pub mod reply;
+pub mod routing;
 pub mod session;
 pub mod spec;
+mod stepping;
 
 use std::path::PathBuf;
 
 pub use command::{Command, Reply};
 pub use error::{ApiError, ApiResult, ErrorCode};
+pub use routing::{Cancel, Waiter};
 
 use paths::Roots;
 use session::Session;
@@ -84,6 +92,16 @@ impl Api {
             C::Export(args) => Reply::Export(self.on(&args.session, &args.path, |s, roots| {
                 export::export(s, roots, &args)
             })?),
+            C::Route(args) => Reply::Route(self.route(&args)?),
+            C::JobStatus(args) => Reply::JobStatus(self.job_status(&args)?),
+            C::JobWait(args) => Reply::JobWait(self.waiter(&args)?.wait(&mut |_| {})),
+            C::JobStop(args) => Reply::JobStop(self.job_stop(&args)?),
+            C::JobResume(args) => Reply::JobResume(self.job_resume(&args)?),
+            C::Candidates(args) => Reply::Candidates(self.candidates(&args)?),
+            C::Lay(args) => Reply::Lay(self.lay(&args)?),
+            C::Undo(args) => Reply::Undo(self.step(&args, true)?),
+            C::Redo(args) => Reply::Redo(self.step(&args, false)?),
+            C::History(args) => Reply::History(self.history(&args)?),
         })
     }
 

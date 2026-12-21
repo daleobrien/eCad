@@ -42,8 +42,8 @@ ecad-app       calls the glue moved into core (A2, A5) and the edits (A6)
   number. An edit can pass `base_revision` and is refused if the drawing
   has moved on, so two clients can't overwrite each other unseen.
 - **Long jobs:** routing runs on its own thread as a job with an id.
-  `job.status` gives progress (the Route button's percentage), and
-  `job.stop` keeps the ways found so far and can be resumed
+  `job_status` gives progress (the Route button's percentage), and
+  `job_stop` keeps the ways found so far and can be resumed
   (`suggest::candidates_every_from`, as the Route button resumes). MCP
   reports progress through its progress notifications. HTTP clients poll.
 - **Files:** only under the folders given with `--root` (default: the
@@ -78,7 +78,7 @@ ecad-app       calls the glue moved into core (A2, A5) and the edits (A6)
 | Reading | `info` (pages, parts, board size, layers), `parts`, `nets`, `net` (its pins, class, rules), `connections` (made, open, routability), `text_form` (S8's readable form), `diff` against another file |
 | Checks | `check` (Design Check: problems with reasons and fixes; DFM's problems are among them), `costs` **(changed: no `dfm` of its own)** |
 | Exports | `export` with `manufacturing` (Gerbers, drills, positions and BOM CSVs, fabrication notes; all, or some by file name), `pdf`, `svg` (one page), `bom`, `netlist`; written under `--root` or returned as bytes **(changed: `gerber`, `drill`, `pick_place` are one kind)** |
-| Routing | `route` (a job: the Route button's every engine every way, all connections or chosen nets and parts), `job.status`, `job.wait` **(changed: added)**, `job.stop`, `job.resume`, `candidates` (the ways found, with figures), `lay` (a way, or the best) |
+| Routing | `route` (a job: the Route button's every engine every way, all connections or chosen nets and parts), `job_status`, `job_wait` **(changed: added)**, `job_stop`, `job_resume`, `candidates` (the ways found, with figures), `lay` (a way, or the best) |
 | Edits (A6) | `move_part`, `rotate_part`, `flip_part`, `set_field`, `set_net_property`, `delete` (board copper and drafts by id), `add_track`, `remove_copper` (a net's tracks and vias), `swap_pins`, `annotate`, `apply_fix` (a check's fix by key) |
 | History | `undo`, `redo`, `history` |
 
@@ -187,7 +187,7 @@ app: its tests pass and a run of the app shows the same.
 | An SVG page with hop-overs when `drawing.hop_overs` | `files.rs`'s SVG export | `Svg::drawing_page(drawing, index)` | A2 |
 | Reading a KiCad board file: named after the file, the `.kicad_pro` and `.kicad_dru` rules beside it, footprints named after the board (found in A2) | `files.rs` `import_kicad_board` | `kicad::import_board_file(path)`. The app keeps writing the footprints to the library. | A2 |
 | The route job: engine order (the chosen first), the shared `done` and `stop`, the callbacks that count, stop and keep what's found, and resume from `Resume { found, stages }` | `routing_job.rs` (`Progress`), `candidates_card.rs` (`start_candidates`, `run_candidates`, `resume_candidates`, `compare_engines`) | `suggest/job.rs` (new): `Job` with its shared state and `run`. Each caller starts its own thread and reads progress from it; the app keeps the card. | A5 |
-| Laying a candidate: one undo step, `suggest::put` for each way found | `suggesting.rs` `accept_all_suggestions` (empty `replacing`) | `suggest::lay(drawing, candidate)`. Replacing and trimming stay the app's. | A5 |
+| Laying a candidate: one undo step, `suggest::put` for each way found | `suggesting.rs` `accept_all_suggestions` (empty `replacing`) | `suggest::lay(drawing, suggestions)`. Replacing and trimming stay the app's. | A5 |
 
 Left as they are, because they aren't the same thing twice: the app's
 `wanted_connections` (from the selection) against the API's `nets` and
@@ -224,10 +224,10 @@ revision.
 | Command | Core calls | What the app does around them |
 |---|---|---|
 | `route` | `ways_tried(board, engines, true)` for the total; `shove::Pushable::of(drawing, footprints)` when pushing; `suggest::candidates_every_from(drawing, footprints, wanted, engines, may, &Resume::default(), each, found, stages)` | `start_candidates` and `run_candidates`. Engines: `compare_engines`, the chosen first, then the rest of `engine::engines()`; the API takes `engines` (ids, default all). `wanted`: `Connections` list filtered by `nets` and `parts` (default all). `push_aside` default false. |
-| `job.status` | none | State (running, stopped, done), `done` of `total` steps, the percent as `percent` in `candidates_card.rs` (never 100 before the end), ways found. |
-| `job.wait` | none | **(changed: added)** Blocks until the job ends or `timeout_s`. Over MCP it sends progress notifications on the call's progress token; over HTTP it is a long poll. |
-| `job.stop` | none | Sets the stop flag; the ways found and the stages finished are kept (`candidates_stopped`). |
-| `job.resume` | `candidates_every_from` with `Resume { found, stages }`, `done` starting at the steps reached | `resume_candidates`. A way stopped partway is tried again from its start. |
+| `job_status` | none | State (running, stopped, done), `done` of `total` steps, the percent as `percent` in `suggest/job.rs` (never 100 before the end), ways found. |
+| `job_wait` | none | **(changed: added)** Blocks until the job ends or `timeout_s`. Over MCP it sends progress notifications on the call's progress token; over HTTP it is a long poll. |
+| `job_stop` | none | Sets the stop flag; the ways found and the stages finished are kept (`candidates_stopped`). |
+| `job_resume` | `candidates_every_from` with `Resume { found, stages }`, `done` starting at the steps reached | `resume_candidates`. A way stopped partway is tried again from its start. |
 | `candidates` | `suggest::best_first(list)`; each `Candidate`'s `name`, `routed`, `suggestions.len()`, `length`, `vias`, `clashes`, `cost()`, `summary()`, `cost_note()`; each suggestion's ends and `Why` | `candidates_section`: only while the drawing is the one they were made on (`candidates_now`). |
 | `lay` | `suggest::put(drawing, laying)` for each suggestion that found a way, after one `push_undo` | `accept_all_suggestions` with `show_candidate`'s empty `replacing`, so no replacing or trimming. Refused with `conflict` if the revision moved since the job began. Default: the best. |
 | `undo`, `redo`, `history` | none | `history`: how many steps back and forward. |
@@ -257,13 +257,13 @@ dropped (as `undo.pop()` in the app) and the revision stays.
 - A job runs on a `std::thread`, so `ecad-api` needs no async runtime.
   It holds the session's `Arc<Drawing>` as the job began, a copy of the
   footprints, `wanted`, `engines`, `push_aside`, and the base revision.
-- What it shares, as `Candidates` and `Progress` do in the app:
-  `done: AtomicUsize`, `stop: AtomicBool`, `found:
-  Arc<Mutex<Vec<Candidate>>>`, `reached: Arc<Mutex<(stages, steps)>>`.
-- Stopping: the `each` callback `candidates_every_from` already takes is
-  `done += 1; !stop`, as in `run_candidates`. The thread ends at the
-  next connection, keeping what it found. The `found` callback pushes a
-  clone into `found`; the `stages` callback writes `reached`.
+- What it shares **(changed)** is behind one mutex, with a condition
+  variable for its end: the state, `done`, the ways found, the stages
+  finished and the steps then, and the number of the current run.
+- Stopping: the state changes at once. The thread sees it in the `each`
+  callback `candidates_every_from` already takes and ends at the next
+  connection. A thread whose run isn't the current one changes nothing, so
+  carrying on doesn't wait for it.
 - Progress is read from those without waiting on the thread.
 - One job per session. An edit while it runs is refused (`conflict`).
   A finished job's ways stay readable, but `lay` is refused once the
@@ -283,7 +283,7 @@ Counted in throwaway projects against this `Cargo.lock`:
 - **(changed) MCP is plain JSON-RPC over stdio**, in `ecad-server`:
   one JSON message a line, `initialize`, `notifications/initialized`,
   `ping`, `tools/list`, `tools/call`, and `notifications/progress` sent
-  for `job.wait`. A few hundred lines on `std`, no `tokio` on the MCP
+  for `job_wait`. A few hundred lines on `std`, no `tokio` on the MCP
   path, and no tie to `rmcp`, whose major version moves fast. A3 checks
   the protocol revision it answers with against the spec.
 - **No OpenAPI crate.** schemars 1 writes JSON Schema 2020-12, which
@@ -361,7 +361,7 @@ tool per command, plain JSON-RPC on `std`. As planned, except:*
   schema. Reading commands carry `readOnlyHint`.*
 - *Requests are answered in order on the reading thread, so no `std`
   threads yet. `Writer` is a cloneable line writer with `notify`, for A5's
-  `job.wait` to send `notifications/progress` from a call on its own thread.*
+  `job_wait` to send `notifications/progress` from a call on its own thread.*
 - *`--root` and `--library` are `options.rs`'s `Options::take`, which hands
   back the arguments it doesn't own, for A4.*
 
@@ -399,7 +399,7 @@ tool per command, plain JSON-RPC on `std`. As planned, except:*
 - *One handler takes every request, so wrong paths, methods and bad JSON
   get `ApiError` bodies, not axum's plain text. `Api` is behind an async
   mutex and each command runs on `spawn_blocking`, the lock held for its
-  length: A5's `job.wait` is answered before the lock is taken. A panic
+  length: A5's `job_wait` holds it only to find its job. A panic
   in a command is a `failed` reply (`run.rs`, shared with MCP and
   `call`); the mutex can't be poisoned.*
 - *`call` exits 1 for an `ApiError` (JSON on stderr) and for `check`
@@ -417,13 +417,46 @@ tool per command, plain JSON-RPC on `std`. As planned, except:*
 
 ## A5: routing jobs
 
+*Done 2026-12-22: `suggest/job.rs` (`Job`) and `suggest::lay` in core, the
+app's Route card on them, and ten commands: `route`, `job_status`,
+`job_wait`, `job_stop`, `job_resume`, `candidates`, `lay`, `undo`, `redo`
+and `history`. As planned, except:*
+
+- *The names are underscored **(changed)**, not `job.status`: model APIs and
+  several MCP clients take only letters, digits, `_` and `-` in a tool's
+  name.*
+- *A job's state is behind one mutex and a condition variable, with a number
+  for each run. That mends a race in the app: after a quick Stop then
+  Resume, the old thread could still hand over a way.*
+- *`candidates` and `lay` take the `job`, not the session: a way's number
+  means something only in its own job. `candidates` gives the connections
+  one way missed (the best, or `way`), not every way's.*
+- *A fourth state, `failed`: the thread ended before its work did.
+  `job_resume` tries again. `sessions` shows each session's job, and `route`
+  takes `base_revision` too.*
+- *The revision goes up on undo and redo too, so an old one never matches
+  again, and a job's ways can't be laid after a change even once it's undone.*
+- *`job_wait` waits 30 s unless told, 600 at most. Over HTTP it holds the
+  `Api` lock only to find its job. Over MCP it has a thread of its own, sends
+  its progress in percent, and `notifications/cancelled` ends the wait, not
+  the job.*
+- *`suggest::lay` takes the suggestions, not a candidate, so Suggest's
+  Accept all uses it too.*
+- *`call` refuses these commands (exit 2): they need a session, which one
+  command in a fresh process never has.*
+- *In core, a way found by a stage that was then cut short isn't listed
+  twice after carrying on, even when it routed nothing.*
+- *The app wasn't looked at running. The Route card's buttons are covered by
+  tests on GPUI's test platform (`candidates_card/tests.rs`). **To do:** Route,
+  Stop, Resume and Lay by hand on a copy of 36Keys.*
+
 - First, A1's A5 rows of "Glue moved into core": `suggest/job.rs`'s
   `Job` (engine order, `done` and `stop`, the callbacks, resume) and
   `suggest::lay`. The app's Route card runs on them, so the Route button
   and `route` are one code path.
-- `route` starts a job and returns its id at once; `job.status` gives
-  state (running, stopped, done), percentage, ways found; `job.stop` and
-  `job.resume` as the Route button has them; `candidates` and `lay`
+- `route` starts a job and returns its id at once; `job_status` gives
+  state (running, stopped, done), percentage, ways found; `job_stop` and
+  `job_resume` as the Route button has them; `candidates` and `lay`
   (`accept_all_suggestions`'s core calls, as `ecad-eval`'s judge makes
   them).
 - `undo`, `redo` and `history` on the session.
@@ -453,6 +486,7 @@ tool per command, plain JSON-RPC on `std`. As planned, except:*
 
 ## Left for later
 
+- Routing a file in one `call`: `route` with a `path` and a file to write.
 - The app as a client of a running server (two windows, or a window on
   another machine).
 - Live updates pushed to clients when a drawing changes (server-sent

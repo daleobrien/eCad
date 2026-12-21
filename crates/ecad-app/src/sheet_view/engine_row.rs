@@ -51,23 +51,6 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The engines Route tries: every engine, the chosen one first (so it
-    /// wins a tie). With Best of all chosen, every engine in order.
-    pub(crate) fn compare_engines(&self) -> Vec<&'static dyn RouteEngine> {
-        let chosen = self.route_engine();
-        if !engine::engines().iter().any(|e| e.id() == chosen.id()) {
-            return engine::engines().to_vec();
-        }
-        let mut all = vec![chosen];
-        all.extend(
-            engine::engines()
-                .iter()
-                .copied()
-                .filter(|e| e.id() != chosen.id()),
-        );
-        all
-    }
-
     /// The Connections card's Push copper aside switch, under the Engine
     /// row: whether a blocked Route tool step pushes laid copper aside.
     pub(crate) fn push_aside_row(&self, cx: &mut Context<Self>) -> Stateful<Div> {

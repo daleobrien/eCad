@@ -7,6 +7,7 @@
 mod bus;
 mod candidates;
 pub mod cost;
+pub mod job;
 mod mcts;
 mod negotiate;
 mod nudge;
@@ -450,4 +451,15 @@ pub fn put(drawing: &mut Drawing, laying: &Laying) {
         board.routes.extend(laying.records().cloned());
         board.forget_pinned_routes();
     }
+}
+
+/// Put every suggestion that found a way on the board in `drawing`, in
+/// turn. How many there were.
+pub fn lay(drawing: &mut Drawing, suggestions: &[Suggestion]) -> usize {
+    let mut laid = 0;
+    for laying in suggestions.iter().filter_map(|s| s.result.as_ref().ok()) {
+        put(drawing, laying);
+        laid += 1;
+    }
+    laid
 }

@@ -20,7 +20,7 @@ use super::*;
 use ecad_core::connections::{Connections, End};
 use ecad_core::shove::Pushable;
 use ecad_core::suggest::Reroute;
-use ecad_core::suggest::{sketch_using, suggest_steered, MoveFix, Suggestion};
+use ecad_core::suggest::{lay, sketch_using, suggest_steered, MoveFix, Suggestion};
 use ecad_core::topo::Steer;
 use ecad_core::BoardCopper;
 
@@ -386,29 +386,26 @@ impl SheetView {
         let Some(s) = self.suggesting.take() else {
             return;
         };
-        let found: Vec<&Suggestion> = s.list.iter().filter(|x| x.result.is_ok()).collect();
-        let layings: Vec<_> = found
-            .iter()
-            .filter_map(|x| x.result.as_ref().ok().cloned())
-            .collect();
-        if !layings.is_empty() {
+        let found = s.list.iter().filter(|x| x.result.is_ok());
+        let routed = found.clone().count();
+        if routed > 0 {
             self.push_undo();
             let mut replacing = s.replacing.clone();
-            for suggestion in &found {
+            for suggestion in found {
                 self.replace_for(suggestion, &mut replacing);
             }
-            for laying in &layings {
-                self.put_laying(laying);
-            }
+            self.dirty = true;
+            lay(Arc::make_mut(&mut self.drawing), &s.list);
         }
-        let missed = s.list.len() - layings.len();
-        let pushed = super::route_lay::pushed_note(&layings);
+        let missed = s.list.len() - routed;
+        let pushed =
+            super::route_lay::pushed_note(s.list.iter().filter_map(|x| x.result.as_ref().ok()));
         self.lay_note = Some(match missed {
-            0 => format!("Routed {}{pushed}.", layings.len()),
-            n => format!("Routed {}{pushed}; {n} couldn't be.", layings.len()),
+            0 => format!("Routed {routed}{pushed}."),
+            n => format!("Routed {routed}{pushed}; {n} couldn't be."),
         });
         // Old copper taken away can leave stubs behind.
-        if !layings.is_empty() && !s.replacing.is_empty() {
+        if routed > 0 && !s.replacing.is_empty() {
             self.trim_after_routing();
         }
         cx.notify();

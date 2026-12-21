@@ -5,8 +5,10 @@
 //!
 //! `Api` is behind an async mutex and a command runs on a blocking thread
 //! (it is CPU heavy), so a slow command holds up other commands, but never
-//! the async threads that read and write sockets. A call that must wait
-//! (A5's `job.wait`) is answered before the lock is taken.
+//! the async threads that read and write sockets. `job_wait` can take
+//! minutes, so it holds the lock only to find its job (a slow command can
+//! delay its start) and waits without it: other commands are answered
+//! meanwhile, `job_stop` among them.
 
 use std::sync::Arc;
 
@@ -15,8 +17,9 @@ use axum::extract::{Request, State};
 use axum::http::{header, Method, StatusCode};
 use axum::response::Response;
 use ecad_api::command::commands;
+use ecad_api::command::JobWaitArgs;
 use ecad_api::spec::{openapi, to_sorted_text};
-use ecad_api::{Api, ApiError, ApiResult};
+use ecad_api::{Api, ApiError, ApiResult, Cancel, Command, Reply};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
@@ -121,10 +124,38 @@ async fn read_args(body: Body) -> Result<Value, Failure> {
 
 /// Run a command on a blocking thread, holding the `Api` for its length.
 async fn call(shared: &Shared, name: String, args: Value) -> ApiResult<Value> {
+    let command = Command::from_args(&name, args)?;
+    if let Command::JobWait(args) = command {
+        return wait(shared, &args).await;
+    }
     let mut api = shared.api.clone().lock_owned().await;
-    let work = tokio::task::spawn_blocking(move || run::run(&mut api, &name, args));
-    work.await
-        .unwrap_or_else(|e| Err(ApiError::failed(format!("the command's thread ended: {e}"))))
+    let reply = blocking(move || run::carry_out(&mut api, command)).await??;
+    run::to_json(reply)
+}
+
+/// `job_wait`, on a blocking thread, without the `Api`.
+async fn wait(shared: &Shared, args: &JobWaitArgs) -> ApiResult<Value> {
+    let waiter = shared.api.lock().await.waiter(args)?;
+    let _hung_up = CancelOnDrop(waiter.cancel());
+    let status = blocking(move || waiter.wait(&mut |_| {})).await?;
+    run::to_json(Reply::JobWait(status))
+}
+
+/// Ends a wait when its call goes: a client that hangs up drops the call
+/// partway, and its thread would wait on for no one.
+struct CancelOnDrop(Cancel);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
+/// Run `work` on a blocking thread.
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> ApiResult<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| ApiError::failed(format!("the command's thread ended: {e}")))
 }
 
 fn failure_response(failure: Failure) -> Response {

@@ -1,7 +1,8 @@
 //! `ecad-server mcp` through its real transport: the built binary, lines in
 //! on stdin and out on stdout. Covers the handshake, the tool list, a
-//! drawing opened and its nets read, the errors a bad call gives, and the
-//! protocol's edges (parse errors, unknown methods, notifications).
+//! drawing opened and its nets read, the errors a bad call gives, the
+//! protocol's edges (parse errors, unknown methods, notifications), and
+//! routing: a wait with its progress, stopped and cancelled.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -63,12 +64,23 @@ impl Client {
         serde_json::from_str(&line).unwrap_or_else(|e| panic!("stdout line {line:?}: {e}"))
     }
 
-    /// A request and its reply.
-    fn request(&mut self, method: &str, params: Value) -> Value {
+    /// A request sent, its reply still to read: its id.
+    fn send(&mut self, method: &str, params: Value) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
         let message = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         self.send_raw(&message.to_string());
+        id
+    }
+
+    /// A tool call sent, its reply still to read: its id.
+    fn send_tool(&mut self, name: &str, arguments: Value) -> u64 {
+        self.send("tools/call", json!({"name": name, "arguments": arguments}))
+    }
+
+    /// A request and its reply.
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        let id = self.send(method, params);
         let reply = self.read();
         assert_eq!(reply["id"], id, "{reply}");
         assert_eq!(reply["jsonrpc"], "2.0");
@@ -169,7 +181,7 @@ fn every_command_is_a_tool_with_a_schema_of_its_own() {
     for wanted in ["open", "nets", "check", "export", "import_kicad_board"] {
         assert!(names.contains(&wanted), "{names:?}");
     }
-    assert_eq!(names.len(), 17);
+    assert_eq!(names.len(), 27);
     let open = tools.iter().find(|t| t["name"] == "open").unwrap();
     assert!(open["description"]
         .as_str()
@@ -313,4 +325,114 @@ fn the_roots_and_library_are_taken_and_a_stray_argument_refused() {
         .unwrap();
     assert!(!missing.status.success());
     assert!(missing.stdout.is_empty());
+}
+
+/// KiCad fixture `file` imported, and routing started on all of it: the
+/// client, the session's id and the job's.
+fn routing(name: &str, file: &str) -> (Client, String, String) {
+    let root = folder(name, &[file]);
+    let mut client = Client::start(&root);
+    client.handshake();
+    let opened = client.ok("import_kicad_board", json!({"path": file}));
+    let session = opened["session"]["id"].as_str().unwrap().to_string();
+    let job = client.ok("route", json!({"session": session}));
+    assert_eq!(job["state"], "running");
+    let job = job["job"].as_str().unwrap().to_string();
+    (client, session, job)
+}
+
+#[test]
+fn a_wait_sends_its_progress_then_the_way_is_laid_and_undone() {
+    let (mut client, session, job) = routing("wait", "crossed.kicad_pcb");
+    let id = client.send(
+        "tools/call",
+        json!({"name": "job_wait", "arguments": {"job": job, "timeout_s": 600},
+               "_meta": {"progressToken": "route-1"}}),
+    );
+    let mut last = -1;
+    let reply = loop {
+        let message = client.read();
+        if message.get("id").is_some() {
+            break message;
+        }
+        assert_eq!(message["method"], "notifications/progress");
+        assert_eq!(message["params"]["progressToken"], "route-1");
+        assert_eq!(message["params"]["total"], 100);
+        let progress = message["params"]["progress"].as_i64().unwrap();
+        assert!(progress > last, "{progress} after {last}");
+        last = progress;
+    };
+    assert_eq!(last, 100);
+    assert_eq!(reply["id"], id);
+    let done = body(&reply["result"]);
+    assert_eq!(done["state"], "done");
+
+    let list = client.ok("candidates", json!({"job": job}));
+    assert_eq!(
+        list["ways"].as_array().unwrap().len() as u64,
+        done["ways"].as_u64().unwrap()
+    );
+    let laid = client.ok("lay", json!({"job": job}));
+    assert_eq!(laid["laid"], 2);
+    let left = client.ok("connections", json!({"session": session}));
+    assert_eq!(left["unrouted"], 0);
+    let undone = client.ok("undo", json!({"session": session}));
+    assert_eq!((&undone["undo"], &undone["redo"]), (&json!(0), &json!(1)));
+    let again = client.tool("lay", json!({"job": job}));
+    assert_eq!(body(&again)["code"], "conflict");
+    assert!(client.finish().success());
+}
+
+#[test]
+fn a_wait_leaves_the_server_answering_and_ends_with_the_job() {
+    let (mut client, _, job) = routing("stop", "ladder.kicad_pcb");
+    let wait = client.send_tool("job_wait", json!({"job": job, "timeout_s": 120}));
+    let ping = client.send("ping", Value::Null);
+    let stop = client.send_tool("job_stop", json!({"job": job}));
+    let replies: Vec<Value> = (0..3).map(|_| client.read()).collect();
+    let place = |id: u64| replies.iter().position(|r| r["id"] == id).unwrap();
+    assert!(place(ping) < place(wait), "{replies:?}");
+    for id in [wait, stop] {
+        let status = body(&replies[place(id)]["result"]);
+        assert_eq!(status["state"], "stopped", "{status}");
+    }
+    assert!(client.finish().success());
+}
+
+#[test]
+fn a_cancelled_wait_gets_no_reply_and_the_job_goes_on() {
+    let (mut client, _, job) = routing("cancel", "ladder.kicad_pcb");
+    let wait = client.send_tool("job_wait", json!({"job": job, "timeout_s": 120}));
+    let cancel = json!({"jsonrpc": "2.0", "method": "notifications/cancelled",
+                        "params": {"requestId": wait}});
+    client.send_raw(&cancel.to_string());
+    let status = client.ok("job_status", json!({"job": job}));
+    assert_eq!(status["state"], "running");
+    let stopped = client.ok("job_stop", json!({"job": job}));
+    assert_eq!(stopped["state"], "stopped");
+    client.request("ping", Value::Null);
+    // `finish` sees that nothing more was written.
+    assert!(client.finish().success());
+}
+
+#[test]
+fn a_wait_that_cant_start_is_refused_like_any_call() {
+    let (mut client, _, job) = routing("refused", "crossed.kicad_pcb");
+    let unknown = client.tool("job_wait", json!({"job": "nope"}));
+    assert_eq!(body(&unknown)["code"], "not_found");
+    for args in [json!({}), json!({"job": job, "timeout_s": 601})] {
+        let refused = client.tool("job_wait", args);
+        assert_eq!(refused["isError"], true);
+        assert_eq!(body(&refused)["code"], "bad_argument");
+    }
+    assert!(client.finish().success());
+}
+
+/// The client can go while a wait is on: the server ends, and doesn't sit
+/// the wait out.
+#[test]
+fn the_server_ends_with_its_input_whatever_is_waiting() {
+    let (mut client, _, job) = routing("gone", "ladder.kicad_pcb");
+    client.send_tool("job_wait", json!({"job": job, "timeout_s": 600}));
+    assert!(client.finish().success());
 }

@@ -30,7 +30,7 @@ use std::collections::HashMap;
 use super::cost::{bends, ranked, Cost, Figures};
 use super::rip_up::Pass;
 use super::{
-    bus_bundles, put, suggest_bus, suggest_mcts, suggest_negotiated, suggest_steered, Suggestion,
+    bus_bundles, lay, suggest_bus, suggest_mcts, suggest_negotiated, suggest_steered, Suggestion,
 };
 use crate::board::Board;
 use crate::board_copper::{segment_distance, BoardCopper};
@@ -567,9 +567,12 @@ fn order_mattered(out: &[Candidate]) -> bool {
 }
 
 /// Add `candidate` to `out` (and say so with `done`) unless one there lays
-/// the same copper.
+/// the same copper, or is the same way: a stage run again after a stop
+/// finds the ways it had found once more, and one that lays nothing has no
+/// copper to know it by.
 fn keep(out: &mut Vec<Candidate>, done: &mut dyn FnMut(&Candidate), candidate: Candidate) {
-    if !out.iter().any(|c| same_copper(c, &candidate)) {
+    let there = |c: &Candidate| c.name == candidate.name || same_copper(c, &candidate);
+    if !out.iter().any(there) {
         done(&candidate);
         out.push(candidate);
     }
@@ -630,9 +633,7 @@ fn score(
         .filter_map(|s| s.result.as_ref().ok())
         .collect();
     let mut laid = drawing.clone();
-    for laying in &layings {
-        put(&mut laid, laying);
-    }
+    lay(&mut laid, &suggestions);
     let (margin, clashes) = clearance(&laid, footprints, &layings);
     Candidate {
         name: name.to_string(),

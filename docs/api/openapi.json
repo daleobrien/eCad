@@ -92,6 +92,84 @@
         ],
         "type": "object"
       },
+      "CandidateList": {
+        "description": "The ways a routing job has found.",
+        "properties": {
+          "best": {
+            "description": "The best way's number.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "current": {
+            "description": "The drawing is as it was when the job began, so `lay` takes them.",
+            "type": "boolean"
+          },
+          "job": {
+            "type": "string"
+          },
+          "missed": {
+            "description": "The connections it left unrouted, and why.",
+            "items": {
+              "$ref": "#/components/schemas/MissedRow"
+            },
+            "type": "array"
+          },
+          "missed_of": {
+            "description": "The way `missed` is about: the one asked for, else the best.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "ways": {
+            "description": "Best first: fewest clashes, then fewest unrouted, then the score.",
+            "items": {
+              "$ref": "#/components/schemas/WayRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "job",
+          "state",
+          "current",
+          "ways",
+          "missed"
+        ],
+        "type": "object"
+      },
+      "CandidatesArgs": {
+        "additionalProperties": false,
+        "description": "The ways a routing job found.",
+        "properties": {
+          "job": {
+            "description": "The job's id, as `route` gave it.",
+            "type": "string"
+          },
+          "way": {
+            "description": "The way to give the unrouted connections of. Default: the best.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      },
       "ChangeKind": {
         "description": "\"added\", \"removed\" or \"changed\".",
         "enum": [
@@ -407,12 +485,12 @@
         "oneOf": [
           {
             "const": "not_found",
-            "description": "No session, net, page or file by that name.",
+            "description": "No session, job, net, part, page or file by that name.",
             "type": "string"
           },
           {
             "const": "conflict",
-            "description": "The drawing has moved on from `base_revision`, or it has unsaved\nchanges the call would lose.",
+            "description": "The drawing has moved on from `base_revision` or since the routing\njob began, a routing job is running on it, it has unsaved changes the\ncall would lose, or there's nothing to undo or redo.",
             "type": "string"
           },
           {
@@ -624,6 +702,30 @@
         ],
         "type": "object"
       },
+      "HistoryInfo": {
+        "description": "A session, and the steps it can go back and forward.",
+        "properties": {
+          "redo": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionInfo"
+          },
+          "undo": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session",
+          "undo",
+          "redo"
+        ],
+        "type": "object"
+      },
       "Info": {
         "description": "The drawing in outline.",
         "properties": {
@@ -666,6 +768,204 @@
         ],
         "type": "object"
       },
+      "JobArgs": {
+        "additionalProperties": false,
+        "description": "A routing job.",
+        "properties": {
+          "job": {
+            "description": "The job's id, as `route` gave it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      },
+      "JobState": {
+        "description": "Where a routing job is.",
+        "oneOf": [
+          {
+            "enum": [
+              "running",
+              "done"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "stopped",
+            "description": "Told to stop: `job_resume` carries it on.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "It broke off by itself: `job_resume` tries again.",
+            "type": "string"
+          }
+        ]
+      },
+      "JobStatus": {
+        "description": "How far a routing job has got.",
+        "properties": {
+          "connections": {
+            "description": "Connections it routes.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "done": {
+            "description": "Steps done, of `total`: a step is one connection routed one way.\nStopped, those carrying on starts from.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "error": {
+            "description": "What went wrong, when it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "job": {
+            "description": "The job's id.",
+            "type": "string"
+          },
+          "percent": {
+            "description": "Never 100 before it's done.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "revision": {
+            "description": "The drawing's revision when it began: its ways can be laid while the\ndrawing is still at it.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "session": {
+            "description": "The session it routes.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "total": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ways": {
+            "description": "Ways found so far.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job",
+          "session",
+          "state",
+          "percent",
+          "done",
+          "total",
+          "ways",
+          "connections",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "JobWaitArgs": {
+        "additionalProperties": false,
+        "description": "Waiting for a routing job.",
+        "properties": {
+          "job": {
+            "description": "The job's id, as `route` gave it.",
+            "type": "string"
+          },
+          "timeout_s": {
+            "description": "Seconds to wait at most, up to 600; 0 gives its status now. Default 30.",
+            "format": "uint32",
+            "maximum": 600,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      },
+      "Laid": {
+        "description": "A way laid on the board.",
+        "properties": {
+          "laid": {
+            "description": "Connections laid.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missed": {
+            "description": "Connections it had no way for: still to route.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionInfo"
+          },
+          "way": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session",
+          "way",
+          "name",
+          "laid",
+          "missed"
+        ],
+        "type": "object"
+      },
+      "LayArgs": {
+        "additionalProperties": false,
+        "description": "Laying a way.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "job": {
+            "description": "The job's id, as `route` gave it.",
+            "type": "string"
+          },
+          "way": {
+            "description": "The way, as `candidates` numbers them. Default: the best.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      },
       "LayerEstimate": {
         "description": "An estimate with another number of layers.",
         "properties": {
@@ -681,6 +981,48 @@
         "required": [
           "layers",
           "estimate"
+        ],
+        "type": "object"
+      },
+      "MissedRow": {
+        "description": "A connection a way left unrouted.",
+        "properties": {
+          "at": {
+            "description": "Where it got stuck.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "fix": {
+            "description": "What to try (\"Move J1 0.3 mm right\").",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "The pads as \"R4.2\".",
+            "type": "string"
+          },
+          "reason": {
+            "description": "\"A track needs 0.65 mm between U3 pad 2 and U3 pad 3; there's 0.40 mm\".",
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "reason"
         ],
         "type": "object"
       },
@@ -1054,6 +1396,63 @@
         ],
         "type": "object"
       },
+      "RouteArgs": {
+        "additionalProperties": false,
+        "description": "What to route.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "engines": {
+            "description": "The routing engines to try, by id (\"topo\", \"maze\"), in this order: the\nfirst wins a tie. Default: all.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "nets": {
+            "description": "Only these nets' connections, by name as `nets` gives them. With\n`parts` too, a connection either names is routed. Default: all.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "parts": {
+            "description": "Only connections with an end on these parts, by reference (\"R1\").\nDefault: all.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "push_aside": {
+            "default": false,
+            "description": "Push copper in the way aside when there's no other way.",
+            "type": "boolean"
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
       "Ruled": {
         "description": "A worked-out value and why.",
         "properties": {
@@ -1128,6 +1527,19 @@
         ],
         "type": "object"
       },
+      "SessionArgs": {
+        "additionalProperties": false,
+        "description": "An open session.",
+        "properties": {
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
       "SessionInfo": {
         "description": "A session as the client sees it.",
         "properties": {
@@ -1137,6 +1549,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its routing job, the last one started."
           },
           "name": {
             "description": "What names its manufacturing files and netlist.",
@@ -1192,6 +1615,28 @@
         ],
         "type": "string"
       },
+      "StepArgs": {
+        "additionalProperties": false,
+        "description": "A step back or forward.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
       "Target": {
         "additionalProperties": false,
         "description": "The drawing a reading command is about: an open session, or a file\nopened for this call only. Give one of them.",
@@ -1240,6 +1685,89 @@
           "reason"
         ],
         "type": "object"
+      },
+      "WayRow": {
+        "description": "A way of routing the connections asked for.",
+        "properties": {
+          "clashes": {
+            "description": "Places its copper comes closer to another net's than allowed.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "length": {
+            "description": "Its tracks' length in all.",
+            "format": "double",
+            "type": "number"
+          },
+          "margin": {
+            "description": "Room to spare beyond the gap needed, at its closest to another net.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "moved": {
+            "description": "Tracks and vias of other nets it pushes aside.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "\"Topological · Shortest first\".",
+            "type": "string"
+          },
+          "note": {
+            "description": "\"score 1.24, 6 bends, worst detour 1.8×\".",
+            "type": "string"
+          },
+          "routed": {
+            "description": "Connections it routed, and those it couldn't. One already joined by\nits other routes or a pour is in neither.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "score": {
+            "description": "Its length, vias, bends and detours weighed together; lower is better.",
+            "format": "double",
+            "type": "number"
+          },
+          "summary": {
+            "description": "\"12 of 14 routed, 86.2 mm, 3 vias, 0.12 mm to spare\".",
+            "type": "string"
+          },
+          "unrouted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vias": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "way": {
+            "description": "Its number, for `lay`. It keeps it as more ways are found.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "way",
+          "name",
+          "routed",
+          "unrouted",
+          "length",
+          "vias",
+          "clashes",
+          "moved",
+          "score",
+          "summary",
+          "note"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -1251,7 +1779,7 @@
     }
   },
   "info": {
-    "description": "eCad with no window: open, read, check and export drawings.",
+    "description": "eCad with no window: open, read, check, route and export drawings.",
     "title": "eCad",
     "version": "0.1.0"
   },
@@ -1276,6 +1804,115 @@
           }
         },
         "summary": "This document"
+      }
+    },
+    "/v1/candidates": {
+      "post": {
+        "description": "The ways a routing job has found, best first, with their figures, and why one of them left connections unrouted.",
+        "operationId": "candidates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidatesArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateList"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "The ways a routing job has found, best first, with their figures, and why one of them left connections unrouted"
       }
     },
     "/v1/check": {
@@ -1341,7 +1978,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -1351,7 +1988,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -1450,7 +2087,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -1460,7 +2097,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -1559,7 +2196,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -1569,7 +2206,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -1668,7 +2305,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -1678,7 +2315,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -1777,7 +2414,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -1787,7 +2424,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -1886,7 +2523,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -1896,7 +2533,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -1930,6 +2567,115 @@
           }
         },
         "summary": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM or the netlist"
+      }
+    },
+    "/v1/history": {
+      "post": {
+        "description": "How many steps a session can undo and redo.",
+        "operationId": "history",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryInfo"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "How many steps a session can undo and redo"
       }
     },
     "/v1/import_kicad_board": {
@@ -1995,7 +2741,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2005,7 +2751,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2104,7 +2850,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2114,7 +2860,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2148,6 +2894,551 @@
           }
         },
         "summary": "The drawing's pages, parts and board: size, layers, and copper counts"
+      }
+    },
+    "/v1/job_resume": {
+      "post": {
+        "description": "Carry on a stopped (or failed) routing job. A way stopped partway is tried again from its start. A job running or done is left as it is. Refused once the drawing has changed.",
+        "operationId": "job_resume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Carry on a stopped (or failed) routing job"
+      }
+    },
+    "/v1/job_status": {
+      "post": {
+        "description": "How far a routing job has got.",
+        "operationId": "job_status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "How far a routing job has got"
+      }
+    },
+    "/v1/job_stop": {
+      "post": {
+        "description": "Stop a routing job, keeping the ways found so far. A job not running is left as it is.",
+        "operationId": "job_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Stop a routing job, keeping the ways found so far"
+      }
+    },
+    "/v1/job_wait": {
+      "post": {
+        "description": "Wait for a routing job to end, or for `timeout_s`. The reply is its status either way: still `running` when the time ran out, so call it again. Giving up the wait doesn't stop the job.",
+        "operationId": "job_wait",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobWaitArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Wait for a routing job to end, or for `timeout_s`"
+      }
+    },
+    "/v1/lay": {
+      "post": {
+        "description": "Lay one of the ways a routing job found on the board, the best unless told which: every connection it routed, as one undo step. Refused once the drawing has changed since the job began.",
+        "operationId": "lay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Laid"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Lay one of the ways a routing job found on the board, the best unless told which: every connection it routed, as one undo step"
       }
     },
     "/v1/net": {
@@ -2213,7 +3504,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2223,7 +3514,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2322,7 +3613,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2332,7 +3623,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2431,7 +3722,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2441,7 +3732,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2540,7 +3831,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2550,7 +3841,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2649,7 +3940,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2659,7 +3950,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2693,6 +3984,224 @@
           }
         },
         "summary": "The parts on the schematic, with where each is placed on the board"
+      }
+    },
+    "/v1/redo": {
+      "post": {
+        "description": "Redo the change last undone.",
+        "operationId": "redo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryInfo"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Redo the change last undone"
+      }
+    },
+    "/v1/route": {
+      "post": {
+        "description": "Route the board's connections, as the app's Route button does: every engine, every way, all of them or those of some nets and parts. It runs as a job and the reply comes at once, with the job's id: follow it with `job_wait` or `job_status`, then see `candidates` and `lay` one. A session has one job at a time; the last one's ways go when another starts.",
+        "operationId": "route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Route the board's connections, as the app's Route button does: every engine, every way, all of them or those of some nets and parts"
       }
     },
     "/v1/save": {
@@ -2758,7 +4267,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2768,7 +4277,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2867,7 +4376,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2877,7 +4386,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2976,7 +4485,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -2986,7 +4495,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3085,7 +4594,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, net, page or file."
+            "description": "`not_found`: no such session, job, net, part, page or file."
           },
           "409": {
             "content": {
@@ -3095,7 +4604,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on, or has unsaved changes."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3129,6 +4638,115 @@
           }
         },
         "summary": "The drawing in its readable text form"
+      }
+    },
+    "/v1/undo": {
+      "post": {
+        "description": "Undo the last change to a session's drawing.",
+        "operationId": "undo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryInfo"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page or file."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Undo the last change to a session's drawing"
       }
     }
   },

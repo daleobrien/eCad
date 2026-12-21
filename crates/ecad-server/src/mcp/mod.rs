@@ -4,12 +4,13 @@
 //!
 //! - `rpc`: telling lines apart and building replies; `writer`: the shared
 //!   line writer; `tools`: the tool list from the commands; `call`: running
-//!   one; `server`: the methods.
+//!   one; `waits`: `job_wait`, on threads of its own; `server`: the methods.
 
 mod call;
 mod rpc;
 mod server;
 mod tools;
+mod waits;
 mod writer;
 
 use std::io::{self, BufRead};
@@ -34,7 +35,8 @@ pub fn run(args: &[String]) -> Result<()> {
 }
 
 /// Answer every line of `input` until it ends, which is the client closing
-/// the pipe.
+/// the pipe. Waits still going are left unanswered, and routing jobs stop
+/// with their sessions.
 pub fn serve(options: &Options, input: impl BufRead, output: Writer) -> Result<()> {
     let mut server = Server::new(options, output)?;
     for line in input.split(b'\n') {
@@ -45,5 +47,6 @@ pub fn serve(options: &Options, input: impl BufRead, output: Writer) -> Result<(
             server.handle_line(line)?;
         }
     }
+    server.input_ended();
     Ok(())
 }

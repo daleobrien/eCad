@@ -4,7 +4,10 @@
 //! from it (fills, copper, Design Check), kept until the revision moves.
 //!
 //! As in the app, the board follows the schematic (`auto_place::synced`):
-//! on opening, and (from A6, with edits) in the same step as each change.
+//! on opening, and in the same step as each change ([`Session::change`]).
+//!
+//! A session has one routing job at a time (`routing.rs`). While it runs
+//! the drawing can be read and saved, but not changed.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,6 +20,7 @@ use ecad_core::pour::Fill;
 use ecad_core::{auto_place, Drawing};
 
 use crate::error::{ApiError, ApiResult};
+use crate::routing::RouteJob;
 
 /// An open drawing.
 pub struct Session {
@@ -35,6 +39,9 @@ pub struct Session {
     pub history: History,
     /// The footprints looked up for it, found or not.
     pub footprints: Cache,
+    /// The routing job last started. It stops when it goes: with the
+    /// session, or when another takes its place.
+    pub(crate) job: Option<RouteJob>,
     worked: Worked,
 }
 
@@ -61,6 +68,7 @@ impl Session {
             revision: 1,
             history: History::default(),
             footprints: Cache::new(),
+            job: None,
             worked: Worked::default(),
         };
         session.sync_board(library);
@@ -99,6 +107,64 @@ impl Session {
             ))),
             _ => Ok(()),
         }
+    }
+
+    /// Refuse a change while a routing job is running: the ways it finds
+    /// would be for a drawing that's gone.
+    pub fn check_idle(&self) -> ApiResult<()> {
+        match &self.job {
+            Some(job) if job.is_running() => Err(ApiError::conflict(format!(
+                "routing job {} is running: wait for it (job_wait) or stop it (job_stop)",
+                job.id()
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    /// Change the drawing with `edit`, as one undo step, the board brought
+    /// in step with the schematic in it. `edit` gives `None` when it changed
+    /// nothing: then, or when it fails, everything stays as it was.
+    pub(crate) fn change<T>(
+        &mut self,
+        library: Option<&Path>,
+        edit: impl FnOnce(&mut Drawing) -> ApiResult<Option<T>>,
+    ) -> ApiResult<Option<T>> {
+        self.check_idle()?;
+        let mut next = (*self.drawing).clone();
+        let Some(out) = edit(&mut next)? else {
+            return Ok(None);
+        };
+        let before = std::mem::replace(&mut self.drawing, Arc::new(next));
+        self.history.push(Arc::unwrap_or_clone(before));
+        self.sync_board(library);
+        self.moved_on();
+        Ok(Some(out))
+    }
+
+    /// Go one step back, or forward. Refused when there's none.
+    pub(crate) fn step(&mut self, library: Option<&Path>, back: bool) -> ApiResult<()> {
+        self.check_idle()?;
+        let stepped = if back {
+            self.history.undo(&self.drawing)
+        } else {
+            self.history.redo(&self.drawing)
+        };
+        let Some(drawing) = stepped else {
+            let what = if back { "undo" } else { "redo" };
+            return Err(ApiError::conflict(format!("nothing to {what}")));
+        };
+        self.drawing = Arc::new(drawing);
+        self.sync_board(library);
+        self.moved_on();
+        Ok(())
+    }
+
+    /// The drawing isn't what it was. The revision only ever goes up, undo
+    /// too, so one a client has seen never means another drawing.
+    fn moved_on(&mut self) {
+        self.revision += 1;
+        self.dirty = true;
+        self.worked = Worked::default();
     }
 
     /// The footprints found, by name.

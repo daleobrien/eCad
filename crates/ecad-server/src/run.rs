@@ -15,13 +15,12 @@ pub fn guarded<T>(name: &str, f: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> 
 
 /// The command `name` with `args`, carried out.
 pub fn execute(api: &mut Api, name: &str, args: Value) -> ApiResult<Reply> {
-    let command = Command::from_args(name, args)?;
-    guarded(name, || api.call(command))
+    carry_out(api, Command::from_args(name, args)?)
 }
 
-/// [`execute`], the reply as JSON.
-pub fn run(api: &mut Api, name: &str, args: Value) -> ApiResult<Value> {
-    to_json(execute(api, name, args)?)
+/// `command`, carried out.
+pub fn carry_out(api: &mut Api, command: Command) -> ApiResult<Reply> {
+    guarded(command.name(), || api.call(command))
 }
 
 /// A reply as JSON.
@@ -41,9 +40,9 @@ mod tests {
 
     #[test]
     fn a_command_runs_by_name() {
-        let reply = run(&mut api(), "sessions", Value::Null).unwrap();
-        assert_eq!(reply, json!({"sessions": []}));
-        let error = run(&mut api(), "nope", json!({})).unwrap_err();
+        let reply = execute(&mut api(), "sessions", Value::Null).unwrap();
+        assert_eq!(to_json(reply).unwrap(), json!({"sessions": []}));
+        let error = execute(&mut api(), "nope", json!({})).unwrap_err();
         assert_eq!(error.code, ErrorCode::BadArgument);
     }
 

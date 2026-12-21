@@ -36,8 +36,10 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
   the replies and the OpenAPI spec (`spec.rs`). After changing a command
   or reply: `cargo run -p ecad-server -- spec` (a test fails otherwise).
+  `session.rs` changes a drawing (`change`, `step`), `routing.rs` has the
+  route jobs and laying, `stepping.rs` undo and redo.
 - `crates/ecad-server/` — the server's binary: `spec`; `mcp` (`mcp/`,
-  JSON-RPC over stdio); `http` (`http/`, axum: `guard.rs` checks,
+  JSON-RPC over stdio; `waits.rs` is `job_wait` on its own threads); `http` (`http/`, axum: `guard.rs` checks,
   `handler.rs` routes); `call` (`cli.rs`, for CI). `options.rs` takes
   `--root` and `--library`; `run.rs` runs a command by name for all three.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
@@ -51,7 +53,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Routing: `topo/` (the new router's map), `engine/` (engines: Topological,
   Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`), `suggest/`
   (Suggest, Compare's `candidates`, Sketch, Paint, rip-up, bus, tree search,
-  push fallback, `overlap.rs` a via in pads overlapping on opposite faces), `laid/` (routes laid, reflow), `shove/` (push and shove),
+  push fallback, `overlap.rs` a via in pads overlapping on opposite faces,
+  `job.rs` the route job the Route button and the server run),
+  `laid/` (routes laid, reflow), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.

@@ -5,7 +5,8 @@
 //! Exit codes: 0 done; 1 the command failed (the [`ecad_api::ApiError`] as
 //! JSON on stderr), or `check` found problems of error severity (the
 //! report is still on stdout; warnings alone are 0); 2 a mistake in how
-//! `call` was run.
+//! `call` was run, routing and undo among them: they need a session, and
+//! each `call` is a process of its own.
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -19,6 +20,21 @@ use crate::options::Options;
 use crate::run;
 
 const USAGE: &str = "usage: ecad-server call <command> [json] [--root DIR]... [--library DIR]";
+
+/// Commands about a routing job or a session's changes. A fresh process has
+/// neither, so `call` can't run them.
+const NEEDS_SESSION: &[&str] = &[
+    "route",
+    "job_status",
+    "job_wait",
+    "job_stop",
+    "job_resume",
+    "candidates",
+    "lay",
+    "undo",
+    "redo",
+    "history",
+];
 
 /// What `call` was asked: the command, its arguments, the options.
 struct Request {
@@ -50,6 +66,12 @@ fn request(args: &[String]) -> Result<Request> {
     if !commands().iter().any(|c| c.name == name) {
         let names: Vec<&str> = commands().iter().map(|c| c.name).collect();
         bail!("no command {name}; the commands are {}", names.join(", "));
+    }
+    if NEEDS_SESSION.contains(&name.as_str()) {
+        bail!(
+            "`call` runs one command in a process of its own, so there's no session \
+             for {name}: use `mcp` or `http`"
+        );
     }
     let args = match rest.next() {
         Some(json) => serde_json::from_str(&json).context("the arguments aren't JSON")?,
@@ -138,8 +160,17 @@ mod tests {
             &["check", "{}", "more"],
             &["check", "--verbose"],
             &["check", "--root"],
+            &["route", r#"{"session":"a"}"#],
+            &["undo", r#"{"session":"a"}"#],
         ] {
             assert!(request(&args(bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_commands_refused_are_real_ones() {
+        for name in NEEDS_SESSION {
+            assert!(commands().iter().any(|c| c.name == *name), "{name}");
         }
     }
 

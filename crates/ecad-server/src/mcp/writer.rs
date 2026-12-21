@@ -1,7 +1,7 @@
 //! What goes out to the client: one JSON message a line, flushed, from
-//! whichever thread has one. The handle is cloned, so a call that runs
-//! long (A5's `job.wait`) can send notifications while it works, and the
-//! lock keeps two messages from mixing on a line. Only protocol messages
+//! whichever thread has one. The handle is cloned, so a `job_wait` can send
+//! progress and its reply from its own thread, and the lock keeps two
+//! messages from mixing on a line. Only protocol messages
 //! may be written here: stdout is the client's.
 
 use std::io::{self, Write};
@@ -31,9 +31,7 @@ impl Writer {
         out.flush()
     }
 
-    /// A notification (no `id`, so no reply): `notifications/progress`
-    /// goes through here once `job.wait` exists.
-    #[allow(dead_code)]
+    /// A notification (no `id`, so no reply), as `notifications/progress`.
     pub fn notify(&self, method: &str, params: Value) -> io::Result<()> {
         self.send(&json!({"jsonrpc": "2.0", "method": method, "params": params}))
     }

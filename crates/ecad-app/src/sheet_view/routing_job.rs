@@ -68,17 +68,17 @@ impl SheetView {
         apply: impl FnOnce(&mut SheetView, T, bool, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.run_routing_at(label, total, (0, false), work, apply, cx);
+        self.run_routing_at(label, total, false, work, apply, cx);
     }
 
-    /// [`Self::run_routing`], its progress starting at `start` pieces done
-    /// (carrying on from where an earlier run stopped), and with `in_card`
-    /// shown by the card that started it instead of the toolbar.
+    /// [`Self::run_routing`], and with `in_card` the card that started it
+    /// shows its progress instead of the toolbar, and has the means to stop
+    /// it ([`Self::candidates_stopped`]).
     pub(crate) fn run_routing_at<T: Send + 'static>(
         &mut self,
         label: impl Into<String>,
         total: usize,
-        (start, in_card): (usize, bool),
+        in_card: bool,
         work: impl FnOnce(&Progress) -> T + Send + 'static,
         apply: impl FnOnce(&mut SheetView, T, bool, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
@@ -87,7 +87,6 @@ impl SheetView {
         self.routing_jobs += 1;
         let id = self.routing_jobs;
         let progress = Progress::default();
-        progress.done.store(start, Ordering::Relaxed);
         self.routing_job = Some(RoutingJob {
             label: label.into(),
             total,
@@ -212,12 +211,6 @@ impl SheetView {
                     |this, cx| this.stop_job(cx),
                 )),
         )
-    }
-
-    /// How far the job a card shows has got: pieces done, and of how many.
-    pub(crate) fn card_job_progress(&self) -> Option<(usize, usize)> {
-        let job = self.routing_job.as_ref().filter(|j| j.in_card)?;
-        Some((job.progress.done().min(job.total), job.total))
     }
 
     /// **Stop**: stop the job going, keeping what it has handed over so

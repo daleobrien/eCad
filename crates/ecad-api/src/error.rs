@@ -8,10 +8,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
-    /// No session, net, page or file by that name.
+    /// No session, job, net, part, page or file by that name.
     NotFound,
-    /// The drawing has moved on from `base_revision`, or it has unsaved
-    /// changes the call would lose.
+    /// The drawing has moved on from `base_revision` or since the routing
+    /// job began, a routing job is running on it, it has unsaved changes the
+    /// call would lose, or there's nothing to undo or redo.
     Conflict,
     /// A path outside the folders the server was given.
     OutsideRoot,

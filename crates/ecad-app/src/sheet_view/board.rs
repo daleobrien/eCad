@@ -76,18 +76,13 @@ impl SheetView {
     }
 
     pub(crate) fn set_placement_side(&mut self, id: Uuid, bottom: bool, cx: &mut Context<Self>) {
+        let ids = HashSet::from([id]);
         self.push_undo();
         if let Some(board) = self.board_mut() {
-            if let Some(placement) = board.placements.iter_mut().find(|p| p.id == id) {
-                placement.side = if bottom {
-                    Some(CopperLayer::Bottom)
-                } else {
-                    None
-                };
-            }
+            board.set_side(&ids, bottom);
         }
         // Routes it carries, or now lands on, are laid again.
-        self.reflow_moved(&HashSet::from([id]), cx);
+        self.reflow_moved(&ids, cx);
         cx.notify();
     }
 
@@ -185,12 +180,7 @@ impl SheetView {
         let ids = self.board_selection.clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
-            for placement in &mut board.placements {
-                if ids.contains(&placement.id) && !placement.locked {
-                    placement.rotation = (placement.rotation + std::f64::consts::FRAC_PI_2)
-                        .rem_euclid(std::f64::consts::TAU);
-                }
-            }
+            board.turn_items(&ids, std::f64::consts::FRAC_PI_2);
             // Footprint drafts turn together, about their middle.
             board.rotate_drafts(&ids);
         }
@@ -205,16 +195,7 @@ impl SheetView {
         let ids = self.board_selection.clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
-            for placement in &mut board.placements {
-                if ids.contains(&placement.id) && !placement.locked {
-                    placement.offset += d;
-                }
-            }
-            for draft in &mut board.drafts {
-                if ids.contains(&draft.id) {
-                    draft.move_by(d);
-                }
-            }
+            board.move_items(&ids, d);
         }
         self.reflow_moved(&ids, cx);
         cx.notify();
@@ -227,15 +208,7 @@ impl SheetView {
         let ids = self.board_selection.clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
-            for placement in &mut board.placements {
-                if ids.contains(&placement.id) {
-                    placement.side = if placement.is_bottom() {
-                        None
-                    } else {
-                        Some(CopperLayer::Bottom)
-                    };
-                }
-            }
+            board.flip_items(&ids);
         }
         self.reflow_moved(&ids, cx);
         cx.notify();
@@ -276,14 +249,9 @@ impl SheetView {
         }
         let ids = self.board_selection.clone();
         self.push_undo();
-        let mut removed = false;
-        if let Some(board) = self.board_mut() {
-            let before = board.tracks.len() + board.vias.len() + board.drafts.len();
-            board.tracks.retain(|t| !ids.contains(&t.id));
-            board.vias.retain(|v| !ids.contains(&v.id));
-            board.drafts.retain(|d| !ids.contains(&d.id));
-            removed = board.tracks.len() + board.vias.len() + board.drafts.len() != before;
-        }
+        let removed = self
+            .board_mut()
+            .is_some_and(|board| !board.delete_items(&ids).is_empty());
         if removed {
             self.board_selection.clear();
         } else {

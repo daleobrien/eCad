@@ -2,8 +2,8 @@
 //! and vias, finishing a route, vias, and the layer being routed on.
 
 use super::*;
+use ecad_core::draw_track::distinct_points;
 use ecad_core::laid::lay_drawn;
-use ecad_core::path_tidy::Anchor;
 use ecad_core::route::Step;
 
 impl SheetView {
@@ -162,20 +162,13 @@ impl SheetView {
             }
             None => None,
         };
-        let points = std::mem::take(&mut self.route_pending);
+        let clean = distinct_points(std::mem::take(&mut self.route_pending));
         self.route_cursor = None;
-        let mut clean: Vec<Pt> = Vec::new();
-        for p in points {
-            if clean.last().is_none_or(|l| l.distance(p) > 0.001) {
-                clean.push(p);
-            }
-        }
         if clean.len() >= 2 {
             let width = self
                 .route_session_width()
                 .unwrap_or_else(|| self.route_width(clean[0]));
             let layer = self.route_layer;
-            let (from, to) = (clean[0], clean[clean.len() - 1]);
             // Its wraps found round the copper as it will be.
             let laying = self.route_session.as_ref().map(|session| {
                 let router = pushed.as_ref().map_or(&session.router, |p| &p.router);
@@ -188,29 +181,10 @@ impl SheetView {
                 )
             });
             self.push_undo();
-            if let Some(board) = self.board_mut() {
-                // Routed from one point on a track to another: the new route
-                // takes the place of the stretch between.
-                board.replace_stretch(layer, from, to);
-                if let Some(pushed) = &pushed {
-                    board.apply_shove(&pushed.shoved);
-                }
-            }
-            let id = match laying {
-                Some(laying) => {
-                    let id = laying.route.tracks.first().copied();
-                    self.put_laying(&laying);
-                    id
-                }
-                None => {
-                    let track = ecad_core::Track::new(layer, width, clean);
-                    let id = track.id;
-                    if let Some(board) = self.board_mut() {
-                        board.tracks.push(track);
-                    }
-                    Some(id)
-                }
-            };
+            let shoved = pushed.as_ref().map(|p| &p.shoved);
+            let id = self
+                .board_mut()
+                .and_then(|board| board.put_drawn((layer, width), clean, laying.as_ref(), shoved));
             // A laid route: tidying leaves it be, so it isn't merged.
             self.tidy_board_tracks(&id.into_iter().collect::<Vec<_>>());
         }
@@ -229,21 +203,8 @@ impl SheetView {
         let Some(copper) = derived.copper.as_ref() else {
             return board.track_width.max(board.limits().track);
         };
-        let nets = copper.net_of_group();
-        let pad = copper.pads.iter().position(|pad| pad.contains(start));
-        let track = || {
-            copper.tracks.iter().position(|track| {
-                track
-                    .segments()
-                    .into_iter()
-                    .any(|(a, b)| Geometry::distance_to_segment(start, a, b) < 1e-3)
-            })
-        };
-        let item = pad.or_else(|| track().map(|t| copper.track_base() + t));
-        let net = item.and_then(|i| nets.get(&copper.group[i]).copied());
         ecad_core::rules::NetLimits::new(&self.drawing, &derived.netlist, board)
-            .width(net)
-            .unwrap_or(board.track_width.max(board.limits().track))
+            .drawn_width(copper.net_at(start), board)
     }
 
     /// Tidy tracks `only` (and what they merge with;
@@ -251,21 +212,10 @@ impl SheetView {
     /// selection following tracks that merge.
     pub(crate) fn tidy_board_tracks(&mut self, only: &[Uuid]) {
         let derived = self.derived();
-        let pads: Vec<Anchor> = derived
-            .copper
-            .iter()
-            .flat_map(|copper| copper.pads.iter())
-            .map(|pad| {
-                // A rectangular pad reaches out to its corners.
-                let reach = pad.corners.map_or(pad.radius, |corners| {
-                    corners
-                        .iter()
-                        .map(|c| c.distance(pad.center))
-                        .fold(pad.radius, f64::max)
-                });
-                Anchor::disc(pad.center, reach)
-            })
-            .collect();
+        let copper = derived.copper.as_ref();
+        let pads = copper
+            .map(|copper| copper.pad_anchors())
+            .unwrap_or_default();
         let Some(board) = self.board_mut() else {
             return;
         };

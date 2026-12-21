@@ -5,18 +5,10 @@
 //! renames its labels and keeps its properties.
 
 use super::*;
-pub(crate) use ecad_core::net_props::parse_amount;
+pub(crate) use ecad_core::net_props::{parse_amount, ClassPick};
 use ecad_core::net_props::{BaseClass, NetProps, Priority};
 use ecad_core::rules::{amps_text, guessed_base};
 use ecad_core::Board;
-
-/// The class picked in the net card: a built-in one, or the drawing's own
-/// by index.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum ClassPick {
-    Base(BaseClass),
-    Own(usize),
-}
 
 /// What the card shows about one net.
 pub(super) struct NetView {
@@ -219,16 +211,7 @@ impl SheetView {
     /// Set the net's class, or its priority, from the card's choosers (one
     /// undo).
     pub(super) fn set_net_class(&mut self, part: Uuid, pick: ClassPick, guess: BaseClass) {
-        let class = match pick {
-            // The class it would take anyway is stored as nothing.
-            ClassPick::Base(base) if base == guess => None,
-            ClassPick::Base(base) => Some(base.name().to_string()),
-            ClassPick::Own(index) => self
-                .drawing
-                .net_classes
-                .get(index)
-                .map(|class| class.name.clone()),
-        };
+        let class = self.drawing.stored_class(pick, guess);
         self.push_undo();
         if !self.change_net(part, |props| props.class = class) {
             self.history.undo.pop();

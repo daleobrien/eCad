@@ -445,11 +445,7 @@ pub fn put(drawing: &mut Drawing, laying: &Laying) {
         return;
     };
     if let Some(board) = drawing.pages[page].board.as_mut() {
-        board.apply_shove(&laying.shoved);
-        board.tracks.extend(laying.tracks.iter().cloned());
-        board.vias.extend(laying.vias.iter().cloned());
-        board.routes.extend(laying.records().cloned());
-        board.forget_pinned_routes();
+        board.put(laying);
     }
 }
 

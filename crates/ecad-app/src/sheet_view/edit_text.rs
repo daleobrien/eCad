@@ -2,7 +2,6 @@
 //! inspector, and the commit that writes each kind of field back into the
 //! drawing.
 
-use super::multi_details::set_info_field;
 use super::*;
 
 impl SheetView {
@@ -199,24 +198,8 @@ impl SheetView {
         let Some(group) = ecad_core::units::group_of(&self.drawing, part) else {
             return false;
         };
-        let mut changed = false;
-        let drawing = Arc::make_mut(&mut self.drawing);
-        for page in &mut drawing.pages {
-            for found in &mut page.parts {
-                if ecad_core::units::group_id(found) != group {
-                    continue;
-                }
-                let applied = match found.info.as_mut() {
-                    Some(info) => set_info_field(info, field, value),
-                    None => false,
-                };
-                if applied {
-                    found.sync_labels();
-                    changed = true;
-                }
-            }
-        }
-        changed
+        let groups = HashSet::from([group]);
+        Arc::make_mut(&mut self.drawing).set_info_field(&groups, field, value)
     }
 
     /// Write a title-block field, making a title block if there is none.
@@ -363,16 +346,7 @@ impl SheetView {
             .get(self.page_index)
             .and_then(|page| page.parts.iter().find(|p| p.id == part))
             .and_then(|p| p.info.as_ref())
-            .map(|info| match field {
-                InspectorField::Reference => info.reference(),
-                InspectorField::Prefix => info.prefix.clone(),
-                InspectorField::Name => info.name.clone(),
-                InspectorField::Value => info.value.clone(),
-                InspectorField::Footprint => info.footprint.clone(),
-                InspectorField::Manufacturer => info.manufacturer.clone(),
-                InspectorField::Description => info.description.clone(),
-                InspectorField::Datasheet => info.datasheet.clone(),
-            });
+            .map(|info| field.get(info));
         if let Some(buffer) = buffer {
             self.selection.clear();
             self.selection.insert(part);

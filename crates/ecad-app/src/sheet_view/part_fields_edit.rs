@@ -6,7 +6,7 @@ use super::*;
 use ecad_core::net_props::parse_amount;
 use ecad_core::rails::{DRAW_FIELD, SUPPLY_FIELD};
 use ecad_core::rules::amps_text;
-use ecad_core::units::{group_id, group_of};
+use ecad_core::units::group_of;
 use ecad_core::PartField;
 
 impl SheetView {
@@ -178,18 +178,7 @@ impl SheetView {
         let Some(group) = group_of(&self.drawing, part) else {
             return false;
         };
-        let mut changed = false;
-        let drawing = Arc::make_mut(&mut self.drawing);
-        for found in drawing
-            .pages
-            .iter_mut()
-            .flat_map(|page| page.parts.iter_mut())
-            .filter(|found| group_id(found) == group)
-        {
-            if let Some(info) = found.info.as_mut() {
-                changed |= change(info);
-            }
-        }
+        let changed = Arc::make_mut(&mut self.drawing).change_info(group, change);
         if changed {
             self.dirty = true;
         }

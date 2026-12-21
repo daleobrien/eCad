@@ -16,7 +16,6 @@ fn degrees(radians: f64) -> String {
 }
 
 impl SheetView {
-    /// Put all of footprints `ids` on the bottom (or the top), as one undo.
     /// Lock the placements `ids` where they are, or free them.
     pub(crate) fn set_placements_locked(
         &mut self,
@@ -40,26 +39,21 @@ impl SheetView {
         cx.notify();
     }
 
+    /// Put all of footprints `ids` on the bottom (or the top), as one undo.
     pub(crate) fn set_placements_side(
         &mut self,
         ids: &[Uuid],
         bottom: bool,
         cx: &mut Context<Self>,
     ) {
-        let side = bottom.then_some(CopperLayer::Bottom);
+        let ids: HashSet<Uuid> = ids.iter().copied().collect();
         self.push_undo();
-        let mut changed = false;
-        if let Some(board) = self.board_mut() {
-            for p in board.placements.iter_mut().filter(|p| ids.contains(&p.id)) {
-                if p.side != side {
-                    p.side = side;
-                    changed = true;
-                }
-            }
-        }
+        let changed = self
+            .board_mut()
+            .is_some_and(|board| board.set_side(&ids, bottom));
         if changed {
             // Routes they carry, or now land on, are laid again.
-            self.reflow_moved(&ids.iter().copied().collect(), cx);
+            self.reflow_moved(&ids, cx);
         } else {
             self.history.undo.pop();
         }

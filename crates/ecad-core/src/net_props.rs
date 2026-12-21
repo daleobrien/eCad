@@ -122,6 +122,20 @@ pub struct NetClass {
     pub style: Option<crate::band::Style>,
 }
 
+/// A net class: a built-in one, or the drawing's own by index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClassPick {
+    Base(BaseClass),
+    Own(usize),
+}
+
+/// A number a class sets for its nets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClassValue {
+    TrackWidth,
+    Clearance,
+}
+
 /// How soon a net is routed.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -269,6 +283,55 @@ impl Drawing {
             .find(|class| class.name.eq_ignore_ascii_case(name))
     }
 
+    /// The class called `name` (case ignored): the drawing's own, else a
+    /// built-in one, as [`crate::rules::class_of`] looks.
+    pub fn class_pick(&self, name: &str) -> Option<ClassPick> {
+        let named = |class: &NetClass| class.name.eq_ignore_ascii_case(name.trim());
+        self.net_classes
+            .iter()
+            .position(named)
+            .map(ClassPick::Own)
+            .or_else(|| BaseClass::named(name).map(ClassPick::Base))
+    }
+
+    /// Class `pick` as a net stores it. The class it would take anyway
+    /// (`guess`) is stored as nothing.
+    pub fn stored_class(&self, pick: ClassPick, guess: BaseClass) -> Option<String> {
+        match pick {
+            ClassPick::Base(base) if base == guess => None,
+            ClassPick::Base(base) => Some(base.name().to_string()),
+            ClassPick::Own(index) => self.net_classes.get(index).map(|class| class.name.clone()),
+        }
+    }
+
+    /// Set a class's own `value` to `to`, or with `None` go back to
+    /// following the board (a built-in class) or its base (the drawing's
+    /// own). Returns whether anything changed.
+    pub fn set_class_value(&mut self, pick: ClassPick, value: ClassValue, to: Option<f64>) -> bool {
+        match pick {
+            ClassPick::Base(base) => {
+                let mut rules = self.class_rules.get(&base).copied().unwrap_or_default();
+                match value {
+                    ClassValue::TrackWidth => rules.track_width = to,
+                    ClassValue::Clearance => rules.clearance = to,
+                }
+                self.set_class_rules(base, rules)
+            }
+            ClassPick::Own(index) => {
+                let Some(class) = self.net_classes.get_mut(index) else {
+                    return false;
+                };
+                let slot = match value {
+                    ClassValue::TrackWidth => &mut class.track_width,
+                    ClassValue::Clearance => &mut class.clearance,
+                };
+                let changed = *slot != to;
+                *slot = to;
+                changed
+            }
+        }
+    }
+
     /// Whether a net label named `name` is still on any sheet.
     pub fn has_net_label(&self, name: &str) -> bool {
         self.pages
@@ -325,6 +388,42 @@ pub fn parse_amount(text: &str, unit: &str) -> Option<Option<f64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_classes_values_are_set_whichever_kind_it_is() {
+        let mut drawing = Drawing::new_drawing();
+        let own = drawing.add_net_class(BaseClass::Power);
+        let own = drawing.class_pick(&own.to_uppercase()).unwrap();
+        assert_eq!(own, ClassPick::Own(0));
+        let power = drawing.class_pick("power").unwrap();
+        assert_eq!(power, ClassPick::Base(BaseClass::Power));
+        assert_eq!(drawing.class_pick("Motor"), None);
+        for (pick, width) in [(own, 1.2), (power, 0.8)] {
+            assert!(drawing.set_class_value(pick, ClassValue::TrackWidth, Some(width)));
+            assert!(!drawing.set_class_value(pick, ClassValue::TrackWidth, Some(width)));
+            assert!(drawing.set_class_value(pick, ClassValue::Clearance, Some(0.3)));
+        }
+        let rules = drawing.class_rules[&BaseClass::Power];
+        assert_eq!((rules.track_width, rules.clearance), (Some(0.8), Some(0.3)));
+        assert_eq!(drawing.net_classes[0].track_width, Some(1.2));
+        assert!(drawing.set_class_value(power, ClassValue::TrackWidth, None));
+        assert!(drawing.set_class_value(power, ClassValue::Clearance, None));
+        assert!(drawing.class_rules.is_empty());
+        let gone = ClassPick::Own(1);
+        assert!(!drawing.set_class_value(gone, ClassValue::Clearance, Some(1.0)));
+    }
+
+    #[test]
+    fn the_guessed_class_is_stored_as_nothing() {
+        let mut drawing = Drawing::new_drawing();
+        let own = drawing.add_net_class(BaseClass::Power);
+        let ground = ClassPick::Base(BaseClass::Ground);
+        assert_eq!(drawing.stored_class(ground, BaseClass::Ground), None);
+        let stored = drawing.stored_class(ground, BaseClass::Signal);
+        assert_eq!(stored.as_deref(), Some("Ground"));
+        let stored = drawing.stored_class(ClassPick::Own(0), BaseClass::Power);
+        assert_eq!(stored, Some(own));
+    }
 
     #[test]
     fn properties_save_only_what_is_set() {

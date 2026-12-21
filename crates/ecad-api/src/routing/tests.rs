@@ -66,6 +66,13 @@ fn while_a_job_runs_the_drawing_can_be_read_and_saved_but_not_changed() {
         ("undo", on_session.clone()),
         ("redo", on_session.clone()),
         ("route", on_session.clone()),
+        (
+            "move_part",
+            json!({"session": id, "parts": [{"part": "R1", "by": [1, 0]}]}),
+        ),
+        ("annotate", json!({"session": id, "mode": "renumber"})),
+        ("swap_pins", json!({"session": id, "key": "pins:x#0"})),
+        ("apply_fix", json!({"session": id, "fix_key": "x#0"})),
     ];
     for (name, args) in changes {
         let error = call(&mut api, name, args).unwrap_err();

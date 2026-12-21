@@ -709,6 +709,14 @@ impl Drawing {
         None
     }
 
+    /// The physical part a board placement is of: the one it names, or its
+    /// part's.
+    pub fn placement_group(&self, placement: &BoardPlacement) -> Option<Uuid> {
+        placement
+            .group
+            .or_else(|| crate::units::group_of(self, placement.part))
+    }
+
     /// Give part `part` the footprint `name` (trimmed) both on the schematic,
     /// in its details, and on the board, in its placement, so the two always
     /// agree whichever one is changed. Every unit of a multi-unit part takes

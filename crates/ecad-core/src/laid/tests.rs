@@ -305,3 +305,19 @@ fn lay_drawn_finds_its_pads() {
     assert_eq!(laying.route.to_pad, None);
     assert_eq!(laying.route.to, open);
 }
+
+/// Fingerprints are saved in files, so this number must never change.
+#[test]
+fn a_fingerprint_is_the_number_it_always_was() {
+    let end = Pt::new(10.0, -2.5);
+    let track = Track::new(TOP, 0.25, vec![Pt::ORIGIN, end]);
+    let via = Via {
+        id: Uuid::new_v4(),
+        at: end,
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+        net: None,
+    };
+    assert_eq!(fingerprint([&track], [&via]), 0x3a0f_e57b_7d80_5aa6);
+}

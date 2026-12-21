@@ -280,6 +280,35 @@ fn a_failed_command_is_its_status_and_an_error_body() {
 }
 
 #[test]
+fn a_part_is_moved_seen_moved_and_put_back() {
+    let (server, _root) = with_board("edit", None);
+    let opened = server.ok("open", json!({"path": "board.ecad"}));
+    let id = opened["session"]["id"].as_str().unwrap();
+    let revision = opened["session"]["revision"].as_u64().unwrap();
+    let place = || {
+        let parts = server.ok("parts", json!({"session": id}));
+        let part = &parts["parts"][0];
+        (part["id"].clone(), part["placement"]["at"].clone())
+    };
+    let (part, at) = place();
+    let to = json!([at[0].as_f64().unwrap() + 1.0, at[1]]);
+    let args = json!({
+        "session": id,
+        "parts": [{"part": part, "to": to}],
+        "base_revision": revision,
+    });
+    let moved = server.ok("move_part", args.clone());
+    assert_eq!(moved["changed"], true);
+    assert_eq!(moved["session"]["revision"], revision + 1);
+    assert_eq!(place().1, to);
+
+    // The same call again is of a drawing that's gone.
+    server.refused("move_part", args, 409, "conflict");
+    server.ok("undo", json!({"session": id}));
+    assert_eq!(place().1, at);
+}
+
+#[test]
 fn an_export_to_a_folder_is_written_there() {
     let root = folder("export", &["bga.kicad_pcb"]);
     let server = Server::start(&root, None);
@@ -305,7 +334,7 @@ fn the_spec_is_served_as_the_one_in_the_checked_in_file() {
     assert_eq!(response.header("content-type"), Some("application/json"));
     assert_eq!(response.json(), ecad_api::spec::openapi());
     let paths = response.json()["paths"].as_object().unwrap().len();
-    assert_eq!(paths, 27 + 1);
+    assert_eq!(paths, 40 + 1);
 }
 
 #[test]

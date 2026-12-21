@@ -181,7 +181,7 @@ fn every_command_is_a_tool_with_a_schema_of_its_own() {
     for wanted in ["open", "nets", "check", "export", "import_kicad_board"] {
         assert!(names.contains(&wanted), "{names:?}");
     }
-    assert_eq!(names.len(), 27);
+    assert_eq!(names.len(), 40);
     let open = tools.iter().find(|t| t["name"] == "open").unwrap();
     assert!(open["description"]
         .as_str()
@@ -278,6 +278,38 @@ fn bad_lines_get_the_json_rpc_errors_and_notifications_get_nothing() {
     let reply = client.read();
     assert_eq!(reply["id"], "p");
     assert_eq!(reply["result"], json!({}));
+    assert!(client.finish().success());
+}
+
+#[test]
+fn a_part_is_moved_seen_moved_and_put_back() {
+    let (mut client, _root) = with_board("edit");
+    let opened = client.ok("open", json!({"path": "board.ecad"}));
+    let id = opened["session"]["id"].as_str().unwrap();
+    let revision = opened["session"]["revision"].as_u64().unwrap();
+    let place = |client: &mut Client| {
+        let parts = client.ok("parts", json!({"session": id}));
+        let part = &parts["parts"][0];
+        (part["id"].clone(), part["placement"]["at"].clone())
+    };
+    let (part, at) = place(&mut client);
+    let to = json!([at[0].as_f64().unwrap() + 1.0, at[1]]);
+    let args = json!({
+        "session": id,
+        "parts": [{"part": part, "to": to}],
+        "base_revision": revision,
+    });
+    let moved = client.ok("move_part", args.clone());
+    assert_eq!(moved["changed"], true);
+    assert_eq!(moved["session"]["revision"], revision + 1);
+    assert_eq!(place(&mut client).1, to);
+
+    // The same call again is of a drawing that's gone.
+    let stale = client.tool("move_part", args);
+    assert_eq!(stale["isError"], true);
+    assert_eq!(body(&stale)["code"], "conflict");
+    client.ok("undo", json!({"session": id}));
+    assert_eq!(place(&mut client).1, at);
     assert!(client.finish().success());
 }
 

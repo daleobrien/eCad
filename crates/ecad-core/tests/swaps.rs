@@ -213,6 +213,25 @@ fn a_routed_pin_swaps_and_its_tracks_go_with_it() {
     );
     assert_eq!(suggestion.rip_tracks, vec![id]);
     assert_eq!(suggestion.rip_short(), "deletes 1 track");
+    // Its key is the same when it's suggested again, and another when it
+    // would delete other copper.
+    let again = &swaps::suggest(&drawing, &copper)[0];
+    assert_eq!(suggestion.key(), again.key());
+    let bare = swaps::Suggestion {
+        rip_tracks: Vec::new(),
+        ..again.clone()
+    };
+    assert_ne!(bare.key(), again.key());
+    let (swap, _) = bare
+        .key()
+        .split_once('#')
+        .map(|(a, b)| (a.to_string(), b.len()))
+        .unwrap();
+    assert!(again.key().starts_with(&format!("{swap}#")));
+    assert!(
+        swap.starts_with("pins:") && swap.ends_with(":1-2"),
+        "{swap}"
+    );
 
     assert!(swaps::take(&mut drawing, suggestion));
     assert!(drawing.pages[1].board.as_ref().unwrap().tracks.is_empty());

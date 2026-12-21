@@ -28,6 +28,8 @@ mod draft;
 mod draft_panel;
 mod edit;
 mod edit_overlay;
+#[cfg(test)]
+mod edit_tests;
 mod edit_text;
 mod engine_row;
 mod files;

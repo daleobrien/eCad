@@ -26,45 +26,6 @@ const SHARED_FIELDS: [(&str, InspectorField); 7] = [
 const QUIET: u32 = palette::TEXT_SUBTLE;
 const EDGE: u32 = palette::BORDER;
 
-/// `field` of a part's details.
-pub(crate) fn info_field(info: &PartInfo, field: InspectorField) -> String {
-    match field {
-        InspectorField::Reference => info.reference(),
-        InspectorField::Prefix => info.prefix.clone(),
-        InspectorField::Name => info.name.clone(),
-        InspectorField::Value => info.value.clone(),
-        InspectorField::Footprint => info.footprint.clone(),
-        InspectorField::Manufacturer => info.manufacturer.clone(),
-        InspectorField::Description => info.description.clone(),
-        InspectorField::Datasheet => info.datasheet.clone(),
-    }
-}
-
-/// Set `field` of a part's details to `value`; whether it changed.
-pub(crate) fn set_info_field(info: &mut PartInfo, field: InspectorField, value: &str) -> bool {
-    let slot = match field {
-        InspectorField::Prefix => &mut info.prefix,
-        InspectorField::Name => &mut info.name,
-        InspectorField::Value => &mut info.value,
-        InspectorField::Footprint => &mut info.footprint,
-        InspectorField::Manufacturer => &mut info.manufacturer,
-        InspectorField::Description => &mut info.description,
-        InspectorField::Datasheet => &mut info.datasheet,
-        InspectorField::Reference => {
-            let Some((prefix, index)) = PartInfo::parse_reference(value) else {
-                return false;
-            };
-            let changed = info.prefix != prefix || info.index != index;
-            info.prefix = prefix;
-            info.index = index;
-            return changed;
-        }
-    };
-    let changed = *slot != value;
-    *slot = value.to_string();
-    changed
-}
-
 /// The one value every item of `values` has, or `None` if they differ.
 pub(crate) fn shared<T: PartialEq>(values: impl IntoIterator<Item = T>) -> Option<T> {
     let mut values = values.into_iter();
@@ -121,7 +82,7 @@ impl SheetView {
         let value = shared(
             self.selected_parts()
                 .into_iter()
-                .filter_map(|part| part.info.as_ref().map(|info| info_field(info, field))),
+                .filter_map(|part| part.info.as_ref().map(|info| field.get(info))),
         )
         .unwrap_or_default();
         self.parts_field_original = Some(value.clone());
@@ -150,24 +111,7 @@ impl SheetView {
             .iter()
             .map(|part| ecad_core::units::group_id(part))
             .collect();
-        let mut changed = false;
-        let drawing = Arc::make_mut(&mut self.drawing);
-        for page in &mut drawing.pages {
-            for part in &mut page.parts {
-                if !groups.contains(&ecad_core::units::group_id(part)) {
-                    continue;
-                }
-                let set = part
-                    .info
-                    .as_mut()
-                    .is_some_and(|info| set_info_field(info, field, value));
-                if set {
-                    part.sync_labels();
-                    changed = true;
-                }
-            }
-        }
-        changed
+        Arc::make_mut(&mut self.drawing).set_info_field(&groups, field, value)
     }
 
     /// Show `field` on all the selected parts, or hide it on all of them if
@@ -211,7 +155,7 @@ impl SheetView {
             let value = shared(
                 parts
                     .iter()
-                    .filter_map(|part| part.info.as_ref().map(|info| info_field(info, field))),
+                    .filter_map(|part| part.info.as_ref().map(|info| field.get(info))),
             );
             if field == InspectorField::Footprint {
                 content =
@@ -317,9 +261,7 @@ impl SheetView {
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in GPUI's own `test` attribute.
-    use super::{heading, set_info_field, shared};
-    use crate::sheet_view::InspectorField;
-    use ecad_core::PartInfo;
+    use super::{heading, shared};
 
     #[test]
     fn a_shared_value_or_none() {
@@ -334,20 +276,5 @@ mod tests {
         assert_eq!(heading(&refs, 0), "2 parts · R1–R5");
         assert_eq!(heading(&refs, 3), "2 parts · R1–R5, and 3 other items");
         assert_eq!(heading(&[], 4), "4 selected");
-    }
-
-    #[test]
-    fn setting_a_field_says_whether_it_changed() {
-        let mut info = PartInfo {
-            value: "10k".into(),
-            ..PartInfo::default()
-        };
-        assert!(!set_info_field(&mut info, InspectorField::Value, "10k"));
-        assert!(set_info_field(&mut info, InspectorField::Value, "4k7"));
-        assert_eq!(info.value, "4k7");
-        assert!(set_info_field(&mut info, InspectorField::Reference, "R3"));
-        assert_eq!((info.prefix.as_str(), info.index), ("R", Some(3)));
-        assert!(!set_info_field(&mut info, InspectorField::Reference, "R3"));
-        assert!(!set_info_field(&mut info, InspectorField::Reference, "12"));
     }
 }

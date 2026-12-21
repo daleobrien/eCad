@@ -32,6 +32,7 @@ use uuid::Uuid;
 
 use crate::board_copper::BoardCopper;
 use crate::connections::{Routability, Score};
+use crate::fnv::Fnv;
 use crate::geometry::Pt;
 use crate::model::{Drawing, Part, PrimitiveKind};
 use crate::swap_rip::{self, Held};
@@ -47,6 +48,22 @@ pub enum Swap {
     /// Pin swaps on several physical parts made together, each
     /// `(group, a, b)`: a part's and its twin's (see [`twins`]).
     Linked(Vec<(Uuid, i32, i32)>),
+}
+
+impl Swap {
+    /// What trades places, whichever way round it's given.
+    fn key(&self) -> String {
+        let pins = |group: &Uuid, a: i32, b: i32| format!("{group}:{}-{}", a.min(b), a.max(b));
+        match self {
+            Swap::Pins { group, a, b } => format!("pins:{}", pins(group, *a, *b)),
+            Swap::Gates { a, b } => format!("gates:{}:{}", a.min(b), a.max(b)),
+            Swap::Linked(swaps) => {
+                let mut each: Vec<String> = swaps.iter().map(|(g, a, b)| pins(g, *a, *b)).collect();
+                each.sort();
+                format!("linked:{}", each.join(","))
+            }
+        }
+    }
 }
 
 /// A swap made, kept until reviewed: the placed parts it changed and the
@@ -92,6 +109,19 @@ impl Suggestion {
             out.push(format!("{length:.1} mm shorter"));
         }
         out.join(", ")
+    }
+
+    /// Names it: what trades places, then the copper that goes with it, so
+    /// the same swap deleting other copper has another key.
+    pub fn key(&self) -> String {
+        let mut hash = Fnv::new();
+        for ids in [&self.rip_tracks, &self.rip_vias] {
+            let mut ids = ids.clone();
+            ids.sort();
+            hash.eat(ids.len() as u64);
+            ids.into_iter().for_each(|id| hash.eat_id(id));
+        }
+        format!("{}#{:016x}", self.swap.key(), hash.finish())
     }
 
     /// Whether making it deletes copper.

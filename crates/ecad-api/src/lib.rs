@@ -1,19 +1,24 @@
 //! eCad with no window: one API over `ecad-core` for the server's ways in
 //! (MCP, HTTP, the command line), each a thin wrapper over [`Api::call`].
 //!
-//! - [`command`]: the commands, their arguments and the list the spec is
-//!   made from; [`reply`]: what they give back; [`error`]: how they fail.
+//! - [`command`]: the commands, their arguments (the edits' in
+//!   [`edit_args`]) and the list the spec is made from; [`reply`]: what they
+//!   give back; [`error`]: how they fail.
 //! - [`session`]: an open drawing and what's kept beside it; [`paths`]:
 //!   the folders files may be under.
-//! - `files`, `reading`, `export`, [`routing`] (jobs on their own threads,
-//!   and laying what they find) and `stepping` (undo and redo) carry the
-//!   commands out; [`spec`] makes the OpenAPI document from the types.
+//! - `files`, `reading`, `copper` (the ids and keys the edits take),
+//!   `export`, [`routing`] (jobs on their own threads, and laying what they
+//!   find), `editing` and `stepping` (undo and redo) carry the commands out;
+//!   [`spec`] makes the OpenAPI document from the types.
 //!
 //! Every call holds the [`Api`] for its length. `job_wait` is the one that
 //! can take minutes, so a transport with other calls to answer takes a
 //! [`Waiter`] ([`Api::waiter`]) and waits without it.
 
 pub mod command;
+mod copper;
+pub mod edit_args;
+mod editing;
 pub mod error;
 mod export;
 mod files;
@@ -26,6 +31,8 @@ pub mod spec;
 mod stepping;
 
 use std::path::PathBuf;
+
+use ecad_core::geometry::Pt;
 
 pub use command::{Command, Reply};
 pub use error::{ApiError, ApiResult, ErrorCode};
@@ -81,6 +88,10 @@ impl Api {
             C::Connections(on) => {
                 Reply::Connections(self.on(&on.session, &on.path, reading::connections)?)
             }
+            C::Copper(args) => Reply::Copper(self.on(&args.session, &args.path, |s, roots| {
+                copper::copper(s, roots, args.nets.as_deref())
+            })?),
+            C::Swaps(on) => Reply::Swaps(self.on(&on.session, &on.path, copper::swap_list)?),
             C::TextForm(on) => {
                 Reply::TextForm(self.on(&on.session, &on.path, reading::text_form)?)
             }
@@ -99,6 +110,17 @@ impl Api {
             C::JobResume(args) => Reply::JobResume(self.job_resume(&args)?),
             C::Candidates(args) => Reply::Candidates(self.candidates(&args)?),
             C::Lay(args) => Reply::Lay(self.lay(&args)?),
+            C::MovePart(args) => Reply::MovePart(self.move_part(&args)?),
+            C::RotatePart(args) => Reply::RotatePart(self.rotate_part(&args)?),
+            C::FlipPart(args) => Reply::FlipPart(self.flip_part(&args)?),
+            C::SetField(args) => Reply::SetField(self.set_field(&args)?),
+            C::SetNetProperty(args) => Reply::SetNetProperty(self.set_net_property(&args)?),
+            C::Delete(args) => Reply::Delete(self.delete(&args)?),
+            C::AddTrack(args) => Reply::AddTrack(self.add_track(&args)?),
+            C::RemoveCopper(args) => Reply::RemoveCopper(self.remove_copper(&args)?),
+            C::SwapPins(args) => Reply::SwapPins(self.swap_pins(&args)?),
+            C::Annotate(args) => Reply::Annotate(self.annotate(&args)?),
+            C::ApplyFix(args) => Reply::ApplyFix(self.apply_fix(&args)?),
             C::Undo(args) => Reply::Undo(self.step(&args, true)?),
             C::Redo(args) => Reply::Redo(self.step(&args, false)?),
             C::History(args) => Reply::History(self.history(&args)?),
@@ -139,6 +161,11 @@ impl Api {
             _ => Err(ApiError::bad_argument("give one of `session` and `path`")),
         }
     }
+}
+
+/// A point as replies give it.
+fn xy(p: Pt) -> [f64; 2] {
+    [p.x, p.y]
 }
 
 /// A fresh session id.

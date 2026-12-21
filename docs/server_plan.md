@@ -75,11 +75,11 @@ ecad-app       calls the glue moved into core (A2, A5) and the edits (A6)
 | Group | Commands |
 |---|---|
 | Files | `open`, `new`, `save`, `save_as`, `close`, `sessions`, `import_kicad_board` |
-| Reading | `info` (pages, parts, board size, layers), `parts`, `nets`, `net` (its pins, class, rules), `connections` (made, open, routability), `text_form` (S8's readable form), `diff` against another file |
+| Reading | `info` (pages, parts, board size, layers), `parts`, `nets`, `net` (its pins, class, rules), `connections` (made, open, routability), `text_form` (S8's readable form), `diff` against another file, `copper` (tracks, vias and drafts with their ids) and `swaps` (the swaps the board suggests, with their keys) **(changed: these two added in A6)** |
 | Checks | `check` (Design Check: problems with reasons and fixes; DFM's problems are among them), `costs` **(changed: no `dfm` of its own)** |
 | Exports | `export` with `manufacturing` (Gerbers, drills, positions and BOM CSVs, fabrication notes; all, or some by file name), `pdf`, `svg` (one page), `bom`, `netlist`; written under `--root` or returned as bytes **(changed: `gerber`, `drill`, `pick_place` are one kind)** |
 | Routing | `route` (a job: the Route button's every engine every way, all connections or chosen nets and parts), `job_status`, `job_wait` **(changed: added)**, `job_stop`, `job_resume`, `candidates` (the ways found, with figures), `lay` (a way, or the best) |
-| Edits (A6) | `move_part`, `rotate_part`, `flip_part`, `set_field`, `set_net_property`, `delete` (board copper and drafts by id), `add_track`, `remove_copper` (a net's tracks and vias), `swap_pins`, `annotate`, `apply_fix` (a check's fix by key) |
+| Edits (A6) | `move_part`, `rotate_part`, `flip_part`, `set_field`, `set_net_property`, `delete` (board copper and drafts by id), `add_track`, `remove_copper` (some nets' tracks and vias; a trim of dead copper when asked), `swap_pins` (a swap by its key from `swaps`), `annotate`, `apply_fix` (a check's fix by its `fix_key`) **(changed: keys, and the trim only when asked)** |
 | History | `undo`, `redo`, `history` |
 
 Errors are one type: a code (`not_found`, `conflict`, `outside_root`,
@@ -240,15 +240,15 @@ dropped (as `undo.pop()` in the app) and the revision stays.
 
 | Command | App method | What it does | In A6 |
 |---|---|---|---|
-| `move_part` | `board_mouse_up` (a drag), `nudge_board_selection`, `commit_placement_field` (X, Y) | `placement.offset`, then `reflow_moved` | **Split.** Core: move placements by id, then `reflow_routes` and `apply_reflows`, returning what reflowed. The app keeps the drag, its ghosts and the timed settle, and calls the core move when the drag ends. Typing X or Y in the details doesn't reflow today: A6 asks whether it should. |
+| `move_part` | `board_mouse_up` (a drag), `nudge_board_selection`, `commit_placement_field` (X, Y) | `placement.offset`, then `reflow_moved` | **Split.** Core: move placements by id, then `reflow_routes` and `apply_reflows`, returning what reflowed. The app keeps the drag, its ghosts and the timed settle, and calls the core move on each step of the drag, where the parts move today **(changed)**. Typing X or Y in the details doesn't reflow; A6 left it so. |
 | `rotate_part` | `rotate_board_selection` | Not locked: rotation + 90°; `Board::rotate_drafts(ids)`; reflow | **Moved as is**, with the reflow above. The API takes `degrees` (default 90), as `commit_placement_field`'s Rotation. |
 | `flip_part` | `flip_board_selection`, `set_placement_side`, `set_placements_side` | Side to the other face; reflow | **Moved as is.** |
 | `set_field` | `commit_inspector_field`, `set_info_field` (`multi_details.rs`), `InspectorField` | Every unit of the part (`units::group_of`, `units::group_id`) takes it; `Part::sync_labels` | **Moved as is**, `InspectorField` with it. Custom fields: `PartInfo::set_field`, in core already. |
 | `set_net_property` | `commit_rule_value` (`RuleNet`), `commit_class_value` | `Drawing::net_props`, `set_net_props` (core); classes by row in the Rules card | Nets: **core already**. Classes: **split**, the row to class name stays in the app, the write by name goes to core. Fab limits: left out of v1. |
 | `delete` | `delete_board_selection` | Tracks, vias and drafts with the ids go | **Moved as is.** A piece of a track (`delete_track_piece`) and schematic deletes (`delete_selection`) are left out of v1. |
 | `add_track` | `finish_route` (`board_route.rs`) | Close points merged; width from the net (`route_width`); `Board::replace_stretch`; `lay_drawn` records it as a laid route, else `Track::new`; `tidy_board_tracks` | **Split.** Core: points, layer and width (default the net's) in, the same steps with a fresh `Router`. The route session and its shove are the app's; pushing copper aside is left out of v1. |
-| `remove_copper` | Edit ▸ Trim Dead Copper (`trim_in_place`) | `trim::trim_dead_copper(drawing, footprints)` (core) | **New in core:** the tracks and vias on named nets (from `BoardCopper`), then the trim. The trim on its own is `nets: []`. |
-| `swap_pins` | `make_swap` (`swap_card.rs`) | `swaps::take(drawing, suggestion)` (core); with reroute, `route_connections` on the swapped nets | **Core already**, the suggestion picked by index from `swaps` of the board. Rerouting is a `route` job afterwards, not part of the edit. |
+| `remove_copper` | Edit ▸ Trim Dead Copper (`trim_in_place`) | `trim::trim_dead_copper(drawing, footprints)` (core) | **New in core:** the tracks and vias on named nets (from `BoardCopper`), then the trim only with `trim: true` **(changed)**: it takes other nets' dead copper too. |
+| `swap_pins` | `make_swap` (`swap_card.rs`) | `swaps::take(drawing, suggestion)` (core); with reroute, `route_connections` on the swapped nets | **Core already**, the suggestion picked by its key from `swaps` of the board **(changed: not an index)**. Rerouting is a `route` job afterwards, not part of the edit. |
 | `annotate` | `apply_annotate` | `annotate::plan(drawing, mode)`, `annotate::apply` (core) | **Core already.** |
 | `apply_fix` | `apply_fix` (`live_check.rs`) | `Fix::apply(drawing)` (core); `Fix::Annotate` opens the Annotate card; `Fix::Route` starts the Route tool | **Core already** for the rest. **(changed)** `Annotate` runs `annotate` with the card's default mode; `Route` is refused (`bad_argument`) naming the `route` call that does it. |
 
@@ -468,6 +468,38 @@ and `history`. As planned, except:*
   A run of the app: Route, stop, resume and lay as before.
 
 ## A6: edits
+
+*Done 2026-12-22: the eleven edits, and `copper` and `swaps` to read what
+they take (40 commands). New in core, and called there by the app too:
+`placement_edit.rs`, `part_edit.rs`, `draw_track.rs`, `laid::settle`,
+`remove_net_copper`, and a class's values by name in `net_props.rs`. As
+planned, except:*
+
+- *`apply_fix` takes a problem's `fix_key`, not its key, and `swap_pins` a
+  key, not an index. Each ends in a hash of what would be done, so a key read
+  before a renumber can't fix another pin: it's a `conflict`.*
+- *`remove_copper` trims dead copper only when asked, since that takes other
+  nets' too.*
+- *`move_part` and `rotate_part` refuse a locked part, where the app passes
+  it over. `flip_part` doesn't, as in the app.*
+- *`add_track` refuses a track that would come too close to another net's
+  copper. One layer a call, and no vias.*
+- *An edit's reply says what became of the routing: the routes that followed
+  (`relaid`), those left behind and why (`left`), and the nets with more to
+  route than before (`opened`).*
+- *A net whose name is made up (`N1`) can't be given properties: the name can
+  change. Renaming a class and making one stay in the app.*
+- *The app moves parts through core on each step of a drag, not when it ends.*
+- *`parts` gave a placement's rotation in radians, and no placement for some
+  units of a part. It's degrees now, and every unit has it.*
+- *Left as they are in the app: typing X, Y or a rotation in the details moves
+  a locked part and doesn't carry its routes; a flip leaves its routes on
+  their own layers, so they mostly have to be routed again.*
+- *The app wasn't looked at running. Its edits are covered by tests on GPUI's
+  test platform (`edit_tests.rs`), written against the code before the move
+  and unchanged by it. **To do**, by hand on a copy of 36Keys: drag, nudge,
+  turn and flip a part, draw a track that pushes another aside, and type a
+  field.*
 
 - Each edit from the table, through core functions. What A1 found in
   `SheetView` moves into `ecad-core`, and the app calls it there, so the

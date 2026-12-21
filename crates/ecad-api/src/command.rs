@@ -7,6 +7,7 @@
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 
+use crate::edit_args::*;
 use crate::error::{ApiError, ApiResult};
 use crate::reply::*;
 
@@ -123,6 +124,12 @@ commands! {
     net => Net(NetArgs) -> NetInfo;
     /// The board's connections still to route, and how routable it looks.
     connections => Connections(Target) -> ConnectionList;
+    /// The board's tracks and vias with their nets, and its drafts: what
+    /// `delete` takes, by id.
+    copper => Copper(CopperArgs) -> CopperList;
+    /// The pin and gate swaps that would leave the board's connections crossing
+    /// less or shorter, best first, for `swap_pins`.
+    swaps => Swaps(Target) -> SwapList;
     /// The drawing in its readable text form.
     text_form => TextForm(Target) -> TextForm;
     /// What changed between another drawing file and this one: parts and nets.
@@ -163,6 +170,47 @@ commands! {
     /// told which: every connection it routed, as one undo step. Refused once
     /// the drawing has changed since the job began.
     lay => Lay(LayArgs) -> Laid;
+    /// Move parts on the board, to a place or by a distance. The laid routes
+    /// they carry are laid again; the reply's `board.left` has any that
+    /// couldn't be, their copper still in its old place. A locked part is
+    /// refused.
+    move_part => MovePart(MovePartArgs) -> Edited;
+    /// Turn parts on the board, each about its own origin, by an angle (a
+    /// quarter turn unless told) or to one, in degrees anticlockwise. Their
+    /// laid routes follow as for `move_part`, and a locked part is refused.
+    rotate_part => RotatePart(RotatePartArgs) -> Edited;
+    /// Put parts on the board's other side, or on the side given. A route on
+    /// a flipped part's pads stays on its own layers, so it usually has to be
+    /// routed again: see `board.left` and `board.opened` in the reply.
+    flip_part => FlipPart(FlipPartArgs) -> Edited;
+    /// Set a field of parts: their reference, value, footprint and so on, or
+    /// one of their own. Every unit of a part takes it, and a footprint
+    /// changes on the board too.
+    set_field => SetField(SetFieldArgs) -> Edited;
+    /// Set or clear a property of a named net (its class, current, voltage,
+    /// priority, pair, lengths, track width or clearance), or a net class's
+    /// track width or clearance.
+    set_net_property => SetNetProperty(SetNetPropertyArgs) -> Edited;
+    /// Delete tracks, vias and drafts, by the ids `copper` gives. A part leaves
+    /// the board only with the schematic's part.
+    delete => Delete(DeleteArgs) -> DeletedItems;
+    /// Draw a track on one layer through the points given, on the net of the
+    /// copper it starts (or ends) on. It goes exactly there: it's refused where
+    /// it would come too close to another net's copper. Drawn between two points
+    /// of one track, it takes that stretch's place.
+    add_track => AddTrack(AddTrackArgs) -> AddedTrack;
+    /// Remove the tracks and vias of some nets, trim dead copper from the
+    /// whole board, or both.
+    remove_copper => RemoveCopper(RemoveCopperArgs) -> RemovedCopper;
+    /// Make a swap that `swaps` suggests, on the schematic, deleting the copper
+    /// that goes with it. Refused once the board no longer suggests it.
+    swap_pins => SwapPins(SwapPinsArgs) -> SwapMade;
+    /// Number the parts: those with no number, or every part afresh.
+    annotate => Annotate(AnnotateArgs) -> Annotated;
+    /// Apply the fix of a problem `check` found, by its `fix_key`. Refused once
+    /// the problem's fix is another one. The fix `Annotate` numbers every part
+    /// with no number, not just the one the problem is about.
+    apply_fix => ApplyFix(ApplyFixArgs) -> Edited;
     /// Undo the last change to a session's drawing.
     undo => Undo(StepArgs) -> HistoryInfo;
     /// Redo the change last undone.

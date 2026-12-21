@@ -157,15 +157,42 @@ fn trim_using(drawing: &mut Drawing, copper_of: impl Fn(&Drawing) -> BoardCopper
     }
     trimmed.tracks_shortened = shortened.len();
     if let Some(board) = board_mut(drawing) {
-        board.routes.retain(|route| {
-            !route
-                .tracks
-                .iter()
-                .chain(&route.vias)
-                .any(|id| touched.contains(id))
-        });
+        forget_touched(board, &touched);
     }
     trimmed
+}
+
+/// Drop the records of routes with any of the copper `touched`.
+fn forget_touched(board: &mut Board, touched: &HashSet<Uuid>) {
+    board.routes.retain(|route| {
+        let mut own = route.tracks.iter().chain(&route.vias);
+        !own.any(|id| touched.contains(id))
+    });
+}
+
+/// Take the tracks and vias on `nets` (indices into the netlist) off the
+/// board, and the records of the routes they made; `copper` is the board's
+/// as it is. Returns how many tracks and vias went.
+pub fn remove_net_copper(
+    drawing: &mut Drawing,
+    copper: &BoardCopper,
+    nets: &HashSet<usize>,
+) -> (usize, usize) {
+    let of_group = copper.net_of_group();
+    let ids = copper.tracks.iter().map(|t| t.id);
+    let ids = ids.chain(copper.vias.iter().map(|v| v.id));
+    let groups = copper.group.iter().skip(copper.track_base());
+    let going: HashSet<Uuid> = ids
+        .zip(groups)
+        .filter(|(_, group)| of_group.get(group).is_some_and(|net| nets.contains(net)))
+        .map(|(id, _)| id)
+        .collect();
+    let Some(board) = board_mut(drawing) else {
+        return (0, 0);
+    };
+    let gone = board.delete_items(&going);
+    forget_touched(board, &going);
+    (gone.tracks, gone.vias)
 }
 
 /// Take every track and via off the board, and the records of the routes
@@ -1056,6 +1083,46 @@ mod tests {
         assert_eq!(clear_tracks_and_vias(&mut drawing), (1, 1));
         let board = drawing.pages[0].board.as_ref().expect("board");
         assert!(board.tracks.is_empty() && board.vias.is_empty());
+    }
+
+    #[test]
+    fn a_nets_copper_goes_and_the_records_of_its_routes() {
+        use crate::laid::{fingerprint, LaidRoute};
+        let one = top(&[(11.0, 10.0), (29.0, 10.0)]);
+        let other = top(&[(9.0, 10.0), (9.0, 15.0)]);
+        let lone = via(5.0, 5.0);
+        let (kept, own) = (other.id, one.id);
+        let record = |track: &Track| LaidRoute {
+            id: Uuid::new_v4(),
+            style: Default::default(),
+            width: track.width,
+            from: track.points[0],
+            from_pad: None,
+            to: track.points[1],
+            to_pad: None,
+            legs: Vec::new(),
+            tracks: vec![track.id],
+            vias: Vec::new(),
+            fingerprint: fingerprint([track], []),
+            extra: Default::default(),
+        };
+        let routes = vec![record(&one), record(&other)];
+        let (mut drawing, footprints) = two_part_board(vec![one, other], vec![lone]);
+        drawing.pages[0].board.as_mut().expect("board").routes = routes;
+        let mut copper = BoardCopper::new(&drawing, &footprints);
+        // The pads the first track joins on net 1, the others on net 2.
+        for pad in &mut copper.pads {
+            let joined = (10.5..29.5).contains(&pad.center.x);
+            pad.net = Some(if joined { 1 } else { 2 });
+        }
+        let nets = |net| HashSet::from([net]);
+        assert_eq!(remove_net_copper(&mut drawing, &copper, &nets(3)), (0, 0));
+        assert_eq!(remove_net_copper(&mut drawing, &copper, &nets(1)), (1, 0));
+        let board = drawing.pages[0].board.as_ref().expect("board");
+        // Copper on no net stays, and the other net's.
+        assert_eq!((board.tracks[0].id, board.vias.len()), (kept, 1));
+        assert_eq!(board.routes.len(), 1);
+        assert!(!board.routes[0].tracks.contains(&own));
     }
 
     #[test]

@@ -20,6 +20,8 @@ const READ_ONLY: &[&str] = &[
     "nets",
     "net",
     "connections",
+    "copper",
+    "swaps",
     "text_form",
     "diff",
     "check",

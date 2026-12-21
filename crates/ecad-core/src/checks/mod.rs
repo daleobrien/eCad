@@ -70,6 +70,14 @@ impl Issue {
     pub fn is_error(&self) -> bool {
         self.severity == Severity::Error
     }
+
+    /// Names its fix, if it has one: the problem's key, then what the fix
+    /// would do ([`Fix::hash`]). A problem's key alone can come to name
+    /// another pin (its part renumbered), whose fix is another.
+    pub fn fix_key(&self) -> Option<String> {
+        let fix = self.fix.as_ref()?;
+        Some(format!("{}#{:016x}", self.key, fix.hash()))
+    }
 }
 
 impl From<DesignIssue> for Issue {

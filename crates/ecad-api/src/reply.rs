@@ -108,7 +108,7 @@ pub struct PartRow {
 }
 
 /// A part's place on the board.
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacementRow {
     pub id: String,
     pub at: [f64; 2],
@@ -147,10 +147,28 @@ pub struct NetInfo {
     pub current: Option<f64>,
     /// Voltage on it, volts, when set.
     pub voltage: Option<f64>,
+    /// How soon it's routed.
+    pub priority: NetPriority,
+    /// The other net of its differential pair, and the gap to keep between
+    /// them, when set.
+    pub pair_with: Option<String>,
+    pub pair_gap: Option<f64>,
+    /// The longest and shortest its routing should be, when set.
+    pub max_length: Option<f64>,
+    pub min_length: Option<f64>,
     /// Its track width on the board, and where that comes from.
     pub track_width: Option<Ruled>,
     /// Its clearance on the board, and where that comes from.
     pub clearance: Option<Ruled>,
+}
+
+/// How soon a net is routed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NetPriority {
+    Low,
+    Normal,
+    First,
 }
 
 /// A worked-out value and why.
@@ -263,7 +281,7 @@ pub struct CheckProblem {
     pub message: String,
     /// Why the rule matters.
     pub why: String,
-    /// Names the problem, for waiving it or applying its fix.
+    /// Names the problem, for waiving it.
     pub key: String,
     /// The sheet it's on (the board's sheet for a board problem).
     pub page: usize,
@@ -272,6 +290,8 @@ pub struct CheckProblem {
     pub at: [f64; 2],
     /// The fix's button, when there is one ("Mark not connected").
     pub fix: Option<String>,
+    /// Names the fix, for `apply_fix`.
+    pub fix_key: Option<String>,
 }
 
 /// A problem waived.
@@ -442,9 +462,205 @@ pub struct Laid {
 }
 
 /// A session, and the steps it can go back and forward.
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HistoryInfo {
     pub session: SessionInfo,
     pub undo: usize,
     pub redo: usize,
+}
+
+/// The board's copper, and its drafts: loose pads and lines of a footprint
+/// being drawn.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct CopperList {
+    pub revision: u64,
+    pub tracks: Vec<TrackRow>,
+    pub vias: Vec<ViaRow>,
+    pub drafts: Vec<DraftRow>,
+}
+
+/// A track.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TrackRow {
+    /// For `delete`. A track laid again gets a new one.
+    pub id: String,
+    /// The net it's joined to; none for copper joined to no pad.
+    pub net: Option<String>,
+    /// "top", "bottom", or "inner1" and so on from the top.
+    pub layer: String,
+    pub width: f64,
+    pub points: Vec<[f64; 2]>,
+    /// The laid route it's part of, which follows the parts it joins.
+    pub route: Option<String>,
+}
+
+/// A via.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ViaRow {
+    /// For `delete`.
+    pub id: String,
+    pub net: Option<String>,
+    pub at: [f64; 2],
+    pub diameter: f64,
+    pub drill: f64,
+    /// The copper layers it's on.
+    pub layers: Vec<String>,
+}
+
+/// A loose pad or line.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DraftRow {
+    /// For `delete`.
+    pub id: String,
+    /// A pad's number; none for a line.
+    pub number: Option<i32>,
+    /// Left, bottom, right, top.
+    pub bounds: [f64; 4],
+}
+
+/// The pin and gate swaps the board suggests.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct SwapList {
+    pub revision: u64,
+    /// Best first.
+    pub swaps: Vec<SwapRow>,
+}
+
+/// A swap that leaves fewer connections crossing, or shorter ones.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct SwapRow {
+    /// Names it, for `swap_pins`.
+    pub key: String,
+    /// "R3: swap pins 1 and 2".
+    pub text: String,
+    /// "R3 1↔2".
+    pub short: String,
+    /// "2 fewer crossings, 4.1 mm shorter".
+    pub gain: String,
+    pub before: SwapFigures,
+    pub after: SwapFigures,
+    /// The copper that goes with it: it would join two nets.
+    pub deletes_tracks: usize,
+    pub deletes_vias: usize,
+    /// The pads that change net.
+    pub pads: Vec<[f64; 2]>,
+}
+
+/// How routable the board is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SwapFigures {
+    pub unrouted: usize,
+    pub crossings: usize,
+    pub length: f64,
+}
+
+/// What an edit did. It's one undo step, or none when nothing changed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Edited {
+    pub session: SessionInfo,
+    /// False when the drawing was that way already: no undo step, and the
+    /// revision stays.
+    pub changed: bool,
+    /// What it wants you to know ("R1 is off the board").
+    pub notes: Vec<String>,
+    /// For an edit of the board: what became of its routing.
+    pub board: Option<BoardEffect>,
+}
+
+/// What an edit did to the board's routing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BoardEffect {
+    /// Laid routes that followed the parts moved: new tracks, with new ids.
+    pub relaid: Vec<Relaid>,
+    /// Routes that didn't: their copper is still in its old place.
+    pub left: Vec<LeftRoute>,
+    /// Connections to route before the edit, and after.
+    pub unrouted_before: usize,
+    pub unrouted: usize,
+    /// Nets with more connections to route than before.
+    pub opened: Vec<String>,
+}
+
+/// A route laid again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Relaid {
+    pub route: String,
+    pub net: Option<String>,
+    /// It goes the same way round what's in between.
+    pub same_way: bool,
+    /// Its tracks now.
+    pub tracks: Vec<String>,
+}
+
+/// A route that didn't follow the part moved.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LeftRoute {
+    pub route: String,
+    pub net: Option<String>,
+    pub reason: LeftReason,
+}
+
+/// Why a route didn't follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LeftReason {
+    /// Its copper was changed by hand since it was laid.
+    ChangedByHand,
+    /// There's no way for it now, on the layers it was laid on.
+    NoWay,
+}
+
+/// What `delete` took.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct DeletedItems {
+    pub edit: Edited,
+    pub tracks: usize,
+    pub vias: usize,
+    pub drafts: usize,
+}
+
+/// What `remove_copper` took.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct RemovedCopper {
+    pub edit: Edited,
+    /// Tracks and vias of the nets named.
+    pub tracks: usize,
+    pub vias: usize,
+    /// What trimming did besides, when asked ("Removed 3 dead tracks.").
+    pub trimmed: Option<String>,
+}
+
+/// A track drawn.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct AddedTrack {
+    pub edit: Edited,
+    /// Its id.
+    pub track: String,
+    /// The net it joined; none when neither end is on copper.
+    pub net: Option<String>,
+    pub width: f64,
+}
+
+/// A swap made.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct SwapMade {
+    pub edit: Edited,
+    /// "R3: swap pins 1 and 2".
+    pub text: String,
+}
+
+/// Parts numbered.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct Annotated {
+    pub edit: Edited,
+    pub renamed: Vec<Renamed>,
+}
+
+/// A part's reference changed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Renamed {
+    /// The part's id (one unit's, for a multi-unit part).
+    pub part: String,
+    pub from: String,
+    pub to: String,
 }

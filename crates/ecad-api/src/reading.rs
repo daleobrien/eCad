@@ -1,19 +1,20 @@
 //! The reading commands, Design Check and the cost hints: each made from
 //! core's types, as the app's panels and cards read them.
 
+use std::collections::HashMap;
+
 use ecad_core::checks::{Issue, Place};
 use ecad_core::cost::{self, Features, Hints};
-use ecad_core::geometry::Pt;
-use ecad_core::{diff, document, rules, Netlist};
+use ecad_core::net_props::Priority;
+use ecad_core::units::group_id;
+use ecad_core::{diff, document, rules, BoardPlacement, Netlist};
+use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
 use crate::paths::Roots;
 use crate::reply::*;
 use crate::session::Session;
-
-fn xy(p: Pt) -> [f64; 2] {
-    [p.x, p.y]
-}
+use crate::xy;
 
 pub(crate) fn info(session: &mut Session, _: &Roots) -> ApiResult<Info> {
     let derived = session.derived();
@@ -68,30 +69,19 @@ pub(crate) fn parts(session: &mut Session, _: &Roots) -> ApiResult<PartList> {
     let board = drawing
         .board_page_index()
         .and_then(|i| drawing.pages[i].board.as_ref());
+    // Every unit of a part shows the part's one placement.
+    let placements: HashMap<Uuid, &BoardPlacement> = board
+        .iter()
+        .flat_map(|board| board.placements.iter())
+        .filter_map(|p| Some((drawing.placement_group(p)?, p)))
+        .collect();
     let mut parts = Vec::new();
     for (page, sheet) in drawing.pages.iter().enumerate() {
         for part in &sheet.parts {
             let Some(info) = part.info.as_ref() else {
                 continue;
             };
-            let group = part.unit.as_ref().map(|u| u.group);
-            let placement = board
-                .and_then(|b| {
-                    b.placements
-                        .iter()
-                        .find(|p| p.part == part.id || Some(p.part) == group)
-                })
-                .map(|p| PlacementRow {
-                    id: p.id.to_string(),
-                    at: xy(p.offset),
-                    rotation: p.rotation,
-                    side: if p.is_bottom() {
-                        "bottom".into()
-                    } else {
-                        "top".into()
-                    },
-                    locked: p.locked,
-                });
+            let placement = placements.get(&group_id(part)).copied();
             parts.push(PartRow {
                 id: part.id.to_string(),
                 page,
@@ -100,11 +90,26 @@ pub(crate) fn parts(session: &mut Session, _: &Roots) -> ApiResult<PartList> {
                 footprint: info.footprint.clone(),
                 name: info.name.clone(),
                 description: info.description.clone(),
-                placement,
+                placement: placement.map(placement_row),
             });
         }
     }
     Ok(PartList { parts })
+}
+
+fn placement_row(placement: &BoardPlacement) -> PlacementRow {
+    let side = if placement.is_bottom() {
+        "bottom"
+    } else {
+        "top"
+    };
+    PlacementRow {
+        id: placement.id.to_string(),
+        at: xy(placement.offset),
+        rotation: placement.rotation.to_degrees().rem_euclid(360.0),
+        side: side.into(),
+        locked: placement.locked,
+    }
 }
 
 pub(crate) fn nets(session: &mut Session, _: &Roots) -> ApiResult<NetList> {
@@ -164,6 +169,15 @@ pub(crate) fn net(session: &mut Session, name: &str) -> ApiResult<NetInfo> {
         class,
         current: props.current,
         voltage: props.voltage,
+        priority: match props.priority {
+            Priority::Low => NetPriority::Low,
+            Priority::Normal => NetPriority::Normal,
+            Priority::First => NetPriority::First,
+        },
+        pair_with: props.pair_with,
+        pair_gap: props.pair_gap,
+        max_length: props.length,
+        min_length: props.min_length,
         track_width,
         clearance,
     })
@@ -259,6 +273,7 @@ fn problem(issue: &Issue) -> CheckProblem {
         on_board,
         at: xy(at),
         fix: issue.fix.as_ref().map(|f| f.label()),
+        fix_key: issue.fix_key(),
     }
 }
 

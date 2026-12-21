@@ -33,7 +33,11 @@ const INSTRUCTIONS: &str = "eCad: open a drawing (`open`, a path under the serve
     PDF, SVG, BOM and netlist. Reading commands also take a `path` instead of a session. \
     To route the board: `route` starts a job, `job_wait` waits for it (call it again while \
     it says `running`; `job_stop` ends it early, keeping the ways found), `candidates` lists \
-    the ways found and `lay` puts one on the board. `undo` and `redo` step through changes, \
+    the ways found and `lay` puts one on the board. To edit: `move_part`, `rotate_part`, \
+    `flip_part`, `set_field`, `set_net_property`, `annotate`, `add_track`, `remove_copper`, \
+    `delete` (ids from `copper`), `swap_pins` (a key from `swaps`) and `apply_fix` (a \
+    `fix_key` from `check`). Each is one undo step; pass the `revision` you last saw as \
+    `base_revision` to be refused if the drawing has changed since. `undo` and `redo` step through changes, \
     and `save` writes them.";
 
 pub struct Server {

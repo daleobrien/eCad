@@ -15,7 +15,7 @@ mod reflow;
 #[cfg(test)]
 mod tests;
 
-pub use board::{reflow_routes, Reflowed};
+pub use board::{reflow_all, reflow_routes, settle, LeftWhy, Reflow, Reflowed};
 pub use record::{lay, lay_drawn, lay_points, record_again, Ends, Laying};
 pub use reflow::{reflow, Relaid};
 
@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use crate::band::Style;
 use crate::board::{Board, CopperLayer, Track, Via};
+use crate::fnv::Fnv;
 use crate::geometry::Pt;
 
 /// A pad of a placed footprint: the placement, and the pad's index in its
@@ -93,31 +94,13 @@ pub struct LaidRoute {
     pub extra: crate::model::Extra,
 }
 
-/// FNV-1a, which (unlike std's hasher) gives the same number on every
-/// build, so fingerprints saved in a file stay true.
-struct Fnv(u64);
-
-impl Fnv {
-    fn eat(&mut self, value: u64) {
-        for byte in value.to_le_bytes() {
-            self.0 ^= u64::from(byte);
-            self.0 = self.0.wrapping_mul(0x100_0000_01b3);
-        }
-    }
-
-    /// A length or coordinate, to the micron's thousandth.
-    fn eat_mm(&mut self, value: f64) {
-        self.eat((value * 1e6).round() as i64 as u64);
-    }
-}
-
 /// A number standing for `tracks` and `vias` as they are: any change to
 /// their layers, widths, corners or places changes it.
 pub fn fingerprint<'a>(
     tracks: impl IntoIterator<Item = &'a Track>,
     vias: impl IntoIterator<Item = &'a Via>,
 ) -> u64 {
-    let mut hash = Fnv(0xcbf2_9ce4_8422_2325);
+    let mut hash = Fnv::new();
     for track in tracks {
         hash.eat(u64::from(track.layer.depth()));
         hash.eat_mm(track.width);
@@ -132,7 +115,7 @@ pub fn fingerprint<'a>(
         hash.eat_mm(via.at.y);
         hash.eat_mm(via.diameter);
     }
-    hash.0
+    hash.finish()
 }
 
 impl LaidRoute {

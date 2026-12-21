@@ -39,6 +39,12 @@ impl LaidRoute {
                 matches!(wrap.around, Anchor::Pad { placement, .. } if moved.contains(&placement))
             })
     }
+
+    /// Whether any of its copper is still on `board`.
+    fn has_copper(&self, board: &Board) -> bool {
+        board.tracks.iter().any(|t| self.tracks.contains(&t.id))
+            || board.vias.iter().any(|v| self.vias.contains(&v.id))
+    }
 }
 
 /// Whether `route` (its copper on `board`) now runs too close to a pad or
@@ -79,6 +85,23 @@ pub(super) fn landed_on(
         })
 }
 
+/// Why a route a move carries wasn't laid again.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum LeftWhy {
+    /// Its copper was changed by hand since it was laid.
+    ChangedByHand,
+    /// There's no way for it now.
+    NoWay,
+}
+
+/// The routes a move carries: those laid again, and those left as they
+/// were.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reflow {
+    pub laid: Vec<Reflowed>,
+    pub left: Vec<(LaidRoute, LeftWhy)>,
+}
+
 /// The routes on the board in `drawing` that moving `moved` carries, or
 /// that it lands on, each laid again round the board as it is now. Routes
 /// changed by hand, or with no way now, are left out.
@@ -87,32 +110,63 @@ pub fn reflow_routes(
     footprints: &HashMap<String, Footprint>,
     moved: &HashSet<Uuid>,
 ) -> Vec<Reflowed> {
+    reflow_all(drawing, footprints, moved).laid
+}
+
+/// [`reflow_routes`], with the routes left out and why.
+pub fn reflow_all(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    moved: &HashSet<Uuid>,
+) -> Reflow {
+    let mut out = Reflow::default();
     let Some(board) = drawing
         .board_page_index()
         .and_then(|page| drawing.pages[page].board.as_ref())
     else {
-        return Vec::new();
+        return out;
     };
     if moved.is_empty() || board.routes.is_empty() {
-        return Vec::new();
+        return out;
     }
-    let Some(router) = Router::new(drawing, footprints) else {
-        return Vec::new();
-    };
-    let carried: Vec<&LaidRoute> = board
-        .routes
-        .iter()
-        .filter(|route| route.intact(board))
-        .filter(|route| route.carried_by(moved) || landed_on(board, &router, route, moved))
-        .collect();
-    if carried.is_empty() {
-        return Vec::new();
-    }
-    let stack = CopperLayer::stack(board.layer_count);
-    carried
+    let (intact, changed): (Vec<_>, Vec<_>) = board.routes.iter().partition(|r| r.intact(board));
+    out.left = changed
         .into_iter()
-        .filter_map(|route| reflow_one(board, &router, &stack, route))
-        .collect()
+        .filter(|route| route.carried_by(moved) && route.has_copper(board))
+        .map(|route| (route.clone(), LeftWhy::ChangedByHand))
+        .collect();
+    let Some(router) = Router::new(drawing, footprints) else {
+        return out;
+    };
+    let carried = intact
+        .into_iter()
+        .filter(|route| route.carried_by(moved) || landed_on(board, &router, route, moved));
+    let stack = CopperLayer::stack(board.layer_count);
+    for route in carried {
+        match reflow_one(board, &router, &stack, route) {
+            Some(reflowed) => out.laid.push(reflowed),
+            None => out.left.push((route.clone(), LeftWhy::NoWay)),
+        }
+    }
+    out
+}
+
+/// After placements `moved` moved: lay the routes they carry again, in
+/// place, on the board in `drawing`.
+pub fn settle(
+    drawing: &mut Drawing,
+    footprints: &HashMap<String, Footprint>,
+    moved: &HashSet<Uuid>,
+) -> Reflow {
+    let reflow = reflow_all(drawing, footprints, moved);
+    if reflow.laid.is_empty() {
+        return reflow;
+    }
+    let page = drawing.board_page_index();
+    if let Some(board) = page.and_then(|page| drawing.pages[page].board.as_mut()) {
+        board.apply_reflows(&reflow.laid);
+    }
+    reflow
 }
 
 /// `route` laid again on `board` (whose copper `router` knows).

@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use super::*;
 use crate::board::{Board, CopperLayer, Track};
 use crate::model::{NetStyle, Page, Part, PartInfo, PinType, Primitive, PrimitiveKind};
+use crate::netlist::ItemRef;
 
 fn pin(x: f64, y: f64, number: i32) -> Primitive {
     let mut p = Primitive::new(PrimitiveKind::Pin, vec![Pt::new(x, y)]);
@@ -167,4 +168,46 @@ fn a_problem_found_twice_is_listed_once() {
     assert_eq!(duplicates, 2);
     let keys: HashSet<&String> = report.open.iter().map(|i| &i.key).collect();
     assert_eq!(keys.len(), report.open.len());
+}
+
+#[test]
+fn a_fix_key_names_the_fix_and_not_just_the_problem() {
+    let fix_key = |d: &Drawing| {
+        let open = check(d).open.into_iter();
+        let mut unconnected = open.filter(|i| i.rule == Rule::UnconnectedPin);
+        let issue = unconnected.next().expect("unconnected pin");
+        (issue.key.clone(), issue.fix_key().expect("a fix"))
+    };
+    let (r1, r2) = (part("R", 1), part("R", 2));
+    let (key, first) = fix_key(&drawing(vec![r1.clone()]));
+    assert!(first.starts_with(&format!("{key}#")), "{first}");
+    // The same each time it's checked.
+    assert_eq!(fix_key(&drawing(vec![r1.clone()])).1, first);
+    // R2 renumbered R1: the same problem by name, another pin's fix.
+    let mut renamed = r2;
+    renamed.info = r1.info;
+    let (same, other) = fix_key(&drawing(vec![renamed]));
+    assert_eq!(same, key);
+    assert_ne!(other, first);
+}
+
+#[test]
+fn a_fixs_hash_is_of_what_it_would_do() {
+    let track = Uuid::new_v4();
+    let widen = |width| Fix::WidenTrack { track, width }.hash();
+    assert_eq!(widen(0.5), widen(0.5));
+    assert_ne!(widen(0.5), widen(0.6));
+    let part = Uuid::new_v4();
+    let mark = ItemRef { part, item: 1 };
+    let marked = Fix::MarkNotConnected(mark).hash();
+    assert_ne!(marked, Fix::ClearNoConnect(mark).hash());
+    // Parts to add have new ids each time, and count by what's drawn.
+    let add = |x| {
+        let parts = vec![Part::new(vec![pin(x, 0.0, 1)], None)];
+        let label = "Add C1".to_string();
+        let page = 0;
+        Fix::AddParts { page, parts, label }.hash()
+    };
+    assert_eq!(add(1.0), add(1.0));
+    assert_ne!(add(1.0), add(2.0));
 }

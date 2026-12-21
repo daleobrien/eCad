@@ -2,113 +2,15 @@
 //! board routed, its ways listed, one laid, undone and redone, compared with
 //! core's own calls; and what's refused.
 
-use std::path::{Path, PathBuf};
+mod common;
 
+use common::{copper, Board};
 use ecad_api::reply::*;
-use ecad_api::{Api, ApiError, Config, ErrorCode};
+use ecad_api::ErrorCode;
 use ecad_core::connections::Connections;
 use ecad_core::suggest::{best_first, candidates_every};
-use ecad_core::{document, engine, footprints, BoardCopper, Drawing};
-use serde_json::{json, Value};
-
-struct Board {
-    api: Api,
-    root: PathBuf,
-    session: String,
-}
-
-impl Board {
-    /// KiCad fixture `file`, imported and saved as `board.ecad`.
-    fn new(name: &str, file: &str) -> Board {
-        let root = std::env::temp_dir().join(format!("ecad-route-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let fixtures =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-core/tests/fixtures/kicad");
-        std::fs::copy(fixtures.join(file), root.join(file)).unwrap();
-        let api = Api::new(Config {
-            roots: vec![root.clone()],
-            library: None,
-        })
-        .unwrap();
-        let mut board = Board {
-            api,
-            root,
-            session: String::new(),
-        };
-        let opened: Opened = board.ok("import_kicad_board", json!({"path": file}));
-        board.session = opened.session.id;
-        let _: SessionInfo = board.on("save_as", json!({"path": "board.ecad"}));
-        board
-    }
-
-    fn call(&mut self, name: &str, mut args: Value) -> Result<Value, ApiError> {
-        args["command"] = name.into();
-        self.api.call_json(args)
-    }
-
-    fn ok<T: serde::de::DeserializeOwned>(&mut self, name: &str, args: Value) -> T {
-        let reply = self.call(name, args.clone());
-        let reply = reply.unwrap_or_else(|e| panic!("{name} {args}: {e}"));
-        serde_json::from_value(reply).unwrap()
-    }
-
-    fn refused(&mut self, name: &str, args: Value) -> ErrorCode {
-        match self.call(name, args.clone()) {
-            Ok(reply) => panic!("{name} {args} gave {reply}"),
-            Err(error) => error.code,
-        }
-    }
-
-    /// `args` with the session.
-    fn with_session(&self, mut args: Value) -> Value {
-        args["session"] = self.session.clone().into();
-        args
-    }
-
-    /// A command on the session.
-    fn on<T: serde::de::DeserializeOwned>(&mut self, name: &str, args: Value) -> T {
-        let args = self.with_session(args);
-        self.ok(name, args)
-    }
-
-    /// Route with `args`, and wait for the end.
-    fn routed(&mut self, args: Value) -> JobStatus {
-        let began: JobStatus = self.on("route", args);
-        let done: JobStatus = self.ok("job_wait", json!({"job": began.job, "timeout_s": 600}));
-        assert_eq!(done.state, JobState::Done);
-        assert_eq!(done.percent, 100);
-        assert_eq!(done.job, began.job);
-        done
-    }
-
-    fn text(&mut self) -> String {
-        self.on::<TextForm>("text_form", json!({})).text
-    }
-
-    /// The session's drawing, written out and read back.
-    fn drawing(&mut self, file: &str) -> Drawing {
-        let _: SessionInfo = self.on("save_as", json!({"path": file}));
-        document::load_drawing(self.root.join(file)).unwrap()
-    }
-}
-
-/// The board's copper with no ids: tracks and vias to the micrometre, in
-/// order.
-fn copper(drawing: &Drawing) -> Vec<String> {
-    let um = |v: f64| (v * 1000.0).round() as i64;
-    let page = drawing.board_page_index().unwrap();
-    let board = drawing.pages[page].board.as_ref().unwrap();
-    let tracks = board.tracks.iter().map(|t| {
-        let points: Vec<_> = t.points.iter().map(|p| (um(p.x), um(p.y))).collect();
-        format!("{:?} {} {points:?}", t.layer, um(t.width))
-    });
-    let vias = board
-        .vias
-        .iter()
-        .map(|v| format!("via {} {}", um(v.at.x), um(v.at.y)));
-    tracks.chain(vias).collect()
-}
+use ecad_core::{document, engine, footprints, BoardCopper};
+use serde_json::json;
 
 #[test]
 fn a_board_is_routed_and_the_best_way_laid_as_core_would() {

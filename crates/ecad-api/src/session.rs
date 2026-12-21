@@ -134,6 +134,9 @@ impl Session {
         let Some(out) = edit(&mut next)? else {
             return Ok(None);
         };
+        if next == *self.drawing {
+            return Ok(None);
+        }
         let before = std::mem::replace(&mut self.drawing, Arc::new(next));
         self.history.push(Arc::unwrap_or_clone(before));
         self.sync_board(library);

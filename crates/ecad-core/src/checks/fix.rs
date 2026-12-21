@@ -4,6 +4,7 @@
 
 use uuid::Uuid;
 
+use crate::fnv::Fnv;
 use crate::geometry::Pt;
 use crate::model::{Drawing, NetStyle, Part, Primitive, PrimitiveKind};
 use crate::netlist::ItemRef;
@@ -47,6 +48,51 @@ impl Fix {
             Self::Route { .. } => "Route it".into(),
             Self::AddParts { label, .. } => label.clone(),
         }
+    }
+
+    /// A number standing for what it would do: the same each time the check
+    /// finds it, another once it would do something else. Parts it adds are
+    /// made afresh by every check, so they count by what's drawn, not by id.
+    pub fn hash(&self) -> u64 {
+        let mut hash = Fnv::new();
+        match self {
+            Self::MarkNotConnected(pin) | Self::ClearNoConnect(pin) => {
+                hash.eat(u64::from(matches!(self, Self::ClearNoConnect(_))));
+                hash.eat_id(pin.part);
+                hash.eat(pin.item as u64);
+            }
+            Self::AddGroundSymbol { page, at, net } => {
+                hash.eat(2);
+                hash.eat(*page as u64);
+                hash.eat_mm(at.x);
+                hash.eat_mm(at.y);
+                hash.eat_text(net);
+            }
+            Self::Annotate => hash.eat(3),
+            Self::WidenTrack { track, width } => {
+                hash.eat(4);
+                hash.eat_id(*track);
+                hash.eat_mm(*width);
+            }
+            Self::Route { placement, pad, .. } => {
+                hash.eat(5);
+                hash.eat_id(*placement);
+                hash.eat(*pad as u64);
+            }
+            Self::AddParts { page, parts, label } => {
+                hash.eat(6);
+                hash.eat(*page as u64);
+                hash.eat_text(label);
+                for item in parts.iter().flat_map(|part| part.items.iter()) {
+                    hash.eat_text(&item.text);
+                    for p in &item.points {
+                        hash.eat_mm(p.x);
+                        hash.eat_mm(p.y);
+                    }
+                }
+            }
+        }
+        hash.finish()
     }
 
     /// Make the fix's change to `drawing`. Returns whether it changed

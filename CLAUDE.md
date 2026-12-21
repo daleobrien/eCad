@@ -37,7 +37,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   the replies and the OpenAPI spec (`spec.rs`). After changing a command
   or reply: `cargo run -p ecad-server -- spec` (a test fails otherwise).
   `session.rs` changes a drawing (`change`, `step`), `routing.rs` has the
-  route jobs and laying, `stepping.rs` undo and redo.
+  route jobs and laying, `editing/` the edits (`edit_args.rs` their
+  arguments; `copper.rs` the ids and keys they take), `stepping.rs` undo
+  and redo.
 - `crates/ecad-server/` — the server's binary: `spec`; `mcp` (`mcp/`,
   JSON-RPC over stdio; `waits.rs` is `job_wait` on its own threads); `http` (`http/`, axum: `guard.rs` checks,
   `handler.rs` routes); `call` (`cli.rs`, for CI). `options.rs` takes
@@ -55,10 +57,14 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (Suggest, Compare's `candidates`, Sketch, Paint, rip-up, bus, tree search,
   push fallback, `overlap.rs` a via in pads overlapping on opposite faces,
   `job.rs` the route job the Route button and the server run),
-  `laid/` (routes laid, reflow), `shove/` (push and shove),
+  `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.
+- Edits the app and the server share: `placement_edit.rs` (move, turn, flip,
+  delete by id), `part_edit.rs` (a part's fields), `draw_track.rs` (a drawn
+  track), `net_props.rs` (nets and classes). `fnv.rs` hashes fingerprints
+  saved in files and the keys the server hands out.
 - Schematic stage names: blocks and variants (S6), `text_form.rs` (S8),
   `dc.rs` live values (S9), `knowledge.rs` (datasheet facts),
   `interface.rs` (ports).

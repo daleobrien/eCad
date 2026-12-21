@@ -1,6 +1,130 @@
 {
   "components": {
     "schemas": {
+      "AddTrackArgs": {
+        "additionalProperties": false,
+        "description": "Drawing a track.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "layer": {
+            "description": "\"top\", \"bottom\", or an inner layer from the top: \"inner1\".",
+            "type": "string"
+          },
+          "points": {
+            "description": "Its corners, `[x, y]` each, end to end: two or more.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "session": {
+            "type": "string"
+          },
+          "width": {
+            "description": "Default: its net's width.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "session",
+          "layer",
+          "points"
+        ],
+        "type": "object"
+      },
+      "AddedTrack": {
+        "description": "A track drawn.",
+        "properties": {
+          "edit": {
+            "$ref": "#/components/schemas/Edited"
+          },
+          "net": {
+            "description": "The net it joined; none when neither end is on copper.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "track": {
+            "description": "Its id.",
+            "type": "string"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "edit",
+          "track",
+          "width"
+        ],
+        "type": "object"
+      },
+      "AnnotateArgs": {
+        "additionalProperties": false,
+        "description": "Numbering the parts.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Numbering",
+            "default": "fill_gaps",
+            "description": "Default: `fill_gaps`."
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
+      "Annotated": {
+        "description": "Parts numbered.",
+        "properties": {
+          "edit": {
+            "$ref": "#/components/schemas/Edited"
+          },
+          "renamed": {
+            "items": {
+              "$ref": "#/components/schemas/Renamed"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "edit",
+          "renamed"
+        ],
+        "type": "object"
+      },
       "ApiError": {
         "description": "A command's failure.",
         "properties": {
@@ -14,6 +138,78 @@
         "required": [
           "code",
           "message"
+        ],
+        "type": "object"
+      },
+      "ApplyFixArgs": {
+        "additionalProperties": false,
+        "description": "Applying a problem's fix.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fix_key": {
+            "description": "The problem's `fix_key`, as `check` gives it.",
+            "type": "string"
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "fix_key"
+        ],
+        "type": "object"
+      },
+      "BoardEffect": {
+        "description": "What an edit did to the board's routing.",
+        "properties": {
+          "left": {
+            "description": "Routes that didn't: their copper is still in its old place.",
+            "items": {
+              "$ref": "#/components/schemas/LeftRoute"
+            },
+            "type": "array"
+          },
+          "opened": {
+            "description": "Nets with more connections to route than before.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "relaid": {
+            "description": "Laid routes that followed the parts moved: new tracks, with new ids.",
+            "items": {
+              "$ref": "#/components/schemas/Relaid"
+            },
+            "type": "array"
+          },
+          "unrouted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unrouted_before": {
+            "description": "Connections to route before the edit, and after.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "relaid",
+          "left",
+          "unrouted_before",
+          "unrouted",
+          "opened"
         ],
         "type": "object"
       },
@@ -198,8 +394,15 @@
               "null"
             ]
           },
+          "fix_key": {
+            "description": "Names the fix, for `apply_fix`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "key": {
-            "description": "Names the problem, for waiving it or applying its fix.",
+            "description": "Names the problem, for waiving it.",
             "type": "string"
           },
           "message": {
@@ -393,6 +596,70 @@
         ],
         "type": "object"
       },
+      "CopperArgs": {
+        "additionalProperties": false,
+        "description": "The board's copper and drafts.",
+        "properties": {
+          "nets": {
+            "description": "Only the tracks and vias on these nets, by name. Default: all, and\nthe drafts.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "CopperList": {
+        "description": "The board's copper, and its drafts: loose pads and lines of a footprint\nbeing drawn.",
+        "properties": {
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/DraftRow"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/TrackRow"
+            },
+            "type": "array"
+          },
+          "vias": {
+            "items": {
+              "$ref": "#/components/schemas/ViaRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "tracks",
+          "vias",
+          "drafts"
+        ],
+        "type": "object"
+      },
       "Costs": {
         "description": "Cost and lead-time hints: a rough guide relative to a basic two-layer\nboard up to 100 × 100 mm (×1.0), not a quote.",
         "properties": {
@@ -424,6 +691,66 @@
           "layers",
           "now",
           "more"
+        ],
+        "type": "object"
+      },
+      "DeleteArgs": {
+        "additionalProperties": false,
+        "description": "Deleting tracks, vias and drafts.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ids": {
+            "description": "Their ids, as `copper` gives them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "ids"
+        ],
+        "type": "object"
+      },
+      "DeletedItems": {
+        "description": "What `delete` took.",
+        "properties": {
+          "drafts": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "edit": {
+            "$ref": "#/components/schemas/Edited"
+          },
+          "tracks": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vias": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "edit",
+          "tracks",
+          "vias",
+          "drafts"
         ],
         "type": "object"
       },
@@ -480,17 +807,85 @@
         ],
         "type": "object"
       },
+      "DraftRow": {
+        "description": "A loose pad or line.",
+        "properties": {
+          "bounds": {
+            "description": "Left, bottom, right, top.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "id": {
+            "description": "For `delete`.",
+            "type": "string"
+          },
+          "number": {
+            "description": "A pad's number; none for a line.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "bounds"
+        ],
+        "type": "object"
+      },
+      "Edited": {
+        "description": "What an edit did. It's one undo step, or none when nothing changed.",
+        "properties": {
+          "board": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoardEffect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an edit of the board: what became of its routing."
+          },
+          "changed": {
+            "description": "False when the drawing was that way already: no undo step, and the\nrevision stays.",
+            "type": "boolean"
+          },
+          "notes": {
+            "description": "What it wants you to know (\"R1 is off the board\").",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionInfo"
+          }
+        },
+        "required": [
+          "session",
+          "changed",
+          "notes"
+        ],
+        "type": "object"
+      },
       "ErrorCode": {
         "description": "What kind of failure it was.",
         "oneOf": [
           {
             "const": "not_found",
-            "description": "No session, job, net, part, page or file by that name.",
+            "description": "No session, job, net, part, page, file, track or problem by that name.",
             "type": "string"
           },
           {
             "const": "conflict",
-            "description": "The drawing has moved on from `base_revision` or since the routing\njob began, a routing job is running on it, it has unsaved changes the\ncall would lose, or there's nothing to undo or redo.",
+            "description": "The drawing has moved on from `base_revision` or since the routing\njob began, a routing job is running on it, the swap or fix a key names\nhas changed, a part is locked, the drawing has unsaved changes the call\nwould lose, or there's nothing to undo or redo.",
             "type": "string"
           },
           {
@@ -699,6 +1094,47 @@
         "required": [
           "name",
           "bytes"
+        ],
+        "type": "object"
+      },
+      "FlipPartArgs": {
+        "additionalProperties": false,
+        "description": "Putting parts on the board's other side.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "parts": {
+            "description": "The parts, by reference (\"R1\") or id.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "session": {
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Side"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The side to put them on. Default: the other side, for each."
+          }
+        },
+        "required": [
+          "session",
+          "parts"
         ],
         "type": "object"
       },
@@ -984,6 +1420,43 @@
         ],
         "type": "object"
       },
+      "LeftReason": {
+        "description": "Why a route didn't follow.",
+        "oneOf": [
+          {
+            "const": "changed_by_hand",
+            "description": "Its copper was changed by hand since it was laid.",
+            "type": "string"
+          },
+          {
+            "const": "no_way",
+            "description": "There's no way for it now, on the layers it was laid on.",
+            "type": "string"
+          }
+        ]
+      },
+      "LeftRoute": {
+        "description": "A route that didn't follow the part moved.",
+        "properties": {
+          "net": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftReason"
+          },
+          "route": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "route",
+          "reason"
+        ],
+        "type": "object"
+      },
       "MissedRow": {
         "description": "A connection a way left unrouted.",
         "properties": {
@@ -1023,6 +1496,36 @@
           "from",
           "to",
           "reason"
+        ],
+        "type": "object"
+      },
+      "MovePartArgs": {
+        "additionalProperties": false,
+        "description": "Moving parts on the board.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "parts": {
+            "description": "The parts, each with where it goes.",
+            "items": {
+              "$ref": "#/components/schemas/PartMove"
+            },
+            "type": "array"
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "parts"
         ],
         "type": "object"
       },
@@ -1117,11 +1620,40 @@
               "null"
             ]
           },
+          "max_length": {
+            "description": "The longest and shortest its routing should be, when set.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "min_length": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
           "named": {
             "type": "boolean"
+          },
+          "pair_gap": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pair_with": {
+            "description": "The other net of its differential pair, and the gap to keep between\nthem, when set.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "pins": {
             "description": "\"R1-2\", or \"Q1-3 (C)\" when the pin has a name.",
@@ -1129,6 +1661,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/NetPriority",
+            "description": "How soon it's routed."
           },
           "track_width": {
             "anyOf": [
@@ -1154,7 +1690,8 @@
           "name",
           "named",
           "pins",
-          "class"
+          "class",
+          "priority"
         ],
         "type": "object"
       },
@@ -1172,6 +1709,67 @@
           "nets"
         ],
         "type": "object"
+      },
+      "NetPriority": {
+        "description": "How soon a net is routed.",
+        "enum": [
+          "low",
+          "normal",
+          "first"
+        ],
+        "type": "string"
+      },
+      "NetProperty": {
+        "description": "What can be set on a net. A net class has the last two only.",
+        "oneOf": [
+          {
+            "enum": [
+              "track_width",
+              "clearance"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "class",
+            "description": "A built-in class (Signal, Power, Ground, Clock, High-speed) or one of\nthe drawing's own.",
+            "type": "string"
+          },
+          {
+            "const": "current",
+            "description": "The most current it carries, amps.",
+            "type": "string"
+          },
+          {
+            "const": "voltage",
+            "description": "The most voltage on it, volts.",
+            "type": "string"
+          },
+          {
+            "const": "priority",
+            "description": "\"low\", \"normal\" or \"first\": how soon it's routed.",
+            "type": "string"
+          },
+          {
+            "const": "pair_with",
+            "description": "The other net of its differential pair.",
+            "type": "string"
+          },
+          {
+            "const": "pair_gap",
+            "description": "The gap between the pair's two nets.",
+            "type": "string"
+          },
+          {
+            "const": "max_length",
+            "description": "The longest its routing may be.",
+            "type": "string"
+          },
+          {
+            "const": "min_length",
+            "description": "The shortest its routing should be.",
+            "type": "string"
+          }
+        ]
       },
       "NetRow": {
         "description": "A net in the list.",
@@ -1200,6 +1798,21 @@
         "additionalProperties": false,
         "description": "No arguments.",
         "type": "object"
+      },
+      "Numbering": {
+        "description": "How parts are numbered.",
+        "oneOf": [
+          {
+            "const": "fill_gaps",
+            "description": "Only parts with no number (\"R?\") get one, the lowest free.",
+            "type": "string"
+          },
+          {
+            "const": "renumber",
+            "description": "Every part is numbered afresh, by sheet and place.",
+            "type": "string"
+          }
+        ]
       },
       "OpenArgs": {
         "additionalProperties": false,
@@ -1294,6 +1907,32 @@
         ],
         "type": "object"
       },
+      "PartField": {
+        "description": "The details every part has.",
+        "oneOf": [
+          {
+            "enum": [
+              "prefix",
+              "name",
+              "value",
+              "manufacturer",
+              "description",
+              "datasheet"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "reference",
+            "description": "Prefix and number together: \"R12\", or \"R?\" for no number.",
+            "type": "string"
+          },
+          {
+            "const": "footprint",
+            "description": "Changed on the board too.",
+            "type": "string"
+          }
+        ]
+      },
       "PartList": {
         "description": "The schematic's parts.",
         "properties": {
@@ -1306,6 +1945,46 @@
         },
         "required": [
           "parts"
+        ],
+        "type": "object"
+      },
+      "PartMove": {
+        "additionalProperties": false,
+        "description": "Where one part goes: give one of `to` and `by`.",
+        "properties": {
+          "by": {
+            "description": "How far to move it, `[x, y]`.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "part": {
+            "description": "Its reference (\"R1\", or a unit's, \"U2B\") or id.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The place its footprint's origin goes to, `[x, y]`.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "part"
         ],
         "type": "object"
       },
@@ -1393,6 +2072,183 @@
           "rotation",
           "side",
           "locked"
+        ],
+        "type": "object"
+      },
+      "PropertyValue": {
+        "anyOf": [
+          {
+            "format": "double",
+            "type": "number"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "description": "A number, or text: a name, or an amount with its unit (\"500 mA\")."
+      },
+      "Relaid": {
+        "description": "A route laid again.",
+        "properties": {
+          "net": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "type": "string"
+          },
+          "same_way": {
+            "description": "It goes the same way round what's in between.",
+            "type": "boolean"
+          },
+          "tracks": {
+            "description": "Its tracks now.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "route",
+          "same_way",
+          "tracks"
+        ],
+        "type": "object"
+      },
+      "RemoveCopperArgs": {
+        "additionalProperties": false,
+        "description": "Removing copper: give `nets`, `trim`, or both.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "nets": {
+            "default": [],
+            "description": "The nets whose tracks and vias go, by name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "session": {
+            "type": "string"
+          },
+          "trim": {
+            "default": false,
+            "description": "Then trim dead copper from the whole board, other nets' too: stubs,\ntracks and vias joining nothing, and vias doing the same job.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
+      "RemovedCopper": {
+        "description": "What `remove_copper` took.",
+        "properties": {
+          "edit": {
+            "$ref": "#/components/schemas/Edited"
+          },
+          "tracks": {
+            "description": "Tracks and vias of the nets named.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "trimmed": {
+            "description": "What trimming did besides, when asked (\"Removed 3 dead tracks.\").",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vias": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "edit",
+          "tracks",
+          "vias"
+        ],
+        "type": "object"
+      },
+      "Renamed": {
+        "description": "A part's reference changed.",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "part": {
+            "description": "The part's id (one unit's, for a multi-unit part).",
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "RotatePartArgs": {
+        "additionalProperties": false,
+        "description": "Turning parts on the board, each about its own origin.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "degrees": {
+            "description": "How far to turn them. Default 90, when `to_degrees` isn't given.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "parts": {
+            "description": "The parts, by reference (\"R1\") or id.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "session": {
+            "type": "string"
+          },
+          "to_degrees": {
+            "description": "The rotation to give them, instead of `degrees`.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "session",
+          "parts"
         ],
         "type": "object"
       },
@@ -1607,11 +2463,125 @@
         ],
         "type": "object"
       },
+      "SetFieldArgs": {
+        "additionalProperties": false,
+        "description": "Setting a field of parts: give one of `field` and `own_field`.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own_field": {
+            "description": "A field of the part's own, by name (\"Tolerance\"): added if it's new,\nremoved when `value` is empty.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parts": {
+            "description": "The parts, by reference (\"R1\") or id. `reference` takes one.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "session": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "parts",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SetNetPropertyArgs": {
+        "additionalProperties": false,
+        "description": "Setting a property of a net or a net class: give one of `net` and\n`class`, and one of `value` and `clear`.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "class": {
+            "description": "A net class, for its `track_width` or `clearance`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clear": {
+            "default": false,
+            "description": "Unset it instead, back to what's worked out.",
+            "type": "boolean"
+          },
+          "net": {
+            "description": "A named net, as `nets` gives it. A made-up name (\"N1\") can change, so\nit's refused.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "property": {
+            "$ref": "#/components/schemas/NetProperty"
+          },
+          "session": {
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PropertyValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "session",
+          "property"
+        ],
+        "type": "object"
+      },
       "Severity": {
         "description": "\"error\" or \"warning\".",
         "enum": [
           "error",
           "warning"
+        ],
+        "type": "string"
+      },
+      "Side": {
+        "description": "A side of the board.",
+        "enum": [
+          "top",
+          "bottom"
         ],
         "type": "string"
       },
@@ -1634,6 +2604,160 @@
         },
         "required": [
           "session"
+        ],
+        "type": "object"
+      },
+      "SwapFigures": {
+        "description": "How routable the board is.",
+        "properties": {
+          "crossings": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "length": {
+            "format": "double",
+            "type": "number"
+          },
+          "unrouted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unrouted",
+          "crossings",
+          "length"
+        ],
+        "type": "object"
+      },
+      "SwapList": {
+        "description": "The pin and gate swaps the board suggests.",
+        "properties": {
+          "revision": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "swaps": {
+            "description": "Best first.",
+            "items": {
+              "$ref": "#/components/schemas/SwapRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "swaps"
+        ],
+        "type": "object"
+      },
+      "SwapMade": {
+        "description": "A swap made.",
+        "properties": {
+          "edit": {
+            "$ref": "#/components/schemas/Edited"
+          },
+          "text": {
+            "description": "\"R3: swap pins 1 and 2\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "edit",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SwapPinsArgs": {
+        "additionalProperties": false,
+        "description": "Making a suggested swap.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "The swap's `key`, as `swaps` gives it.",
+            "type": "string"
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "key"
+        ],
+        "type": "object"
+      },
+      "SwapRow": {
+        "description": "A swap that leaves fewer connections crossing, or shorter ones.",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/SwapFigures"
+          },
+          "before": {
+            "$ref": "#/components/schemas/SwapFigures"
+          },
+          "deletes_tracks": {
+            "description": "The copper that goes with it: it would join two nets.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "deletes_vias": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "gain": {
+            "description": "\"2 fewer crossings, 4.1 mm shorter\".",
+            "type": "string"
+          },
+          "key": {
+            "description": "Names it, for `swap_pins`.",
+            "type": "string"
+          },
+          "pads": {
+            "description": "The pads that change net.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "short": {
+            "description": "\"R3 1↔2\".",
+            "type": "string"
+          },
+          "text": {
+            "description": "\"R3: swap pins 1 and 2\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "text",
+          "short",
+          "gain",
+          "before",
+          "after",
+          "deletes_tracks",
+          "deletes_vias",
+          "pads"
         ],
         "type": "object"
       },
@@ -1667,6 +2791,103 @@
         },
         "required": [
           "text"
+        ],
+        "type": "object"
+      },
+      "TrackRow": {
+        "description": "A track.",
+        "properties": {
+          "id": {
+            "description": "For `delete`. A track laid again gets a new one.",
+            "type": "string"
+          },
+          "layer": {
+            "description": "\"top\", \"bottom\", or \"inner1\" and so on from the top.",
+            "type": "string"
+          },
+          "net": {
+            "description": "The net it's joined to; none for copper joined to no pad.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "points": {
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "route": {
+            "description": "The laid route it's part of, which follows the parts it joins.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "layer",
+          "width",
+          "points"
+        ],
+        "type": "object"
+      },
+      "ViaRow": {
+        "description": "A via.",
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "diameter": {
+            "format": "double",
+            "type": "number"
+          },
+          "drill": {
+            "format": "double",
+            "type": "number"
+          },
+          "id": {
+            "description": "For `delete`.",
+            "type": "string"
+          },
+          "layers": {
+            "description": "The copper layers it's on.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "net": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "diameter",
+          "drill",
+          "layers"
         ],
         "type": "object"
       },
@@ -1806,6 +3027,333 @@
         "summary": "This document"
       }
     },
+    "/v1/add_track": {
+      "post": {
+        "description": "Draw a track on one layer through the points given, on the net of the copper it starts (or ends) on. It goes exactly there: it's refused where it would come too close to another net's copper. Drawn between two points of one track, it takes that stretch's place.",
+        "operationId": "add_track",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddTrackArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedTrack"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Draw a track on one layer through the points given, on the net of the copper it starts (or ends) on"
+      }
+    },
+    "/v1/annotate": {
+      "post": {
+        "description": "Number the parts: those with no number, or every part afresh.",
+        "operationId": "annotate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnotateArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Annotated"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Number the parts: those with no number, or every part afresh"
+      }
+    },
+    "/v1/apply_fix": {
+      "post": {
+        "description": "Apply the fix of a problem `check` found, by its `fix_key`. Refused once the problem's fix is another one. The fix `Annotate` numbers every part with no number, not just the one the problem is about.",
+        "operationId": "apply_fix",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyFixArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Apply the fix of a problem `check` found, by its `fix_key`"
+      }
+    },
     "/v1/candidates": {
       "post": {
         "description": "The ways a routing job has found, best first, with their figures, and why one of them left connections unrouted.",
@@ -1869,7 +3417,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -1879,7 +3427,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -1978,7 +3526,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -1988,7 +3536,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2087,7 +3635,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2097,7 +3645,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2196,7 +3744,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2206,7 +3754,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2240,6 +3788,115 @@
           }
         },
         "summary": "The board's connections still to route, and how routable it looks"
+      }
+    },
+    "/v1/copper": {
+      "post": {
+        "description": "The board's tracks and vias with their nets, and its drafts: what `delete` takes, by id.",
+        "operationId": "copper",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopperArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopperList"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "The board's tracks and vias with their nets, and its drafts: what `delete` takes, by id"
       }
     },
     "/v1/costs": {
@@ -2305,7 +3962,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2315,7 +3972,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2349,6 +4006,115 @@
           }
         },
         "summary": "The board's rough cost and making time, and with more or fewer layers"
+      }
+    },
+    "/v1/delete": {
+      "post": {
+        "description": "Delete tracks, vias and drafts, by the ids `copper` gives. A part leaves the board only with the schematic's part.",
+        "operationId": "delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedItems"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Delete tracks, vias and drafts, by the ids `copper` gives"
       }
     },
     "/v1/diff": {
@@ -2414,7 +4180,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2424,7 +4190,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2523,7 +4289,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2533,7 +4299,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2567,6 +4333,115 @@
           }
         },
         "summary": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM or the netlist"
+      }
+    },
+    "/v1/flip_part": {
+      "post": {
+        "description": "Put parts on the board's other side, or on the side given. A route on a flipped part's pads stays on its own layers, so it usually has to be routed again: see `board.left` and `board.opened` in the reply.",
+        "operationId": "flip_part",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlipPartArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Put parts on the board's other side, or on the side given"
       }
     },
     "/v1/history": {
@@ -2632,7 +4507,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2642,7 +4517,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2741,7 +4616,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2751,7 +4626,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2850,7 +4725,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2860,7 +4735,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -2959,7 +4834,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -2969,7 +4844,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3068,7 +4943,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3078,7 +4953,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3177,7 +5052,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3187,7 +5062,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3286,7 +5161,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3296,7 +5171,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3395,7 +5270,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3405,7 +5280,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3439,6 +5314,115 @@
           }
         },
         "summary": "Lay one of the ways a routing job found on the board, the best unless told which: every connection it routed, as one undo step"
+      }
+    },
+    "/v1/move_part": {
+      "post": {
+        "description": "Move parts on the board, to a place or by a distance. The laid routes they carry are laid again; the reply's `board.left` has any that couldn't be, their copper still in its old place. A locked part is refused.",
+        "operationId": "move_part",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovePartArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Move parts on the board, to a place or by a distance"
       }
     },
     "/v1/net": {
@@ -3504,7 +5488,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3514,7 +5498,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3613,7 +5597,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3623,7 +5607,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3722,7 +5706,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3732,7 +5716,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3831,7 +5815,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3841,7 +5825,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3940,7 +5924,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -3950,7 +5934,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4049,7 +6033,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -4059,7 +6043,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4093,6 +6077,224 @@
           }
         },
         "summary": "Redo the change last undone"
+      }
+    },
+    "/v1/remove_copper": {
+      "post": {
+        "description": "Remove the tracks and vias of some nets, trim dead copper from the whole board, or both.",
+        "operationId": "remove_copper",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveCopperArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedCopper"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Remove the tracks and vias of some nets, trim dead copper from the whole board, or both"
+      }
+    },
+    "/v1/rotate_part": {
+      "post": {
+        "description": "Turn parts on the board, each about its own origin, by an angle (a quarter turn unless told) or to one, in degrees anticlockwise. Their laid routes follow as for `move_part`, and a locked part is refused.",
+        "operationId": "rotate_part",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotatePartArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Turn parts on the board, each about its own origin, by an angle (a quarter turn unless told) or to one, in degrees anticlockwise"
       }
     },
     "/v1/route": {
@@ -4158,7 +6360,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -4168,7 +6370,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4267,7 +6469,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -4277,7 +6479,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4376,7 +6578,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -4386,7 +6588,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4485,7 +6687,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -4495,7 +6697,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4529,6 +6731,442 @@
           }
         },
         "summary": "The open sessions"
+      }
+    },
+    "/v1/set_field": {
+      "post": {
+        "description": "Set a field of parts: their reference, value, footprint and so on, or one of their own. Every unit of a part takes it, and a footprint changes on the board too.",
+        "operationId": "set_field",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFieldArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Set a field of parts: their reference, value, footprint and so on, or one of their own"
+      }
+    },
+    "/v1/set_net_property": {
+      "post": {
+        "description": "Set or clear a property of a named net (its class, current, voltage, priority, pair, lengths, track width or clearance), or a net class's track width or clearance.",
+        "operationId": "set_net_property",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNetPropertyArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Set or clear a property of a named net (its class, current, voltage, priority, pair, lengths, track width or clearance), or a net class's track width or clearance"
+      }
+    },
+    "/v1/swap_pins": {
+      "post": {
+        "description": "Make a swap that `swaps` suggests, on the schematic, deleting the copper that goes with it. Refused once the board no longer suggests it.",
+        "operationId": "swap_pins",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwapPinsArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwapMade"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Make a swap that `swaps` suggests, on the schematic, deleting the copper that goes with it"
+      }
+    },
+    "/v1/swaps": {
+      "post": {
+        "description": "The pin and gate swaps that would leave the board's connections crossing less or shorter, best first, for `swap_pins`.",
+        "operationId": "swaps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwapList"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "The pin and gate swaps that would leave the board's connections crossing less or shorter, best first, for `swap_pins`"
       }
     },
     "/v1/text_form": {
@@ -4594,7 +7232,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -4604,7 +7242,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4703,7 +7341,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such session, job, net, part, page or file."
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
           },
           "409": {
             "content": {
@@ -4713,7 +7351,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {

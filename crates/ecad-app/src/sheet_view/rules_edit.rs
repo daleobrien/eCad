@@ -1,10 +1,10 @@
 //! Changing the board's rules from the Rules card: who makes the board, the
 //! drawing's own classes, and values set by hand on nets and classes.
 
-use super::net_edit::{number, parse_amount};
+use super::net_edit::{number, parse_amount, ClassPick};
 use super::*;
 use ecad_core::band::Style;
-use ecad_core::net_props::BaseClass;
+use ecad_core::net_props::{BaseClass, ClassValue};
 use ecad_core::rules::{class_style, guessed_base, Fab, FabLimits};
 
 impl SheetView {
@@ -219,68 +219,46 @@ impl SheetView {
         }
     }
 
+    /// Write a class's typed name, width or gap back, by its row in the
+    /// table: the built-in ones, then the drawing's own.
     pub(super) fn commit_class_value(&mut self, row: usize, field: ClassField, text: &str) -> bool {
-        let Some(own) = row.checked_sub(BaseClass::ALL.len()) else {
-            // A built-in class's own width or gap; empty follows the board's
-            // again.
-            let Some(&base) = BaseClass::ALL.get(row) else {
-                return false;
-            };
-            let Some(value) = parse_amount(text, "mm") else {
-                return false;
-            };
-            let mut rules = self
-                .drawing
-                .class_rules
-                .get(&base)
-                .copied()
-                .unwrap_or_default();
-            match field {
-                ClassField::Track => rules.track_width = value,
-                ClassField::Gap => rules.clearance = value,
-                ClassField::Name => return false,
-            }
-            self.dirty = true;
-            return Arc::make_mut(&mut self.drawing).set_class_rules(base, rules);
+        let own = row.checked_sub(BaseClass::ALL.len());
+        let value = match field {
+            ClassField::Name => return own.is_some_and(|own| self.rename_class(own, text.trim())),
+            ClassField::Track => ClassValue::TrackWidth,
+            ClassField::Gap => ClassValue::Clearance,
         };
-        let Some(old) = self.drawing.net_classes.get(own).cloned() else {
+        let pick = match own {
+            Some(own) => ClassPick::Own(own),
+            None => ClassPick::Base(BaseClass::ALL[row]),
+        };
+        // Empty follows the board's, or the base class's, again.
+        let Some(to) = parse_amount(text, "mm") else {
+            return false;
+        };
+        Arc::make_mut(&mut self.drawing).set_class_value(pick, value, to)
+    }
+
+    /// Rename the drawing's own class `own`; its nets keep it under the new
+    /// name.
+    fn rename_class(&mut self, own: usize, name: &str) -> bool {
+        let Some(old) = self.drawing.net_classes.get(own).map(|c| c.name.clone()) else {
             return false;
         };
         let drawing = Arc::make_mut(&mut self.drawing);
-        let mut class = old.clone();
-        match field {
-            ClassField::Name => {
-                let name = text.trim();
-                let taken = drawing.net_class(name).is_some_and(|c| c.name != old.name);
-                if name.is_empty() || taken || BaseClass::named(name).is_some() {
-                    return false;
-                }
-                class.name = name.to_string();
-                // Its nets keep it under the new name.
-                let nets: Vec<String> = drawing.nets.keys().cloned().collect();
-                for net in nets {
-                    let mut props = drawing.net_props(&net);
-                    if props.class.as_deref() == Some(old.name.as_str()) {
-                        props.class = Some(class.name.clone());
-                        drawing.set_net_props(&net, props);
-                    }
-                }
-            }
-            ClassField::Track | ClassField::Gap => {
-                let Some(value) = parse_amount(text, "mm") else {
-                    return false;
-                };
-                match field {
-                    ClassField::Track => class.track_width = value,
-                    _ => class.clearance = value,
-                }
-            }
-        }
-        if class == old {
+        let taken = drawing.net_class(name).is_some_and(|c| c.name != old);
+        if name.is_empty() || taken || BaseClass::named(name).is_some() || name == old {
             return false;
         }
-        drawing.net_classes[own] = class;
-        self.dirty = true;
+        let nets: Vec<String> = drawing.nets.keys().cloned().collect();
+        for net in nets {
+            let mut props = drawing.net_props(&net);
+            if props.class.as_deref() == Some(old.as_str()) {
+                props.class = Some(name.to_string());
+                drawing.set_net_props(&net, props);
+            }
+        }
+        drawing.net_classes[own].name = name.to_string();
         true
     }
 }

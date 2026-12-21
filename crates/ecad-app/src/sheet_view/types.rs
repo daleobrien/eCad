@@ -5,6 +5,7 @@ use crate::render::TitleCell;
 use crate::text_edit::TextEdit;
 use ecad_core::copper_edit::CopperField;
 use ecad_core::draft_edit::DraftField;
+pub(crate) use ecad_core::part_edit::InspectorField;
 use ecad_core::shape_edit::ShapeField;
 use ecad_core::{Pt, TitleBlock};
 use std::collections::HashSet;
@@ -152,20 +153,6 @@ pub(crate) struct TrackPiece {
     pub id: Uuid,
     pub index: usize,
     pub at: Pt,
-}
-
-/// A part detail that can be edited in the inspector.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum InspectorField {
-    /// Prefix and index together, typed as R12 or R?.
-    Reference,
-    Prefix,
-    Name,
-    Value,
-    Footprint,
-    Manufacturer,
-    Description,
-    Datasheet,
 }
 
 /// A title-block field that can be edited in the panel.

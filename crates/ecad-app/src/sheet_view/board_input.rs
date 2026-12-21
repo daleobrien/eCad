@@ -254,16 +254,7 @@ impl SheetView {
                     }
                     let ids = self.board_selection.clone();
                     if let Some(board) = self.board_mut() {
-                        for placement in &mut board.placements {
-                            if ids.contains(&placement.id) && !placement.locked {
-                                placement.offset += delta;
-                            }
-                        }
-                        for draft in &mut board.drafts {
-                            if ids.contains(&draft.id) {
-                                draft.move_by(delta);
-                            }
-                        }
+                        board.move_items(&ids, delta);
                     }
                     self.board_drag = BoardDrag::Move {
                         start,

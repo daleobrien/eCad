@@ -175,17 +175,51 @@ fn a_parts_own_swappable_pins_are_suggested_too() {
 }
 
 #[test]
-fn a_pad_with_a_track_on_it_stays_put() {
+fn a_stub_reaching_no_other_pad_moves_with_its_pad() {
     let (mut drawing, footprints, _) = crossed(Vec::new());
     let board = drawing.pages[1].board.as_mut().unwrap();
-    // A stub on R1's pin 1 pad.
+    // A stub on R1's pin 1 pad, going nowhere.
     board.tracks.push(Track::new(
         CopperLayer::Top,
         0.25,
         vec![Pt::new(10.0, 9.0), Pt::new(12.0, 9.0)],
     ));
     let found = swaps::suggest(&drawing, &BoardCopper::new(&drawing, &footprints));
-    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(!found[0].rips(), "{found:?}");
+}
+
+#[test]
+fn a_routed_pin_swaps_and_its_tracks_go_with_it() {
+    let (mut drawing, footprints, _) = crossed(Vec::new());
+    let board = drawing.pages[1].board.as_mut().unwrap();
+    // R1's pin 1 routed to J1's pin 1, across the way pin 2 goes.
+    let track = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![Pt::new(10.0, 9.0), Pt::new(20.0, 9.0), Pt::new(30.0, 11.0)],
+    );
+    let id = track.id;
+    board.tracks.push(track);
+    let copper = BoardCopper::new(&drawing, &footprints);
+    assert_eq!(copper.unrouted().len(), 1);
+    let found = swaps::suggest(&drawing, &copper);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let suggestion = &found[0];
+    // Scored with R1's pins unrouted, before and after.
+    assert_eq!(
+        (suggestion.before.crossings, suggestion.after.crossings),
+        (1, 0)
+    );
+    assert_eq!(suggestion.rip_tracks, vec![id]);
+    assert_eq!(suggestion.rip_short(), "deletes 1 track");
+
+    assert!(swaps::take(&mut drawing, suggestion));
+    assert!(drawing.pages[1].board.as_ref().unwrap().tracks.is_empty());
+    let copper = BoardCopper::new(&drawing, &footprints);
+    assert_eq!(copper.unrouted().len(), 2);
+    assert_eq!(crossings(&drawing, &footprints), 0);
+    assert!(swaps::suggest(&drawing, &copper).is_empty());
 }
 
 #[test]

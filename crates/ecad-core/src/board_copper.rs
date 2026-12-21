@@ -1018,6 +1018,72 @@ pub fn segment_distance(a1: Pt, a2: Pt, b1: Pt, b2: Pt) -> f64 {
         .min(Geometry::distance_to_segment(b2, a1, a2))
 }
 
+impl BoardCopper {
+    /// Whether items `a` and `b` (pads, then tracks, then vias, as in
+    /// [`BoardCopper::group`]) touch: an end or corner on the other, or
+    /// copper overlapping, on a layer they share. Pours aside, the joins
+    /// that make the groups, without asking about nets.
+    pub(crate) fn touch(&self, a: usize, b: usize) -> bool {
+        enum Item<'a> {
+            Pad(&'a PadSite),
+            Track(&'a Track),
+            Via(&'a Via),
+        }
+        let item = |i: usize| {
+            let (pads, tracks) = (self.pads.len(), self.tracks.len());
+            if i < pads {
+                Item::Pad(&self.pads[i])
+            } else if i < pads + tracks {
+                Item::Track(&self.tracks[i - pads])
+            } else {
+                Item::Via(&self.vias[i - pads - tracks])
+            }
+        };
+        let pad_track = |pad: &PadSite, track: &Track| {
+            pad.has_layer(track.layer)
+                && track_box(track).intersects(&pad_box(pad))
+                && (track.points.iter().any(|pt| pad.contains(*pt))
+                    || (!pad.unplated
+                        && track
+                            .points
+                            .windows(2)
+                            .any(|w| pad.distance_to_segment(w[0], w[1]) <= track.width / 2.0)))
+        };
+        let track_via = |track: &Track, via: &Via| {
+            let reach = (via.diameter + track.width) / 2.0;
+            via.on(track.layer)
+                && (track.points.iter().any(|pt| pt.distance(via.at) <= reach)
+                    || track
+                        .points
+                        .windows(2)
+                        .any(|w| Geometry::distance_to_segment(via.at, w[0], w[1]) <= reach))
+        };
+        let pad_via = |pad: &PadSite, via: &Via| {
+            pad.layers & via.layers() != 0
+                && (pad.contains(via.at)
+                    || !pad.unplated
+                        && pad.distance_to_segment(via.at, via.at) <= via.diameter / 2.0)
+        };
+        match (item(a), item(b)) {
+            (Item::Pad(x), Item::Pad(y)) => joined_inside(x, y) || pads_overlap(x, y),
+            (Item::Pad(p), Item::Track(t)) | (Item::Track(t), Item::Pad(p)) => pad_track(p, t),
+            (Item::Pad(p), Item::Via(v)) | (Item::Via(v), Item::Pad(p)) => pad_via(p, v),
+            (Item::Track(t), Item::Via(v)) | (Item::Via(v), Item::Track(t)) => track_via(t, v),
+            (Item::Track(x), Item::Track(y)) => {
+                x.layer == y.layer
+                    && track_box(x).intersects(&track_box(y))
+                    && (x.points.iter().any(|pt| Netlist::is_on(*pt, &y.points))
+                        || y.points.iter().any(|pt| Netlist::is_on(*pt, &x.points))
+                        || tracks_overlap(x, y))
+            }
+            (Item::Via(x), Item::Via(y)) => {
+                x.layers() & y.layers() != 0
+                    && x.at.distance(y.at) <= (x.diameter + y.diameter) / 2.0
+            }
+        }
+    }
+}
+
 /// Whether the part joins two of its pads inside itself: same footprint,
 /// same pin number. Surface pads on opposite faces are not joined (a
 /// reversible footprint's two copies of a pin): the part sits on one face

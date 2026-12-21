@@ -73,6 +73,7 @@ pub mod shape_edit;
 pub mod shove;
 pub mod suggest;
 pub mod svg;
+pub(crate) mod swap_rip;
 pub mod swaps;
 pub mod teardrop;
 #[cfg(test)]

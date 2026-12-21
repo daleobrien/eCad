@@ -773,9 +773,20 @@ With nothing picked on the board, the Connections card lists under
 few but shorter, and by how much, short: "R3 1↔2", "−2 crossings · −4.1
 mm". The ⇄ button makes it: the schematic's pins
 are renumbered (a gate swap trades the two units), the wiring stays where
-it is, and the board's connections follow, as one undo. Only pads with
-nothing on them yet are moved: a pad with a track, via or pour stays as
-it is.
+it is, and the board's connections follow, as one undo.
+
+A pad that's already routed can swap too. Tracks have no net of their
+own, so a track left on a pad that moved would join two nets: the swap
+deletes each run of tracks and vias from a moved pad up to the next pad
+that stays, and its row says so ("deletes 2 tracks · 1 via"). Copper
+that reaches no other pad (a stub, the vias joining a twin's pad to the
+pad under it) stays, on the pad's new net; so does a pour, whose fill
+follows the net. Such a swap is scored as though those pins were
+unrouted before it and after. Beside its ⇄ is a Route button: it makes
+the swap, deletes the same copper and then routes the connections of the
+two nets again (a second undo; a connection the router can't lay stays a
+ratsnest line). Swaps are listed by crossings undone first, then by
+what they delete, least first.
 
 Each swap made is marked on the sheet (an orange dot on its pins) and
 listed in **Swaps to review**, with nothing selected on the sheet or the

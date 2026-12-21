@@ -50,9 +50,13 @@ impl Score {
     /// Whether `after` is better: fewer crossings, or as few and shorter by
     /// `shorter` millimetres or more.
     pub(crate) fn better(&self, after: Routability, shorter: f64) -> bool {
-        after.crossings < self.before.crossings
-            || (after.crossings == self.before.crossings
-                && after.length < self.before.length - shorter)
+        Self::better_than(self.before, after, shorter)
+    }
+
+    /// [`Score::better`] than `before`, not the board as it is.
+    pub(crate) fn better_than(before: Routability, after: Routability, shorter: f64) -> bool {
+        after.crossings < before.crossings
+            || (after.crossings == before.crossings && after.length < before.length - shorter)
     }
 }
 

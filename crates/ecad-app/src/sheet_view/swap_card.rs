@@ -1,6 +1,8 @@
 //! Pin and gate swaps (P6) in the panels: the Connections card's **Swaps**
 //! lists the swaps that would leave the board's connections crossing less
-//! (or shorter), each made with one click as one undo; a part's **Pin
+//! (or shorter), each made with one click as one undo, deleting the
+//! tracks a routed pin's swap would leave on the wrong net (or deleting
+//! them and routing those nets again); a part's **Pin
 //! swaps** card says which of its pins can trade places; and **Swaps to
 //! review** lists the swaps made, whose pins show on the sheet until
 //! they're marked reviewed. See [`ecad_core::swaps`].
@@ -11,7 +13,9 @@ use super::cards::{card, icon_button};
 use super::rules_panel::quiet;
 use super::segmented::action_button;
 use super::*;
-use ecad_core::swaps::{self, Suggestion, Swap};
+use std::collections::HashSet;
+
+use ecad_core::swaps::{self, Suggestion};
 
 /// Suggestions listed.
 const SHOWN: usize = 5;
@@ -84,31 +88,50 @@ impl SheetView {
                 .child("Swaps"),
         );
         for (i, suggestion) in found.iter().take(SHOWN).enumerate() {
-            let swap = suggestion.swap.clone();
-            // "U1 6↔23 · U2 9↔24", the gain under it, the button beside.
-            out = out.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(div().text_sm().child(swaps::short(&self.drawing, &swap)))
-                            .child(quiet(suggestion.gain_short())),
-                    )
-                    .child(icon_button(
-                        ("swap", i),
-                        Icon::SwapPins,
-                        false,
-                        "Make this swap on the schematic",
-                        cx,
-                        move |this, cx| this.make_swap(&swap, cx),
-                    )),
-            );
+            let ripped = suggestion.rip_short();
+            let mut text = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(
+                    div()
+                        .text_sm()
+                        .child(swaps::short(&self.drawing, &suggestion.swap)),
+                )
+                .child(quiet(suggestion.gain_short()));
+            if !ripped.is_empty() {
+                text = text.child(quiet(ripped));
+            }
+            // "U1 6↔23 · U2 9↔24", the gain and what it deletes under it,
+            // the buttons beside.
+            let mut row = div().flex().items_center().gap(px(6.0)).child(text);
+            let tip = if suggestion.rips() {
+                "Make this swap on the schematic, deleting the tracks it would leave on the wrong net"
+            } else {
+                "Make this swap on the schematic"
+            };
+            let take = suggestion.clone();
+            row = row.child(icon_button(
+                ("swap", i),
+                Icon::SwapPins,
+                false,
+                tip,
+                cx,
+                move |this, cx| this.make_swap(&take, false, cx),
+            ));
+            if suggestion.rips() {
+                let take = suggestion.clone();
+                row = row.child(icon_button(
+                    ("swap-route", i),
+                    Icon::Route,
+                    false,
+                    "Make this swap, delete those tracks and route the two nets again",
+                    cx,
+                    move |this, cx| this.make_swap(&take, true, cx),
+                ));
+            }
+            out = out.child(row);
         }
         if found.len() > SHOWN {
             out = out.child(quiet(format!("{} more", found.len() - SHOWN)));
@@ -232,11 +255,41 @@ impl SheetView {
         Some(out)
     }
 
-    fn make_swap(&mut self, swap: &Swap, cx: &mut Context<Self>) {
+    /// Make `suggestion`'s swap, deleting the copper that goes with it, as
+    /// one undo; with `reroute`, then route the connections of the nets it
+    /// swapped (another undo).
+    fn make_swap(&mut self, suggestion: &Suggestion, reroute: bool, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         self.push_undo();
-        if !swaps::apply(Arc::make_mut(&mut self.drawing), swap) {
+        if !swaps::take(Arc::make_mut(&mut self.drawing), suggestion) {
             self.undo.pop();
+            cx.notify();
+            return;
+        }
+        if reroute {
+            let derived = self.derived();
+            // The swapped pads' nets, as the board has them now.
+            let nets: HashSet<usize> = derived
+                .copper
+                .iter()
+                .flat_map(|copper| copper.pads.iter())
+                .filter(|pad| {
+                    suggestion
+                        .pads
+                        .iter()
+                        .any(|at| at.distance(pad.center) < 1e-6)
+                })
+                .filter_map(|pad| pad.net)
+                .collect();
+            let wanted: Vec<usize> = derived
+                .connections
+                .list
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| nets.contains(&c.net))
+                .map(|(i, _)| i)
+                .collect();
+            self.route_connections(wanted, cx);
         }
         cx.notify();
     }

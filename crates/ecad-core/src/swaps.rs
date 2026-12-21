@@ -14,8 +14,10 @@
 //! the two units' unit numbers and their pins' numbers. Each swap leaves a
 //! note ([`Drawing::swapped`]) so the pins show until they're reviewed.
 //!
-//! Suggestions only move pads nothing is joined to yet: a pad with a track,
-//! a via or a pour on it stays as it is.
+//! A suggestion may move a pad that's routed: the tracks and vias joining
+//! it to pads that stay go with the swap ([`Suggestion::rip_tracks`],
+//! [`take`]; see [`crate::swap_rip`]), and the swap is scored as though
+//! those pads were unrouted, before it and after.
 //!
 //! Twins are two parts back to back, one on each face, their pads lying
 //! on one another (two copies of a module, one flipped under the other):
@@ -32,6 +34,7 @@ use crate::board_copper::BoardCopper;
 use crate::connections::{Routability, Score};
 use crate::geometry::Pt;
 use crate::model::{Drawing, Part, PrimitiveKind};
+use crate::swap_rip::{self, Held};
 use crate::units::group_id;
 
 /// One swap.
@@ -68,6 +71,10 @@ pub struct Suggestion {
     pub after: Routability,
     /// The pads it moves, board millimetres.
     pub pads: Vec<Pt>,
+    /// The tracks and vias that go with it: copper joining a moved pad to
+    /// a pad that stays, which would join two nets once it's made.
+    pub rip_tracks: Vec<Uuid>,
+    pub rip_vias: Vec<Uuid>,
 }
 
 impl Suggestion {
@@ -85,6 +92,32 @@ impl Suggestion {
             out.push(format!("{length:.1} mm shorter"));
         }
         out.join(", ")
+    }
+
+    /// Whether making it deletes copper.
+    pub fn rips(&self) -> bool {
+        !self.rip_tracks.is_empty() || !self.rip_vias.is_empty()
+    }
+
+    /// The copper it deletes, short: "deletes 2 tracks · 1 via", or "".
+    pub fn rip_short(&self) -> String {
+        let count = |n: usize, one: &str| match n {
+            0 => None,
+            1 => Some(format!("1 {one}")),
+            n => Some(format!("{n} {one}s")),
+        };
+        let parts: Vec<String> = [
+            count(self.rip_tracks.len(), "track"),
+            count(self.rip_vias.len(), "via"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!("deletes {}", parts.join(" · "))
+        }
     }
 
     /// The gain, short: "−2 crossings · −4.1 mm".
@@ -341,6 +374,22 @@ pub fn apply(drawing: &mut Drawing, swap: &Swap) -> bool {
         return any;
     }
     apply_noted(drawing, swap, &text)
+}
+
+/// Make `suggestion`'s swap on the schematic, as [`apply`], and delete
+/// the tracks and vias that go with it from the board. Returns whether
+/// anything changed.
+pub fn take(drawing: &mut Drawing, suggestion: &Suggestion) -> bool {
+    let mut changed = apply(drawing, &suggestion.swap);
+    for board in drawing.pages.iter_mut().filter_map(|p| p.board.as_mut()) {
+        let before = board.tracks.len() + board.vias.len();
+        board
+            .tracks
+            .retain(|t| !suggestion.rip_tracks.contains(&t.id));
+        board.vias.retain(|v| !suggestion.rip_vias.contains(&v.id));
+        changed |= board.tracks.len() + board.vias.len() != before;
+    }
+    changed
 }
 
 /// [`apply`] one pin or gate swap, its note saying `text`.
@@ -702,25 +751,18 @@ pub fn twin_sets(sets: &[Vec<i32>], map: &HashMap<i32, i32>) -> Vec<Vec<i32>> {
 /// connections crossing, or as few but shorter by half a millimetre or
 /// more, best first.
 pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
-    // Pads nothing else is joined to.
-    let mut count: HashMap<usize, usize> = HashMap::new();
-    for &g in &copper.group {
-        *count.entry(g).or_default() += 1;
-    }
-    let free = |i: usize| count.get(&copper.group[i]) == Some(&1);
-    // Whether the islands of `pads` hold nothing but those pads and vias
-    // (a twin's pad joined to the pad under it).
-    let first_via = copper.pads.len() + copper.tracks.len();
+    // Each group's items: pads, tracks and vias.
     let mut island: HashMap<usize, Vec<usize>> = HashMap::new();
     for (k, &g) in copper.group.iter().enumerate() {
         island.entry(g).or_default().push(k);
     }
-    let only = |pads: &[usize]| {
-        pads.iter().all(|&i| {
-            island[&copper.group[i]]
-                .iter()
-                .all(|&k| k >= first_via || pads.contains(&k))
-        })
+    let mut held: HashMap<Vec<usize>, Held> = HashMap::new();
+    let mut held_of = |unit: &[usize]| {
+        let mut key = unit.to_vec();
+        key.sort_unstable();
+        held.entry(key)
+            .or_insert_with(|| swap_rip::held(copper, &island, unit))
+            .clone()
     };
     // Each physical part's pads, by number.
     let mut pads: HashMap<(Uuid, i32), Vec<usize>> = HashMap::new();
@@ -738,54 +780,85 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
     let mut work = copper.clone();
     let mut out = Vec::new();
     // Try moving each pad in `moves` to the net of its partner; keep the
-    // swap if it helps.
-    // `checked`: the moves' pads are already known free to move.
-    let mut try_swap = |swap: Swap, moves: Vec<(Vec<usize>, Vec<usize>)>, checked: bool| {
-        let mut changed = Vec::new();
-        for (from, to) in &moves {
-            if from.is_empty()
-                || to.is_empty()
-                || !(checked || from.iter().chain(to).all(|&i| free(i)))
-            {
+    // swap if it helps. `units`: the pads that move together, a pin's
+    // (a twin's pin's with the pin under it).
+    let mut try_swap =
+        |swap: Swap, moves: Vec<(Vec<usize>, Vec<usize>)>, units: Vec<Vec<usize>>| {
+            let mut changed = Vec::new();
+            for (from, to) in &moves {
+                if from.is_empty() || to.is_empty() {
+                    return;
+                }
+                let (nf, nt) = (copper.pads[from[0]].net, copper.pads[to[0]].net);
+                for &i in from {
+                    changed.push((i, nt));
+                }
+                for &i in to {
+                    changed.push((i, nf));
+                }
+            }
+            if changed.iter().all(|&(i, net)| copper.pads[i].net == net) {
                 return;
             }
-            let (nf, nt) = (copper.pads[from[0]].net, copper.pads[to[0]].net);
-            for &i in from {
-                changed.push((i, nt));
+            let mut routed: Vec<&[usize]> = Vec::new();
+            let mut rip: Vec<usize> = Vec::new();
+            for unit in &units {
+                match held_of(unit) {
+                    Held::Free => {}
+                    Held::Big => return,
+                    Held::Routed(items) => {
+                        routed.push(unit);
+                        rip.extend(items);
+                    }
+                }
             }
-            for &i in to {
-                changed.push((i, nf));
+            // Only the nets it changes are drawn differently.
+            let nets: HashSet<usize> = changed
+                .iter()
+                .flat_map(|&(i, net)| [net, copper.pads[i].net])
+                .flatten()
+                .collect();
+            // A routed pin is scored as unrouted, before the swap and after.
+            let saved = (!routed.is_empty()).then(|| work.group.clone());
+            for unit in &routed {
+                swap_rip::detach(&mut work.group, unit);
             }
-        }
-        if changed.iter().all(|&(i, net)| copper.pads[i].net == net) {
-            return;
-        }
-        // Only the nets it changes are drawn differently.
-        let nets: HashSet<usize> = changed
-            .iter()
-            .flat_map(|&(i, net)| [net, copper.pads[i].net])
-            .flatten()
-            .collect();
-        for &(i, net) in &changed {
-            work.pads[i].net = net;
-        }
-        let (after, _) = score.after(&work, &nets);
-        for &(i, _) in &changed {
-            work.pads[i].net = copper.pads[i].net;
-        }
-        if score.better(after, 0.5) {
-            out.push(Suggestion {
-                text: describe(drawing, &swap),
-                swap,
-                before,
-                after,
-                pads: changed
-                    .iter()
-                    .map(|&(i, _)| copper.pads[i].center)
-                    .collect(),
-            });
-        }
-    };
+            let before = if routed.is_empty() {
+                before
+            } else {
+                score.after(&work, &nets).0
+            };
+            for &(i, net) in &changed {
+                work.pads[i].net = net;
+            }
+            let (after, _) = score.after(&work, &nets);
+            for &(i, _) in &changed {
+                work.pads[i].net = copper.pads[i].net;
+            }
+            if let Some(saved) = saved {
+                work.group = saved;
+            }
+            if Score::better_than(before, after, 0.5) {
+                rip.sort_unstable();
+                rip.dedup();
+                let first_via = copper.pads.len() + copper.tracks.len();
+                let track =
+                    |k: &usize| (*k < first_via).then(|| copper.tracks[k - copper.pads.len()].id);
+                let via = |k: &usize| (*k >= first_via).then(|| copper.vias[k - first_via].id);
+                out.push(Suggestion {
+                    text: describe(drawing, &swap),
+                    swap,
+                    before,
+                    after,
+                    pads: changed
+                        .iter()
+                        .map(|&(i, _)| copper.pads[i].center)
+                        .collect(),
+                    rip_tracks: rip.iter().filter_map(track).collect(),
+                    rip_vias: rip.iter().filter_map(via).collect(),
+                });
+            }
+        };
 
     let groups: Vec<Uuid> = {
         let mut seen = HashSet::new();
@@ -814,8 +887,9 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
             for (x, &a) in set.iter().enumerate() {
                 for &b in &set[x + 1..] {
                     let Some((other, map)) = twin else {
-                        let moves = vec![(pads_of(group, a), pads_of(group, b))];
-                        try_swap(Swap::Pins { group, a, b }, moves, false);
+                        let (pa, pb) = (pads_of(group, a), pads_of(group, b));
+                        let units = vec![pa.clone(), pb.clone()];
+                        try_swap(Swap::Pins { group, a, b }, vec![(pa, pb)], units);
                         continue;
                     };
                     // The twin's pins under them swap too, or neither does.
@@ -834,7 +908,7 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
                         .into_iter()
                         .chain(pads_of(*other, tb))
                         .collect();
-                    if !swappable || !only(&pin_a) || !only(&pin_b) {
+                    if !swappable {
                         continue;
                     }
                     let moves = vec![
@@ -844,7 +918,7 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
                     try_swap(
                         Swap::Linked(vec![(group, a, b), (*other, ta, tb)]),
                         moves,
-                        true,
+                        vec![pin_a, pin_b],
                     );
                 }
             }
@@ -855,19 +929,28 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
                 let Some(pairs) = gate_pairs(ua, ub) else {
                     continue;
                 };
-                let moves = pairs
+                let moves: Vec<(Vec<usize>, Vec<usize>)> = pairs
                     .iter()
                     .map(|&(a, b)| (pads_of(group, a), pads_of(group, b)))
                     .collect();
-                try_swap(Swap::Gates { a: ua.id, b: ub.id }, moves, false);
+                let units = moves
+                    .iter()
+                    .flat_map(|(a, b)| [a.clone(), b.clone()])
+                    .collect();
+                try_swap(Swap::Gates { a: ua.id, b: ub.id }, moves, units);
             }
         }
     }
+    // Most crossings undone first, then what deletes least, then the
+    // most shortened. (A routed swap's before isn't the board's.)
+    let crossed = |s: &Suggestion| s.before.crossings as i64 - s.after.crossings as i64;
+    let shortened = |s: &Suggestion| s.before.length - s.after.length;
+    let ripped = |s: &Suggestion| s.rip_tracks.len() + s.rip_vias.len();
     out.sort_by(|a, b| {
-        a.after
-            .crossings
-            .cmp(&b.after.crossings)
-            .then(a.after.length.total_cmp(&b.after.length))
+        crossed(b)
+            .cmp(&crossed(a))
+            .then(ripped(a).cmp(&ripped(b)))
+            .then(shortened(b).total_cmp(&shortened(a)))
     });
     out
 }

@@ -2460,3 +2460,9 @@ original Swift sources have been removed from the repository.
 - Changed from the outline: no `dfm` command (its problems are in `check`); `gerber`, `drill` and `pick_place` are one `manufacturing` export; `job.wait` added for MCP progress; `import_kicad_board` doesn't write the library; `apply_fix` runs Annotate and refuses Route; MCP is plain JSON-RPC on `std`, not `rmcp`; reply types are `ecad-api`'s own, so core takes no schemars; `UNDO_LIMIT` moves to core in A2.
 - Crates counted against the lock: schemars adds nothing (GPUI has it); axum and tokio add 15 crates plus tokio; rmcp would add 12 and tokio.
 - No code changed.
+
+### 2026-12-22 — Server plan: glue moved, not copied
+
+- A1 gains "Glue moved into core": what the app does around its core calls moves into core in the step that first needs it, and the app calls it there, so `ecad-api` copies none of it. A2: `History` and `UNDO_LIMIT` (new `history.rs`), `Derived::work_out` (new `derived.rs`), `footprints::cache`, `refresh` and `keep`, `cost::plated_drills`, `Svg::drawing_page`. A5: `suggest/job.rs`'s `Job` (engine order, `done` and `stop`, resume) and `suggest::lay`.
+- A2 and A5 now touch the app a little; their tests add core tests for each moved piece and a run of the app.
+- No code changed.

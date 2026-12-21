@@ -25,7 +25,7 @@ thin wrapper over it, so the three can't drift apart.
 ecad-core      as now
 ecad-api       sessions, commands and queries, results, errors, the schema
 ecad-server    binary: `mcp` (stdio), `http`, and `call` (one command, for CI)
-ecad-app       unchanged at first; may call ecad-api for its edits later (A6)
+ecad-app       calls the glue moved into core (A2, A5) and the edits (A6)
 ```
 
 - **Commands are Rust types.** One `enum Command` (serde, tagged by
@@ -92,11 +92,11 @@ Errors are one type: a code (`not_found`, `conflict`, `outside_root`,
 | Step | What | Why this place |
 |---|---|---|
 | A1 | **Design:** list the core calls the app makes for each command, what sits in `SheetView` that the commands need, and pick the crates | Settles the command list and how much moves out of the app before any code. |
-| A2 | **`ecad-api`:** sessions, files, reading, checks, exports, the schema, the spec file and its test | Read-only first: useful at once, and nothing is moved out of the app. |
+| A2 | **`ecad-api`:** sessions, files, reading, checks, exports, the schema, the spec file and its test, and the glue those need moved into core | Read-only first: useful at once. The app changes only to call the moved glue. |
 | A3 | **MCP over stdio** (`ecad-server mcp`) | The quickest way to use it: Claude can open, query, check and export a board. |
 | A4 | **HTTP and OpenAPI** (`ecad-server http`), and `call` for CI | The same commands over HTTP; the OpenAPI document is served at `/openapi.json`. |
-| A5 | **Routing jobs:** route, status, stop, resume, candidates, lay, undo and redo | Needs sessions with history (A2) and a way to report progress (A3, A4). |
-| A6 | **Edits:** moves and the rest, with what A1 found moved from `SheetView` into core | The most work, and the only step that touches the app. The app then calls the moved code, so both paths behave the same. |
+| A5 | **Routing jobs:** route, status, stop, resume, candidates, lay, undo and redo, with the route job and laying moved into core | Needs sessions with history (A2) and a way to report progress (A3, A4). |
+| A6 | **Edits:** moves and the rest, with what A1 found moved from `SheetView` into core | The most work, and the most of the app it touches. The app then calls the moved code, so both paths behave the same. |
 | A7 | **Docs:** `docs/server.md` for people using it, `using.md` pointing to it, the `CLAUDE.md` map | Last, once the commands are settled. |
 
 A3 and A4 stand on their own after A2, in either order.
@@ -109,7 +109,7 @@ have it stop when that step's checks pass.
 | Step | Design (plan mode) | Code | Why |
 |---|---|---|---|
 | A1 Design | Opus 5.5, high | none | Reading the app to find what each command needs, and deciding what moves, is the judgement. |
-| A2 `ecad-api` | none | Opus 5.5, high | The types here are the spec everything else is made from. |
+| A2 `ecad-api` | none | Opus 5.5, high | The types here are the spec everything else is made from, and the first code moved out of the app. |
 | A3 MCP | none | Sonnet 5.5, high | A thin mapping once A2's schema exists. |
 | A4 HTTP | none | Sonnet 5.5, high | The same, over axum. |
 | A5 Routing jobs | Opus 5.5, medium | Opus 5.5, high | Threads, stop and resume, and progress through two transports. |
@@ -119,12 +119,17 @@ have it stop when that step's checks pass.
 ## A1: design
 
 *Done 2026-12-21: the tables below, from reading `sheet_view/` and the
-core calls it makes. No code changed.*
+core calls it makes. No code changed. 2026-12-22: the app's glue moves
+into core rather than being copied ("Glue moved into core").*
 
 ### What a session does that `SheetView` does now
 
 The app keeps several things beside the drawing that the commands need.
-The server does each of them itself, once per revision:
+The server does each of them, once per revision. **(changed)** It
+doesn't copy the app's code for them: each piece moves into core in the
+step that first needs it, and the app calls it there ("Glue moved into
+core" below). Only the caching stays with each caller: the app's by
+frame, the session's by revision.
 
 - **Footprints.** `cache_board_footprints` (`auto_place.rs`) looks up
   `footprints::used_names(drawing)` with `footprints::look_up(drawing,
@@ -144,8 +149,8 @@ The server does each of them itself, once per revision:
 - **What's worked out.** `derived.rs`'s `work_out` is all core calls:
   `BoardCopper::with_fills`, `Connections::new(&copper)`,
   `Netlist::new`, and teardrops (`rules::NetLimits::new`,
-  `teardrop::for_board`). `ecad-api` makes the same, cached by revision.
-  (A6 can move it into core for both; A2 doesn't touch the app.)
+  `teardrop::for_board`). **(changed)** A2 moves it into core and both
+  call it; `ecad-api` caches it by revision.
 - **Routes settling after a move.** The app reflows on a timer or from
   the drag's ghosts (`reflow_live.rs`). The server calls
   `laid::reflow_routes(drawing, footprints, moved)` and
@@ -158,7 +163,8 @@ The server does each of them itself, once per revision:
 - **Undo.** `push_undo` (`history.rs`) keeps a whole `Drawing`, drops
   the oldest past `UNDO_LIMIT` (200, in the app's `settings.rs`), clears
   redo and sets dirty. The session does the same and bumps the revision.
-  The History card's branches (`branches.keep`) are left out of v1.
+  The History card's branches (`branches.keep`) are left out of v1, and
+  stay in the app over core's history.
 - **Choices kept in the UI.** Route's engine and Push copper aside, and
   which connections are wanted (`wanted_connections`: picked rows, else
   the picked pad's net, else the selection, else all), become arguments.
@@ -166,6 +172,28 @@ The server does each of them itself, once per revision:
   being typed (`commit_edit` parses it; the API takes numbers in
   millimetres), notes like `lay_note`, the view state (`sync_view_state`:
   the server leaves `drawing.view` as it was loaded), recent files.
+
+### Glue moved into core **(changed)**
+
+What the app does around its core calls, moved so the app and the server
+run the same code and can't drift. Each move is behaviour-neutral for the
+app: its tests pass and a run of the app shows the same.
+
+| Piece | From the app | To core | Step |
+|---|---|---|---|
+| Undo and redo: push a whole `Drawing`, drop past `UNDO_LIMIT`, clear redo, undo, redo | `history.rs` `push_undo`, undo, redo; `settings.rs` `UNDO_LIMIT` | `history.rs` (new): `History` and `UNDO_LIMIT`. The app's `history.rs` keeps dirty, notes and branches over it. | A2 |
+| What's worked out: copper with fills, connections, netlist, teardrops | `derived.rs` `work_out` | `derived.rs` (new): `Derived::work_out(drawing, footprints, fills)`. The app keeps its cache. | A2 |
+| The footprint map: used names looked up, refreshed for new names | `auto_place.rs` `cache_board_footprints` | `footprints::cache(drawing, library)` and `footprints::refresh` | A2 |
+| Save prep: the footprints in use into `drawing.footprints` | `auto_place.rs` `keep_footprints` | `footprints::keep(drawing, look-up)` | A2 |
+| Cost drills: the copper's plated pad drills | `cost_card.rs` `cost_hints` | `cost::plated_drills(copper)` | A2 |
+| An SVG page with hop-overs when `drawing.hop_overs` | `files.rs`'s SVG export | `Svg::drawing_page(drawing, index)` | A2 |
+| The route job: engine order (the chosen first), the shared `done` and `stop`, the callbacks that count, stop and keep what's found, and resume from `Resume { found, stages }` | `routing_job.rs` (`Progress`), `candidates_card.rs` (`start_candidates`, `run_candidates`, `resume_candidates`, `compare_engines`) | `suggest/job.rs` (new): `Job` with its shared state and `run`. Each caller starts its own thread and reads progress from it; the app keeps the card. | A5 |
+| Laying a candidate: one undo step, `suggest::put` for each way found | `suggesting.rs` `accept_all_suggestions` (empty `replacing`) | `suggest::lay(drawing, candidate)`. Replacing and trimming stay the app's. | A5 |
+
+Left as they are, because they aren't the same thing twice: the app's
+`wanted_connections` (from the selection) against the API's `nets` and
+`parts` filter, and `check_report`'s cache key against the session's
+revision.
 
 ### Files, reading, checks and exports (A2)
 
@@ -185,7 +213,7 @@ The server does each of them itself, once per revision:
 | `text_form` | `document::write_drawing_text(drawing)` | none |
 | `diff` | `diff::compare(old, now)`, `old` read with `load_drawing_noted` from a path under `--root` | The Compare card. |
 | `check` | `checks::run(drawing, footprints, fills)` gives the `Report`; DFM is part of it (`checks::board_problems` calls `dfm::problems`) | `check_report` caches by drawing, footprints and fills. **(changed)** No `dfm` command: the problems say which they are. |
-| `costs` | `cost::Features::of(board, drills)`, `cost::Hints::new`, `cost::estimate` | `cost_hints`: the drills are the copper's plated pad drills. |
+| `costs` | `cost::Features::of(board, drills)`, `cost::Hints::new`, `cost::estimate` | `cost_hints`: the drills are the copper's plated pad drills (`cost::plated_drills`, moved). |
 | `export bom` | `Bom::csv(drawing)` | none |
 | `export netlist` | `Netlist::kicad_netlist(drawing, name)` | none |
 | `export svg` | `hops::with_hops(page)` when `drawing.hop_overs`; `Svg::page(sheet_size, page, title_block, index, count, off_page_nets)` | One page: `page` (default 0), as the app exports the page shown. |
@@ -266,8 +294,9 @@ Counted in throwaway projects against this `Cargo.lock`:
   (a net, a problem, a candidate's figures). Core gets no `JsonSchema`,
   so the API's spec doesn't follow the file format, and core doesn't
   take on schemars.
-- `UNDO_LIMIT` moves from the app's `settings.rs` into core in A2, so
-  the app and the server keep the same number of steps.
+- `UNDO_LIMIT` moves from the app's `settings.rs` into core in A2, with
+  the history it limits, so the app and the server keep the same number
+  of steps.
 
 ## A2: `ecad-api`
 
@@ -279,13 +308,19 @@ Counted in throwaway projects against this `Cargo.lock`:
 - Files, reading, checks and exports from A1's table, with the session
   doing what A1 lists (footprints, `synced`, fills, the worked-out
   copper, by revision).
-- `UNDO_LIMIT` moved to core; the app uses it there (no other app change).
+- First, A1's A2 rows of "Glue moved into core": `History` and
+  `UNDO_LIMIT`, `Derived::work_out`, `footprints::cache`, `refresh` and
+  `keep`, `cost::plated_drills`, `Svg::drawing_page`. The app calls
+  them there in place of its own; no other app change. `ecad-api` uses
+  them and copies none of the app's glue.
 - `ecad-server spec` writes `docs/api/openapi.json`; the test compares it
   with what the types give now.
 - **Tests:** open a fixture drawing, read its nets and connections, run
   Check and compare with `checks::run`, export Gerbers and compare with
   `gerber`'s own output, `outside_root` refused, `conflict` on a stale
-  `base_revision`.
+  `base_revision`. Core tests for each moved piece; the app's own tests
+  still pass, and a run of the app shows undo, costs and SVG export as
+  before.
 
 ## A3: MCP
 
@@ -311,6 +346,10 @@ Counted in throwaway projects against this `Cargo.lock`:
 
 ## A5: routing jobs
 
+- First, A1's A5 rows of "Glue moved into core": `suggest/job.rs`'s
+  `Job` (engine order, `done` and `stop`, the callbacks, resume) and
+  `suggest::lay`. The app's Route card runs on them, so the Route button
+  and `route` are one code path.
 - `route` starts a job and returns its id at once; `job.status` gives
   state (running, stopped, done), percentage, ways found; `job.stop` and
   `job.resume` as the Route button has them; `candidates` and `lay`
@@ -322,6 +361,7 @@ Counted in throwaway projects against this `Cargo.lock`:
 - **Tests:** a job on a small fixture finishes and lays the same copper
   as `candidates_every` called directly; stop and resume give the same
   as one uninterrupted run (as `tests/candidates.rs` checks for the app).
+  A run of the app: Route, stop, resume and lay as before.
 
 ## A6: edits
 

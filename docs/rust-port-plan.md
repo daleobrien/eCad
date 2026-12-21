@@ -2555,3 +2555,14 @@ original Swift sources have been removed from the repository.
 - On copies of 36Keys, scores within one board only: as saved (4 open), Route's ways give 1.092 and Improve 1.090. With no tracks, 1.094 and 1.092. With the twins' pins scrambled and no tracks, 1.099 and 1.056 (1393.6 mm and 72 vias to 1336.3 mm and 70), in about 1,500 routings and 65 s. Design Check found nothing new on the first and last; the second got one acid trap, as Route alone does there; the score doesn't look for them.
 - Not in the app, the server or the eval yet. No saved field.
 - Tests: four in `tests/swaps.rs` (`improve_…`): ends swapped and routed the same twice, a hand-drawn track left, stopped at every step, routed twins swapped.
+
+### 2026-12-22 — Improve in the eval
+
+- `ecad-eval`'s fifth router, `improve`: `suggest::improve` with every engine and no `finish`, held to `--steps` and to the steps Route takes to finish that board (`routers::route_steps`), since Route ends well under the cap on most boards. A line's `swaps` says how many swaps it made.
+- `judge::judge_drawing` judges a board as a router left it, for pins swapped: only its new copper is measured, and its straight length is its own ratsnest's. `compare --router improve --base-router route` sets one router against another.
+- Improve's fills are kept between tries (`FillMemo`), so a pour nothing came near isn't filled again.
+- `quick` and a copy of 36Keys (28 boards, 5,000 steps, 6 jobs of 1 thread, Apple M3 Pro), `route` → `improve`: clean 4 → 12, breaking rules 4 → 2, open 19 → 12, failed 1 → 2; open ratio 0.561 (26 boards), quality ratio 0.982 (4), time ratio 2.92 (24). By the eval's order that's **worse**, for the one more failed. 36Keys: 1346.3 mm and 58 vias → 1339.3 mm and 65, 2 swaps, 6 times the CPU.
+- The time ratio is over the 1.25 limit though the steps are the same: some of Route's steps route nothing, and Improve fills, checks and scores the board at every try. So this doesn't show yet how much of the gain is the loop's and how much is time.
+- The boards it lost: `Mitayi-Pico-RP2040` was killed at the time limit while routing (Route took 605 s of CPU). `Pi5_M2_Hat` got a track off the board, which `BoardScore` doesn't look for. `Z280-SBC` left 176 open against 80: both engines' first passes have clashes, clashes come before open in the score, so both lost to the empty board and it built up from nothing. `soleil` (24 → 29) and `tGB-prog` (20 → 24) have no clashes; Route's other ways make more of their connections than Improve's two first passes and its moves do.
+- Not run on `core`, and `baseline.json` is unchanged: it has no `improve` lines, so `compare` against it lists that router as in the new run only.
+- Tests, in `ecad-eval`'s `tests.rs`: every router test takes `improve` too; its steps against Route's; a board judged the same as the suggestions laid on it; a router compared with another. No saved field.

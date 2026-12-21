@@ -99,14 +99,24 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
   against the router.
 - **Routers** (`routers.rs`), one call each: `route` (the Route button:
   `candidates_every`, Topological and Maze, best by `best_first`),
-  `suggest-topo`, `suggest-maze`, `pathfinder`. A new engine or way is a
-  new line there.
+  `suggest-topo`, `suggest-maze`, `pathfinder`, and `improve`
+  (`suggest::improve`: pins swapped and routes laid again, kept when the
+  whole board scores better). A new engine or way is a new line there.
+- **Improve's steps:** a budget is only a most, and Route ends well under
+  it on all but the largest boards. So `improve` is also held to the steps
+  Route takes to finish that board (`route_steps`): what it gains comes
+  from what it does, not from doing more. Some of Route's steps route
+  nothing (a way skipped still counts), so look at the time ratio too.
+  Corpus boards come with no swap sets, so there only the ends of plain
+  resistors, capacitors and inductors, and matching gates, can swap;
+  `--extra` a drawing with sets of its own to try pin swaps.
 - **Budget:** `--steps` (default; about one connection routed per step,
   so runs compare across machines) or `--seconds` (only to set beside
   TraceMaker's 30 s, never to keep or drop a change). Stopped by its
   budget, a router keeps what it found (`stopped`). Fills aren't in the
   budget. A child is killed at its budget plus 5 minutes.
-- **Judging:** lay the routes on a copy, refill, count what's open, run
+- **Judging:** lay the routes on a copy (Improve's board is taken as it
+  left it, its pins swapped, and only its new copper measured), refill, count what's open, run
   Design Check for new problems only. The **gate** is what a fab or
   KiCad's DRC would fail (TooClose, NarrowForFab, NearEdge, hole gap,
   via and keepout problems; the `GATE` list). Not in it: NarrowForNet,
@@ -142,8 +152,10 @@ score: a time ratio over 1.25 is called out whatever else changed.
 
 ## Compare and the baseline (E2)
 
-`ecad-eval compare <base> <new> [--router r] [--md file] [--fail-on-worse]`,
-each a run folder or `baseline.json`. Totals and ratios with a one-line
+`ecad-eval compare <base> <new> [--router r [--base-router r]] [--md file]
+[--fail-on-worse]`, each a run folder or `baseline.json`. `--base-router`
+sets one router against another, in one run or two: `compare x x --router
+improve --base-router route`. Totals and ratios with a one-line
 verdict; then every board that got worse, in red, whatever the totals
 did; then those that got better. Different budgets or settings refuse
 (`--anyway`); different machines or thread counts hide the times.

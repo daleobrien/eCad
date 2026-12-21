@@ -4,8 +4,10 @@
 //! is a new line here.
 
 use ecad_core::engine::{engines, RouteEngine, MAZE, TOPOLOGICAL};
+use ecad_core::model::Drawing;
 use ecad_core::suggest::{
-    best_first, candidates_every, suggest_negotiated, suggest_steered, Suggestion,
+    best_first, candidates_every, improve, suggest_negotiated, suggest_steered, ways_tried,
+    Improve, Suggestion,
 };
 use ecad_core::topo::Steer;
 use std::time::{Duration, Instant};
@@ -28,14 +30,19 @@ pub enum Router {
     SuggestMaze,
     /// `suggest_negotiated`: negotiated congestion alone.
     Pathfinder,
+    /// `improve`: pins swapped and routes laid again, kept when the whole
+    /// board scores better, for no more steps than Route takes to finish
+    /// (see [`route_steps`]).
+    Improve,
 }
 
 /// Every router, in the order a run takes them.
-pub const ALL: [Router; 4] = [
+pub const ALL: [Router; 5] = [
     Router::Route,
     Router::SuggestTopo,
     Router::SuggestMaze,
     Router::Pathfinder,
+    Router::Improve,
 ];
 
 impl Router {
@@ -45,6 +52,7 @@ impl Router {
             Self::SuggestTopo => "suggest-topo",
             Self::SuggestMaze => "suggest-maze",
             Self::Pathfinder => "pathfinder",
+            Self::Improve => "improve",
         }
     }
 
@@ -70,6 +78,11 @@ pub struct Way {
 pub struct Routed {
     /// The suggestions to lay (those that found a way are laid).
     pub suggestions: Vec<Suggestion>,
+    /// The board as it left it, from a router that changes more than its
+    /// copper (Improve swaps pins); there are no suggestions then.
+    pub board: Option<Drawing>,
+    /// How many pin and gate swaps it made.
+    pub swaps: usize,
     pub ways: Vec<Way>,
     /// How many times it asked whether to go on.
     pub steps: u64,
@@ -97,6 +110,18 @@ impl Budget {
     }
 }
 
+/// The steps [`Router::Route`] takes to finish `board`: each way it tries
+/// counts every connection once. A board's budget is only a most, and Route
+/// ends well under it on all but the largest, so Improve is held to this
+/// too: what it gains is then from what it does, not from doing more.
+pub fn route_steps(board: &Ready) -> u64 {
+    let page = board.drawing.board_page_index();
+    let ways = page
+        .and_then(|page| board.drawing.pages[page].board.as_ref())
+        .map_or(0, |b| ways_tried(b, engines(), true));
+    (ways * board.wanted.len()) as u64
+}
+
 /// Route `board`'s wanted connections with `router`, stopping it at
 /// `budget`: after so many asks to go on, or so many seconds.
 pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> Routed {
@@ -109,6 +134,25 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
         stopped: false,
     };
     let (drawing, footprints, wanted) = (&board.drawing, &board.footprints, &board.wanted[..]);
+    if router == Router::Improve {
+        budget.most = budget.most.min(route_steps(board));
+        let ask = Improve {
+            drawing,
+            footprints,
+            engines: engines(),
+            budget: usize::try_from(budget.most).unwrap_or(usize::MAX),
+            finish: false,
+        };
+        let out = improve(ask, &mut || budget.go_on(), &mut |_| {});
+        return Routed {
+            suggestions: Vec::new(),
+            ways: Vec::new(),
+            steps: budget.steps,
+            stopped: out.as_ref().is_some_and(|o| o.stopped),
+            swaps: out.as_ref().map_or(0, |o| o.swaps.len()),
+            board: out.map(|o| o.drawing),
+        };
+    }
     let (suggestions, ways) = match router {
         Router::Route => {
             let all: Vec<&'static dyn RouteEngine> = engines().to_vec();
@@ -161,9 +205,12 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
                 suggest_negotiated(drawing, footprints, wanted, None, &mut || budget.go_on());
             (found.map(|n| n.suggestions).unwrap_or_default(), Vec::new())
         }
+        Router::Improve => unreachable!("returned above"),
     };
     Routed {
         suggestions,
+        board: None,
+        swaps: 0,
         ways,
         steps: budget.steps,
         stopped: budget.stopped,

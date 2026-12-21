@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use crate::board::{strip_copper, Ready};
-use crate::judge::judge;
+use crate::judge::{judge, judge_drawing, judge_routed};
 use crate::result::{Budget, ResultLine};
 use crate::routers::{self, route, Way};
 
@@ -37,8 +37,13 @@ fn every_router_routes(board: &Ready, what: &str) {
     assert!(!board.wanted.is_empty(), "{what}: nothing to route");
     for router in routers::ALL {
         let first = route(router, board, &steps(crate::DEFAULT_STEPS));
-        assert!(!first.stopped, "{what} {}: stopped", router.name());
-        let judged = judge(board, &first.suggestions);
+        // Improve carries on to its budget, where the others end.
+        assert!(
+            !first.stopped || router == routers::Router::Improve,
+            "{what} {}: stopped",
+            router.name()
+        );
+        let judged = judge_routed(board, &first);
         assert_eq!(judged.open, 0, "{what} {}: open", router.name());
         assert_eq!(
             judged.gate,
@@ -47,10 +52,7 @@ fn every_router_routes(board: &Ready, what: &str) {
             router.name(),
             judged.gate_by_rule
         );
-        let again = judge(
-            board,
-            &route(router, board, &steps(crate::DEFAULT_STEPS)).suggestions,
-        );
+        let again = judge_routed(board, &route(router, board, &steps(crate::DEFAULT_STEPS)));
         assert_eq!(
             judged.copper,
             again.copper,
@@ -78,6 +80,63 @@ fn a_router_stops_at_its_budget() {
     let routed = route(routers::Router::SuggestTopo, &board, &steps(0));
     assert!(routed.stopped);
     assert_eq!(routed.steps, 1);
+}
+
+#[test]
+fn improve_takes_no_more_steps_than_route_takes_to_finish() {
+    let board = ready("two_parts.kicad_pcb", Some("two_parts.kicad_pro"));
+    let most = routers::route_steps(&board);
+    let all = route(routers::Router::Route, &board, &steps(u64::MAX));
+    assert_eq!((all.steps, all.stopped), (most, false));
+    // One ask past the last step is the one told no.
+    let ours = route(routers::Router::Improve, &board, &steps(u64::MAX));
+    assert!(ours.steps <= most + 1, "{} of {most}", ours.steps);
+    let few = route(routers::Router::Improve, &board, &steps(3));
+    assert!(few.stopped && few.steps <= 4, "{}", few.steps);
+}
+
+#[test]
+fn a_board_is_judged_the_same_as_the_suggestions_laid_on_it() {
+    for name in ["two_parts.kicad_pcb", "four_layer.kicad_pcb"] {
+        let board = ready(name, None);
+        let routed = route(routers::Router::SuggestTopo, &board, &steps(u64::MAX));
+        let by_routes = judge(&board, &routed.suggestions);
+        let by_board = judge_drawing(&board, &by_routes.laid);
+        assert_eq!(by_board.copper, by_routes.copper, "{name}");
+        assert_eq!(
+            (by_board.open, by_board.gate, by_board.vias),
+            (by_routes.open, by_routes.gate, by_routes.vias)
+        );
+        assert_eq!(
+            (by_board.bends, by_board.sharp),
+            (by_routes.bends, by_routes.sharp)
+        );
+        assert!((by_board.length_mm - by_routes.length_mm).abs() < 1e-9);
+        assert!((by_board.worst_detour - by_routes.worst_detour).abs() < 1e-9);
+        assert!((by_board.direct_mm - by_routes.direct_mm).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn a_router_is_compared_with_another() {
+    let of = |router: &str, open: usize| ResultLine {
+        router: router.into(),
+        ..scored("a", 9, open, 0, 10.0, 1.0)
+    };
+    let run = side("run", vec![of("route", 2), of("improve", 0)], steps(5));
+    let asked = crate::compare::Asked {
+        router: Some("improve".into()),
+        base_router: Some("route".into()),
+        ..Default::default()
+    };
+    let report = crate::compare::compare(&run, &run, &asked).unwrap();
+    assert!(
+        report.text.contains("# run `route` → run `improve`"),
+        "{}",
+        report.text
+    );
+    assert!(report.text.contains("### Better (1)"), "{}", report.text);
+    assert!(!report.dropped);
 }
 
 #[test]

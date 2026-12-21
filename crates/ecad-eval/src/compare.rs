@@ -76,6 +76,8 @@ impl Side {
 pub struct Asked {
     /// Only this router.
     pub router: Option<String>,
+    /// The base's router to set `router` against, when it's another.
+    pub base_router: Option<String>,
     /// Go on though the budgets or settings differ.
     pub anyway: bool,
     /// Colour worse red and better green (a terminal).
@@ -92,6 +94,29 @@ pub struct Report {
 
 /// `base` against `new`, as Markdown (coloured when `asked.colour`).
 pub fn compare(base: &Side, new: &Side, asked: &Asked) -> Result<Report> {
+    if let (Some(from), Some(to)) = (&asked.base_router, &asked.router) {
+        // The base's lines of that router stand in for this one's.
+        let mut lines: Vec<ResultLine> = base.lines.clone();
+        lines.retain(|l| l.router == *from);
+        lines.iter_mut().for_each(|l| l.router = to.clone());
+        let base = Side {
+            label: format!("{} `{from}`", base.label),
+            header: base.header.clone(),
+            lines,
+            dir: None,
+        };
+        let new = Side {
+            label: format!("{} `{to}`", new.label),
+            header: new.header.clone(),
+            lines: new.lines.clone(),
+            dir: new.dir.clone(),
+        };
+        let asked = Asked {
+            base_router: None,
+            ..asked.clone()
+        };
+        return compare(&base, &new, &asked);
+    }
     let (hb, hn) = (&base.header, &new.header);
     let mut text = String::new();
     let mut refusals = Vec::new();

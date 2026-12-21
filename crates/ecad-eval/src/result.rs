@@ -50,6 +50,9 @@ pub struct ResultLine {
     pub sharp: usize,
     pub worst_detour: f64,
     pub steps: u64,
+    /// Pin and gate swaps it made (Improve).
+    #[serde(skip_serializing_if = "is_none_made")]
+    pub swaps: usize,
     pub route_s: f64,
     /// CPU time routing, every thread; `None` where it can't be read.
     pub cpu_s: Option<f64>,
@@ -182,6 +185,10 @@ pub struct Machine {
 
 fn is_first(pass: &usize) -> bool {
     *pass <= 1
+}
+
+fn is_none_made(swaps: &usize) -> bool {
+    *swaps == 0
 }
 
 /// `x` to `places` decimal places, for lines a person reads.

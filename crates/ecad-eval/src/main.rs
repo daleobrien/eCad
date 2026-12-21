@@ -24,7 +24,7 @@
 //!   `results.jsonl` (`results.<pass>.jsonl` for repeats), `repeat.txt`,
 //!   `notes/<board>.txt` and `svg/<board>.<router>.svg`.
 //!
-//! - `ecad-eval compare <base> <new> [--router r] [--md file]
+//! - `ecad-eval compare <base> <new> [--router r [--base-router r]] [--md file]
 //!   [--fail-on-worse] [--anyway]` sets two runs (each a run under
 //!   `evals/`, a folder, or a `baseline.json`) side by side per router:
 //!   totals, ratios and a verdict, then the boards worse and better (E2).
@@ -137,7 +137,7 @@ const USAGE: &str = "usage:
                 [--steps N | --seconds S] [--jobs N] [--threads N]
                 [--limit S] [--extra a.ecad,…] [--repeat N] [--resume]
                 [--pictures failed|all] [--settings file.json] [--corpus dir]
-  ecad-eval compare <base> <new> [--router r] [--md file]
+  ecad-eval compare <base> <new> [--router r [--base-router r]] [--md file]
                 [--fail-on-worse] [--anyway] [--corpus dir]
   ecad-eval baseline <run> [--out file]
   ecad-eval split [--out file] [--check] [--corpus dir]
@@ -147,7 +147,7 @@ const USAGE: &str = "usage:
                 --boards, --corpus
     (a <run> is a folder under evals/ or a path; a <base> or <new> may
     also be a baseline .json file)
-routers: route, suggest-topo, suggest-maze, pathfinder";
+routers: route, suggest-topo, suggest-maze, pathfinder, improve";
 
 /// Flags that take no value.
 const SWITCHES: [&str; 6] = [
@@ -665,12 +665,16 @@ fn compare_runs(base: &str, new: &str, flags: &Flags) -> Result<()> {
     );
     let mut asked = compare::Asked {
         router: flags.get("router").map(str::to_string),
+        base_router: flags.get("base-router").map(str::to_string),
         anyway: flags.has("anyway"),
         colour: std::io::stdout().is_terminal(),
         groups: flags
             .corpus()?
             .map_or_else(Vec::new, |c| score::corpus_groups(&c)),
     };
+    if asked.base_router.is_some() && asked.router.is_none() {
+        bail!("--base-router needs --router, the new side's\n{USAGE}");
+    }
     let report = compare::compare(&base, &new, &asked)?;
     print!("{}", report.text);
     if let Some(md) = flags.get("md") {
@@ -1071,7 +1075,7 @@ fn route_and_judge(
     let routed = routers::route(router, ready, budget);
     let route_s = started.elapsed().as_secs_f64();
     let cpu_s = cpu.zip(cpu_seconds()).map(|(a, b)| b - a);
-    let judged = judge::judge(ready, &routed.suggestions);
+    let judged = judge::judge_routed(ready, &routed);
     if std::env::var_os("ECAD_EVAL_SHOW").is_some() {
         for problem in &judged.gate_problems {
             eprintln!("  {id} {} {problem}", router.name());
@@ -1111,6 +1115,7 @@ fn route_and_judge(
         sharp: judged.sharp,
         worst_detour: rounded(judged.worst_detour, 3),
         steps: routed.steps,
+        swaps: routed.swaps,
         route_s: rounded(route_s, 3),
         cpu_s: cpu_s.map(|s| rounded(s, 3)),
         fill_s: rounded(ready.fill_s, 3),

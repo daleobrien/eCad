@@ -5,9 +5,12 @@
 use std::collections::HashMap;
 
 use ecad_core::connections::Connections;
+use ecad_core::engine::{MAZE, TOPOLOGICAL};
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
-use ecad_core::suggest::{best_first, candidates_each};
+use ecad_core::suggest::{
+    best_first, candidates_each, candidates_every, candidates_every_from, Resume,
+};
 use ecad_core::{Board, BoardCopper, BoardPlacement, Pt};
 use uuid::Uuid;
 
@@ -201,6 +204,65 @@ fn the_ways_are_ranked_clean_and_complete_first() {
     let mut with_short = found.clone();
     with_short.push(short);
     assert_eq!(*best_first(&with_short).last().unwrap(), found.len());
+}
+
+#[test]
+fn a_run_stopped_and_carried_on_finds_what_one_let_run_does() {
+    let (drawing, footprints) = crossed();
+    let wanted: Vec<_> = Connections::new(&BoardCopper::new(&drawing, &footprints))
+        .list
+        .iter()
+        .map(|c| (c.from.clone(), c.to.clone()))
+        .collect();
+    let engines = [
+        &TOPOLOGICAL as &'static dyn ecad_core::engine::RouteEngine,
+        &MAZE,
+    ];
+    let whole = candidates_every(
+        &drawing,
+        &footprints,
+        &wanted,
+        &engines,
+        None,
+        &mut || true,
+        &mut |_| {},
+    );
+    // Stop a few steps into the run, partway through a stage.
+    let mut steps = 0;
+    let mut stages = 0;
+    let found = candidates_every_from(
+        &drawing,
+        &footprints,
+        &wanted,
+        &engines,
+        None,
+        &Resume::default(),
+        &mut || {
+            steps += 1;
+            steps < 2 * wanted.len() + 2
+        },
+        &mut |_| {},
+        &mut |n| stages = n,
+    );
+    assert_eq!(stages, 1, "the first stage finished, the second cut short");
+    assert!(found.len() < whole.len());
+    // Carry on: the rest come, none handed over twice.
+    let mut handed = Vec::new();
+    let mut last = 0;
+    let rest = candidates_every_from(
+        &drawing,
+        &footprints,
+        &wanted,
+        &engines,
+        None,
+        &Resume { found, stages },
+        &mut || true,
+        &mut |c| handed.push(c.name.clone()),
+        &mut |n| last = n,
+    );
+    assert_eq!(names(&rest), names(&whole));
+    assert!(handed.iter().all(|n| n != &whole[0].name));
+    assert!(last > stages);
 }
 
 fn names(found: &[ecad_core::suggest::Candidate]) -> Vec<&str> {

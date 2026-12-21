@@ -214,6 +214,7 @@ pub fn candidates_among(
         wanted,
         engines,
         (false, None),
+        (&Resume::default(), &mut |_| {}),
         each,
         done,
     )
@@ -233,12 +234,53 @@ pub fn candidates_every(
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
+    candidates_every_from(
+        drawing,
+        footprints,
+        wanted,
+        engines,
+        push,
+        &Resume::default(),
+        each,
+        done,
+        &mut |_| {},
+    )
+}
+
+/// Where a stopped [`candidates_every`] run got to, to carry on from: the
+/// ways it found and how many of its stages it finished. A stage is one
+/// engine with one order (with its rip-up twin), then Bus, PathFinder and
+/// Tree search; a stage cut short is run again from its start.
+#[derive(Clone, Debug, Default)]
+pub struct Resume {
+    pub found: Vec<Candidate>,
+    pub stages: usize,
+}
+
+/// [`candidates_every`] carrying on from `from`: the stages it finished are
+/// skipped (they don't count in `each`), its ways kept and not handed to
+/// `done` again. `finished` hears the number of stages finished, this run
+/// and before, as each ends. Stopped and carried on, a run finds the same
+/// ways as one let run.
+#[allow(clippy::too_many_arguments)]
+pub fn candidates_every_from(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    engines: &[&'static dyn RouteEngine],
+    push: Option<&Pushable>,
+    from: &Resume,
+    each: &mut dyn FnMut() -> bool,
+    done: &mut dyn FnMut(&Candidate),
+    finished: &mut dyn FnMut(usize),
+) -> Vec<Candidate> {
     ways(
         drawing,
         footprints,
         wanted,
         engines,
         (true, push),
+        (from, finished),
         each,
         done,
     )
@@ -289,6 +331,7 @@ fn ways(
     wanted: &[(End, End)],
     engines: &[&'static dyn RouteEngine],
     (every, push): (bool, Option<&Pushable>),
+    (from, finished): (&Resume, &mut dyn FnMut(usize)),
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
@@ -299,11 +342,17 @@ fn ways(
     let Some(board) = drawing.pages[page].board.as_ref() else {
         return Vec::new();
     };
-    let mut out: Vec<Candidate> = Vec::new();
+    let mut out: Vec<Candidate> = from.found.clone();
+    // Stages counted as they come, those `from` finished skipped.
+    let mut stage = 0;
     let several = engines.len() > 1;
     for (e, engine) in engines.iter().enumerate() {
         for (s, sequencer) in sequencers().iter().enumerate() {
             if !tries(board, *engine, *sequencer, e, s, every) {
+                continue;
+            }
+            stage += 1;
+            if stage <= from.stages {
                 continue;
             }
             let order = sequencer.order(board, wanted);
@@ -331,6 +380,7 @@ fn ways(
                     return out;
                 }
                 keep(&mut out, done, score(drawing, footprints, &name, found));
+                finished(stage);
                 continue;
             }
             // Best of all: the plain way, then its rip-up twin carrying on
@@ -365,13 +415,16 @@ fn ways(
                     return out;
                 }
             }
+            finished(stage);
         }
     }
     if every {
         // Bus, only where there's a bundle to lay as one.
-        let share = BUS_SHARE * wanted.len();
+        stage += 1;
+        let run = stage > from.stages;
+        let share = if run { BUS_SHARE * wanted.len() } else { 0 };
         let mut made = 0;
-        if !bus_bundles(wanted).is_empty() {
+        if run && !bus_bundles(wanted).is_empty() {
             let order = ShortestFirst.order(board, wanted);
             let engine = engines.first().copied().unwrap_or_else(default_engine);
             let mut counted = || {
@@ -396,12 +449,21 @@ fn ways(
         }
         // PathFinder, only where no way routed everything cleanly: there
         // it can only gain on quality, for a Maze pass's time.
-        let share = PATHFINDER_SHARE * wanted.len();
+        if run {
+            finished(stage);
+        }
+        stage += 1;
+        let run = stage > from.stages;
+        let share = if run {
+            PATHFINDER_SHARE * wanted.len()
+        } else {
+            0
+        };
         let clean = out
             .iter()
             .any(|c| c.routed == c.suggestions.len() && c.clashes == 0);
         let mut made = 0;
-        if !clean && wanted.len() <= tuning::current().best.pathfinder_most {
+        if run && !clean && wanted.len() <= tuning::current().best.pathfinder_most {
             let order = ShortestFirst.order(board, wanted);
             let mut counted = || {
                 made += 1;
@@ -425,12 +487,20 @@ fn ways(
         // Tree search, only where no way routed everything cleanly and the
         // order decided something: a connection the best way left unrouted,
         // another way routed.
-        let share = MCTS_SHARE * wanted.len();
+        if run {
+            finished(stage);
+        }
+        stage += 1;
+        let run = stage > from.stages;
+        let share = if run { MCTS_SHARE * wanted.len() } else { 0 };
         let clean = out
             .iter()
             .any(|c| c.routed == c.suggestions.len() && c.clashes == 0);
         let mut made = 0;
-        if !clean && wanted.len() <= tuning::current().best.pathfinder_most && order_mattered(&out)
+        if run
+            && !clean
+            && wanted.len() <= tuning::current().best.pathfinder_most
+            && order_mattered(&out)
         {
             let order = ShortestFirst.order(board, wanted);
             let mut counted = || {
@@ -468,6 +538,9 @@ fn ways(
             if !each() {
                 return out;
             }
+        }
+        if run {
+            finished(stage);
         }
     }
     out

@@ -2413,3 +2413,10 @@ original Swift sources have been removed from the repository.
 - While ways are listed, Route all's place holds **Lay all N**, **↻ Route again** and **×** (mid-run, **Lay best so far** and **Stop**), so laying sits beside routing.
 - `sheet_view/candidates_card.rs`: `SortBy`, `ordered`, `shade`, `short_name`, `candidate_table`, `SheetView::candidate_buttons` (used by `connections_card`); `palette::ERROR_BG`. No saved field.
 - Tests: `table_tests` (cells shade by their column's range; short names).
+
+### 2026-12-21 — Route button with states; resume a stopped run
+
+- The Route button goes through four states in one place: Idle (▶ Route all), Running (fills as the run goes, ■ stops it and keeps the ways found), Stopped (▶ Resume carries on, ×), Done (Lay, ×). Lay best so far and Route again are gone; the toolbar no longer shows Route's run (other routing jobs still show there). The ways come into the table as they're found.
+- Core: `suggest::candidates_every_from` carries a run on from a `Resume` (the ways found and the stages finished), skipping the finished stages: each engine with each order (with its rip-up twin), then Bus, PathFinder, Tree search. A stage cut short runs again from its start. `candidates_every` is it from the start.
+- App: `candidates_card::route_button`, `SheetView::run_candidates` / `resume_candidates`, `Candidates` keeps what it routes, the engines and push, and how far it reached; `routing_job::run_routing_at` starts progress partway and can leave the toolbar to the card (`card_job_progress`). New icons `Icon::Play`, `Icon::Stop`. No saved field.
+- Tests: `tests/candidates.rs` `a_run_stopped_and_carried_on_finds_what_one_let_run_does`.

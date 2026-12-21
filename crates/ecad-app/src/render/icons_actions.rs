@@ -366,6 +366,19 @@ pub(crate) fn action_shape(
             icon_dot(fill, sp.pt(3.0, 5.0), 2.2 * s);
             icon_dot(fill, sp.pt(17.0, 20.0), 2.2 * s);
         }
+        Icon::Play => {
+            // A solid triangle, pointing right.
+            icon_poly(fill, sp, &[(7.0, 4.0), (20.0, 12.0), (7.0, 20.0)], true);
+        }
+        Icon::Stop => {
+            // A solid square.
+            icon_poly(
+                fill,
+                sp,
+                &[(6.0, 6.0), (18.0, 6.0), (18.0, 18.0), (6.0, 18.0)],
+                true,
+            );
+        }
         Icon::SwapPins => {
             // An arrow to the right above one to the left.
             icon_line(stroke, sp, (4.0, 16.0), (20.0, 16.0));

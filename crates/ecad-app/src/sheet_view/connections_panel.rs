@@ -131,9 +131,17 @@ impl SheetView {
                 .children(candidate_buttons.unwrap_or_else(|| {
                     (wanted > 0)
                         .then(|| {
-                            action_button_at(cx, "route", 0, label, !comparing, |this, cx| {
-                                this.start_candidates(cx)
-                            })
+                            super::candidates_card::route_button(
+                                cx,
+                                Icon::Play,
+                                label,
+                                None,
+                                (
+                                    "Route",
+                                    "Route the connections with every engine every way, and list the ways found.",
+                                ),
+                                |this, cx| this.start_candidates(cx),
+                            )
                             .into_any_element()
                         })
                         .into_iter()

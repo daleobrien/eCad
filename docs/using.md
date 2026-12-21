@@ -1400,9 +1400,14 @@ the same control: a grey strip with the chosen option raised in white.
   just it. When one way leaves a connection unrouted that another
   routed, Route also tries **Tree search**: the stuck connections and the
   routes in their way laid again in many orders, each by either engine,
-  the best kept; it shows as one more way. While it runs the card says
-  how many ways are
-  done; **Stop** and **Lay best so far** stand where Route was. When it
+  the best kept; it shows as one more way. While it runs the Route
+  button fills up and says how many ways are done ("■ Routing 7 / 18");
+  the ways found come into the table as they're found. Click it (■) to
+  stop: the ways found are kept, and the button says "▶ Resume 7 / 18".
+  Click it again to carry on where it stopped (a way it was partway
+  through starts again), or **×** (or **Esc**) to put them away. While
+  stopped you can click a way to see it, but laying waits for the run to
+  end. When it
   ends the best way is shown as ghosts and the top five are listed in a
   table (**Show all** for the rest): each way's name (Topological is
   "Topo", PathFinder "Path"; hover for the full name and its figures),
@@ -1421,10 +1426,9 @@ the same control: a grey strip with the chosen option raised in white.
   **↑**/**↓**, to see it as ghosts instead; **Lay** (or **Return**) lays
   every connection the one shown routed, as one undo; the button says how
   many ("Lay all 12", or "Lay 30 of 40 routed", the rest left to route).
-  Lay stands where Route was, with **Route again** beside it and **×**
-  (or **Esc**) to put them away. While the run is going, **Lay best so
-  far** stops it and lays the best way found until then, and **Stop**
-  puts them all away. Nothing is laid until you choose; changing the
+  Lay stands where Route was, with **×** (or **Esc**) to put them away;
+  to route again, put them away and click ▶ **Route all**. Routing an
+  unchanged board again finds the same ways. Nothing is laid until you choose; changing the
   board drops them.
   When no way routes anything there is nothing to lay: the card lists
   each engine's reasons instead (a clearance one says which part to

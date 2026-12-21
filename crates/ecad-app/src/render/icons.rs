@@ -80,6 +80,10 @@ pub enum Icon {
     ShowRouter,
     /// Two arrows, one each way: make a pin swap.
     SwapPins,
+    /// A solid triangle pointing right: start, or carry on.
+    Play,
+    /// A solid square: stop.
+    Stop,
     /// A solid square: pours shown solid.
     ShadeSolid,
     /// Two squares seen through each other: pours shown see-through.
@@ -181,6 +185,8 @@ impl Icon {
             Icon::ShowCongestion => "Show congestion",
             Icon::ShowRouter => "Show the new router",
             Icon::SwapPins => "Swap",
+            Icon::Play => "Start",
+            Icon::Stop => "Stop",
             Icon::ShadeSolid => "Solid",
             Icon::ShadeSeeThrough => "See-through",
             Icon::ShadeFaint => "Faint",
@@ -533,7 +539,9 @@ pub fn paint_icon(
         | Icon::ShowBundle
         | Icon::ShowCongestion
         | Icon::ShowRouter
-        | Icon::SwapPins => {
+        | Icon::SwapPins
+        | Icon::Play
+        | Icon::Stop => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::ShadeSolid

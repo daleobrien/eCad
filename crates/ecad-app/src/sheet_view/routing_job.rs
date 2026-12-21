@@ -2,7 +2,8 @@
 //! Connections card's Route buttons, Re-route, Tab, letting go of a route
 //! drag) runs away from the screen, one job at a time, so the window never
 //! stops answering. The toolbar shows the job going: what it is, how far
-//! it's got and a **Stop** button. When it finishes, its result is used
+//! it's got and a **Stop** button, unless the card that started it shows
+//! that itself (Route's run, [`SheetView::run_routing_at`]). When it finishes, its result is used
 //! only if the board is still as it was when it started; a job started
 //! while another runs stops the other. One that ran a while and ends with
 //! its window in the background posts a notification (`job_notice.rs`).
@@ -36,7 +37,7 @@ impl Progress {
         self.stop.load(Ordering::Relaxed)
     }
 
-    fn done(&self) -> usize {
+    pub(crate) fn done(&self) -> usize {
         self.done.load(Ordering::Relaxed)
     }
 }
@@ -48,6 +49,9 @@ pub(crate) struct RoutingJob {
     total: usize,
     progress: Progress,
     id: u64,
+    /// Whether the card that started it shows its progress, so the
+    /// toolbar doesn't (Route's run, on its button).
+    in_card: bool,
 }
 
 impl SheetView {
@@ -64,15 +68,32 @@ impl SheetView {
         apply: impl FnOnce(&mut SheetView, T, bool, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.run_routing_at(label, total, (0, false), work, apply, cx);
+    }
+
+    /// [`Self::run_routing`], its progress starting at `start` pieces done
+    /// (carrying on from where an earlier run stopped), and with `in_card`
+    /// shown by the card that started it instead of the toolbar.
+    pub(crate) fn run_routing_at<T: Send + 'static>(
+        &mut self,
+        label: impl Into<String>,
+        total: usize,
+        (start, in_card): (usize, bool),
+        work: impl FnOnce(&Progress) -> T + Send + 'static,
+        apply: impl FnOnce(&mut SheetView, T, bool, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         self.stop_routing();
         self.routing_jobs += 1;
         let id = self.routing_jobs;
         let progress = Progress::default();
+        progress.done.store(start, Ordering::Relaxed);
         self.routing_job = Some(RoutingJob {
             label: label.into(),
             total,
             progress: progress.clone(),
             id,
+            in_card,
         });
         let made_from: Weak<Drawing> = Arc::downgrade(&self.drawing);
         let result: Arc<Mutex<Option<T>>> = Arc::default();
@@ -143,7 +164,7 @@ impl SheetView {
 
     /// The toolbar's view of the job going: what, how far, and Stop.
     pub(crate) fn routing_status(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let job = self.routing_job.as_ref()?;
+        let job = self.routing_job.as_ref().filter(|j| !j.in_card)?;
         let done = job.progress.done().min(job.total);
         let text = if job.total > 1 {
             format!(
@@ -191,6 +212,12 @@ impl SheetView {
                     |this, cx| this.stop_job(cx),
                 )),
         )
+    }
+
+    /// How far the job a card shows has got: pieces done, and of how many.
+    pub(crate) fn card_job_progress(&self) -> Option<(usize, usize)> {
+        let job = self.routing_job.as_ref().filter(|j| j.in_card)?;
+        Some((job.progress.done().min(job.total), job.total))
     }
 
     /// **Stop**: stop the job going, keeping what it has handed over so

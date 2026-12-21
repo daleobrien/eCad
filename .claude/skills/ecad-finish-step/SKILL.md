@@ -40,10 +40,6 @@ all tests). On failure, read the log around `error`/`warning` lines. Common
 clippy catches: `type_complexity` (let the type be inferred or add a `type`
 alias), unused imports after a UI change, a local shadowing a function name.
 
-When searching the log, quote patterns or add a regex metacharacter (e.g.
-`'^(error|warning)\b'`); a bare word that matches a symbol name is blocked by
-the Gortex hook, and the whole command with it.
-
 ## 4. Report
 
 Say what changed, that `make check` passed, and what was **not** checked

@@ -63,8 +63,6 @@ ecad-app       calls the glue moved into core (A2, A5) and the edits (A6)
   Homebrew's stable cargo shadows it otherwise. It must pass, with no
   warnings, at the end of each step.
 - Don't commit unless the user asks. Never push.
-- Gortex hooks block `grep` on indexed symbol names: use the Gortex MCP
-  tools, or add `\b` to the pattern.
 - Plain style in comments and docs: say what a thing is for, in short
   sentences, millimetres for distances. Every new file starts with a
   `//!` doc.

@@ -2420,3 +2420,8 @@ original Swift sources have been removed from the repository.
 - Core: `suggest::candidates_every_from` carries a run on from a `Resume` (the ways found and the stages finished), skipping the finished stages: each engine with each order (with its rip-up twin), then Bus, PathFinder, Tree search. A stage cut short runs again from its start. `candidates_every` is it from the start.
 - App: `candidates_card::route_button`, `SheetView::run_candidates` / `resume_candidates`, `Candidates` keeps what it routes, the engines and push, and how far it reached; `routing_job::run_routing_at` starts progress partway and can leave the toolbar to the card (`card_job_progress`). New icons `Icon::Play`, `Icon::Stop`. No saved field.
 - Tests: `tests/candidates.rs` `a_run_stopped_and_carried_on_finds_what_one_let_run_does`.
+
+### 2026-12-21 — Route button counts in percent
+
+- The Route button said how many ways were done ("Routing 7 / 18"), which sat at 0 while the first way ran. It now says how far the run has got as a percentage of connections routed ("Routing 38%", "Resume 38%"), which moves with every connection, held below 100 until the run ends. `candidates_card::percent`. No saved field.
+- Tests: `table_tests::the_route_button_counts_every_connection`.

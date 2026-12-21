@@ -459,7 +459,7 @@ impl SheetView {
                 route_button(
                     cx,
                     Icon::Stop,
-                    format!("Routing {} / {of}", (done / per).min(of)),
+                    format!("Routing {}%", percent(done, total)),
                     Some((done as f32 / total.max(1) as f32, true)),
                     (
                         "Stop",
@@ -477,7 +477,7 @@ impl SheetView {
                 route_button(
                     cx,
                     Icon::Play,
-                    format!("Resume {} / {of}", (steps / per).min(of)),
+                    format!("Resume {}%", percent(steps, per * of)),
                     Some((steps as f32 / (per * of).max(1) as f32, false)),
                     (
                         "Carry on",
@@ -517,6 +517,16 @@ impl SheetView {
         );
         Some(out)
     }
+}
+
+/// How far a run has got, `done` steps of `total` (a step is one
+/// connection routed one way), as a whole percent: it moves with every
+/// connection, not only when a way ends. Never 100 before the end.
+fn percent(done: usize, total: usize) -> usize {
+    if total == 0 {
+        return 0;
+    }
+    (done * 100 / total).min(99)
 }
 
 /// How wide the Route button is, in every state, so it doesn't jump.
@@ -833,7 +843,19 @@ fn engines_named(list: &[Candidate]) -> bool {
 
 #[cfg(test)]
 mod table_tests {
-    use super::{shade, short_name, Shade};
+    use super::{percent, shade, short_name, Shade};
+
+    #[test]
+    fn the_route_button_counts_every_connection() {
+        // 30 connections, 18 ways: six connections in shows 1%, long
+        // before the first way (30 of them) ends.
+        assert_eq!(percent(0, 540), 0);
+        assert_eq!(percent(6, 540), 1);
+        assert_eq!(percent(270, 540), 50);
+        // Not 100 until it's done; nothing to count is 0.
+        assert_eq!(percent(540, 540), 99);
+        assert_eq!(percent(3, 0), 0);
+    }
 
     #[test]
     fn cells_shade_by_where_they_fall_between_best_and_worst() {

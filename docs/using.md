@@ -1401,9 +1401,9 @@ the same control: a grey strip with the chosen option raised in white.
   routed, Route also tries **Tree search**: the stuck connections and the
   routes in their way laid again in many orders, each by either engine,
   the best kept; it shows as one more way. While it runs the Route
-  button fills up and says how many ways are done ("■ Routing 7 / 18");
+  button fills up and says how far it has got ("■ Routing 38%", moving with every connection routed);
   the ways found come into the table as they're found. Click it (■) to
-  stop: the ways found are kept, and the button says "▶ Resume 7 / 18".
+  stop: the ways found are kept, and the button says "▶ Resume 38%".
   Click it again to carry on where it stopped (a way it was partway
   through starts again), or **×** (or **Esc**) to put them away. While
   stopped you can click a way to see it, but laying waits for the run to

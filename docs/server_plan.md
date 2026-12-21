@@ -312,8 +312,8 @@ reading, checks and exports; `crates/ecad-server` with `spec` only;
   open drawing, so a session stays at revision 1 until A5 and A6, which
   must move it on and drop what `session.rs` keeps worked out.*
 - *Reading a KiCad board file moved into core too.*
-- *Still to do: the run of the app (undo, costs, SVG export). The
-  screen was locked; its tests pass.*
+- *The run of the app, on a copy of 36Keys: undo, redo and the History
+  card's branches, the cost card, teardrops and SVG export all work.*
 
 - `crates/ecad-api` (library), on `ecad-core`, `serde`, `serde_json`,
   `schemars`, `uuid`, `anyhow`. A workspace member; `make check` covers

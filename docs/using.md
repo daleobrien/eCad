@@ -1356,8 +1356,13 @@ the same control: a grey strip with the chosen option raised in white.
   via is on, at the via, so the route reuses it rather than adding a
   second beside it with a stub of track to the pad's middle. A route
   that needs a via of its own at a pad puts it in the pad's middle where
-  one fits there. Re-route leaves a via another route still uses. A
-  connection the pour already makes is left out. The Route buttons and
+  one fits there. Two pads of one net that overlap on opposite faces
+  (footprints on both sides, at one spot or a little apart) are joined by
+  one via lying all inside both, with no track, whether or not either is
+  routed elsewhere already: as near halfway between their middles as it
+  fits. Where they overlap too little for a whole via, they're routed
+  as any other connection. Re-route leaves a via another
+  route still uses. A connection the pour already makes is left out. The Route buttons and
   **Re-route** do the same. **Return** (or **Accept all**) lays them all as one
   undo, clicking a ghost lays just that one, and **Esc** (or **Dismiss**)
   drops them; changing the board drops them too. One it can't route gets a

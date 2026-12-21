@@ -43,7 +43,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Routing: `topo/` (the new router's map), `engine/` (engines: Topological,
   Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`), `suggest/`
   (Suggest, Compare's `candidates`, Sketch, Paint, rip-up, bus, tree search,
-  push fallback), `laid/` (routes laid, reflow), `shove/` (push and shove),
+  push fallback, `overlap.rs` a via in pads overlapping on opposite faces), `laid/` (routes laid, reflow), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.

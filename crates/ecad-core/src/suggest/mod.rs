@@ -10,6 +10,7 @@ pub mod cost;
 mod mcts;
 mod negotiate;
 mod nudge;
+mod overlap;
 mod paint;
 pub mod pair;
 mod pour_link;
@@ -135,17 +136,25 @@ fn pads_at(copper: &BoardCopper, at: Pt) -> impl Iterator<Item = usize> + '_ {
 
 /// The pads a connection from `a` to `b` joins: of the pads centred at
 /// each, a pair on one net when there is one (footprints on both faces can
-/// stack pads of different nets at one spot), else the first at each.
+/// stack pads of different nets at one spot), else the first at each. Of
+/// such pairs, two pads not joined yet come first: footprints on both
+/// faces can also stack two pads of one net at one spot, a connection with
+/// `a` and `b` the same that only a via makes, never one pad twice.
 pub(crate) fn end_pads(copper: &BoardCopper, a: Pt, b: Pt) -> (Option<usize>, Option<usize>) {
-    for i in pads_at(copper, a) {
-        let Some(net) = copper.pads[i].net else {
-            continue;
-        };
-        if let Some(j) = pads_at(copper, b).find(|&j| copper.pads[j].net == Some(net)) {
-            return (Some(i), Some(j));
-        }
-    }
-    (pads_at(copper, a).next(), pads_at(copper, b).next())
+    let pair = |apart: bool| {
+        pads_at(copper, a).find_map(|i| {
+            let net = copper.pads[i].net?;
+            pads_at(copper, b)
+                .find(|&j| {
+                    copper.pads[j].net == Some(net)
+                        && (!apart || copper.group[i] != copper.group[j])
+                })
+                .map(|j| (Some(i), Some(j)))
+        })
+    };
+    pair(true)
+        .or_else(|| pair(false))
+        .unwrap_or((pads_at(copper, a).next(), pads_at(copper, b).next()))
 }
 
 /// The pad centred at `at` on any of `layers` (a bitmask), as a reference
@@ -223,6 +232,10 @@ pub fn route_along(
     request: Request,
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
+    // Pads overlapping on opposite faces: one via in both makes it.
+    if let Some(laying) = overlap::overlap_laying(router, setup, &style_of, request) {
+        return Ok(laying);
+    }
     let job = Job {
         router,
         setup,

@@ -2406,3 +2406,10 @@ original Swift sources have been removed from the repository.
 
 - The Pours card shows its settings by pictures instead of words: Show's four shades (solid, see-through, faint, hatched) as icons, so the strip no longer runs off the card; the net, priority, gap and spokes each behind a small icon with its name in a tooltip, priority, gap and spokes on one line; the layers with their colour dots; Islands as two icons beside the fill's area.
 - Nine new icons, drawn in `render/icons_pour.rs` (`ShadeSolid`…`ShadeHatched`, `PourPriority`, `PourGap`, `PourSpokes`, `IslandsRemove`, `IslandsKeep`). `PourShade` gives its icon and tooltip; `Choice::into_content` lets a chooser wrap a choice (the layer swatches).
+
+### 2026-12-21 — Candidates as a table; Lay beside Route again
+
+- Route's ways are listed as a table instead of cards: way, Done, mm, Vias and a score bar (the best quality over the way's, so the best fills it), each cell shaded green, amber or red by where it falls between its column's best and worst. A heading sorts by its column, best first; ↑ ↓ step in the order shown. Done shades by connections left unrouted, red text for clashes. Names are shortened ("Topo · Short"), the full name and figures in tooltips. Five rows before Show all.
+- While ways are listed, Route all's place holds **Lay all N**, **↻ Route again** and **×** (mid-run, **Lay best so far** and **Stop**), so laying sits beside routing.
+- `sheet_view/candidates_card.rs`: `SortBy`, `ordered`, `shade`, `short_name`, `candidate_table`, `SheetView::candidate_buttons` (used by `connections_card`); `palette::ERROR_BG`. No saved field.
+- Tests: `table_tests` (cells shade by their column's range; short names).

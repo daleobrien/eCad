@@ -115,7 +115,9 @@ impl SheetView {
         let faulty = faulty.len() + widen;
         let wanted = self.wanted_connections().len();
         let comparing = self.candidates_listed();
-        let route = (wanted > 0 || faulty > 0).then(|| {
+        // While candidates are listed, Lay and Route again stand here.
+        let candidate_buttons = self.candidate_buttons(cx);
+        let route = (wanted > 0 || faulty > 0 || candidate_buttons.is_some()).then(|| {
             let label = if wanted == connections.list.len() {
                 format!("Route all {wanted}")
             } else {
@@ -126,10 +128,16 @@ impl SheetView {
                 .flex_wrap()
                 .items_center()
                 .gap(px(6.0))
-                .children((wanted > 0).then(|| {
-                    action_button_at(cx, "route", 0, label, !comparing, |this, cx| {
-                        this.start_candidates(cx)
-                    })
+                .children(candidate_buttons.unwrap_or_else(|| {
+                    (wanted > 0)
+                        .then(|| {
+                            action_button_at(cx, "route", 0, label, !comparing, |this, cx| {
+                                this.start_candidates(cx)
+                            })
+                            .into_any_element()
+                        })
+                        .into_iter()
+                        .collect()
                 }))
                 .children((!self.picked_connections.is_empty()).then(|| {
                     action_button(cx, "route-pick-none", "Select none", false, |this, cx| {

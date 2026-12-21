@@ -1402,24 +1402,29 @@ the same control: a grey strip with the chosen option raised in white.
   routes in their way laid again in many orders, each by either engine,
   the best kept; it shows as one more way. While it runs the card says
   how many ways are
-  done, with **Stop**. When it ends the best way is shown as ghosts and
-  the top three are listed best first (**Show all** for the rest), the
-  best marked **Best**, any with clashes in amber. Each lists how many it routed, their length,
-  their vias, and how much room its copper has to spare at its closest
-  to another net (shown when under a millimetre), then its bends (and
-  sharp ones, turning more than 90°, which trap etchant), its worst
-  detour (a connection's length over its straight distance) and a
-  **score**. Best means no clashes first, then the most
+  done; **Stop** and **Lay best so far** stand where Route was. When it
+  ends the best way is shown as ghosts and the top five are listed in a
+  table (**Show all** for the rest): each way's name (Topological is
+  "Topo", PathFinder "Path"; hover for the full name and its figures),
+  how many it routed, its length in millimetres, its vias, and a
+  **score** bar, longer being better. Each cell is shaded green to red
+  against the same column in the other ways; a routed count in red means
+  clashes. Click a heading to sort by it, best first (Done sorts by
+  fewest left unrouted); **↑**/**↓** follow the order shown. Hover the
+  score for its bends (and sharp ones, turning more than 90°, which trap
+  etchant), its worst detour (a connection's length over its straight
+  distance) and the score itself. Best means no clashes first, then the most
   routed, then the lowest score: track length plus 1.5 mm a via, 0.2 mm a
   bend and 5 mm a sharp bend, over the connections' straight length, with
   a little for the worst detour and for room to spare. A score of 1.00 is
-  every connection straight with no vias or bends. Click one, or press
+  every connection straight with no vias or bends. Click a row, or press
   **↑**/**↓**, to see it as ghosts instead; **Lay** (or **Return**) lays
   every connection the one shown routed, as one undo; the button says how
   many ("Lay all 12", or "Lay 30 of 40 routed", the rest left to route).
-  While the run is going, **Lay best so far** stops it and lays the best
-  way found until then (**Stop** puts them all away), and **Dismiss** (or
-  **Esc**) puts them away. Nothing is laid until you choose; changing the
+  Lay stands where Route was, with **Route again** beside it and **×**
+  (or **Esc**) to put them away. While the run is going, **Lay best so
+  far** stops it and lays the best way found until then, and **Stop**
+  puts them all away. Nothing is laid until you choose; changing the
   board drops them.
   When no way routes anything there is nothing to lay: the card lists
   each engine's reasons instead (a clearance one says which part to

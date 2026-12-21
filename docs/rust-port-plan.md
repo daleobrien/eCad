@@ -2517,3 +2517,11 @@ original Swift sources have been removed from the repository.
 - `ecad-server`: the MCP instructions tell of the edits, `copper` and `swaps` are marked read-only, and `call` refuses the edits, which need a session. The spec was regenerated.
 - Tests: `ecad-core/tests/settle.rs` and `draw_track.rs`, unit tests in the new modules, `ecad-api/tests/editing.rs` and `editing_schematic.rs` (each edit against core, undone to the same text; no-ops, refusals, stale keys), and an edit over MCP and HTTP in `ecad-server`'s tests. The built server was tried over MCP on a copy of 36Keys: every edit made and undone, then two kept, saved and read back. The app wasn't looked at running.
 - No saved field.
+
+### 2026-12-22 — A7: docs
+
+- `docs/server.md` (new): what the server is, how to build it, the three ways in with the `call` exit codes and HTTP statuses, the options and safety rules, sessions and revisions, all 40 commands in one table, a routing and an editing walk-through, exports, adding it to Claude Code, and a CI example.
+- `docs/using.md`: a short section pointing to `server.md`.
+- `CLAUDE.md`: the `ecad-api` entry points to `server.md`. `roadmap.md`: Stage 13 ticked.
+- The walk-throughs and examples were run on a release build over `mcp` and `http`, on copies of core's fixtures (`crossed.kicad_pcb`, `drawing-v1.json`, `drawing-v3.json`). Not run: a `token` over a non-loopback address, the HTTP 500 status, `claude mcp add`, and the edits not in the walk-throughs.
+- No code changed. No saved field.

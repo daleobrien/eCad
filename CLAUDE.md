@@ -32,7 +32,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   deals the boards into `splits.json` (held-out, train, quick, core;
   `split.rs`), which `run --split` runs; `tune` tries a knob's values
   (`tune.rs`), its looks at held-out in `tuning.md`.
-- `crates/ecad-api/` — eCad with no window (`docs/server_plan.md`):
+- `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
   the replies and the OpenAPI spec (`spec.rs`). After changing a command
   or reply: `cargo run -p ecad-server -- spec` (a test fails otherwise).

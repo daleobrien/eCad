@@ -153,7 +153,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 13: the server
 
-- [ ] **A1–A7:** eCad with no window: one API over `ecad-core`, defined
+- [x] **A1–A7:** eCad with no window: one API over `ecad-core`, defined
   once as Rust types with a generated OpenAPI spec, reached over MCP,
   HTTP and the command line. Read-only commands first, then routing
   jobs, then edits (moving what edits need out of `SheetView` into core).

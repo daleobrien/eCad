@@ -1631,3 +1631,10 @@ Under **File ▸ Import** (or ⌘K):
 | Delete / Backspace | Delete selection / last wire corner |
 | = / − / 0 | Zoom in / out / fit |
 | Esc | Cancel |
+
+## Running eCad without a window
+
+`ecad-server` runs the same checks, routing, edits and exports as the app,
+from a script, from CI, or from an AI agent such as Claude. It reads and
+writes the same files. See [server.md](server.md) for how to start it, the
+commands, and the examples.

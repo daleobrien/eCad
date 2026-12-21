@@ -510,6 +510,12 @@ planned, except:*
 
 ## A7: docs
 
+*Done 2026-12-22: `docs/server.md`, a short section in `using.md`, and the
+`CLAUDE.md` map with a pointer to the doc. The examples
+were run on a release build (see the progress log). As planned, except the
+doc is a reference for people using the server, with a walk-through each for
+routing and editing.*
+
 - `docs/server.md`: what it is, the three ways in, `--root`,
   `--library`, `--token`, a few examples, and adding it to Claude Code.
 - `using.md`: a short section pointing to it.

@@ -1,15 +1,18 @@
 //! The Pours card in the board's details: each copper pour with its net,
-//! layer, priority, gap, spoke width and whether it keeps islands, and how
-//! it filled (or that it's being refilled). The + adds a pour over the
+//! layer (with its colour), priority, gap, spoke width and whether it keeps
+//! islands, each shown by an icon, and how it filled (or that it's being
+//! refilled). The + adds a pour over the
 //! whole board on the active layer; the bin takes one away. The changes are
 //! in `pours_edit`.
 
-use super::cards::{card, fold_heading, icon_button, summary};
+use super::cards::{card, fold_heading, icon_button, small_icon, summary};
+use super::help::help_tip;
 use super::net_edit::number;
 use super::pours::PourShade;
 use super::rules_panel::quiet;
-use super::segmented::{action_button, chooser, Choice};
+use super::segmented::{action_button, choice_icon, chooser, layer_choices, Choice};
 use super::*;
+use crate::render::layer_color;
 use ecad_core::pour::kind_priority;
 use ecad_core::{Board, Zone};
 
@@ -53,7 +56,7 @@ impl SheetView {
             "pours-shade",
             PourShade::ALL
                 .into_iter()
-                .map(|shade| Choice::text(shade.name(), shade))
+                .map(|shade| Choice::shown(choice_icon(shade.icon()), shade).tip(shade.tip()))
                 .collect(),
             self.pour_shade,
             |this, shade, cx| {
@@ -107,21 +110,17 @@ impl SheetView {
         )
     }
 
-    /// One pour's settings and how it filled.
+    /// One pour's settings and how it filled: the net and bin, the layer,
+    /// the numbers each behind its icon, and islands with the fill's area.
     fn pour_rows(&self, board: &Board, zone: &Zone, cx: &mut Context<Self>) -> Stateful<Div> {
         let id = zone.id;
-        let field = |label: &'static str, field: PourField, cx: &mut Context<Self>| {
+        let field = |icon: Icon, tip: &'static str, field: PourField, cx: &mut Context<Self>| {
             let target = EditTarget::Pour { zone: id, field };
             div()
                 .flex()
                 .items_center()
-                .gap(px(4.0))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(palette::TEXT_QUIET))
-                        .child(label),
-                )
+                .gap(px(3.0))
+                .child(field_icon(field.id(), icon, tip))
                 .child(self.edit_box(
                     field.id(),
                     target,
@@ -130,13 +129,33 @@ impl SheetView {
                     move |this, cx| this.start_pour_edit(target, cx),
                 ))
         };
+        let layer_count = board.layer_count;
+        let from_below = self.board_from_below;
         let layers = chooser(
             cx,
             "pour-layer",
-            board
-                .layers()
+            layer_choices(&board.layers())
                 .into_iter()
-                .map(|layer| Choice::text(layer.title(), layer))
+                .zip(board.layers())
+                .map(|(choice, layer)| {
+                    let dot = div()
+                        .flex_none()
+                        .w(px(8.0))
+                        .h(px(8.0))
+                        .rounded(px(4.0))
+                        .bg(layer_color(layer, from_below, layer_count))
+                        .border_1()
+                        .border_color(rgba(palette::BLACK_ALPHA_25));
+                    Choice::shown(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(dot)
+                            .child(choice.into_content()),
+                        layer,
+                    )
+                })
                 .collect(),
             zone.layer,
             move |this, layer, cx| this.set_pour_layer(id, layer, cx),
@@ -145,8 +164,10 @@ impl SheetView {
             cx,
             "pour-islands",
             vec![
-                Choice::text("Remove", false).tip("Take out fill that reaches none of its net"),
-                Choice::text("Keep", true).tip("Keep every piece of fill"),
+                Choice::shown(choice_icon(Icon::IslandsRemove), false)
+                    .tip("Remove islands: take out fill that reaches none of its net"),
+                Choice::shown(choice_icon(Icon::IslandsKeep), true)
+                    .tip("Keep islands: keep every piece of fill"),
             ],
             zone.keep_islands,
             move |this, keep, cx| this.set_pour_islands(id, keep, cx),
@@ -163,45 +184,78 @@ impl SheetView {
             .flex()
             .items_center()
             .gap(px(6.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .child(field("Net", PourField::Net, cx)),
-            )
+            .child(field_icon(
+                "pour-net-icon",
+                Icon::NetLabel,
+                "Net: the net this pour joins",
+            ))
+            .child(div().flex_1().min_w(px(0.0)).flex().child(self.edit_box(
+                PourField::Net.id(),
+                EditTarget::Pour {
+                    zone: id,
+                    field: PourField::Net,
+                },
+                self.pour_value_text(zone, PourField::Net),
+                cx,
+                move |this, cx| {
+                    this.start_pour_edit(
+                        EditTarget::Pour {
+                            zone: id,
+                            field: PourField::Net,
+                        },
+                        cx,
+                    )
+                },
+            )))
             .child(remove);
         let numbers = div()
             .flex()
             .flex_wrap()
+            .items_center()
+            .gap(px(10.0))
+            .child(field(
+                Icon::PourPriority,
+                "Priority: where pours overlap, the higher fills first (auto goes by the net's kind)",
+                PourField::Priority,
+                cx,
+            ))
+            .child(field(
+                Icon::PourGap,
+                "Gap: room kept to other copper, in mm (rules: the net's class)",
+                PourField::Gap,
+                cx,
+            ))
+            .child(field(
+                Icon::PourSpokes,
+                "Spokes: width of the thermal spokes to its pads, in mm",
+                PourField::Spoke,
+                cx,
+            ));
+        let last = div()
+            .flex()
+            .items_center()
             .gap(px(8.0))
-            .child(field("Priority", PourField::Priority, cx))
-            .child(field("Gap", PourField::Gap, cx))
-            .child(field("Spokes", PourField::Spoke, cx));
+            .child(islands)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_xs()
+                    .text_color(rgb(palette::TEXT_QUIET))
+                    .child(self.pour_status(zone)),
+            );
         div()
             .id(("pour", self.pour_index(board, id)))
             .flex()
             .flex_col()
-            .gap(px(4.0))
-            .pt(px(6.0))
+            .gap(px(6.0))
+            .pt(px(8.0))
             .border_t_1()
             .border_color(rgb(palette::BORDER_CARD))
             .child(first)
             .child(layers)
             .child(numbers)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(palette::TEXT_QUIET))
-                            .child("Islands"),
-                    )
-                    .child(islands),
-            )
-            .child(quiet(self.pour_status(zone)))
+            .child(last)
     }
 
     /// Where pour `id` is in the board's list.
@@ -266,4 +320,14 @@ impl SheetView {
             .unwrap_or_default();
         kind_priority(base)
     }
+}
+
+/// A quiet icon standing for a field's label, naming it in a tooltip.
+fn field_icon(id: &'static str, icon: Icon, tip: &'static str) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(format!("{id}-icon")))
+        .flex_none()
+        .child(small_icon(icon, 16.0, rgb(palette::INK_SOFT)))
+        .tooltip(help_tip(tip, ""))
+        .aria_label(tip)
 }

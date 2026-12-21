@@ -148,12 +148,23 @@ impl PourShade {
         }
     }
 
-    pub(crate) fn name(self) -> &'static str {
+    /// The Show chooser's picture for the shade.
+    pub(crate) fn icon(self) -> Icon {
         match self {
-            Self::Solid => "Solid",
-            Self::SeeThrough => "See-through",
-            Self::Faint => "Faint",
-            Self::Hatched => "Hatched",
+            Self::Solid => Icon::ShadeSolid,
+            Self::SeeThrough => Icon::ShadeSeeThrough,
+            Self::Faint => Icon::ShadeFaint,
+            Self::Hatched => Icon::ShadeHatched,
+        }
+    }
+
+    /// The shade's tooltip in the Show chooser.
+    pub(crate) fn tip(self) -> &'static str {
+        match self {
+            Self::Solid => "Solid: pours filled strongly",
+            Self::SeeThrough => "See-through: pours filled lightly, tracks show through",
+            Self::Faint => "Faint: pours barely filled",
+            Self::Hatched => "Hatched: pours lined across",
         }
     }
 

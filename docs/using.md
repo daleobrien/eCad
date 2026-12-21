@@ -1164,8 +1164,11 @@ the same control: a grey strip with the chosen option raised in white.
   follows the net's kind: signal fills first, then power, then ground, which
   fills round the others), **Gap** (empty follows the nets' rules; a value
   only ever widens it), **Spokes** width, and whether **Islands** are
-  removed or kept; it shows the area filled and islands removed. The bin
-  takes a pour away. The **Pour** tool in the PCB toolbar draws a pour of
+  removed or kept; it shows the area filled and islands removed. Each
+  setting is shown by a small picture (hover one for its name): the net
+  tag, the layers with their colours, stacked layers for Priority, two
+  walls for Gap, a pad on four spokes for Spokes, and a cut-off piece
+  crossed out or kept for Islands. The bin takes a pour away. The **Pour** tool in the PCB toolbar draws a pour of
   its own shape: click its corners (on the 0.5 mm grid, or 0.1 mm with
   Option), then click the first corner again or double-click to close it;
   **Backspace** takes the last corner back and **Esc** drops them or stops.
@@ -1184,8 +1187,9 @@ the same control: a grey strip with the chosen option raised in white.
   there; **Add them** puts them in as one undo, on the pour's net (so the
   pour fills round them as its own and joins them), **Clear** drops the
   suggestion. **Show** at the top of the card sets how strongly
-  pours are filled on screen: **Solid**, **See-through** (the default),
-  **Faint** or **Hatched** (barely filled and lined across, falling to
+  pours are filled on screen, each a picture: **Solid** (a full square),
+  **See-through** (the default; two squares over each other), **Faint**
+  (dotted) or **Hatched** (lined) (barely filled and lined across, falling to
   the right so it isn't taken for a keep-out, and what's beneath shows
   through); each fill also has a thin edge, so even a faint pour reads.
 - **Keep-out areas** mark where things must not go: under an antenna,

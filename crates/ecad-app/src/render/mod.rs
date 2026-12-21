@@ -16,6 +16,7 @@ mod icons;
 mod icons_actions;
 mod icons_net;
 mod icons_pin;
+mod icons_pour;
 mod keepout;
 mod labels;
 mod pour;

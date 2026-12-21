@@ -2401,3 +2401,8 @@ original Swift sources have been removed from the repository.
 - `Resources/eCad.icns` replaces the blue spheres with a schematic sheet and its board side by side: a resistor on the sheet, that resistor's footprint on the board, on a graphite tile.
 - Drawn from `Resources/eCad-icon.svg` on Apple's 1024 grid (824 px body, a soft shadow from 128 px up). 16 and 32 px come from `eCad-icon-small.svg`: the same cards, upright, with fewer and heavier strokes, so they stay sharp in lists and the menu bar.
 - The `.icns` holds a PNG for every slot (`icp4`–`ic14`, 16 px to 512 px @2x). The SVGs were turned into PNGs in a browser and packed with a short script, not `iconutil`; to redraw, export each size from the SVGs and run `iconutil -c icns` on an `.iconset`. No code change; `make app` copies it as before.
+
+### 2026-12-21 — Pours card with icons
+
+- The Pours card shows its settings by pictures instead of words: Show's four shades (solid, see-through, faint, hatched) as icons, so the strip no longer runs off the card; the net, priority, gap and spokes each behind a small icon with its name in a tooltip, priority, gap and spokes on one line; the layers with their colour dots; Islands as two icons beside the fill's area.
+- Nine new icons, drawn in `render/icons_pour.rs` (`ShadeSolid`…`ShadeHatched`, `PourPriority`, `PourGap`, `PourSpokes`, `IslandsRemove`, `IslandsKeep`). `PourShade` gives its icon and tooltip; `Choice::into_content` lets a chooser wrap a choice (the layer swatches).

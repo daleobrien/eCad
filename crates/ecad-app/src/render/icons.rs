@@ -80,6 +80,24 @@ pub enum Icon {
     ShowRouter,
     /// Two arrows, one each way: make a pin swap.
     SwapPins,
+    /// A solid square: pours shown solid.
+    ShadeSolid,
+    /// Two squares seen through each other: pours shown see-through.
+    ShadeSeeThrough,
+    /// A dotted square: pours shown faint.
+    ShadeFaint,
+    /// A square lined across: pours shown hatched.
+    ShadeHatched,
+    /// Three layers, the top one solid: a pour's priority.
+    PourPriority,
+    /// Two walls with arrows between: a pour's gap to other copper.
+    PourGap,
+    /// A pad held by four spokes: a pour's thermal spoke width.
+    PourSpokes,
+    /// A cut-off piece crossed out: a pour's islands removed.
+    IslandsRemove,
+    /// A cut-off piece kept: a pour's islands kept.
+    IslandsKeep,
     /// A pin's electrical type, as shown in the pin list.
     PinType(PinType),
 }
@@ -163,6 +181,15 @@ impl Icon {
             Icon::ShowCongestion => "Show congestion",
             Icon::ShowRouter => "Show the new router",
             Icon::SwapPins => "Swap",
+            Icon::ShadeSolid => "Solid",
+            Icon::ShadeSeeThrough => "See-through",
+            Icon::ShadeFaint => "Faint",
+            Icon::ShadeHatched => "Hatched",
+            Icon::PourPriority => "Priority",
+            Icon::PourGap => "Gap",
+            Icon::PourSpokes => "Spokes",
+            Icon::IslandsRemove => "Remove islands",
+            Icon::IslandsKeep => "Keep islands",
             Icon::PinType(ty) => ty.title(),
         }
     }
@@ -508,6 +535,17 @@ pub fn paint_icon(
         | Icon::ShowRouter
         | Icon::SwapPins => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
+        }
+        Icon::ShadeSolid
+        | Icon::ShadeSeeThrough
+        | Icon::ShadeFaint
+        | Icon::ShadeHatched
+        | Icon::PourPriority
+        | Icon::PourGap
+        | Icon::PourSpokes
+        | Icon::IslandsRemove
+        | Icon::IslandsKeep => {
+            super::icons_pour::pour_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::PinType(ty) => {
             super::icons_pin::pin_type_shape(ty, &mut stroke_pb, &mut fill_pb, &sp);

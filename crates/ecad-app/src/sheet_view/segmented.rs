@@ -41,6 +41,11 @@ impl<T> Choice<T> {
         }
     }
 
+    /// What the choice shows, to wrap in more (a swatch beside it, say).
+    pub(crate) fn into_content(self) -> AnyElement {
+        self.content
+    }
+
     /// Name the choice in a tooltip.
     pub(crate) fn tip(mut self, tip: &'static str) -> Self {
         self.tip = Some(tip);

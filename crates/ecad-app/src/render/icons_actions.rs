@@ -433,7 +433,7 @@ pub(crate) fn action_shape(
 }
 
 /// The corners of an axis-aligned rectangle, anticlockwise.
-fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> [(f32, f32); 4] {
+pub(super) fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> [(f32, f32); 4] {
     [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 }
 
@@ -458,7 +458,7 @@ fn rounded_rect(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Vec<(f32, f32)> {
 }
 
 /// Screen pixels per icon unit.
-fn sp_scale(sp: &IconSpace) -> f32 {
+pub(super) fn sp_scale(sp: &IconSpace) -> f32 {
     let a: f32 = sp.pt(0.0, 0.0).x.into();
     let b: f32 = sp.pt(1.0, 0.0).x.into();
     b - a

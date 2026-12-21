@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # eval_ec2.sh — rent one CPU box on EC2 spot (Melbourne first), run
 # `ecad-eval run` on it, bring the results home as they come, and give the
-# machine back. E1c of docs/routing_evals_plan.md.
+# machine back. E1c of docs/evals.md.
 #
 # One rule above all: the instance dies. When the run ends, when a step
 # fails, on Ctrl-C, when the local watchdog fires (--hours) — and, if this

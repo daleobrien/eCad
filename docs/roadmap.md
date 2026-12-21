@@ -1,16 +1,17 @@
 # Roadmap
 
-One order for the work in [`schematic_plan.md`](schematic_plan.md) (S), the
-board (P), the routing engines and algorithms (R; R10 on are in
-[`routing_algorithms_plan.md`](routing_algorithms_plan.md)), and the window's
-layout in [`ui_plan.md`](ui_plan.md) (U). The P plan and the R1–R9 plan are
-done and have been removed; what each step did is in the progress log in
-[`rust-port-plan.md`](rust-port-plan.md). S and P depend on each other, so
-working through either from top to bottom would stall; this order follows the
-dependencies and reaches a usable board early.
+One order for the work: the schematic (S), the board (P), the routing
+engines and algorithms (R), the window (U), the KiCad import and routing
+evals (K, E), the part store (L), and next the server
+([`server_plan.md`](server_plan.md), A). Every plan before the server's is
+done and deleted (they are in git history, up to 2026-12-21); what each step
+did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
+how the evals work is in [`evals.md`](evals.md). S and P depended on each
+other, so this order followed the dependencies and reached a usable board
+early.
 
 Phase numbers refer to the plans: **S2** is schematic Phase 2, **P4** is PCB
-Phase 4. Tick items off in the plans themselves; this page only says when.
+Phase 4. Tick items off in the open plan itself; this page only says when.
 
 ## Why this order
 
@@ -109,8 +110,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **U1–U8:** focus (schematic or board) decides what's offered;
   activities in a left panel that tear off into floating palettes and park
   when focus doesn't suit them; Properties shows only the selection; Cmd-K
-  for every action; a mini-toolbar by the selection. (See
-  [`ui_plan.md`](ui_plan.md).)
+  for every action; a mini-toolbar by the selection.
 
 ## Stage 10: routing algorithms
 
@@ -133,19 +133,15 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   where one way left unrouted a connection another routed.
 - [x] **R16:** push and shove.
 
-(See [`routing_algorithms_plan.md`](routing_algorithms_plan.md), which also
-says which Claude model and effort suits each step.)
-
 ## Stage 11: routing evals
 
 - [x] **K1–K5:** KiCad board import: a `.kicad_pcb` as a drawing with a
   stand-in schematic, checked on a corpus of real boards, with the board's
   own rules; in the app as File ▸ Import ▸ KiCad Board….
-- [ ] **E1–E3:** the eval: every engine on every corpus board, runs
-  compared board by board, settings tuned on a held-out split.
-
-(See [`routing_evals_plan.md`](routing_evals_plan.md), which also says
-which Claude model and effort suits each step.)
+- [x] **E1–E3:** the eval: every engine on every corpus board, runs
+  compared board by board, settings tuned on a held-out split. (Built and
+  in use; tuning carries on as routing changes. See
+  [`evals.md`](evals.md).)
 
 ## Stage 12: the part store
 
@@ -154,6 +150,33 @@ which Claude model and effort suits each step.)
   linked or not, copies saving only what makes them different; footprints
   and copies behind the library marked and updated. (Done; the plan is
   deleted. The format is in `file-formats.md`, the marks in `library.md`.)
+
+## Stage 13: the server
+
+- [ ] **A1–A7:** eCad with no window: one API over `ecad-core`, defined
+  once as Rust types with a generated OpenAPI spec, reached over MCP,
+  HTTP and the command line. Read-only commands first, then routing
+  jobs, then edits (moving what edits need out of `SheetView` into core).
+
+(See [`server_plan.md`](server_plan.md), which also says which Claude
+model and effort suits each step.)
+
+## Later
+
+Left over from the finished plans, each to be planned when wanted:
+
+- **Schematic:** an interface's nets get their pairing and length rules
+  together on the board (a USB pair, an SPI bus kept short); an AI helper
+  that reads a datasheet and proposes part knowledge to confirm; design
+  review mode (comments pinned to parts, nets or areas, walked through
+  and resolved); a full SPICE run (ngspice) on a selected block.
+- **Window:** palettes as separate OS windows; user-made activities (pin
+  any card into a custom palette); a bottom dock for wide tables; the
+  activity bar's order customisable. Five checks by hand of U1–U7 were
+  never ticked: every activity opens and works, tear off and route from a
+  floating palette, parking when focus changes, Cmd-K's actions, the
+  Properties table's buttons.
+- **Routing evals:** see Left for later in [`evals.md`](evals.md).
 
 ## Keeping this page current
 

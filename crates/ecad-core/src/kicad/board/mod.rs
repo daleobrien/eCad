@@ -3,7 +3,7 @@
 //! a stand-in schematic (a box per part, a label on each connected pin) so
 //! eCad works its nets out as for any drawing. The conventions (y flipped,
 //! angles kept, pad angles absolute, bottom parts mirrored in the file) are
-//! set out in `docs/routing_evals_plan.md` (K1).
+//! set out in `docs/evals.md` (K1).
 //!
 //! `placed` turns placed footprints back into library ones, `outline` joins
 //! `Edge.Cuts` into the outline and cut-outs, `copper` reads tracks, vias,

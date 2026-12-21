@@ -1,4 +1,4 @@
-//! Children side by side (E1 of `docs/routing_evals_plan.md`): `run`
+//! Children side by side (E1 of `docs/evals.md`): `run`
 //! starts `ecad-eval one … --child` for each board × router, so many at
 //! once, and reads each one's line. A child prints `stage <name>` as it
 //! goes and its result line last. A child past its limit is killed

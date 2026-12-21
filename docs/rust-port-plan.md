@@ -2446,3 +2446,10 @@ original Swift sources have been removed from the repository.
 
 - The topological search only tried a via in the middle of each free-space face, and on open board a face is big, so a route between pads on opposite faces ran out to a far-off via and back (24.4 mm for pads 10 mm apart; Maze laid 10 mm). `topo::Map::find` now also tries a via at the start or the end, in the faces that hold them: a via at an end pad goes in its middle anyway (`laid::vias_to_pads`). No saved field.
 - Tests: `tests/stacked_pads.rs` `pads_apart_on_opposite_faces_take_the_short_way_down` (each engine). Quick split measured against the commit before (`evals/topo-ends-before`, `evals/topo-ends-after`).
+
+### 2026-12-21 — Finished plans deleted; the server plan
+
+- Deleted `schematic_plan.md`, `ui_plan.md`, `routing_algorithms_plan.md` and `routing_evals_plan.md` (all in git history before this commit). Their few open items are in the roadmap's new Later list: interface pairing and length rules on the board, the AI datasheet helper, design review mode, a SPICE run, the UI plan's Later list and its five hand checks.
+- `docs/evals.md` keeps what the eval plan said that's still in use: the KiCad import's conventions, running, judging, scoring, compare and the baseline, how a routing change is measured, the splits and tuning rules, EC2 runs, and what's left for later. Module docs, `Makefile`, `eval_ec2.sh` and `tuning.md` point there now; earlier log entries still name the deleted plans.
+- Roadmap: E1–E3 ticked (built and in use), Stage 13 the server (A1–A7) in the new `docs/server_plan.md`: one API over `ecad-core` (`ecad-api`), reached over MCP, HTTP with a generated OpenAPI spec, and the command line (`ecad-server`); read-only first, then routing jobs, then edits.
+- No code changed beyond `//!` docs.

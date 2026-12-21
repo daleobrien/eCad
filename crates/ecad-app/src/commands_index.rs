@@ -1,7 +1,7 @@
 //! The command palette's list (Cmd-K): every command with a name, a group, a
 //! shortcut and the focus it suits, and how a typed query finds them. Pure,
 //! so it is tested without a window; `sheet_view/command_palette.rs` runs
-//! them. See docs/ui_plan.md.
+//! them. How it looks to a person: docs/using.md.
 
 use crate::activity::{Activity, ALL};
 use crate::focus::Focus;

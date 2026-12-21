@@ -1,4 +1,4 @@
-//! E2 of `docs/routing_evals_plan.md`: two runs (a run folder or
+//! E2 of `docs/evals.md`: two runs (a run folder or
 //! `baseline.json` each) set side by side per router: totals and ratios,
 //! a one-line verdict, then every board that got worse, then those that
 //! got better. Also `baseline.json` itself, written from a run: per

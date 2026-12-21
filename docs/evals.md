@@ -1,0 +1,249 @@
+# Routing evals
+
+How routing is measured: real KiCad boards imported, routed by each
+router and judged, so a change to routing is kept or dropped on numbers
+from many boards, not one. The code is `crates/ecad-eval` (binary
+`ecad-eval`) and the importer in `ecad-core/src/kicad/board/`.
+
+The step names used in module docs and the progress log come from the
+plan this page replaced: **K1–K5** built the KiCad board import, **E1**
+the runner, **E2** compare and the baseline, **E3** tuning (E3a the
+settings struct, E3b the splits, E3c the search), **E1c** the runs on
+EC2. What each step did, and its numbers, is in the progress log in
+[`rust-port-plan.md`](rust-port-plan.md).
+
+## The boards
+
+- **[punkfab/pcb-corpus](https://github.com/punkfab/pcb-corpus):** 235
+  boards (178 two-layer, 57 four-layer), each as the designer routed it
+  (`board.kicad_pcb`) and stripped (`unrouted.kicad_pcb`), with its rules
+  (`board.kicad_pro`, `board.kicad_dru`). Split easy / medium / hard by
+  connections (under 40, 40–149, 150+). 77 pass KiCad's DRC under their
+  own rules. TraceMaker at 30 s connects 94.5% of connections and routes
+  20% of boards clean (`baselines/tracemaker-30s.json`).
+- **[PCBench](https://github.com/PCBench/PCBench)**, later: 164 KiCad 5
+  boards with FreeRouting, PcbRouter and RL/MCTS results. The importer
+  reads KiCad 5 already; point `ECAD_CORPUS` at it if its layout matches.
+
+Clone the corpus outside the repo and set `ECAD_CORPUS`. Boards keep
+their own licences (GPL-3.0, CERN-OHL-S, CC-BY-SA), so no board geometry
+is ever committed: `evals/` is git-ignored, and `baseline.json` holds
+numbers and names only. Corpus checks are ignored tests that skip without
+`ECAD_CORPUS`, so `make check` never needs it.
+
+## KiCad board import (K1–K5)
+
+`kicad::board::import_board(text, name)` gives a `BoardImport`: the
+drawing, its footprints by name, and `notes` for whatever didn't come in
+exactly. KiCad 5 to 10. File ▸ Import ▸ KiCad Board… is the same import
+in the app. No saved field was added.
+
+- **Coordinates:** KiCad is y-down, eCad's board y-up: `(x, y)` →
+  `(x, −y)`, then moved so the outline's lower left is the origin.
+  Angles keep their sign. A footprint's things are at
+  `at + R(θ) · local`. Pad and text angles in a board file are absolute:
+  a pad's own angle is its `ψ − θ`.
+- **Bottom footprints:** KiCad flips about the footprint's x axis; eCad's
+  bottom placement mirrors x. So the library form is mirrored in y (y and
+  angles negated, `back` swapped) and placed with `rotation = θ + 180°`.
+- **One footprint per distinct pad set** (to 1 µm); a different one gets
+  `R_0603~2`. Pads with no copper layer (paste windows) are dropped.
+  Shapes eCad lacks come in as their bounding (round) rectangle.
+- **Pad numbers:** kept when all are whole numbers ≥ 1; otherwise
+  numbered in natural order with the KiCad name as the pin name.
+- **Nets** keep KiCad's names. A pad's net is read directly in KiCad 10
+  (no net table) or through the table before. Copper's net is worked out
+  from what it touches, as everywhere in eCad; vias keep theirs.
+- **The stand-in schematic:** a box part per footprint with pads, a short
+  wire and net label per pin on a net, about 50 parts a page; the board
+  on its own first page. `auto_place` off.
+- **Copper:** outline from `Edge.Cuts` loops (the largest is the outline,
+  loops inside are cut-outs), tracks, arcs as short lines, vias (blind
+  ones keep their span), zones per layer, rule areas as keepouts. The
+  file's fills come back as `BoardImport::fills` for the corpus check.
+- **Rules (`add_rules`):** the project's minimums become the board's fab
+  limits (`Fab::Custom`); `Default` gives track width and clearance;
+  each other class becomes a `NetClass`, nets assigned by name, patterns
+  (`*`, `?`) and lists, KiCad 8+ priorities honoured. KiCad 5 reads the
+  same from the board file. `BoardImport::relaxed` lists the eCad rules
+  whose KiCad check the project sets to warning or ignore.
+- **Corpus checks** (`tests/kicad_corpus.rs`, ignored): every board
+  imports, the designer's routing leaves nothing unrouted with KiCad's
+  fills (235 of 235), and the 77 clean boards meet their own rules
+  (`ALLOWED`, `DIFFERENCES` say what's excused and why).
+  `ECAD_CORPUS_ONLY` and `ECAD_CORPUS_SKIP` pick boards.
+
+## Running (E1)
+
+```
+ecad-eval run --name <name> [--routers r,…] [--boards part,…]
+              [--split train|held-out|quick|core|all] [--steps N | --seconds S]
+              [--jobs N] [--threads N] [--settings file.json]
+              [--extra drawing.ecad] [--repeat 2] [--resume]
+              [--pictures failed|all]
+```
+
+Writes `evals/<name>/` (`ECAD_EVAL_DIR` moves it): `run.json` (commit,
+dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
+`results.jsonl` (a line per board × router, written as each ends, so
+`--resume` carries on), `notes/`, `svg/`.
+
+- **One child process per board × router** (`ecad-eval one`), `--jobs` at
+  once (default half the cores), each with `ECAD_THREADS` from
+  `--threads` (default cores ÷ jobs). That gives each result its own peak
+  memory and CPU time, a hard kill (`killed`), and survives a crash
+  (`crashed`) or panic (`panicked`).
+- **A board made ready:** import and rules (`import_failed` on error),
+  eCad's own fill (timed), what's wanted (every connection, as Route with
+  nothing selected), and the problems it starts with, which aren't held
+  against the router.
+- **Routers** (`routers.rs`), one call each: `route` (the Route button:
+  `candidates_every`, Topological and Maze, best by `best_first`),
+  `suggest-topo`, `suggest-maze`, `pathfinder`. A new engine or way is a
+  new line there.
+- **Budget:** `--steps` (default; about one connection routed per step,
+  so runs compare across machines) or `--seconds` (only to set beside
+  TraceMaker's 30 s, never to keep or drop a change). Stopped by its
+  budget, a router keeps what it found (`stopped`). Fills aren't in the
+  budget. A child is killed at its budget plus 5 minutes.
+- **Judging:** lay the routes on a copy, refill, count what's open, run
+  Design Check for new problems only. The **gate** is what a fab or
+  KiCad's DRC would fail (TooClose, NarrowForFab, NearEdge, hole gap,
+  via and keepout problems; the `GATE` list). Not in it: NarrowForNet,
+  Unrouted (that's `open`), the stand-in schematic's rules, and the
+  board's `relaxed` rules (counted apart). Then length, direct length,
+  vias, bends, sharp bends, worst detour and a copper hash.
+- **Determinism:** `--repeat 2` routes everything twice in separate
+  processes and lists copper that differs; each difference is a leaked
+  order to fix in `ecad-core` with a test.
+- `--extra <drawing.ecad>` adds an eCad drawing (36Keys, say) as a board,
+  its laid copper taken away.
+
+## Scoring
+
+**A board's verdict** for one router, first that applies: not `ok` →
+**failed**; `gate > 0` → **breaks rules**; `open == 0` → **clean**; else
+**open**, with routed / wanted.
+
+**Quality** on a clean board: `q = length_mm + VIA_MM × vias`.
+
+**Totals per router:** boards clean, breaking rules, open, failed;
+connections routed of all; the same per split and stackup; route and
+CPU time (median, 90th percentile, total) and the largest peak memory.
+
+**Against a baseline**, on boards in both: the **open ratio** (geometric
+mean of `(open_new + 1) / (open_base + 1)`), the **quality ratio**
+(geometric mean of `q_new / q_base` on boards clean in both), and the
+**time ratio** (CPU, boards taking 1 s or more).
+
+**Better means, in this order:** fewer failed, fewer breaking rules, more
+clean, a lower open ratio, a lower quality ratio. Time is a limit, not a
+score: a time ratio over 1.25 is called out whatever else changed.
+
+## Compare and the baseline (E2)
+
+`ecad-eval compare <base> <new> [--router r] [--md file] [--fail-on-worse]`,
+each a run folder or `baseline.json`. Totals and ratios with a one-line
+verdict; then every board that got worse, in red, whatever the totals
+did; then those that got better. Different budgets or settings refuse
+(`--anyway`); different machines or thread counts hide the times.
+
+`crates/ecad-eval/baseline.json` is a `core` run at the default steps
+budget, written by `ecad-eval baseline <run>` and committed with the
+routing change it measures.
+
+### Measuring a routing change
+
+1. While working: `run --split quick`, then `compare` against
+   `baseline.json`.
+2. Before keeping: the same on `--split core`; look at every worse
+   board's picture and fix it or explain it in the progress log. A change
+   that reaches far (an engine's search, a cost every route pays) also
+   gets a `train` run on EC2 against a `train` run of the commit before.
+3. Kept: `ecad-eval baseline` on the `core` run, committed with the
+   change.
+
+Prices and limits live in `ecad_core::tuning::Tuning`, read through
+`tuning::current()`; a new one goes there with its default. Try a value
+with `--settings` rather than editing the default.
+
+## Splits and tuning (E3)
+
+`crates/ecad-eval/splits.json`, made by `ecad-eval split` and committed
+before any tuning (`split --check` deals again and compares). Strata:
+easy / medium / hard × two / four layers; within each, ids by lowest
+FNV-1a hash.
+
+| Split | Boards | For |
+|---|---|---|
+| `held-out` | 59 | the final test of a value kept on train; every look logged |
+| `train` | 176 | judging a change that reaches far |
+| `quick` | 27 (inside `core`) | runs while working |
+| `core` | 52 | the baseline |
+
+Changing the splits takes a progress-log entry saying why.
+
+`ecad-eval tune --name <n> --router r --knob group.field=v1,v2,… [--grid]
+[--split quick|train|held-out] [--train <n>]` runs the default and each
+value (or each mix with `--grid`) under `evals/<n>/`, resumably, and
+ranks them in `evals/<n>/tune.md` by Scoring's order.
+
+1. Tune on `quick`; the best two or three go to `train`.
+2. The one value kept on train is run once on `held-out`. Kept only if
+   held-out is no worse (no more failed or breaking rules, no fewer
+   clean, open and quality ratios at most 1) and its time ratio is under
+   1.25.
+3. Every held-out look is appended to `crates/ecad-eval/tuning.md`
+   (numbered; "kept" filled in by hand). After ten looks, ask whether to
+   draw a fresh held-out (PCBench's boards, say).
+4. Kept: the value becomes `Tuning::default()`'s, for every router that
+   reads it (each gets its train run first), and the baseline is run and
+   committed again.
+
+One knob at a time keeps each change explainable; a search over many at
+once waits until it's known which knobs matter.
+
+## On EC2 (E1c)
+
+`scripts/aws/eval_ec2.sh` (or `make eval-ec2 NAME= ARGS= HOURS= TYPE=
+RESUME=1 YES=1`) runs `ecad-eval run` on one spot box and pulls the
+results into `evals/<name>/` every 5 minutes. It prints the type, zone,
+price and cost for `--hours` and asks before launching.
+
+- **Where:** Melbourne (`ap-southeast-4`) first, Sydney
+  (`ap-southeast-2`) as the other lane; each has a 128-vCPU spot quota,
+  so a comparison's two runs go one per region at once, same `TYPE`, with
+  the before-run from a `git worktree` of the earlier commit.
+- **What:** `c8g.24xlarge` (Graviton4, 96 vCPUs, about $0.55 an hour
+  spot), Ubuntu arm64, only `ecad-eval` built (no GPUI). Jobs default to
+  every core on the box. A `core` run at 64 jobs is at most about 100
+  minutes and a dollar or two.
+- **Never left running:** a deadman (`--hours` plus one) shuts the box
+  down if the laptop goes; on exit, Ctrl-C or failure the script pulls,
+  terminates, cancels the spot request, deletes an ephemeral key and
+  defers the security group (`make eval-ec2-sweep` deletes those left).
+- **Spot taken back:** `--resume --name <name>` launches again with the
+  pulled lines and runs `ecad-eval run --resume`.
+- **Compare like with like:** a Graviton core is slower than the
+  laptop's and Linux's `libm` can move copper in the last bit, so compare
+  EC2 runs with EC2 runs of the same type. A steps budget compares across
+  machines, but not every copper hash does.
+
+## Left for later
+
+- **Judging by KiCad's DRC** (`kicad-cli pcb drc` on an exported
+  `.kicad_pcb`): needs a board exporter. Until then the 22 boards with
+  custom rules are judged without them, and flagged (`custom_rules`).
+- **PCBench** as more boards and more baselines.
+- **eCad's fill against KiCad's**, starting with the boards slow to fill
+  (one with 1,231 pours took 12 minutes).
+- **Placement:** move parts, then route and judge the same way.
+- **The importer:** a pad's or footprint's own clearance (a saved field
+  and a spacing rule; three clean boards need it), plain `.kicad_dru`
+  rules, via sizes and diff-pair sizes per class, regular-expression
+  class patterns, `PadSite::rotation` for off-quarter pads on the bottom.
+- **A spade panic** ("Failed to locate position") while the map is built,
+  seen on `transistorfet__computie__k30-SBC` and
+  `flypie__Ace-2019__acez180` with `topo.via_cost=2.0`.
+- **PathFinder's boards breaking rules** (27 of 52 on `core`, mostly
+  TooClose) want a change to how it routes, not to its prices.

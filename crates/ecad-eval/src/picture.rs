@@ -1,4 +1,4 @@
-//! A routed board as an SVG (E1 of `docs/routing_evals_plan.md`), one per
+//! A routed board as an SVG (E1 of `docs/evals.md`), one per
 //! result, `svg/<board>.<router>.svg`: the outline and cut-outs, the fill
 //! faint, tracks coloured by layer (inner ones faint), pads, vias, each
 //! open connection as a red straight line and each gate problem as a red

@@ -2,7 +2,7 @@
 //! checking, tidying ...), as against Properties' "what is this". Each has
 //! an id kept in saved layouts, a name, a two-letter label for the
 //! activity bar, and the focus it suits. Pure, so it is tested without a
-//! window. See docs/ui_plan.md.
+//! window. How it looks to a person: docs/using.md, Panels and activities.
 
 use crate::focus::Focus;
 use ecad_core::InspectorTab;

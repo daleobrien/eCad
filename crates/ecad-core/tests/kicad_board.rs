@@ -1,4 +1,4 @@
-//! KiCad board import (K1 of `docs/routing_evals_plan.md`): small boards
+//! KiCad board import (K1 of `docs/evals.md`): small boards
 //! written by hand in `fixtures/kicad/`, each checking one convention, with
 //! pad positions worked out from KiCad's own rule (`at + R(θ) · local`, on
 //! KiCad's y-down page, then y flipped and moved so the outline's lower left

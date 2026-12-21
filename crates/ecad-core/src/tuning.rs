@@ -1,5 +1,5 @@
 //! The prices and limits routing chooses, in one struct (`Tuning`), so the
-//! routing eval can try other values (E3 of `docs/routing_evals_plan.md`).
+//! routing eval can try other values (E3 of `docs/evals.md`).
 //! Code reads them through [`current`]; only `ecad-eval` sets them, once,
 //! at start, from a settings file. The app never does, so it routes with
 //! `Tuning::default()`, the values these were as constants.

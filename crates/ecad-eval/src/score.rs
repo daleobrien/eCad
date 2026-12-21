@@ -1,4 +1,4 @@
-//! Scoring (E2 of `docs/routing_evals_plan.md`): a board's verdict for one
+//! Scoring (E2 of `docs/evals.md`): a board's verdict for one
 //! router, its quality, a run's totals per router (and per split and
 //! stackup), and the
 //! ratios against a baseline (open, quality, time) as geometric means.

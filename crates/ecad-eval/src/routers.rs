@@ -1,5 +1,5 @@
 //! The routers the eval runs, by name, each one call into `ecad-core`
-//! (E1 of `docs/routing_evals_plan.md`), and the budget (steps or wall
+//! (E1 of `docs/evals.md`), and the budget (steps or wall
 //! seconds) handed to each through its go-on callback. A new engine or way
 //! is a new line here.
 

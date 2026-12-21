@@ -2,7 +2,7 @@
 //! board-wide minimums as the board's own fab limits, the `Default` net
 //! class as the board's track width and clearance, every other class as a
 //! class of the drawing's own, and each net given its class (K3 of
-//! `docs/routing_evals_plan.md`).
+//! `docs/evals.md`).
 //!
 //! What has no place in eCad (via sizes per class, `.kicad_dru` custom
 //! rules, patterns eCad can't read) is noted, not guessed at. KiCad checks

@@ -1,4 +1,4 @@
-//! E3c's search (`ecad-eval tune`, `docs/routing_evals_plan.md`): the
+//! E3c's search (`ecad-eval tune`, `docs/evals.md`): the
 //! values to try for routing's knobs (`ecad_core::tuning` fields), each a
 //! run with its own settings file, ranked against the default's run on
 //! the same split by Scoring's order; and the held-out test a value kept

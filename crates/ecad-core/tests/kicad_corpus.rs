@@ -1,4 +1,4 @@
-//! KiCad corpus check (K2 of `docs/routing_evals_plan.md`): every
+//! KiCad corpus check (K2 of `docs/evals.md`): every
 //! `boards/*/board.kicad_pcb` under `ECAD_CORPUS` imports, its designer's
 //! routing (with KiCad's own fills) leaves nothing unrouted, its nets
 //! are KiCad's, and its `unrouted.kicad_pcb` comes in with the same parts

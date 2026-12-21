@@ -1,6 +1,6 @@
 //! E3b's splits: the corpus's boards dealt once into `held-out`, `train`,
 //! `quick` and `core`, and committed as `crates/ecad-eval/splits.json`
-//! before any tuning (`docs/routing_evals_plan.md`, E3b).
+//! before any tuning (`docs/evals.md`, E3b).
 //!
 //! The rule, so the file can be remade and checked (`ecad-eval split
 //! --check`): six strata (the corpus's easy / medium / hard by

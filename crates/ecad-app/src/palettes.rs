@@ -2,7 +2,7 @@
 //! floating over the canvas, rolled up to its title bar, or parked), and
 //! which floating one is in front. Pure, so it is tested without a window;
 //! the view draws it (`sheet_view/palette_view.rs`). The layout's text form
-//! is one line per activity that isn't docked (see docs/ui_plan.md):
+//! is one line per activity that isn't docked:
 //!
 //! ```text
 //! float layers 820 140 220 180

@@ -1,4 +1,4 @@
-//! A routed board judged (E1 of `docs/routing_evals_plan.md`): every
+//! A routed board judged (E1 of `docs/evals.md`): every
 //! suggestion that found a way laid as Lay route does, the pours filled
 //! again, the connections still open counted, the problems new since the
 //! board was made ready sorted into the gate (rules a fab or KiCad's DRC

@@ -1,6 +1,6 @@
 //! `ecad-eval`: eCad's routers run on the KiCad corpus's unrouted boards
 //! and judged, a JSON line per board × router (E1 of
-//! `docs/routing_evals_plan.md`). The commands:
+//! `docs/evals.md`). The commands:
 //!
 //! - `ecad-eval one --board <id> --router <r> [--steps N | --seconds S]
 //!   [--settings file.json]` routes one board with one router, in this
@@ -845,7 +845,7 @@ fn tune(flags: &Flags) -> Result<()> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tuning.md");
         let mut md = std::fs::read_to_string(&path).unwrap_or_else(|_| {
             "# Looks at held-out\n\nEvery run on E3b's held-out split, in order \
-             (`docs/routing_evals_plan.md`, E3c). After ten, ask whether to draw a \
+             (`docs/evals.md`, E3c). After ten, ask whether to draw a \
              fresh held-out.\n\n"
                 .to_string()
         });

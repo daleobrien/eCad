@@ -1,6 +1,6 @@
 # Looks at held-out
 
-Every run on E3b's held-out split, in order (`docs/routing_evals_plan.md`, E3c). After ten, ask whether to draw a fresh held-out.
+Every run on E3b's held-out split, in order (`docs/evals.md`, E3c). After ten, ask whether to draw a fresh held-out.
 
 ## 1. `topo.via_cost=2.0` for `suggest-topo`, 2026-12-20T10:08:56Z
 

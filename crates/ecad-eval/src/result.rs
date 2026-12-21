@@ -1,5 +1,5 @@
 //! A result line (one board × router, a line of `results.jsonl`), a run's
-//! header (`run.json`) and its budget, as E1 of `docs/routing_evals_plan.md`
+//! header (`run.json`) and its budget, as E1 of `docs/evals.md`
 //! sets them out: written here, read back by `--resume` and `--repeat`,
 //! and by E2's compare.
 

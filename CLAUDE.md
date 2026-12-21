@@ -5,9 +5,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open plans: `schematic_plan.md`,
-  `routing_algorithms_plan.md`, `ui_plan.md`, `routing_evals_plan.md`.
-  Finished plans are deleted.
+- Follow the stage order in `docs/roadmap.md`. Open plan: `server_plan.md`.
+  Finished plans are deleted; leftovers go in the roadmap's Later list.
+- Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
 - A new saved field: update `docs/file-formats.md`, bump the format revision,
   add a fixture in `crates/ecad-core/tests/fixtures` and a test in `tests/format.rs`.
@@ -28,7 +28,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `crates/ecad-eval/` — the routing eval (binary `ecad-eval`): KiCad corpus
   boards routed by each router and judged, a JSON line each; `compare`
   sets two runs side by side (`score.rs`, `compare.rs`) and `baseline`
-  writes `baseline.json` (`docs/routing_evals_plan.md`, E1–E3); `split`
+  writes `baseline.json` (`docs/evals.md`, E1–E3); `split`
   deals the boards into `splits.json` (held-out, train, quick, core;
   `split.rs`), which `run --split` runs; `tune` tries a knob's values
   (`tune.rs`), its looks at held-out in `tuning.md`.

@@ -1,4 +1,4 @@
-//! A board made ready to route (E1 of `docs/routing_evals_plan.md`): a
+//! A board made ready to route (E1 of `docs/evals.md`): a
 //! corpus board's `unrouted.kicad_pcb` imported with its project file's
 //! rules, or an eCad drawing (`--extra`) with its laid copper taken away
 //! and its own footprints (`Library/`'s for any it doesn't keep); then its pours filled with eCad's

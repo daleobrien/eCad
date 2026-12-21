@@ -2425,3 +2425,8 @@ original Swift sources have been removed from the repository.
 
 - The Route button said how many ways were done ("Routing 7 / 18"), which sat at 0 while the first way ran. It now says how far the run has got as a percentage of connections routed ("Routing 38%", "Resume 38%"), which moves with every connection, held below 100 until the run ends. `candidates_card::percent`. No saved field.
 - Tests: `table_tests::the_route_button_counts_every_connection`.
+
+### 2026-12-21 — Open files sent by Finder and `open -a`
+
+- macOS sends a file opened from Finder or `open -a` as an open-URL event, not a command-line argument, so eCad ignored it and reopened the head of the recent list. `main` now queues those URLs (`Application::on_open_urls`, an `async_channel`): at launch the first one is the drawing `load_initial` opens; later ones (and any others at launch) each open in a new window (`open_file_window`). `open_files::paths` turns `file://` URLs into paths, decoding `%20` and the like. Part of UI plan step 4's Finder `open_urls`. No saved field.
+- Tests: `open_files::tests` (`file_urls_become_decoded_paths`, `other_urls_and_stray_percents_are_handled`). Checked in the built app: `open -a` at launch and while running each opened the file asked for.

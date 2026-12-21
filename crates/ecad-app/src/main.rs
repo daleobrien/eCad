@@ -1,6 +1,7 @@
 //! eCad — a schematic and PCB editor, built with GPUI.
 //!
-//! Pass an `.ecad` file as the first argument to open it:
+//! Pass an `.ecad` file as the first argument to open it (Finder and
+//! `open -a` send theirs as open-URL events, [`open_files`]):
 //!
 //! ```sh
 //! cargo run -p ecad-app -- drawing.ecad
@@ -12,6 +13,7 @@ mod focus;
 mod layer_look;
 mod library_location;
 mod mini_toolbar;
+mod open_files;
 mod palettes;
 mod paths;
 mod push_aside;
@@ -89,172 +91,191 @@ pub(crate) struct OpenRecentFile {
 fn main() {
     // Turned text is drawn as SVG served by `TextAssets` (GPUI can't rotate
     // shaped text).
-    gpui_platform::application()
-        .with_assets(render::TextAssets)
-        .run(|cx: &mut App| {
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            cx.on_action(|_: &NewWindow, cx| {
-                open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
-            });
-
-            // Menu actions act on the active window's sheet.
-            cx.on_action(|_: &Open, cx| {
-                with_sheet(cx, |view, _window, cx| view.open(cx));
-            });
-            cx.on_action(|_: &Save, cx| {
-                with_sheet(cx, |view, window, cx| view.save(window, cx));
-            });
-            cx.on_action(|_: &SaveAs, cx| {
-                with_sheet(cx, |view, _window, cx| view.save_as(cx));
-            });
-            cx.on_action(|_: &SaveAsText, cx| {
-                with_sheet(cx, |view, _window, cx| view.save_in_form(true, cx));
-            });
-            cx.on_action(|_: &ShowHistory, cx| {
-                with_sheet(cx, |view, _window, cx| view.open_history(cx));
-            });
-            cx.on_action(|_: &CompareVersions, cx| {
-                with_sheet(cx, |view, _window, cx| view.open_compare(cx));
-            });
-            cx.on_action(|_: &SaveCompressed, cx| {
-                with_sheet(cx, |view, _window, cx| view.save_in_form(false, cx));
-            });
-            cx.on_action(|_: &ExportBom, cx| {
-                with_sheet(cx, |view, _window, cx| view.export_bom(cx));
-            });
-            cx.on_action(|_: &ExportNetlist, cx| {
-                with_sheet(cx, |view, _window, cx| view.export_netlist(cx));
-            });
-            cx.on_action(|_: &ExportSvg, cx| {
-                with_sheet(cx, |view, _window, cx| view.export_svg(cx));
-            });
-            cx.on_action(|_: &ExportPdf, cx| {
-                with_sheet(cx, |view, _window, cx| view.export_pdf(cx));
-            });
-            cx.on_action(|_: &Print, cx| {
-                with_sheet(cx, |view, _window, cx| view.print(cx));
-            });
-            cx.on_action(|_: &ExportManufacturing, cx| {
-                with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
-            });
-            cx.on_action(|_: &PartFromPinTable, cx| {
-                with_sheet(cx, |view, _window, cx| view.start_pin_table(cx));
-            });
-            cx.on_action(|_: &Annotate, cx| {
-                with_sheet(cx, |view, _window, cx| view.start_annotate(cx));
-            });
-            cx.on_action(|_: &TidySheet, cx| {
-                with_sheet(cx, |view, _window, cx| view.start_tidy(cx));
-            });
-            cx.on_action(|_: &Route, cx| {
-                with_sheet(cx, |view, _window, cx| view.toggle_routing(cx));
-            });
-            cx.on_action(|_: &AddPour, cx| {
-                with_sheet(cx, |view, _window, cx| view.add_pour(cx));
-            });
-            cx.on_action(|_: &DrawKeepout, cx| {
-                with_sheet(cx, |view, _window, cx| view.toggle_keepout_tool(cx));
-            });
-            cx.on_action(|_: &TrimDeadCopper, cx| {
-                with_sheet(cx, |view, _window, cx| view.trim_dead_copper(cx));
-            });
-            cx.on_action(|_: &DeleteAllTracks, cx| {
-                with_sheet(cx, |view, window, cx| {
-                    view.confirm_delete_all_copper(window, cx)
-                });
-            });
-            cx.on_action(|_: &Upgrade, cx| {
-                with_sheet(cx, |view, _window, cx| view.upgrade_library_files(cx));
-            });
-            cx.on_action(|_: &Undo, cx| {
-                with_sheet(cx, |view, _window, cx| {
-                    view.undo();
-                    cx.notify();
-                });
-            });
-            cx.on_action(|_: &Redo, cx| {
-                with_sheet(cx, |view, _window, cx| {
-                    view.redo();
-                    cx.notify();
-                });
-            });
-            cx.on_action(|_: &Find, cx| {
-                with_sheet(cx, |view, window, cx| view.start_find(window, cx));
-            });
-            cx.on_action(|_: &FindReplace, cx| {
-                with_sheet(cx, |view, window, cx| view.start_replace(window, cx));
-            });
-            cx.on_action(|_: &ImportKicadFootprint, cx| {
-                with_sheet(cx, |view, _window, cx| view.import_kicad_footprint(cx));
-            });
-            cx.on_action(|_: &ImportKicadSymbols, cx| {
-                with_sheet(cx, |view, _window, cx| view.import_kicad_symbols(cx));
-            });
-            cx.on_action(|_: &ImportKicadSchematic, cx| {
-                with_sheet(cx, |view, _window, cx| view.import_kicad_schematic(cx));
-            });
-            cx.on_action(|_: &ImportKicadBoard, cx| {
-                with_sheet(cx, |view, _window, cx| view.import_kicad_board(cx));
-            });
-            cx.on_action(|action: &OpenRecentFile, cx| {
-                let path = action.path.clone();
-                with_sheet(cx, move |view, _window, cx| view.load_path(&path, cx));
-            });
-            cx.on_action(|_: &ChooseLibraryFolder, cx| {
-                with_sheet(cx, |view, _window, cx| view.choose_library_folder(cx));
-            });
-            cx.on_action(|_: &ShowLibraryFolder, cx| {
-                with_sheet(cx, |view, _window, cx| view.show_library_folder(cx));
-            });
-            cx.on_action(|_: &CommandPalette, cx| {
-                with_sheet(cx, |view, window, cx| {
-                    view.toggle_command_palette(window, cx)
-                });
-            });
-            cx.on_action(|_: &ZoomIn, cx| {
-                with_sheet(cx, |view, _window, cx| {
-                    view.perform(toolbar::ToolbarItem::ZoomIn, cx)
-                });
-            });
-            cx.on_action(|_: &ZoomOut, cx| {
-                with_sheet(cx, |view, _window, cx| {
-                    view.perform(toolbar::ToolbarItem::ZoomOut, cx)
-                });
-            });
-            cx.on_action(|_: &ZoomToFit, cx| {
-                with_sheet(cx, |view, _window, cx| {
-                    view.perform(toolbar::ToolbarItem::ZoomToFit, cx)
-                });
-            });
-            cx.on_action(|_: &ToggleLeftPanel, cx| {
-                with_sheet(cx, |view, _window, cx| {
-                    view.perform(toolbar::ToolbarItem::ToggleLibrary, cx)
-                });
-            });
-            cx.on_action(|_: &ToggleProperties, cx| {
-                with_sheet(cx, |view, _window, cx| {
-                    view.perform(toolbar::ToolbarItem::ToggleInspector, cx)
-                });
-            });
-            cx.on_action(|_: &ToggleMiniToolbar, cx| {
-                with_sheet(cx, |view, _window, cx| view.toggle_mini_toolbar(cx));
-            });
-            cx.on_action(|_: &ClearRecent, cx| {
-                recent::clear();
-                refresh_menus(cx);
-            });
-
-            cx.bind_keys(key_bindings(cx));
-
-            let (drawing, name, path) = load_initial();
-            open_window(cx, drawing, name, path);
-
-            // After the initial drawing is loaded, so it heads the recent list.
-            cx.set_menus(menus());
-            sheet_view::on_job_notice_clicked(cx);
-
-            cx.activate(true);
+    let app = gpui_platform::application().with_assets(render::TextAssets);
+    // Files from Finder or `open -a`. At launch macOS sends them before
+    // `run` starts, so they wait in the channel until the first window.
+    let (opened_tx, opened_rx) = async_channel::unbounded::<PathBuf>();
+    app.on_open_urls(move |urls| {
+        for path in open_files::paths(urls) {
+            let _ = opened_tx.try_send(path);
+        }
+    });
+    app.run(move |cx: &mut App| {
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &NewWindow, cx| {
+            open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
         });
+
+        // Menu actions act on the active window's sheet.
+        cx.on_action(|_: &Open, cx| {
+            with_sheet(cx, |view, _window, cx| view.open(cx));
+        });
+        cx.on_action(|_: &Save, cx| {
+            with_sheet(cx, |view, window, cx| view.save(window, cx));
+        });
+        cx.on_action(|_: &SaveAs, cx| {
+            with_sheet(cx, |view, _window, cx| view.save_as(cx));
+        });
+        cx.on_action(|_: &SaveAsText, cx| {
+            with_sheet(cx, |view, _window, cx| view.save_in_form(true, cx));
+        });
+        cx.on_action(|_: &ShowHistory, cx| {
+            with_sheet(cx, |view, _window, cx| view.open_history(cx));
+        });
+        cx.on_action(|_: &CompareVersions, cx| {
+            with_sheet(cx, |view, _window, cx| view.open_compare(cx));
+        });
+        cx.on_action(|_: &SaveCompressed, cx| {
+            with_sheet(cx, |view, _window, cx| view.save_in_form(false, cx));
+        });
+        cx.on_action(|_: &ExportBom, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_bom(cx));
+        });
+        cx.on_action(|_: &ExportNetlist, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_netlist(cx));
+        });
+        cx.on_action(|_: &ExportSvg, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_svg(cx));
+        });
+        cx.on_action(|_: &ExportPdf, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_pdf(cx));
+        });
+        cx.on_action(|_: &Print, cx| {
+            with_sheet(cx, |view, _window, cx| view.print(cx));
+        });
+        cx.on_action(|_: &ExportManufacturing, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
+        });
+        cx.on_action(|_: &PartFromPinTable, cx| {
+            with_sheet(cx, |view, _window, cx| view.start_pin_table(cx));
+        });
+        cx.on_action(|_: &Annotate, cx| {
+            with_sheet(cx, |view, _window, cx| view.start_annotate(cx));
+        });
+        cx.on_action(|_: &TidySheet, cx| {
+            with_sheet(cx, |view, _window, cx| view.start_tidy(cx));
+        });
+        cx.on_action(|_: &Route, cx| {
+            with_sheet(cx, |view, _window, cx| view.toggle_routing(cx));
+        });
+        cx.on_action(|_: &AddPour, cx| {
+            with_sheet(cx, |view, _window, cx| view.add_pour(cx));
+        });
+        cx.on_action(|_: &DrawKeepout, cx| {
+            with_sheet(cx, |view, _window, cx| view.toggle_keepout_tool(cx));
+        });
+        cx.on_action(|_: &TrimDeadCopper, cx| {
+            with_sheet(cx, |view, _window, cx| view.trim_dead_copper(cx));
+        });
+        cx.on_action(|_: &DeleteAllTracks, cx| {
+            with_sheet(cx, |view, window, cx| {
+                view.confirm_delete_all_copper(window, cx)
+            });
+        });
+        cx.on_action(|_: &Upgrade, cx| {
+            with_sheet(cx, |view, _window, cx| view.upgrade_library_files(cx));
+        });
+        cx.on_action(|_: &Undo, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.undo();
+                cx.notify();
+            });
+        });
+        cx.on_action(|_: &Redo, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.redo();
+                cx.notify();
+            });
+        });
+        cx.on_action(|_: &Find, cx| {
+            with_sheet(cx, |view, window, cx| view.start_find(window, cx));
+        });
+        cx.on_action(|_: &FindReplace, cx| {
+            with_sheet(cx, |view, window, cx| view.start_replace(window, cx));
+        });
+        cx.on_action(|_: &ImportKicadFootprint, cx| {
+            with_sheet(cx, |view, _window, cx| view.import_kicad_footprint(cx));
+        });
+        cx.on_action(|_: &ImportKicadSymbols, cx| {
+            with_sheet(cx, |view, _window, cx| view.import_kicad_symbols(cx));
+        });
+        cx.on_action(|_: &ImportKicadSchematic, cx| {
+            with_sheet(cx, |view, _window, cx| view.import_kicad_schematic(cx));
+        });
+        cx.on_action(|_: &ImportKicadBoard, cx| {
+            with_sheet(cx, |view, _window, cx| view.import_kicad_board(cx));
+        });
+        cx.on_action(|action: &OpenRecentFile, cx| {
+            let path = action.path.clone();
+            with_sheet(cx, move |view, _window, cx| view.load_path(&path, cx));
+        });
+        cx.on_action(|_: &ChooseLibraryFolder, cx| {
+            with_sheet(cx, |view, _window, cx| view.choose_library_folder(cx));
+        });
+        cx.on_action(|_: &ShowLibraryFolder, cx| {
+            with_sheet(cx, |view, _window, cx| view.show_library_folder(cx));
+        });
+        cx.on_action(|_: &CommandPalette, cx| {
+            with_sheet(cx, |view, window, cx| {
+                view.toggle_command_palette(window, cx)
+            });
+        });
+        cx.on_action(|_: &ZoomIn, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.perform(toolbar::ToolbarItem::ZoomIn, cx)
+            });
+        });
+        cx.on_action(|_: &ZoomOut, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.perform(toolbar::ToolbarItem::ZoomOut, cx)
+            });
+        });
+        cx.on_action(|_: &ZoomToFit, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.perform(toolbar::ToolbarItem::ZoomToFit, cx)
+            });
+        });
+        cx.on_action(|_: &ToggleLeftPanel, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.perform(toolbar::ToolbarItem::ToggleLibrary, cx)
+            });
+        });
+        cx.on_action(|_: &ToggleProperties, cx| {
+            with_sheet(cx, |view, _window, cx| {
+                view.perform(toolbar::ToolbarItem::ToggleInspector, cx)
+            });
+        });
+        cx.on_action(|_: &ToggleMiniToolbar, cx| {
+            with_sheet(cx, |view, _window, cx| view.toggle_mini_toolbar(cx));
+        });
+        cx.on_action(|_: &ClearRecent, cx| {
+            recent::clear();
+            refresh_menus(cx);
+        });
+
+        cx.bind_keys(key_bindings(cx));
+
+        let mut opened: Vec<PathBuf> = std::iter::from_fn(|| opened_rx.try_recv().ok()).collect();
+        let first = (!opened.is_empty()).then(|| opened.remove(0));
+        let (drawing, name, path) = load_initial(first);
+        open_window(cx, drawing, name, path);
+        for path in opened {
+            open_file_window(cx, &path);
+        }
+        // Files sent while eCad runs each get a window of their own.
+        cx.spawn(async move |cx| {
+            while let Ok(path) = opened_rx.recv().await {
+                cx.update(|cx| open_file_window(cx, &path));
+            }
+        })
+        .detach();
+
+        // After the initial drawing is loaded, so it heads the recent list.
+        cx.set_menus(menus());
+        sheet_view::on_job_notice_clicked(cx);
+
+        cx.activate(true);
+    });
 }
 
 /// The app's key equivalents, shown beside the menu items on macOS.
@@ -312,31 +333,47 @@ fn with_sheet(
     }
 }
 
-/// The drawing to show at launch: the file named on the command line, else
-/// the most recently used drawing that still opens, else a new one.
-fn load_initial() -> (Drawing, String, Option<PathBuf>) {
-    let requested = std::env::args().nth(1).map(PathBuf::from);
-    let candidates = requested
+/// The drawing to show at launch: the file the system asked to open, else
+/// the one named on the command line, else the most recently used drawing
+/// that still opens, else a new one.
+fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
+    let candidates = opened
+        .or_else(|| std::env::args().nth(1).map(PathBuf::from))
         .into_iter()
         .chain(recent::files().into_iter().filter(|path| path.is_file()));
     for path in candidates {
-        match ecad_core::document::load_drawing_noted(&path) {
-            Ok((drawing, note)) => {
-                if let Some(note) = note {
-                    eprintln!("{}: {note}", path.display());
-                }
-                let name = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Untitled")
-                    .to_string();
-                recent::add(&path);
-                return (drawing, name, Some(path));
-            }
+        match load_file(&path) {
+            Ok((drawing, name)) => return (drawing, name, Some(path)),
             Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
         }
     }
     (Drawing::new_drawing(), "Untitled".to_string(), None)
+}
+
+/// Load a drawing for a window and put it at the head of the recent list.
+fn load_file(path: &std::path::Path) -> anyhow::Result<(Drawing, String)> {
+    let (drawing, note) = ecad_core::document::load_drawing_noted(path)?;
+    if let Some(note) = note {
+        eprintln!("{}: {note}", path.display());
+    }
+    let name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Untitled")
+        .to_string();
+    recent::add(path);
+    Ok((drawing, name))
+}
+
+/// Open `path` in a new window (a file sent by Finder or `open -a`).
+fn open_file_window(cx: &mut App, path: &std::path::Path) {
+    match load_file(path) {
+        Ok((drawing, name)) => {
+            open_window(cx, drawing, name, Some(path.to_path_buf()));
+            refresh_menus(cx);
+        }
+        Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
+    }
 }
 
 fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBuf>) {

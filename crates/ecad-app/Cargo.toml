@@ -10,6 +10,9 @@ name = "ecad"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
+# Files Finder sends reach the app through this channel (`open_files`).
+async-channel.workspace = true
 ecad-core.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true

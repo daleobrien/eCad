@@ -5,6 +5,8 @@ as a tinted board panel. Library parts come from the Library activity and get th
 free reference (U1, U2, R1…).
 
 eCad reopens the drawing you used last (or the file named on the command line).
+A drawing opened from Finder, the Dock or `open -a eCad.app file.ecad` opens
+instead; while eCad is running, each one opens in a window of its own.
 
 ## The toolbar
 

@@ -24,6 +24,9 @@ i_overlay = "9"
 # topological router.
 spade = "2.15"
 
+# Already in the build through GPUI; the app queues opened files on it.
+async-channel = "2"
+
 # GPUI is pre-1.0 and its API moves; pin the exact version.
 gpui = "=0.3.0"
 # Since 0.3 the platform backend (`Application` constructor) is its own crate.

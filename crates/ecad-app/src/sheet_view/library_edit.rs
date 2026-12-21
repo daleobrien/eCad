@@ -45,8 +45,7 @@ pub(crate) struct LibraryEdit {
     path: Option<PathBuf>,
     display_name: String,
     dirty: bool,
-    undo: Vec<Drawing>,
-    redo: Vec<Drawing>,
+    history: ecad_core::history::History,
     view: ViewState,
 }
 
@@ -162,8 +161,7 @@ impl SheetView {
             path: self.path.take(),
             display_name: std::mem::replace(&mut self.display_name, format!("Editing {title}")),
             dirty: std::mem::take(&mut self.dirty),
-            undo: std::mem::take(&mut self.undo),
-            redo: std::mem::take(&mut self.redo),
+            history: std::mem::take(&mut self.history),
             view,
         };
         self.clear_for_drawing();
@@ -239,8 +237,7 @@ impl SheetView {
         self.path = edit.path;
         self.display_name = edit.display_name;
         self.dirty = edit.dirty;
-        self.undo = edit.undo;
-        self.redo = edit.redo;
+        self.history = edit.history;
         self.clear_for_drawing();
         self.apply_view_state(&edit.view);
         self.edit_close_confirm = false;
@@ -299,8 +296,8 @@ impl SheetView {
                     Uuid::nil(),
                 );
                 if redrawn > 0 {
-                    edit.undo.push(before);
-                    edit.redo.clear();
+                    edit.history.undo.push(before);
+                    edit.history.redo.clear();
                     // Saved straight away, so quitting mid-edit keeps it.
                     edit.dirty = match &edit.path {
                         Some(path) => ecad_core::document::save_drawing_as(

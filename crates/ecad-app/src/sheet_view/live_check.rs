@@ -177,7 +177,7 @@ impl SheetView {
                 self.commit_edit(cx);
                 self.push_undo();
                 if !fix.apply(Arc::make_mut(&mut self.drawing)) {
-                    self.undo.pop();
+                    self.history.undo.pop();
                 }
                 cx.notify();
             }
@@ -218,7 +218,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if !Arc::make_mut(&mut self.drawing).unwaive(key) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

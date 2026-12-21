@@ -1,0 +1,1912 @@
+{
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "description": "A command's failure.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "BoardInfo": {
+        "description": "The board in outline.",
+        "properties": {
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "layers": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing_footprints": {
+            "description": "Footprints the board names that neither the drawing nor the parts\nlibrary has.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pads": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "page": {
+            "description": "The page it's on.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "placements": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pours": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "thickness": {
+            "format": "double",
+            "type": "number"
+          },
+          "tracks": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vias": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "width": {
+            "description": "The outline's bounds.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "width",
+          "height",
+          "layers",
+          "thickness",
+          "placements",
+          "tracks",
+          "vias",
+          "pours",
+          "pads",
+          "missing_footprints"
+        ],
+        "type": "object"
+      },
+      "ChangeKind": {
+        "description": "\"added\", \"removed\" or \"changed\".",
+        "enum": [
+          "added",
+          "removed",
+          "changed"
+        ],
+        "type": "string"
+      },
+      "CheckProblem": {
+        "description": "A problem Design Check found.",
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "fix": {
+            "description": "The fix's button, when there is one (\"Mark not connected\").",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "Names the problem, for waiving it or applying its fix.",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "on_board": {
+            "description": "It's on the board, at `at` in board millimetres; else on the sheet.",
+            "type": "boolean"
+          },
+          "page": {
+            "description": "The sheet it's on (the board's sheet for a board problem).",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rule": {
+            "description": "The rule, as a short name (\"track-gap\").",
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "why": {
+            "description": "Why the rule matters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "severity",
+          "rule",
+          "message",
+          "why",
+          "key",
+          "page",
+          "on_board",
+          "at"
+        ],
+        "type": "object"
+      },
+      "CheckReport": {
+        "description": "Design Check's report.",
+        "properties": {
+          "errors": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "problems": {
+            "description": "Problems not waived, worst first.",
+            "items": {
+              "$ref": "#/components/schemas/CheckProblem"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "description": "\"2 errors · 1 warning\", or \"All good\".",
+            "type": "string"
+          },
+          "unrouted": {
+            "description": "Connections still to route (not listed as problems).",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "waived": {
+            "description": "Problems waived, with the reason given.",
+            "items": {
+              "$ref": "#/components/schemas/WaivedProblem"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "summary",
+          "errors",
+          "warnings",
+          "unrouted",
+          "problems",
+          "waived"
+        ],
+        "type": "object"
+      },
+      "CloseArgs": {
+        "additionalProperties": false,
+        "description": "Ending a session.",
+        "properties": {
+          "discard": {
+            "default": false,
+            "description": "End it even with unsaved changes, which are lost.",
+            "type": "boolean"
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
+      "Closed": {
+        "description": "A session ended.",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "ConnectionList": {
+        "description": "The board's connections still to route.",
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionRow"
+            },
+            "type": "array"
+          },
+          "crossings": {
+            "description": "Pairs of them on different nets that cross.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "length": {
+            "description": "Their total straight-line length.",
+            "format": "double",
+            "type": "number"
+          },
+          "unrouted": {
+            "description": "Connections still to route.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unrouted",
+          "crossings",
+          "length",
+          "connections"
+        ],
+        "type": "object"
+      },
+      "ConnectionRow": {
+        "description": "A connection still to route: two pads of one net.",
+        "properties": {
+          "from": {
+            "description": "The pads as \"R4.2\".",
+            "type": "string"
+          },
+          "from_at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "net": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "to_at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "net",
+          "from",
+          "to",
+          "from_at",
+          "to_at"
+        ],
+        "type": "object"
+      },
+      "Costs": {
+        "description": "Cost and lead-time hints: a rough guide relative to a basic two-layer\nboard up to 100 × 100 mm (×1.0), not a quote.",
+        "properties": {
+          "fewer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LayerEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With two layers fewer, from four or more."
+          },
+          "layers": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "more": {
+            "$ref": "#/components/schemas/LayerEstimate",
+            "description": "With two layers more."
+          },
+          "now": {
+            "$ref": "#/components/schemas/Estimate"
+          }
+        },
+        "required": [
+          "layers",
+          "now",
+          "more"
+        ],
+        "type": "object"
+      },
+      "DiffArgs": {
+        "additionalProperties": false,
+        "description": "What to compare the drawing with.",
+        "properties": {
+          "against": {
+            "description": "The older drawing, a file under the server's folders.",
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "against"
+        ],
+        "type": "object"
+      },
+      "DiffReport": {
+        "description": "What changed between two drawings.",
+        "properties": {
+          "nets": {
+            "items": {
+              "$ref": "#/components/schemas/NetChange"
+            },
+            "type": "array"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartChange"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "description": "\"3 parts and 2 nets changed\", or \"No changes\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "parts",
+          "nets"
+        ],
+        "type": "object"
+      },
+      "ErrorCode": {
+        "description": "What kind of failure it was.",
+        "oneOf": [
+          {
+            "const": "not_found",
+            "description": "No session, net, page or file by that name.",
+            "type": "string"
+          },
+          {
+            "const": "conflict",
+            "description": "The drawing has moved on from `base_revision`, or it has unsaved\nchanges the call would lose.",
+            "type": "string"
+          },
+          {
+            "const": "outside_root",
+            "description": "A path outside the folders the server was given.",
+            "type": "string"
+          },
+          {
+            "const": "bad_argument",
+            "description": "The call's arguments don't make sense.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "The work itself failed: a file that won't read or write, a board\nthat won't import.",
+            "type": "string"
+          }
+        ]
+      },
+      "Estimate": {
+        "description": "What a board would cost and take.",
+        "properties": {
+          "cost": {
+            "description": "Relative to a basic board.",
+            "format": "double",
+            "type": "number"
+          },
+          "days": {
+            "description": "Working days to make it, least and most.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "reasons": {
+            "description": "What raises it (\"4 layers ×2.5\").",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "description": "\"×2.5 · 3–4 days\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cost",
+          "days",
+          "reasons",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "ExportArgs": {
+        "additionalProperties": false,
+        "description": "What to export, and where.",
+        "properties": {
+          "files": {
+            "description": "For `manufacturing`: only the files with these names. Default: all.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExportKind"
+          },
+          "name": {
+            "description": "What the files are named after. Default: the drawing's name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page": {
+            "description": "For `svg`: the page, counting from 0. Default 0.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to": {
+            "description": "A folder under the server's folders to write the files into. Without\nit the files come back in the reply.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ExportKind": {
+        "description": "The kinds of export.",
+        "oneOf": [
+          {
+            "const": "manufacturing",
+            "description": "The board's Gerbers, drill files, positions and BOM CSVs and\nfabrication notes, as Export Manufacturing Files writes them.",
+            "type": "string"
+          },
+          {
+            "const": "pdf",
+            "description": "Every sheet, one to a page.",
+            "type": "string"
+          },
+          {
+            "const": "svg",
+            "description": "One sheet (`page`).",
+            "type": "string"
+          },
+          {
+            "const": "bom",
+            "description": "The bill of materials, as CSV.",
+            "type": "string"
+          },
+          {
+            "const": "netlist",
+            "description": "The netlist, in KiCad's form.",
+            "type": "string"
+          }
+        ]
+      },
+      "Exported": {
+        "description": "Files exported.",
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedFile"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "description": "What the export wants you to know (\"no drills\").",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "files",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "ExportedFile": {
+        "description": "A file exported: written (`written`), or given here (`text`, or\n`base64` for a PDF).",
+        "properties": {
+          "base64": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "written": {
+            "description": "Where it was written, when `to` was given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "Info": {
+        "description": "The drawing in outline.",
+        "properties": {
+          "board": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoardInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageInfo"
+            },
+            "type": "array"
+          },
+          "parts": {
+            "description": "Parts on the schematic (each unit of a multi-unit part counts).",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "revision": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "revision",
+          "pages",
+          "parts"
+        ],
+        "type": "object"
+      },
+      "LayerEstimate": {
+        "description": "An estimate with another number of layers.",
+        "properties": {
+          "estimate": {
+            "$ref": "#/components/schemas/Estimate"
+          },
+          "layers": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "layers",
+          "estimate"
+        ],
+        "type": "object"
+      },
+      "NetArgs": {
+        "additionalProperties": false,
+        "description": "One net.",
+        "properties": {
+          "name": {
+            "description": "The net's name, as `nets` gives it.",
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "NetChange": {
+        "description": "A net added, removed or changed.",
+        "properties": {
+          "joined": {
+            "description": "Pins now on it that weren't.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChangeKind"
+          },
+          "left": {
+            "description": "Pins that were on it and aren't.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "was": {
+            "description": "Its name before, when renamed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "joined",
+          "left"
+        ],
+        "type": "object"
+      },
+      "NetInfo": {
+        "description": "One net in full.",
+        "properties": {
+          "class": {
+            "description": "The class it's under, its own or the one its name and symbols give.",
+            "type": "string"
+          },
+          "clearance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ruled"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its clearance on the board, and where that comes from."
+          },
+          "current": {
+            "description": "Current it carries, amps, when set.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "named": {
+            "type": "boolean"
+          },
+          "pins": {
+            "description": "\"R1-2\", or \"Q1-3 (C)\" when the pin has a name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "track_width": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ruled"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its track width on the board, and where that comes from."
+          },
+          "voltage": {
+            "description": "Voltage on it, volts, when set.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "named",
+          "pins",
+          "class"
+        ],
+        "type": "object"
+      },
+      "NetList": {
+        "description": "The nets.",
+        "properties": {
+          "nets": {
+            "items": {
+              "$ref": "#/components/schemas/NetRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nets"
+        ],
+        "type": "object"
+      },
+      "NetRow": {
+        "description": "A net in the list.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "named": {
+            "description": "Named by a label, not made up.",
+            "type": "boolean"
+          },
+          "pins": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "named",
+          "pins"
+        ],
+        "type": "object"
+      },
+      "NoArgs": {
+        "additionalProperties": false,
+        "description": "No arguments.",
+        "type": "object"
+      },
+      "OpenArgs": {
+        "additionalProperties": false,
+        "description": "A file to read.",
+        "properties": {
+          "path": {
+            "description": "Under the server's folders; a relative path starts at the first.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "Opened": {
+        "description": "A session just opened.",
+        "properties": {
+          "notes": {
+            "description": "What didn't come in exactly, or that the file is from a newer eCad.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionInfo"
+          }
+        },
+        "required": [
+          "session",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "PageInfo": {
+        "description": "A page (sheet) of the drawing.",
+        "properties": {
+          "board": {
+            "description": "It holds the board.",
+            "type": "boolean"
+          },
+          "index": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parts": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "name",
+          "parts",
+          "board"
+        ],
+        "type": "object"
+      },
+      "PartChange": {
+        "description": "A part added, removed or changed.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ChangeKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "page": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "what": {
+            "description": "For a change: what changed (\"value 10k → 4k7\", \"moved\").",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "page",
+          "label",
+          "what"
+        ],
+        "type": "object"
+      },
+      "PartList": {
+        "description": "The schematic's parts.",
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "type": "object"
+      },
+      "PartRow": {
+        "description": "A part.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "footprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlacementRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it is on the board, when it's placed."
+          },
+          "reference": {
+            "description": "\"R1\", or \"U2B\" for a unit.",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "page",
+          "reference",
+          "value",
+          "footprint",
+          "name",
+          "description"
+        ],
+        "type": "object"
+      },
+      "PlacementRow": {
+        "description": "A part's place on the board.",
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "rotation": {
+            "description": "Degrees, anticlockwise.",
+            "format": "double",
+            "type": "number"
+          },
+          "side": {
+            "description": "\"top\" or \"bottom\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "rotation",
+          "side",
+          "locked"
+        ],
+        "type": "object"
+      },
+      "Ruled": {
+        "description": "A worked-out value and why.",
+        "properties": {
+          "reason": {
+            "description": "\"Power class\", \"from 500 mA\", \"fab minimum\", \"set by hand\".",
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SaveArgs": {
+        "additionalProperties": false,
+        "description": "Saving a session.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
+      "SaveAsArgs": {
+        "additionalProperties": false,
+        "description": "Saving a session to a new file.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The new file, under the server's folders.",
+            "type": "string"
+          },
+          "session": {
+            "type": "string"
+          },
+          "text": {
+            "description": "Write the readable text form instead of the compressed one. Default:\nthe form it was read in.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "session",
+          "path"
+        ],
+        "type": "object"
+      },
+      "SessionInfo": {
+        "description": "A session as the client sees it.",
+        "properties": {
+          "dirty": {
+            "description": "It has changes not yet saved.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "What names its manufacturing files and netlist.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Its file, once it has one: relative to the server's first folder\nwhen under it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "Moves on with every change; pass it as `base_revision` to make sure\nnothing changed since.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "description": "`save` writes the readable text form.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "dirty",
+          "revision",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SessionList": {
+        "description": "The open sessions.",
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "type": "object"
+      },
+      "Severity": {
+        "description": "\"error\" or \"warning\".",
+        "enum": [
+          "error",
+          "warning"
+        ],
+        "type": "string"
+      },
+      "Target": {
+        "additionalProperties": false,
+        "description": "The drawing a reading command is about: an open session, or a file\nopened for this call only. Give one of them.",
+        "properties": {
+          "path": {
+            "description": "A drawing under the server's folders, opened for this call only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "description": "An open session's id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TextForm": {
+        "description": "The drawing in its readable text form.",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "WaivedProblem": {
+        "description": "A problem waived.",
+        "properties": {
+          "problem": {
+            "$ref": "#/components/schemas/CheckProblem"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "problem",
+          "reason"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "eCad with no window: open, read, check and export drawings.",
+    "title": "eCad",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/check": {
+      "post": {
+        "description": "Design Check: every problem, worst first, with why it matters and its fix. DFM's problems are among them.",
+        "operationId": "check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckReport"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "Design Check: every problem, worst first, with why it matters and its fix"
+      }
+    },
+    "/v1/close": {
+      "post": {
+        "description": "End a session. Refused while it has unsaved changes, unless `discard`.",
+        "operationId": "close",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Closed"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "End a session"
+      }
+    },
+    "/v1/connections": {
+      "post": {
+        "description": "The board's connections still to route, and how routable it looks.",
+        "operationId": "connections",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionList"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "The board's connections still to route, and how routable it looks"
+      }
+    },
+    "/v1/costs": {
+      "post": {
+        "description": "The board's rough cost and making time, and with more or fewer layers.",
+        "operationId": "costs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Costs"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "The board's rough cost and making time, and with more or fewer layers"
+      }
+    },
+    "/v1/diff": {
+      "post": {
+        "description": "What changed between another drawing file and this one: parts and nets.",
+        "operationId": "diff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiffArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffReport"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "What changed between another drawing file and this one: parts and nets"
+      }
+    },
+    "/v1/export": {
+      "post": {
+        "description": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM or the netlist. Written into the folder `to` (under the server's folders), or given back in the reply.",
+        "operationId": "export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exported"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM or the netlist"
+      }
+    },
+    "/v1/import_kicad_board": {
+      "post": {
+        "description": "Import a KiCad board (`.kicad_pcb`) as a new session, with the rules of the `.kicad_pro` and `.kicad_dru` beside it. Its footprints go in the drawing; the parts library isn't written.",
+        "operationId": "import_kicad_board",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opened"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "Import a KiCad board (`.kicad_pcb`) as a new session, with the rules of the `.kicad_pro` and `.kicad_dru` beside it"
+      }
+    },
+    "/v1/info": {
+      "post": {
+        "description": "The drawing's pages, parts and board: size, layers, and copper counts.",
+        "operationId": "info",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "The drawing's pages, parts and board: size, layers, and copper counts"
+      }
+    },
+    "/v1/net": {
+      "post": {
+        "description": "One net: its pins, its class, and its track width and clearance.",
+        "operationId": "net",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetInfo"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "One net: its pins, its class, and its track width and clearance"
+      }
+    },
+    "/v1/nets": {
+      "post": {
+        "description": "The nets, with how many pins each joins.",
+        "operationId": "nets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetList"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "The nets, with how many pins each joins"
+      }
+    },
+    "/v1/new": {
+      "post": {
+        "description": "Start a new, empty drawing as a session, with no file until `save_as`.",
+        "operationId": "new",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opened"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "Start a new, empty drawing as a session, with no file until `save_as`"
+      }
+    },
+    "/v1/open": {
+      "post": {
+        "description": "Open a drawing (`.ecad`) under the server's folders as a new session. Its footprints come from the drawing, else the parts library, and its board is brought in step with the schematic, as the app does.",
+        "operationId": "open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opened"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "Open a drawing (`.ecad`) under the server's folders as a new session"
+      }
+    },
+    "/v1/parts": {
+      "post": {
+        "description": "The parts on the schematic, with where each is placed on the board.",
+        "operationId": "parts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartList"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "The parts on the schematic, with where each is placed on the board"
+      }
+    },
+    "/v1/save": {
+      "post": {
+        "description": "Write a session's drawing to its file, in the form it was read in.",
+        "operationId": "save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "Write a session's drawing to its file, in the form it was read in"
+      }
+    },
+    "/v1/save_as": {
+      "post": {
+        "description": "Write a session's drawing to a new file, which it then saves to.",
+        "operationId": "save_as",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAsArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "Write a session's drawing to a new file, which it then saves to"
+      }
+    },
+    "/v1/sessions": {
+      "post": {
+        "description": "The open sessions.",
+        "operationId": "sessions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "The open sessions"
+      }
+    },
+    "/v1/text_form": {
+      "post": {
+        "description": "The drawing in its readable text form.",
+        "operationId": "text_form",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextForm"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The command failed."
+          }
+        },
+        "summary": "The drawing in its readable text form"
+      }
+    }
+  }
+}

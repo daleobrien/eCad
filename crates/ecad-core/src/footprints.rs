@@ -10,6 +10,11 @@
 //! comes first ([`look_up`], [`for_board`]); [`kept`] works out the copies
 //! to save, and [`behind`] and [`only_in_drawing`] say where the library
 //! has moved on from it.
+//!
+//! A [`Cache`] holds what has been looked up while editing, found or not:
+//! [`refresh`] looks up names not yet in it, [`found`] gives the ones
+//! found, and [`keep`] the copies to save from it. The app and the server
+//! both keep one.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -106,6 +111,39 @@ pub fn kept(
             Some((name, footprint))
         })
         .collect()
+}
+
+/// What has been looked up for a drawing, by name: the footprint, or
+/// `None` when neither the drawing nor the library has it.
+pub type Cache = HashMap<String, Option<Footprint>>;
+
+/// Look up, with [`look_up`], each name the drawing uses
+/// ([`used_names`]) that `cache` doesn't hold yet. Returns whether any
+/// was looked up.
+pub fn refresh(cache: &mut Cache, drawing: &Drawing, library_root: Option<&Path>) -> bool {
+    let mut names = used_names(drawing);
+    names.retain(|name| !cache.contains_key(name));
+    for name in &names {
+        let found = look_up(drawing, library_root, name);
+        cache.insert(name.clone(), found);
+    }
+    !names.is_empty()
+}
+
+/// The footprints in `cache` that were found, by name: what the copper,
+/// checks and Gerbers are worked out from.
+pub fn found(cache: &Cache) -> HashMap<String, Footprint> {
+    cache
+        .iter()
+        .filter_map(|(name, f)| Some((name.clone(), f.clone()?)))
+        .collect()
+}
+
+/// The copies `drawing` should save ([`kept`]), from `cache` first, when
+/// they differ from the ones it holds; `None` when they are the same.
+pub fn keep(drawing: &Drawing, cache: &Cache) -> Option<BTreeMap<String, Footprint>> {
+    let kept = kept(drawing, |name| cache.get(name).cloned().flatten());
+    (kept != drawing.footprints).then_some(kept)
 }
 
 /// Put `footprint`, just saved to the library, in place of the drawing's

@@ -330,7 +330,7 @@ impl SheetView {
         match grouped {
             Some(id) => self.selection = HashSet::from([id]),
             None => {
-                self.undo.pop();
+                self.history.undo.pop();
                 self.drawing = before;
             }
         }
@@ -348,7 +348,7 @@ impl SheetView {
         if exploded != selection {
             self.selection = exploded;
         } else {
-            self.undo.pop();
+            self.history.undo.pop();
             self.drawing = before;
         }
     }

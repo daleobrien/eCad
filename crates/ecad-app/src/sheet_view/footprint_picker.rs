@@ -351,7 +351,7 @@ impl SheetView {
             changed |= Arc::make_mut(&mut self.drawing).set_footprint(part, name);
         }
         if !changed {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

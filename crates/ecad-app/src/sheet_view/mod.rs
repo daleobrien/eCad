@@ -147,7 +147,7 @@ use crate::render::{
 
 use ui::{
     ACTIVITY_BAR_WIDTH, BOTTOM_CHROME, INSPECTOR_TOP, INSPECTOR_WIDTH, LEFT_PANEL_WIDTH, MAX_ZOOM,
-    MIN_ZOOM, PICK_PIXELS, TOOLBAR_HEIGHT, TOP_CHROME, UNDO_LIMIT,
+    MIN_ZOOM, PICK_PIXELS, TOOLBAR_HEIGHT, TOP_CHROME,
 };
 
 pub struct SheetView {
@@ -169,8 +169,7 @@ pub struct SheetView {
     /// on the sheet: each placed unit and pin number.
     pin_lit: Vec<(Uuid, i32)>,
     drag: Drag,
-    undo: Vec<Drawing>,
-    redo: Vec<Drawing>,
+    history: ecad_core::history::History,
     clipboard: Vec<Part>,
     editing: Option<EditState>,
     /// The cards' fields drawn last time, for Tab (`tab_stops.rs`).
@@ -210,7 +209,7 @@ pub struct SheetView {
     /// Library folders the user has collapsed, by relative path.
     library_collapsed: HashSet<String>,
     /// Footprint definitions by the name a placement uses, cached after lookup.
-    footprint_cache: HashMap<String, Option<Footprint>>,
+    footprint_cache: ecad_core::footprints::Cache,
     /// The drawing as the board was last brought in step with it.
     board_synced: std::sync::Weak<Drawing>,
     /// Board items (placements) selected by clicking in the PCB.

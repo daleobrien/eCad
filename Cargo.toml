@@ -1,6 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["crates/ecad-core", "crates/ecad-app", "crates/ecad-eval"]
+members = [
+    "crates/ecad-core",
+    "crates/ecad-app",
+    "crates/ecad-eval",
+    "crates/ecad-api",
+    "crates/ecad-server",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,11 +17,15 @@ license = "MIT"
 # clean (no unused-crate warnings).
 [workspace.dependencies]
 ecad-core = { path = "crates/ecad-core" }
+ecad-api = { path = "crates/ecad-api" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 flate2 = "1"
+# JSON Schema for the server's commands (ecad-api); already in the build
+# through GPUI.
+schemars = "1"
 # Process CPU time (`getrusage`), for the routing eval.
 libc = "0.2"
 # Polygon boolean operations, for copper pours.

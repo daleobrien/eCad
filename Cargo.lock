@@ -1148,6 +1148,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
+name = "ecad-api"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ecad-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "ecad-app"
 version = "0.1.0"
 dependencies = [
@@ -1180,6 +1192,15 @@ dependencies = [
  "ecad-core",
  "libc",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ecad-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ecad-api",
  "serde_json",
 ]
 

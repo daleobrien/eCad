@@ -118,7 +118,7 @@ impl SheetView {
                 list.remove(index);
             }
         }) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         self.knows_note = None;
         cx.notify();

@@ -1,4 +1,6 @@
-//! Undo and redo, and saving the window's state after a change.
+//! Undo and redo over core's [`ecad_core::history::History`], with the
+//! window's own part (dirty, the History card's branches, what's picked),
+//! and saving the window's state after a change.
 
 use super::*;
 
@@ -6,19 +8,15 @@ impl SheetView {
     pub(crate) fn push_undo(&mut self) {
         // Editing from an earlier step: the later ones are kept as a
         // branch to return to (the History card).
-        if let Some(tip) = self.redo.first() {
+        if let Some(tip) = self.history.redo.first() {
             self.branches.keep(super::timeline_card::Branch {
-                from: self.undo.len(),
-                steps: self.redo.len(),
+                from: self.history.undo.len(),
+                steps: self.history.redo.len(),
                 tip: Arc::new(tip.clone()),
                 when: std::time::Instant::now(),
             });
         }
-        self.undo.push((*self.drawing).clone());
-        if self.undo.len() > UNDO_LIMIT {
-            self.undo.remove(0);
-        }
-        self.redo.clear();
+        self.history.push((*self.drawing).clone());
         self.dirty = true;
         self.routability_before = None;
         self.offered_fix = None;
@@ -27,8 +25,7 @@ impl SheetView {
     pub(crate) fn undo(&mut self) {
         // A move's routes still settling are part of it.
         self.settle_now();
-        if let Some(previous) = self.undo.pop() {
-            self.redo.push((*self.drawing).clone());
+        if let Some(previous) = self.history.undo(&self.drawing) {
             self.drawing = Arc::new(previous);
             self.after_history();
         }
@@ -36,8 +33,7 @@ impl SheetView {
 
     pub(crate) fn redo(&mut self) {
         self.settle_now();
-        if let Some(next) = self.redo.pop() {
-            self.undo.push((*self.drawing).clone());
+        if let Some(next) = self.history.redo(&self.drawing) {
             self.drawing = Arc::new(next);
             self.after_history();
         }

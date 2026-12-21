@@ -173,7 +173,7 @@ impl SheetView {
                 std::mem::replace(&mut zone.outline, outline) != zone.outline
             });
         if !changed {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

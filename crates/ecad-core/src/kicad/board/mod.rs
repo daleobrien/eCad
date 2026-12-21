@@ -50,6 +50,32 @@ pub struct BoardImport {
     pub relaxed: Vec<crate::checks::Rule>,
 }
 
+/// Read the KiCad board at `path` as eCad's import does: named after the
+/// file, with the rules of the `.kicad_pro` and `.kicad_dru` beside it
+/// when there are any (a problem with them goes in the notes), and the
+/// footprints named after the board ([`BoardImport::name_footprints_after`]).
+pub fn import_board_file(path: &std::path::Path) -> Result<BoardImport> {
+    let name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Imported")
+        .to_string();
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| anyhow::anyhow!("could not read {}: {error}", path.display()))?;
+    let mut imported = import_board(&text, &name)?;
+    let project = std::fs::read_to_string(path.with_extension("kicad_pro")).ok();
+    let custom = std::fs::read_to_string(path.with_extension("kicad_dru")).ok();
+    if let Some(project) = project {
+        if let Err(error) = imported.add_rules(&project, custom.as_deref()) {
+            imported
+                .notes
+                .push(format!("the project file's rules: {error:#}"));
+        }
+    }
+    imported.name_footprints_after(&name);
+    Ok(imported)
+}
+
 /// Read a KiCad 5 to 10 board. `name` names the drawing's pages.
 pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
     let root = parse(text)?;

@@ -235,7 +235,7 @@ impl SheetView {
         self.push_undo();
         self.remember_page_view();
         if !Arc::make_mut(&mut self.drawing).remove_page(index) {
-            self.undo.pop();
+            self.history.undo.pop();
             return;
         }
         self.page_views.remove(index);
@@ -248,7 +248,7 @@ impl SheetView {
         self.push_undo();
         self.remember_page_view();
         if !Arc::make_mut(&mut self.drawing).move_page(from, to) {
-            self.undo.pop();
+            self.history.undo.pop();
             return;
         }
         let view = self.page_views.remove(from);

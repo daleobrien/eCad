@@ -48,7 +48,7 @@ impl SheetView {
                 true
             });
         if !made {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

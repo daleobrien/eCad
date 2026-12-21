@@ -262,7 +262,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if blocks::add_setting(Arc::make_mut(&mut self.drawing), block).is_none() {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -271,7 +271,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if !blocks::remove_setting(Arc::make_mut(&mut self.drawing), block, setting) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -293,7 +293,7 @@ impl SheetView {
             setting,
             choice,
         ) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -305,7 +305,7 @@ impl SheetView {
         self.push_undo();
         let page = self.page_index;
         if blocks::make(Arc::make_mut(&mut self.drawing), page, &selection, &name).is_none() {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -316,7 +316,7 @@ impl SheetView {
         self.push_undo();
         let drawing = Arc::make_mut(&mut self.drawing);
         if blocks::edit_from_copy(drawing, member.block, member.copy) == 0 {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         self.selection.retain(|id| {
             self.drawing
@@ -345,7 +345,7 @@ impl SheetView {
         match blocks::place(Arc::make_mut(&mut self.drawing), page, member.block, at) {
             Some((_, ids)) => self.selection = ids.into_iter().collect(),
             None => {
-                self.undo.pop();
+                self.history.undo.pop();
             }
         }
         cx.notify();
@@ -369,7 +369,7 @@ impl SheetView {
         self.push_undo();
         let drawing = Arc::make_mut(&mut self.drawing);
         if !blocks::set_folded(drawing, member.block, member.copy, fold) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -389,7 +389,7 @@ impl SheetView {
             self.push_undo();
             let drawing = Arc::make_mut(&mut self.drawing);
             if !blocks::set_folded(drawing, folded.block, folded.copy, false) {
-                self.undo.pop();
+                self.history.undo.pop();
             }
         } else {
             let reference = self.selection_reference(&self.selection);
@@ -407,7 +407,7 @@ impl SheetView {
     fn unlink_block_copy(&mut self, member: BlockMember, cx: &mut Context<Self>) {
         self.push_undo();
         if blocks::unlink(Arc::make_mut(&mut self.drawing), member.copy) == 0 {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

@@ -8,12 +8,27 @@
 use std::collections::HashSet;
 
 use crate::geometry::{Pt, Rect};
-use crate::model::{Page, Size, TitleBlock, RGBA};
+use crate::model::{Drawing, Page, Size, TitleBlock, RGBA};
 use crate::plot::{plot_page, Anchor, Face, Plotter, Text};
 
 pub struct Svg;
 
 impl Svg {
+    /// Page `index` of `drawing` as an SVG document, as it's exported: with
+    /// hop-overs when the drawing has them on. `None` past the last page.
+    pub fn drawing_page(drawing: &Drawing, index: usize) -> Option<String> {
+        let page = drawing.pages.get(index)?;
+        let hopped = drawing.hop_overs.then(|| crate::hops::with_hops(page));
+        Some(Self::page(
+            drawing.sheet_size,
+            hopped.as_ref().unwrap_or(page),
+            drawing.title_block.as_ref(),
+            index,
+            drawing.pages.len(),
+            &drawing.off_page_nets(),
+        ))
+    }
+
     /// A whole page (sheet, border, title block, parts) as an SVG document.
     /// Plain net labels whose net is in `off_page` (see
     /// [`Drawing::off_page_nets`](crate::model::Drawing::off_page_nets)) are

@@ -1,0 +1,14 @@
+[package]
+name = "ecad-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "eCad with no window: sessions, commands and their replies, and the schema the server's ways in are made from."
+
+[dependencies]
+ecad-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+uuid.workspace = true

@@ -373,7 +373,6 @@ pub(crate) mod ui {
     pub(crate) const MIN_ZOOM: f32 = 0.05;
     pub(crate) const MAX_ZOOM: f32 = 64.0;
     pub(crate) const PICK_PIXELS: f32 = 6.0;
-    pub(crate) const UNDO_LIMIT: usize = 200;
 
     pub(crate) const TOOLBAR_HEIGHT: f32 = 52.0;
     pub(crate) const TOP_CHROME: f32 = TOOLBAR_HEIGHT;

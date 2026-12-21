@@ -119,7 +119,7 @@ impl SheetView {
             self.dirty = true;
             self.nudge_shown = None;
         } else {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

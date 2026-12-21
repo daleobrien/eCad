@@ -10,6 +10,18 @@
 //! panel, then fine features, blind or buried vias and thick copper.
 
 use crate::board::Board;
+use crate::BoardCopper;
+
+/// The plated holes of the board's pads, millimetres: the drills
+/// [`Features::of`] takes.
+pub fn plated_drills(copper: &BoardCopper) -> Vec<f64> {
+    copper
+        .pads
+        .iter()
+        .filter(|p| !p.unplated)
+        .filter_map(|p| p.drill)
+        .collect()
+}
 
 /// Area included in the basic price, square millimetres (100 × 100).
 const BASIC_AREA: f64 = 10_000.0;

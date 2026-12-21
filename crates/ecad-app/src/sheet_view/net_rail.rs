@@ -111,7 +111,7 @@ impl SheetView {
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                             this.push_undo();
                             if !this.change_net(part, |props| props.current = Some(total)) {
-                                this.undo.pop();
+                                this.history.undo.pop();
                             }
                             cx.notify();
                         }),

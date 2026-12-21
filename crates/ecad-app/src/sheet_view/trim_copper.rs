@@ -72,7 +72,7 @@ impl SheetView {
         self.push_undo();
         let trimmed = self.trim_in_place();
         if trimmed.is_empty() {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         self.lay_note = Some(trimmed.note());
         cx.notify();

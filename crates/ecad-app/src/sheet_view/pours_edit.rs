@@ -50,7 +50,7 @@ impl SheetView {
             board.zones.len() != before
         });
         if !removed {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -80,7 +80,7 @@ impl SheetView {
             .and_then(|board| board.zones.iter_mut().find(|z| z.id == id))
             .is_some_and(change);
         if !changed {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

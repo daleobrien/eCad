@@ -231,7 +231,7 @@ impl SheetView {
             .and_then(|board| board.split_track(piece.id, piece.at))
             .is_none()
         {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         self.track_piece = None;
         cx.notify();

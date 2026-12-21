@@ -90,7 +90,7 @@ impl SheetView {
             }
         }
         if changed == 0 {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

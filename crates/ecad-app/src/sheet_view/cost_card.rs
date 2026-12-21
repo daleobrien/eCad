@@ -14,16 +14,10 @@ impl SheetView {
         let page = self.drawing.board_page_index()?;
         let board = self.drawing.pages[page].board.as_ref()?;
         let derived = self.derived();
-        let drills: Vec<f64> = derived
+        let drills = derived
             .copper
             .as_ref()
-            .map(|c| {
-                c.pads
-                    .iter()
-                    .filter(|p| !p.unplated)
-                    .filter_map(|p| p.drill)
-                    .collect()
-            })
+            .map(ecad_core::cost::plated_drills)
             .unwrap_or_default();
         Some(Hints::new(&Features::of(board, drills)))
     }

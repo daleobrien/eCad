@@ -53,7 +53,7 @@ impl SheetView {
             .page_mut()
             .is_some_and(|page| apply(page, &tidy, which, width, color));
         if !changed {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

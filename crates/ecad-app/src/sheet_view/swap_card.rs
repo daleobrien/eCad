@@ -262,7 +262,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if !swaps::take(Arc::make_mut(&mut self.drawing), suggestion) {
-            self.undo.pop();
+            self.history.undo.pop();
             cx.notify();
             return;
         }
@@ -304,7 +304,7 @@ impl SheetView {
             any |= swaps::reviewed(drawing, Some(i));
         }
         if !any {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -313,7 +313,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if !swaps::reviewed(Arc::make_mut(&mut self.drawing), index) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

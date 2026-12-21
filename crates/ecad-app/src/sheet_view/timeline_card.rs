@@ -88,15 +88,18 @@ impl SheetView {
 
     /// The step shown (0 the oldest kept) and how many there are.
     fn history_place(&self) -> (usize, usize) {
-        (self.undo.len(), self.undo.len() + self.redo.len() + 1)
+        (
+            self.history.undo.len(),
+            self.history.undo.len() + self.history.redo.len() + 1,
+        )
     }
 
     /// Show step `to`, undoing or redoing the steps between.
     pub(crate) fn go_to_step(&mut self, to: usize, cx: &mut Context<Self>) {
-        while self.undo.len() > to {
+        while self.history.undo.len() > to {
             self.undo();
         }
-        while self.undo.len() < to && !self.redo.is_empty() {
+        while self.history.undo.len() < to && !self.history.redo.is_empty() {
             self.redo();
         }
         cx.notify();
@@ -149,7 +152,7 @@ impl SheetView {
                 return said.clone();
             }
         }
-        let said = match self.undo.last() {
+        let said = match self.history.undo.last() {
             None => vec!["The oldest step kept.".into()],
             Some(before) => {
                 let d = diff::compare(before, &self.drawing);
@@ -247,7 +250,7 @@ impl SheetView {
                         "Earlier",
                         false,
                         |this, cx| {
-                            let at = this.undo.len();
+                            let at = this.history.undo.len();
                             this.go_to_step(at.saturating_sub(1), cx)
                         },
                     ))
@@ -257,7 +260,7 @@ impl SheetView {
                         "Later",
                         false,
                         |this, cx| {
-                            let at = this.undo.len();
+                            let at = this.history.undo.len();
                             this.go_to_step(at + 1, cx)
                         },
                     ))
@@ -267,7 +270,7 @@ impl SheetView {
                         "Latest",
                         false,
                         |this, cx| {
-                            let last = this.undo.len() + this.redo.len();
+                            let last = this.history.undo.len() + this.history.redo.len();
                             this.go_to_step(last, cx)
                         },
                     )),

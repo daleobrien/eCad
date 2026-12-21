@@ -154,7 +154,7 @@ impl SheetView {
             }
         });
         if !removed {
-            self.undo.pop();
+            self.history.undo.pop();
         }
     }
 

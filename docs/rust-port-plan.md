@@ -2466,3 +2466,11 @@ original Swift sources have been removed from the repository.
 - A1 gains "Glue moved into core": what the app does around its core calls moves into core in the step that first needs it, and the app calls it there, so `ecad-api` copies none of it. A2: `History` and `UNDO_LIMIT` (new `history.rs`), `Derived::work_out` (new `derived.rs`), `footprints::cache`, `refresh` and `keep`, `cost::plated_drills`, `Svg::drawing_page`. A5: `suggest/job.rs`'s `Job` (engine order, `done` and `stop`, resume) and `suggest::lay`.
 - A2 and A5 now touch the app a little; their tests add core tests for each moved piece and a run of the app.
 - No code changed.
+
+### 2026-12-22 — A2: `ecad-api`, eCad's commands with no window
+
+- New `crates/ecad-api`: `Api::call(Command) -> Result<Reply, ApiError>`, with sessions (`session.rs`), paths kept under the given folders (`paths.rs`), and 17 commands: `open`, `new`, `save`, `save_as`, `close`, `sessions`, `import_kicad_board`, `info`, `parts`, `nets`, `net`, `connections`, `text_form`, `diff`, `check`, `costs`, `export`. The list in `command.rs` makes the enum, the replies and the spec. The reading commands take a session, or a path opened for that call only.
+- New `crates/ecad-server`, with `spec` only: it writes `docs/api/openapi.json`, and a test fails when that is stale.
+- Moved from the app into core, and called there by both: `history::History` and `UNDO_LIMIT`, `derived::Derived::work_out`, `footprints::Cache` with `refresh`, `found` and `keep`, `cost::plated_drills`, `Svg::drawing_page`, `kicad::import_board_file`. The app should behave as before; its tests pass, but it hasn't been looked at running.
+- No outside crates added to the lock. No saved field.
+- Tests: `ecad-api/tests/api.rs` (a board imported, saved and read, its Design Check and Gerbers against core's own, the refusals, the spec), `ecad-core/tests/moved_glue.rs`, and `history.rs`'s own.

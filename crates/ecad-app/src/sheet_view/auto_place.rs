@@ -42,20 +42,14 @@ impl SheetView {
             return;
         }
         let root = crate::library_location::library_root();
-        for name in names {
-            let found = ecad_core::footprints::look_up(&self.drawing, root.as_deref(), &name);
-            self.footprint_cache.insert(name, found);
-        }
+        ecad_core::footprints::refresh(&mut self.footprint_cache, &self.drawing, root.as_deref());
     }
 
     /// Keep the drawing's own copies of the footprints its board uses, as
     /// loaded, so it is saved whole and opens without the library.
     pub(crate) fn keep_footprints(&mut self) {
         self.cache_board_footprints();
-        let cache = &self.footprint_cache;
-        let kept =
-            ecad_core::footprints::kept(&self.drawing, |name| cache.get(name).cloned().flatten());
-        if kept != self.drawing.footprints {
+        if let Some(kept) = ecad_core::footprints::keep(&self.drawing, &self.footprint_cache) {
             Arc::make_mut(&mut self.drawing).footprints = kept;
         }
     }

@@ -147,7 +147,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if !variants::choose(Arc::make_mut(&mut self.drawing), name.as_deref()) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -166,7 +166,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if !variants::remove(Arc::make_mut(&mut self.drawing), &name) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -175,7 +175,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.push_undo();
         if !variants::set_fitted(Arc::make_mut(&mut self.drawing), group, fitted) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

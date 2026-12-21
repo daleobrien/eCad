@@ -133,7 +133,7 @@ impl SheetView {
             EditTarget::PinSwaps { group } => self.commit_pin_swaps(group, buffer.trim()),
         };
         if !changed {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

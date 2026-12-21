@@ -231,7 +231,7 @@ impl SheetView {
         };
         self.push_undo();
         if !self.change_net(part, |props| props.class = class) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
     }
 
@@ -247,7 +247,7 @@ impl SheetView {
     pub(super) fn set_net_priority(&mut self, part: Uuid, priority: Priority) {
         self.push_undo();
         if !self.change_net(part, |props| props.priority = priority) {
-            self.undo.pop();
+            self.history.undo.pop();
         }
     }
 }

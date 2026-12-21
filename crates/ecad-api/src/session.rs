@@ -1,0 +1,175 @@
+//! A drawing opened through the API: what the app's window keeps beside
+//! it (the footprints looked up, undo and redo, the path, dirty), a
+//! revision number that moves with every change, and what's worked out
+//! from it (fills, copper, Design Check), kept until the revision moves.
+//!
+//! As in the app, the board follows the schematic (`auto_place::synced`):
+//! on opening, and (from A6, with edits) in the same step as each change.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use ecad_core::checks::{self, Report};
+use ecad_core::derived::Derived;
+use ecad_core::footprints::{self, Cache};
+use ecad_core::history::History;
+use ecad_core::pour::Fill;
+use ecad_core::{auto_place, Drawing};
+
+use crate::error::{ApiError, ApiResult};
+
+/// An open drawing.
+pub struct Session {
+    pub id: String,
+    pub drawing: Arc<Drawing>,
+    /// The file it's saved to, once it has one.
+    pub path: Option<PathBuf>,
+    /// Whether `save` writes the text form.
+    pub text: bool,
+    /// What names its manufacturing files and netlist: the file's stem,
+    /// or the KiCad board's name.
+    pub name: String,
+    pub dirty: bool,
+    /// Moves on with every change to the drawing.
+    pub revision: u64,
+    pub history: History,
+    /// The footprints looked up for it, found or not.
+    pub footprints: Cache,
+    worked: Worked,
+}
+
+/// What's worked out for the current revision, when first needed.
+#[derive(Default)]
+struct Worked {
+    fills: Option<Arc<Vec<Fill>>>,
+    derived: Option<Arc<Derived>>,
+    report: Option<Arc<Report>>,
+}
+
+impl Session {
+    /// A session for `drawing`, its footprints looked up from the drawing
+    /// and `library`, and its board brought in step with the schematic
+    /// (which makes it dirty when the board changes, as in the app).
+    pub fn new(id: String, drawing: Drawing, library: Option<&Path>) -> Session {
+        let mut session = Session {
+            id,
+            drawing: Arc::new(drawing),
+            path: None,
+            text: false,
+            name: "Untitled".into(),
+            dirty: false,
+            revision: 1,
+            history: History::default(),
+            footprints: Cache::new(),
+            worked: Worked::default(),
+        };
+        session.sync_board(library);
+        session
+    }
+
+    /// Look up any footprint not yet looked up, and bring the board in
+    /// step with the schematic. Returns whether the board changed.
+    fn sync_board(&mut self, library: Option<&Path>) -> bool {
+        footprints::refresh(&mut self.footprints, &self.drawing, library);
+        let cache = &self.footprints;
+        let bounds = |name: &str| {
+            cache
+                .get(name)
+                .and_then(|f| f.as_ref())
+                .map(|f| f.keep_out())
+        };
+        let Some(board) = auto_place::synced(&self.drawing, bounds) else {
+            return false;
+        };
+        let Some(index) = self.drawing.board_page_index() else {
+            return false;
+        };
+        Arc::make_mut(&mut self.drawing).pages[index].board = Some(board);
+        footprints::refresh(&mut self.footprints, &self.drawing, library);
+        self.dirty = true;
+        true
+    }
+
+    /// Refuse the call if the client last saw another revision.
+    pub fn check_revision(&self, base_revision: Option<u64>) -> ApiResult<()> {
+        match base_revision {
+            Some(base) if base != self.revision => Err(ApiError::conflict(format!(
+                "the drawing is at revision {}, not {base}",
+                self.revision
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    /// The footprints found, by name.
+    pub fn found_footprints(&self) -> std::collections::HashMap<String, ecad_core::Footprint> {
+        footprints::found(&self.footprints)
+    }
+
+    /// The pours, filled.
+    pub fn fills(&mut self) -> Arc<Vec<Fill>> {
+        if let Some(fills) = &self.worked.fills {
+            return fills.clone();
+        }
+        let fills = Arc::new(ecad_core::pour::fill_board(
+            &self.drawing,
+            &self.found_footprints(),
+        ));
+        self.worked.fills = Some(fills.clone());
+        fills
+    }
+
+    /// The netlist, copper, connections and teardrops, with the pours'
+    /// fills counted.
+    pub fn derived(&mut self) -> Arc<Derived> {
+        if let Some(derived) = &self.worked.derived {
+            return derived.clone();
+        }
+        let fills = self.fills();
+        let derived = Arc::new(Derived::work_out(
+            &self.drawing,
+            self.found_footprints(),
+            Some(&fills),
+        ));
+        self.worked.derived = Some(derived.clone());
+        derived
+    }
+
+    /// Design Check's report, DFM's problems among them.
+    pub fn report(&mut self) -> Arc<Report> {
+        if let Some(report) = &self.worked.report {
+            return report.clone();
+        }
+        let fills = self.fills();
+        let report = Arc::new(checks::run(
+            &self.drawing,
+            &self.found_footprints(),
+            Some(&fills),
+        ));
+        self.worked.report = Some(report.clone());
+        report
+    }
+
+    /// Put the footprints in use into the drawing, so it saves whole, and
+    /// write it to `path`. It's then not dirty.
+    pub fn save_to(&mut self, path: &Path, text: bool) -> ApiResult<()> {
+        if let Some(kept) = footprints::keep(&self.drawing, &self.footprints) {
+            Arc::make_mut(&mut self.drawing).footprints = kept;
+        }
+        ecad_core::document::save_drawing_as(self.drawing.as_ref(), path, text)
+            .map_err(|e| ApiError::failed(format!("could not save {}: {e:#}", path.display())))?;
+        self.path = Some(path.to_path_buf());
+        self.text = text;
+        self.name = stem(path);
+        self.dirty = false;
+        Ok(())
+    }
+}
+
+/// A file's name without its extension, as the app names a drawing.
+pub fn stem(path: &Path) -> String {
+    path.file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Untitled")
+        .to_string()
+}

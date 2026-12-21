@@ -183,10 +183,11 @@ app: its tests pass and a run of the app shows the same.
 |---|---|---|---|
 | Undo and redo: push a whole `Drawing`, drop past `UNDO_LIMIT`, clear redo, undo, redo | `history.rs` `push_undo`, undo, redo; `settings.rs` `UNDO_LIMIT` | `history.rs` (new): `History` and `UNDO_LIMIT`. The app's `history.rs` keeps dirty, notes and branches over it. | A2 |
 | What's worked out: copper with fills, connections, netlist, teardrops | `derived.rs` `work_out` | `derived.rs` (new): `Derived::work_out(drawing, footprints, fills)`. The app keeps its cache. | A2 |
-| The footprint map: used names looked up, refreshed for new names | `auto_place.rs` `cache_board_footprints` | `footprints::cache(drawing, library)` and `footprints::refresh` | A2 |
-| Save prep: the footprints in use into `drawing.footprints` | `auto_place.rs` `keep_footprints` | `footprints::keep(drawing, look-up)` | A2 |
+| The footprint map: used names looked up, refreshed for new names | `auto_place.rs` `cache_board_footprints` | `footprints::Cache`, with `refresh(cache, drawing, library)` and `found(cache)` | A2 |
+| Save prep: the footprints in use into `drawing.footprints` | `auto_place.rs` `keep_footprints` | `footprints::keep(drawing, cache)` | A2 |
 | Cost drills: the copper's plated pad drills | `cost_card.rs` `cost_hints` | `cost::plated_drills(copper)` | A2 |
 | An SVG page with hop-overs when `drawing.hop_overs` | `files.rs`'s SVG export | `Svg::drawing_page(drawing, index)` | A2 |
+| Reading a KiCad board file: named after the file, the `.kicad_pro` and `.kicad_dru` rules beside it, footprints named after the board (found in A2) | `files.rs` `import_kicad_board` | `kicad::import_board_file(path)`. The app keeps writing the footprints to the library. | A2 |
 | The route job: engine order (the chosen first), the shared `done` and `stop`, the callbacks that count, stop and keep what's found, and resume from `Resume { found, stages }` | `routing_job.rs` (`Progress`), `candidates_card.rs` (`start_candidates`, `run_candidates`, `resume_candidates`, `compare_engines`) | `suggest/job.rs` (new): `Job` with its shared state and `run`. Each caller starts its own thread and reads progress from it; the app keeps the card. | A5 |
 | Laying a candidate: one undo step, `suggest::put` for each way found | `suggesting.rs` `accept_all_suggestions` (empty `replacing`) | `suggest::lay(drawing, candidate)`. Replacing and trimming stay the app's. | A5 |
 
@@ -300,6 +301,20 @@ Counted in throwaway projects against this `Cargo.lock`:
 
 ## A2: `ecad-api`
 
+*Done 2026-12-22: `crates/ecad-api` with the 17 commands of A1's files,
+reading, checks and exports; `crates/ecad-server` with `spec` only;
+`docs/api/openapi.json`. As planned, except:*
+
+- *The reading commands, `check`, `costs` and `export` take a `session`
+  or a `path` **(changed)**: a file opened for that call only, which is
+  what A4's `call check '{"path": …}'` needs.*
+- *`base_revision` is on `save` and `save_as`. Nothing in A2 changes an
+  open drawing, so a session stays at revision 1 until A5 and A6, which
+  must move it on and drop what `session.rs` keeps worked out.*
+- *Reading a KiCad board file moved into core too.*
+- *Still to do: the run of the app (undo, costs, SVG export). The
+  screen was locked; its tests pass.*
+
 - `crates/ecad-api` (library), on `ecad-core`, `serde`, `serde_json`,
   `schemars`, `uuid`, `anyhow`. A workspace member; `make check` covers
   it.
@@ -309,8 +324,9 @@ Counted in throwaway projects against this `Cargo.lock`:
   doing what A1 lists (footprints, `synced`, fills, the worked-out
   copper, by revision).
 - First, A1's A2 rows of "Glue moved into core": `History` and
-  `UNDO_LIMIT`, `Derived::work_out`, `footprints::cache`, `refresh` and
-  `keep`, `cost::plated_drills`, `Svg::drawing_page`. The app calls
+  `UNDO_LIMIT`, `Derived::work_out`, `footprints::Cache`, `refresh`,
+  `found` and `keep`, `cost::plated_drills`, `Svg::drawing_page`,
+  `kicad::import_board_file`. The app calls
   them there in place of its own; no other app change. `ecad-api` uses
   them and copies none of the app's glue.
 - `ecad-server spec` writes `docs/api/openapi.json`; the test compares it

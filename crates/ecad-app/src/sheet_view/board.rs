@@ -128,26 +128,11 @@ impl SheetView {
     }
 
     pub(crate) fn ensure_board_footprints(&mut self) {
-        let names: Vec<String> = match self.board_ref() {
-            Some(board) => board
-                .placements
-                .iter()
-                .map(|placement| placement.footprint.clone())
-                .collect(),
-            None => return,
-        };
-        let root = crate::library_location::library_root();
-        for name in names {
-            if let std::collections::hash_map::Entry::Vacant(entry) =
-                self.footprint_cache.entry(name.clone())
-            {
-                entry.insert(ecad_core::footprints::look_up(
-                    &self.drawing,
-                    root.as_deref(),
-                    &name,
-                ));
-            }
+        if self.board_ref().is_none() {
+            return;
         }
+        let root = crate::library_location::library_root();
+        ecad_core::footprints::refresh(&mut self.footprint_cache, &self.drawing, root.as_deref());
     }
 
     pub(crate) fn board_placement_at(&self, bp: Pt) -> Option<Uuid> {
@@ -302,7 +287,7 @@ impl SheetView {
         if removed {
             self.board_selection.clear();
         } else {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

@@ -636,7 +636,7 @@ impl SheetView {
             }
         }
         if !moved {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

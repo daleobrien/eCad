@@ -166,8 +166,7 @@ impl SheetView {
                             view.board_drag = BoardDrag::Idle;
                             view.editing = None;
                             view.drag = Drag::Idle;
-                            view.undo.clear();
-                            view.redo.clear();
+                            view.history.clear();
                             view.dirty = true;
                             view.autosave_scheduled = false;
                             view.fits = true;
@@ -212,23 +211,7 @@ impl SheetView {
                 .and_then(|s| s.to_str())
                 .unwrap_or("Imported")
                 .to_string();
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                eprintln!("could not read {}", path.display());
-                return;
-            };
-            let result = ecad_core::kicad::import_board(&text, &name).map(|mut imported| {
-                let project = std::fs::read_to_string(path.with_extension("kicad_pro")).ok();
-                let custom = std::fs::read_to_string(path.with_extension("kicad_dru")).ok();
-                if let Some(project) = project {
-                    if let Err(error) = imported.add_rules(&project, custom.as_deref()) {
-                        imported
-                            .notes
-                            .push(format!("the project file's rules: {error:#}"));
-                    }
-                }
-                imported.name_footprints_after(&name);
-                imported
-            });
+            let result = ecad_core::kicad::import_board_file(&path);
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     match result {
@@ -272,8 +255,7 @@ impl SheetView {
                             view.drawing = Arc::new(drawing);
                             view.path = None;
                             view.display_name = name;
-                            view.undo.clear();
-                            view.redo.clear();
+                            view.history.clear();
                             view.dirty = true;
                             view.clear_for_drawing();
                             view.fits = true;
@@ -432,20 +414,9 @@ impl SheetView {
     }
 
     pub(crate) fn export_svg(&mut self, cx: &mut Context<Self>) {
-        let drawing = self.drawing.clone();
-        let page_index = self.page_index;
-        let Some(page) = drawing.pages.get(page_index) else {
+        let Some(svg) = ecad_core::Svg::drawing_page(&self.drawing, self.page_index) else {
             return;
         };
-        let hopped = drawing.hop_overs.then(|| ecad_core::hops::with_hops(page));
-        let svg = ecad_core::Svg::page(
-            drawing.sheet_size,
-            hopped.as_ref().unwrap_or(page),
-            drawing.title_block.as_ref(),
-            page_index,
-            drawing.pages.len(),
-            &drawing.off_page_nets(),
-        );
         self.export_text("svg", svg, cx);
     }
 
@@ -477,11 +448,7 @@ impl SheetView {
 
     pub(crate) fn export_manufacturing(&mut self, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
-        let footprints: HashMap<String, Footprint> = self
-            .footprint_cache
-            .iter()
-            .filter_map(|(name, found)| found.clone().map(|f| (name.clone(), f)))
-            .collect();
+        let footprints = ecad_core::footprints::found(&self.footprint_cache);
         let Some(output) = ecad_core::gerber::manufacturing(
             self.drawing.as_ref(),
             &footprints,
@@ -619,8 +586,7 @@ impl SheetView {
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
-                self.undo.clear();
-                self.redo.clear();
+                self.history.clear();
                 self.dirty = false;
                 self.clear_for_drawing();
                 match self.drawing.view.clone() {

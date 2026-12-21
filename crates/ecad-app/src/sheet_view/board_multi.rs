@@ -35,7 +35,7 @@ impl SheetView {
             }
         }
         if !changed {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }
@@ -61,7 +61,7 @@ impl SheetView {
             // Routes they carry, or now land on, are laid again.
             self.reflow_moved(&ids.iter().copied().collect(), cx);
         } else {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         cx.notify();
     }

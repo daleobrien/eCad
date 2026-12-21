@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- eCad app icon, simplified for 16 and 32 px: the same two cards, upright, with fewer and heavier strokes. -->
+  <g transform="translate(9.56 9.56) scale(10.049)">
+    <rect x="9" y="9" width="82" height="82" rx="18.45" fill="#2A2D33"/>
+    <rect x="15" y="22" width="38" height="56" rx="4" fill="#FAFAF7"/>
+    <path d="M34 25 V32 L25 37 L43 45 L25 53 L43 61 L34 66 V75" fill="none" stroke="#1E2A3A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="49" y="22" width="36" height="56" rx="4" fill="#12603A"/>
+    <rect x="57" y="30" width="20" height="13" rx="2" fill="#F0C564"/>
+    <rect x="57" y="57" width="20" height="13" rx="2" fill="#F0C564"/>
+  </g>
+</svg>

@@ -35,7 +35,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`.
-- `Resources/` — macOS bundle `Info.plist` and icon.
+- `Resources/` — macOS bundle `Info.plist` and icon (`eCad.icns`, drawn from
+  `eCad-icon.svg`, and `eCad-icon-small.svg` for 16 and 32 px).
 
 ## Names that don't say where they live
 

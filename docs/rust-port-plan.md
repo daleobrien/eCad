@@ -52,7 +52,7 @@ Cargo.toml                 workspace
 rust-toolchain.toml        nightly
 crates/ecad-core/src/      model, geometry, netlist, checks, file formats
 crates/ecad-app/src/       main, settings, sheet_view/, render/, toolbar/
-Resources/                 Info.plist, eCad.icns
+Resources/                 Info.plist, eCad.icns and its SVG sources
 Library/                   parts and footprints in the new format
 ```
 
@@ -2395,3 +2395,9 @@ original Swift sources have been removed from the repository.
 ### 2026-12-21 — Part store plan finished
 
 - L1–L4 are done, so `part_store_plan.md` is deleted: roadmap Stage 12 ticked, `CLAUDE.md`'s open plans and the two module docs that pointed at it updated. Its decisions live on in `file-formats.md` (version 3, `footprints`, `shapes`) and `library.md` (the drawing's footprints, the Library marks). No code change.
+
+### 2026-12-21 — New app icon
+
+- `Resources/eCad.icns` replaces the blue spheres with a schematic sheet and its board side by side: a resistor on the sheet, that resistor's footprint on the board, on a graphite tile.
+- Drawn from `Resources/eCad-icon.svg` on Apple's 1024 grid (824 px body, a soft shadow from 128 px up). 16 and 32 px come from `eCad-icon-small.svg`: the same cards, upright, with fewer and heavier strokes, so they stay sharp in lists and the menu bar.
+- The `.icns` holds a PNG for every slot (`icp4`–`ic14`, 16 px to 512 px @2x). The SVGs were turned into PNGs in a browser and packed with a short script, not `iconutil`; to redraw, export each size from the SVGs and run `iconutil -c icns` on an `.iconset`. No code change; `make app` copies it as before.

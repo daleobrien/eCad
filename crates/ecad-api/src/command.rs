@@ -22,6 +22,14 @@ pub struct CommandInfo {
     pub reply: fn(&mut SchemaGenerator) -> Schema,
 }
 
+impl CommandInfo {
+    /// The doc comment as one paragraph.
+    pub fn description(&self) -> String {
+        let lines: Vec<&str> = self.doc.lines().map(str::trim).collect();
+        lines.join(" ").trim().to_string()
+    }
+}
+
 macro_rules! commands {
     ($( $(#[doc = $doc:literal])+ $name:ident => $variant:ident($args:ty) -> $reply:ty; )+) => {
         /// A call to the API. The `command` field names it; the rest are its

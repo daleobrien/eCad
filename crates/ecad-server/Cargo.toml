@@ -13,3 +13,4 @@ path = "src/main.rs"
 ecad-api.workspace = true
 anyhow.workspace = true
 serde_json.workspace = true
+schemars.workspace = true

@@ -340,6 +340,33 @@ reading, checks and exports; `crates/ecad-server` with `spec` only;
 
 ## A3: MCP
 
+*Done 2026-12-22: `ecad-server mcp [--root DIR]... [--library DIR]`, a
+tool per command, plain JSON-RPC on `std`. As planned, except:*
+
+- *The handshake is the `initialize` one, answering with the client's
+  revision of 2025-11-25, 2025-06-18, 2025-03-26 or 2024-11-05, else
+  2025-11-25. MCP's newest revision (2026-07-28) is stateless, with
+  `server/discover` and per-request `_meta` instead of `initialize`; it
+  isn't served. A client that probes with `server/discover` gets "method
+  not found", which the spec reads as a legacy server, and falls back to
+  `initialize`.*
+- *Large results **(changed)**: only `export` makes any. Without `to`, a
+  result of more than 32 KiB (text, or base64) is written to
+  `ecad-exports/` under the first root, by running the export again with
+  `to` set, and the reply gives the paths; a small one is inline as before.
+  Other commands' replies are always inline.*
+- *A bad argument or a failed command is a tool result with `isError: true`
+  and the `ApiError` as JSON text; an unknown tool or a call with no `name`
+  is a JSON-RPC error, as the MCP tools page says. A request before
+  `initialize` isn't refused.*
+- *Replies are the JSON as text only: no `structuredContent` and no output
+  schema. Reading commands carry `readOnlyHint`.*
+- *Requests are answered in order on the reading thread, so no `std`
+  threads yet. `Writer` is a cloneable line writer with `notify`, for A5's
+  `job.wait` to send `notifications/progress` from a call on its own thread.*
+- *`--root` and `--library` are `options.rs`'s `Options::take`, which hands
+  back the arguments it doesn't own, for A4.*
+
 - `ecad-server mcp`: JSON-RPC over stdio. A tool per command, its input
   schema from A2's, its description from the command's doc comment.
 - Large results (a Gerber, a PDF) are written under `--root` and the path

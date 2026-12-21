@@ -2474,3 +2474,13 @@ original Swift sources have been removed from the repository.
 - Moved from the app into core, and called there by both: `history::History` and `UNDO_LIMIT`, `derived::Derived::work_out`, `footprints::Cache` with `refresh`, `found` and `keep`, `cost::plated_drills`, `Svg::drawing_page`, `kicad::import_board_file`. The app behaves as before: its tests pass, and undo, redo, History's branches, the cost card, teardrops and SVG export were looked at running, on a copy of 36Keys.
 - No outside crates added to the lock. No saved field.
 - Tests: `ecad-api/tests/api.rs` (a board imported, saved and read, its Design Check and Gerbers against core's own, the refusals, the spec), `ecad-core/tests/moved_glue.rs`, and `history.rs`'s own.
+
+### 2026-12-22 — A3: MCP over stdio
+
+- `ecad-server mcp [--root DIR]... [--library DIR]`: plain JSON-RPC over stdio, a message a line, no rmcp or tokio. `initialize`, `ping`, `tools/list` and `tools/call` are answered; notifications never are. One tool per command: its description from the doc comment (`CommandInfo::description`, which `spec.rs` uses too), its input schema from the arguments' type, made to stand alone (the argument struct is the top level, its `$defs` come with it).
+- Revision: `initialize` answers with the client's 2025-11-25, 2025-06-18, 2025-03-26 or 2024-11-05, else 2025-11-25. The newest revision, 2026-07-28, is stateless (`server/discover`, no `initialize`) and isn't served.
+- A bad argument or a failed command is a tool result with `isError: true` and the `ApiError` as JSON; an unknown tool or a missing `name` is a JSON-RPC error. Parse errors, invalid requests and unknown methods get the JSON-RPC codes.
+- `export` without `to` sends up to 32 KiB inline; more is written to `ecad-exports/` under the first root and the paths returned. `Writer` (a cloneable line writer with `notify`) is ready for A5's progress notifications.
+- `options.rs` takes `--root` and `--library` off the arguments for A4's `http` and `call` to share.
+- Tests: `ecad-server/tests/mcp.rs` runs the built binary on pipes (handshake and versions, tool list, `open` and `nets` on a fixture, bad arguments, outside root, protocol edges); unit tests for the line parser, options, tool schemas (every `$ref` resolves inside its own schema) and the large export.
+- No saved field. The OpenAPI spec is unchanged.

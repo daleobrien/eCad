@@ -26,14 +26,7 @@ pub fn openapi() -> Value {
     for command in commands() {
         let args = (command.args)(&mut generator);
         let reply = (command.reply)(&mut generator);
-        let doc = command
-            .doc
-            .lines()
-            .map(str::trim)
-            .collect::<Vec<_>>()
-            .join(" ")
-            .trim()
-            .to_string();
+        let doc = command.description();
         let summary = doc.split(". ").next().unwrap_or(&doc).trim_end_matches('.');
         paths.insert(
             format!("/v1/{}", command.name),

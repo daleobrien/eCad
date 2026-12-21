@@ -1201,6 +1201,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ecad-api",
+ "schemars",
  "serde_json",
 ]
 

@@ -1,7 +1,11 @@
-//! `ecad-server`: eCad's commands with no window ([`ecad_api`]). For now
-//! one subcommand, `spec`, which writes the OpenAPI document
-//! (`docs/api/openapi.json`); `mcp`, `http` and `call` follow (A3, A4 of
-//! `docs/server_plan.md`).
+//! `ecad-server`: eCad's commands with no window ([`ecad_api`]). The
+//! subcommands: `spec` writes the OpenAPI document
+//! (`docs/api/openapi.json`); `mcp` serves the commands as MCP tools over
+//! stdio (`mcp/`, with `options.rs` for `--root` and `--library`); `http`
+//! and `call` follow (A4 of `docs/server_plan.md`).
+
+mod mcp;
+mod options;
 
 use std::path::PathBuf;
 
@@ -23,8 +27,10 @@ fn main() -> Result<()> {
             println!("wrote {}", to.display());
             Ok(())
         }
+        Some("mcp") => mcp::run(&args[1..]),
         _ => bail!(
-            "usage: ecad-server spec [file]  (default {})",
+            "usage: ecad-server spec [file]  (default {})\n       \
+             ecad-server mcp [--root DIR]... [--library DIR]",
             ecad_api::spec::SPEC_FILE
         ),
     }

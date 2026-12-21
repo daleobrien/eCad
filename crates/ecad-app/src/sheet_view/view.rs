@@ -266,6 +266,7 @@ impl Render for SheetView {
 
         let toolbar = self.toolbar(cx);
         let tab_bar = self.sheet_tabs(cx);
+        let file_changed_bar = self.file_changed_bar(cx);
 
         let canvas_area = div()
             .absolute()
@@ -467,6 +468,7 @@ impl Render for SheetView {
             .child(left_panel)
             .child(right_panel)
             .child(tab_bar)
+            .children(file_changed_bar)
             .child(palettes)
             .children(mini_toolbar)
             .children(command_palette)

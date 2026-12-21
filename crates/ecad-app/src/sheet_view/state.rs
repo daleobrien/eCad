@@ -15,6 +15,9 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) -> Self {
         let saved = drawing.view.clone();
+        let file_mark = path
+            .as_ref()
+            .and_then(|path| ecad_core::file_mark::FileMark::read(path).unwrap_or_default());
         let mut this = Self {
             drawing: Arc::new(drawing),
             page_index: 0,
@@ -23,6 +26,8 @@ impl SheetView {
             dirty: false,
             save_text: false,
             autosave_scheduled: false,
+            file_mark,
+            file_changed: false,
             focus: cx.focus_handle(),
             tab_stops: Default::default(),
             selection: HashSet::new(),

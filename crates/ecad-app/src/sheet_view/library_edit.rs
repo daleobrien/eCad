@@ -299,15 +299,19 @@ impl SheetView {
                     edit.history.undo.push(before);
                     edit.history.redo.clear();
                     // Saved straight away, so quitting mid-edit keeps it.
-                    edit.dirty = match &edit.path {
-                        Some(path) => ecad_core::document::save_drawing_as(
-                            edit.drawing.as_ref(),
-                            path,
-                            self.save_text,
-                        )
-                        .is_err(),
-                        None => true,
-                    };
+                    // Not over changes made to it outside meanwhile: those
+                    // are asked about when the edit closes.
+                    edit.dirty = true;
+                    let own = edit.path.as_ref();
+                    let safe = own.filter(|p| !ecad_core::file_mark::changed(p, self.file_mark));
+                    let saved = safe.and_then(|path| {
+                        let drawing = edit.drawing.as_ref();
+                        ecad_core::document::save_drawing_as(drawing, path, self.save_text).ok()
+                    });
+                    if saved.is_some() {
+                        self.file_mark = saved;
+                        edit.dirty = false;
+                    }
                 }
             }
             EditKind::Footprint { file, original, at } => {

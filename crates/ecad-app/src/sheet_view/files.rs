@@ -9,17 +9,25 @@ impl SheetView {
         let Some(path) = self.path.clone() else {
             return;
         };
+        if self.would_lose_changes(&path) {
+            return;
+        }
         self.sync_view_state();
         self.keep_footprints();
         match ecad_core::document::save_drawing_as(self.drawing.as_ref(), &path, self.save_text) {
-            Ok(()) => self.dirty = false,
+            Ok(mark) => {
+                self.file_mark = Some(mark);
+                self.dirty = false;
+            }
             Err(error) => eprintln!("autosave failed: {error:#}"),
         }
     }
 
     /// Save the window's size and position so the next launch restores it.
     pub(crate) fn maybe_schedule_autosave(&mut self, cx: &mut Context<Self>) {
-        if self.path.is_none() || !self.dirty || self.autosave_scheduled {
+        // Changed outside, it waits until it's said which to keep.
+        let waits = self.file_changed || self.autosave_scheduled;
+        if self.path.is_none() || !self.dirty || waits {
             return;
         }
         self.autosave_scheduled = true;
@@ -28,10 +36,13 @@ impl SheetView {
                 .timer(Duration::from_millis(1200))
                 .await;
             cx.update(|app| {
-                this.update(app, |view, _cx| {
+                this.update(app, |view, cx| {
                     view.autosave_scheduled = false;
                     if view.dirty {
                         view.autosave();
+                    }
+                    if view.file_changed {
+                        cx.notify();
                     }
                 })
                 .ok();
@@ -42,14 +53,22 @@ impl SheetView {
 
     // MARK: - Editing
 
-    /// Write the drawing to `path`; true when it was saved.
+    /// Write the drawing to `path`; true when it was saved. Not when that's
+    /// its own file and something else changed it: the bar then asks.
     pub(crate) fn write_to(&mut self, path: &Path) -> bool {
+        !self.would_lose_changes(path) && self.write_over(path)
+    }
+
+    /// [`Self::write_to`], whatever is in the file now.
+    pub(crate) fn write_over(&mut self, path: &Path) -> bool {
         // Routes still settling after a move go in first.
         self.settle_now();
         self.sync_view_state();
         self.keep_footprints();
         match ecad_core::document::save_drawing_as(self.drawing.as_ref(), path, self.save_text) {
-            Ok(()) => {
+            Ok(mark) => {
+                self.file_mark = Some(mark);
+                self.file_changed = false;
                 self.path = Some(path.to_path_buf());
                 self.display_name = path
                     .file_stem()
@@ -114,7 +133,8 @@ impl SheetView {
             };
             cx.update(|app| {
                 this.update(app, |view, cx| {
-                    if view.write_to(&path) {
+                    // The dialog has asked about replacing a file.
+                    if view.write_over(&path) {
                         crate::refresh_menus(cx);
                     }
                     cx.notify();
@@ -572,8 +592,12 @@ impl SheetView {
                 self.autosave();
             }
         }
+        // Marked before it's read, so a save landing in between shows.
+        let mark = ecad_core::file_mark::FileMark::read(path).unwrap_or_default();
         match ecad_core::document::load_drawing_noted(path) {
             Ok((drawing, note)) => {
+                self.file_mark = mark;
+                self.file_changed = false;
                 if let Some(note) = note {
                     eprintln!("{}: {note}", path.display());
                 }

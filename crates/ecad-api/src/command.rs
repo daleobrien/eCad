@@ -103,8 +103,11 @@ commands! {
     /// Start a new, empty drawing as a session, with no file until `save_as`.
     new => New(NoArgs) -> Opened;
     /// Write a session's drawing to its file, in the form it was read in.
+    /// Refused if the file was changed outside the session, such as by the
+    /// app, unless `overwrite`.
     save => Save(SaveArgs) -> SessionInfo;
     /// Write a session's drawing to a new file, which it then saves to.
+    /// Refused if there's a file there already, unless `overwrite`.
     save_as => SaveAs(SaveAsArgs) -> SessionInfo;
     /// End a session. Refused while it has unsaved changes, unless `discard`.
     close => Close(CloseArgs) -> Closed;
@@ -240,6 +243,10 @@ pub struct SaveArgs {
     /// Refused if the drawing has moved on from this revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_revision: Option<u64>,
+    /// Replace the file whatever is in it now. Without it, a file changed
+    /// since the session last read or saved it is a `conflict`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overwrite: bool,
 }
 
 /// Saving a session to a new file.
@@ -256,6 +263,10 @@ pub struct SaveAsArgs {
     /// Refused if the drawing has moved on from this revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_revision: Option<u64>,
+    /// Replace the file whatever is in it now. Without it, a file that's
+    /// there already is a `conflict`, but for the session's own, unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overwrite: bool,
 }
 
 /// Ending a session.

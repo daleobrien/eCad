@@ -390,7 +390,11 @@ fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBu
     };
     // Opening is asynchronous since GPUI 0.3; report a failure when it lands.
     let opening = cx.open_window(options, move |_window, cx| {
-        cx.new(move |cx| SheetView::new(drawing, name, path, cx))
+        cx.new(move |cx| {
+            let mut view = SheetView::new(drawing, name, path, cx);
+            view.watch_file(cx);
+            view
+        })
     });
     cx.spawn(async move |_| {
         if let Err(error) = opening.await {

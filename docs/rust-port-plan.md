@@ -2525,3 +2525,13 @@ original Swift sources have been removed from the repository.
 - `CLAUDE.md`: the `ecad-api` entry points to `server.md`. `roadmap.md`: Stage 13 ticked.
 - The walk-throughs and examples were run on a release build over `mcp` and `http`, on copies of core's fixtures (`crossed.kicad_pcb`, `drawing-v1.json`, `drawing-v3.json`). Not run: a `token` over a non-loopback address, the HTTP 500 status, `claude mcp add`, and the edits not in the walk-throughs.
 - No code changed. No saved field.
+
+### 2026-12-22 — Nothing saved over unseen
+
+- The app and the server could have one file open, and the last to save won. Now each keeps a mark of the file as it last read or wrote it (`file_mark.rs`: `FileMark`, `changed`; `document::save_drawing_as` gives the new one) and looks before it writes.
+- `ecad-api`: `save` is a `conflict` when the file was changed outside the session, and `save_as` when there's another file there, unless `overwrite`. A file in which only the view differs (`Session::check_file`) isn't a conflict, since the app saves the view when it's only looked around in; the app's view is kept.
+- App: `sheet_view/file_watch.rs`. The file is looked at every 2 seconds and before each save. Changed outside, autosave waits and a bar asks: Reload (one undo step, so undo goes back) or Keep Mine. Saving a library part mid-edit doesn't write over it either.
+- Tests no longer write the user's `recent.txt`.
+- The look and the write aren't one step, so two saves within the same moment can still meet.
+- Tests: `file_mark.rs`, `sheet_view/file_watch/tests.rs`, `ecad-api/tests/file_changes.rs`.
+- No saved field.

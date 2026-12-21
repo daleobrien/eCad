@@ -32,6 +32,7 @@ mod edit_overlay;
 mod edit_tests;
 mod edit_text;
 mod engine_row;
+mod file_watch;
 mod files;
 mod find;
 mod follow;
@@ -163,6 +164,10 @@ pub struct SheetView {
     /// control) rather than compressed.
     save_text: bool,
     autosave_scheduled: bool,
+    /// The file as this window last read or wrote it, and whether something
+    /// else has changed it since (`file_watch.rs`).
+    file_mark: Option<ecad_core::file_mark::FileMark>,
+    file_changed: bool,
     focus: FocusHandle,
 
     selection: HashSet<Uuid>,

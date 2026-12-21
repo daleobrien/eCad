@@ -2340,6 +2340,10 @@
               "null"
             ]
           },
+          "overwrite": {
+            "description": "Replace the file whatever is in it now. Without it, a file changed\nsince the session last read or saved it is a `conflict`.",
+            "type": "boolean"
+          },
           "session": {
             "type": "string"
           }
@@ -2361,6 +2365,10 @@
               "integer",
               "null"
             ]
+          },
+          "overwrite": {
+            "description": "Replace the file whatever is in it now. Without it, a file that's\nthere already is a `conflict`, but for the session's own, unchanged.",
+            "type": "boolean"
           },
           "path": {
             "description": "The new file, under the server's folders.",
@@ -3100,7 +3108,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3209,7 +3217,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3318,7 +3326,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3427,7 +3435,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3536,7 +3544,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3645,7 +3653,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3754,7 +3762,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3863,7 +3871,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -3972,7 +3980,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4081,7 +4089,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4190,7 +4198,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4299,7 +4307,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4408,7 +4416,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4517,7 +4525,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4626,7 +4634,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4735,7 +4743,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4844,7 +4852,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -4953,7 +4961,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5062,7 +5070,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5171,7 +5179,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5280,7 +5288,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5389,7 +5397,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5498,7 +5506,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5607,7 +5615,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5716,7 +5724,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5825,7 +5833,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -5934,7 +5942,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6043,7 +6051,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6152,7 +6160,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6261,7 +6269,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6370,7 +6378,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6408,7 +6416,7 @@
     },
     "/v1/save": {
       "post": {
-        "description": "Write a session's drawing to its file, in the form it was read in.",
+        "description": "Write a session's drawing to its file, in the form it was read in. Refused if the file was changed outside the session, such as by the app, unless `overwrite`.",
         "operationId": "save",
         "requestBody": {
           "content": {
@@ -6479,7 +6487,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6517,7 +6525,7 @@
     },
     "/v1/save_as": {
       "post": {
-        "description": "Write a session's drawing to a new file, which it then saves to.",
+        "description": "Write a session's drawing to a new file, which it then saves to. Refused if there's a file there already, unless `overwrite`.",
         "operationId": "save_as",
         "requestBody": {
           "content": {
@@ -6588,7 +6596,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6697,7 +6705,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6806,7 +6814,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -6915,7 +6923,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -7024,7 +7032,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -7133,7 +7141,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -7242,7 +7250,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {
@@ -7351,7 +7359,7 @@
                 }
               }
             },
-            "description": "`conflict`: the drawing has moved on or has unsaved changes, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
           },
           "413": {
             "content": {

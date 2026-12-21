@@ -66,6 +66,10 @@ fn push(list: &mut Vec<PathBuf>, file: &Path, max: usize) {
 }
 
 fn write(list: &[PathBuf]) {
+    // Tests save drawings too: they aren't the user's.
+    if cfg!(test) {
+        return;
+    }
     let Some(file) = list_path() else {
         return;
     };

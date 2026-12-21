@@ -850,6 +850,13 @@ Linux), alongside the saved window position.
 
 Shortcuts use ⌘ on macOS and Ctrl on Linux.
 
+If something else changes the drawing's file while it's open (Claude through
+[the server](server.md), another window, a version control checkout), a bar
+along the bottom says so, and autosave waits. **Reload** shows the file as it
+is now; Undo goes back to what you had. **Keep Mine** writes your drawing over
+it. Save does nothing until you pick one; Save As still saves a copy. Until
+then your latest changes are only in the window.
+
 Saves (including autosaves) write a temporary file beside the drawing and
 rename it into place, so a crash mid-save never leaves a half-written file.
 

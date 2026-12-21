@@ -30,6 +30,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
 use crate::board::Footprint;
+use crate::file_mark::FileMark;
 use crate::fsutil;
 use crate::gzip;
 use crate::model::{Drawing, Part};
@@ -288,15 +289,16 @@ pub fn write_drawing_text(drawing: &Drawing) -> Result<Vec<u8>> {
     Ok(crate::text_form::to_text(&envelope).into_bytes())
 }
 
-/// Save the drawing, as text ([`write_drawing_text`]) or compressed.
-pub fn save_drawing_as(drawing: &Drawing, path: impl AsRef<Path>, text: bool) -> Result<()> {
+/// Save the drawing, as text ([`write_drawing_text`]) or compressed. What
+/// the file now holds, to tell later whether something else changed it.
+pub fn save_drawing_as(drawing: &Drawing, path: impl AsRef<Path>, text: bool) -> Result<FileMark> {
     let bytes = if text {
         write_drawing_text(drawing)?
     } else {
         write_drawing(drawing)?
     };
-    fsutil::write_atomic(path, bytes)?;
-    Ok(())
+    fsutil::write_atomic(path, &bytes)?;
+    Ok(FileMark::of(&bytes))
 }
 
 /// Whether the file at `path` is in the text form (not compressed).

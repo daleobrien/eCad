@@ -118,6 +118,14 @@ has unsaved changes (`dirty`), and its `revision`.
   forward the session has.
 - **`save`** writes the file. **`save_as`** writes a new one under a root.
   `text: true` writes the readable text form.
+- **Nothing is saved over unseen.** `save` is refused with `conflict` when
+  the file was changed outside the session: by the app, another session or
+  version control. `open` it again to see it as it is, and make your edits
+  there, or pass `overwrite: true` to replace it. If the app only saved
+  where it was looking, that isn't a conflict. `save_as` is refused when
+  there's already a file by that name, unless you pass `overwrite: true`.
+- **With the app.** You can have a drawing open in both. When the server
+  saves, the app shows a bar offering to reload it.
 - **`close`** ends a session. With unsaved changes it's refused with
   `conflict`, unless you send `discard: true`, which loses them.
 

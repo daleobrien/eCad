@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use ecad_core::checks::{self, Report};
 use ecad_core::derived::Derived;
+use ecad_core::file_mark::{self, FileMark};
 use ecad_core::footprints::{self, Cache};
 use ecad_core::history::History;
 use ecad_core::pour::Fill;
@@ -42,7 +43,15 @@ pub struct Session {
     /// The routing job last started. It stops when it goes: with the
     /// session, or when another takes its place.
     pub(crate) job: Option<RouteJob>,
+    /// Its file as it was last read or written, and the drawing in it then.
+    pub(crate) on_disk: Option<OnDisk>,
     worked: Worked,
+}
+
+/// A session's file as the session knows it.
+pub(crate) struct OnDisk {
+    pub mark: Option<FileMark>,
+    pub drawing: Arc<Drawing>,
 }
 
 /// What's worked out for the current revision, when first needed.
@@ -69,6 +78,7 @@ impl Session {
             history: History::default(),
             footprints: Cache::new(),
             job: None,
+            on_disk: None,
             worked: Worked::default(),
         };
         session.sync_board(library);
@@ -219,20 +229,57 @@ impl Session {
         report
     }
 
+    /// Refuse to write over a file that isn't as this session last read or
+    /// wrote it: the app, or another session, has saved its own changes.
+    /// The app saves the view too, when it's only looked around in; that
+    /// loses nothing, so its view is taken and the save goes ahead.
+    pub fn check_file(&mut self, shown: &str) -> ApiResult<()> {
+        let (Some(path), Some(known)) = (&self.path, &self.on_disk) else {
+            return Ok(());
+        };
+        if !file_mark::changed(path, known.mark) {
+            return Ok(());
+        }
+        let now = ecad_core::document::load_drawing(path).ok();
+        match now.filter(|now| same_but_view(now, &known.drawing)) {
+            Some(now) => {
+                Arc::make_mut(&mut self.drawing).view = now.view;
+                Ok(())
+            }
+            None => Err(ApiError::conflict(format!(
+                "{shown} was changed outside this session since it was last read or saved: \
+                 open it again to see it as it is, or pass `overwrite` to replace it"
+            ))),
+        }
+    }
+
     /// Put the footprints in use into the drawing, so it saves whole, and
     /// write it to `path`. It's then not dirty.
     pub fn save_to(&mut self, path: &Path, text: bool) -> ApiResult<()> {
         if let Some(kept) = footprints::keep(&self.drawing, &self.footprints) {
             Arc::make_mut(&mut self.drawing).footprints = kept;
         }
-        ecad_core::document::save_drawing_as(self.drawing.as_ref(), path, text)
+        let mark = ecad_core::document::save_drawing_as(self.drawing.as_ref(), path, text)
             .map_err(|e| ApiError::failed(format!("could not save {}: {e:#}", path.display())))?;
+        self.on_disk = Some(OnDisk {
+            mark: Some(mark),
+            drawing: self.drawing.clone(),
+        });
         self.path = Some(path.to_path_buf());
         self.text = text;
         self.name = stem(path);
         self.dirty = false;
         Ok(())
     }
+}
+
+/// Whether two drawings differ in nothing but the view saved with them.
+fn same_but_view(a: &Drawing, b: &Drawing) -> bool {
+    let plain = |drawing: &Drawing| Drawing {
+        view: None,
+        ..drawing.clone()
+    };
+    plain(a) == plain(b)
 }
 
 /// A file's name without its extension, as the app names a drawing.

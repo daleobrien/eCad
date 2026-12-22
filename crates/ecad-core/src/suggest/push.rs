@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use super::{setup, style_of, Request, Why};
 use crate::board_copper::layer_bit;
 use crate::engine::{
-    blocked_for, find_path, lay_runs, runs_of, Job, Ready, Run, Toll, Window, NO_WAY,
+    blocked_for, find_path, lay_runs, no_vias, runs_of, Job, Ready, Run, Toll, Window, NO_WAY,
 };
 use crate::footprint::Footprint;
 use crate::geometry::Rect;
@@ -190,24 +190,13 @@ fn search(job: &Job, real: &Router, ready: &Ready, window: &Window) -> Result<Ve
     let stack = &job.setup.stack;
     let (start, half) = (ready.start, ready.half);
     let (shut, soft) = soft_grid(job, real, (start, half), window);
-    // A via fits where the squeezing map says (so not onto soft copper);
-    // worked out when first asked.
-    let mut known = vec![0u8; window.cells()];
-    let mut fits = |at: usize, here| {
-        if known[at] == 0 {
-            known[at] = if ready.map.via_fits(job.router, here) {
-                1
-            } else {
-                2
-            };
-        }
-        known[at] == 1
-    };
+    // A via fits where the squeezing router says (so not onto soft copper).
+    let no_via = no_vias(job, start, job.setup.via.0 / 2.0, window);
     let path = find_path(
         job,
         window,
         &shut,
-        &mut fits,
+        &no_via,
         (ready.from, ready.to),
         false,
         Some(&soft),

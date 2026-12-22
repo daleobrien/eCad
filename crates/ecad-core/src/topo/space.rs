@@ -90,14 +90,8 @@ impl FreeSpace {
         let layer = *layer;
         let board: Shapes = vec![vec![board.clone()]];
         let area: Shapes = board.overlay(clip, OverlayRule::Difference, FillRule::NonZero);
-        let cdt = triangulate(&area);
-        let inside = Inside::new(&area);
-        let mut free = vec![false; cdt.num_all_faces()];
-        for face in cdt.inner_faces() {
-            let [a, b, c] = face.vertices().map(|v| pt(v.position()));
-            let middle = (a + b + c) * (1.0 / 3.0);
-            free[face.fix().index()] = inside.contains(middle);
-        }
+        let (cdt, whole) = triangulate(&area);
+        let free = free_faces(&cdt, &Inside::new(&area), whole);
         let seeds = std::sync::Arc::new(Seeds::new(&cdt));
         Self {
             layer,
@@ -495,22 +489,86 @@ fn within(contour: &Contour, p: Pt) -> bool {
 }
 
 /// A constrained Delaunay triangulation of `area`, its outlines and holes'
-/// sides fixed.
-fn triangulate(area: &Shapes) -> Cdt {
+/// sides fixed; and whether every side is (one that crosses another can't
+/// be).
+fn triangulate(area: &Shapes) -> (Cdt, bool) {
     let mut cdt = Cdt::new();
+    let mut whole = true;
     for contour in area.iter().flatten() {
         let corners: Vec<_> = contour
             .iter()
             .filter_map(|p| cdt.insert(Point2::new(p[0], p[1])).ok())
             .collect();
+        whole &= corners.len() == contour.len();
         for (i, &a) in corners.iter().enumerate() {
             let b = corners[(i + 1) % corners.len()];
-            if a != b && cdt.can_add_constraint(a, b) {
-                let _ = cdt.add_constraint(a, b);
+            if a != b {
+                if cdt.can_add_constraint(a, b) {
+                    let _ = cdt.add_constraint(a, b);
+                } else {
+                    whole = false;
+                }
             }
         }
     }
-    cdt
+    (cdt, whole)
+}
+
+/// Whether each triangle of `cdt` (by its index) is `inside` the area it's
+/// made from. When the area's sides are all fixed (`whole`), the triangles
+/// reached from one another without crossing a side are all in it or all
+/// out, so only the largest of them is asked about; else each is.
+fn free_faces(cdt: &Cdt, inside: &Inside, whole: bool) -> Vec<bool> {
+    let corners = |face: Face| cdt.face(face).vertices().map(|v| pt(v.position()));
+    let is_in = |face: Face| {
+        let [a, b, c] = corners(face);
+        inside.contains((a + b + c) * (1.0 / 3.0))
+    };
+    let mut free = vec![false; cdt.num_all_faces()];
+    if !whole {
+        for face in cdt.fixed_inner_faces() {
+            free[face.index()] = is_in(face);
+        }
+        return free;
+    }
+    let size = |face: Face| {
+        let [a, b, c] = corners(face);
+        ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)).abs()
+    };
+    let mut seen = vec![false; cdt.num_all_faces()];
+    let mut together: Vec<Face> = Vec::new();
+    for first in cdt.fixed_inner_faces() {
+        if std::mem::replace(&mut seen[first.index()], true) {
+            continue;
+        }
+        together.clear();
+        together.push(first);
+        let mut next = 0;
+        while let Some(&face) = together.get(next) {
+            next += 1;
+            for edge in cdt.face(face).adjacent_edges() {
+                if cdt.is_constraint_edge(edge.as_undirected().fix()) {
+                    continue;
+                }
+                if let Some(beyond) = edge.rev().face().as_inner() {
+                    let beyond = beyond.fix();
+                    if !std::mem::replace(&mut seen[beyond.index()], true) {
+                        together.push(beyond);
+                    }
+                }
+            }
+        }
+        let largest = together
+            .iter()
+            .copied()
+            .max_by(|a, b| size(*a).total_cmp(&size(*b)));
+        if largest.is_some_and(is_in) {
+            for face in &together {
+                free[face.index()] = true;
+            }
+        }
+    }
+    free
 }
 
 #[cfg(test)]
@@ -542,6 +600,34 @@ mod tests {
                 assert_eq!(inside.contains(p), expected, "at {p:?}");
             }
         }
+    }
+
+    #[test]
+    fn triangles_found_together_are_as_asked_one_by_one() {
+        // A hole, a shape in it, a hole touching that one's corner, and a
+        // shape of its own beside them.
+        let area: Shapes = vec![
+            vec![
+                square(0.0, 0.0, 20.0, 10.0),
+                square(2.0, 2.0, 8.0, 8.0),
+                square(8.0, 8.0, 12.0, 9.0),
+            ],
+            vec![square(3.0, 3.0, 5.0, 5.0)],
+            vec![square(22.0, 0.0, 25.0, 4.0)],
+        ];
+        let (cdt, whole) = triangulate(&area);
+        assert!(whole);
+        let inside = Inside::new(&area);
+        let free = free_faces(&cdt, &inside, true);
+        assert_eq!(free, free_faces(&cdt, &inside, false));
+        let count = |is: bool| {
+            let faces = cdt.fixed_inner_faces();
+            faces.filter(|f| free[f.index()] == is).count()
+        };
+        assert!(count(true) > 0 && count(false) > 0);
+        // Sides that cross can't all be fixed, and that's said.
+        let crossed = vec![vec![square(0.0, 0.0, 4.0, 4.0), square(2.0, 2.0, 6.0, 6.0)]];
+        assert!(!triangulate(&crossed).1);
     }
 
     /// Twenty-one corners cut down from a corpus board's free space
@@ -583,7 +669,7 @@ mod tests {
             ],
         ]];
         let target = Point2::new(89.40373349189758, 26.6637438138326);
-        let cdt = triangulate(&area);
+        let (cdt, _) = triangulate(&area);
         let space = FreeSpace {
             layer: CopperLayer::Top,
             free: vec![true; cdt.num_all_faces()],

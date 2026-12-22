@@ -10,14 +10,14 @@
 //! of the same grid. The rounds never change the board: the ways found are
 //! laid afterwards ([`crate::suggest::suggest_negotiated`]).
 
-use super::maze::{blocked_for, find_path, runs_of, Toll, Window, NO_WAY};
+use super::maze::{blocked_for, find_path, no_vias, runs_of, Toll, Window, NO_WAY};
 use super::stage::Aim;
 use super::{Job, Run};
 use crate::geometry::{Geometry, Pt};
 use crate::laid::Laying;
 use crate::rules::NetLimits;
 use crate::suggest::{diagnose, via_drill, Request, Why};
-use crate::topo::{via_fits, NoWay};
+use crate::topo::NoWay;
 use crate::tuning;
 
 /// The most kinds of lane given their own marks.
@@ -374,7 +374,8 @@ struct Area {
     window: Window,
     at: (usize, usize),
     shut: Vec<Vec<bool>>,
-    fits: Vec<u8>,
+    /// Where no via fits.
+    no_via: Vec<bool>,
     margin: Option<f64>,
 }
 
@@ -389,7 +390,7 @@ impl Area {
             .map(|layer| blocked_for(job, aim.start, aim.half, &window, *layer))
             .collect();
         Area {
-            fits: vec![0; window.cells()],
+            no_via: no_vias(job, aim.start, job.setup.via.0 / 2.0, &window),
             window,
             at,
             shut,
@@ -656,7 +657,7 @@ pub fn negotiate(
                 window,
                 at,
                 shut,
-                fits,
+                no_via,
                 ..
             } = area;
             let price = Price {
@@ -667,18 +668,11 @@ pub fn negotiate(
                 present,
                 own,
             };
-            let mut fit = |c: usize, here: Pt| {
-                if fits[c] == 0 {
-                    let ok = via_fits(router, aim.start, via_radius, &setup.outline, here);
-                    fits[c] = if ok { 1 } else { 2 };
-                }
-                fits[c] == 1
-            };
             let path = find_path(
                 job,
                 window,
                 shut,
-                &mut fit,
+                no_via,
                 (aim.from, aim.to),
                 false,
                 Some(&price),

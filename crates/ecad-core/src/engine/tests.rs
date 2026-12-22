@@ -558,17 +558,17 @@ fn a_toll_sends_the_grid_search_round() {
         &window,
         CopperLayer::Top,
     )];
-    let mut fits = |_: usize, _: Pt| false;
+    let no_via = vec![true; window.cells()];
     let ends = (ready.from, ready.to);
     let points = |path: Vec<usize>| -> Vec<Pt> {
         path.into_iter()
             .map(|s| window.at(window.cell(s % window.cells())))
             .collect()
     };
-    let plain = maze::find_path(&job, &window, &shut, &mut fits, ends, false, None).unwrap();
+    let plain = maze::find_path(&job, &window, &shut, &no_via, ends, false, None).unwrap();
     assert!(points(plain).iter().all(|p| p.y.abs() < 0.5));
     let band = Band { window: &window };
-    let round = maze::find_path(&job, &window, &shut, &mut fits, ends, false, Some(&band));
+    let round = maze::find_path(&job, &window, &shut, &no_via, ends, false, Some(&band));
     let round = points(round.unwrap());
     assert!(
         round
@@ -818,5 +818,57 @@ fn best_of_all_keeps_the_cheapest_engines_route() {
             "{}: {cost:?} beat {best:?}",
             engine.name()
         );
+    }
+}
+
+#[test]
+fn where_no_via_fits_is_as_asked_cell_by_cell() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kicad/ladder.kicad_pcb");
+    let mut imported = crate::kicad::import_board_file(&path).unwrap();
+    let drawing = &mut imported.drawing;
+    let page = drawing.board_page_index().unwrap();
+    let board = drawing.pages[page].board.as_mut().unwrap();
+    // A keep-out for vias over a corner, and vias to keep clear of.
+    let corner = board.outline[0];
+    let off = |x: f64, y: f64| Pt::new(corner.x + x, corner.y + y);
+    let area = vec![
+        off(-4.0, -4.0),
+        off(4.0, -4.0),
+        off(3.0, 5.0),
+        off(-4.0, 4.0),
+    ];
+    board.keepouts.push(crate::keepout::Keepout::new(area));
+    drawing.footprints = imported.footprints.into_iter().collect();
+    let footprints = crate::footprints::for_board(drawing, None);
+    let copper = crate::board_copper::BoardCopper::new(drawing, &footprints);
+    let wanted = crate::connections::Connections::new(&copper).list;
+    let wanted: Vec<(End, End)> = wanted.into_iter().map(|c| (c.from, c.to)).collect();
+    let mut laid = drawing.clone();
+    crate::suggest::lay(
+        &mut laid,
+        &crate::suggest::suggest(drawing, &footprints, &wanted),
+    );
+
+    let router = Router::new(&laid, &footprints).unwrap();
+    assert!(!router.copper().vias.is_empty(), "vias to keep clear of");
+    let setup = crate::suggest::setup(&laid).unwrap();
+    let style = |_| Style::Diagonal;
+    let job = Job {
+        router: &router,
+        setup: &setup,
+        style_of: &style,
+    };
+    let window = maze::Window::board(&setup.outline).unwrap();
+    let radius = setup.via.0 / 2.0;
+    for (from, _) in wanted.iter().step_by(5) {
+        let start = router.start_at(from.at, CopperLayer::Top);
+        let no_via = maze::no_vias(&job, start, radius, &window);
+        assert!(no_via.contains(&true) && no_via.contains(&false));
+        for (cell, &no) in no_via.iter().enumerate() {
+            let at = window.at(window.cell(cell));
+            let fits = crate::topo::via_fits(&router, start, radius, &setup.outline, at);
+            assert_eq!(no, !fits, "at {at:?}");
+        }
     }
 }

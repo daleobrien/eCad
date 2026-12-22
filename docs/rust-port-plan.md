@@ -2467,3 +2467,12 @@ history.
 - The slowest way now sets the time, usually Maze with the longest first. Next: rebuilding the map for each connection, and asking whether a via fits cell by cell.
 - No saved field.
 - Tests: `suggest/crew.rs` (heard in order whichever ends first, one nobody follows stops, a panic carries on), and the job tests that stop at every step and carry on. The app's `stopped_partway_the_ways_found_stay_and_resume_finds_the_rest` now stops by steps done, not by the engine's third connection.
+
+### 2026-12-23 — Via and free-triangle checks done in one go
+
+- Maze asked whether a via fits cell by cell, each time looking up the copper near it: about a third of its time, more where a search failed. Now `engine::maze::no_vias` marks the cells where none fits over what's in the way, as `blocked_for` does for tracks. PathFinder's rounds and pushing aside use it too. What a via needs from each shape is in one place, `Router::via_needs`.
+- Each triangle of a layer's free space was tested against every outline. Now triangles reached from one another without crossing a fixed side are taken together, and one is tested for all (`topo::space::free_faces`); each is still tested where sides cross and can't all be fixed.
+- Route on the laptop at 12 threads, 12 boards: 83.6 s → 49.4 s, 1.7 times as fast (1.1 to 2.9 a board); 36Keys 2.2 s → 1.5 s. The same copper in every way on all 12.
+- `quick` with each engine alone (90 s a board at most, 1 thread): the same copper on all 75 lines that finished both times. Maze 1.5 times as fast, PathFinder 1.2, Topological 1.1; two boards PathFinder was killed on now finish. Not run through `core`.
+- No saved field.
+- Tests: `engine/tests.rs` (`where_no_via_fits_is_as_asked_cell_by_cell`), `topo/space.rs` (`triangles_found_together_are_as_asked_one_by_one`).

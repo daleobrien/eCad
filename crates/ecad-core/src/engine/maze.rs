@@ -17,6 +17,7 @@ use super::{thread, thread_layers, BandShaper, Can, Job, Run, THREAD_SLACK};
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::geometry::{Geometry, Pt, Rect};
+use crate::keepout::via_clear;
 use crate::laid::Laying;
 use crate::route::Start;
 use crate::suggest::{diagnose, Request, Why};
@@ -238,7 +239,77 @@ pub(crate) fn blocked_for(
 ) -> Vec<bool> {
     let router = job.router;
     let limits = router.limits();
-    let outline = &job.setup.outline;
+    let mut blocked = off_board(&job.setup.outline, limits.fab.edge + half, window);
+
+    // Other nets' copper and keep-outs.
+    let index = router.index();
+    let reach = window.rect().inset(half + limits.widest_gap());
+    for s in index.near(layer_bit(layer), reach) {
+        let shape = &index.shapes[s];
+        if start.owns(shape) {
+            continue;
+        }
+        let grow = router.needs(start, shape) + half;
+        block_near(&mut blocked, window, shape.bounds, grow, |c| {
+            shape.distance_to_segment(c, c) < grow - 1e-6
+        });
+    }
+    blocked
+}
+
+/// Which cells of `window` a via `radius` round, of a route started on
+/// `start`, doesn't fit on (true is blocked): just those
+/// [`crate::topo::via_fits`] says no to, found in one go over what's in
+/// the way rather than by asking at each cell.
+pub(crate) fn no_vias(job: &Job, start: Start, radius: f64, window: &Window) -> Vec<bool> {
+    let router = job.router;
+    let limits = router.limits();
+    let mut blocked = off_board(&job.setup.outline, limits.fab.edge + radius, window);
+    let keepouts = &router.copper().keepouts;
+    for keepout in keepouts.iter().filter(|k| k.vias && k.is_area()) {
+        block_near(&mut blocked, window, keepout.bounds(), radius, |c| {
+            !via_clear(std::slice::from_ref(keepout), c, radius)
+        });
+    }
+    let index = router.index();
+    let widest = limits.widest_gap().max(limits.fab.hole_gap);
+    for s in index.near(u32::MAX, window.rect().inset(radius + widest)) {
+        let shape = &index.shapes[s];
+        let Some(needs) = router.via_needs(start, shape, radius) else {
+            continue;
+        };
+        block_near(&mut blocked, window, shape.bounds, needs + radius, |c| {
+            shape.distance_to_segment(c, c) - radius < needs - 1e-6
+        });
+    }
+    blocked
+}
+
+/// Block the cells of `window` within `grow` of `bounds` that `near` says
+/// are too near what's in them.
+fn block_near(
+    blocked: &mut [bool],
+    window: &Window,
+    bounds: Rect,
+    grow: f64,
+    near: impl Fn(Pt) -> bool,
+) {
+    let Some(((i0, i1), (j0, j1))) = window.span(bounds.inset(grow)) else {
+        return;
+    };
+    for j in j0..=j1 {
+        for i in i0..=i1 {
+            let at = window.index((i, j));
+            if !blocked[at] && near(window.at((i, j))) {
+                blocked[at] = true;
+            }
+        }
+    }
+}
+
+/// Which cells of `window` are off the board with `outline`, or nearer its
+/// edge than `edge`.
+fn off_board(outline: &[Pt], edge: f64, window: &Window) -> Vec<bool> {
     let mut blocked = vec![true; window.cells()];
 
     // The board: open the cells inside the outline, row by row (even-odd).
@@ -265,45 +336,11 @@ pub(crate) fn blocked_for(
     }
 
     // The board's edge.
-    let edge = limits.fab.edge + half;
     for k in 0..n {
         let (p, q) = (outline[k], outline[(k + 1) % n]);
-        let Some(((i0, i1), (j0, j1))) = window.span(Rect::from_corners(p, q).inset(edge)) else {
-            continue;
-        };
-        for j in j0..=j1 {
-            for i in i0..=i1 {
-                if Geometry::distance_to_segment(window.at((i, j)), p, q) < edge {
-                    blocked[window.index((i, j))] = true;
-                }
-            }
-        }
-    }
-
-    // Other nets' copper and keep-outs.
-    let index = router.index();
-    let reach = window.rect().inset(half + limits.widest_gap());
-    for s in index.near(layer_bit(layer), reach) {
-        let shape = &index.shapes[s];
-        if start.owns(shape) {
-            continue;
-        }
-        let grow = router.needs(start, shape) + half;
-        let Some(((i0, i1), (j0, j1))) = window.span(shape.bounds.inset(grow)) else {
-            continue;
-        };
-        for j in j0..=j1 {
-            for i in i0..=i1 {
-                let at = window.index((i, j));
-                if blocked[at] {
-                    continue;
-                }
-                let c = window.at((i, j));
-                if shape.distance_to_segment(c, c) < grow - 1e-6 {
-                    blocked[at] = true;
-                }
-            }
-        }
+        block_near(&mut blocked, window, Rect::from_corners(p, q), edge, |c| {
+            Geometry::distance_to_segment(c, p, q) < edge
+        });
     }
     blocked
 }
@@ -379,14 +416,13 @@ pub(crate) trait Toll {
 
 /// The cheapest way across `window` from `from` to `to` (each a point
 /// and its layers as a bitmask), on cells `shut` leaves open (one Vec
-/// per stack layer), with a via where `fits(cell, centre)` says one
-/// fits; each step's cost times `toll`'s. The way's states, start
+/// per stack layer), with a via where `no_via` leaves one open; each step's cost times `toll`'s. The way's states, start
 /// first (`k * window.cells() + cell`), or why there's none.
 pub(crate) fn find_path(
     job: &Job,
     window: &Window,
     shut: &[Vec<bool>],
-    fits: &mut dyn FnMut(usize, Pt) -> bool,
+    no_via: &[bool],
     ends: ((Pt, u32), (Pt, u32)),
     prefer: bool,
     toll: Option<&dyn Toll>,
@@ -560,7 +596,7 @@ pub(crate) fn find_path(
             }
             relax(k * n + next_at, g + step, d as u8, &mut heap);
         }
-        if stack.len() > 1 && came_here != VIA && fits(at, here) {
+        if stack.len() > 1 && came_here != VIA && !no_via[at] {
             let via = match toll {
                 Some(toll) => via_cost * toll.via(at),
                 None => via_cost,
@@ -670,17 +706,10 @@ impl MazeFinder {
             .iter()
             .map(|layer| blocked(job, map, window, *layer))
             .collect();
-        // Whether a via fits at each cell, worked out when first asked.
-        let mut known = vec![0u8; window.cells()];
-        let mut fits = |at: usize, here: Pt| {
-            if known[at] == 0 {
-                known[at] = if map.via_fits(job.router, here) { 1 } else { 2 };
-            }
-            known[at] == 1
-        };
+        let no_via = no_vias(job, map.start(), job.setup.via.0 / 2.0, window);
         let wanted = demand.map(|map| Wanted::new(map, window));
         let toll = wanted.as_ref().map(|w| w as &dyn Toll);
-        let path = find_path(job, window, &shut, &mut fits, (from, to), self.prefer, toll)?;
+        let path = find_path(job, window, &shut, &no_via, (from, to), self.prefer, toll)?;
         Ok(runs_of(window, stack, &path, from.0, to.0))
     }
 }

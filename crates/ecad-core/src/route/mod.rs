@@ -414,25 +414,15 @@ impl Router {
     /// another via's. Keep-outs aren't counted: a via checks
     /// those itself ([`crate::keepout::via_clear`]).
     pub(crate) fn via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
-        let via_gap = self.limits.fab.via_gap;
         let reach = radius + self.limits.widest_gap().max(self.limits.fab.hole_gap);
         let index = &self.index;
         index
             .near(u32::MAX, Rect::from_corners(at, at).inset(reach))
             .into_iter()
-            .filter(|&s| {
-                let shape = &index.shapes[s];
-                !start.owns(shape) && !matches!(shape.item, Item::Keepout(_))
-            })
+            .filter(|&s| !start.owns(&index.shapes[s]))
             .filter_map(|s| {
                 let shape = &index.shapes[s];
-                let needs = self.needs(start, shape);
-                let needs = if self.squeezes(shape) {
-                    needs
-                } else {
-                    needs.max(via_gap)
-                };
-                let needs = needs.max(self.hole_needs(shape, radius));
+                let needs = self.via_needs(start, shape, radius)?;
                 let has = shape.distance_to_segment(at, at) - radius;
                 (has < needs - 1e-6).then_some(Clash {
                     shape: s,
@@ -441,6 +431,22 @@ impl Router {
                 })
             })
             .min_by(|x, y| (x.has - x.needs).total_cmp(&(y.has - y.needs)))
+    }
+
+    /// The gap a new via `radius` round, of a route started on `start`, needs
+    /// from `shape`: from other nets' copper, and from the vias of its own.
+    /// `None` when it needs none; keep-outs aren't counted
+    /// ([`Router::via_in_the_way`]).
+    pub(crate) fn via_needs(&self, start: Start, shape: &Shape, radius: f64) -> Option<f64> {
+        let via_gap = self.limits.fab.via_gap;
+        let needs = match shape.item {
+            Item::Keepout(_) => return None,
+            Item::Via(_) if start.owns(shape) => via_gap,
+            _ if start.owns(shape) => return None,
+            _ if self.squeezes(shape) => self.needs(start, shape),
+            _ => self.needs(start, shape).max(via_gap),
+        };
+        Some(needs.max(self.hole_needs(shape, radius)))
     }
 
     /// The gap between the copper of a new via `radius` round and `shape`
@@ -469,12 +475,9 @@ impl Router {
         index
             .near(u32::MAX, Rect::from_corners(at, at).inset(reach))
             .into_iter()
-            .filter(|&s| {
-                let shape = &index.shapes[s];
-                matches!(shape.item, Item::Via(_)) && start.owns(shape)
-            })
+            .filter(|&s| start.owns(&index.shapes[s]))
             .filter_map(|s| {
-                let needs = via_gap.max(self.hole_needs(&index.shapes[s], radius));
+                let needs = self.via_needs(start, &index.shapes[s], radius)?;
                 let has = index.shapes[s].distance_to_segment(at, at) - radius;
                 (has < needs - 1e-6).then_some(Clash {
                     shape: s,

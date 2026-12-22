@@ -9,6 +9,9 @@ lays it, so the model never decides a clearance.
 It's built to be stopped early. D1 needs no model, and says whether even a
 perfect map would help.
 
+**Stopped at D1 (2026-12-22):** a perfect map doesn't help enough. The numbers
+and why are under [D1](#d1-would-a-perfect-map-help).
+
 ## Where things stand
 
 From `baseline.json` (`core` at 5,000 steps) and the planted boards of
@@ -76,32 +79,54 @@ the figures are from 14.
 
 ### D1: would a perfect map help?
 
-- [ ] `engine/demand.rs`: the map, its `Toll`, and Maze taking one. Plain
-  Maze must lay the same copper as before (`copper` hashes in `quick`).
-- [ ] The router `maze-map`, with `--map` naming where its map comes from.
-- [ ] **Perfect maps**, from copper that's already a good answer:
-  - planted boards: PathFinder's or Route's copper where it routes the
-    board whole. Not the witness, which winds.
-  - corpus boards: the designer's own (`board.kicad_pcb`). Check that its
-    origin matches `unrouted.kicad_pcb`'s.
-- [ ] Each perfect map three ways: all nets; all but the net being routed;
-  only nets still to route. The model can cheaply make only the first. If
-  only the others help, the design has to change before D3.
-- [ ] **The hand-made map:** each connection's track and gap spread evenly
-  over the box round its two ends, split between the layers (known as RUDY
-  in chip placement). It costs next to nothing and is the bar for the model.
-- [ ] `strength` at 0.5, 1, 2 and 4 for each on `quick`, then the best one
-  once on `core`: the best of four on the same boards is partly luck. It's
-  fixed from there on.
+**Done 2026-12-22. The gate failed, so D2–D5 are stopped.**
 
-**Gate**, against `suggest-maze`, using the all-nets map:
+- [x] `engine/demand.rs`: the map, its `Toll`, and Maze taking one through
+  `Steer::with_demand`. *Plain Maze lays the same copper as before: 36 of 36
+  planted boards, and `quick`'s 14.*
+- [x] The routers. *One each instead of a `--map` flag, so one run compares
+  them: `maze-perfect` and `maze-hand` (all nets), each also `-others` (all
+  but the net being routed) and `-left` (only nets still to route).*
+- [x] Perfect maps from PathFinder's or Route's copper on planted boards and
+  the designer's on corpus ones; the hand-made map; `strength` 0.5 to 4.
+- [ ] The best on `core`. *Not run: the gate had failed already.*
 
-- planted `flat` and `packed`, seeds 1–3: at most 50 open (now 83); and
+Connections left open (`d1-planted-…`, `d1-quick-…`). `quick` is 13 of its
+two-layer boards: `sizif128` is always killed, and `Little_Big_Scroll`'s
+designed file didn't match the one to route.
+
+| Map | Planted `flat` and `packed`, strength 0.5 / 1 / 2 / 4 | `quick`, the same | `quick`'s open ratio |
+|---|---|---|---|
+| none (`suggest-maze`) | 83 | 303 | 1 |
+| perfect, all nets | 89 / 84 / 87 / 78 | 319 / 309 / 300 / 297 | 1.063 / 1.067 / 0.963 / 0.881 |
+| perfect, others | 72 / 63 / 60 / 58 | 307 / 299 / 293 / 281 | 1.053 / 1.014 / 0.873 / 0.944 |
+| hand-made, all nets | 68 / 60 / 58 / 54 | 322 / 307 / 332 / 310 | 1.074 / 0.948 / 1.125 / 0.971 |
+
+**The gate**, for the perfect map of all nets:
+
+- Planted: 78 open at best, and it had to be 50. **Failed.**
+- `quick`: the ratio is under 0.90 only at strength 4, where one more board
+  breaks rules. **Failed.** In all it leaves 297 open, not 303.
+
+**Why.** The map only changes the way Maze searches for. The way is then
+pulled tight, back into the room it had left. Two things point to that:
+
+- Paying each net to follow its own path from the known answer still leaves
+  58 of the planted connections open. Finer cells (0.25 and 0.1 mm) and
+  strengths up to 100 don't help either.
+- PathFinder, on the same grid, leaves 6. It holds each planned way as copper
+  while it lays the others ("so pulling one way tight can't take another's
+  room", `suggest/negotiate.rs`).
+
+So knowing where copper will go isn't what Maze lacks; keeping the room is.
+PathFinder does both, without a model. Its trouble is the rules it breaks,
+which [`evals.md`](evals.md) has under Left for later.
+
+What the gate was:
+
+- planted `flat` and `packed`, seeds 1–3: at most 50 open (then 83); and
 - `quick`'s two-layer boards: open ratio at most 0.90, no more boards
   failed or breaking rules; and `core`'s say the same.
-
-If the hand-made map gets three quarters or more of the perfect map's gain
-on `core`, stop there too, and take that to D5 instead of a model.
 
 ### D2: training boards
 

@@ -168,7 +168,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 - [ ] **D1–D5:** a very small model that predicts where copper will be
   wanted, so Maze leaves room for the nets to come. Each step has a gate
-  and stops the work if it fails; D1 needs no model. The plan is
+  and stops the work if it fails; D1 needs no model. (Stopped at D1: even
+  a perfect map doesn't help Maze enough.) The plan is
   [`demand_map_plan.md`](demand_map_plan.md).
 
 ## Later

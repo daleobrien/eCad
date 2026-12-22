@@ -166,24 +166,30 @@ fn answer(board: &Ready) -> Result<Drawing> {
     Ok(laid)
 }
 
-/// The designer's board in `file`, checked to lie where `board` does.
+/// The designer's board in `file`, checked to lie where `board` does: as
+/// many layers, the same box, and a pad at each end to route. (Its outline
+/// may be listed from another corner.)
 fn designed(file: &Path, board: &Ready) -> Result<Drawing> {
     let text =
         std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
-    let drawing = ecad_core::kicad::import_board(&text, "board")?.drawing;
-    let (ours, theirs) = (board_of(&board.drawing), board_of(&drawing));
-    let same = ours.zip(theirs).is_some_and(|(a, b)| {
-        a.layer_count == b.layer_count
-            && a.outline.len() == b.outline.len()
-            && a.outline
-                .iter()
-                .zip(&b.outline)
-                .all(|(p, q)| p.distance(*q) < 1e-3)
-    });
-    if !same {
+    let import = ecad_core::kicad::import_board(&text, "board")?;
+    let near = |a: Pt, b: Pt| a.distance(b) < 1e-3;
+    let boxed = |b: &Board| {
+        let r = b.outline_bounds();
+        [Pt::new(r.min_x(), r.min_y()), Pt::new(r.max_x(), r.max_y())]
+    };
+    let same = board_of(&board.drawing)
+        .zip(board_of(&import.drawing))
+        .is_some_and(|(a, b)| {
+            let (p, q) = (boxed(a), boxed(b));
+            a.layer_count == b.layer_count && near(p[0], q[0]) && near(p[1], q[1])
+        });
+    let pads = BoardCopper::new(&import.drawing, &import.footprints).pads;
+    let there = |at: Pt| pads.iter().any(|p| near(p.center, at));
+    if !same || !board.wanted.iter().all(|(a, b)| there(a.at) && there(b.at)) {
         bail!("{} isn't the board to route", file.display());
     }
-    Ok(drawing)
+    Ok(import.drawing)
 }
 
 /// The room `answer`'s tracks and vias take, each with its gap, net by net.

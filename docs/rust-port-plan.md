@@ -2435,3 +2435,11 @@ history.
 ### 2026-12-22 — A plan for a learned demand map
 
 - `docs/demand_map_plan.md` (D1–D5): an experiment with a very small model that predicts where copper will be wanted, so Maze leaves room for later nets. Each step has a gate that stops the work if it fails, and D1 needs no model. In the roadmap as Stage 14. No code yet.
+
+### 2026-12-22 — A perfect demand map doesn't help Maze enough (D1)
+
+- `engine::demand::DemandMap` says how much of each cell copper will want, and Maze pays more to cross it (`tuning.demand`), given one with `Steer::with_demand`. Only the eval's `maze-perfect` and `maze-hand` routers give it one (`ecad-eval`'s `maps.rs`), so the app and server route as before; plain Maze lays the same copper.
+- The question was whether to train a small model to draw such a map. The gate failed, so no: with a map drawn from the known answer, the one-layer planted boards leave 78 connections open at best (83 without, 50 asked for), and 13 two-layer boards of `quick` 297 (303 without), with one more breaking rules.
+- Why: the way found is pulled tight afterwards, back into the room it left. Even paid to follow its own path in the answer, Maze leaves 58 open; PathFinder, which holds each way's room as copper while it lays the others, leaves 6. The table is in `docs/demand_map_plan.md`.
+- No saved field.
+- Tests: `engine/demand.rs` (what a map holds, what it costs), `engine/tests.rs` (`maze_leaves_room_where_copper_is_wanted`), `tuning.rs`.

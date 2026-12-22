@@ -102,6 +102,9 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
   `suggest-topo`, `suggest-maze`, `pathfinder`, and `improve`
   (`suggest::improve`: pins swapped and routes laid again, kept when the
   whole board scores better). A new engine or way is a new line there.
+- **Maze with a demand map:** `maze-perfect` and `maze-hand`, each also
+  `-others` and `-left` (`maps.rs`, D1 of
+  [`demand_map_plan.md`](demand_map_plan.md)), run only when named.
 - **Improve's steps:** a budget is only a most, and Route ends well under
   it on all but the largest boards. So `improve` is also held to the steps
   Route takes to finish that board (`route_steps`): what it gains comes

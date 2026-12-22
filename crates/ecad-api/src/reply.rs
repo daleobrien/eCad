@@ -439,7 +439,7 @@ pub struct CandidateList {
     pub current: bool,
     /// The best way's number.
     pub best: Option<usize>,
-    /// Best first: fewest rules broken, then fewest unrouted, then the score.
+    /// Best first: fewest rules broken, then fewest open, then the score.
     pub ways: Vec<WayRow>,
     /// The way `missed` is about: the one asked for, else the best.
     pub missed_of: Option<usize>,
@@ -458,6 +458,10 @@ pub struct WayRow {
     /// its other routes or a pour is in neither.
     pub routed: usize,
     pub unrouted: usize,
+    /// Connections open on the whole board once it's laid and the pours
+    /// filled again, asked for or not: a track can cut a pour that joined
+    /// others.
+    pub open: usize,
     /// Its tracks' length in all.
     pub length: f64,
     pub vias: usize,

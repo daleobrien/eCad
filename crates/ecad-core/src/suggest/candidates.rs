@@ -31,7 +31,7 @@ use super::breaks;
 use super::cost::{bends, ranked, Cost, Figures};
 use super::rip_up::Pass;
 use super::{
-    bus_bundles, lay, suggest_bus, suggest_mcts, suggest_negotiated, suggest_steered, Suggestion,
+    bus_bundles, suggest_bus, suggest_mcts, suggest_negotiated, suggest_steered, Suggestion,
 };
 use crate::board::Board;
 use crate::board_copper::{segment_distance, BoardCopper};
@@ -41,6 +41,7 @@ use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
+use crate::pour::{fill_board_with, FillMemo};
 use crate::rules::NetLimits;
 use crate::shove::Pushable;
 use crate::topo::Steer;
@@ -66,6 +67,10 @@ pub struct Candidate {
     pub suggestions: Vec<Suggestion>,
     /// How many found a way.
     pub routed: usize,
+    /// Connections open on the whole board, asked for or not, once its
+    /// copper is laid and the pours filled again: a track can cut a pour
+    /// that joined others.
+    pub open: usize,
     /// Their tracks' length in all, millimetres.
     pub length: f64,
     pub vias: usize,
@@ -76,7 +81,8 @@ pub struct Candidate {
     /// Rules a fab would fail that the board breaks with its copper and
     /// didn't without, as Design Check finds them: copper or holes too
     /// close, a track too narrow, off the board or too near its edge, or
-    /// in a keep-out.
+    /// in a keep-out. The routes at fault are taken up before it's scored
+    /// (and count as unrouted), so these are only what that couldn't mend.
     pub clashes: usize,
     /// Straight-line length of the connections it routed, millimetres.
     pub direct: f64,
@@ -116,7 +122,7 @@ impl Candidate {
     pub fn figures(&self) -> Figures {
         Figures {
             clashes: self.clashes,
-            unrouted: self.suggestions.len() - self.routed,
+            unrouted: self.open,
             length: self.length,
             direct: self.direct,
             vias: self.vias,
@@ -128,13 +134,15 @@ impl Candidate {
         }
     }
 
-    /// What it costs: rules broken, then unrouted, then quality (lower better).
+    /// What it costs: rules broken, then open once the pours are filled,
+    /// then quality (lower better).
     pub fn cost(&self) -> Cost {
         self.figures().cost()
     }
 
     /// How it scores past its summary, e.g. "score 1.24, 6 bends, worst
-    /// detour 1.8×", with any rules broken and sharp bends first.
+    /// detour 1.8×", with any rules broken and
+    /// connections left open first.
     pub fn cost_note(&self) -> String {
         let mut parts = Vec::new();
         if self.clashes > 0 {
@@ -143,6 +151,9 @@ impl Candidate {
                 self.clashes,
                 if self.clashes == 1 { "" } else { "s" }
             ));
+        }
+        if self.open > 0 {
+            parts.push(format!("{} left open", self.open));
         }
         parts.push(format!("score {:.2}", self.cost().quality));
         parts.push(format!(
@@ -346,8 +357,7 @@ fn ways(
     let Some(board) = drawing.pages[page].board.as_ref() else {
         return Vec::new();
     };
-    // What the board broke before, which no way is held to.
-    let had = breaks::keys(drawing, footprints);
+    let mut judge = Judge::new(drawing, footprints);
     let mut out: Vec<Candidate> = from.found.clone();
     // Stages counted as they come, those `from` finished skipped.
     let mut stage = 0;
@@ -385,11 +395,7 @@ fn ways(
                 if stopped && found.len() < order.len() {
                     return out;
                 }
-                keep(
-                    &mut out,
-                    done,
-                    score(drawing, footprints, &had, &name, found),
-                );
+                keep(&mut out, done, judge.score(&name, found));
                 finished(stage);
                 continue;
             }
@@ -401,21 +407,13 @@ fn ways(
             else {
                 return out;
             };
-            keep(
-                &mut out,
-                done,
-                score(drawing, footprints, &had, &name, pass.suggestions()),
-            );
+            keep(&mut out, done, judge.score(&name, pass.suggestions()));
             let made = if pass.left_unrouted() {
                 let Some(made) = pass.retry(each) else {
                     return out;
                 };
                 let name = format!("{name} \u{b7} Rip-up");
-                keep(
-                    &mut out,
-                    done,
-                    score(drawing, footprints, &had, &name, pass.into_suggestions()),
-                );
+                keep(&mut out, done, judge.score(&name, pass.into_suggestions()));
                 made
             } else {
                 0
@@ -445,11 +443,7 @@ fn ways(
                 return out;
             };
             if found.buses > 0 {
-                keep(
-                    &mut out,
-                    done,
-                    score(drawing, footprints, &had, "Bus", found.suggestions),
-                );
+                keep(&mut out, done, judge.score("Bus", found.suggestions));
             }
         }
         for _ in made..share {
@@ -483,11 +477,7 @@ fn ways(
             else {
                 return out;
             };
-            keep(
-                &mut out,
-                done,
-                score(drawing, footprints, &had, "PathFinder", found.suggestions),
-            );
+            keep(&mut out, done, judge.score("PathFinder", found.suggestions));
         }
         for _ in made..share {
             if !each() {
@@ -540,7 +530,7 @@ fn ways(
                 keep(
                     &mut out,
                     done,
-                    score(drawing, footprints, &had, "Tree search", found.suggestions),
+                    judge.score("Tree search", found.suggestions),
                 );
             }
         }
@@ -630,37 +620,65 @@ fn round(points: &[Pt]) -> Vec<(i64, i64)> {
         .collect()
 }
 
-/// `suggestions` scored as candidate `name`; `had` are the keys of the
-/// rules `drawing` breaks already ([`breaks::keys`]).
-pub(super) fn score(
-    drawing: &Drawing,
-    footprints: &HashMap<String, Footprint>,
-    had: &HashSet<String>,
-    name: &str,
-    suggestions: Vec<Suggestion>,
-) -> Candidate {
-    let figures = figures_of(&suggestions);
-    let layings: Vec<_> = suggestions
-        .iter()
-        .filter_map(|s| s.result.as_ref().ok())
-        .collect();
-    let mut laid = drawing.clone();
-    lay(&mut laid, &suggestions);
-    let margin = clearance(&laid, footprints, &layings);
-    let clashes = breaks::keys(&laid, footprints).difference(had).count();
-    Candidate {
-        name: name.to_string(),
-        routed: suggestions.len() - figures.unrouted,
-        length: figures.length,
-        vias: figures.vias,
-        margin,
-        clashes,
-        direct: figures.direct,
-        bends: figures.bends,
-        sharp: figures.sharp,
-        worst_detour: figures.worst_detour,
-        moved: figures.moved,
-        suggestions,
+/// Scores the ways found on one board.
+pub(super) struct Judge<'a> {
+    drawing: &'a Drawing,
+    footprints: &'a HashMap<String, Footprint>,
+    netlist: Netlist,
+    /// The keys of the rules the board breaks already, which no way is
+    /// held to ([`breaks::keys`]).
+    had: HashSet<String>,
+    /// The last fills: a pour two ways leave alike is filled once.
+    memo: FillMemo,
+}
+
+impl<'a> Judge<'a> {
+    pub fn new(drawing: &'a Drawing, footprints: &'a HashMap<String, Footprint>) -> Self {
+        Self {
+            drawing,
+            footprints,
+            netlist: Netlist::new(drawing),
+            had: breaks::keys(drawing, footprints),
+            memo: FillMemo::default(),
+        }
+    }
+
+    /// `suggestions` scored as candidate `name`, those that break a rule
+    /// taken up first ([`breaks::take_up_faulty`]).
+    pub fn score(&mut self, name: &str, mut suggestions: Vec<Suggestion>) -> Candidate {
+        let (laid, clashes) =
+            breaks::take_up_faulty(self.drawing, self.footprints, &self.had, &mut suggestions);
+        let figures = figures_of(&suggestions);
+        let layings: Vec<_> = suggestions
+            .iter()
+            .filter_map(|s| s.result.as_ref().ok())
+            .collect();
+        let margin = clearance(&laid, self.footprints, &layings);
+        Candidate {
+            name: name.to_string(),
+            routed: suggestions.len() - figures.unrouted,
+            open: self.open(&laid),
+            length: figures.length,
+            vias: figures.vias,
+            margin,
+            clashes,
+            direct: figures.direct,
+            bends: figures.bends,
+            sharp: figures.sharp,
+            worst_detour: figures.worst_detour,
+            moved: figures.moved,
+            suggestions,
+        }
+    }
+
+    /// The connections open on `laid`, a copy of the board with routes put,
+    /// its pours filled.
+    fn open(&mut self, laid: &Drawing) -> usize {
+        let memo = Some(&mut self.memo);
+        let fills = fill_board_with(laid, self.footprints, &self.netlist, memo);
+        BoardCopper::with_netlist(laid, self.footprints, Some(&fills), &self.netlist)
+            .unrouted()
+            .len()
     }
 }
 

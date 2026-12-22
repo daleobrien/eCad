@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use super::shorten::Within;
 use crate::board::{Board, Track};
-use crate::board_copper::{BoardCopper, Problem};
+use crate::board_copper::BoardCopper;
 use crate::connections::{Connection, Connections, End};
 use crate::fnv::Fnv;
 use crate::footprint::Footprint;
@@ -30,7 +30,7 @@ use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::pour::{fill_board_with, FillMemo};
 use crate::rules::NetLimits;
-use crate::suggest::breaks::breaks;
+use crate::suggest::breaks::{about, breaks};
 use crate::suggest::cost::{bends, Cost, Figures};
 use crate::trim::clear_tracks_and_vias;
 
@@ -182,12 +182,6 @@ impl<'a> Whole<'a> {
             breaks,
         }
     }
-}
-
-/// The tracks and vias a problem is about: its key names them, vias too.
-fn about(p: &Problem) -> Vec<Uuid> {
-    let named = p.key.split(':').filter_map(|part| part.parse().ok());
-    p.tracks.iter().copied().chain(named).collect()
 }
 
 pub(super) fn board_of(drawing: &Drawing) -> Option<&Board> {

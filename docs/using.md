@@ -1442,14 +1442,17 @@ the same control: a grey strip with the chosen option raised in white.
   how many it routed, its length in millimetres, its vias, and a
   **score** bar, longer being better. Each cell is shaded green to red
   against the same column in the other ways; a routed count in red means
-  it breaks rules Design Check would report as problems. Click a heading to sort by it, best first (Done sorts by
+  it breaks rules Design Check would report as problems. A route that
+  breaks one is taken out of its way before the ways are ranked, and
+  counts as unrouted, so red is rare. Click a heading to sort by it, best first (Done sorts by
   fewest left unrouted); **↑**/**↓** follow the order shown. Hover the
-  score for its bends (and sharp ones, turning more than 90°, which trap
+  score for how many it leaves open, its bends (and sharp ones, turning more than 90°, which trap
   etchant), its worst detour (a connection's length over its straight
   distance) and the score itself. Best means the fewest rules broken first (copper or
   via holes too close, a track off the board or too near its edge, one in a
-  keep-out, as Design Check finds them), then the most
-  routed, then the lowest score: track length plus 1.5 mm a via, 0.2 mm a
+  keep-out, as Design Check finds them), then the fewest
+  connections left open on the board once its pours are filled again (a
+  track can cut a pour that joined others), then the lowest score: track length plus 1.5 mm a via, 0.2 mm a
   bend and 5 mm a sharp bend, over the connections' straight length, with
   a little for the worst detour and for room to spare. A score of 1.00 is
   every connection straight with no vias or bends. Click a row, or press

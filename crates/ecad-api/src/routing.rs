@@ -560,6 +560,7 @@ fn way_row(way: usize, c: &Candidate) -> WayRow {
         name: c.name.clone(),
         routed: c.routed,
         unrouted: c.suggestions.len() - c.routed,
+        open: c.open,
         length: c.length,
         vias: c.vias,
         clashes: c.clashes,

@@ -373,7 +373,7 @@
             "$ref": "#/components/schemas/JobState"
           },
           "ways": {
-            "description": "Best first: fewest rules broken, then fewest unrouted, then the score.",
+            "description": "Best first: fewest rules broken, then fewest open, then the score.",
             "items": {
               "$ref": "#/components/schemas/WayRow"
             },
@@ -3095,6 +3095,12 @@
             "description": "\"score 1.24, 6 bends, worst detour 1.8×\".",
             "type": "string"
           },
+          "open": {
+            "description": "Connections open on the whole board once it's laid and the pours\nfilled again, asked for or not: a track can cut a pour that joined\nothers.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "routed": {
             "description": "Connections it routed, and those it couldn't. One already joined by\nits other routes or a pour is in neither.",
             "format": "uint",
@@ -3132,6 +3138,7 @@
           "name",
           "routed",
           "unrouted",
+          "open",
           "length",
           "vias",
           "clashes",

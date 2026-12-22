@@ -38,6 +38,7 @@ use std::rc::Rc;
 
 use uuid::Uuid;
 
+use super::breaks::CLEARINGS;
 use super::{candidates_every, lay, suggest_rip_up, ways_tried};
 use crate::board_copper::BoardCopper;
 use crate::connections::{Connections, End};
@@ -57,9 +58,6 @@ pub use whole::BoardScore;
 
 /// The least a quality must drop to count as better: less is rounding.
 const LEAST_GAIN: f64 = 5e-4;
-
-/// The most times the routes breaking a rule are taken up off one board.
-const CLEARINGS: usize = 3;
 
 /// What to improve, and how hard to try.
 #[derive(Clone, Copy)]

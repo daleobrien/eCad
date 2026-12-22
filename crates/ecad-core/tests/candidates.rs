@@ -200,6 +200,7 @@ fn the_ways_are_ranked_clean_and_complete_first() {
     // A way that leaves one unrouted ranks below every complete one.
     let mut short = found[0].clone();
     short.routed -= 1;
+    short.open += 1;
     short.length = 0.0;
     let mut with_short = found.clone();
     with_short.push(short);

@@ -1,8 +1,8 @@
 //! What a candidate costs, to pick the best of several without being asked
 //! (Compare's **Best of all**). Two gates come first, in order: rules a fab
 //! would fail (a broken route, not a worse one; [`super::breaks`]),
-//! then connections left unrouted (or a way that skips the hard ones would
-//! look short). Past the gates, one number in which lower is better:
+//! then connections left open once the pours are filled again (or a way
+//! that skips the hard ones, or cuts up a pour, would look short). Past the gates, one number in which lower is better:
 //!
 //! ```text
 //! (length + cost.via_mm·vias + cost.bend_mm·bends + cost.sharp_mm·sharp + cost.push_mm·moved) / direct
@@ -28,14 +28,14 @@ use crate::tuning;
 pub struct Cost {
     /// Rules a fab would fail that it breaks.
     pub clashes: usize,
-    /// Connections it left unrouted.
+    /// Connections left open.
     pub unrouted: usize,
     /// The rest, lower is better; 1.0 is straight with no vias or bends.
     pub quality: f64,
 }
 
 impl Cost {
-    /// Gates first (rules broken, then unrouted), then quality.
+    /// Gates first (rules broken, then open), then quality.
     pub fn compare(&self, other: &Cost) -> Ordering {
         self.clashes
             .cmp(&other.clashes)

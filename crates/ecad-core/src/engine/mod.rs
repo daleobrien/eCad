@@ -4,6 +4,7 @@
 //! [`Steer`](crate::topo::Steer).
 
 mod best;
+mod demand;
 mod maze;
 mod negotiate;
 mod order;
@@ -14,6 +15,7 @@ mod thread;
 mod topo;
 
 pub use best::{laying_cost, Best, BEST};
+pub use demand::{Demand, DemandMap};
 pub(crate) use maze::{
     blocked_for, board_pitch, find_path, lay_runs, runs_of, Toll, Window, NO_WAY,
 };

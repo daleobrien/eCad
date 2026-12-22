@@ -578,6 +578,40 @@ fn a_toll_sends_the_grid_search_round() {
     );
 }
 
+/// The middle of the board wanted, but for its edges.
+#[derive(Debug)]
+struct Middle(DemandMap);
+
+impl Demand for Middle {
+    fn map_for(&self, _from: Pt, _to: Pt) -> Option<DemandMap> {
+        Some(self.0.clone())
+    }
+}
+
+#[test]
+fn maze_leaves_room_where_copper_is_wanted() {
+    // Pads of the other net in the way, so the way round them is a choice.
+    let router = thread_router(true);
+    let setup = maze_setup(vec![CopperLayer::Top]);
+    let lowest = |demand: Option<&dyn Demand>| {
+        let steer = maze_steer().with_demand(demand);
+        let laid = route_along(&router, &setup, |_| Style::Diagonal, across(), steer).unwrap();
+        let points = laid.tracks.iter().flat_map(|t| t.points.iter());
+        points.map(|p| p.y).fold(f64::INFINITY, f64::min)
+    };
+    let side = |y0: f64, y1: f64| {
+        let mut map = DemandMap::empty(&setup.outline, 1).unwrap();
+        map.add(&map.area(0, Pt::new(8.0, y0), Pt::new(12.0, y1)));
+        Middle(map)
+    };
+    // Whichever side is wanted, it goes round the other.
+    assert!(lowest(Some(&side(-6.0, 0.0))) > -0.5);
+    assert!(lowest(Some(&side(0.0, 6.0))) < -1.0);
+    // A map for another number of layers is no map.
+    let other = Middle(DemandMap::empty(&setup.outline, 2).unwrap());
+    assert_eq!(lowest(Some(&other)), lowest(None));
+}
+
 /// A crowd on a 10 mm square board, one layer per `layers`, with `keys`.
 fn new_crowd(layers: usize, keys: Vec<negotiate::Key>) -> negotiate::Crowd {
     let board = maze::Window::board(&square_outline()).unwrap();

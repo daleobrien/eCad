@@ -63,6 +63,7 @@ mod board;
 mod cases;
 mod compare;
 mod judge;
+mod maps;
 mod picture;
 mod pool;
 mod result;

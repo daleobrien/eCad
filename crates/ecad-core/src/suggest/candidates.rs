@@ -378,6 +378,7 @@ fn ways(
                 guide: None,
                 engine: Some(*engine),
                 push,
+                demand: None,
             };
             let name = if several {
                 format!("{} \u{b7} {}", engine.name(), sequencer.name())

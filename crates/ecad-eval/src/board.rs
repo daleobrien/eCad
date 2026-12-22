@@ -7,7 +7,7 @@
 //! new ones.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
@@ -36,6 +36,8 @@ pub struct Ready {
     pub wanted: Vec<(End, End)>,
     /// The keys of the problems it starts with.
     pub start_keys: BTreeSet<String>,
+    /// A corpus board's file as its designer routed it.
+    pub designed: Option<PathBuf>,
 }
 
 impl Ready {
@@ -47,7 +49,9 @@ impl Ready {
             .with_context(|| format!("reading {}", dir.join("unrouted.kicad_pcb").display()))?;
         let project = read("board.kicad_pro").ok();
         let custom = read("board.kicad_dru").ok();
-        Self::from_text(&text, project.as_deref(), custom.as_deref(), |_| ())
+        let mut ready = Self::from_text(&text, project.as_deref(), custom.as_deref(), |_| ())?;
+        ready.designed = Some(dir.join("board.kicad_pcb"));
+        Ok(ready)
     }
 
     /// A board from a `.kicad_pcb`'s text, with its project file's and
@@ -158,6 +162,7 @@ impl Ready {
             fill_s,
             wanted,
             start_keys,
+            designed: None,
         }
     }
 }

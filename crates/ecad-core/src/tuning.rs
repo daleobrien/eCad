@@ -50,6 +50,7 @@ pub struct Tuning {
     pub best: Best,
     pub push: Push,
     pub improve: Improve,
+    pub demand: Demand,
 }
 
 /// The grid engine (`engine::maze`).
@@ -298,6 +299,26 @@ impl Default for Improve {
     }
 }
 
+/// Where copper will be wanted, as Maze prices it (`engine::demand`). Only
+/// the routing eval gives Maze such a map.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Demand {
+    /// How much more a step onto a cell wholly wanted costs (1: twice).
+    pub strength: f64,
+    /// The map's cells, millimetres; a very large board's are coarser.
+    pub cell: f64,
+}
+
+impl Default for Demand {
+    fn default() -> Self {
+        Self {
+            strength: 1.0,
+            cell: 0.5,
+        }
+    }
+}
+
 static TUNING: OnceLock<Tuning> = OnceLock::new();
 
 /// The tuning routing uses: what [`set`] was given, else the default.
@@ -396,6 +417,7 @@ mod tests {
         assert_eq!((i.swaps, i.paired, i.worst), (12, 4, 8));
         assert_eq!((i.over, i.near, i.worse), (3.0, 0.5, 0.03));
         assert_eq!((i.across, i.others, i.sidesteps), (4, 4, 4));
+        assert_eq!((t.demand.strength, t.demand.cell), (1.0, 0.5));
         assert_eq!(t.changes(), None);
     }
 

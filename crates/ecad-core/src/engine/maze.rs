@@ -11,6 +11,7 @@
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
+use super::demand::{DemandMap, Wanted};
 use super::stage::{Finder, Ready, Staged};
 use super::{thread, thread_layers, BandShaper, Can, Job, Run, THREAD_SLACK};
 use crate::board::CopperLayer;
@@ -653,14 +654,15 @@ pub(crate) fn lay_runs(job: &Job, request: Request, runs: &[Run]) -> Result<Layi
 }
 
 impl MazeFinder {
-    /// One try on `window`: the runs of the way found, layer by layer.
+    /// One try on `window`, `demand` priced if it's given: the runs of the
+    /// way found, layer by layer.
     fn search(
         &self,
         job: &Job,
         map: &Map,
         window: &Window,
-        from: (Pt, u32),
-        to: (Pt, u32),
+        (from, to): ((Pt, u32), (Pt, u32)),
+        demand: Option<&DemandMap>,
     ) -> Result<Vec<Run>, NoWay> {
         let stack = &job.setup.stack;
         // Each layer's blocked cells.
@@ -676,7 +678,9 @@ impl MazeFinder {
             }
             known[at] == 1
         };
-        let path = find_path(job, window, &shut, &mut fits, (from, to), self.prefer, None)?;
+        let wanted = demand.map(|map| Wanted::new(map, window));
+        let toll = wanted.as_ref().map(|w| w as &dyn Toll);
+        let path = find_path(job, window, &shut, &mut fits, (from, to), self.prefer, toll)?;
         Ok(runs_of(window, stack, &path, from.0, to.0))
     }
 }
@@ -688,9 +692,14 @@ impl Finder for MazeFinder {
         map: &Map,
         from: (Pt, u32),
         to: (Pt, u32),
-        _steer: Steer<'_>,
+        steer: Steer<'_>,
     ) -> Result<Plan, NoWay> {
         let outline = &job.setup.outline;
+        let demand = steer
+            .demand
+            .and_then(|d| d.map_for(from.0, to.0))
+            .filter(|map| map.layers() == job.setup.stack.len());
+        let (ends, demand) = ((from, to), demand.as_ref());
         let Some(window) =
             Window::round(from.0, to.0, outline, Some(tuning::current().maze.margin))
         else {
@@ -699,12 +708,12 @@ impl Finder for MazeFinder {
                 near: None,
             });
         };
-        let runs = match self.search(job, map, &window, from, to) {
+        let runs = match self.search(job, map, &window, ends, demand) {
             Err(no) if no.reason == NO_WAY => {
                 let near = area(from.0, to.0, outline, Some(tuning::current().maze.margin));
                 let whole = area(from.0, to.0, outline, None);
                 match Window::round(from.0, to.0, outline, None) {
-                    Some(all) if near != whole => self.search(job, map, &all, from, to)?,
+                    Some(all) if near != whole => self.search(job, map, &all, ends, demand)?,
                     _ => return Err(no),
                 }
             }

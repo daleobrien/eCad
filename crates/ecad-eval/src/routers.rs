@@ -3,7 +3,7 @@
 //! seconds) handed to each through its go-on callback. A new engine or way
 //! is a new line here.
 
-use ecad_core::engine::{engines, RouteEngine, MAZE, TOPOLOGICAL};
+use ecad_core::engine::{engines, Demand, RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::model::Drawing;
 use ecad_core::suggest::{
     best_first, candidates_every, improve, suggest_negotiated, suggest_steered, ways_tried,
@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::Ready;
 use crate::judge::copper_hash;
+use crate::maps::{Maps, Source, Whose};
 
 /// A router the eval runs.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -34,7 +35,20 @@ pub enum Router {
     /// board scores better, for no more steps than Route takes to finish
     /// (see [`route_steps`]).
     Improve,
+    /// [`Router::SuggestMaze`] given a map of where copper will be wanted
+    /// (D1 of `docs/demand_map_plan.md`). Not in [`ALL`]: run by name.
+    MazeMap(Source, Whose),
 }
+
+/// Every map Maze is tried with.
+pub const MAPS: [Router; 6] = [
+    Router::MazeMap(Source::Perfect, Whose::All),
+    Router::MazeMap(Source::Perfect, Whose::Others),
+    Router::MazeMap(Source::Perfect, Whose::Left),
+    Router::MazeMap(Source::Hand, Whose::All),
+    Router::MazeMap(Source::Hand, Whose::Others),
+    Router::MazeMap(Source::Hand, Whose::Left),
+];
 
 /// Every router, in the order a run takes them.
 pub const ALL: [Router; 5] = [
@@ -53,11 +67,17 @@ impl Router {
             Self::SuggestMaze => "suggest-maze",
             Self::Pathfinder => "pathfinder",
             Self::Improve => "improve",
+            Self::MazeMap(Source::Perfect, Whose::All) => "maze-perfect",
+            Self::MazeMap(Source::Perfect, Whose::Others) => "maze-perfect-others",
+            Self::MazeMap(Source::Perfect, Whose::Left) => "maze-perfect-left",
+            Self::MazeMap(Source::Hand, Whose::All) => "maze-hand",
+            Self::MazeMap(Source::Hand, Whose::Others) => "maze-hand-others",
+            Self::MazeMap(Source::Hand, Whose::Left) => "maze-hand-left",
         }
     }
 
     pub fn by_name(name: &str) -> Option<Self> {
-        ALL.into_iter().find(|r| r.name() == name)
+        ALL.into_iter().chain(MAPS).find(|r| r.name() == name)
     }
 }
 
@@ -182,18 +202,27 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
                 .unwrap_or_default();
             (best, ways)
         }
-        Router::SuggestTopo | Router::SuggestMaze => {
+        Router::SuggestTopo | Router::SuggestMaze | Router::MazeMap(..) => {
             let engine: &'static dyn RouteEngine = if router == Router::SuggestTopo {
                 &TOPOLOGICAL
             } else {
                 &MAZE
             };
+            // A map that can't be made is a fault to see, not a plain run.
+            let maps = match router {
+                Router::MazeMap(source, whose) => Maps::new(board, source, whose)
+                    .unwrap_or_else(|e| panic!("no {} map: {e:#}", router.name())),
+                _ => None,
+            };
+            let demand = maps.as_ref().map(|m| m as &dyn Demand);
             let mut out = Vec::new();
             suggest_steered(
                 drawing,
                 footprints,
                 wanted,
-                Steer::default().with_engine(Some(engine)),
+                Steer::default()
+                    .with_engine(Some(engine))
+                    .with_demand(demand),
                 &mut |s| {
                     out.push(s);
                     budget.go_on()

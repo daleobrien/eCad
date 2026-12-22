@@ -3,7 +3,7 @@
 //! side the stroke does; how near is the guide's slack.
 
 use crate::board::CopperLayer;
-use crate::engine::RouteEngine;
+use crate::engine::{Demand, RouteEngine};
 use crate::geometry::{Geometry, Pt};
 use crate::shove::Pushable;
 
@@ -145,6 +145,9 @@ pub struct Steer<'a> {
     /// The copper a connection the engine can't route may push aside
     /// (R16b), as the run began; `None` never pushes.
     pub push: Option<&'a Pushable>,
+    /// Where copper will be wanted, for Maze to leave room; `None` (always,
+    /// but in the routing eval) leaves none.
+    pub demand: Option<&'a dyn Demand>,
 }
 
 impl<'a> Steer<'a> {
@@ -155,6 +158,7 @@ impl<'a> Steer<'a> {
             paint: None,
             engine: None,
             push: None,
+            demand: None,
         }
     }
 
@@ -167,6 +171,12 @@ impl<'a> Steer<'a> {
     /// way (`None` never pushes).
     pub fn with_push(self, push: Option<&'a Pushable>) -> Self {
         Self { push, ..self }
+    }
+
+    /// The same, Maze paying more to cross where `demand` says copper will
+    /// be wanted.
+    pub fn with_demand(self, demand: Option<&'a dyn Demand>) -> Self {
+        Self { demand, ..self }
     }
 
     /// What a millimetre of track at `p` on `layer` costs.

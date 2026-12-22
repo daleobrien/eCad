@@ -24,19 +24,24 @@
 //! connection the best way left unrouted another way routed, **Tree
 //! search** ([`super::suggest_mcts`]). [`best_first`] puts candidates best
 //! first.
+//!
+//! All but Tree search, which starts from what the others found, run at
+//! the same time ([`super::crew`]).
 
 use std::collections::{HashMap, HashSet};
 
 use super::breaks;
 use super::cost::{bends, ranked, Cost, Figures};
+use super::crew::{with_crew, Event, Hear};
+use super::negotiate::negotiated_while;
 use super::rip_up::Pass;
-use super::{
-    bus_bundles, suggest_bus, suggest_mcts, suggest_negotiated, suggest_steered, Suggestion,
-};
+use super::{bus_bundles, suggest_bus, suggest_mcts, suggest_steered, Suggestion};
 use crate::board::Board;
 use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
-use crate::engine::{default_engine, sequencers, RouteEngine, Sequencer, ShortestFirst};
+use crate::engine::{
+    default_engine, sequencers, threads, Needed, RouteEngine, Sequencer, ShortestFirst,
+};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
@@ -339,6 +344,181 @@ fn tries(
         && (sequencer.paint(board).is_none() || engine.can().steer)
 }
 
+/// One of the stages that can run beside the others: each starts from the
+/// board as it is, and needs nothing another found.
+#[derive(Clone, Copy)]
+enum Stage {
+    /// An engine with an order, and with every way wanted its rip-up twin.
+    Way(&'static dyn RouteEngine, &'static dyn Sequencer),
+    Bus,
+    PathFinder,
+}
+
+/// What the stages route.
+struct Task<'a> {
+    drawing: &'a Drawing,
+    footprints: &'a HashMap<String, Footprint>,
+    netlist: Netlist,
+    board: &'a Board,
+    wanted: &'a [(End, End)],
+    engines: &'a [&'static dyn RouteEngine],
+    every: bool,
+    push: Option<&'a Pushable>,
+}
+
+impl Task<'_> {
+    /// Run `stage`, telling `tell` each step and way; whether it got to
+    /// its end. `needed` says whether anyone still wants it.
+    fn run(&self, stage: Stage, needed: Needed, tell: &mut Hear) -> bool {
+        match stage {
+            Stage::Way(engine, sequencer) => self.way(engine, sequencer, tell),
+            Stage::Bus => self.bus(tell),
+            Stage::PathFinder => self.pathfinder(needed, tell),
+        }
+    }
+
+    fn way(
+        &self,
+        engine: &'static dyn RouteEngine,
+        sequencer: &dyn Sequencer,
+        tell: &mut Hear,
+    ) -> bool {
+        let order = sequencer.order(self.board, self.wanted);
+        let paint = sequencer.paint(self.board);
+        let steer = Steer {
+            paint: paint.as_ref(),
+            guide: None,
+            engine: Some(engine),
+            push: self.push,
+            demand: None,
+        };
+        let name = if self.engines.len() > 1 {
+            format!("{} \u{b7} {}", engine.name(), sequencer.name())
+        } else {
+            sequencer.name().to_string()
+        };
+        if !self.every {
+            let mut found = Vec::new();
+            let mut stopped = false;
+            suggest_steered(self.drawing, self.footprints, &order, steer, &mut |s| {
+                found.push(s);
+                let last = found.len() == order.len();
+                stopped = !tell(Event::Step { last });
+                !stopped
+            });
+            return !stopped && tell(Event::Way(name, found));
+        }
+        // Best of all: the plain way, then its rip-up twin carrying on
+        // from it, so the connections are routed once for both. The
+        // twin counts as many steps as there are connections, for the
+        // progress (see `ways_tried`).
+        let (drawing, footprints) = (self.drawing, self.footprints);
+        let step = &mut || tell(STEP);
+        let pass = Pass::first(drawing, footprints, &self.netlist, &order, steer, step);
+        let Some(mut pass) = pass else {
+            return false;
+        };
+        if !tell(Event::Way(name.clone(), pass.suggestions())) {
+            return false;
+        }
+        let mut made = 0;
+        if pass.left_unrouted() {
+            let Some(tries) = pass.retry(&mut || tell(STEP)) else {
+                return false;
+            };
+            made = tries;
+            let name = format!("{name} \u{b7} Rip-up");
+            if !tell(Event::Way(name, pass.into_suggestions())) {
+                return false;
+            }
+        }
+        (made..order.len()).all(|_| tell(STEP))
+    }
+
+    /// Bus, only where there's a bundle to lay as one.
+    fn bus(&self, tell: &mut Hear) -> bool {
+        let mut made = 0;
+        if !bus_bundles(self.wanted).is_empty() {
+            let order = ShortestFirst.order(self.board, self.wanted);
+            let engine = self.engines.first().copied();
+            let engine = engine.unwrap_or_else(default_engine);
+            let mut counted = || {
+                made += 1;
+                tell(STEP)
+            };
+            let found = suggest_bus(self.drawing, self.footprints, &order, engine, &mut counted);
+            let Some(found) = found else {
+                return false;
+            };
+            if found.buses > 0 && !tell(Event::Way("Bus".into(), found.suggestions)) {
+                return false;
+            }
+        }
+        (made..BUS_SHARE * self.wanted.len()).all(|_| tell(STEP))
+    }
+
+    fn pathfinder(&self, needed: Needed, tell: &mut Hear) -> bool {
+        let order = ShortestFirst.order(self.board, self.wanted);
+        let mut made = 0;
+        let mut counted = || {
+            made += 1;
+            tell(STEP)
+        };
+        let found = negotiated_while(
+            self.drawing,
+            self.footprints,
+            &order,
+            self.push,
+            needed,
+            &mut counted,
+        );
+        let Some(found) = found else {
+            return false;
+        };
+        tell(Event::Way("PathFinder".into(), found.suggestions))
+            && (made..PATHFINDER_SHARE * self.wanted.len()).all(|_| tell(STEP))
+    }
+}
+
+/// A step like any other: a stop at it stops the way.
+const STEP: Event = Event::Step { last: false };
+
+/// Hears the stages one after another: counts their steps, and scores and
+/// keeps their ways.
+struct Listener<'a> {
+    judge: Judge<'a>,
+    out: Vec<Candidate>,
+    each: &'a mut dyn FnMut() -> bool,
+    done: &'a mut dyn FnMut(&Candidate),
+}
+
+impl Listener<'_> {
+    fn hear(&mut self, event: Event) -> bool {
+        match event {
+            Event::Step { last } => (self.each)() || last,
+            Event::Way(name, suggestions) => {
+                self.keep(&name, suggestions);
+                true
+            }
+        }
+    }
+
+    fn keep(&mut self, name: &str, suggestions: Vec<Suggestion>) {
+        let candidate = self.judge.score(name, suggestions);
+        keep(&mut self.out, self.done, candidate);
+    }
+
+    /// Whether a way routed everything and broke no rule.
+    fn clean(&self) -> bool {
+        self.out
+            .iter()
+            .any(|c| c.routed == c.suggestions.len() && c.clashes == 0)
+    }
+}
+
+/// The ways, their stages run at the same time on as many threads as
+/// there are to use ([`threads`]) and heard in turn ([`super::crew`]), so
+/// what's found and how the steps count don't depend on the threads.
 #[allow(clippy::too_many_arguments)]
 fn ways(
     drawing: &Drawing,
@@ -350,201 +530,121 @@ fn ways(
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
-    let netlist = crate::netlist::Netlist::new(drawing);
     let Some(page) = drawing.board_page_index() else {
         return Vec::new();
     };
     let Some(board) = drawing.pages[page].board.as_ref() else {
         return Vec::new();
     };
-    let mut judge = Judge::new(drawing, footprints);
-    let mut out: Vec<Candidate> = from.found.clone();
-    // Stages counted as they come, those `from` finished skipped.
-    let mut stage = 0;
-    let several = engines.len() > 1;
+    let task = Task {
+        drawing,
+        footprints,
+        netlist: Netlist::new(drawing),
+        board,
+        wanted,
+        engines,
+        every,
+        push,
+    };
+    let mut listener = Listener {
+        judge: Judge::new(drawing, footprints),
+        out: from.found.clone(),
+        each,
+        done,
+    };
+    let mut stages = Vec::new();
     for (e, engine) in engines.iter().enumerate() {
         for (s, sequencer) in sequencers().iter().enumerate() {
-            if !tries(board, *engine, *sequencer, e, s, every) {
-                continue;
+            if tries(board, *engine, *sequencer, e, s, every) {
+                stages.push(Stage::Way(*engine, *sequencer));
             }
-            stage += 1;
-            if stage <= from.stages {
-                continue;
-            }
-            let order = sequencer.order(board, wanted);
-            let paint = sequencer.paint(board);
-            let steer = Steer {
-                paint: paint.as_ref(),
-                guide: None,
-                engine: Some(*engine),
-                push,
-                demand: None,
-            };
-            let name = if several {
-                format!("{} \u{b7} {}", engine.name(), sequencer.name())
-            } else {
-                sequencer.name().to_string()
-            };
-            if !every {
-                let mut found = Vec::new();
-                let mut stopped = false;
-                suggest_steered(drawing, footprints, &order, steer, &mut |s| {
-                    found.push(s);
-                    stopped = !each();
-                    !stopped
-                });
-                if stopped && found.len() < order.len() {
-                    return out;
-                }
-                keep(&mut out, done, judge.score(&name, found));
-                finished(stage);
-                continue;
-            }
-            // Best of all: the plain way, then its rip-up twin carrying on
-            // from it, so the connections are routed once for both. The
-            // twin counts as many steps as there are connections, for the
-            // progress (see `ways_tried`).
-            let Some(mut pass) = Pass::first(drawing, footprints, &netlist, &order, steer, each)
-            else {
-                return out;
-            };
-            keep(&mut out, done, judge.score(&name, pass.suggestions()));
-            let made = if pass.left_unrouted() {
-                let Some(made) = pass.retry(each) else {
-                    return out;
-                };
-                let name = format!("{name} \u{b7} Rip-up");
-                keep(&mut out, done, judge.score(&name, pass.into_suggestions()));
-                made
-            } else {
-                0
-            };
-            for _ in made..order.len() {
-                if !each() {
-                    return out;
-                }
-            }
-            finished(stage);
         }
     }
     if every {
-        // Bus, only where there's a bundle to lay as one.
-        stage += 1;
-        let run = stage > from.stages;
-        let share = if run { BUS_SHARE * wanted.len() } else { 0 };
-        let mut made = 0;
-        if run && !bus_bundles(wanted).is_empty() {
-            let order = ShortestFirst.order(board, wanted);
-            let engine = engines.first().copied().unwrap_or_else(default_engine);
-            let mut counted = || {
-                made += 1;
-                each()
-            };
-            let Some(found) = suggest_bus(drawing, footprints, &order, engine, &mut counted) else {
-                return out;
-            };
-            if found.buses > 0 {
-                keep(&mut out, done, judge.score("Bus", found.suggestions));
-            }
-        }
-        for _ in made..share {
-            if !each() {
-                return out;
-            }
-        }
+        stages.push(Stage::Bus);
+    }
+    // Stages are counted as they come, those `from` finished skipped.
+    let (pathfinder, tree_search) = (stages.len() + 1, stages.len() + 2);
+    let few = wanted.len() <= tuning::current().best.pathfinder_most;
+    let negotiates = every && few && pathfinder > from.stages;
+    let left = stages.len().saturating_sub(from.stages) + usize::from(negotiates);
+    let work = |stage, needed: Needed, tell: &mut Hear| task.run(stage, needed, tell);
+    let ended = with_crew(threads().min(left), &work, |crew| {
+        let started: Vec<_> = stages
+            .into_iter()
+            .enumerate()
+            .skip(from.stages)
+            .map(|(i, stage)| (i + 1, crew.start(stage)))
+            .collect();
         // PathFinder, only where no way routed everything cleanly: there
-        // it can only gain on quality, for a Maze pass's time.
-        if run {
+        // it can only gain on quality, for a Maze pass's time. It starts
+        // once a way has ended and isn't clean, and is dropped when a
+        // later one is.
+        let mut ahead = None;
+        for (stage, running) in started {
+            if !crew.follow(running, &mut |event| listener.hear(event)) {
+                return false;
+            }
             finished(stage);
+            if listener.clean() {
+                ahead = None;
+            } else if negotiates && ahead.is_none() {
+                ahead = Some(crew.start(Stage::PathFinder));
+            }
         }
-        stage += 1;
-        let run = stage > from.stages;
-        let share = if run {
-            PATHFINDER_SHARE * wanted.len()
+        if !every || pathfinder <= from.stages {
+            return true;
+        }
+        let on = if few && !listener.clean() {
+            let running = ahead.unwrap_or_else(|| crew.start(Stage::PathFinder));
+            crew.follow(running, &mut |event| listener.hear(event))
         } else {
-            0
+            (0..PATHFINDER_SHARE * wanted.len()).all(|_| listener.hear(STEP))
         };
-        let clean = out
-            .iter()
-            .any(|c| c.routed == c.suggestions.len() && c.clashes == 0);
-        let mut made = 0;
-        if run && !clean && wanted.len() <= tuning::current().best.pathfinder_most {
-            let order = ShortestFirst.order(board, wanted);
-            let mut counted = || {
+        if on {
+            finished(pathfinder);
+        }
+        on
+    });
+    if !ended || !every || tree_search <= from.stages {
+        return listener.out;
+    }
+    // Tree search, only where no way routed everything cleanly and the
+    // order decided something: a connection the best way left unrouted,
+    // another way routed.
+    let share = MCTS_SHARE * wanted.len();
+    let mut made = 0;
+    if few && !listener.clean() && order_mattered(&listener.out) {
+        let order = ShortestFirst.order(board, wanted);
+        let out = &listener.out;
+        let tried: Vec<&[Suggestion]> = best_first(out)
+            .into_iter()
+            .map(|i| out[i].suggestions.as_slice())
+            .collect();
+        let found = suggest_mcts(
+            drawing,
+            footprints,
+            &order,
+            &tried,
+            engines,
+            push,
+            share.min(tuning::current().best.mcts_most_routings),
+            &mut || {
                 made += 1;
-                each()
-            };
-            let Some(found) = suggest_negotiated(drawing, footprints, &order, push, &mut counted)
-            else {
-                return out;
-            };
-            keep(&mut out, done, judge.score("PathFinder", found.suggestions));
-        }
-        for _ in made..share {
-            if !each() {
-                return out;
-            }
-        }
-        // Tree search, only where no way routed everything cleanly and the
-        // order decided something: a connection the best way left unrouted,
-        // another way routed.
-        if run {
-            finished(stage);
-        }
-        stage += 1;
-        let run = stage > from.stages;
-        let share = if run { MCTS_SHARE * wanted.len() } else { 0 };
-        let clean = out
-            .iter()
-            .any(|c| c.routed == c.suggestions.len() && c.clashes == 0);
-        let mut made = 0;
-        if run
-            && !clean
-            && wanted.len() <= tuning::current().best.pathfinder_most
-            && order_mattered(&out)
-        {
-            let order = ShortestFirst.order(board, wanted);
-            let mut counted = || {
-                made += 1;
-                each()
-            };
-            let found = {
-                let tried: Vec<&[Suggestion]> = best_first(&out)
-                    .into_iter()
-                    .map(|i| out[i].suggestions.as_slice())
-                    .collect();
-                suggest_mcts(
-                    drawing,
-                    footprints,
-                    &order,
-                    &tried,
-                    engines,
-                    push,
-                    share.min(tuning::current().best.mcts_most_routings),
-                    &mut counted,
-                )
-            };
-            let Some(found) = found else {
-                return out;
-            };
-            if found.rollouts > 0 {
-                keep(
-                    &mut out,
-                    done,
-                    judge.score("Tree search", found.suggestions),
-                );
-            }
-        }
-        for _ in made..share {
-            if !each() {
-                return out;
-            }
-        }
-        if run {
-            finished(stage);
+                (listener.each)()
+            },
+        );
+        let Some(found) = found else {
+            return listener.out;
+        };
+        if found.rollouts > 0 {
+            listener.keep("Tree search", found.suggestions);
         }
     }
-    out
+    if (made..share).all(|_| listener.hear(STEP)) {
+        finished(tree_search);
+    }
+    listener.out
 }
 
 /// Whether the best of `out` (by [`best_first`]) left a connection

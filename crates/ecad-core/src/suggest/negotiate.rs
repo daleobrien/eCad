@@ -54,6 +54,19 @@ pub fn suggest_negotiated(
     push: Option<&Pushable>,
     go_on: &mut dyn FnMut() -> bool,
 ) -> Option<Negotiated> {
+    negotiated_while(drawing, footprints, wanted, push, &|| true, go_on)
+}
+
+/// [`suggest_negotiated`], given up too once `needed` says no, asked
+/// before each of the searches made at once.
+pub(super) fn negotiated_while(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    push: Option<&Pushable>,
+    needed: engine::Needed,
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<Negotiated> {
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
     let mut router = Router::new(&drawing, footprints);
@@ -109,7 +122,7 @@ pub fn suggest_negotiated(
             setup: &board_setup,
             style_of: &style,
         };
-        engine::negotiate(&job, &asks, go_on)?
+        engine::negotiate(&job, &asks, needed, go_on)?
     };
 
     // The laying: pours first, then the clean ways, then those that fought.

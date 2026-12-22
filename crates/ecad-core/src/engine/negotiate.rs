@@ -467,14 +467,23 @@ impl Own {
     }
 }
 
+/// Whether the work is still needed, asked from any thread. Unlike a
+/// `go_on`, asking counts no step.
+pub type Needed<'a> = &'a (dyn Fn() -> bool + Sync);
+
 /// `f` of each of `items`, in order, worked out on [`threads`] threads,
-/// each taking the next item as it finishes one.
-fn in_parallel<T: Send, R: Send>(items: &mut [T], f: impl Fn(&mut T) -> R + Sync) -> Vec<R> {
+/// each taking the next item as it finishes one. `None` when `needed` said
+/// no before one of them.
+fn in_parallel<T: Send, R: Send>(
+    items: &mut [T],
+    needed: Needed,
+    f: impl Fn(&mut T) -> R + Sync,
+) -> Option<Vec<R>> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
     let threads = threads().min(items.len());
     if threads <= 1 {
-        return items.iter_mut().map(f).collect();
+        return items.iter_mut().map(|t| needed().then(|| f(t))).collect();
     }
     let items: Vec<Mutex<&mut T>> = items.iter_mut().map(Mutex::new).collect();
     let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
@@ -483,7 +492,7 @@ fn in_parallel<T: Send, R: Send>(items: &mut [T], f: impl Fn(&mut T) -> R + Sync
         for _ in 0..threads {
             scope.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(item) = items.get(i) else {
+                let Some(item) = items.get(i).filter(|_| needed()) else {
                     break;
                 };
                 let mut item = item.lock().expect("an item");
@@ -494,11 +503,12 @@ fn in_parallel<T: Send, R: Send>(items: &mut [T], f: impl Fn(&mut T) -> R + Sync
     });
     results
         .into_iter()
-        .map(|r| r.into_inner().expect("a result").expect("worked out"))
+        .map(|r| r.into_inner().expect("a result"))
         .collect()
 }
 
-/// How many threads PathFinder's searches run on: `ECAD_THREADS` if it's
+/// How many threads PathFinder's searches run on, and how many of Route's
+/// ways run at once: `ECAD_THREADS` if it's
 /// set to a count, else one per core. The routing eval sets it for each
 /// child, so many children at once don't each take every core (and hold a
 /// search's state on each). The ways don't depend on it.
@@ -536,8 +546,14 @@ impl Lane {
 /// Every one of `asks` routed on Maze's grid at once, with negotiated
 /// congestion: ways may share room at a price that grows each round
 /// where they do, until none does or the rounds run out. `go_on` is
-/// called after each search; `None` when it stopped the work.
-pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Option<Rounds> {
+/// called after each search; `None` when it stopped the work, or `needed`
+/// did, asked before each of the searches made at once.
+pub fn negotiate(
+    job: &Job,
+    asks: &[Ask],
+    needed: Needed,
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<Rounds> {
     let settings = &tuning::current().negotiate;
     let (router, setup) = (job.router, job.setup);
     let limits = router.limits();
@@ -684,7 +700,7 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
     let mut firsts: Vec<usize> = (0..lanes.len())
         .filter(|&i| lanes[i].aim.is_some())
         .collect();
-    let found_first = in_parallel(&mut firsts, |&mut i| {
+    let found_first = in_parallel(&mut firsts, needed, |&mut i| {
         let (aim, key) = (lanes[i].aim.as_ref()?, lanes[i].key);
         let mut area = Area::new(job, aim, &crowd.board, Some(tuning::current().maze.margin));
         let found = match search(&crowd, aim, &mut area, key, 0.0, None) {
@@ -699,7 +715,7 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
             found => found,
         };
         Some((area, found))
-    });
+    })?;
     let mut found_first: Vec<Option<(Area, Searched)>> = {
         let mut by_lane: Vec<Option<_>> = (0..lanes.len()).map(|_| None).collect();
         for (i, found) in firsts.into_iter().zip(found_first) {
@@ -873,12 +889,12 @@ pub fn negotiate(job: &Job, asks: &[Ask], go_on: &mut dyn FnMut() -> bool) -> Op
                 guessing.push((i, area));
             }
         }
-        let guessed = in_parallel(&mut guessing, |(i, area)| {
+        let guessed = in_parallel(&mut guessing, needed, |(i, area)| {
             let lane = &lanes[*i];
             let aim = lane.aim.as_ref()?;
             let own = Own::new(&crowd, &lanes, lane.net, lane.key, area);
             Some(search(&crowd, aim, area, lane.key, present, Some(&own)))
-        });
+        })?;
         let mut guesses: Vec<Option<Searched>> = (0..lanes.len()).map(|_| None).collect();
         for ((i, area), guess) in guessing.into_iter().zip(guessed) {
             lanes[i].area = Some(area);

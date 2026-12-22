@@ -54,7 +54,7 @@ fn rounds(
         setup: &setup,
         style_of: &style,
     };
-    negotiate(&job, &asks, &mut || true).unwrap()
+    negotiate(&job, &asks, &|| true, &mut || true).unwrap()
 }
 
 /// The length of a laying's tracks, millimetres.

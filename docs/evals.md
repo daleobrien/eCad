@@ -90,7 +90,8 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
 
 - **One child process per board × router** (`ecad-eval one`), `--jobs` at
   once (default half the cores), each with `ECAD_THREADS` from
-  `--threads` (default cores ÷ jobs). That gives each result its own peak
+  `--threads` (default cores ÷ jobs), which Route's ways and PathFinder's
+  searches run on; the copper and steps don't depend on it. That gives each result its own peak
   memory and CPU time, a hard kill (`killed`), and survives a crash
   (`crashed`) or panic (`panicked`).
 - **A board made ready:** import and rules (`import_failed` on error),

@@ -2455,3 +2455,15 @@ history.
 - `baseline.json` isn't written again yet: it wants a full run.
 - No saved field.
 - Tests: `tests/negotiate.rs` (`ways_of_one_net_share_a_via`), `route/tests.rs` (`a_vias_hole_keeps_the_fabs_hole_gap`), `engine/tests.rs` (`a_via_marks_the_fabs_hole_gap`).
+
+### 2026-12-22 — Route runs its ways at the same time
+
+- Route tried its ways one after another, on about 1.5 cores of 12. Now each engine with each order, Bus and PathFinder run at once, each from the board as it is. Tree search still comes last, as it starts from what the others found. Compare and the server's routing go the same way.
+- `suggest/crew.rs`: a stage tells its steps and ways (`Event`), and `candidates::ways` hears the stages in the old order. So the ways, the step count, a budget's end and where a stop leaves off are the same as before, whatever the threads do. `ECAD_THREADS` (`engine::threads`) caps the stages at once; with 1 they run in turn on the caller's thread.
+- PathFinder is only wanted where no way is clean, so it starts once the first way has ended and isn't, and is dropped when a later one is. `engine::negotiate` takes a `Needed`, asked before each of the searches it makes at once, so one dropped or stopped gives up without waiting for them all.
+- On the laptop (M3 Pro, 12 cores), 12 boards with Route, before → after: 199 s → 84 s, 2.4 times as fast (1.7 to 3.3 a board); 36Keys 6.1 s → 2.2 s. `Z280-SBC` at 5,000 steps 299 s → 109 s. With `--threads 3`, 2.0 times. Every way has the same copper hash and every board the same steps, at 12 threads on all 13; the 12 were also the same at 1 and 3 threads.
+- It costs memory (`Z280-SBC` 648 → 949 MiB, small boards up to about twice) and up to about a fifth more CPU on boards of 10 s or more. A run stopped in its first ways can take longer than before: they share the chip with ways that aren't heard (`Z280-SBC` stopped at 700 steps, 31 s → 40 s).
+- With `--threads 1`, as on EC2, Route takes as long as it did at 1 thread, so `baseline.json` stands. Not run through `core`.
+- The slowest way now sets the time, usually Maze with the longest first. Next: rebuilding the map for each connection, and asking whether a via fits cell by cell.
+- No saved field.
+- Tests: `suggest/crew.rs` (heard in order whichever ends first, one nobody follows stops, a panic carries on), and the job tests that stop at every step and carry on. The app's `stopped_partway_the_ways_found_stay_and_resume_finds_the_rest` now stops by steps done, not by the engine's third connection.

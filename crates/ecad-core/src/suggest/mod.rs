@@ -8,6 +8,7 @@ mod breaks;
 mod bus;
 mod candidates;
 pub mod cost;
+mod crew;
 mod improve;
 pub mod job;
 mod mcts;

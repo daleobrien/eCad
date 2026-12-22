@@ -1429,8 +1429,12 @@ the same control: a grey strip with the chosen option raised in white.
   just it. When one way leaves a connection unrouted that another
   routed, Route also tries **Tree search**: the stuck connections and the
   routes in their way laid again in many orders, each by either engine,
-  the best kept; it shows as one more way. While it runs the Route
-  button fills up and says how far it has got ("■ Routing 38%", moving with every connection routed);
+  the best kept; it shows as one more way. The ways are worked out at the
+  same time, on as many processor cores as there are, all but Tree search,
+  which starts from what the others found. While it runs the Route
+  button fills up and says how far it has got ("■ Routing 38%"). It counts
+  one way after another, so it moves with every connection routed, and
+  jumps ahead at a way that was already done;
   the ways found come into the table as they're found. Click it (■) to
   stop: the ways found are kept, and the button says "▶ Resume 38%".
   Click it again to carry on where it stopped (a way it was partway

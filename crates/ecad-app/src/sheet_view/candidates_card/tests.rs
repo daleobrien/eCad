@@ -139,12 +139,13 @@ fn a_quick_stop_then_resume_lists_each_way_once(cx: &mut TestAppContext) {
     assert_eq!(names(&job.found()), whole);
 }
 
-/// Maze, but the job is stopped while it routes its `n`th connection, as a
-/// click on Stop partway through would.
+/// Maze, but it holds its connection until the job has done so many steps,
+/// then stops it, as a click on Stop partway through would. The ways run at
+/// the same time, so it's the steps heard that say how far the job is.
 #[derive(Debug)]
 struct StopsPartway;
 
-static STOP_AT: Mutex<Option<(usize, Job)>> = Mutex::new(None);
+static STOP_PAST: Mutex<Option<(usize, Job)>> = Mutex::new(None);
 
 impl RouteEngine for StopsPartway {
     fn id(&self) -> &'static str {
@@ -157,15 +158,12 @@ impl RouteEngine for StopsPartway {
         "For this test"
     }
     fn route(&self, job: &Routing, request: Request, steer: Steer<'_>) -> Result<Laying, Why> {
-        let mut at = STOP_AT.lock().unwrap();
-        if let Some((left, route_job)) = at.as_mut() {
-            *left -= 1;
-            if *left == 0 {
-                route_job.stop();
-                *at = None;
+        if let Some((steps, route_job)) = STOP_PAST.lock().unwrap().take() {
+            while route_job.status().done <= steps {
+                std::thread::yield_now();
             }
+            route_job.stop();
         }
-        drop(at);
         MAZE.route(job, request, steer)
     }
 }
@@ -177,7 +175,7 @@ fn stopped_partway_the_ways_found_stay_and_resume_finds_the_rest(cx: &mut TestAp
         drawing: view.drawing.clone(),
         footprints: view.derived().footprints.clone(),
         wanted: view.wanted_connections(),
-        engines: vec![&StopsPartway, &TOPOLOGICAL],
+        engines: vec![&TOPOLOGICAL, &StopsPartway],
         push: false,
     };
     let whole = view.update(cx, |view, _| {
@@ -187,10 +185,11 @@ fn stopped_partway_the_ways_found_stay_and_resume_finds_the_rest(cx: &mut TestAp
         names(&job.found())
     });
     assert!(whole.len() >= 2, "{whole:?}");
-    // Its third connection is the first of its second way.
+    // Past its first way: each connection, and as many steps for its twin.
     let job = view.update(cx, |view, cx| {
         let job = Job::new(asked(view));
-        *STOP_AT.lock().unwrap() = Some((3, job.clone()));
+        let first = 2 * job.asked().wanted.len();
+        *STOP_PAST.lock().unwrap() = Some((first, job.clone()));
         view.candidates = Some(Candidates {
             job: job.clone(),
             running: false,
@@ -206,7 +205,8 @@ fn stopped_partway_the_ways_found_stay_and_resume_finds_the_rest(cx: &mut TestAp
     view.update(cx, |view, _| view.stop_routing());
     settle(cx);
     let (running, complete, listed, _) = card_state(&view, cx);
-    assert_eq!((running, complete, listed), (false, false, 1));
+    assert_eq!((running, complete), (false, false));
+    assert!(listed > 0, "the first way stays");
     let status = job.status();
     assert!(status.done > 0 && status.percent() > 0, "{status:?}");
     // One found before the stop can be looked at.

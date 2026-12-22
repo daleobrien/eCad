@@ -18,7 +18,7 @@
 //!   board alone; every board by default) with each router,
 //!   each board × router a child of its own, `--jobs` at once (half the
 //!   cores by default) on `--threads` threads each (`ECAD_THREADS`, for
-//!   PathFinder's searches; the cores over the jobs by default, so the
+//!   Route's ways and PathFinder's searches; the cores over the jobs by default, so the
 //!   children don't oversubscribe the box), and writes `evals/<n>/` at the repo's root
 //!   (git-ignored; `ECAD_EVAL_DIR` moves it): `run.json`,
 //!   `results.jsonl` (`results.<pass>.jsonl` for repeats), `repeat.txt`,

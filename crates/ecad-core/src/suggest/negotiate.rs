@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::board::{Track, Via};
 use crate::connections::End;
 use crate::copper_index::Item;
-use crate::engine::{self, board_pitch, Ask, Job, Run, Settled, MAZE};
+use crate::engine::{self, board_pitch, Ask, Going, Job, Run, Settled, MAZE};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::laid::Laying;
@@ -54,18 +54,20 @@ pub fn suggest_negotiated(
     push: Option<&Pushable>,
     go_on: &mut dyn FnMut() -> bool,
 ) -> Option<Negotiated> {
-    negotiated_while(drawing, footprints, wanted, push, &|| true, go_on)
+    let mut steps = |going| going != Going::Step || go_on();
+    negotiated_while(drawing, footprints, wanted, push, &|| true, &mut steps)
 }
 
 /// [`suggest_negotiated`], given up too once `needed` says no, asked
-/// before each of the searches made at once.
+/// before each of the searches made at once. `go_on` hears too how many
+/// the rounds can never route ([`Going::Never`]).
 pub(super) fn negotiated_while(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     wanted: &[(End, End)],
     push: Option<&Pushable>,
     needed: engine::Needed,
-    go_on: &mut dyn FnMut() -> bool,
+    go_on: &mut dyn FnMut(Going) -> bool,
 ) -> Option<Negotiated> {
     let netlist = Netlist::new(drawing);
     let mut drawing = drawing.clone();
@@ -229,7 +231,7 @@ pub(super) fn negotiated_while(
         held[k] = None;
         working = router.as_ref().map(|real| with_held(real, &held));
         results[k] = Some(result);
-        if !go_on() {
+        if !go_on(Going::Step) {
             return None;
         }
     }

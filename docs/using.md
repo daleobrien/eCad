@@ -1422,7 +1422,8 @@ the same control: a grey strip with the chosen option raised in white.
   them again, kept only when all of them route; copper already on the
   board is never taken up. When no way routes everything, Route also
   tries **PathFinder**: every connection routed at once, sharing room at
-  a price that rises until they settle; it shows as one more way. When
+  a price that rises until they settle; it shows as one more way, unless
+  it finds early on that it can't route as many as another way did. When
   the connections include a bundle of 3 or more between two parts, Route
   also tries **Bus**: the bundle laid as tracks side by side on one layer
   along one spine, the rest routed as usual; pick a bundle's row to route

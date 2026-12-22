@@ -54,7 +54,7 @@ fn rounds(
         setup: &setup,
         style_of: &style,
     };
-    negotiate(&job, &asks, &|| true, &mut || true).unwrap()
+    negotiate(&job, &asks, &|| true, &mut |_| true).unwrap()
 }
 
 /// The length of a laying's tracks, millimetres.
@@ -246,4 +246,14 @@ fn ways_of_one_net_share_a_via() {
     let board = board_of(&drawing);
     assert_eq!(board.vias.len(), 1, "{:?}", board.vias);
     assert!(board.routes.iter().all(|route| route.intact(board)));
+}
+
+#[test]
+fn pathfinder_stops_when_its_rounds_stop_helping() {
+    // Two ways through a gap with room for one: they fight for ever.
+    let (drawing, footprints) = both_inside();
+    let fights = rounds(&drawing, &footprints).fights;
+    // Counted from round 12, where the price is high enough to part them
+    // if anything will: `crowded()` is still fighting in round 9.
+    assert_eq!(fights, vec![2; 16]);
 }

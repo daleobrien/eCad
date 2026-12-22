@@ -20,7 +20,8 @@
 //! plain way rather than routing it again; then **Bus** where the
 //! connections include a bundle ([`super::suggest_bus`]); then, unless a
 //! way routed everything and broke no rule, **PathFinder**
-//! ([`super::suggest_negotiated`]); then, where still none did and a
+//! ([`super::suggest_negotiated`]), dropped after its first round when it
+//! can't route as many as another did; then, where still none did and a
 //! connection the best way left unrouted another way routed, **Tree
 //! search** ([`super::suggest_mcts`]). [`best_first`] puts candidates best
 //! first.
@@ -40,7 +41,7 @@ use crate::board::Board;
 use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
 use crate::engine::{
-    default_engine, sequencers, threads, Needed, RouteEngine, Sequencer, ShortestFirst,
+    default_engine, sequencers, threads, Going, Needed, RouteEngine, Sequencer, ShortestFirst,
 };
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
@@ -460,9 +461,13 @@ impl Task<'_> {
     fn pathfinder(&self, needed: Needed, tell: &mut Hear) -> bool {
         let order = ShortestFirst.order(self.board, self.wanted);
         let mut made = 0;
-        let mut counted = || {
-            made += 1;
-            tell(STEP)
+        let mut heard = |going| match going {
+            Going::Step => {
+                made += 1;
+                tell(STEP)
+            }
+            // Pushing may route those the rounds can't.
+            Going::Never(n) => self.push.is_some() || tell(Event::AtLeastOpen(n)),
         };
         let found = negotiated_while(
             self.drawing,
@@ -470,7 +475,7 @@ impl Task<'_> {
             &order,
             self.push,
             needed,
-            &mut counted,
+            &mut heard,
         );
         let Some(found) = found else {
             return false;
@@ -500,6 +505,7 @@ impl Listener<'_> {
                 self.keep(&name, suggestions);
                 true
             }
+            Event::AtLeastOpen(_) => true,
         }
     }
 
@@ -513,6 +519,13 @@ impl Listener<'_> {
         self.out
             .iter()
             .any(|c| c.routed == c.suggestions.len() && c.clashes == 0)
+    }
+
+    /// Whether a way that will leave at least `open` unrouted would rank
+    /// below one there is: one that breaks no rule and leaves fewer open.
+    /// All but sure: a pour filled again could join one it left.
+    fn beats(&self, open: usize) -> bool {
+        self.out.iter().any(|c| c.clashes == 0 && c.open < open)
     }
 }
 
@@ -595,12 +608,29 @@ fn ways(
         if !every || pathfinder <= from.stages {
             return true;
         }
-        let on = if few && !listener.clean() {
+        // It's dropped too once it can't be expected to come out best. That's asked here,
+        // with every other way heard, not on its own thread: there it
+        // would depend on which had ended.
+        let (mut made, mut left_out) = (0, true);
+        let mut on = true;
+        if few && !listener.clean() {
             let running = ahead.unwrap_or_else(|| crew.start(Stage::PathFinder));
-            crew.follow(running, &mut |event| listener.hear(event))
-        } else {
-            (0..PATHFINDER_SHARE * wanted.len()).all(|_| listener.hear(STEP))
-        };
+            left_out = false;
+            on = crew.follow(running, &mut |event| {
+                match event {
+                    Event::AtLeastOpen(n) if listener.beats(n) => {
+                        left_out = true;
+                        return false;
+                    }
+                    Event::Step { .. } => made += 1,
+                    _ => {}
+                }
+                listener.hear(event)
+            });
+        }
+        if left_out {
+            on = (made..PATHFINDER_SHARE * wanted.len()).all(|_| listener.hear(STEP));
+        }
         if on {
             finished(pathfinder);
         }

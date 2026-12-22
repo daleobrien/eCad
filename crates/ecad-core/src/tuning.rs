@@ -91,9 +91,12 @@ impl Default for Maze {
 pub struct Negotiate {
     /// The most rounds.
     pub rounds: usize,
-    /// Rounds without fewer fights, once the present factor is at its cap,
-    /// before it stops.
+    /// Rounds in a row without fewer fights, once the present factor is
+    /// `stall_from`, before it stops.
     pub stall: usize,
+    /// The present factor from which `stall` counts: below it, ways that
+    /// share room for many rounds can still part as the price rises.
+    pub stall_from: f64,
     /// Every this many rounds, a way still fighting has its window's
     /// margin doubled.
     pub widen: usize,
@@ -111,7 +114,8 @@ impl Default for Negotiate {
     fn default() -> Self {
         Self {
             rounds: 30,
-            stall: 6,
+            stall: 5,
+            stall_from: 25.0,
             widen: 2,
             present_first: 0.5,
             present_growth: 1.5,
@@ -384,7 +388,8 @@ mod tests {
         );
         assert_eq!((t.maze.bend_cost, t.maze.against), (0.2, 1.2));
         let n = &t.negotiate;
-        assert_eq!((n.rounds, n.stall, n.widen), (30, 6, 2));
+        assert_eq!((n.rounds, n.stall, n.widen), (30, 5, 2));
+        assert_eq!(n.stall_from, 25.0);
         assert_eq!(
             (
                 n.present_first,

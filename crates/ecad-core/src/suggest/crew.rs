@@ -22,6 +22,8 @@ pub(super) enum Event {
     Step { last: bool },
     /// A way found, by name.
     Way(String, Vec<Suggestion>),
+    /// The way it's working on will leave at least this many unrouted.
+    AtLeastOpen(usize),
 }
 
 /// Hears a stage's events; whether to go on.

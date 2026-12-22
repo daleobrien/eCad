@@ -544,16 +544,26 @@ impl Lane {
     }
 }
 
+/// What [`negotiate`] says as it goes.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Going {
+    /// A search is made.
+    Step,
+    /// Round 1 is done, and this many have no way even with the board to
+    /// themselves: the rounds after can't route them.
+    Never(usize),
+}
+
 /// Every one of `asks` routed on Maze's grid at once, with negotiated
 /// congestion: ways may share room at a price that grows each round
-/// where they do, until none does or the rounds run out. `go_on` is
-/// called after each search; `None` when it stopped the work, or `needed`
+/// where they do, until none does, or the rounds run out or stop helping.
+/// `go_on` is called after each search and after round 1; `None` when it stopped the work, or `needed`
 /// did, asked before each of the searches made at once.
 pub fn negotiate(
     job: &Job,
     asks: &[Ask],
     needed: Needed,
-    go_on: &mut dyn FnMut() -> bool,
+    go_on: &mut dyn FnMut(Going) -> bool,
 ) -> Option<Rounds> {
     let settings = &tuning::current().negotiate;
     let (router, setup) = (job.router, job.setup);
@@ -726,7 +736,7 @@ pub fn negotiate(
                 let lane = &mut lanes[i];
                 (lane.marked, lane.fixed, lane.out) = (marked, true, None);
             }
-            if !go_on() {
+            if !go_on(Going::Step) {
                 return None;
             }
             continue;
@@ -773,9 +783,14 @@ pub fn negotiate(
         lane.aim = Some(aim);
         crowd.add(&lanes[i].marked);
         lower(&mut crowd, &lanes, &ids);
-        if !go_on() {
+        if !go_on(Going::Step) {
             return None;
         }
+    }
+
+    let never = lanes.iter().filter(|l| l.out.is_some()).count();
+    if !go_on(Going::Never(never)) {
+        return None;
     }
 
     let mut fights = Vec::new();
@@ -838,7 +853,7 @@ pub fn negotiate(
                 .map(|l| (l.path.clone(), l.fight.clone()))
                 .collect();
         }
-        stall = if present >= settings.present_most && !fewer {
+        stall = if present >= settings.stall_from && !fewer {
             stall + 1
         } else {
             0
@@ -925,7 +940,7 @@ pub fn negotiate(
                 }
             }
             lower(&mut crowd, &lanes, &ids);
-            if !go_on() {
+            if !go_on(Going::Step) {
                 return None;
             }
         }

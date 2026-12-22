@@ -2498,3 +2498,12 @@ history.
   - Maze's memory for each state asked for as zeros, so only what's touched is made ready.
 - No saved field.
 - Tests: `topo/tests.rs` (a map worked out when needed finds the same, and only works out what it uses), `engine/maze.rs` (the queue's order).
+
+### 2026-12-23 — PathFinder stops when it's losing or stuck
+
+- On crowded boards Route waited for PathFinder long after the other ways had ended. It's worth having: over 46 boards where it runs, it changed what Route kept on 10, mostly for the better. So it's stopped early, not left out.
+- After round 1 it knows how many connections have no way even with the board to themselves (`Going::Never`). When a way that breaks no rule leaves fewer open, Route drops it (`Listener::beats`, `Event::AtLeastOpen`), and counts its steps as if it had run. That's asked by the listener, with every other way heard, so it doesn't depend on the threads. Not with push aside on: pushing can route those. It isn't quite proof (a pour filled again could join one), but PathFinder never left fewer open than that on the 46.
+- `negotiate.stall` counts from a present factor of `stall_from` (25, round 12), not from the cap (100, round 16), and is 5, not 6. A plain "8 rounds without fewer fights" was tried first and was wrong: `crowded()` in the tests fights for 9 rounds and settles in the 10th.
+- Route, 12 boards picked for it (three slow ones, some where PathFinder wins), 3 at once on 4 threads: the same copper kept on every one. `analog-toolkit` 86 s → 50 s, `dogema48_cfx` 42 s → 14 s, `minuet` 53 s → 39 s, `usbpd_powerbank` 10 s → 3 s; the rest about the same. Not run through `quick` or `core`: `baseline.json`'s steps for Route and its lines for PathFinder may differ now.
+- No saved field.
+- Tests: `tests/pathfinder_left_out.rs` (dropped, its steps counted, kept with push aside), `tests/negotiate.rs` (`pathfinder_stops_when_its_rounds_stop_helping`).

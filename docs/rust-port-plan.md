@@ -2424,7 +2424,11 @@ history.
 - `core` on EC2 (`breaks-core` → `pick-c2-core`), Route: **better**. Clean 8 → 16, breaking rules 1 → 0, connections routed 5,437 → 5,545 of 6,272, open ratio 0.749, time ratio 1.019. 22 boards better, 30 the same, none worse. The engines alone, PathFinder and Improve lay the same copper on all 52.
 - It costs copper: over the 50 boards that finished, vias 3,799 → 5,061 and track 76.8 → 85.4 m. On the 8 clean both times the quality ratio is 1.000.
 - The boards that led to this: `GB-BENCH-G1` 125 open with 2 problems → 70 and none; `SCAN2000` 16 → 8 open (both on the laptop, `pick-c2-few`, against EC2's `breaks-train`). `Z280-SBC`: 85 open with 10 problems → 60 and none.
-- Not run on `train`. `baseline.json` is from `pick-c2-core`, run from the change before it was committed (so it says dirty).
+- `train` on EC2 (`--limit 600`), the two changes one at a time, Route: **better** each time; the engines alone and Improve are the same on all 176.
+  - Routes at fault taken up (`breaks-train` → `pick-c1-train`): breaking rules 2 → 0, clean 31 → 31, routed 18,529 → 18,615 of 21,355, open ratio 0.991, time ratio 1.002. `GB-BENCH-G1` 125 → 72 open. Worse: `Mitayi-Pico-D1` 23 → 24, which the ranking puts back.
+  - Ranked by what's left open (`pick-c1-train` → `pick-c2-train`): clean 31 → 51, routed 18,615 → 18,846, open ratio 0.792, time ratio 1.018, 63 boards better. Vias 10,793 → 13,995. Worse: `PowerRiser` 7 → 10 (10 before both) and `usbpd_powerbank` 14 → 15. Tree search starts from the best-ranked way, now another one, and routed less from it (138 → 123, 75 → 74).
+  - `core` one at a time (`pick-c1-core` between): the first alone is better too, breaking rules 1 → 0, open ratio 0.983, none worse.
+- `baseline.json` is from `pick-c2-core`, run from the change before it was committed (so it says dirty).
 - No saved field.
 - Tests: `suggest/breaks.rs` (a route with via holes too close is taken up, of two that clash the last laid goes unless it pushed, a way that cuts a pour ranks below one that doesn't).
 

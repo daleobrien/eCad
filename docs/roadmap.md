@@ -2,10 +2,11 @@
 
 One order for the work: the schematic (S), the board (P), the routing
 engines and algorithms (R), the window (U), the KiCad import and routing
-evals (K, E), the part store (L), the server (A) and the demand map (D).
+evals (K, E), the part store (L), the server (A), the demand map (D) and
+breeding boards (G).
 Stages 1 to 13 are done and their plans deleted (they are in git history, up
-to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) is open, and
-what's left over is under [Later](#later). What each step
+to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) (stopped at D1)
+and [`breeding_plan.md`](breeding_plan.md) are open, and what's left over is under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
 other, so this order followed the dependencies and reached a usable board
@@ -171,6 +172,14 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   and stops the work if it fails; D1 needs no model. (Stopped at D1: even
   a perfect map doesn't help Maze enough.) The plan is
   [`demand_map_plan.md`](demand_map_plan.md).
+
+## Stage 15: breeding boards (an experiment)
+
+- [ ] **G1–G5:** a genetic algorithm over whole routed boards: nets taken
+  from one of Route's ways into another, and the routers mend the rest.
+  Each step has a gate and stops the work if it fails; G1 only asks whether
+  boards can be crossed. The plan is
+  [`breeding_plan.md`](breeding_plan.md).
 
 ## Later
 

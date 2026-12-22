@@ -2507,3 +2507,7 @@ history.
 - Route, 12 boards picked for it (three slow ones, some where PathFinder wins), 3 at once on 4 threads: the same copper kept on every one. `analog-toolkit` 86 s → 50 s, `dogema48_cfx` 42 s → 14 s, `minuet` 53 s → 39 s, `usbpd_powerbank` 10 s → 3 s; the rest about the same. Not run through `quick` or `core`: `baseline.json`'s steps for Route and its lines for PathFinder may differ now.
 - No saved field.
 - Tests: `tests/pathfinder_left_out.rs` (dropped, its steps counted, kept with push aside), `tests/negotiate.rs` (`pathfinder_stops_when_its_rounds_stop_helping`).
+
+### 2026-12-23 — A plan for breeding boards
+
+- `docs/breeding_plan.md` (G1–G5): an experiment with a genetic algorithm on top of the routers. It crosses two whole routed boards, some nets from one laid in the other, and the routers mend what no longer fits. Each step has a gate that stops the work if it fails; G1 asks whether boards can be crossed at all, and G2 whether crossing helps or only the extra searching. In the roadmap as Stage 15. No code yet.

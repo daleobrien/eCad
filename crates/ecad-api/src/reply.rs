@@ -439,7 +439,7 @@ pub struct CandidateList {
     pub current: bool,
     /// The best way's number.
     pub best: Option<usize>,
-    /// Best first: fewest clashes, then fewest unrouted, then the score.
+    /// Best first: fewest rules broken, then fewest unrouted, then the score.
     pub ways: Vec<WayRow>,
     /// The way `missed` is about: the one asked for, else the best.
     pub missed_of: Option<usize>,
@@ -461,7 +461,9 @@ pub struct WayRow {
     /// Its tracks' length in all.
     pub length: f64,
     pub vias: usize,
-    /// Places its copper comes closer to another net's than allowed.
+    /// Rules a fab would fail that its copper breaks, as `check` finds
+    /// them: too close, too narrow, off the board or near its edge, or in
+    /// a keep-out.
     pub clashes: usize,
     /// Tracks and vias of other nets it pushes aside.
     pub moved: usize,

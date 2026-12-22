@@ -1,6 +1,6 @@
 //! What a candidate costs, to pick the best of several without being asked
-//! (Compare's **Best of all**). Two gates come first, in order: copper too
-//! close to another net's (a clash is a broken route, not a worse one),
+//! (Compare's **Best of all**). Two gates come first, in order: rules a fab
+//! would fail (a broken route, not a worse one; [`super::breaks`]),
 //! then connections left unrouted (or a way that skips the hard ones would
 //! look short). Past the gates, one number in which lower is better:
 //!
@@ -26,7 +26,7 @@ use crate::tuning;
 /// What a way of routing costs: its gates, then its quality.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cost {
-    /// Places its copper comes closer to another net's than allowed.
+    /// Rules a fab would fail that it breaks.
     pub clashes: usize,
     /// Connections it left unrouted.
     pub unrouted: usize,
@@ -35,7 +35,7 @@ pub struct Cost {
 }
 
 impl Cost {
-    /// Gates first (clashes, then unrouted), then quality.
+    /// Gates first (rules broken, then unrouted), then quality.
     pub fn compare(&self, other: &Cost) -> Ordering {
         self.clashes
             .cmp(&other.clashes)

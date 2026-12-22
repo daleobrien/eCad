@@ -2375,7 +2375,7 @@ history.
 - `ecad-eval cases`, `edge`: Route, Improve and topological alone 1 → 5 of 5, Maze and PathFinder 0 → 3; the two they miss are openings as narrow as the `gap` ones they miss. The same copper as before on every other case. `cases/known.txt` is shorter by those.
 - Not covered: tracks drawn by hand, a bundle's lanes, length tuning and push and shove still check only copper.
 - `train` on EC2 (176 boards, 5,000 steps, 64 jobs of 1 thread, `c8g.24xlarge`, `--limit 600`; `edge-train-before` → `edge-train-after`): **better** for all four routers. Problems at the board's edge or off it: Route 44 → 0, topological 34 → 0, Maze 40 → 0, PathFinder 41 → 0. Route: breaking rules 31 → 14, clean 25 → 29, open ratio 0.995, quality ratio 1.000, time ratio 1.007. `core` on the laptop says the same (Route 15 → 0, clean 6 → 8, time ratio 1.030).
-- Worse for Route: `GB-BENCH-G1` leaves 125 open, was 98, with 2 rule problems, was 15 (its step budget stops it both times), and `BLDCM-MCU` 34, was 32, with 2, was 5. Not looked into further.
+- Worse for Route: `GB-BENCH-G1` leaves 125 open, was 98, with 2 rule problems, was 15 (its step budget stops it both times), and `BLDCM-MCU` 34, was 32, with 2, was 5. Why is in “Why Route left more open on two boards”, below.
 - `baseline.json` isn't written again: that takes a `core` run on EC2.
 - No saved field.
 - Tests: `route/tests.rs` (`a_track_keeps_to_the_board_and_off_its_edge`), `band/tests.rs` (`a_path_round_a_notch_isnt_straightened_across_it`), and the drawn cases.
@@ -2394,3 +2394,24 @@ history.
 - Deleted `docs/server_plan.md` (A1–A7 done) and `Plan.md` (the Swift-era feature plan); both are in git history before this commit. This page lost the port's phases, goals and first architecture, and keeps the decisions and the log.
 - Checked the old phases against the code: what isn't built is in the roadmap's Later list (server, platforms, board, library and window items).
 - No code changed beyond a `//!` doc. No saved field.
+
+### 2026-12-22 — Why Route left more open on two boards
+
+- `GB-BENCH-G1` (98 → 125 open) and `BLDCM-MCU` (32 → 34) after routes were kept off the board's edge. The routing isn't much worse; Route picks the wrong way of those it found. Every way was judged as the eval judges, on the laptop, at 0029686 and 8c2b0c9.
+- `best_first` puts fewest clashes first, whatever is left open, and the count isn't Design Check's (`candidates::clearance`). It counts any gap more than 0.0001 mm short, where the router (`CopperIndex`) and Design Check let 0.001 mm go: on both boards every clash counted, in every way, is short by less than 0.001 mm, so none is a real one. And it never looks at vias against vias: every rule problem left on both boards is two via holes of one net too close, and none was counted.
+- `BLDCM-MCU`: “Topological · Shortest first · Rip-up” leaves 13 open and breaks nothing, but counts 19 clashes, so it loses to “Bottom first” (0 counted), and Tree search starts from that one. Keeping off the edge cost Bottom first 5 connections (4 with rip-up), and Tree search got back all but 2. It was as wrong before: 32 open with 5 problems.
+- `GB-BENCH-G1`: “Maze · Longest first” went from 0 counted clashes to 8, all under 0.001 mm, so Route fell to “Topological · Longest first · Rip-up”. Maze's own way still leaves 98 open. On the laptop, where “Topological · Shortest first” counts 0 rather than EC2's 2, Route's pick leaves 81 open both before and after: the last bits of `libm` decide it.
+- Fixed in the next entry.
+
+### 2026-12-22 — Route ranks its ways by Design Check's rules
+
+- `Candidate::clashes` now counts the rules a fab would fail that a way breaks, as Design Check finds them (too close, too narrow, off the board or near its edge, in a keep-out), less those the board broke before. The count is `suggest/breaks.rs`, moved out of Improve's `whole.rs`, so both rank by the same one. `clearance` keeps only the room to spare. A way's note says "2 problems" where it said "2 clashes".
+- `core` on EC2 (`core4` at 1b3c2e4 → `breaks-core`), Route: **better**. Boards breaking rules 5 → 1, clean 8 → 8, connections routed 5,393 → 5,437 of 6,272, open ratio 0.976, time ratio 1.010. Improve is the same on all 52.
+- `train` on EC2 (`edge-train-after` → `breaks-train`, `--limit 600`), Route: **better**. Breaking rules 14 → 2, clean 29 → 31, routed 18,366 → 18,529 of 21,355, open ratio 0.978, time ratio 1.007. The engines alone lay the same copper as before, but for `kharon386` with PathFinder, killed at the limit this time.
+- `BLDCM-MCU`: 34 open and 2 problems → 14 and none, as Tree search now starts from a good way.
+- Worse for Route, each looked into. `PowerRiser`, `temper`, `eternal-keypad` and `Bad-Thing` leave 1 to 3 more open and break nothing: the way picked before had 3 to 8 problems it wasn't charged for. `stm32g070` (33 → 37) had 1. `Z280-SBC` (80 → 85) breaks 10 rules, was 13.
+- `SCAN2000` (8 → 16 open, no problems either way): the way picked now routes 295 of 300 where the last routed 287, but more is open once the pours are filled again. Ways are ranked by what they routed, not by what's open after filling. Not changed.
+- `GB-BENCH-G1` on EC2 is as it was, 125 open with 2 problems: rules broken come before everything, so a way with 2 problems and 325 routed beats one with 5 and 414. Taking up the routes at fault before ranking, as Improve does, would settle it. Not changed.
+- `baseline.json` is from `breaks-core`, run from the change before it was committed (so it says dirty). It has Improve's lines now, and takes in the board's edge change too. The first try at `core4` was lost to a spot interruption after 9 minutes.
+- No saved field.
+- Tests: `suggest/breaks.rs` (a gap short by under 0.001 mm isn't counted, via holes too close are, what was there before isn't).

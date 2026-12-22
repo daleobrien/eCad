@@ -373,7 +373,7 @@
             "$ref": "#/components/schemas/JobState"
           },
           "ways": {
-            "description": "Best first: fewest clashes, then fewest unrouted, then the score.",
+            "description": "Best first: fewest rules broken, then fewest unrouted, then the score.",
             "items": {
               "$ref": "#/components/schemas/WayRow"
             },
@@ -3063,7 +3063,7 @@
         "description": "A way of routing the connections asked for.",
         "properties": {
           "clashes": {
-            "description": "Places its copper comes closer to another net's than allowed.",
+            "description": "Rules a fab would fail that its copper breaks, as `check` finds\nthem: too close, too narrow, off the board or near its edge, or in\na keep-out.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"

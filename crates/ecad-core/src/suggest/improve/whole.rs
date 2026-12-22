@@ -22,7 +22,6 @@ use uuid::Uuid;
 use super::shorten::Within;
 use crate::board::{Board, Track};
 use crate::board_copper::{BoardCopper, Problem};
-use crate::checks::Rule;
 use crate::connections::{Connection, Connections, End};
 use crate::fnv::Fnv;
 use crate::footprint::Footprint;
@@ -31,23 +30,15 @@ use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::pour::{fill_board_with, FillMemo};
 use crate::rules::NetLimits;
+use crate::suggest::breaks::breaks;
 use crate::suggest::cost::{bends, Cost, Figures};
 use crate::trim::clear_tracks_and_vias;
-
-/// The rules counted as broken: what a fab would fail that a route can
-/// break.
-const FAILS: [Rule; 5] = [
-    Rule::TooClose,
-    Rule::NarrowForFab,
-    Rule::TrackOffBoard,
-    Rule::NearEdge,
-    Rule::InKeepout,
-];
 
 /// A whole board's figures: all its tracks and vias, whoever laid them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoardScore {
-    /// Places copper breaks a rule a fab would fail (see [`FAILS`]).
+    /// Places copper breaks a rule a fab would fail (see
+    /// [`crate::suggest::breaks`]).
     pub broken: usize,
     /// Connections still open, and their straight-line length, millimetres.
     pub open: usize,
@@ -162,7 +153,10 @@ impl<'a> Whole<'a> {
         let empty = Board::default();
         let board = board_of(drawing).unwrap_or(&empty);
         let limits = NetLimits::new(drawing, &netlist, board);
-        let breaks = breaks(board, &copper, &limits, self.footprints);
+        let breaks: Vec<_> = breaks(board, &copper, &limits, self.footprints)
+            .iter()
+            .map(about)
+            .collect();
         let unrouted = copper.unrouted();
         let (all, sharp) = bends_of(board);
         let mut loose = loose(drawing, &netlist, &copper, board);
@@ -190,26 +184,10 @@ impl<'a> Whole<'a> {
     }
 }
 
-/// The [`FAILS`] broken on `board`, each as the tracks and vias at fault.
-fn breaks(
-    board: &Board,
-    copper: &BoardCopper,
-    limits: &NetLimits,
-    footprints: &HashMap<String, Footprint>,
-) -> Vec<Vec<Uuid>> {
-    let mut problems = copper.problems(board, limits, |_| String::new());
-    problems.extend(crate::dfm::near_edge(board, copper, limits.fab.edge));
-    problems.extend(crate::keepout::problems(board, copper, footprints));
-    // A problem's key names what it's about, its vias too.
-    let about = |p: &Problem| {
-        let named = p.key.split(':').filter_map(|part| part.parse().ok());
-        p.tracks.iter().copied().chain(named).collect()
-    };
-    problems
-        .iter()
-        .filter(|p| FAILS.contains(&p.rule))
-        .map(about)
-        .collect()
+/// The tracks and vias a problem is about: its key names them, vias too.
+fn about(p: &Problem) -> Vec<Uuid> {
+    let named = p.key.split(':').filter_map(|part| part.parse().ok());
+    p.tracks.iter().copied().chain(named).collect()
 }
 
 pub(super) fn board_of(drawing: &Drawing) -> Option<&Board> {

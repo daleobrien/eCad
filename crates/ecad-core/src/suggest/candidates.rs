@@ -19,14 +19,15 @@
 //! rip-up ("… · Rip-up", [`super::suggest_rip_up`]), carrying on from the
 //! plain way rather than routing it again; then **Bus** where the
 //! connections include a bundle ([`super::suggest_bus`]); then, unless a
-//! way routed everything with no clashes, **PathFinder**
+//! way routed everything and broke no rule, **PathFinder**
 //! ([`super::suggest_negotiated`]); then, where still none did and a
 //! connection the best way left unrouted another way routed, **Tree
 //! search** ([`super::suggest_mcts`]). [`best_first`] puts candidates best
 //! first.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use super::breaks;
 use super::cost::{bends, ranked, Cost, Figures};
 use super::rip_up::Pass;
 use super::{
@@ -72,7 +73,10 @@ pub struct Candidate {
     /// its closest to another net's, millimetres; `None` with no copper
     /// near another net's.
     pub margin: Option<f64>,
-    /// Places its copper comes closer to another net's than allowed.
+    /// Rules a fab would fail that the board breaks with its copper and
+    /// didn't without, as Design Check finds them: copper or holes too
+    /// close, a track too narrow, off the board or too near its edge, or
+    /// in a keep-out.
     pub clashes: usize,
     /// Straight-line length of the connections it routed, millimetres.
     pub direct: f64,
@@ -124,20 +128,20 @@ impl Candidate {
         }
     }
 
-    /// What it costs: clashes, then unrouted, then quality (lower better).
+    /// What it costs: rules broken, then unrouted, then quality (lower better).
     pub fn cost(&self) -> Cost {
         self.figures().cost()
     }
 
     /// How it scores past its summary, e.g. "score 1.24, 6 bends, worst
-    /// detour 1.8×", with any clashes and sharp bends first.
+    /// detour 1.8×", with any rules broken and sharp bends first.
     pub fn cost_note(&self) -> String {
         let mut parts = Vec::new();
         if self.clashes > 0 {
             parts.push(format!(
-                "{} clash{}",
+                "{} problem{}",
                 self.clashes,
-                if self.clashes == 1 { "" } else { "es" }
+                if self.clashes == 1 { "" } else { "s" }
             ));
         }
         parts.push(format!("score {:.2}", self.cost().quality));
@@ -342,6 +346,8 @@ fn ways(
     let Some(board) = drawing.pages[page].board.as_ref() else {
         return Vec::new();
     };
+    // What the board broke before, which no way is held to.
+    let had = breaks::keys(drawing, footprints);
     let mut out: Vec<Candidate> = from.found.clone();
     // Stages counted as they come, those `from` finished skipped.
     let mut stage = 0;
@@ -379,7 +385,11 @@ fn ways(
                 if stopped && found.len() < order.len() {
                     return out;
                 }
-                keep(&mut out, done, score(drawing, footprints, &name, found));
+                keep(
+                    &mut out,
+                    done,
+                    score(drawing, footprints, &had, &name, found),
+                );
                 finished(stage);
                 continue;
             }
@@ -394,7 +404,7 @@ fn ways(
             keep(
                 &mut out,
                 done,
-                score(drawing, footprints, &name, pass.suggestions()),
+                score(drawing, footprints, &had, &name, pass.suggestions()),
             );
             let made = if pass.left_unrouted() {
                 let Some(made) = pass.retry(each) else {
@@ -404,7 +414,7 @@ fn ways(
                 keep(
                     &mut out,
                     done,
-                    score(drawing, footprints, &name, pass.into_suggestions()),
+                    score(drawing, footprints, &had, &name, pass.into_suggestions()),
                 );
                 made
             } else {
@@ -438,7 +448,7 @@ fn ways(
                 keep(
                     &mut out,
                     done,
-                    score(drawing, footprints, "Bus", found.suggestions),
+                    score(drawing, footprints, &had, "Bus", found.suggestions),
                 );
             }
         }
@@ -476,7 +486,7 @@ fn ways(
             keep(
                 &mut out,
                 done,
-                score(drawing, footprints, "PathFinder", found.suggestions),
+                score(drawing, footprints, &had, "PathFinder", found.suggestions),
             );
         }
         for _ in made..share {
@@ -530,7 +540,7 @@ fn ways(
                 keep(
                     &mut out,
                     done,
-                    score(drawing, footprints, "Tree search", found.suggestions),
+                    score(drawing, footprints, &had, "Tree search", found.suggestions),
                 );
             }
         }
@@ -620,10 +630,12 @@ fn round(points: &[Pt]) -> Vec<(i64, i64)> {
         .collect()
 }
 
-/// `suggestions` scored as candidate `name`.
-fn score(
+/// `suggestions` scored as candidate `name`; `had` are the keys of the
+/// rules `drawing` breaks already ([`breaks::keys`]).
+pub(super) fn score(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
+    had: &HashSet<String>,
     name: &str,
     suggestions: Vec<Suggestion>,
 ) -> Candidate {
@@ -634,7 +646,8 @@ fn score(
         .collect();
     let mut laid = drawing.clone();
     lay(&mut laid, &suggestions);
-    let (margin, clashes) = clearance(&laid, footprints, &layings);
+    let margin = clearance(&laid, footprints, &layings);
+    let clashes = breaks::keys(&laid, footprints).difference(had).count();
     Candidate {
         name: name.to_string(),
         routed: suggestions.len() - figures.unrouted,
@@ -696,18 +709,13 @@ pub fn figures_of(suggestions: &[Suggestion]) -> Figures {
 
 /// How much room the new copper in `layings` has beyond the gap it needs
 /// to other nets' copper on the board in `laid` (which has it put), at
-/// its closest, and how many places it comes closer than allowed.
+/// its closest.
 fn clearance(
     laid: &Drawing,
     footprints: &HashMap<String, Footprint>,
     layings: &[&crate::laid::Laying],
-) -> (Option<f64>, usize) {
-    let Some(page) = laid.board_page_index() else {
-        return (None, 0);
-    };
-    let Some(board) = laid.pages[page].board.as_ref() else {
-        return (None, 0);
-    };
+) -> Option<f64> {
+    let board = laid.pages[laid.board_page_index()?].board.as_ref()?;
     let netlist = Netlist::new(laid);
     let limits = NetLimits::new(laid, &netlist, board);
     let copper = BoardCopper::new(laid, footprints);
@@ -723,12 +731,7 @@ fn clearance(
         .flat_map(|l| l.tracks.iter().chain(&l.shoved.tracks).map(|t| t.id))
         .collect();
     let mut least: Option<f64> = None;
-    let mut clashes = 0;
     let mut keep = |room: f64| {
-        // A little slack for rounding in the router's own clearances.
-        if room < -1e-4 {
-            clashes += 1;
-        }
         least = Some(least.map_or(room, |l: f64| l.min(room)));
     };
     for (t, track) in copper.tracks.iter().enumerate() {
@@ -769,5 +772,5 @@ fn clearance(
         }
     }
     // Only near misses matter: copper far apart has room to spare anyway.
-    (least.filter(|m| *m < 1.0), clashes)
+    least.filter(|m| *m < 1.0)
 }

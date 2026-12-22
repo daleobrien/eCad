@@ -2,7 +2,7 @@
 //! connections picked in the list (else the board's selection, else all)
 //! with every engine every way on a background thread
 //! ([`ecad_core::suggest::job`]), and ranks the ways by cost
-//! ([`ecad_core::suggest::cost`]: clashes, then unrouted, then length,
+//! ([`ecad_core::suggest::cost`]: rules broken, then unrouted, then length,
 //! vias, bends and detours). When the run ends the best is shown as ghosts
 //! and the top few are listed in a table, best first: connections routed,
 //! millimetres, vias and a score bar, each cell shaded green to red within
@@ -34,7 +34,7 @@ const LISTED: usize = 5;
 /// The candidate table's column it's sorted by, each best first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum SortBy {
-    /// Rank: clashes, then unrouted, then quality.
+    /// Rank: rules broken, then unrouted, then quality.
     #[default]
     Score,
     /// Fewest left unrouted first, then most routed.
@@ -645,7 +645,7 @@ fn candidate_table(
                 "candidates-sort-score",
                 SortBy::Score,
                 COLUMNS[3],
-                "How good the way is: clashes, then unrouted, then length, vias, bends and detours. A longer bar is better. Sorts best first.",
+                "How good the way is: rules broken, then unrouted, then length, vias, bends and detours. A longer bar is better. Sorts best first.",
             )),
     );
     let cell = |shade: Shade, width: f32| {

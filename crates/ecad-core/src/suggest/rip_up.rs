@@ -151,7 +151,7 @@ impl<'a> Pass<'a> {
                 // Taken up from the middle of the run: the router is made
                 // again, once a try.
                 self.run.router = Router::new(&self.run.drawing, self.run.footprints);
-                self.run.pours = Pours::default();
+                self.run.pours.changed();
                 let mut all = true;
                 match self.run.route(i) {
                     Ok(laying) => self.laid[i] = Some(laying),
@@ -183,7 +183,7 @@ impl<'a> Pass<'a> {
                     self.run.router = kept_router;
                     self.laid = kept_laid;
                 }
-                self.run.pours = Pours::default();
+                self.run.pours.changed();
                 tries[i] += 1;
                 taken += up.len();
                 made += 1;

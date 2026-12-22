@@ -433,7 +433,11 @@ pub fn joined(
     a: Pt,
     b: Pt,
 ) -> bool {
-    let (_, copper) = pours.with_copper(drawing, footprints);
+    let copper = if pours.reach(drawing, footprints, a, b) {
+        pours.with_copper(drawing, footprints).1
+    } else {
+        pours.bare_copper(drawing, footprints)
+    };
     match end_pads(copper, a, b) {
         (Some(x), Some(y)) => copper.group[x] == copper.group[y],
         _ => false,

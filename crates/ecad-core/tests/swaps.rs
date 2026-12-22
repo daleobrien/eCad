@@ -573,7 +573,7 @@ fn improve_swaps_a_resistors_ends_and_routes_both_connections() {
     };
     assert_eq!(out.swaps, vec![swap], "{:?}", out.steps);
     // Uncrossed, both go straight across on one layer.
-    assert_eq!((out.after.open, out.after.clashes), (0, 0));
+    assert_eq!((out.after.open, out.after.broken), (0, 0));
     assert_eq!((out.after.vias, out.after.bends), (0, 0));
     assert_eq!(out.drawing.swapped.len(), 1);
     // Every board of a run is measured by one length, though the swap
@@ -643,6 +643,6 @@ fn improve_swaps_routed_twins_and_leaves_the_vias_joining_them() {
         out.steps
     );
     assert!(out.better());
-    assert_eq!((out.after.open, out.after.clashes), (0, 0));
+    assert_eq!((out.after.open, out.after.broken), (0, 0));
     assert!(out.after.length < out.before.length);
 }

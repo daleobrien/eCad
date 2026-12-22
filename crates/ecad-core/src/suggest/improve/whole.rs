@@ -4,22 +4,25 @@
 //! by the straight-line length of the connections routed. A swap changes
 //! that length: a good one makes both shorter, and could score worse. So
 //! here every board is divided by one length, the ratsnest of the board
-//! as it was given with no tracks on it. The gates are the same (copper
-//! too close, then connections open), as are the charges for vias and
-//! bends. Two of its terms are left out, since they too are a
-//! connection's own: the worst detour (long tracks count in the length)
-//! and the room to spare. A connection open is charged its straight
-//! length, so leaving a long one out never looks short.
+//! as it was given with no tracks on it. The gates are much the same: rules
+//! a fab would fail that copper breaks (too close, but also near or off
+//! the board's edge, in a keep-out or too narrow), then connections open.
+//! So are the charges for vias and bends. Two of its terms are left out,
+//! since they too are a connection's own: the worst detour (long tracks
+//! count in the length) and the room to spare. A connection open is
+//! charged its straight length, so leaving a long one out never looks
+//! short.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use uuid::Uuid;
 
 use crate::board::{Board, Track};
-use crate::board_copper::BoardCopper;
+use crate::board_copper::{BoardCopper, Problem};
+use crate::checks::Rule;
 use crate::connections::{Connection, Connections, End};
-use crate::copper_index::spacing;
 use crate::fnv::Fnv;
 use crate::footprint::Footprint;
 use crate::lengths::lengths;
@@ -30,11 +33,21 @@ use crate::rules::NetLimits;
 use crate::suggest::cost::{bends, Cost, Figures};
 use crate::trim::clear_tracks_and_vias;
 
+/// The rules counted as broken: what a fab would fail that a route can
+/// break.
+const FAILS: [Rule; 5] = [
+    Rule::TooClose,
+    Rule::NarrowForFab,
+    Rule::TrackOffBoard,
+    Rule::NearEdge,
+    Rule::InKeepout,
+];
+
 /// A whole board's figures: all its tracks and vias, whoever laid them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoardScore {
-    /// Places copper of two nets, or two holes, are too close.
-    pub clashes: usize,
+    /// Places copper breaks a rule a fab would fail (see [`FAILS`]).
+    pub broken: usize,
     /// Connections still open, and their straight-line length, millimetres.
     pub open: usize,
     pub open_length: f64,
@@ -48,10 +61,10 @@ pub struct BoardScore {
 }
 
 impl BoardScore {
-    /// What it costs: clashes, then open, then quality (lower better).
+    /// What it costs: rules broken, then open, then quality (lower better).
     pub fn cost(&self) -> Cost {
         Figures {
-            clashes: self.clashes,
+            clashes: self.broken,
             unrouted: self.open,
             length: self.length + self.open_length,
             direct: self.reference,
@@ -67,12 +80,12 @@ impl BoardScore {
 
     /// E.g. "score 1.24: 3 open, 812.4 mm, 41 vias, 160 bends".
     pub fn summary(&self) -> String {
-        let clashes = match self.clashes {
+        let broken = match self.broken {
             0 => String::new(),
-            n => format!("{n} too close, "),
+            n => format!("{n} breaking rules, "),
         };
         format!(
-            "score {:.3}: {clashes}{} open, {:.1} mm, {} vias, {} bends",
+            "score {:.3}: {broken}{} open, {:.1} mm, {} vias, {} bends",
             self.cost().quality,
             self.open,
             self.length,
@@ -90,6 +103,9 @@ pub(super) struct Seen {
     pub open: Vec<(End, End)>,
     /// The tracks and vias a move may take up.
     pub loose: HashSet<Uuid>,
+    pub copper: Rc<BoardCopper>,
+    /// For each rule broken, the tracks and vias that break it.
+    pub breaks: Vec<Vec<Uuid>>,
 }
 
 /// What every board of a run is scored with.
@@ -136,10 +152,11 @@ impl<'a> Whole<'a> {
         let empty = Board::default();
         let board = board_of(drawing).unwrap_or(&empty);
         let limits = NetLimits::new(drawing, &netlist, board);
+        let breaks = breaks(board, &copper, &limits, self.footprints);
         let unrouted = copper.unrouted();
         let (all, sharp) = bends_of(board);
         let score = BoardScore {
-            clashes: spacing::too_close(&copper, &limits).len(),
+            broken: breaks.len(),
             open: unrouted.len(),
             open_length: unrouted.iter().map(|l| l.from.distance(l.to)).sum(),
             length: board.tracks.iter().map(length_of).sum(),
@@ -153,8 +170,32 @@ impl<'a> Whole<'a> {
             mark: mark(&copper),
             open: Connections::pairs(&may_route(drawing, &netlist, &copper)),
             loose: loose(drawing, &netlist, &copper, board),
+            copper: Rc::new(copper),
+            breaks,
         }
     }
+}
+
+/// The [`FAILS`] broken on `board`, each as the tracks and vias at fault.
+fn breaks(
+    board: &Board,
+    copper: &BoardCopper,
+    limits: &NetLimits,
+    footprints: &HashMap<String, Footprint>,
+) -> Vec<Vec<Uuid>> {
+    let mut problems = copper.problems(board, limits, |_| String::new());
+    problems.extend(crate::dfm::near_edge(board, copper, limits.fab.edge));
+    problems.extend(crate::keepout::problems(board, copper, footprints));
+    // A problem's key names what it's about, its vias too.
+    let about = |p: &Problem| {
+        let named = p.key.split(':').filter_map(|part| part.parse().ok());
+        p.tracks.iter().copied().chain(named).collect()
+    };
+    problems
+        .iter()
+        .filter(|p| FAILS.contains(&p.rule))
+        .map(about)
+        .collect()
 }
 
 pub(super) fn board_of(drawing: &Drawing) -> Option<&Board> {

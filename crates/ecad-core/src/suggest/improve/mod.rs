@@ -3,10 +3,13 @@
 //! ratsnest ([`crate::swaps::suggest`]); here each is judged by what
 //! routing makes of it.
 //!
-//! It begins by routing what's open. Then each round tries its moves
+//! It begins by routing what's open, with each engine from the board given
+//! and then again from the best of those. Then each round tries its moves
 //! ([`moves`]: a swap, two swaps, or a poor route given the right of way)
 //! on a copy of the board, routing again only what the move took up, with
-//! the first engine and then the others. The first try that scores better
+//! the first engine and then the others. Whenever it routes, a route that
+//! breaks a rule is taken up again, so a board isn't lost for one clash.
+//! The first try that scores better
 //! ([`whole`]) is taken and the next round starts from it. When a whole
 //! round finds none, it steps to the best try only slightly worse, one it
 //! hasn't been at before, to get past the dip; after a few such steps
@@ -22,13 +25,17 @@
 //! [`LaidRoute::intact`]: crate::laid::LaidRoute::intact
 
 mod moves;
+#[cfg(test)]
+mod tests;
 mod whole;
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use uuid::Uuid;
 
 use super::{candidates_every, lay, suggest_rip_up};
+use crate::board_copper::BoardCopper;
 use crate::connections::{Connections, End};
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
@@ -44,6 +51,9 @@ pub use whole::BoardScore;
 
 /// The least a quality must drop to count as better: less is rounding.
 const LEAST_GAIN: f64 = 5e-4;
+
+/// The most times the routes breaking a rule are taken up off one board.
+const CLEARINGS: usize = 3;
 
 /// What to improve, and how hard to try.
 #[derive(Clone, Copy)]
@@ -148,6 +158,9 @@ struct Try {
     open: Vec<(End, End)>,
     /// The copper a move may take up.
     loose: HashSet<Uuid>,
+    copper: Rc<BoardCopper>,
+    /// For each rule broken, the tracks and vias that break it.
+    breaks: Vec<Vec<Uuid>>,
 }
 
 impl Try {
@@ -158,6 +171,8 @@ impl Try {
             mark: seen.mark,
             loose: seen.loose,
             open: seen.open,
+            copper: seen.copper,
+            breaks: seen.breaks,
             drawing,
             swaps,
             steps,
@@ -181,12 +196,18 @@ impl Search<'_, '_> {
         let limits = &tuning::current().improve;
         let mut best = start.clone();
         let mut now = start;
-        // What's open first, with nothing taken up.
-        if !now.open.is_empty() {
+        // What's open first, with nothing taken up: by each engine from
+        // the board given, then what the best left by each again.
+        for from_best in [false, true] {
             for engine in self.ask.engines {
-                let wanted = now.open.clone();
-                let step = vec!["Route what's open".to_string()];
-                match self.route(now.drawing.clone(), &wanted, *engine, Vec::new(), step) {
+                let from = if from_best { &best } else { &now };
+                if from.open.is_empty() {
+                    continue;
+                }
+                let mut steps = from.steps.clone();
+                steps.push("Route what's open".to_string());
+                let (drawing, open) = (from.drawing.clone(), from.open.clone());
+                match self.route(drawing, &open, *engine, Vec::new(), steps) {
                     Ok(next) => {
                         if beats(&next.score, &best.score) {
                             best = next;
@@ -196,8 +217,8 @@ impl Search<'_, '_> {
                     Err(Stopped) => return (best, true),
                 }
             }
-            now = best.clone();
         }
+        now = best.clone();
         let mut seen: HashSet<u64> = HashSet::from([now.mark]);
         // How often each move has failed: those that have go last.
         let mut failed: HashMap<String, usize> = HashMap::new();
@@ -261,10 +282,10 @@ impl Search<'_, '_> {
         engine: &'static dyn RouteEngine,
     ) -> Result<Option<Try>, Stopped> {
         let mut drawing = now.drawing.clone();
-        if !moves::take_up(&mut drawing, m, &self.whole, &now.loose) {
+        let Some(freed) = moves::take_up(&mut drawing, m, &self.whole, now) else {
             return Ok(None);
-        }
-        let wanted = moves::wanted(&drawing, m, &self.whole, &now.open);
+        };
+        let wanted = moves::wanted(&drawing, m, &self.whole, &now.open, &freed);
         let swaps = now.swaps.iter().chain(&m.swaps).cloned().collect();
         let steps = now.steps.iter().chain([&m.text]).cloned().collect();
         self.route(drawing, &wanted, engine, swaps, steps).map(Some)
@@ -288,7 +309,26 @@ impl Search<'_, '_> {
             .ok_or(Stopped)?;
         lay(&mut drawing, &laid);
         self.tries += 1;
-        Ok(Try::new(&self.whole, drawing, swaps, steps))
+        Ok(self.cleared(Try::new(&self.whole, drawing, swaps, steps)))
+    }
+
+    /// `next` without the routes that break a rule the board given didn't:
+    /// rules come before connections open, so a board all but routed would
+    /// lose to an empty one for a single clash.
+    fn cleared(&self, mut next: Try) -> Try {
+        // Taking one up can show another (a pour filling in, say).
+        for _ in 0..CLEARINGS {
+            if next.score.broken <= self.before.broken {
+                break;
+            }
+            let up = moves::at_fault(&next);
+            if up.is_empty() {
+                break;
+            }
+            moves::remove(&mut next.drawing, &up);
+            next = Try::new(&self.whole, next.drawing, next.swaps, next.steps);
+        }
+        next
     }
 
     /// `best` with everything the router laid routed afresh, every engine
@@ -320,6 +360,7 @@ impl Search<'_, '_> {
             let mut steps = best.steps.clone();
             steps.push(format!("Route all afresh: {}", way.name));
             let next = Try::new(&self.whole, drawing, best.swaps.clone(), steps);
+            let next = self.cleared(next);
             if beats(&next.score, &top.as_ref().unwrap_or(best).score) {
                 top = Some(next);
             }

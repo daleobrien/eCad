@@ -150,7 +150,7 @@ fn nearest_on(p: Pt, a: Pt, b: Pt) -> Pt {
     Pt::new(a.x + t * dx, a.y + t * dy)
 }
 
-fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<Problem> {
+pub(crate) fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<Problem> {
     let edges = edges(&board.outline);
     if edges.is_empty() || least <= 0.0 {
         return Vec::new();

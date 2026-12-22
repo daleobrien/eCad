@@ -10,13 +10,14 @@
 //!   the routes across its straight line, and routed before them.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use uuid::Uuid;
 
 use super::whole::{board_of, Whole};
 use super::Try;
 use crate::board::Board;
-use crate::board_copper::segment_distance;
+use crate::board_copper::{segment_distance, BoardCopper};
 use crate::connections::End;
 use crate::geometry::Pt;
 use crate::laid::{LaidRoute, PadRef};
@@ -44,11 +45,12 @@ pub(super) fn of(now: &Try, whole: &Whole) -> Vec<Move> {
     let drawing = &now.drawing;
     let mut bare = drawing.clone();
     remove(&mut bare, &now.loose);
+    let bare_copper = whole.copper(&bare);
     let mut keys = HashSet::new();
-    let singles: Vec<Swap> = [&bare, drawing]
+    let singles: Vec<Swap> = [(&bare, &bare_copper), (drawing, &*now.copper)]
         .into_iter()
-        .flat_map(|d| {
-            let found = swaps::suggest(d, &whole.copper(d));
+        .flat_map(|(d, copper)| {
+            let found = swaps::suggest(d, copper);
             found.into_iter().take(limits.swaps)
         })
         .map(|s| s.swap)
@@ -67,7 +69,7 @@ pub(super) fn of(now: &Try, whole: &Whole) -> Vec<Move> {
     };
     let mut out: Vec<Move> = singles.iter().map(|s| swap(vec![s.clone()])).collect();
     if let Some(board) = board_of(drawing) {
-        out.extend(right_of_way(board, &now.loose, whole, drawing));
+        out.extend(right_of_way(board, &now.loose, &now.copper));
     }
     let top = &singles[..singles.len().min(limits.paired)];
     for (i, a) in top.iter().enumerate() {
@@ -80,15 +82,9 @@ pub(super) fn of(now: &Try, whole: &Whole) -> Vec<Move> {
 
 /// A move for each of the poorest routes: it and the routes across its
 /// straight line taken up, and it laid first.
-fn right_of_way(
-    board: &Board,
-    loose: &HashSet<Uuid>,
-    whole: &Whole,
-    drawing: &Drawing,
-) -> Vec<Move> {
+fn right_of_way(board: &Board, loose: &HashSet<Uuid>, copper: &BoardCopper) -> Vec<Move> {
     let limits = &tuning::current().improve;
     let via_mm = tuning::current().cost.via_mm;
-    let copper = whole.copper(drawing);
     let pad_at = |pad: Option<PadRef>| {
         let pad = pad?;
         copper
@@ -176,21 +172,49 @@ pub(super) fn remove(drawing: &mut Drawing, ids: &HashSet<Uuid>) {
     }
 }
 
-/// Make `m`'s swaps on `drawing`, taking up the copper that must go with
-/// them and what `m` itself takes up. `false` when it can't be made: it
-/// needs copper gone that isn't `loose`, or changes nothing.
+/// The routes to take up so that nothing breaks a rule `now` breaks: of
+/// each rule's routes, the one laid last, unless another is going already.
+/// Empty when no loose route is at fault.
+pub(super) fn at_fault(now: &Try) -> HashSet<Uuid> {
+    let mut out: HashSet<Uuid> = HashSet::new();
+    let Some(board) = board_of(&now.drawing) else {
+        return out;
+    };
+    for ids in &now.breaks {
+        if ids.iter().any(|id| out.contains(id)) {
+            continue;
+        }
+        let last = board.routes.iter().rev().find(|r| {
+            let mut own = r.tracks.iter().chain(&r.vias);
+            own.clone().any(|id| ids.contains(id)) && own.all(|id| now.loose.contains(id))
+        });
+        if let Some(route) = last {
+            out.extend(route.tracks.iter().chain(&route.vias));
+        }
+    }
+    out
+}
+
+/// Make `m`'s swaps on `drawing`, a copy of `now`'s, taking up the copper
+/// that must go with them and what `m` itself takes up. Gives the pieces
+/// of track taken up; `None` when it can't be made: it needs copper gone
+/// that isn't loose, or changes nothing.
 pub(super) fn take_up(
     drawing: &mut Drawing,
     m: &Move,
     whole: &Whole,
-    loose: &HashSet<Uuid>,
-) -> bool {
+    now: &Try,
+) -> Option<Vec<(Pt, Pt)>> {
+    let loose = &now.loose;
+    let mut gone = m.rip.clone();
     remove(drawing, &m.rip);
-    for swap in &m.swaps {
-        let copper = whole.copper(drawing);
-        let Some(moving) = swaps::moving(drawing, &copper, swap) else {
-            return false;
+    for (i, swap) in m.swaps.iter().enumerate() {
+        let copper = if i == 0 && m.rip.is_empty() {
+            now.copper.clone()
+        } else {
+            Rc::new(whole.copper(drawing))
         };
+        let moving = swaps::moving(drawing, &copper, swap)?;
         let mut rip = moving.rip;
         // A route from a moved pad into its net's pour reaches no other
         // pad, but it was only there for the old net.
@@ -207,24 +231,29 @@ pub(super) fn take_up(
             }
         }
         if !rip.is_subset(loose) {
-            return false;
+            return None;
         }
         remove(drawing, &rip);
+        gone.extend(rip);
         if !swaps::apply(drawing, swap) {
-            return false;
+            return None;
         }
     }
-    true
+    let tracks = now.copper.tracks.iter().filter(|t| gone.contains(&t.id));
+    let pieces = tracks.flat_map(|t| t.points.windows(2).map(|w| (w[0], w[1])));
+    Some(pieces.collect())
 }
 
 /// The connections to route once `m` is made on `drawing`: the one with
 /// the right of way, then those it opened, shortest first, then a few that
-/// were `open` before, which may have a way now.
+/// were `open` before with a piece of what it took up (`freed`) near their
+/// straight line, which may have a way now.
 pub(super) fn wanted(
     drawing: &Drawing,
     m: &Move,
     whole: &Whole,
     open: &[(End, End)],
+    freed: &[(Pt, Pt)],
 ) -> Vec<(End, End)> {
     let is = |e: &End, p: PadRef| e.placement == p.placement && e.pad == p.pad;
     let mut list = whole.open(drawing);
@@ -249,6 +278,11 @@ pub(super) fn wanted(
         };
         into.push((c.from, c.to));
     }
+    let reach = tuning::current().rip_up.reach;
+    old.retain(|(from, to): &(End, End)| {
+        let near = |(a, b): &(Pt, Pt)| segment_distance(from.at, to.at, *a, *b) <= reach;
+        freed.iter().any(near)
+    });
     old.truncate(tuning::current().improve.others);
     first.into_iter().chain(new).chain(old).collect()
 }

@@ -56,9 +56,57 @@ pub struct Pours {
     /// The last fills, kept for the whole run: a refill fills again only
     /// the pours a route put has come near.
     memo: FillMemo,
+    /// The board's copper without its fills, for nets no pour is on: as
+    /// good, and much sooner had.
+    bare: Option<BoardCopper>,
+    /// Where the pads on nets with a pour are. Pads and their nets stay
+    /// put through a run.
+    poured: Option<Vec<Pt>>,
 }
 
 impl Pours {
+    /// The board's copper without its fills. Only for nets
+    /// [`Pours::reach`] says no pour is on.
+    pub(crate) fn bare_copper(
+        &mut self,
+        drawing: &Drawing,
+        footprints: &HashMap<String, Footprint>,
+    ) -> &BoardCopper {
+        let netlist = self.netlist.get_or_insert_with(|| Netlist::new(drawing));
+        self.bare.get_or_insert_with(|| {
+            BoardCopper::with_netlist(drawing, footprints, Some(&[]), netlist)
+        })
+    }
+
+    /// Whether a pad centred at `a` or `b` is on a net with a pour, so
+    /// that a connection between them may be made through one.
+    pub(crate) fn reach(
+        &mut self,
+        drawing: &Drawing,
+        footprints: &HashMap<String, Footprint>,
+        a: Pt,
+        b: Pt,
+    ) -> bool {
+        if self.poured.is_none() {
+            let copper = self.bare_copper(drawing, footprints);
+            let on = |net: Option<usize>| net.is_some() && copper.zone_nets.contains(&net);
+            let pads = copper.pads.iter().filter(|p| on(p.net));
+            self.poured = Some(pads.map(|p| p.center).collect());
+        }
+        let spots = self.poured.as_deref().unwrap_or_default();
+        spots
+            .iter()
+            .any(|p| p.distance(a) < 1e-6 || p.distance(b) < 1e-6)
+    }
+
+    /// The board's copper has changed: its fills and copper are out of
+    /// date. (Its nets and pads haven't.)
+    pub(crate) fn changed(&mut self) {
+        self.fills = None;
+        self.copper = None;
+        self.bare = None;
+    }
+
     /// The fills of the board in `drawing`, as it is now, islands kept: a
     /// pour nothing reaches yet (one on the bottom under SMD parts, say)
     /// is still somewhere to go.
@@ -98,8 +146,7 @@ impl Pours {
     /// of date.
     pub fn put(&mut self, drawing: &mut Drawing, laying: &Laying) {
         put(drawing, laying);
-        self.fills = None;
-        self.copper = None;
+        self.changed();
     }
 }
 
@@ -195,7 +242,7 @@ pub(crate) fn plan_connection_with(
 }
 
 /// The connection `request` asks for made through a pour of its net, and
-/// what that costs; `None` on a board without pours, or as
+/// what that costs; `None` with no pour on the ends' nets, or as
 /// [`through_pour`] finds none.
 pub(crate) fn pour_way(
     router: &Router,
@@ -209,7 +256,7 @@ pub(crate) fn pour_way(
         .board_page_index()
         .and_then(|page| drawing.pages[page].board.as_ref())
         .is_some_and(|board| !board.zones.is_empty());
-    if !has_pours {
+    if !has_pours || !pours.reach(drawing, footprints, request.from, request.to) {
         return None;
     }
     let (fills, copper) = pours.with_copper(drawing, footprints);

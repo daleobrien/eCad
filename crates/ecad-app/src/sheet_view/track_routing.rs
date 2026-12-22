@@ -73,10 +73,11 @@ impl SheetView {
         let footprints = self.derived().footprints.clone();
         let drawing = (*self.drawing).clone();
         let count = list.len();
-        let taken: Vec<Uuid> = list
+        let taken: HashSet<Uuid> = list
             .iter()
             .flat_map(|re| re.tracks.iter().chain(&re.vias).copied())
             .collect();
+        let old_tracks: Vec<Vec<Uuid>> = list.iter().map(|re| re.tracks.clone()).collect();
         let engine = self.route_engine();
         self.run_routing(
             "Re-routing",
@@ -98,12 +99,29 @@ impl SheetView {
                         view.push_undo();
                         view.drawing = Arc::new(relaid);
                         view.dirty = true;
-                        view.board_selection.retain(|id| !taken.contains(id));
+                        // A route already the cheapest way kept its copper.
+                        let on_board: HashSet<Uuid> = view
+                            .board_ref()
+                            .map(|b| {
+                                let tracks = b.tracks.iter().map(|t| t.id);
+                                tracks.chain(b.vias.iter().map(|v| v.id)).collect()
+                            })
+                            .unwrap_or_default();
+                        view.board_selection
+                            .retain(|id| !taken.contains(id) || on_board.contains(id));
+                        let kept = old_tracks
+                            .iter()
+                            .filter(|ids| ids.iter().all(|id| on_board.contains(id)))
+                            .count();
                         // What the old copper leaves dead goes too.
                         let trimmed = view.trim_in_place();
-                        let relaid = match count {
-                            1 => "Re-routed.".to_string(),
-                            n => format!("Re-routed {n} routes."),
+                        let relaid = match (count, kept) {
+                            (1, _) => "Re-routed.".to_string(),
+                            (n, 0) => format!("Re-routed {n} routes."),
+                            (n, kept) => format!(
+                                "Re-routed {} of {n} routes; the rest already go the cheapest way.",
+                                n - kept
+                            ),
                         };
                         if trimmed.is_empty() {
                             relaid

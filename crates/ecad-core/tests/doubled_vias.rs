@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use common::{board_of, errors, part, placement, pour_board, pour_footprints, SMD};
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Size};
-use ecad_core::suggest::{plan_route, put, reroute, Request, Reroute};
+use ecad_core::suggest::{plan_route, put, reroute_each, Request, Reroute};
 use ecad_core::trim::trim_dead_copper;
 use ecad_core::{BoardCopper, CopperLayer, Netlist, Pt, Track, Via};
 use uuid::Uuid;
@@ -162,7 +162,11 @@ fn routing_again_twice_adds_no_second_via_in_the_pad() {
         let copper = BoardCopper::new(&drawing, &footprints);
         let track = board.routes[0].tracks[0];
         let again = Reroute::of(board, &copper, track).expect("a route to lay again");
-        drawing = reroute(&drawing, &footprints, &[again], &mut || true).expect("laid again");
+        // Laid whatever it costs, where Re-route would keep it.
+        let (after, kept) =
+            reroute_each(&drawing, &footprints, &[again], None, &mut || true).expect("laid again");
+        assert!(kept.is_empty(), "{kept:?}");
+        drawing = after;
         assert_eq!(
             vias_in_the_pad(&drawing),
             1,

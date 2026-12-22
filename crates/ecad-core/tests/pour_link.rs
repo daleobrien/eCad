@@ -415,6 +415,67 @@ fn without_a_pour_a_run_through_a_via_is_laid_again_across() {
     assert!(pads_joined(&after, A, B));
 }
 
+// Re-route between pads: the old way stays unless the new costs less.
+
+/// Track `id`'s route, from pad to pad, run again on `drawing`.
+fn reroute_run(drawing: &Drawing, id: Uuid) -> Board {
+    let b = board_of(&mut drawing.clone()).clone();
+    let re = Reroute::of(&b, &copper_of(drawing), id).expect("a route to lay again");
+    assert!(re.pour.is_none(), "it runs from pad to pad: {re:?}");
+    board_of(&mut rerouted(drawing, &re)).clone()
+}
+
+#[test]
+fn a_run_already_the_cheapest_way_is_kept() {
+    let track = Track::new(CopperLayer::Top, 0.25, vec![A, B]);
+    let drawing = board(&[(SMD, A), (SMD, B)], false, vec![track.clone()]);
+    assert_eq!(reroute_run(&drawing, track.id).tracks, vec![track]);
+}
+
+#[test]
+fn a_run_with_a_needless_detour_is_laid_again_shorter() {
+    let track = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![A, Pt::new(10.0, 30.0), Pt::new(50.0, 30.0), B],
+    );
+    let drawing = board(&[(SMD, A), (SMD, B)], false, vec![track.clone()]);
+    let after = reroute_run(&drawing, track.id);
+    let length: f64 = after
+        .tracks
+        .iter()
+        .flat_map(|t| t.points.windows(2))
+        .map(|w| w[0].distance(w[1]))
+        .sum();
+    assert!(length < 41.0, "straight across: {length:.1} mm");
+}
+
+#[test]
+fn a_run_that_breaks_a_rule_is_laid_again_though_longer() {
+    // Straight across, through copper of no net.
+    let track = Track::new(CopperLayer::Top, 0.25, vec![A, B]);
+    let wall = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![Pt::new(30.0, 15.0), Pt::new(30.0, 25.0)],
+    );
+    let drawing = board(&[(SMD, A), (SMD, B)], false, vec![track.clone(), wall]);
+    let re = Reroute {
+        from: A,
+        to: B,
+        width: 0.25,
+        tracks: vec![track.id],
+        vias: Vec::new(),
+        pour: None,
+        route: None,
+    };
+    let after = rerouted(&drawing, &re);
+    let laid = board_of(&mut after.clone()).clone();
+    assert!(laid.tracks.iter().all(|t| t.id != track.id), "it stayed");
+    assert!(pads_joined(&after, A, B));
+    assert!(too_close(&after).is_empty(), "{:?}", too_close(&after));
+}
+
 // Vias on pads.
 
 #[test]

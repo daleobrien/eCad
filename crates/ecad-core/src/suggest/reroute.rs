@@ -5,7 +5,10 @@
 //! go another way; if the board then joins its pads already (a pour round
 //! them, say), nothing is laid in its place. Otherwise it goes the cheapest
 //! way [`plan_connection`] finds: a track across, or short stubs and vias
-//! to a pour.
+//! to a pour. The new way is kept only when it costs less than the old
+//! (its length, vias and bends), unless the old copper breaks a rule that
+//! laying it again could put right. Fix faulty ([`reroute_each`]) lays its
+//! routes again whatever they cost.
 //!
 //! A run can also go from a pad into a pour of its net and stop there (a
 //! stub, perhaps with a via at its end). Laid again, it joins the pad to a
@@ -17,6 +20,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use super::cost::bends;
 use super::{joined, plan_connection_along, Pours, Request, Why};
 use crate::board::{Board, CopperLayer, Track};
 use crate::board_copper::polygon_contains;
@@ -351,8 +355,9 @@ fn ends(track: &Track) -> impl Iterator<Item = Pt> + '_ {
 /// `list` laid again in turn on a copy of the board in `drawing`, each
 /// with its old copper taken away first; a route whose pads the board
 /// joins without it (by a pour) is just taken away. `step` is called after
-/// each, and stops it by saying not to go on. The board as it ends up, or
-/// why one couldn't be laid.
+/// each, and stops it by saying not to go on. A route whose new way costs
+/// no less keeps its old copper, unless that breaks a rule ([`faulty`]).
+/// The board as it ends up, or why one couldn't be laid.
 pub fn reroute(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
@@ -381,8 +386,17 @@ pub fn reroute_using(
     let netlist = Netlist::new(&without);
     let mut pours = Pours::default();
     for re in list {
-        let keep = relay(&mut without, footprints, &netlist, &mut pours, re, steer)
-            .map_err(|why| why.reason)?;
+        let old = Some((drawing, page));
+        let keep = relay(
+            &mut without,
+            footprints,
+            &netlist,
+            &mut pours,
+            re,
+            steer,
+            old,
+        )
+        .map_err(|why| why.reason)?;
         if keep {
             re.put_back(drawing, &mut without, page);
             pours = Pours::default();
@@ -398,7 +412,8 @@ pub fn reroute_using(
 /// when the board joins its ends without it, else the cheapest way. A run
 /// into a pour joins its pad to the nearest pad that pour joins, and is
 /// laid only when that costs less than it did: `true` says to keep the old
-/// copper (put it back).
+/// copper (put it back). So is a run between pads when `old`, the board
+/// (and its page) with the old copper on it, is given.
 fn relay(
     now: &mut Drawing,
     footprints: &HashMap<String, Footprint>,
@@ -406,6 +421,7 @@ fn relay(
     pours: &mut Pours,
     re: &Reroute,
     steer: Steer<'_>,
+    old: Option<(&Drawing, usize)>,
 ) -> Result<bool, Why> {
     let to = match &re.pour {
         None => re.to,
@@ -427,9 +443,71 @@ fn relay(
         if super::cost(&laying) >= end.cost - 1e-6 {
             return Ok(true);
         }
+    } else if let Some((old, page)) = old {
+        let new_cost = way_cost(&laying.tracks, laying.vias.len());
+        if new_cost >= old_cost(old, now, page, re) - 1e-6 {
+            // Judged beside what's been laid since, which may be in its way.
+            let mut back = now.clone();
+            re.put_back(old, &mut back, page);
+            if !faulty(&back, footprints, re) {
+                return Ok(true);
+            }
+        }
     }
     pours.put(now, &laying);
     Ok(false)
+}
+
+/// What a way between two pads costs, millimetres: its length, its vias
+/// as the router charges them, and its bends as Best of all does (so a
+/// staircase loses to one bend, though it's no longer).
+fn way_cost(tracks: &[Track], vias: usize) -> f64 {
+    let length: f64 = tracks
+        .iter()
+        .flat_map(|t| t.points.windows(2))
+        .map(|w| w[0].distance(w[1]))
+        .sum();
+    let (all, sharp) = bends(tracks);
+    let tuning = tuning::current();
+    length
+        + tuning.topo.via_cost * vias as f64
+        + tuning.cost.bend_mm * all as f64
+        + tuning.cost.sharp_mm * sharp as f64
+}
+
+/// What `re`'s copper on the board in `old` costs. A via of it still on
+/// `now`, with its copper taken away, serves another route too: free.
+fn old_cost(old: &Drawing, now: &Drawing, page: usize, re: &Reroute) -> f64 {
+    let (Some(old), Some(now)) = (&old.pages[page].board, &now.pages[page].board) else {
+        return f64::INFINITY;
+    };
+    let tracks: Vec<Track> = old
+        .tracks
+        .iter()
+        .filter(|t| re.tracks.contains(&t.id))
+        .cloned()
+        .collect();
+    let shared = |id: &Uuid| now.vias.iter().any(|v| v.id == *id);
+    way_cost(&tracks, re.vias.iter().filter(|id| !shared(id)).count())
+}
+
+/// Whether Design Check finds something wrong with `re`'s copper on the
+/// board in `drawing` that laying it again could put right. Too narrow
+/// isn't: it's laid again as wide as it was.
+fn faulty(drawing: &Drawing, footprints: &HashMap<String, Footprint>, re: &Reroute) -> bool {
+    // A problem lists its tracks; its key names its vias.
+    let names_a_via = |issue: &Issue| {
+        let mut ids = issue.key.split(':').filter_map(|part| part.parse().ok());
+        ids.any(|id: Uuid| re.vias.contains(&id))
+    };
+    crate::checks::run(drawing, footprints, None)
+        .open
+        .iter()
+        .filter(|issue| !matches!(issue.fix, Some(Fix::WidenTrack { .. })))
+        .any(|issue| {
+            issue.tracks.iter().any(|id| re.tracks.contains(id))
+                || (issue.is_error() && names_a_via(issue))
+        })
 }
 
 /// The pad nearest `from` (other than the one there) that the piece of
@@ -560,8 +638,9 @@ pub fn widen_where_clear(
     (widened, left)
 }
 
-/// [`reroute_using`], except that one that can't be laid keeps its old
-/// copper and the rest go on: the board as it ends up, and for each one
+/// [`reroute_using`], except that a run between pads is laid again
+/// whatever it costs, and one that can't be laid keeps its old copper and
+/// the rest go on: the board as it ends up, and for each one
 /// kept, its place in `list` and why. `None` when `step` stopped it.
 pub fn reroute_each(
     drawing: &Drawing,
@@ -582,7 +661,7 @@ pub fn reroute_each(
     let mut pours = Pours::default();
     let mut kept = Vec::new();
     for (i, re) in list.iter().enumerate() {
-        match relay(&mut now, footprints, &netlist, &mut pours, re, steer) {
+        match relay(&mut now, footprints, &netlist, &mut pours, re, steer, None) {
             Ok(false) => {}
             Ok(true) => {
                 re.put_back(drawing, &mut now, page);

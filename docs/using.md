@@ -1056,7 +1056,10 @@ the same control: a grey strip with the chosen option raised in white.
   away first: if the pads are then joined anyway (by a pour round them),
   nothing goes in its place; otherwise it takes the shortest way, which on
   a net with a pour can be a via by the pad off the pour rather than
-  tracks across. A stub from a pad into a pour (a track, perhaps with a
+  tracks across. The old way stays when the new one costs no less (length,
+  vias and bends counted together), and the note says so; copper that runs
+  too close to something, off the board or into a keep-out is laid again
+  even if the new way is longer. A stub from a pad into a pour (a track, perhaps with a
   via at its end) can be re-routed too: it's laid again only when there's
   a cheaper way into the pour (a shorter stub, a via beside the pad or in
   it), and taken away when the pour now reaches the pad itself; when it's

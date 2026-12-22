@@ -2588,3 +2588,12 @@ original Swift sources have been removed from the repository.
 - Not run through the eval: the search itself is unchanged.
 - No saved field.
 - Tests: `suggest/job/improve/tests.rs` (as a direct call; stopped at every step; what still fits), `improve_card/tests.rs` on GPUI's test platform, `ecad-api`'s `routing/tests.rs` and `tests/routing.rs`.
+
+### 2026-12-22 — Re-route keeps the cheaper way
+
+- Re-route laid a run between two pads again even when the new way was longer; only stubs into a pour were compared. Now `suggest::reroute_using` keeps the old copper unless the new way costs less: length, vias at `topo.via_cost`, bends at `cost.bend_mm` and `cost.sharp_mm`. A via another route shares isn't counted.
+- Old copper that breaks a rule laying it again could put right (`reroute::faulty`, from Design Check) is replaced whatever it costs. It's judged on the board as it is by then, so copper isn't put back across a route just laid. Fix faulty (`reroute_each`) still always lays its routes again.
+- App: with several routes the note says how many were laid again; tracks kept stay selected.
+- Not run through the eval: no router there uses Re-route.
+- No saved field.
+- Tests: `tests/pour_link.rs` (`a_run_…`): the cheapest way kept, a detour laid shorter, a run through other copper laid again though longer.

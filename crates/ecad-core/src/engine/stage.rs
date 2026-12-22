@@ -198,14 +198,7 @@ impl Ready {
             to,
         } = Aim::new(job, request)?;
         let setup = job.setup;
-        let map = Map::new(
-            job.router,
-            start,
-            half,
-            setup.via.0,
-            &setup.outline,
-            &setup.stack,
-        );
+        let map = Map::when_needed(start, half, setup.via.0, &setup.outline, &setup.stack);
         Ok(Self {
             start,
             net,

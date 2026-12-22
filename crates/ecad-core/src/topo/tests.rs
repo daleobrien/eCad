@@ -137,3 +137,25 @@ fn a_via_needs_room_from_every_layers_copper() {
     // Nor at the edge of the board.
     assert!(!m.via_fits(&r, Pt::new(24.8, 0.0)));
 }
+
+#[test]
+fn a_map_worked_out_when_needed_finds_the_same_and_only_works_out_what_it_uses() {
+    let r = router(&[(10.0, 0.0)], Vec::new());
+    let stack = [TOP, CopperLayer::Bottom];
+    let whole = map(&r, &stack);
+    let lazy = Map::when_needed(whole.start(), HALF, 0.6, &outline(), &stack);
+    let (a, b) = (Pt::ORIGIN, Pt::new(20.0, 0.0));
+    assert!(lazy.layer(TOP).is_none());
+    assert_eq!(
+        lazy.search_on(&r, a, b, TOP),
+        whole.search_on(&r, a, b, TOP)
+    );
+    assert!(lazy.layer(TOP).is_some());
+    assert!(lazy.layer(CopperLayer::Bottom).is_none());
+    // Vias may go to any layer, so they're all needed.
+    assert_eq!(
+        lazy.search(&r, a, top(), b, layer_bit(CopperLayer::Bottom)),
+        whole.search(&r, a, top(), b, layer_bit(CopperLayer::Bottom))
+    );
+    assert!(lazy.layer(CopperLayer::Bottom).is_some());
+}

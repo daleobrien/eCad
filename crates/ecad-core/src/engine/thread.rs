@@ -4,6 +4,7 @@
 
 use super::Job;
 use crate::board::CopperLayer;
+use crate::board_copper::layer_bit;
 use crate::geometry::Pt;
 use crate::topo::{Guide, Map, NoWay, Plan, Steer};
 
@@ -47,6 +48,11 @@ pub fn thread_layers(job: &Job, map: &Map, runs: &[Run], slack: f64) -> Result<P
     if runs.is_empty() {
         return Err(nothing());
     }
+    // Every layer it runs on at once.
+    map.work_out(
+        job.router,
+        runs.iter().fold(0, |on, run| on | layer_bit(run.layer)),
+    );
     let mut legs = Vec::new();
     for run in runs {
         let (Some(&first), Some(&last)) = (run.line.first(), run.line.last()) else {

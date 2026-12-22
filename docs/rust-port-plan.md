@@ -2485,3 +2485,16 @@ history.
 - `quick`, each engine alone (90 s a board at most) and Route (2,500 steps, 150 s at most): the same copper on all 102 lines that finished both times. Those runs shared the machine, so their times aren't given. Not run through `core`; with the copper the same, `baseline.json` stands but for its times.
 - No saved field.
 - Tests: `engine/tests.rs` (`a_look_round_the_end_first_finds_what_the_search_alone_does`: 400 random grids, the same way or the same place stuck).
+
+### 2026-12-23 — Free space worked out when it's needed; a cheaper queue
+
+- Set out to speed up PathFinder, which Route waits for on crowded boards. The two changes that paid help every engine a little instead.
+- `topo::Map` works out a layer's free space when a search first needs it (`Map::when_needed`, `work_out`), not every layer's up front: Maze needs only the layers its way runs on, and none when it finds no way. `Map::new` still works out every layer, for the preview and re-flow.
+- Maze's queue (`engine/maze.rs`, `Open`) compares the estimate and cost as one integer, with no branch. It's the same heap making the same choices: where two states tie, the heap's order decides the way, so another kind of queue would change copper.
+- Route on the laptop at 12 threads, 12 boards: 37.5 s → 35.6 s (`36Keys-now` 1.5 s → 1.4 s, `moco-rd501` 15.7 s → 14.9 s).
+- `quick`, each engine alone (90 s a board at most) and Route (2,500 steps, 150 s at most): the same copper on all 102 lines that finished both times. Not run through `core`.
+- Tried and dropped, the copper the same but no faster:
+  - PathFinder making a search again only when a way moved over a cell it had asked the price of, not anywhere in its window. On `moco-rd501` 226 of 290 were still made again (274 before), and noting the cells cost what that saved. Making the next few again at once was slower still.
+  - Maze's memory for each state asked for as zeros, so only what's touched is made ready.
+- No saved field.
+- Tests: `topo/tests.rs` (a map worked out when needed finds the same, and only works out what it uses), `engine/maze.rs` (the queue's order).

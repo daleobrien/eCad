@@ -18,14 +18,19 @@ pub(crate) use search::{via_fits, OUTER};
 pub(crate) use space::SpaceMemo;
 pub use space::{Face, FreeSpace};
 
+use std::sync::OnceLock;
+
 use crate::board::CopperLayer;
+use crate::board_copper::layer_bit;
 use crate::geometry::Pt;
 use crate::route::{Router, Start};
 
 /// One route's map of the board: each layer's free space, for a route
-/// that started on `start`, `half` its width either side.
+/// that started on `start`, `half` its width either side. A layer's is
+/// worked out when it's first needed ([`Map::when_needed`]): most routes
+/// use one or two, and it's most of the work of laying one.
 pub struct Map {
-    pub layers: Vec<FreeSpace>,
+    layers: Vec<(CopperLayer, OnceLock<FreeSpace>)>,
     start: Start,
     half: f64,
     via_radius: f64,
@@ -60,7 +65,7 @@ impl Plan {
 impl Map {
     /// The map of the board with `outline` and copper layers `stack`, for a
     /// route started on `start`, `half` its width either side, whose vias
-    /// are `via_diameter` across.
+    /// are `via_diameter` across. Every layer's free space is worked out.
     pub fn new(
         router: &Router,
         start: Start,
@@ -69,20 +74,23 @@ impl Map {
         outline: &[Pt],
         stack: &[CopperLayer],
     ) -> Self {
-        let room = space::Room { start, half };
-        // Each layer's free space on a thread of its own.
-        let layers = std::thread::scope(|scope| {
-            let building: Vec<_> = stack
-                .iter()
-                .map(|layer| scope.spawn(move || FreeSpace::new(router, room, outline, *layer)))
-                .collect();
-            building
-                .into_iter()
-                .map(|b| b.join().expect("building a layer's free space"))
-                .collect()
-        });
+        let map = Self::when_needed(start, half, via_diameter, outline, stack);
+        map.work_out(router, u32::MAX);
+        map
+    }
+
+    /// [`Map::new`], each layer worked out by the first search that needs
+    /// it, round the copper of the router that search is given: always the
+    /// same one.
+    pub(crate) fn when_needed(
+        start: Start,
+        half: f64,
+        via_diameter: f64,
+        outline: &[Pt],
+        stack: &[CopperLayer],
+    ) -> Self {
         Self {
-            layers,
+            layers: stack.iter().map(|l| (*l, OnceLock::new())).collect(),
             start,
             half,
             via_radius: via_diameter / 2.0,
@@ -90,9 +98,37 @@ impl Map {
         }
     }
 
-    /// The free space on `layer`, if the board has it.
+    /// Works out the free space of those of `layers` (a bitmask) that
+    /// aren't yet, each on a thread of its own.
+    pub(crate) fn work_out(&self, router: &Router, layers: u32) {
+        let mut left: Vec<_> = self
+            .layers
+            .iter()
+            .filter(|(layer, space)| layers & layer_bit(*layer) != 0 && space.get().is_none())
+            .collect();
+        let last = left.pop();
+        std::thread::scope(|scope| {
+            for (layer, space) in left {
+                scope.spawn(move || space.get_or_init(|| self.space(router, *layer)));
+            }
+            if let Some((layer, space)) = last {
+                space.get_or_init(|| self.space(router, *layer));
+            }
+        });
+    }
+
+    fn space(&self, router: &Router, layer: CopperLayer) -> FreeSpace {
+        let room = space::Room {
+            start: self.start,
+            half: self.half,
+        };
+        FreeSpace::new(router, room, &self.outline, layer)
+    }
+
+    /// The free space on `layer`, if the board has it and it's worked out.
     pub fn layer(&self, layer: CopperLayer) -> Option<&FreeSpace> {
-        self.layers.iter().find(|space| space.layer == layer)
+        let (_, space) = self.layers.iter().find(|(l, _)| *l == layer)?;
+        space.get()
     }
 
     /// Half the width of the route it's for.

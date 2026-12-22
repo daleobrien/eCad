@@ -394,8 +394,7 @@ impl End<'_> {
         let (_, width) = self.style;
         let half = width / 2.0;
         let start = self.router.start_at(pad.center, layer);
-        let map = Map::new(
-            self.router,
+        let map = Map::when_needed(
             start,
             half,
             self.setup.via.0,

@@ -165,13 +165,22 @@ impl Map {
         steer: Steer<'_>,
     ) -> Result<Plan, NoWay> {
         let topo = &tuning::current().topo;
+        // Without vias it stays on the layers it starts on.
+        self.work_out(
+            router,
+            if vias {
+                u32::MAX
+            } else {
+                from_layers | to_layers
+            },
+        );
         // What going from `a` to `b` on `layer` costs: its length, more away
         // from the guide or off the painted layer. Never less than its
         // length, so the search stays A*.
         let inner = self
             .layers
             .iter()
-            .any(|space| matches!(space.layer, CopperLayer::Inner(_)));
+            .any(|(layer, _)| matches!(layer, CopperLayer::Inner(_)));
         let step = |a: Pt, b: Pt, layer: CopperLayer| {
             // With inner layers to use, a little more on the outer ones.
             let face = if inner && !matches!(layer, CopperLayer::Inner(_)) {
@@ -198,7 +207,8 @@ impl Map {
             self.layers
                 .iter()
                 .enumerate()
-                .filter(|(_, space)| layers & layer_bit(space.layer) != 0)
+                .filter(|(_, (layer, _))| layers & layer_bit(*layer) != 0)
+                .filter_map(|(i, (_, space))| Some((i, space.get()?)))
                 .flat_map(|(i, space)| space.faces_at(p).into_iter().map(move |f| (i, f)))
                 .collect()
         };
@@ -206,7 +216,7 @@ impl Map {
         let first_of = |layers: u32| {
             self.layers
                 .iter()
-                .map(|space| space.layer)
+                .map(|(layer, _)| *layer)
                 .find(|layer| layers & layer_bit(*layer) != 0)
         };
         let starts = at(from, from_layers);
@@ -260,7 +270,9 @@ impl Map {
                 break;
             }
             let (layer, face) = node;
-            let space = &self.layers[layer];
+            let Some(space) = self.layers[layer].1.get() else {
+                continue;
+            };
             // Its corner nearest the end: on the copper in the way, when
             // that's what stops it (where it came in may be far back, in a
             // long triangle).
@@ -301,10 +313,10 @@ impl Map {
                         continue;
                     }
                     let cost = here.cost + step(here.at, p, space.layer) + topo.via_cost;
-                    for (other, below) in self.layers.iter().enumerate() {
-                        if other == layer {
+                    for (other, (_, below)) in self.layers.iter().enumerate() {
+                        let Some(below) = below.get().filter(|_| other != layer) else {
                             continue;
-                        }
+                        };
                         for f in below.faces_at(p) {
                             next.push(((other, f), cost, p, Link::Via(p)));
                         }
@@ -351,7 +363,7 @@ impl Map {
             }
         }
         steps.reverse();
-        let layer_of = |node: Node| self.layers[node.0].layer;
+        let layer_of = |node: Node| self.layers[node.0].0;
         let mut legs = Vec::new();
         let mut leg = Leg {
             layer: layer_of(steps[0].0),

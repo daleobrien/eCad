@@ -366,16 +366,34 @@ fn off_board(outline: &[Pt], edge: f64, window: &Window) -> Vec<bool> {
 }
 
 /// A state waiting to be looked at: smallest estimate first, and on a tie
-/// the larger cost so far.
+/// the larger cost so far. Both are kept as their bits, which order as the
+/// numbers do when none is negative: comparing them as one integer takes no
+/// branch, and the search spends much of its time comparing.
 struct Open {
-    guess: f64,
-    cost: f64,
+    /// The estimate's bits, flipped, so the heap gives the smallest first.
+    guess: u64,
+    cost: u64,
     state: u32,
+}
+
+impl Open {
+    fn new(guess: f64, cost: f64, state: usize) -> Self {
+        debug_assert!(guess.is_sign_positive() && cost.is_sign_positive());
+        Self {
+            guess: !guess.to_bits(),
+            cost: cost.to_bits(),
+            state: state as u32,
+        }
+    }
+
+    fn key(&self) -> u128 {
+        u128::from(self.guess) << 64 | u128::from(self.cost)
+    }
 }
 
 impl PartialEq for Open {
     fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
+        self.key() == other.key()
     }
 }
 
@@ -385,15 +403,28 @@ impl PartialOrd for Open {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
+
+    // The heap asks these; by way of `cmp` they'd branch.
+    fn lt(&self, other: &Self) -> bool {
+        self.key() < other.key()
+    }
+
+    fn le(&self, other: &Self) -> bool {
+        self.key() <= other.key()
+    }
+
+    fn gt(&self, other: &Self) -> bool {
+        self.key() > other.key()
+    }
+
+    fn ge(&self, other: &Self) -> bool {
+        self.key() >= other.key()
+    }
 }
 
 impl Ord for Open {
-    // Reversed for the guess, so the heap gives the smallest first.
     fn cmp(&self, other: &Self) -> Ordering {
-        other
-            .guess
-            .total_cmp(&self.guess)
-            .then(self.cost.total_cmp(&other.cost))
+        self.key().cmp(&other.key())
     }
 }
 
@@ -547,11 +578,7 @@ pub(super) fn find_path_after(
             let s = k * n + at;
             if (g as f32) < cost[s] {
                 cost[s] = g as f32;
-                heap.push(Open {
-                    guess: g + guess(k, cell),
-                    cost: g,
-                    state: s as u32,
-                });
+                heap.push(Open::new(g + guess(k, cell), g, s));
             }
         }
     }
@@ -610,11 +637,7 @@ pub(super) fn find_path_after(
             parent[next] = state;
             came[next] = how;
             let (k2, c2) = (next / n, window.cell(next % n));
-            heap.push(Open {
-                guess: g + guess(k2, c2),
-                cost: g,
-                state: next as u32,
-            });
+            heap.push(Open::new(g + guess(k2, c2), g, next));
         };
         let here_shut = &shut[k];
         for (d, (di, dj)) in STEPS.iter().enumerate() {
@@ -816,3 +839,22 @@ pub static MAZE: Staged = Staged {
     finder: &MazeFinder { prefer: false },
     shaper: &BandShaper,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::Open;
+
+    #[test]
+    fn states_wait_in_order_of_guess_then_the_larger_cost() {
+        let values = [0.0, 1e-9, 0.1, 0.5, 1.0, 1.0 + f64::EPSILON, 7.25, 1e6];
+        for (a, b) in values.iter().flat_map(|a| values.map(|b| (*a, b))) {
+            for (c, d) in values.iter().flat_map(|c| values.map(|d| (*c, d))) {
+                let (x, y) = (Open::new(a, c, 1), Open::new(b, d, 2));
+                let want = b.total_cmp(&a).then(c.total_cmp(&d));
+                assert_eq!(x.cmp(&y), want);
+                assert_eq!((x < y, x <= y), (want.is_lt(), want.is_le()));
+                assert_eq!((x > y, x >= y), (want.is_gt(), want.is_ge()));
+            }
+        }
+    }
+}

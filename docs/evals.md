@@ -307,7 +307,3 @@ price and cost for `--hours` and asks before launching.
   `flypie__Ace-2019__acez180` with `topo.via_cost=2.0`.
 - **PathFinder's boards breaking rules** (27 of 52 on `core`, mostly
   TooClose) want a change to how it routes, not to its prices.
-- **Route's pick among its ways** (`best_first`): take up the routes that
-  break a rule before ranking, as Improve does (`GB-BENCH-G1` picks 325
-  routed with 2 problems over 414 with 5); and rank by what's open once
-  the pours are filled again, not by what was routed (`SCAN2000`).

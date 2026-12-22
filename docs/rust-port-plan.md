@@ -2415,3 +2415,19 @@ history.
 - `baseline.json` is from `breaks-core`, run from the change before it was committed (so it says dirty). It has Improve's lines now, and takes in the board's edge change too. The first try at `core4` was lost to a spot interruption after 9 minutes.
 - No saved field.
 - Tests: `suggest/breaks.rs` (a gap short by under 0.001 mm isn't counted, via holes too close are, what was there before isn't).
+
+### 2026-12-22 — Route ranks its ways by what's left open
+
+- Before a way is scored, its routes that break a rule are taken up (`suggest::breaks::take_up_faulty`, at most `CLEARINGS` times): of each rule's routes the one laid last. They count as unrouted and say why. A route that pushed copper aside stays, as taking it up can't put that copper back. So `Candidate::clashes` is only what that couldn't mend.
+- Ways are then ranked by `Candidate::open`, the connections open on the whole board once the way is laid and the pours filled again, not by how many it routed: a track can cut a pour that joined others. `candidates::Judge` scores every way of a run and keeps the fills between them (`FillMemo`).
+- The score's tip says how many are left open, and the server's `WayRow` has `open` (`docs/api/openapi.json`).
+- `core` on EC2 (`breaks-core` → `pick-c2-core`), Route: **better**. Clean 8 → 16, breaking rules 1 → 0, connections routed 5,437 → 5,545 of 6,272, open ratio 0.749, time ratio 1.019. 22 boards better, 30 the same, none worse. The engines alone, PathFinder and Improve lay the same copper on all 52.
+- It costs copper: over the 50 boards that finished, vias 3,799 → 5,061 and track 76.8 → 85.4 m. On the 8 clean both times the quality ratio is 1.000.
+- The boards that led to this: `GB-BENCH-G1` 125 open with 2 problems → 70 and none; `SCAN2000` 16 → 8 open (both on the laptop, `pick-c2-few`, against EC2's `breaks-train`). `Z280-SBC`: 85 open with 10 problems → 60 and none.
+- Not run on `train`. `baseline.json` is from `pick-c2-core`, run from the change before it was committed (so it says dirty).
+- No saved field.
+- Tests: `suggest/breaks.rs` (a route with via holes too close is taken up, of two that clash the last laid goes unless it pushed, a way that cuts a pour ranks below one that doesn't).
+
+### 2026-12-22 — A plan for a learned demand map
+
+- `docs/demand_map_plan.md` (D1–D5): an experiment with a very small model that predicts where copper will be wanted, so Maze leaves room for later nets. Each step has a gate that stops the work if it fails, and D1 needs no model. In the roadmap as Stage 14. No code yet.

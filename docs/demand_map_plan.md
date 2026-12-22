@@ -18,11 +18,10 @@ From `baseline.json` (`core` at 5,000 steps) and the planted boards of
 |---|---|---|---|
 | `suggest-maze` | 358 | 83 | 0 |
 | `pathfinder` | 307, but 5 boards break rules | 6 | 0 |
-| `route` | 266 | 1 | 0 |
+| `route` | 242 | 1 | 0 |
 
 One of the 15 (`sizif128`) is killed at the time limit by every router, so
-the figures are from 14. `route`'s is from before ways were ranked by what's
-left open once the pours are filled; run it again before comparing with it.
+the figures are from 14.
 
 - **There's room to gain over Maze alone.** It routes one connection at a
   time and knows nothing of those to come.
@@ -193,6 +192,19 @@ Estimates for the M3 Pro, to be replaced by D2's and D3's own timings:
 
 So labels cost more than training. A first go on 2,000 boards takes about a
 tenth as long: do that before the full set.
+
+**On AWS**, asking before each launch, as it costs money:
+
+- **Labels: worth it.** They use only the CPU. The eval's 96-core spot box
+  (`c8g.24xlarge`, about $0.55 an hour) should do 20,000 boards in one to
+  three hours. `eval_ec2.sh` only runs `ecad-eval run`, so D2 has to teach
+  it `demand-data`.
+- **Training: start on the laptop.** The model is so small that setting up
+  a machine takes about as long as a run. If D3 grows to many runs, use one
+  small NVIDIA box (`g5.xlarge` or `g6.xlarge`), where PyTorch runs
+  unchanged.
+- **Not Trainium.** It needs AWS's own Neuron software in place of the usual
+  GPU build, which is work that only pays back on far larger models.
 
 ## Risks
 

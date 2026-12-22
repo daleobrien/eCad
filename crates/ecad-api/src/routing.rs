@@ -244,6 +244,7 @@ impl Api {
             footprints,
             engines,
             steps,
+            shorten: None,
         });
         begin(session, open, AnyJob::Improve(job))
     }

@@ -203,6 +203,7 @@ fn a_board_is_improved_as_core_would_and_laid_as_one_step() {
         budget: improve_steps(&drawing, &found, engines),
         finish: false,
         from: None,
+        shorten: None,
     };
     let best = improve(ask, &mut || true, &mut |_| {}).unwrap();
 

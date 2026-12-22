@@ -76,6 +76,7 @@ fn run_for(id: &str) -> Option<Run> {
         "add-pour" => action(Box::new(crate::AddPour)),
         "keepout" => action(Box::new(crate::DrawKeepout)),
         "trim-copper" => action(Box::new(crate::TrimDeadCopper)),
+        "shorten-tracks" => action(Box::new(crate::ShortenTracks)),
         "delete-all-tracks" => action(Box::new(crate::DeleteAllTracks)),
         "upgrade" => action(Box::new(crate::Upgrade)),
         "import-footprint" => action(Box::new(crate::ImportKicadFootprint)),

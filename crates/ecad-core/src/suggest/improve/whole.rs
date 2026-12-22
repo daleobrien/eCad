@@ -19,6 +19,7 @@ use std::rc::Rc;
 
 use uuid::Uuid;
 
+use super::shorten::Within;
 use crate::board::{Board, Track};
 use crate::board_copper::{BoardCopper, Problem};
 use crate::checks::Rule;
@@ -114,6 +115,8 @@ pub(super) struct Whole<'a> {
     reference: f64,
     /// The last fills: a pour nothing has come near isn't filled again.
     memo: RefCell<FillMemo>,
+    /// The only copper a move may take up, if not all of it.
+    within: Option<Within>,
 }
 
 impl<'a> Whole<'a> {
@@ -129,7 +132,14 @@ impl<'a> Whole<'a> {
             footprints,
             reference,
             memo: RefCell::default(),
+            within: None,
         })
+    }
+
+    /// Let moves take up only the routes of `only` on `given`, the board
+    /// the run began with, and what's laid in their place.
+    pub fn keep_to(&mut self, given: &Drawing, only: &HashSet<Uuid>) {
+        self.within = Some(Within::new(given, only));
     }
 
     /// The copper of `drawing`'s board, its pours filled.
@@ -155,6 +165,10 @@ impl<'a> Whole<'a> {
         let breaks = breaks(board, &copper, &limits, self.footprints);
         let unrouted = copper.unrouted();
         let (all, sharp) = bends_of(board);
+        let mut loose = loose(drawing, &netlist, &copper, board);
+        if let Some(within) = &self.within {
+            loose.retain(|id| within.has(id));
+        }
         let score = BoardScore {
             broken: breaks.len(),
             open: unrouted.len(),
@@ -169,7 +183,7 @@ impl<'a> Whole<'a> {
             score,
             mark: mark(&copper),
             open: Connections::pairs(&may_route(drawing, &netlist, &copper)),
-            loose: loose(drawing, &netlist, &copper, board),
+            loose,
             copper: Rc::new(copper),
             breaks,
         }
@@ -202,7 +216,7 @@ pub(super) fn board_of(drawing: &Drawing) -> Option<&Board> {
     drawing.pages[drawing.board_page_index()?].board.as_ref()
 }
 
-fn length_of(track: &Track) -> f64 {
+pub(super) fn length_of(track: &Track) -> f64 {
     track.points.windows(2).map(|w| w[0].distance(w[1])).sum()
 }
 

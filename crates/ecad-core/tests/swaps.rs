@@ -546,6 +546,7 @@ fn improved(
         budget: 200,
         finish,
         from: None,
+        shorten: None,
     };
     let mut go_on = || {
         routed += 1;

@@ -29,6 +29,7 @@ use crate::checks::{Fix, Issue};
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
+use crate::laid::LaidRoute;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::pour::{outline_of, piece_contains};
@@ -87,15 +88,7 @@ impl Reroute {
             .iter()
             .find(|r| r.tracks.contains(&id) && r.intact(board))
         {
-            return Some(Reroute {
-                from: route.from,
-                to: route.to,
-                width: route.width,
-                tracks: route.tracks.clone(),
-                vias: route.vias.clone(),
-                pour: None,
-                route: Some(route.id),
-            });
+            return Some(Reroute::laid(route));
         }
         let mut run = Run {
             board,
@@ -125,6 +118,19 @@ impl Reroute {
             pour,
             route: None,
         })
+    }
+
+    /// The route `route` records, as the router laid it.
+    pub(super) fn laid(route: &LaidRoute) -> Reroute {
+        Reroute {
+            from: route.from,
+            to: route.to,
+            width: route.width,
+            tracks: route.tracks.clone(),
+            vias: route.vias.clone(),
+            pour: None,
+            route: Some(route.id),
+        }
     }
 
     /// Take its old copper (and route record) off the board on `page`. A
@@ -386,7 +392,11 @@ pub fn reroute_using(
     let netlist = Netlist::new(&without);
     let mut pours = Pours::default();
     for re in list {
-        let old = Some((drawing, page));
+        let old = Some(Old {
+            drawing,
+            page,
+            judge: true,
+        });
         let keep = relay(
             &mut without,
             footprints,
@@ -408,12 +418,49 @@ pub fn reroute_using(
     Ok(without)
 }
 
+/// `re` laid again by `engine` on the board in `drawing`, when that costs
+/// less than its old copper, or at any cost with `any_cost`. `None` when it
+/// doesn't, or there's no way. Whether either breaks a rule is the
+/// caller's to judge.
+pub(super) fn cheaper_way(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    re: &Reroute,
+    engine: &'static dyn RouteEngine,
+    any_cost: bool,
+) -> Option<Drawing> {
+    let steer = Steer::default().with_engine(Some(engine));
+    let page = drawing.board_page_index()?;
+    let mut now = drawing.clone();
+    re.take_away(&mut now, page);
+    let netlist = Netlist::new(&now);
+    let mut pours = Pours::default();
+    let old = (!any_cost).then_some(Old {
+        drawing,
+        page,
+        judge: false,
+    });
+    match relay(&mut now, footprints, &netlist, &mut pours, re, steer, old) {
+        Ok(false) => Some(now),
+        _ => None,
+    }
+}
+
+/// The board with a run's old copper on it, to compare its new way with.
+#[derive(Clone, Copy)]
+struct Old<'a> {
+    drawing: &'a Drawing,
+    page: usize,
+    /// Whether old copper that breaks a rule goes whatever the new costs
+    /// ([`faulty`]).
+    judge: bool,
+}
+
 /// Lay `re` again on `now` (its old copper already taken away): nothing
 /// when the board joins its ends without it, else the cheapest way. A run
 /// into a pour joins its pad to the nearest pad that pour joins, and is
 /// laid only when that costs less than it did: `true` says to keep the old
-/// copper (put it back). So is a run between pads when `old`, the board
-/// (and its page) with the old copper on it, is given.
+/// copper (put it back). So is a run between pads when `old` is given.
 fn relay(
     now: &mut Drawing,
     footprints: &HashMap<String, Footprint>,
@@ -421,7 +468,7 @@ fn relay(
     pours: &mut Pours,
     re: &Reroute,
     steer: Steer<'_>,
-    old: Option<(&Drawing, usize)>,
+    old: Option<Old<'_>>,
 ) -> Result<bool, Why> {
     let to = match &re.pour {
         None => re.to,
@@ -443,12 +490,15 @@ fn relay(
         if super::cost(&laying) >= end.cost - 1e-6 {
             return Ok(true);
         }
-    } else if let Some((old, page)) = old {
+    } else if let Some(old) = old {
         let new_cost = way_cost(&laying.tracks, laying.vias.len());
-        if new_cost >= old_cost(old, now, page, re) - 1e-6 {
+        if new_cost >= old_cost(old.drawing, now, old.page, re) - 1e-6 {
+            if !old.judge {
+                return Ok(true);
+            }
             // Judged beside what's been laid since, which may be in its way.
             let mut back = now.clone();
-            re.put_back(old, &mut back, page);
+            re.put_back(old.drawing, &mut back, old.page);
             if !faulty(&back, footprints, re) {
                 return Ok(true);
             }

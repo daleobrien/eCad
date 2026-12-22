@@ -365,7 +365,7 @@ The window has these parts besides the canvas and the toolbar.
   File (Export and Import are submenus), Edit and View: there is no **Tools** menu. The four KiCad imports moved to **File ▸ Import**, New
   Part from Pin Table… and Upgrade Files… to **File**, and Annotate Parts…
   and Tidy Sheet…, Route Tracks, Add Copper Pour, Draw Keep-out Area, Trim
-  Dead Copper and Delete All Tracks and Vias… to **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
+  Dead Copper, Shorten Tracks and Delete All Tracks and Vias… to **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
   mini-toolbar. There is no Help menu yet.
 - **Floating palettes**: any activity can float over the canvas, several
   at once. Click **↑** in the left panel's title row to float its activity
@@ -1477,6 +1477,19 @@ the same control: a grey strip with the chosen option raised in white.
   the board as it was. A small board takes a minute or so and a large one
   many. Changing the drawing drops it; saving doesn't. It's also **Improve
   routing** in ⌘K.
+- **Shorten Tracks** (**Edit ▸ Shorten Tracks**, or ⌘K) lays the router's
+  routes again where that saves length, vias or bends, in the same card and
+  with the same buttons as Improve. With tracks or vias selected it does
+  only their routes; with none, the whole board, trimming dead copper
+  first (so finish a track you've started by hand, or it goes). It takes
+  the worst route first, and goes round again as each one gone shorter
+  leaves room for the next; then it tries giving the worst the right of
+  way over the routes across them. A new way is kept only when the whole
+  board scores better, breaks no more rules and has no more left to route.
+  No pins are swapped and nothing open is routed: that's Improve. Tracks
+  drawn or changed by hand stay, and so do routes into a pour and those of
+  nets with a pair or a length to keep. It helps most on a board routed in
+  stages, where early tracks still go round things since moved.
 - **Sketch a path.** **Sketch** in the Connections card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the

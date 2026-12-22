@@ -6,6 +6,10 @@
 //! millimetres, vias and score, and the swaps it made. Nothing changes until
 //! **Keep** (or Return), which takes it as one undo.
 //!
+//! **Shorten Tracks** (the Edit menu) runs in the same card: only laying
+//! routes again, the selected tracks' or all of them, to save length, vias
+//! and bends ([`ecad_core::suggest::Shorten`]).
+//!
 //! Its buttons stand where Route's do: running, the button fills up and ■
 //! stops it; stopped, ▶ **Resume** carries on from the best board; stopped
 //! or done with a better board, **Keep**; and × (or Esc) puts it away.
@@ -22,7 +26,7 @@ use super::segmented::action_button_at;
 use super::*;
 use ecad_core::suggest::job::improve::{Asked, ImproveJob};
 use ecad_core::suggest::job::{engine_order, percent};
-use ecad_core::suggest::{improve_steps, BoardScore, Improved};
+use ecad_core::suggest::{improve_steps, shorten_steps, BoardScore, Improved, Shorten};
 use ecad_core::swaps;
 
 /// Swaps listed before "and 3 more".
@@ -43,6 +47,13 @@ pub(crate) struct Improving {
     complete: bool,
 }
 
+impl Improving {
+    /// Whether it's Shorten Tracks.
+    fn shortens(&self) -> bool {
+        self.job.asked().shorten.is_some()
+    }
+}
+
 impl Drop for Improving {
     /// Put away, however that came about: nothing is left running for it.
     fn drop(&mut self) {
@@ -59,6 +70,27 @@ impl SheetView {
 
     /// **Improve**: improve the whole board, away from the screen.
     pub(crate) fn start_improve(&mut self, cx: &mut Context<Self>) {
+        self.start_improving(None, cx);
+    }
+
+    /// **Shorten Tracks**: lay the selected tracks' routes again (with no
+    /// track or via selected, every route) where that's shorter, away from
+    /// the screen, in the Connections card.
+    pub(crate) fn start_shorten(&mut self, cx: &mut Context<Self>) {
+        let Some(board) = self.board_ref() else {
+            return;
+        };
+        let tracks = board.tracks.iter().map(|t| t.id);
+        let picked: HashSet<Uuid> = tracks
+            .chain(board.vias.iter().map(|v| v.id))
+            .filter(|id| self.board_selection.contains(id))
+            .collect();
+        let only = (!picked.is_empty()).then_some(picked);
+        self.show_activity(Activity::Route, cx);
+        self.start_improving(Some(Shorten { only }), cx);
+    }
+
+    fn start_improving(&mut self, shorten: Option<Shorten>, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         self.settle_now();
         self.ensure_board_footprints();
@@ -66,9 +98,18 @@ impl SheetView {
         self.improving = None;
         let footprints = self.derived().footprints.clone();
         let engines = engine_order(self.route_engine());
-        let steps = improve_steps(&self.drawing, &footprints, &engines);
+        let (steps, none) = match &shorten {
+            None => (
+                improve_steps(&self.drawing, &footprints, &engines),
+                "Nothing to improve.",
+            ),
+            Some(shorten) => (
+                shorten_steps(&self.drawing, shorten, &engines),
+                "Nothing to shorten: it lays again only what the router laid from pad to pad, not tracks drawn or changed by hand.",
+            ),
+        };
         if steps == 0 {
-            self.lay_note = Some("Nothing to improve.".into());
+            self.lay_note = Some(none.into());
             cx.notify();
             return;
         }
@@ -80,6 +121,7 @@ impl SheetView {
                 footprints,
                 engines,
                 steps,
+                shorten,
             }),
             fits: self.drawing.clone(),
             running: false,
@@ -101,7 +143,11 @@ impl SheetView {
         improving.complete = run.is_none();
         if let Some(run) = run {
             self.run_routing_at(
-                "Improving",
+                if improving.shortens() {
+                    "Shortening"
+                } else {
+                    "Improving"
+                },
                 improving.job.status().total,
                 true,
                 move |_| run.go(),
@@ -167,11 +213,15 @@ impl SheetView {
         let Some(found) = self.improving.as_ref().and_then(|i| i.job.found()) else {
             return;
         };
+        let shortens = self.improving.as_ref().is_some_and(Improving::shortens);
         self.dismiss_improve();
         self.push_undo();
         self.drawing = Arc::new(found.onto(&self.drawing));
         self.after_history();
-        self.lay_note = Some(kept_note(&found));
+        self.lay_note = Some(match shortens {
+            true => shortened_note(&found),
+            false => kept_note(&found),
+        });
         cx.notify();
     }
 
@@ -188,7 +238,10 @@ impl SheetView {
                 cx,
                 "improve-stop",
                 Icon::Stop,
-                format!("Improving {percent}%"),
+                match improving.shortens() {
+                    true => format!("Shortening {percent}%"),
+                    false => format!("Improving {percent}%"),
+                },
                 Some((part, true)),
                 (
                     "Stop",
@@ -240,8 +293,17 @@ impl SheetView {
     /// What it has found, beside the board as it is.
     pub(crate) fn improve_section(&self) -> Option<Div> {
         let improving = self.improving.as_ref()?;
+        let shortens = improving.shortens();
         let Some(found) = improving.job.found() else {
-            let text = if improving.running {
+            let text = if shortens {
+                if improving.running {
+                    "Looking for shorter ways. The board on the screen stays as it is."
+                } else if improving.complete {
+                    "No shorter ways found."
+                } else {
+                    "Stopped before it found a shorter way."
+                }
+            } else if improving.running {
                 "Looking for a better board. The one on the screen stays as it is."
             } else if improving.complete {
                 "No better board found."
@@ -250,7 +312,8 @@ impl SheetView {
             };
             return Some(card().child(quiet(text.into())));
         };
-        let mut out = card().child(line("", "Now".into(), "Improved".into(), None));
+        let then = if shortens { "Shorter" } else { "Improved" };
+        let mut out = card().child(line("", "Now".into(), then.into(), None));
         for (name, now, then, better) in figures(&found.before, &found.after) {
             out = out.child(line(name, now, then, better));
         }
@@ -333,6 +396,31 @@ fn swaps_text(found: &Improved) -> String {
         n => format!(" and {n} more"),
     };
     format!("Swaps: {}{more}", listed.join(", "))
+}
+
+/// What Keep says Shorten Tracks did: "Shortened: 53.1 mm less track, 15
+/// fewer vias." A line for what grew instead isn't left out.
+fn shortened_note(found: &Improved) -> String {
+    let (now, then) = (&found.before, &found.after);
+    let mut parts = Vec::new();
+    let mm = now.length - then.length;
+    if mm.abs() >= 0.05 {
+        let word = if mm > 0.0 { "less" } else { "more" };
+        parts.push(format!("{:.1} mm {word} track", mm.abs()));
+    }
+    let mut count = |a: usize, b: usize, one: &str, many: &str| {
+        let n = a.abs_diff(b);
+        if n > 0 {
+            let word = if a > b { "fewer" } else { "more" };
+            parts.push(format!("{n} {word} {}", if n == 1 { one } else { many }));
+        }
+    };
+    count(now.vias, then.vias, "via", "vias");
+    count(now.bends, then.bends, "bend", "bends");
+    if parts.is_empty() {
+        return "Shortened.".into();
+    }
+    format!("Shortened: {}.", parts.join(", "))
 }
 
 /// What Keep says it did: "Improved: 4 fewer to route, 2 swaps to review."

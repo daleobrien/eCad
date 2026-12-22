@@ -124,6 +124,40 @@ fn a_save_leaves_it_running_and_an_edit_drops_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn shorten_runs_in_the_card_and_leaves_hand_drawn_tracks(cx: &mut TestAppContext) {
+    let view = view(cx);
+    view.update(cx, |view, cx| {
+        view.start_shorten(cx);
+        assert!(view.improving.is_none(), "no routes yet");
+        assert!(view.lay_note.as_deref().unwrap().starts_with("Nothing to"));
+    });
+    start(&view, cx);
+    settle(cx);
+    view.update(cx, |view, cx| view.keep_improved(cx));
+    let track = view.update(cx, |view, cx| {
+        let track = view.board_ref().unwrap().routes[0].tracks[0];
+        view.board_selection = HashSet::from([track]);
+        view.start_shorten(cx);
+        let improving = view.improving.as_ref().unwrap();
+        let only = improving.job.asked().shorten.clone().unwrap().only;
+        assert_eq!(only, Some(HashSet::from([track])));
+        track
+    });
+    settle(cx);
+    assert!(card_state(&view, cx).1);
+    view.update(cx, |view, cx| {
+        view.dismiss_improve();
+        let page = view.drawing.board_page_index().unwrap();
+        let drawing = Arc::make_mut(&mut view.drawing);
+        let board = drawing.pages[page].board.as_mut().unwrap();
+        let drawn = board.tracks.iter_mut().find(|t| t.id == track).unwrap();
+        drawn.width += 0.05;
+        view.start_shorten(cx);
+        assert!(view.improving.is_none(), "changed by hand");
+    });
+}
+
+#[gpui::test]
 fn route_and_improve_take_each_others_place(cx: &mut TestAppContext) {
     let view = view(cx);
     let job = start(&view, cx);

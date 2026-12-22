@@ -82,7 +82,11 @@ pub(super) fn of(now: &Try, whole: &Whole) -> Vec<Move> {
 
 /// A move for each of the poorest routes: it and the routes across its
 /// straight line taken up, and it laid first.
-fn right_of_way(board: &Board, loose: &HashSet<Uuid>, copper: &BoardCopper) -> Vec<Move> {
+pub(super) fn right_of_way(
+    board: &Board,
+    loose: &HashSet<Uuid>,
+    copper: &BoardCopper,
+) -> Vec<Move> {
     let limits = &tuning::current().improve;
     let via_mm = tuning::current().cost.via_mm;
     let pad_at = |pad: Option<PadRef>| {

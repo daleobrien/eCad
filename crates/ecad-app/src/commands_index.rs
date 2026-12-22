@@ -148,6 +148,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     cmd("add-pour", "Add Copper Pour", "Tools", None, Board),
     cmd("keepout", "Draw Keep-out Area", "Tools", None, Board),
     cmd("trim-copper", "Trim Dead Copper", "Tools", None, Board),
+    cmd("shorten-tracks", "Shorten Tracks", "Tools", None, Board),
     cmd(
         "delete-all-tracks",
         "Delete All Tracks and Vias…",

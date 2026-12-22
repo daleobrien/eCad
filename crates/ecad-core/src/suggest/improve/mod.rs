@@ -22,9 +22,13 @@
 //! shortest length. Parts never move. Nothing is random, so a run repeats
 //! exactly.
 //!
+//! **Shorten** ([`shorten`]) is the same without the swaps: only laying
+//! routes again, to save length, vias and bends.
+//!
 //! [`LaidRoute::intact`]: crate::laid::LaidRoute::intact
 
 mod moves;
+mod shorten;
 #[cfg(test)]
 mod tests;
 mod whole;
@@ -48,6 +52,7 @@ use crate::tuning;
 use moves::Move;
 use whole::Whole;
 
+pub use shorten::{shorten_steps, Shorten};
 pub use whole::BoardScore;
 
 /// The least a quality must drop to count as better: less is rounding.
@@ -74,6 +79,9 @@ pub struct Improve<'a> {
     /// The best board of an earlier run on the same `drawing`, to carry on
     /// from; what it routed counts in `budget`.
     pub from: Option<&'a Improved>,
+    /// Only lay routes again, to shorten them: no swaps, and nothing open
+    /// is routed. `finish` isn't looked at.
+    pub shorten: Option<&'a Shorten>,
 }
 
 /// What [`improve`] made of a board.
@@ -136,7 +144,10 @@ pub fn improve(
     go_on: &mut dyn FnMut() -> bool,
     found: &mut dyn FnMut(&Improved),
 ) -> Option<Improved> {
-    let whole = Whole::new(ask.drawing, ask.footprints)?;
+    let mut whole = Whole::new(ask.drawing, ask.footprints)?;
+    if let Some(only) = ask.shorten.and_then(|s| s.only.as_ref()) {
+        whole.keep_to(ask.drawing, only);
+    }
     let start = match ask.from {
         Some(from) => Try::new(
             &whole,
@@ -155,8 +166,11 @@ pub fn improve(
         go_on,
         found,
     };
-    let (mut best, mut stopped) = search.run(start);
-    if ask.finish && !(stopped && search.routings < ask.budget) {
+    let (mut best, mut stopped) = match ask.shorten {
+        Some(_) => search.shorten(start),
+        None => search.run(start),
+    };
+    if ask.finish && ask.shorten.is_none() && !(stopped && search.routings < ask.budget) {
         match search.afresh(&best) {
             Ok(Some(better)) => {
                 best = better;
@@ -315,7 +329,14 @@ impl Search<'_, '_> {
         let Some(freed) = moves::take_up(&mut drawing, m, &self.whole, now) else {
             return Ok(None);
         };
-        let wanted = moves::wanted(&drawing, m, &self.whole, &now.open, &freed);
+        let mut wanted = moves::wanted(&drawing, m, &self.whole, &now.open, &freed);
+        if self.ask.shorten.is_some() {
+            let open = |(a, b): &(End, End)| {
+                let mut open = now.open.iter();
+                open.any(|(c, d)| (a == c && b == d) || (a == d && b == c))
+            };
+            wanted.retain(|pair| !open(pair));
+        }
         let swaps = now.swaps.iter().chain(&m.swaps).cloned().collect();
         let steps = now.steps.iter().chain([&m.text]).cloned().collect();
         self.route(drawing, &wanted, engine, swaps, steps).map(Some)

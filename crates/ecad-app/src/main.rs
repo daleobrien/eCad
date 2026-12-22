@@ -58,6 +58,7 @@ gpui::actions!(
         AddPour,
         DrawKeepout,
         TrimDeadCopper,
+        ShortenTracks,
         DeleteAllTracks,
         Upgrade,
         Undo,
@@ -166,6 +167,9 @@ fn main() {
         });
         cx.on_action(|_: &TrimDeadCopper, cx| {
             with_sheet(cx, |view, _window, cx| view.trim_dead_copper(cx));
+        });
+        cx.on_action(|_: &ShortenTracks, cx| {
+            with_sheet(cx, |view, _window, cx| view.start_shorten(cx));
         });
         cx.on_action(|_: &DeleteAllTracks, cx| {
             with_sheet(cx, |view, window, cx| {
@@ -531,6 +535,7 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("Add Copper Pour", AddPour),
                 MenuItem::action("Draw Keep-out Area", DrawKeepout),
                 MenuItem::action("Trim Dead Copper", TrimDeadCopper),
+                MenuItem::action("Shorten Tracks", ShortenTracks),
                 MenuItem::action("Delete All Tracks and Vias…", DeleteAllTracks),
             ],
         },

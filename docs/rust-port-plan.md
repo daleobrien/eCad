@@ -2618,3 +2618,12 @@ original Swift sources have been removed from the repository.
 - Not yet run through the corpus: `core` is running, `train` is to follow on EC2.
 - No saved field.
 - Tests: `route/tests.rs` (`a_track_keeps_to_the_board_and_off_its_edge`), `band/tests.rs` (`a_path_round_a_notch_isnt_straightened_across_it`), and the drawn cases.
+
+### 2026-12-22 — Shorten Tracks
+
+- **Edit ▸ Shorten Tracks** (and ⌘K) lays the router's routes again where that's shorter: the selected tracks' routes, or the whole board. It runs in Improve's card (`improve_card::start_shorten`), with its Stop, Resume, Keep and undo.
+- Core: `suggest::improve/shorten.rs`, asked for with `Improve::shorten` (`Shorten { only }`) and as a job with `job::improve::Asked::shorten`. The worst route over its shortest is laid again first (`reroute::cheaper_way`), kept when it costs less and the whole board scores better, round and round until none is; then `moves::right_of_way`, without the swaps. The whole board is trimmed of dead copper first. A try must save 0.05 mm, where Improve's 0.0005 of the score is over half a millimetre on 36Keys. `shorten_steps` is what it gets unless told.
+- For some routes only, `Whole::keep_to` limits what a move may take up to those routes and whatever was laid since, so carrying on after a stop keeps to them too.
+- On copies of 36Keys: as saved (4 open), 1193.5 mm, 59 vias and 129 bends to 1189.7, 57 and 105 in 11 s; with its tracks cleared and routed once by the default engine, 1397.4 mm, 79 vias and 198 bends to 1344.3, 64 and 151 in 15 s. Design Check found no errors before or after either.
+- Not run through the eval, and not a server command yet. No saved field.
+- Tests: `improve/tests.rs` (wandering routes laid shorter, only those asked for, hand-changed tracks and open connections left), `job/improve/tests.rs` (some routes only, stopped and carried on), `improve_card/tests.rs`.

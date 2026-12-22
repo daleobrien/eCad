@@ -1,6 +1,7 @@
 //! Improve as a [`Job`]: [`suggest::improve`](crate::suggest::improve())
 //! with every try counted and the best board so far to hand. Carried on
-//! after a stop, it starts again from that best board.
+//! after a stop, it starts again from that best board. Shorten runs as one
+//! too ([`Asked::shorten`]).
 
 #[cfg(test)]
 mod tests;
@@ -12,7 +13,7 @@ use super::{Job, Run, Work};
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::model::Drawing;
-use crate::suggest::{improve, Improve, Improved};
+use crate::suggest::{improve, Improve, Improved, Shorten};
 
 /// What to improve: the whole board.
 pub struct Asked {
@@ -21,8 +22,11 @@ pub struct Asked {
     /// Each move is tried with the first; the others when none helps.
     pub engines: Vec<&'static dyn RouteEngine>,
     /// About the most connections routed (see
-    /// [`improve_steps`](crate::suggest::improve_steps)).
+    /// [`improve_steps`](crate::suggest::improve_steps), and for Shorten
+    /// [`shorten_steps`](crate::suggest::shorten_steps)).
     pub steps: usize,
+    /// Only shorten routes, these ones.
+    pub shorten: Option<Shorten>,
 }
 
 /// An Improve job. What it finds is the best board, once there's a better
@@ -80,6 +84,7 @@ impl Work for Asked {
             budget: self.steps,
             finish: false,
             from: from.as_deref(),
+            shorten: self.shorten.as_ref(),
         };
         let keep = |better: &Improved| {
             let found = Arc::new(better.clone());

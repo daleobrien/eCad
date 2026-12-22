@@ -1,13 +1,14 @@
 //! Improve jobs on the test's own thread: run through, stopped at every
 //! step and carried on, and whether what's found still fits a drawing.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use super::super::State;
 use super::*;
 use crate::engine::engines;
 use crate::footprints;
-use crate::suggest::improve_steps;
+use crate::suggest::{improve_steps, shorten_steps};
 
 /// The crossed board, no tracks on it.
 fn asked() -> Asked {
@@ -21,6 +22,7 @@ fn asked() -> Asked {
         drawing: Arc::new(drawing),
         footprints,
         engines: engines().to_vec(),
+        shorten: None,
     }
 }
 
@@ -35,6 +37,7 @@ fn run_through_it_finds_what_a_direct_call_does() {
         budget: asked.steps,
         finish: false,
         from: None,
+        shorten: None,
     };
     let direct = improve(ask, &mut || true, &mut |_| {}).unwrap();
     let job = ImproveJob::new(asked);
@@ -105,4 +108,42 @@ fn what_saving_changes_leaves_it_fitting_and_an_edit_does_not() {
         (&saved.view, &saved.footprints)
     );
     assert_eq!(onto.pages, found.drawing.pages);
+}
+
+#[test]
+fn shortening_some_routes_carries_on_with_just_those() {
+    let mut routed = asked();
+    let job = ImproveJob::new(asked());
+    job.start().unwrap().go();
+    routed.drawing = Arc::new(job.found().unwrap().drawing.clone());
+    let page = routed.drawing.board_page_index().unwrap();
+    let board = |d: &Drawing| d.pages[page].board.clone().unwrap();
+    let before = board(&routed.drawing);
+    let only = Some(HashSet::from([before.routes[0].tracks[0]]));
+    let shorten = Shorten { only };
+    let steps = shorten_steps(&routed.drawing, &shorten, &routed.engines);
+    assert_eq!(steps % routed.engines.len(), 0);
+    for at in 1..=3 {
+        let job = ImproveJob::new(Asked {
+            drawing: routed.drawing.clone(),
+            footprints: routed.footprints.clone(),
+            engines: routed.engines.clone(),
+            steps,
+            shorten: Some(shorten.clone()),
+        });
+        let watch = job.clone();
+        job.start().unwrap().go_with(&mut |n| {
+            if n == at {
+                watch.stop();
+            }
+        });
+        if let Some(run) = job.start() {
+            run.go();
+        }
+        assert_eq!(job.status().state, State::Done, "at {at}");
+        if let Some(found) = job.found() {
+            let after = board(&found.drawing);
+            assert!(before.routes[1..].iter().all(|r| r.intact(&after)));
+        }
+    }
 }

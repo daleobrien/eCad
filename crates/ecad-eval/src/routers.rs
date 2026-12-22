@@ -143,6 +143,7 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
             budget: usize::try_from(budget.most).unwrap_or(usize::MAX),
             finish: false,
             from: None,
+            shorten: None,
         };
         let out = improve(ask, &mut || budget.go_on(), &mut |_| {});
         return Routed {

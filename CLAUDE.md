@@ -62,7 +62,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   push fallback, `overlap.rs` a via in pads overlapping on opposite faces,
   `job.rs` the jobs the Route and Improve buttons and the server run, `improve/`
   swaps and reroutes tried over and over, kept when the whole board scores
-  better),
+  better; `shorten.rs` in it is Shorten Tracks, without the swaps),
   `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);

@@ -2476,3 +2476,12 @@ history.
 - `quick` with each engine alone (90 s a board at most, 1 thread): the same copper on all 75 lines that finished both times. Maze 1.5 times as fast, PathFinder 1.2, Topological 1.1; two boards PathFinder was killed on now finish. Not run through `core`.
 - No saved field.
 - Tests: `engine/tests.rs` (`where_no_via_fits_is_as_asked_cell_by_cell`), `topo/space.rs` (`triangles_found_together_are_as_asked_one_by_one`).
+
+### 2026-12-23 — Maze looks round the end before it searches
+
+- Maze searches from the start, so with the end boxed in it looked at every cell the start can reach before giving up. That was most of its time on crowded boards: 92% on `Cyclometer_v1`, 68% on `moco-rd501`. The boxed-in side was a handful of cells: 203 looked at from the smaller sides against 26 million.
+- `engine/reach.rs`: `find_path` first spreads out from the end, over at most `LOOK_FIRST` states. If it runs out, there's no way, and what's left is where the way gets stuck, which rip-up and the reason shown go by: the cell nearest the end that the start can reach (`Grid::cut_off`), found by trying cells round the end, nearest first. It's the point the whole search gave, but where two cells are exactly as near.
+- Route on the laptop at 12 threads, 12 boards: 49.4 s → 37.5 s; `Cyclometer_v1` 15.2 s → 5.5 s. Boards where everything routes gain nothing. With the two entries before, 199 s → 37.5 s, 5.3 times as fast.
+- `quick`, each engine alone (90 s a board at most) and Route (2,500 steps, 150 s at most): the same copper on all 102 lines that finished both times. Those runs shared the machine, so their times aren't given. Not run through `core`; with the copper the same, `baseline.json` stands but for its times.
+- No saved field.
+- Tests: `engine/tests.rs` (`a_look_round_the_end_first_finds_what_the_search_alone_does`: 400 random grids, the same way or the same place stuck).

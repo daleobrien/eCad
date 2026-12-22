@@ -8,6 +8,7 @@ mod demand;
 mod maze;
 mod negotiate;
 mod order;
+mod reach;
 mod stage;
 #[cfg(test)]
 mod tests;

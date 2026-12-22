@@ -12,6 +12,7 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use super::demand::{DemandMap, Wanted};
+use super::reach::{Grid, LOOK_FIRST};
 use super::stage::{Finder, Ready, Staged};
 use super::{thread, thread_layers, BandShaper, Can, Job, Run, THREAD_SLACK};
 use crate::board::CopperLayer;
@@ -31,7 +32,7 @@ const VIA: u8 = 8;
 const START: u8 = 9;
 
 /// The eight steps, as (columns, rows); the even ones are straight.
-const STEPS: [(i64, i64); 8] = [
+pub(super) const STEPS: [(i64, i64); 8] = [
     (1, 0),
     (1, 1),
     (0, 1),
@@ -171,6 +172,25 @@ impl Window {
             cell(p.x - self.origin.x, self.nx),
             cell(p.y - self.origin.y, self.ny),
         )
+    }
+
+    /// The cell a `step` (columns, rows) from `cell`, if it's in the window.
+    pub(super) fn beside(&self, cell: (usize, usize), step: (i64, i64)) -> Option<(usize, usize)> {
+        let i = usize::try_from(cell.0 as i64 + step.0).ok()?;
+        let j = usize::try_from(cell.1 as i64 + step.1).ok()?;
+        (i < self.nx && j < self.ny).then_some((i, j))
+    }
+
+    /// The cells `ring` columns or rows from `cell`, whichever is more.
+    pub(super) fn ring(&self, cell: (usize, usize), ring: usize) -> Vec<(usize, usize)> {
+        let r = ring as i64;
+        let mut steps: Vec<(i64, i64)> = (-r..=r).flat_map(|d| [(d, -r), (d, r)]).collect();
+        steps.extend((1 - r..r).flat_map(|d| [(-r, d), (r, d)]));
+        if r == 0 {
+            steps.truncate(1);
+        }
+        let beside = |step| self.beside(cell, step);
+        steps.into_iter().filter_map(beside).collect()
     }
 
     /// `cell` and the cells round it, nearest `p` first.
@@ -427,6 +447,30 @@ pub(crate) fn find_path(
     prefer: bool,
     toll: Option<&dyn Toll>,
 ) -> Result<Vec<usize>, NoWay> {
+    let grid = Grid {
+        window,
+        shut,
+        no_via,
+    };
+    find_path_after(LOOK_FIRST, job, &grid, ends, prefer, toll)
+}
+
+/// [`find_path`] on `grid`, after looking at up to `look_first` states
+/// round the end for whether it's boxed in ([`Grid::cut_off`]). With 0 it
+/// only searches; what it finds is the same.
+pub(super) fn find_path_after(
+    look_first: usize,
+    job: &Job,
+    grid: &Grid,
+    ends: ((Pt, u32), (Pt, u32)),
+    prefer: bool,
+    toll: Option<&dyn Toll>,
+) -> Result<Vec<usize>, NoWay> {
+    let &Grid {
+        window,
+        shut,
+        no_via,
+    } = grid;
     let maze = &tuning::current().maze;
     let via_cost = tuning::current().topo.via_cost;
     let (from, to) = ends;
@@ -521,6 +565,14 @@ pub(crate) fn find_path(
         return Err(NoWay {
             reason: "The end is too close to another net's copper".into(),
             near: first_of(to.1).map(|layer| (to.0, layer)),
+        });
+    }
+
+    let starts: Vec<usize> = heap.iter().map(|open| open.state as usize).collect();
+    if let Some(s) = grid.cut_off(&starts, &goals, to.0, look_first) {
+        return Err(NoWay {
+            reason: NO_WAY.into(),
+            near: Some((window.at(window.cell(s % n)), stack[s / n])),
         });
     }
 

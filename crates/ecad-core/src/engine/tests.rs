@@ -872,3 +872,61 @@ fn where_no_via_fits_is_as_asked_cell_by_cell() {
         }
     }
 }
+
+#[test]
+fn a_look_round_the_end_first_finds_what_the_search_alone_does() {
+    let router = thread_router(false);
+    let setup = maze_setup(vec![CopperLayer::Top, CopperLayer::Bottom]);
+    let style = |_| Style::Diagonal;
+    let job = Job {
+        router: &router,
+        setup: &setup,
+        style_of: &style,
+    };
+    // Boards of 40 by 40 cells, more and more of them closed at random.
+    let outline = [Pt::ORIGIN, Pt::new(3.9, 0.0), Pt::new(3.9, 3.9)];
+    let window = maze::Window::round(outline[0], outline[2], &outline, None).unwrap();
+    let mut seed = 7u64;
+    let mut chance = move || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (seed >> 33) as f64 / (1u64 << 31) as f64
+    };
+    let (mut found, mut boxed_in) = (0, 0);
+    for board in 0..400 {
+        let closed = 0.2 + 0.4 * f64::from(board) / 400.0;
+        let mut some =
+            |odds: f64| -> Vec<bool> { (0..window.cells()).map(|_| chance() < odds).collect() };
+        let shut = vec![some(closed), some(closed)];
+        let grid = reach::Grid {
+            window: &window,
+            shut: &shut,
+            no_via: &some(0.95),
+        };
+        // Off the lattice, so no two cells are as near the end.
+        let ends = ((Pt::new(0.52, 0.61), 1), (Pt::new(3.013, 2.927), 1));
+        let alone = maze::find_path_after(0, &job, &grid, ends, false, None);
+        // An end boxed in by fewer states than this is seen to be.
+        for look in [10, 100, 400] {
+            match (
+                &alone,
+                maze::find_path_after(look, &job, &grid, ends, false, None),
+            ) {
+                (Ok(path), Ok(same)) => assert_eq!(*path, same),
+                (Err(no), Err(same)) => {
+                    assert_eq!(no.reason, same.reason);
+                    // The layer may differ, where the cell is open on both.
+                    assert_eq!(no.near.map(|n| n.0), same.near.map(|n| n.0), "{board}");
+                }
+                (alone, other) => panic!("board {board}: {alone:?}, then {other:?}"),
+            }
+        }
+        match &alone {
+            Ok(_) => found += 1,
+            Err(no) if no.reason == maze::NO_WAY => boxed_in += 1,
+            Err(_) => {}
+        }
+    }
+    assert!(found > 50 && boxed_in > 50, "{found} and {boxed_in}");
+}

@@ -15,8 +15,9 @@
 eCad is a rewrite of Octopus eCad, a schematic editor I wrote in Objective-C
 between 2002 and 2006, and later in Swift and AppKit. It is now a Rust program
 on [GPUI](https://www.gpui.rs), packaged as a macOS app. The earlier sources
-have left the repository; the port's phases and progress log are in the
-[port plan](docs/rust-port-plan.md).
+have left the repository; the port's decisions and the progress log are in
+[the progress log](docs/rust-port-plan.md), and what's next is in the
+[roadmap](docs/roadmap.md).
 
 ## Quick start
 
@@ -43,7 +44,8 @@ place a numbered, linked copy.
 | [The parts library](docs/library.md) | `Library/`, making and saving parts, KiCad import, upgrading files |
 | [File formats](docs/file-formats.md) | `.ecad`, `.ecadpart`, `.ecadfoot`, eCad's own files, exports and imports |
 | [History](docs/history.md) | Octopus eCad, the ports, and how the cover is drawn |
-| [Rust port plan](docs/rust-port-plan.md) | Phases, decisions and the progress log |
+| [Roadmap](docs/roadmap.md) | What was built in what order, and what's left for later |
+| [Progress log](docs/rust-port-plan.md) | The Rust port's decisions, and each step since |
 
 ## How it works
 

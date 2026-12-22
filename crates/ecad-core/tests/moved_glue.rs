@@ -1,5 +1,5 @@
-//! What moved from the app into core for the server (A2 of
-//! `docs/server_plan.md`), on the two-part KiCad board: the footprint
+//! What moved from the app into core for the server (A2 in
+//! `docs/roadmap.md`), on the two-part KiCad board: the footprint
 //! cache, the worked-out copper, the cost drills, an SVG page as exported,
 //! and reading a board file with its project's rules.
 

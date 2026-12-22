@@ -2,16 +2,16 @@
 
 One order for the work: the schematic (S), the board (P), the routing
 engines and algorithms (R), the window (U), the KiCad import and routing
-evals (K, E), the part store (L), and next the server
-([`server_plan.md`](server_plan.md), A). Every plan before the server's is
-done and deleted (they are in git history, up to 2026-12-21); what each step
+evals (K, E), the part store (L) and the server (A). Every stage is done and
+its plan deleted (they are in git history, up to 2026-12-22); no plan is
+open, and what's left is under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
 other, so this order followed the dependencies and reached a usable board
 early.
 
 Phase numbers refer to the plans: **S2** is schematic Phase 2, **P4** is PCB
-Phase 4. Tick items off in the open plan itself; this page only says when.
+Phase 4. While a plan is open, tick items off in it; this page only says when.
 
 ## Why this order
 
@@ -161,8 +161,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   HTTP and the command line. Read-only commands first, then routing
   jobs, then edits (moving what edits need out of `SheetView` into core).
 
-(See [`server_plan.md`](server_plan.md), which also says which Claude
-model and effort suits each step.)
+(Done; the plan is deleted. How to use it is in [`server.md`](server.md).)
 
 ## Later
 
@@ -178,7 +177,23 @@ Left over from the finished plans, each to be planned when wanted:
   activity bar's order customisable. Five checks by hand of U1–U7 were
   never ticked: every activity opens and works, tear off and route from a
   floating palette, parking when focus changes, Cmd-K's actions, the
-  Properties table's buttons.
+  Properties table's buttons. From the port: a toolbar you can customise
+  (reorder, add, remove), and errors shown in the window where they only go
+  to the log now (a failed autosave, say).
+- **Server:** routing a file in one `call` (`route` with a `path` and a file
+  to write); the app as a client of a running server (two windows, or
+  another machine); live updates pushed to clients when a drawing changes
+  (server-sent events, MCP resource notifications); a web front end on the
+  HTTP API; `ecad-eval` run through the server instead of its own child
+  processes.
+- **Board:** adding and deleting corners of the board's outline; editing
+  its thickness, copper, mask colour and finish, which the details only show.
+- **Library:** adding a row of numbered pins along a side in one go.
+  Footprints imported from KiCad before format v3 lack the layers and pad
+  details dropped then, until they're imported again.
+- **Platforms:** Linux as a real target (a CI job, a `.desktop` file and
+  MIME type; paths and shortcuts are ready); Finder previews (Quick Look and
+  thumbnails); PNG export.
 - **Routing evals:** see Left for later in [`evals.md`](evals.md).
 
 ## Keeping this page current

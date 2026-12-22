@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open plan: `server_plan.md`.
+- Follow the stage order in `docs/roadmap.md`. No plan is open.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -14,7 +14,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - User-facing changes go in `docs/using.md` (parts library: `docs/library.md`).
 - Every module starts with a `//!` doc saying what it holds; keep it accurate
   and write one for new files. That is the source map, not this file.
-- Ignore `build/`, `eCad.app` (from `make app`), `Plan.md` (Swift era).
+- Ignore `build/`, `eCad.app` (from `make app`).
 
 ## Layout
 

@@ -1,264 +1,23 @@
-# eCad — Rust + GPUI port plan
+# eCad — Rust + GPUI port and progress log
 
-**Status:** the Rust + GPUI port has landed the schematic editor, the PCB
-editor, exports and KiCad import (Phases 0–7). The Swift sources are no longer
-in the repository. This document keeps the phase plan and a dated progress log.
+The port from Swift to Rust and GPUI is finished, and the Swift sources are
+no longer in the repository. This page keeps the decisions that still hold
+and the dated progress log, which carries on for all work since. What's done
+and what's left is in [`roadmap.md`](roadmap.md); how the files look is in
+[`file-formats.md`](file-formats.md). The port's phases (0–9, named in the
+early log entries) and the other finished plans the log names are in git
+history.
 
 ## Decisions
 
-- **Schematic-first.** Get a working schematic editor on GPUI before the PCB.
-- **In-place conversion.** The Rust workspace lived at the repo root next to
-  the Swift sources until those were removed after the port. The Swift app
-  stayed until parity, then was deleted.
-- **New file format + one-off converter.** We are free of byte-for-byte
-  `Codable` compatibility. The old drawing and library were converted once with
-  a temporary `Tools/ecad_convert.py`, which has since been removed.
-- **Nightly toolchain.** GPUI tracks recent nightly; pinned in `rust-toolchain.toml`.
-
-## Goals and non-goals
-
-Goals (this arc): open/edit/save drawings, draw and wire a schematic, parts
-library sidebar, part details panel, netlist, design check, title block.
-
-Non-goals (for now): PCB layout, routing, Gerber/drill export, KiCad import,
-Quick Look, macOS "Versions" browsing, cross-app drag and drop.
-
-## What the Swift app is
-
-~9,000 lines of AppKit: a document-based app (`NSDocument`, autosave, versions,
-snapshot undo) with a custom-drawn canvas (`SheetView`, `BoardView`), an
-`NSOutlineView` library sidebar, an inspector, and a toolbar. Persistence is
-`Codable` → minified, gzip-compressed JSON. Text metrics come from AppKit;
-Gerber text from CoreText.
-
-## Target architecture
-
-```mermaid
-graph TD
-    APP["ecad-app binary: GPUI views, windows, menus"] --> CORE["ecad-core: model, geometry, netlist, formats"]
-    APP --> GPUI["gpui"]
-    CORE --> SERDE["serde / serde_json"]
-    CORE --> FMT["flate2 gzip"]
-    CORE --> KURBO["kurbo geometry"]
-```
-
-`ecad-core` is UI-agnostic and unit-tested; it ports almost line-for-line from
-the Swift model and algorithms. `ecad-app` owns windows, drawing and input.
-
-### Layout
-
-```
-Cargo.toml                 workspace
-rust-toolchain.toml        nightly
-crates/ecad-core/src/      model, geometry, netlist, checks, file formats
-crates/ecad-app/src/       main, settings, sheet_view/, render/, toolbar/
-Resources/                 Info.plist, eCad.icns and its SVG sources
-Library/                   parts and footprints in the new format
-```
-
-### Dependencies
-
-- `gpui = "=0.2.2"` — pin even patch releases; the API is pre-1.0.
-- `serde`, `serde_json` — new file format.
-- `flate2` — gzip (replaces the hand-rolled `Gzip.swift`).
-- `kurbo` — affine/beziers/bounds for the model (when the model lands).
-
-## The new file format
-
-Same JSON values as before, with **snake_case keys** and a small envelope:
-
-```json
-{"format": "ecad.drawing", "version": 2, "body": { "...": "..." }}
-```
-
-Formats: `ecad.drawing` (`.ecad`), `ecad.part` (`.ecadpart`),
-`ecad.footprint` (`.ecadfoot`). Files are gzip-compressed, as before.
-
-Each format has its own version (`DRAWING_VERSION`, `PART_VERSION`,
-`FOOTPRINT_VERSION`). Loading checks the format and version: a file **newer**
-than the app is refused with a message, and an **older** one is migrated up
-(version 1 — the old Swift camelCase format — is upgraded by snake-casing keys,
-so pre-converter files open with their real values). A bare body with no
-envelope still opens, taking its version from a legacy in-body `version`.
-`document::inspect` reads a file's format and version without decoding it.
-
-A drawing also saves the editor's **view** in its body (`view: { page, centre,
-zoom, show_library, show_inspector, inspector_tab, library_collapsed,
-selection }`). Adding an optional field like this does not need a version bump:
-a drawing without `view` opens with the defaults, and an older build ignores
-the key it does not know.
-
-The old files were converted once with a temporary script (gzip/plain JSON in,
-snake_case keys and the envelope out, leaving points, colours, enum strings and
-UUIDs untouched). That script and the Swift-era Python generators in `Tools/`
-have been removed; the converted drawing and the whole `Library/` are committed
-in the new format.
-
-## Phases
-
-### Phase 0 — Bootstrap (done)
-Cargo workspace, nightly pin, `Info.plist`, `Makefile`, CI rewrite.
-
-### Phase 1 — Walking skeleton (done)
-GPUI window, app menu, an empty A3 sheet with the alignment-dot grid.
-
-### Phase 2 — Core model (next)
-Port `Model.swift`, `Geometry.swift` (done), `Gzip` (→flate2), `Netlist`,
-`WireTidy`, `DesignCheck`, `PinTable`, `Footprint`, and the new file
-serialization. Port the XCTest suite to `#[test]`. Validate by converting a real
-library and drawing, loading, and re-saving.
-
-Deliverable: `cargo test` green; `ecad-core` loads the converted files.
-
-### Phase 3 — Schematic canvas
-Sheet with grid, all primitives, pins, wires, net labels, title block.
-Selection, hover, move, control-point drag, rubber band, snapping,
-zoom/pan/fit; wire mode; rotate/flip/fill; in-place text edit; clipboard;
-group/explode. This is the largest phase and lands in sub-steps (render-only →
-selection → move/edit → wire → text → clipboard).
-
-### Phase 4 — Window chrome
-Library sidebar (folder tree with fold, part names without the extension,
-symbol preview while dragging, drag-to-sheet and click-to-place — done;
-search/narrowing still to do), part details and pin table, board inspector stub,
-page tabs, toolbar, Find, Check Design panel, title block editor, pin-table
-dialog. Then this arc is feature-complete for schematic work.
-
-### Phase 5 — PCB editor
-The PCB is drawn as a box **on the sheet**: board millimetres scaled by the
-board's `scale`, with board (0, 0) at `origin`, matching the Swift `BoardView`.
-Footprints come from `Library/Footprints` by name.
-
-- **5a (render, done):** the area panel, board shape, footprints (silkscreen,
-  copper pads, drill holes, reference), tracks coloured per copper layer and
-  vias — read-only.
-- **5b (placement, done):** select and drag footprints (grid snap, ⌥ fine),
-  rotate (R / ⌘R), flip to the bottom, drag board-outline corners, band select,
-  and the board details panel (size, scale, stack-up).
-- **5c (routing, done):** route tracks with 45° bends, switch layer (L), drop
-  vias (V), snap to pads and corners; track width and clearance.
-- **5d (copper + checks, done):** ported `BoardCopper` connectivity, the
-  ratsnest, and board DRC (clearance/shorts); zone-fill rendering still to come.
-- **5e (manufacturing, done):** Gerber X2 copper/mask/paste/silk/edge, an
-  Excellon drill file, positions + BOM CSVs and a fabrication note; the board
-  inspector shows the stack-up and edits scale, size and placement side/rotation.
-
-### Phase 7 — Polish
-
-- **Toolbar icons + tooltips (done):** the toolbar buttons are now canvas-drawn
-  vector icons (a `render::Icon` set drawn with `PathBuilder` on a 24×24 grid,
-  ported from the Swift `ToolbarIcons`) with hover tooltips, replacing the text
-  labels so the bar fits a narrow window. Less-used actions also live in the
-  menus.
-- Native feel: **autosave + debounce (done)** and an **Edit menu with
-  Undo/Redo/Find and key equivalents (done)**; still to do: print via PDF, app
-  icon, accessibility labels.
-- **File menu commands (done):** menu clicks now reach the drawing window even
-  when AppKit doesn't report an active window (the global action handlers fall
-  back to the single open window), and **File ▸ Open Recent** is a submenu of
-  the ten most recent drawings (its own action per path, since GPUI's `actions!`
-  only makes unit actions), with **Clear Menu** and a disabled "No Recent
-  Files" when empty. Menu work is deferred to the end of the current
-  effect cycle, because GPUI dispatches actions from inside the active window's
-  update, where re-entering that window fails. Failures are logged instead of
-  silently doing nothing. The window title now follows the loaded drawing.
-- **Window autosave/restore (done):** size and position are saved to
-  `~/Library/Application Support/eCad/window_state.txt`.
-
-### Phase 8 — Cross-platform and parity (from the Nov 2026 review)
-
-1. **Linux groundwork (done):** shortcuts use GPUI's `secondary` modifier (⌘ on
-   macOS, Ctrl elsewhere); a `paths` module picks per-platform data and state
-   folders (XDG on Linux); the library is found at run time (`ECAD_LIBRARY`, a
-   source checkout, or the user's data folder seeded from the app's bundled
-   copy) instead of from a compile-time path; every save is atomic
-   (`ecad_core::fsutil::write_atomic`).
-2. One `Tool` enum instead of the wire/pan/routing flags, and a catalogue of
-   toolbar items backed by GPUI actions (shared with menus and key bindings).
-3. Separate schematic and PCB toolbar layouts that swap with context, then a
-   Customise sheet (reorder, add, remove, restore defaults) and an overflow
-   menu.
-4. Robustness: `Arc` undo snapshots, chrome hit-testing from layout instead of
-   pixel constants, visible error prompts, open-in-new-window, Finder
-   `open_urls`, quit with unsaved changes.
-5. Board parity: the remaining board settings in the inspector, outline point
-   add/delete, board colour.
-6. Ubuntu CI job, Linux packaging (`.desktop`, MIME type) and a command palette
-   standing in for the menubar on Linux.
-
-### Phase 9 — Full KiCad footprints (from the Nov 2026 footprint review)
-
-A KiCad footprint carries more than pads and front silkscreen: each face's
-silkscreen, fab and courtyard drawing, user layers, the reference and value
-text, attributes (SMD or through-hole, left out of the BOM or positions, not
-fitted) and pad details (rounded corners, slots, offset holes, mask and paste
-margins, custom shapes). A footprint's layers are its own: its front is the
-face its part sits on, so a footprint on the bottom puts its front drawing on
-the bottom.
-
-1. **Import everything (done):** KiCad 5's `module` arcs (centre, start,
-   angle) and 6+'s three-point arcs; graphics on every silkscreen, fab,
-   courtyard and user layer, by face; `fp_text` and `property` text; `attr`;
-   pad slots, offsets, corner ratio, margins, paste and mask presence, and
-   custom pads as a rectangle round their shapes.
-2. **Footprint format v3 (done):** `silk` became `graphics`, each tagged with
-   its layer and face, plus `texts` and `attributes`; a v2 file's silkscreen
-   becomes front silkscreen as it loads. The footprint types moved to
-   `ecad_core::footprint`.
-3. **Show it on the board (done):** each face's silkscreen on the board face it
-   lands on, the far face faint like far copper; the reference and value where
-   the footprint puts them (KiCad's `%R`, `${REFERENCE}`, `%V` and `${VALUE}`
-   too), the reference in the middle otherwise; **Show** switches in the PCB's
-   details for the fab, courtyard and user layers, off by default and saved
-   with the view. Text is drawn upright: turned text waits on shaped-text
-   rotation.
-4. **Manufacturing (done):** paste only on pads that have it, each pad's mask
-   and paste margins (0.05 mm mask, no paste margin by default), its corner
-   radius, slots routed in the drill files (Excellon `G85`), offset holes, and
-   board-only, not-fitted and excluded parts left out of the BOM and positions
-   file. Each face's silkscreen goes to the Gerber for the face it lands on.
-   (File ▸ Export ▸ BOM still lists every part: it doesn't look at
-   footprints.)
-5. **Courtyards (done):** automatic placement keeps footprints clear of each
-   other's courtyards (pads and silkscreen for a footprint without one); the
-   design check warns where two parts' courtyards overlap on one face.
-6. **Re-import:** footprints converted before step 1 lack what was dropped;
-   they need importing again from their `.kicad_mod` files.
-
-### Later
-PDF/PNG export, print, app icon, accessibility labels, App-bundle polish. The
-original Swift sources have been removed from the repository.
-
-## Build and packaging
-
-- `make build` / `make run` / `make test` wrap cargo.
-- `make app` builds `eCad.app` in the project folder (binary + `Info.plist` + icon,
-  ad-hoc `codesign`).
-- Bundle id `com.daleobrien.eCad`; UTIs for `.ecad`, `.ecadpart`,
-  `.ecadfoot` are declared without `NSDocumentClass`.
-
-## CI
-
-`.github/workflows/build.yml` installs nightly, then runs
-`cargo build`, `cargo test`, `cargo clippy`, and `make app`.
-
-## Testing strategy
-
-- Port every existing XCTest (nets, wire tidy, library links, numbering, pin
-  tables, gzip round-trip, JSON round-trip, older files, S-expressions, KiCad
-  footprint names, 45° routing, ratsnest).
-- Golden fixtures: compare the Rust renderer against reference PNG/PDF exports
-  for sample drawings.
-
-## Risks
-
-- **GPUI churn.** Pin the exact version; expect renames between minor releases.
-- **Text metrics.** cosmic-text vs Core Graphics will differ slightly; accept
-  small differences, keep layout logic in the model.
-- **Export text.** PDF/PNG/Gerber text needs a non-GPUI text backend
-  (cosmic-text + tiny-skia / pdf writer) when those phases land.
-- **Native gaps.** File panels, print, clipboard use GPUI APIs where present and
-  a thin `objc2` bridge otherwise.
+- **`ecad-core` has no UI.** The model, geometry, netlist, checks and formats
+  are there and unit-tested; `ecad-app` owns windows, drawing and input.
+- **The file format is our own.** It isn't bound to what Swift's `Codable`
+  wrote; version 1, the Swift app's camelCase files, is migrated on load.
+- **Nightly toolchain.** GPUI tracks recent nightly; `rust-toolchain.toml`
+  sets it.
+- **GPUI is pinned to an exact version** (in `Cargo.toml`): its API is
+  pre-1.0, and minor releases rename things.
 
 ## Progress log
 
@@ -2615,7 +2374,9 @@ original Swift sources have been removed from the repository.
 - A piece from a pad nearer the edge than that gap may be as near as the pad is, and no nearer.
 - `ecad-eval cases`, `edge`: Route, Improve and topological alone 1 → 5 of 5, Maze and PathFinder 0 → 3; the two they miss are openings as narrow as the `gap` ones they miss. The same copper as before on every other case. `cases/known.txt` is shorter by those.
 - Not covered: tracks drawn by hand, a bundle's lanes, length tuning and push and shove still check only copper.
-- Not yet run through the corpus: `core` is running, `train` is to follow on EC2.
+- `train` on EC2 (176 boards, 5,000 steps, 64 jobs of 1 thread, `c8g.24xlarge`, `--limit 600`; `edge-train-before` → `edge-train-after`): **better** for all four routers. Problems at the board's edge or off it: Route 44 → 0, topological 34 → 0, Maze 40 → 0, PathFinder 41 → 0. Route: breaking rules 31 → 14, clean 25 → 29, open ratio 0.995, quality ratio 1.000, time ratio 1.007. `core` on the laptop says the same (Route 15 → 0, clean 6 → 8, time ratio 1.030).
+- Worse for Route: `GB-BENCH-G1` leaves 125 open, was 98, with 2 rule problems, was 15 (its step budget stops it both times), and `BLDCM-MCU` 34, was 32, with 2, was 5. Not looked into further.
+- `baseline.json` isn't written again: that takes a `core` run on EC2.
 - No saved field.
 - Tests: `route/tests.rs` (`a_track_keeps_to_the_board_and_off_its_edge`), `band/tests.rs` (`a_path_round_a_notch_isnt_straightened_across_it`), and the drawn cases.
 
@@ -2627,3 +2388,9 @@ original Swift sources have been removed from the repository.
 - On copies of 36Keys: as saved (4 open), 1193.5 mm, 59 vias and 129 bends to 1189.7, 57 and 105 in 11 s; with its tracks cleared and routed once by the default engine, 1397.4 mm, 79 vias and 198 bends to 1344.3, 64 and 151 in 15 s. Design Check found no errors before or after either.
 - Not run through the eval, and not a server command yet. No saved field.
 - Tests: `improve/tests.rs` (wandering routes laid shorter, only those asked for, hand-changed tracks and open connections left), `job/improve/tests.rs` (some routes only, stopped and carried on), `improve_card/tests.rs`.
+
+### 2026-12-22 — Finished plans tidied away
+
+- Deleted `docs/server_plan.md` (A1–A7 done) and `Plan.md` (the Swift-era feature plan); both are in git history before this commit. This page lost the port's phases, goals and first architecture, and keeps the decisions and the log.
+- Checked the old phases against the code: what isn't built is in the roadmap's Later list (server, platforms, board, library and window items).
+- No code changed beyond a `//!` doc. No saved field.

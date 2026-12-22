@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the Connections card (Route, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths, Advanced with the Engine row, Show: Bundle, Congestion, New router) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the Connections card (Route, Improve, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths, Advanced with the Engine row, Show: Bundle, Congestion, New router) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -1332,7 +1332,7 @@ the same control: a grey strip with the chosen option raised in white.
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
-- **Routing runs in the background.** Route, Fix faulty, Suggest, Sketch,
+- **Routing runs in the background.** Route, Improve, Fix faulty, Suggest, Sketch,
   Re-route, **Tab** and letting go of a dragged
   route are worked out away from the screen, so the window keeps
   answering. While one runs, the toolbar shows what it is, how far it's
@@ -1458,6 +1458,22 @@ the same control: a grey strip with the chosen option raised in white.
   When no way routes anything there is nothing to lay: the card lists
   each engine's reasons instead (a clearance one says which part to
   move, and by how much), and each way that failed is listed on its own.
+- **Improve.** **Improve**, beside Route, works on the whole board, routed
+  or not. It routes what's open, then swaps pins and lays routes again,
+  over and over, and keeps what makes the board as a whole better: fewer
+  rules broken first, then fewer connections left to route, then a lower
+  score (length, vias and bends). It makes the same swaps the card's
+  **Swaps** lists, but judges them by routing them. Tracks drawn or changed
+  by hand stay, so do the routes of nets with a pair or a length to keep,
+  and parts never move. It works on a copy: the card shows the board now
+  beside the best found so far, and the swaps made. The button fills up as
+  it goes, and it often ends well before 100%, when nothing helps any more.
+  Click it (■) to stop; **Resume** carries on from the best board. **Keep**
+  (or **Return**) takes the better board, routes and swaps together, as one
+  undo; its swaps are then under Swaps to review. **×** (or **Esc**) leaves
+  the board as it was. A small board takes a minute or so and a large one
+  many. Changing the drawing drops it; saving doesn't. It's also **Improve
+  routing** in ⌘K.
 - **Sketch a path.** **Sketch** in the Connections card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the

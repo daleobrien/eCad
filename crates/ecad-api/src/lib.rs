@@ -104,6 +104,7 @@ impl Api {
                 export::export(s, roots, &args)
             })?),
             C::Route(args) => Reply::Route(self.route(&args)?),
+            C::Improve(args) => Reply::Improve(self.improve(&args)?),
             C::JobStatus(args) => Reply::JobStatus(self.job_status(&args)?),
             C::JobWait(args) => Reply::JobWait(self.waiter(&args)?.wait(&mut |_| {})),
             C::JobStop(args) => Reply::JobStop(self.job_stop(&args)?),

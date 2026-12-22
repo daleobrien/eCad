@@ -228,6 +228,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     ),
     // The activities' buttons
     cmd("route-all", "Route all or selected", "Route", None, Board),
+    cmd("improve", "Improve routing", "Route", None, Board),
     cmd("suggest", "Suggest routes", "Route", None, Board),
     cmd("fix-faulty", "Fix faulty routes", "Route", None, Board),
     cmd("sketch", "Sketch a route", "Route", None, Board),

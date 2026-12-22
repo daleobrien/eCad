@@ -139,7 +139,7 @@ only. A `path` to a KiCad board doesn't work; import it first.
 
 ## Commands
 
-All 40 commands, in groups. Names are exact: they're the MCP tool names,
+All 41 commands, in groups. Names are exact: they're the MCP tool names,
 the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 `read_written` (see [Large replies over MCP](#large-replies-over-mcp)).
 
@@ -165,12 +165,13 @@ the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 | Checks | `costs` | A rough cost and making time, with more or fewer layers. |
 | Export | `export` | Manufacturing files, PDF, one SVG page, BOM or netlist. |
 | Routing | `route` | Start a routing job for the board's connections. |
+| Routing | `improve` | Start a job that swaps pins and lays routes again to make the whole board better. |
 | Routing | `job_status` | How far a routing job has got. |
 | Routing | `job_wait` | Wait for a job to end, or for `timeout_s`. |
 | Routing | `job_stop` | Stop a job and keep the ways found so far. |
 | Routing | `job_resume` | Carry on a stopped job. |
-| Routing | `candidates` | The ways a job found, best first, with their figures. |
-| Routing | `lay` | Lay one way on the board, as one undo step. |
+| Routing | `candidates` | The ways a `route` job found, best first, with their figures. |
+| Routing | `lay` | Lay one way, or an `improve` job's best board, as one undo step. |
 | Edits | `move_part` | Move parts to a place or by a distance. |
 | Edits | `rotate_part` | Turn parts by an angle, or to one. |
 | Edits | `flip_part` | Put parts on the other side, or a given side. |
@@ -220,6 +221,18 @@ its start. `job_status` gives the status at once.
 **Laying a way.** `lay` takes a `way` number from `candidates`; without one
 it lays the best. Once the drawing has changed since the job began, `lay`
 is refused with `conflict`: route again.
+
+**Improving a board.** `improve` with `{"session": "<id>"}` starts a job
+that routes what's open, then swaps pins and lays routes again, over and
+over, keeping what makes the whole board better. Only copper the router
+laid is taken up, and parts never move. Follow it with the same `job_`
+commands. Once it has a better board, `improved` in the job's status gives
+the board's figures `before` and `after`, and the `swaps` it made. `lay`
+puts that board on: its routes, and its swaps on the schematic. A job you
+stopped early can be laid too, or carried on from its best board with
+`job_resume`. It has no ways, so `candidates` refuses it, and so does `lay`
+with a `way`. A large board takes many minutes: `steps` sets about how many
+connections it routes in all, and it often ends sooner, when nothing helps.
 
 A session has one job at a time. An edit while a job runs is refused with
 `conflict`.

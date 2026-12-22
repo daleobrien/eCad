@@ -34,7 +34,7 @@ use std::rc::Rc;
 
 use uuid::Uuid;
 
-use super::{candidates_every, lay, suggest_rip_up};
+use super::{candidates_every, lay, suggest_rip_up, ways_tried};
 use crate::board_copper::BoardCopper;
 use crate::connections::{Connections, End};
 use crate::engine::RouteEngine;
@@ -42,6 +42,7 @@ use crate::footprint::Footprint;
 use crate::model::Drawing;
 use crate::swaps::Swap;
 use crate::topo::Steer;
+use crate::trim::clear_tracks_and_vias;
 use crate::tuning;
 
 use moves::Move;
@@ -70,6 +71,9 @@ pub struct Improve<'a> {
     /// engine every way ([`candidates_every`]), kept if that's better
     /// still. It isn't counted in `budget`.
     pub finish: bool,
+    /// The best board of an earlier run on the same `drawing`, to carry on
+    /// from; what it routed counts in `budget`.
+    pub from: Option<&'a Improved>,
 }
 
 /// What [`improve`] made of a board.
@@ -106,6 +110,23 @@ fn beats(a: &BoardScore, b: &BoardScore) -> bool {
             && a.quality < b.quality - LEAST_GAIN)
 }
 
+/// The steps [`improve`] gets unless told: those Route takes to route all of
+/// the board in `drawing` afresh, counting a step for each connection each
+/// way. 0 without a board, or with nothing on it to join.
+pub fn improve_steps(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    engines: &[&'static dyn RouteEngine],
+) -> usize {
+    let Some(board) = whole::board_of(drawing) else {
+        return 0;
+    };
+    let mut bare = drawing.clone();
+    clear_tracks_and_vias(&mut bare);
+    let connections = BoardCopper::new(&bare, footprints).unrouted().len();
+    connections * ways_tried(board, engines, true)
+}
+
 /// The board in `ask` improved (see the module notes); `None` without a
 /// board. `go_on` is called after each connection routed and stops the
 /// work when it says no, the best so far kept; `found` hears of each new
@@ -116,13 +137,21 @@ pub fn improve(
     found: &mut dyn FnMut(&Improved),
 ) -> Option<Improved> {
     let whole = Whole::new(ask.drawing, ask.footprints)?;
-    let start = Try::new(&whole, ask.drawing.clone(), Vec::new(), Vec::new());
+    let start = match ask.from {
+        Some(from) => Try::new(
+            &whole,
+            from.drawing.clone(),
+            from.swaps.clone(),
+            from.steps.clone(),
+        ),
+        None => Try::new(&whole, ask.drawing.clone(), Vec::new(), Vec::new()),
+    };
     let mut search = Search {
         ask,
         whole,
-        before: start.score,
-        routings: 0,
-        tries: 0,
+        before: ask.from.map_or(start.score, |from| from.before),
+        routings: ask.from.map_or(0, |from| from.routings),
+        tries: ask.from.map_or(0, |from| from.tries),
         go_on,
         found,
     };
@@ -207,7 +236,8 @@ impl Search<'_, '_> {
                 let mut steps = from.steps.clone();
                 steps.push("Route what's open".to_string());
                 let (drawing, open) = (from.drawing.clone(), from.open.clone());
-                match self.route(drawing, &open, *engine, Vec::new(), steps) {
+                let swaps = from.swaps.clone();
+                match self.route(drawing, &open, *engine, swaps, steps) {
                     Ok(next) => {
                         if beats(&next.score, &best.score) {
                             best = next;

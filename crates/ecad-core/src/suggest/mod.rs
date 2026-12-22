@@ -30,7 +30,7 @@ pub use candidates::{
     candidates_using, figures_of, ways_tried, Candidate, Resume, BUS_SHARE, MCTS_SHARE,
     PATHFINDER_SHARE,
 };
-pub use improve::{improve, BoardScore, Improve, Improved};
+pub use improve::{improve, improve_steps, BoardScore, Improve, Improved};
 pub use mcts::{suggest_mcts, Searched, MCTS_KNOT};
 pub use negotiate::{suggest_negotiated, Negotiated};
 pub use nudge::{nudge, nudge_using, nudge_with};

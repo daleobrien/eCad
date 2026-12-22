@@ -98,6 +98,7 @@ fn a_mistake_in_usage_is_exit_2() {
 fn a_command_that_needs_a_session_is_a_mistake_here() {
     for name in [
         "route",
+        "improve",
         "job_wait",
         "lay",
         "undo",

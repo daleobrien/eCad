@@ -334,7 +334,7 @@ fn the_spec_is_served_as_the_one_in_the_checked_in_file() {
     assert_eq!(response.header("content-type"), Some("application/json"));
     assert_eq!(response.json(), ecad_api::spec::openapi());
     let paths = response.json()["paths"].as_object().unwrap().len();
-    assert_eq!(paths, 40 + 1);
+    assert_eq!(paths, 41 + 1);
 }
 
 #[test]

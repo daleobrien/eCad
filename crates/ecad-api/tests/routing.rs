@@ -8,7 +8,7 @@ use common::{copper, Board};
 use ecad_api::reply::*;
 use ecad_api::ErrorCode;
 use ecad_core::connections::Connections;
-use ecad_core::suggest::{best_first, candidates_every};
+use ecad_core::suggest::{best_first, candidates_every, improve, improve_steps, Improve};
 use ecad_core::{document, engine, footprints, BoardCopper};
 use serde_json::json;
 
@@ -187,4 +187,72 @@ fn a_stopped_job_keeps_its_ways_and_resumes_only_on_the_same_drawing() {
     let _: HistoryInfo = board.on("undo", json!({}));
     let resume = json!({"job": job.job});
     assert_eq!(board.refused("job_resume", resume), ErrorCode::Conflict);
+}
+
+#[test]
+fn a_board_is_improved_as_core_would_and_laid_as_one_step() {
+    let mut board = Board::new("improve", "crossed.kicad_pcb");
+    let before = board.text();
+    let drawing = document::load_drawing(board.root.join("board.ecad")).unwrap();
+    let found = footprints::for_board(&drawing, None);
+    let engines = engine::engines();
+    let ask = Improve {
+        drawing: &drawing,
+        footprints: &found,
+        engines,
+        budget: improve_steps(&drawing, &found, engines),
+        finish: false,
+        from: None,
+    };
+    let best = improve(ask, &mut || true, &mut |_| {}).unwrap();
+
+    let began: JobStatus = board.on("improve", json!({}));
+    let job: JobStatus = board.ok("job_wait", json!({"job": began.job, "timeout_s": 600}));
+    assert_eq!((job.kind, job.state), (JobKind::Improve, JobState::Done));
+    let improved = job.improved.expect("a better board");
+    assert_eq!((improved.before.unrouted, improved.after.unrouted), (2, 0));
+    assert_eq!(improved.after.length, best.after.length);
+    assert_eq!(improved.swaps.len(), best.swaps.len());
+    assert!(improved.after.score < improved.before.score || improved.before.unrouted > 0);
+    // It has no ways to list or choose from.
+    let ways = json!({"job": job.job});
+    assert_eq!(board.refused("candidates", ways), ErrorCode::BadArgument);
+    let way = json!({"job": job.job, "way": 0});
+    assert_eq!(board.refused("lay", way), ErrorCode::BadArgument);
+
+    let laid: Laid = board.ok("lay", json!({"job": job.job}));
+    assert_eq!(
+        (laid.name.as_str(), laid.laid, laid.missed),
+        ("Improve", 2, 0)
+    );
+    assert_eq!(laid.session.revision, job.revision + 1);
+    let after: ConnectionList = board.on("connections", json!({}));
+    assert_eq!(after.unrouted, 0);
+    assert_eq!(
+        copper(&board.drawing("improved.ecad")),
+        copper(&best.drawing)
+    );
+    // Laid once: the drawing has moved on.
+    let again = json!({"job": job.job});
+    assert_eq!(board.refused("lay", again), ErrorCode::Conflict);
+    let _: HistoryInfo = board.on("undo", json!({}));
+    assert_eq!(board.text(), before);
+}
+
+#[test]
+fn what_cannot_be_improved_is_refused() {
+    let mut board = Board::new("improve-bad", "crossed.kicad_pcb");
+    let cases = [
+        (json!({"engines": ["best"]}), ErrorCode::BadArgument),
+        (json!({"steps": 0}), ErrorCode::BadArgument),
+        (json!({"nets": ["GND"]}), ErrorCode::BadArgument),
+        (json!({"base_revision": 99}), ErrorCode::Conflict),
+    ];
+    for (args, code) in cases {
+        let args = board.with_session(args);
+        assert_eq!(board.refused("improve", args.clone()), code, "{args}");
+    }
+    let new: Opened = board.ok("new", json!({}));
+    let empty = json!({"session": new.session.id});
+    assert_eq!(board.refused("improve", empty), ErrorCode::NotFound);
 }

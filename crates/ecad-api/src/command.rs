@@ -153,6 +153,14 @@ commands! {
     /// session has one job at a time; the last one's ways go when another
     /// starts.
     route => Route(RouteArgs) -> JobStatus;
+    /// Improve the board, as the app's Improve button does: route what's open,
+    /// then swap pins and lay routes again, over and over, keeping what makes
+    /// the whole board better. Only copper the router laid is taken up; parts
+    /// never move. It runs as a job, as `route` does: follow it with `job_wait`
+    /// or `job_status`, whose `improved` has the best board so far beside the
+    /// one it was given, and put that on with `lay`, even from a job stopped
+    /// early. A large board takes many minutes.
+    improve => Improve(ImproveArgs) -> JobStatus;
     /// How far a routing job has got.
     job_status => JobStatus(JobArgs) -> JobStatus;
     /// Wait for a routing job to end, or for `timeout_s`. The reply is its
@@ -163,15 +171,16 @@ commands! {
     /// left as it is.
     job_stop => JobStop(JobArgs) -> JobStatus;
     /// Carry on a stopped (or failed) routing job. A way stopped partway is
-    /// tried again from its start. A job running or done is left as it is.
+    /// tried again from its start; Improve carries on from its best board. A job running or done is left as it is.
     /// Refused once the drawing has changed.
     job_resume => JobResume(JobArgs) -> JobStatus;
     /// The ways a routing job has found, best first, with their figures, and
-    /// why one of them left connections unrouted.
+    /// why one of them left connections unrouted. For `route`'s jobs only.
     candidates => Candidates(CandidatesArgs) -> CandidateList;
     /// Lay one of the ways a routing job found on the board, the best unless
-    /// told which: every connection it routed, as one undo step. Refused once
-    /// the drawing has changed since the job began.
+    /// told which: every connection it routed, as one undo step. Of an
+    /// `improve` job, put its best board on: its routes, and its pin swaps on
+    /// the schematic. Refused once the drawing has changed since the job began.
     lay => Lay(LayArgs) -> Laid;
     /// Move parts on the board, to a place or by a distance. The laid routes
     /// they carry are laid again; the reply's `board.left` has any that
@@ -382,11 +391,30 @@ pub struct RouteArgs {
     pub base_revision: Option<u64>,
 }
 
+/// What to improve with.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImproveArgs {
+    pub session: String,
+    /// The routing engines to use, by id ("topo", "maze"): each change is
+    /// tried with the first, and with the others when none helps. Default: all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engines: Option<Vec<String>>,
+    /// About the most connections to route in all, trying changes. Default:
+    /// as many as `route` takes for the whole board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub steps: Option<u32>,
+    /// Refused if the drawing has moved on from this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_revision: Option<u64>,
+}
+
 /// A routing job.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct JobArgs {
-    /// The job's id, as `route` gave it.
+    /// The job's id, as `route` or `improve` gave it.
     pub job: String,
 }
 
@@ -401,7 +429,7 @@ pub const MOST_WAIT_S: u32 = 600;
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct JobWaitArgs {
-    /// The job's id, as `route` gave it.
+    /// The job's id, as `route` or `improve` gave it.
     pub job: String,
     /// Seconds to wait at most, up to 600; 0 gives its status now. Default 30.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -424,9 +452,10 @@ pub struct CandidatesArgs {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LayArgs {
-    /// The job's id, as `route` gave it.
+    /// The job's id, as `route` or `improve` gave it.
     pub job: String,
-    /// The way, as `candidates` numbers them. Default: the best.
+    /// The way, as `candidates` numbers them. Default: the best. An `improve`
+    /// job has only its best, so takes none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub way: Option<usize>,
     /// Refused if the drawing has moved on from this revision.

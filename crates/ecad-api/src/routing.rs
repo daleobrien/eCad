@@ -1,7 +1,8 @@
 //! The routing commands: `route` starts a job on a thread of its own
-//! ([`ecad_core::suggest::job`], the app's Route button), `job_status`,
-//! `job_wait`, `job_stop` and `job_resume` follow it, `candidates` lists the
-//! ways it found and `lay` puts one on the board.
+//! ([`ecad_core::suggest::job`], the app's Route button), and `improve` one
+//! as the Improve button does. `job_status`, `job_wait`, `job_stop` and
+//! `job_resume` follow either, `candidates` lists the ways Route found, and
+//! `lay` puts one, or Improve's best board, on the board.
 //!
 //! A session has one job. Its thread is never joined: it holds its own copy
 //! of the drawing and writes no files, so ending the process ends it safely.
@@ -15,18 +16,74 @@ use std::time::{Duration, Instant};
 
 use ecad_core::connections::End;
 use ecad_core::engine::{engines, RouteEngine};
+use ecad_core::suggest::job::improve::{Asked as ToImprove, ImproveJob};
 use ecad_core::suggest::job::{Asked, Job, Run, State, Status};
-use ecad_core::suggest::{self, best_first, Candidate, Suggestion};
+use ecad_core::suggest::{self, best_first, BoardScore, Candidate, Improved, Suggestion};
+use ecad_core::swaps;
 
-use crate::command::{CandidatesArgs, JobArgs, JobWaitArgs, LayArgs, RouteArgs};
+use crate::command::{CandidatesArgs, ImproveArgs, JobArgs, JobWaitArgs, LayArgs, RouteArgs};
 use crate::command::{MOST_WAIT_S, WAIT_S};
 use crate::error::{ApiError, ApiResult};
-use crate::reply::{CandidateList, JobState, JobStatus, Laid, MissedRow, WayRow};
+use crate::reply::{
+    BoardFigures, CandidateList, ImprovedRow, JobKind, JobState, JobStatus, Laid, MissedRow, WayRow,
+};
 use crate::session::Session;
 use crate::{new_id, Api};
 
 /// How often a wait says how far the job has got, and sees it's cancelled.
 const TICK: Duration = Duration::from_millis(200);
+
+/// The jobs there are.
+#[derive(Clone)]
+enum AnyJob {
+    Route(Job),
+    Improve(ImproveJob),
+}
+
+/// One go at either job, for a thread of its own.
+pub(crate) enum AnyRun {
+    Route(Run),
+    Improve(Run<ToImprove>),
+}
+
+impl AnyRun {
+    pub fn go(self) {
+        match self {
+            Self::Route(run) => run.go(),
+            Self::Improve(run) => run.go(),
+        }
+    }
+}
+
+impl AnyJob {
+    fn status(&self) -> Status {
+        match self {
+            Self::Route(job) => job.status(),
+            Self::Improve(job) => job.status(),
+        }
+    }
+
+    fn wait(&self, at_most: Duration) -> Status {
+        match self {
+            Self::Route(job) => job.wait(at_most),
+            Self::Improve(job) => job.wait(at_most),
+        }
+    }
+
+    fn stop(&self) {
+        match self {
+            Self::Route(job) => job.stop(),
+            Self::Improve(job) => job.stop(),
+        }
+    }
+
+    fn start(&self) -> Option<AnyRun> {
+        match self {
+            Self::Route(job) => job.start().map(AnyRun::Route),
+            Self::Improve(job) => job.start().map(AnyRun::Improve),
+        }
+    }
+}
 
 /// A job and what names it in a reply.
 #[derive(Clone)]
@@ -35,7 +92,9 @@ struct Named {
     session: String,
     /// The drawing's revision when it began.
     revision: u64,
-    job: Job,
+    /// The connections it began with.
+    connections: usize,
+    job: AnyJob,
 }
 
 impl Named {
@@ -45,7 +104,13 @@ impl Named {
 
     fn told(&self, status: Status) -> JobStatus {
         let failed = status.state == State::Failed;
+        let (kind, improved) = match &self.job {
+            AnyJob::Route(_) => (JobKind::Route, None),
+            AnyJob::Improve(job) => (JobKind::Improve, job.found()),
+        };
         JobStatus {
+            kind,
+            improved: improved.as_deref().map(improved_row),
             job: self.id.clone(),
             session: self.session.clone(),
             state: state(status.state),
@@ -53,7 +118,7 @@ impl Named {
             done: status.done,
             total: status.total,
             ways: status.ways,
-            connections: self.job.asked().wanted.len(),
+            connections: self.connections,
             revision: self.revision,
             error: failed.then(|| "routing broke off before its end".into()),
         }
@@ -151,17 +216,45 @@ impl Api {
         Ok(status)
     }
 
+    pub(crate) fn improve(&mut self, args: &ImproveArgs) -> ApiResult<JobStatus> {
+        let (status, run) = self.begin_improve(args)?;
+        spawn(run)?;
+        Ok(status)
+    }
+
+    /// Everything `improve` does but the thread.
+    pub(crate) fn begin_improve(&mut self, args: &ImproveArgs) -> ApiResult<(JobStatus, AnyRun)> {
+        let session = self.session(&args.session)?;
+        let engines = ready(session, args.base_revision, args.engines.as_deref())?;
+        let footprints = session.found_footprints();
+        let usual = suggest::improve_steps(&session.drawing, &footprints, &engines);
+        if usual == 0 {
+            return Err(ApiError::bad_argument(
+                "the board has no connections: there's nothing to improve",
+            ));
+        }
+        let steps = match args.steps {
+            Some(0) => return Err(ApiError::bad_argument("`steps` must be 1 or more")),
+            Some(steps) => steps as usize,
+            None => usual,
+        };
+        let open = session.derived().connections.list.len();
+        let job = ImproveJob::new(ToImprove {
+            drawing: session.drawing.clone(),
+            footprints,
+            engines,
+            steps,
+        });
+        begin(session, open, AnyJob::Improve(job))
+    }
+
     /// Everything `route` does but the thread, so a test can hold a job
     /// running for as long as it likes.
-    pub(crate) fn begin_route(&mut self, args: &RouteArgs) -> ApiResult<(JobStatus, Run)> {
+    pub(crate) fn begin_route(&mut self, args: &RouteArgs) -> ApiResult<(JobStatus, AnyRun)> {
         let session = self.session(&args.session)?;
-        session.check_idle()?;
-        session.check_revision(args.base_revision)?;
-        let engines = engines_named(args.engines.as_deref())?;
-        if session.drawing.board_page_index().is_none() {
-            return Err(ApiError::not_found("the drawing has no board"));
-        }
+        let engines = ready(session, args.base_revision, args.engines.as_deref())?;
         let wanted = wanted(session, args)?;
+        let connections = wanted.len();
         let job = Job::new(Asked {
             drawing: session.drawing.clone(),
             footprints: session.found_footprints(),
@@ -169,18 +262,7 @@ impl Api {
             engines,
             push: args.push_aside,
         });
-        let run = job
-            .start()
-            .ok_or_else(|| ApiError::failed("the job wouldn't start"))?;
-        let job = RouteJob(Named {
-            id: new_id(),
-            session: session.id.clone(),
-            revision: session.revision,
-            job,
-        });
-        let status = job.status();
-        session.job = Some(job);
-        Ok((status, run))
+        begin(session, connections, AnyJob::Route(job))
     }
 
     pub(crate) fn job_status(&self, args: &JobArgs) -> ApiResult<JobStatus> {
@@ -203,7 +285,7 @@ impl Api {
 
     /// Everything `job_resume` does but the thread: no run when the job is
     /// running or done, so a stop that came too late does no harm.
-    pub(crate) fn begin_resume(&self, id: &str) -> ApiResult<(JobStatus, Option<Run>)> {
+    pub(crate) fn begin_resume(&self, id: &str) -> ApiResult<(JobStatus, Option<AnyRun>)> {
         let (session, job) = self.with_job(id)?;
         let status = job.status();
         if matches!(status.state, JobState::Running | JobState::Done) {
@@ -233,7 +315,14 @@ impl Api {
         let (session, job) = self.with_job(&args.job)?;
         // Before the ways, so a job said to be done has them all.
         let status = job.status();
-        let found = job.0.job.found();
+        let AnyJob::Route(routing) = &job.0.job else {
+            return Err(ApiError::bad_argument(format!(
+                "job {} improves the board, so has no ways to list: `improved` in its \
+                 job_status has what it found, and lay puts it on",
+                status.job
+            )));
+        };
+        let found = routing.found();
         let order = best_first(&found);
         let best = order.first().copied();
         let missed_of = match args.way {
@@ -258,7 +347,22 @@ impl Api {
         session.check_idle()?;
         session.check_revision(args.base_revision)?;
         check_current(session, job)?;
-        let mut found = job.0.job.found();
+        let routing = match &job.0.job {
+            AnyJob::Route(routing) => routing,
+            AnyJob::Improve(improving) => {
+                if args.way.is_some() {
+                    return Err(ApiError::bad_argument(
+                        "an improve job has only its best board: leave `way` out",
+                    ));
+                }
+                let best = improving
+                    .found()
+                    .ok_or_else(|| ApiError::not_found("the job has found no better board"))?;
+                let id = session.id.clone();
+                return self.lay_improved(&id, &best);
+            }
+        };
+        let mut found = routing.found();
         let way = match args.way {
             Some(way) => way,
             None => *best_first(&found)
@@ -289,6 +393,22 @@ impl Api {
         })
     }
 
+    /// Put `best` on the board of the session with `id`, as one undo step.
+    fn lay_improved(&mut self, id: &str, best: &Improved) -> ApiResult<Laid> {
+        let library = self.library.clone();
+        self.session(id)?.change(library.as_deref(), |drawing| {
+            *drawing = best.onto(drawing);
+            Ok(Some(()))
+        })?;
+        Ok(Laid {
+            session: self.info_by_id(id),
+            way: 0,
+            name: "Improve".into(),
+            laid: best.before.open.saturating_sub(best.after.open),
+            missed: best.after.open,
+        })
+    }
+
     /// The job with `id`, and its session.
     fn with_job(&self, id: &str) -> ApiResult<(&Session, &RouteJob)> {
         self.sessions
@@ -298,9 +418,42 @@ impl Api {
     }
 }
 
+/// Check that a job can begin on `session`: the engines to use, those with
+/// `ids`.
+fn ready(
+    session: &Session,
+    base_revision: Option<u64>,
+    ids: Option<&[String]>,
+) -> ApiResult<Vec<&'static dyn RouteEngine>> {
+    session.check_idle()?;
+    session.check_revision(base_revision)?;
+    let engines = engines_named(ids)?;
+    if session.drawing.board_page_index().is_none() {
+        return Err(ApiError::not_found("the drawing has no board"));
+    }
+    Ok(engines)
+}
+
+/// Start `job`, in place of the session's last one.
+fn begin(session: &mut Session, connections: usize, job: AnyJob) -> ApiResult<(JobStatus, AnyRun)> {
+    let run = job
+        .start()
+        .ok_or_else(|| ApiError::failed("the job wouldn't start"))?;
+    let job = RouteJob(Named {
+        id: new_id(),
+        session: session.id.clone(),
+        revision: session.revision,
+        connections,
+        job,
+    });
+    let status = job.status();
+    session.job = Some(job);
+    Ok((status, run))
+}
+
 /// Run `run` on a thread of its own. If there's no thread to be had, `run`
 /// is dropped, which marks the job failed.
-fn spawn(run: Run) -> ApiResult<()> {
+fn spawn(run: AnyRun) -> ApiResult<()> {
     std::thread::Builder::new()
         .name("ecad-route".into())
         .spawn(move || run.go())
@@ -414,6 +567,26 @@ fn way_row(way: usize, c: &Candidate) -> WayRow {
         score: c.cost().quality,
         summary: c.summary(),
         note: c.cost_note(),
+    }
+}
+
+fn improved_row(best: &Improved) -> ImprovedRow {
+    let short = |swap| swaps::short(&best.drawing, swap);
+    ImprovedRow {
+        before: figures(&best.before),
+        after: figures(&best.after),
+        swaps: best.swaps.iter().map(short).collect(),
+    }
+}
+
+fn figures(score: &BoardScore) -> BoardFigures {
+    BoardFigures {
+        broken: score.broken,
+        unrouted: score.open,
+        length: score.length,
+        vias: score.vias,
+        bends: score.bends,
+        score: score.cost().quality,
     }
 }
 

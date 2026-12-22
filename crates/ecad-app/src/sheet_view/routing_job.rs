@@ -3,7 +3,8 @@
 //! drag) runs away from the screen, one job at a time, so the window never
 //! stops answering. The toolbar shows the job going: what it is, how far
 //! it's got and a **Stop** button, unless the card that started it shows
-//! that itself (Route's run, [`SheetView::run_routing_at`]). When it finishes, its result is used
+//! that itself (Route's run and Improve's, [`SheetView::run_routing_at`]).
+//! When it finishes, its result is used
 //! only if the board is still as it was when it started; a job started
 //! while another runs stops the other. One that ran a while and ends with
 //! its window in the background posts a notification (`job_notice.rs`).
@@ -73,7 +74,7 @@ impl SheetView {
 
     /// [`Self::run_routing`], and with `in_card` the card that started it
     /// shows its progress instead of the toolbar, and has the means to stop
-    /// it ([`Self::candidates_stopped`]).
+    /// it ([`Self::candidates_stopped`], [`Self::improve_stopped`]).
     pub(crate) fn run_routing_at<T: Send + 'static>(
         &mut self,
         label: impl Into<String>,
@@ -155,6 +156,7 @@ impl SheetView {
         }
         // Candidates coming in stop where they are.
         self.candidates_stopped();
+        self.improve_stopped();
         // Suggestions coming in stop where they are.
         if let Some(s) = self.suggesting.as_mut() {
             s.stopped();

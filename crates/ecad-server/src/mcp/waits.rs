@@ -147,6 +147,8 @@ mod tests {
 
     fn status(percent: usize) -> JobStatus {
         JobStatus {
+            kind: ecad_api::reply::JobKind::Route,
+            improved: None,
             job: "j".into(),
             session: "s".into(),
             state: JobState::Running,

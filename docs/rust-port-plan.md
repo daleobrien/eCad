@@ -2577,3 +2577,14 @@ original Swift sources have been removed from the repository.
 - The one more failed is `Z280-SBC`, killed at the 1,500 s limit. Given the time (2,621 s of CPU) it leaves 33 open and breaks no rules, where Route leaves 80 and breaks 13. `soleil` (24 → 26) and `tGB-prog` (20 → 21) still leave more open than Route.
 - Not run on `core`; `baseline.json` is unchanged. No saved field.
 - Tests, in `improve/tests.rs`: of two routes that clash the last is taken up, and the board scores better without it; a track off the board or near its edge counts as broken.
+
+### 2026-12-22 — Improve in the app and the server
+
+- App: **Improve** beside Route in the Connections card, and in ⌘K (`sheet_view/improve_card.rs`). It works on the whole board, on a copy. The card shows the board now beside the best so far, and its swaps; Stop, Resume, **Keep** (one undo) and × stand where Route's buttons do. Track, vias and score are shaded better or worse only when as much is routed on both. There are no ghosts of the new routes: you see them once you keep it, and can undo.
+- Core: `suggest/job.rs` is now generic over its `Work`, so Improve (`suggest/job/improve.rs`) has the route job's lock, run numbers, stop and resume. `Improve::from` carries on from an earlier best board. `improve_steps` is what it gets unless told: Route's steps for the whole board, as in the eval.
+- An autosave puts the view and footprints into the drawing, which made it a new `Arc`; by the check Route's ways use, that would have dropped a run that takes minutes. Improve compares what the drawing holds (`Asked::still`).
+- `ecad-api`: `improve` (41 commands). `job_status`, `job_wait`, `job_stop` and `job_resume` work on it, and `lay` puts its board on. A job's status has two new fields, `kind` and `improved`. `candidates` refuses an Improve job. The spec was regenerated.
+- Looked at running on a copy of 36Keys: started, stopped, resumed, kept (4 to route → 0) and undone. The built server did the same over MCP.
+- Not run through the eval: the search itself is unchanged.
+- No saved field.
+- Tests: `suggest/job/improve/tests.rs` (as a direct call; stopped at every step; what still fits), `improve_card/tests.rs` on GPUI's test platform, `ecad-api`'s `routing/tests.rs` and `tests/routing.rs`.

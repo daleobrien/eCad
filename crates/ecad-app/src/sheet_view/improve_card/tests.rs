@@ -1,0 +1,163 @@
+//! Improve in the Connections card on GPUI's test platform, as the buttons
+//! call it: run to its end and kept, stopped and carried on, and dropped by
+//! an edit but not by a save.
+
+// `gpui::test` writes `#[test]`, which `super::*` would make itself.
+use std::prelude::v1::test;
+
+use std::path::Path;
+use std::time::Duration;
+
+use ecad_core::suggest::job::State;
+use gpui::{Entity, TestAppContext};
+
+use super::*;
+
+/// Longer than the window waits before it looks at the job again.
+const A_TICK: Duration = Duration::from_millis(200);
+
+/// Two parts, two connections that cross.
+fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../ecad-core/tests/fixtures/kicad/crossed.kicad_pcb");
+    let imported = ecad_core::kicad::import_board_file(&path).unwrap();
+    let mut drawing = imported.drawing;
+    drawing.footprints = imported.footprints.into_iter().collect();
+    let view = cx.new(|cx| SheetView::new(drawing, "crossed".into(), None, cx));
+    view.update(cx, |view, _| {
+        view.route_engine = "topo";
+        view.ensure_board_footprints();
+    });
+    view
+}
+
+fn settle(cx: &mut TestAppContext) {
+    cx.run_until_parked();
+    cx.executor().advance_clock(A_TICK);
+    cx.run_until_parked();
+}
+
+fn start(view: &Entity<SheetView>, cx: &mut TestAppContext) -> ImproveJob {
+    view.update(cx, |view, cx| {
+        assert!(view.can_improve());
+        view.start_improve(cx);
+        view.improving.as_ref().unwrap().job.clone()
+    })
+}
+
+/// Running, complete, and how many buttons there are.
+fn card_state(view: &Entity<SheetView>, cx: &mut TestAppContext) -> (bool, bool, usize) {
+    view.update(cx, |view, cx| {
+        let buttons = view.improve_buttons(cx).map_or(0, |b| b.len());
+        assert!(view.improve_section().is_some());
+        let improving = view.improving.as_ref().unwrap();
+        (improving.running, improving.complete, buttons)
+    })
+}
+
+#[gpui::test]
+fn it_runs_to_its_end_and_keep_is_one_undo_step(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let before = view.update(cx, |view, _| view.drawing.clone());
+    let job = start(&view, cx);
+    assert_eq!(card_state(&view, cx), (true, false, 1));
+    settle(cx);
+    assert_eq!(job.status().state, State::Done);
+    assert_eq!(card_state(&view, cx), (false, true, 2), "Keep and ×");
+    view.update(cx, |view, cx| {
+        assert!(*view.drawing == *before, "nothing changes until it's kept");
+        assert!(view.improve_ready());
+        view.keep_improved(cx);
+        assert!(view.improving.is_none());
+        assert!(view.dirty);
+        assert_eq!(view.history.undo.len(), 1);
+        assert!(view.derived().connections.list.is_empty());
+        assert!(view.lay_note.as_deref().unwrap().starts_with("Improved: 2"));
+        view.undo();
+        assert!(*view.drawing == *before);
+    });
+}
+
+#[gpui::test]
+fn stopped_it_can_carry_on(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let job = start(&view, cx);
+    view.update(cx, |view, _| view.stop_routing());
+    assert_eq!(job.status().state, State::Stopped);
+    settle(cx);
+    assert_eq!(card_state(&view, cx), (false, false, 2), "Resume and ×");
+    view.update(cx, |view, cx| view.run_improve(cx));
+    assert_eq!(card_state(&view, cx), (true, false, 1));
+    settle(cx);
+    assert_eq!(card_state(&view, cx), (false, true, 2));
+    assert!(job.found().is_some());
+}
+
+#[gpui::test]
+fn a_save_leaves_it_running_and_an_edit_drops_it(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let job = start(&view, cx);
+    view.update(cx, |view, _| {
+        // As an autosave does.
+        let drawing = Arc::make_mut(&mut view.drawing);
+        drawing.view = Some(Default::default());
+        view.check_improving();
+        assert!(view.improving.is_some());
+    });
+    settle(cx);
+    assert_eq!(job.status().state, State::Done);
+
+    let job = start(&view, cx);
+    view.update(cx, |view, cx| {
+        let page = view.drawing.board_page_index().unwrap();
+        let drawing = Arc::make_mut(&mut view.drawing);
+        let board = drawing.pages[page].board.as_mut().unwrap();
+        board.placements[0].offset.x += 1.0;
+        let edited = view.drawing.clone();
+        // Even before the window is drawn again.
+        view.keep_improved(cx);
+        assert!(view.improving.is_none());
+        assert!(Arc::ptr_eq(&view.drawing, &edited));
+        assert!(view.routing_job.is_none());
+    });
+    assert_eq!(job.status().state, State::Stopped);
+}
+
+#[gpui::test]
+fn route_and_improve_take_each_others_place(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let job = start(&view, cx);
+    view.update(cx, |view, cx| {
+        view.start_candidates(cx);
+        assert!(view.improving.is_none() && view.candidates_listed());
+    });
+    assert_eq!(job.status().state, State::Stopped);
+    settle(cx);
+    let job = start(&view, cx);
+    view.update(cx, |view, _| {
+        assert!(!view.candidates_listed() && view.suggesting.is_none());
+        view.dismiss_improve();
+    });
+    assert_eq!(job.status().state, State::Stopped);
+}
+
+#[test]
+fn track_and_vias_are_judged_only_with_as_much_routed() {
+    let score = |open, length, vias| BoardScore {
+        broken: 0,
+        open,
+        open_length: 0.0,
+        length,
+        vias,
+        bends: 0,
+        sharp: 0,
+        reference: 100.0,
+    };
+    let better = |now, then| -> Vec<Option<bool>> {
+        figures(&now, &then).into_iter().map(|row| row.3).collect()
+    };
+    let more_routed = better(score(4, 90.0, 5), score(0, 110.0, 7));
+    assert_eq!(more_routed, [Some(true), None, None, None]);
+    let shorter = better(score(0, 110.0, 5), score(0, 90.0, 6));
+    assert_eq!(shorter, [None, Some(true), Some(false), Some(true)]);
+}

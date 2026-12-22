@@ -41,6 +41,7 @@ mod geometry;
 mod guide;
 mod help;
 mod history;
+mod improve_card;
 mod input;
 mod interface_card;
 mod job_notice;
@@ -341,6 +342,8 @@ pub struct SheetView {
     suggesting: Option<suggesting::Suggesting>,
     /// Ways of routing to compare (P6 candidates), while shown.
     candidates: Option<candidates_card::Candidates>,
+    /// The board being improved, or improved and not yet kept.
+    improving: Option<improve_card::Improving>,
     /// Comparing with another version (S8 visual diff), while open.
     compare: Option<compare_card::Compare>,
     /// The History card (S8 timeline), while open.

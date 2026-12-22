@@ -91,6 +91,7 @@ fn run_for(id: &str) -> Option<Run> {
         "toggle-opaque-layers" => Some(Run::Method(SheetView::toggle_opaque_layers)),
         "switch-focus" => Some(Run::Method(SheetView::toggle_focus)),
         "route-all" => Some(Run::Method(SheetView::start_candidates)),
+        "improve" => Some(Run::Method(SheetView::start_improve)),
         "suggest" => Some(Run::Method(SheetView::start_suggest)),
         "fix-faulty" => Some(Run::Method(SheetView::fix_faulty)),
         "sketch" => Some(Run::Method(SheetView::toggle_sketch)),

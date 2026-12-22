@@ -118,6 +118,7 @@ impl SheetView {
             reflow: Default::default(),
             suggesting: None,
             candidates: None,
+            improving: None,
             compare: None,
             timeline: None,
             branches: Default::default(),

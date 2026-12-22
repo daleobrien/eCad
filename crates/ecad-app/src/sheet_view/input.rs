@@ -614,6 +614,21 @@ impl SheetView {
                 _ => {}
             }
         }
+        // Improve: Return keeps the better board, Esc puts it away.
+        if self.improving.is_some() && !self.routing && !command {
+            match key.as_str() {
+                "enter" | "return" if self.improve_ready() => {
+                    self.keep_improved(cx);
+                    return;
+                }
+                "escape" => {
+                    self.dismiss_improve();
+                    cx.notify();
+                    return;
+                }
+                _ => {}
+            }
+        }
         // Suggested routes: Return lays them all, Esc dismisses them.
         if self.suggesting.is_some() && !self.routing {
             match key.as_str() {

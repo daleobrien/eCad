@@ -1,0 +1,108 @@
+//! Improve jobs on the test's own thread: run through, stopped at every
+//! step and carried on, and whether what's found still fits a drawing.
+
+use std::path::Path;
+
+use super::super::State;
+use super::*;
+use crate::engine::engines;
+use crate::footprints;
+use crate::suggest::improve_steps;
+
+/// The crossed board, no tracks on it.
+fn asked() -> Asked {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/kicad/crossed.kicad_pcb");
+    let imported = crate::kicad::import_board_file(&path).unwrap();
+    let mut drawing = imported.drawing;
+    drawing.footprints = imported.footprints.into_iter().collect();
+    let footprints = footprints::for_board(&drawing, None);
+    Asked {
+        steps: improve_steps(&drawing, &footprints, engines()),
+        drawing: Arc::new(drawing),
+        footprints,
+        engines: engines().to_vec(),
+    }
+}
+
+#[test]
+fn run_through_it_finds_what_a_direct_call_does() {
+    let asked = asked();
+    assert!(asked.steps > 0);
+    let ask = Improve {
+        drawing: &asked.drawing,
+        footprints: &asked.footprints,
+        engines: &asked.engines,
+        budget: asked.steps,
+        finish: false,
+        from: None,
+    };
+    let direct = improve(ask, &mut || true, &mut |_| {}).unwrap();
+    let job = ImproveJob::new(asked);
+    assert!(job.found().is_none());
+    job.start().unwrap().go();
+    let status = job.status();
+    assert_eq!((status.state, status.percent()), (State::Done, 100));
+    let found = job.found().expect("a better board");
+    assert!(found.better());
+    assert_eq!(found.after.open, 0);
+    assert_eq!(found.after, direct.after);
+    assert_eq!(found.steps, direct.steps);
+    assert_eq!(found.routings, direct.routings);
+}
+
+#[test]
+fn stopped_anywhere_and_carried_on_it_ends_no_worse_than_it_stopped() {
+    let whole = ImproveJob::new(asked());
+    let mut steps = 0;
+    whole.start().unwrap().go_with(&mut |n| steps = n);
+    for at in 1..=steps {
+        let job = ImproveJob::new(asked());
+        let watch = job.clone();
+        job.start().unwrap().go_with(&mut |n| {
+            if n == at {
+                watch.stop();
+            }
+        });
+        assert_eq!(job.status().state, State::Stopped, "at {at}");
+        let then = job.found();
+        job.start().unwrap().go();
+        assert_eq!(job.status().state, State::Done, "at {at}");
+        let found = job.found().expect("a better board");
+        assert_eq!((found.after.broken, found.after.open), (0, 0), "at {at}");
+        if let Some(then) = then {
+            let (now, then) = (found.after.cost(), then.after.cost());
+            assert!(now.compare(&then).is_le(), "at {at}");
+        }
+    }
+}
+
+#[test]
+fn what_saving_changes_leaves_it_fitting_and_an_edit_does_not() {
+    let asked = asked();
+    let mut saved = (*asked.drawing).clone();
+    saved.view = Some(Default::default());
+    assert!(asked.still(&saved));
+    // Footprints kept in it, or not there yet, but not one changed.
+    let kept = std::mem::take(&mut saved.footprints);
+    assert!(asked.still(&saved));
+    saved.footprints = kept;
+    let mut changed = saved.clone();
+    let footprint = changed.footprints.values_mut().next().unwrap();
+    footprint.pads[0].center.x += 0.1;
+    assert!(!asked.still(&changed));
+    let mut moved = saved.clone();
+    let page = moved.board_page_index().unwrap();
+    let board = moved.pages[page].board.as_mut().unwrap();
+    board.placements[0].offset.x += 1.0;
+    assert!(!asked.still(&moved));
+
+    let job = ImproveJob::new(asked);
+    job.start().unwrap().go();
+    let found = job.found().unwrap();
+    let onto = found.onto(&saved);
+    assert_eq!(
+        (&onto.view, &onto.footprints),
+        (&saved.view, &saved.footprints)
+    );
+    assert_eq!(onto.pages, found.drawing.pages);
+}

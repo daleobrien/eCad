@@ -365,6 +365,42 @@ pub enum JobState {
     Failed,
 }
 
+/// What a job does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobKind {
+    /// Finds ways to route connections: see `candidates`.
+    Route,
+    /// Makes the whole board better: see `improved` in its status.
+    Improve,
+}
+
+/// The best board an `improve` job has found, beside the one it was given.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ImprovedRow {
+    pub before: BoardFigures,
+    pub after: BoardFigures,
+    /// The pin and gate swaps made, in order: "U1 6↔23".
+    pub swaps: Vec<String>,
+}
+
+/// How a whole board scores.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BoardFigures {
+    /// Places copper breaks a rule a fab would fail.
+    pub broken: usize,
+    /// Connections still to route.
+    pub unrouted: usize,
+    /// Its tracks' length in all.
+    pub length: f64,
+    pub vias: usize,
+    pub bends: usize,
+    /// Its length, vias and bends weighed together, over the straight length
+    /// of its connections; lower is better. Fewer rules broken comes first,
+    /// then fewer unrouted.
+    pub score: f64,
+}
+
 /// How far a routing job has got.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct JobStatus {
@@ -372,17 +408,21 @@ pub struct JobStatus {
     pub job: String,
     /// The session it routes.
     pub session: String,
+    /// The command that began it.
+    pub kind: JobKind,
     pub state: JobState,
     /// Never 100 before it's done.
     pub percent: usize,
-    /// Steps done, of `total`: a step is one connection routed one way.
-    /// Stopped, those carrying on starts from.
+    /// Steps done, of `total`: a step is one connection routed one way. An
+    /// `improve` job can be done well before its total. Stopped, those carrying on starts from.
     pub done: usize,
     pub total: usize,
-    /// Ways found so far.
+    /// Ways found so far; for `improve`, 1 once it has a better board.
     pub ways: usize,
-    /// Connections it routes.
+    /// Connections it routes; for `improve`, those open when it began.
     pub connections: usize,
+    /// What `improve` has made of the board so far, once that's better.
+    pub improved: Option<ImprovedRow>,
     /// The drawing's revision when it began: its ways can be laid while the
     /// drawing is still at it.
     pub revision: u64,
@@ -449,13 +489,15 @@ pub struct MissedRow {
     pub fix: Option<String>,
 }
 
-/// A way laid on the board.
+/// A way laid on the board, or an `improve` job's board put on.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Laid {
     pub session: SessionInfo,
+    /// The way's number; 0 for `improve`.
     pub way: usize,
+    /// The way's name; "Improve" for `improve`.
     pub name: String,
-    /// Connections laid.
+    /// Connections laid; for `improve`, how many fewer are left to route.
     pub laid: usize,
     /// Connections it had no way for: still to route.
     pub missed: usize,

@@ -66,6 +66,7 @@ fn while_a_job_runs_the_drawing_can_be_read_and_saved_but_not_changed() {
         ("undo", on_session.clone()),
         ("redo", on_session.clone()),
         ("route", on_session.clone()),
+        ("improve", on_session.clone()),
         (
             "move_part",
             json!({"session": id, "parts": [{"part": "R1", "by": [1, 0]}]}),
@@ -255,4 +256,32 @@ fn an_edit_that_changes_nothing_or_fails_leaves_the_session_as_it_was() {
     assert!(failed.is_err());
     assert!(Arc::ptr_eq(&session.drawing, &before));
     assert_eq!((session.revision, session.history.undo.len()), (1, 0));
+}
+
+#[test]
+fn an_improve_job_stopped_early_carries_on_and_can_be_laid() {
+    let (mut api, id) = board("improve-stop");
+    let args = ImproveArgs {
+        session: id.clone(),
+        ..ImproveArgs::default()
+    };
+    let (job, old) = api.begin_improve(&args).unwrap();
+    assert_eq!((job.kind, job.connections), (JobKind::Improve, 2));
+    assert_eq!((job.state, &job.improved), (JobState::Running, &None));
+    let error = call(&mut api, "lay", json!({"job": job.job})).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Conflict, "still running");
+    api.job_stop(&job_args(&job)).unwrap();
+    old.go();
+    let error = call(&mut api, "lay", json!({"job": job.job})).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotFound, "nothing found yet");
+    let (running, run) = api.begin_resume(&job.job).unwrap();
+    assert_eq!(running.state, JobState::Running);
+    run.unwrap().go();
+    let done = api.job_status(&job_args(&job)).unwrap();
+    assert_eq!((done.state, done.percent), (JobState::Done, 100));
+    assert_eq!(done.improved.unwrap().after.unrouted, 0);
+    // Saving keeps the revision, so it still fits.
+    let to = json!({"session": id, "path": "board.ecad"});
+    call(&mut api, "save_as", to).unwrap();
+    call(&mut api, "lay", json!({"job": job.job})).unwrap();
 }

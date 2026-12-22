@@ -182,7 +182,7 @@ fn every_command_is_a_tool_with_a_schema_of_its_own() {
         assert!(names.contains(&wanted), "{names:?}");
     }
     // Every command, and `read_written`.
-    assert_eq!(names.len(), 41);
+    assert_eq!(names.len(), 42);
     let open = tools.iter().find(|t| t["name"] == "open").unwrap();
     assert!(open["description"]
         .as_str()

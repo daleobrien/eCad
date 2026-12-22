@@ -25,6 +25,7 @@ const USAGE: &str = "usage: ecad-server call <command> [json] [--root DIR]... [-
 /// neither, so `call` can't run them.
 const NEEDS_SESSION: &[&str] = &[
     "route",
+    "improve",
     "job_status",
     "job_wait",
     "job_stop",

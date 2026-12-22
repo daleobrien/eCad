@@ -5,7 +5,8 @@
 //! Shift- or Cmd-click to pick more, double-click to start routing from it
 //! by hand. **Route** routes the picked connections (else the board's
 //! selection, else all) with every engine every way and shows the best
-//! ([`super::candidates_card`]); **Fix faulty** lays again the tracks
+//! ([`super::candidates_card`]); **Improve** makes the whole board better
+//! ([`super::improve_card`]); **Fix faulty** lays again the tracks
 //! Design Check finds fault with. Below, Sketch and Paint layer, the
 //! Advanced fold (the Engine row, for Sketch, Paint, Tab and the
 //! mini-toolbar), and what's shown: the ratsnest bundled, crowded areas
@@ -115,9 +116,15 @@ impl SheetView {
         let faulty = faulty.len() + widen;
         let wanted = self.wanted_connections().len();
         let comparing = self.candidates_listed();
-        // While candidates are listed, Lay and Route again stand here.
-        let candidate_buttons = self.candidate_buttons(cx);
-        let route = (wanted > 0 || faulty > 0 || candidate_buttons.is_some()).then(|| {
+        // While candidates are listed, or the board improved, their own
+        // buttons stand here.
+        let own_buttons = self
+            .candidate_buttons(cx)
+            .or_else(|| self.improve_buttons(cx));
+        let improve = own_buttons.is_none() && self.can_improve();
+        let improving = self.improving.is_some();
+        let shown_at_all = wanted > 0 || faulty > 0 || improve || own_buttons.is_some();
+        let route = shown_at_all.then(|| {
             let label = if wanted == connections.list.len() {
                 format!("Route all {wanted}")
             } else {
@@ -128,11 +135,12 @@ impl SheetView {
                 .flex_wrap()
                 .items_center()
                 .gap(px(6.0))
-                .children(candidate_buttons.unwrap_or_else(|| {
+                .children(own_buttons.unwrap_or_else(|| {
                     (wanted > 0)
                         .then(|| {
                             super::candidates_card::route_button(
                                 cx,
+                                "route",
                                 Icon::Play,
                                 label,
                                 None,
@@ -146,6 +154,15 @@ impl SheetView {
                         })
                         .into_iter()
                         .collect()
+                }))
+                .children(improve.then(|| {
+                    action_button_at(cx, "improve", 0, "Improve", false, |this, cx| {
+                        this.start_improve(cx)
+                    })
+                    .tooltip(super::help::help_tip(
+                        "Improve",
+                        "Route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better. Tracks drawn by hand stay. Nothing changes until you keep it.",
+                    ))
                 }))
                 .children((!self.picked_connections.is_empty()).then(|| {
                     action_button(cx, "route-pick-none", "Select none", false, |this, cx| {
@@ -169,7 +186,7 @@ impl SheetView {
                     ))
                 }))
         });
-        let hint = (!comparing && wanted > 0).then(|| {
+        let hint = (!comparing && !improving && wanted > 0).then(|| {
             quiet(
                 "Click nets to pick them (Shift or Cmd for more). Route tries every engine every way and shows the best."
                     .into(),
@@ -197,6 +214,7 @@ impl SheetView {
             .children(route)
             .children(hint)
             .children(self.candidates_section(cx))
+            .children(self.improve_section())
             .children(self.lay_note.clone().map(quiet))
             .children(self.lengths_section(cx))
             .children(self.swaps_section(cx))

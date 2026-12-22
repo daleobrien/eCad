@@ -1,7 +1,8 @@
-//! The route job: the connections asked for routed by every engine every way
-//! ([`super::candidates_every_from`]) on a thread of the caller's, watched,
-//! stopped and carried on from anywhere. The app's Route button and the
-//! server's `route` both run on it.
+//! Long routing on a thread of the caller's, watched, stopped and carried on
+//! from anywhere. Two kinds of [`Work`] run on it, for the app's buttons and
+//! the server's commands alike: **Route** ([`Asked`]: the connections asked
+//! for routed by every engine every way, [`super::candidates_every_from`])
+//! and **Improve** ([`improve::Asked`]).
 //!
 //! A [`Job`] is a handle: clones share one job. [`Job::start`] begins it, or
 //! carries it on from the last stage finished, and gives a [`Run`] for the
@@ -10,6 +11,7 @@
 //! told to stop may still be finishing a connection when the next run
 //! starts, and by its number it can change nothing any more.
 
+pub mod improve;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +26,24 @@ use crate::footprint::Footprint;
 use crate::model::Drawing;
 use crate::shove::Pushable;
 
-/// What a job routes, fixed for its life so carrying on runs the same ways.
+/// What a [`Job`] does, fixed for its life.
+pub trait Work: Send + Sync + Sized + 'static {
+    /// What it has found so far.
+    type Found: Clone + Default + Send + 'static;
+
+    /// The steps it has, or about the most.
+    fn total(&self) -> usize;
+
+    /// How many ways `found` holds.
+    fn ways(found: &Self::Found) -> usize;
+
+    /// Work until it's done, or `run` is no longer the one running, from
+    /// what `run` has found already. `step` hears how many steps this run
+    /// has done after each, with the lock let go.
+    fn work(&self, run: &Run<Self>, step: &mut dyn FnMut(usize));
+}
+
+/// What a route job routes, fixed for its life so carrying on runs the same ways.
 pub struct Asked {
     pub drawing: Arc<Drawing>,
     pub footprints: HashMap<String, Footprint>,
@@ -89,22 +108,30 @@ pub fn engine_order(first: &'static dyn RouteEngine) -> Vec<&'static dyn RouteEn
     std::iter::once(first).chain(rest).collect()
 }
 
-/// A route job: a handle to it, cheap to clone.
-#[derive(Clone)]
-pub struct Job {
-    asked: Arc<Asked>,
-    shared: Arc<Shared>,
+/// A job, routing unless said: a handle to it, cheap to clone.
+pub struct Job<W: Work = Asked> {
+    asked: Arc<W>,
+    shared: Arc<Shared<W::Found>>,
+}
+
+impl<W: Work> Clone for Job<W> {
+    fn clone(&self) -> Self {
+        Job {
+            asked: self.asked.clone(),
+            shared: self.shared.clone(),
+        }
+    }
 }
 
 /// What the running thread and its watchers share.
-struct Shared {
-    now: Mutex<Now>,
+struct Shared<F> {
+    now: Mutex<Now<F>>,
     /// Told whenever the job stops running.
     ended: Condvar,
     total: usize,
 }
 
-struct Now {
+struct Now<F> {
     /// Which run is the current one; an older one changes nothing.
     run: u64,
     state: State,
@@ -113,10 +140,10 @@ struct Now {
     /// starts.
     stages: usize,
     steps: usize,
-    found: Vec<Candidate>,
+    found: F,
 }
 
-impl Now {
+impl<F> Now<F> {
     /// No longer running, back at the last stage finished.
     fn end(&mut self, state: State) {
         self.state = state;
@@ -124,15 +151,10 @@ impl Now {
     }
 }
 
-impl Job {
+impl<W: Work> Job<W> {
     /// A job for `asked`, not started.
-    pub fn new(asked: Asked) -> Job {
-        let board = asked
-            .drawing
-            .board_page_index()
-            .and_then(|page| asked.drawing.pages[page].board.as_ref());
-        let ways = board.map_or(1, |board| ways_tried(board, &asked.engines, true));
-        let total = asked.wanted.len() * ways.max(1);
+    pub fn new(asked: W) -> Self {
+        let total = asked.total();
         Job {
             asked: Arc::new(asked),
             shared: Arc::new(Shared {
@@ -142,7 +164,7 @@ impl Job {
                     done: 0,
                     stages: 0,
                     steps: 0,
-                    found: Vec::new(),
+                    found: W::Found::default(),
                 }),
                 ended: Condvar::new(),
                 total,
@@ -150,14 +172,14 @@ impl Job {
         }
     }
 
-    pub fn asked(&self) -> &Asked {
+    pub fn asked(&self) -> &W {
         &self.asked
     }
 
     /// Start it, or carry it on from the last stage finished: it's running
     /// from now, and the run is the caller's to [`go`](Run::go) on a thread.
     /// `None` when it's running already, or done.
-    pub fn start(&self) -> Option<Run> {
+    pub fn start(&self) -> Option<Run<W>> {
         let mut now = self.now();
         if matches!(now.state, State::Running | State::Done) {
             return None;
@@ -185,15 +207,15 @@ impl Job {
         self.status_of(&self.now())
     }
 
-    /// The ways found so far, in the order found. It only grows, so a way's
-    /// place in it holds for the job's life.
-    pub fn found(&self) -> Vec<Candidate> {
+    /// What it has found so far. Route's ways are in the order found, and
+    /// only grow, so a way's place holds for the job's life.
+    pub fn found(&self) -> W::Found {
         self.now().found.clone()
     }
 
     /// Wait until it isn't running, or for `at_most`.
     pub fn wait(&self, at_most: Duration) -> Status {
-        let running = |now: &mut Now| now.state == State::Running;
+        let running = |now: &mut Now<W::Found>| now.state == State::Running;
         let (now, _) = self
             .shared
             .ended
@@ -202,29 +224,29 @@ impl Job {
         self.status_of(&now)
     }
 
-    fn status_of(&self, now: &Now) -> Status {
+    fn status_of(&self, now: &Now<W::Found>) -> Status {
         Status {
             state: now.state,
             done: now.done,
             total: self.shared.total,
-            ways: now.found.len(),
+            ways: W::ways(&now.found),
         }
     }
 
-    fn now(&self) -> MutexGuard<'_, Now> {
+    fn now(&self) -> MutexGuard<'_, Now<W::Found>> {
         self.shared.now.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
 /// One go at a job, for the caller's own thread. Dropped before its work is
 /// done (its thread panicked, or never began), the job has failed.
-pub struct Run {
-    job: Job,
+pub struct Run<W: Work = Asked> {
+    job: Job<W>,
     id: u64,
 }
 
-impl Run {
-    /// Route until the job is done or stopped.
+impl<W: Work> Run<W> {
+    /// Work until the job is done or stopped.
     pub fn go(self) {
         self.go_with(&mut |_| {});
     }
@@ -233,59 +255,17 @@ impl Run {
     /// each, with the lock let go.
     fn go_with(self, step: &mut dyn FnMut(usize)) {
         // Stopped before the thread began.
-        let Some(from) = self.resume() else {
+        if !self.update(|_| {}) {
             return;
-        };
-        let asked = &self.job.asked;
-        // What may be pushed aside: the board as the job began.
-        let may = asked
-            .push
-            .then(|| Pushable::of(&asked.drawing, &asked.footprints));
-        let mut steps = 0;
-        candidates_every_from(
-            &asked.drawing,
-            &asked.footprints,
-            &asked.wanted,
-            &asked.engines,
-            may.as_ref(),
-            &from,
-            &mut || {
-                if !self.update(|now| now.done += 1) {
-                    return false;
-                }
-                steps += 1;
-                step(steps);
-                true
-            },
-            &mut |way| {
-                self.update(|now| now.found.push(way.clone()));
-            },
-            &mut |stages| {
-                self.update(|now| {
-                    now.stages = stages;
-                    now.steps = now.done;
-                });
-            },
-        );
+        }
+        self.job.asked.work(&self, step);
         let total = self.job.shared.total;
         self.finish(State::Done, |now| now.steps = total);
     }
 
-    /// Where this run carries on from, while it's the one running.
-    fn resume(&self) -> Option<Resume> {
-        let mut from = None;
-        self.update(|now| {
-            from = Some(Resume {
-                found: now.found.clone(),
-                stages: now.stages,
-            })
-        });
-        from
-    }
-
     /// Change what's shared, if this run is still the one running. Whether
     /// it is.
-    fn update(&self, change: impl FnOnce(&mut Now)) -> bool {
+    fn update(&self, change: impl FnOnce(&mut Now<W::Found>)) -> bool {
         let mut now = self.job.now();
         let current = now.run == self.id && now.state == State::Running;
         if current {
@@ -296,7 +276,7 @@ impl Run {
 
     /// End the job as `state`, if this run is still the one running, and
     /// tell those waiting.
-    fn finish(&self, state: State, change: impl FnOnce(&mut Now)) {
+    fn finish(&self, state: State, change: impl FnOnce(&mut Now<W::Found>)) {
         let ended = self.update(|now| {
             change(now);
             now.end(state);
@@ -307,8 +287,68 @@ impl Run {
     }
 }
 
-impl Drop for Run {
+impl<W: Work> Drop for Run<W> {
     fn drop(&mut self) {
         self.finish(State::Failed, |_| {});
+    }
+}
+
+impl Work for Asked {
+    type Found = Vec<Candidate>;
+
+    fn total(&self) -> usize {
+        let board = self
+            .drawing
+            .board_page_index()
+            .and_then(|page| self.drawing.pages[page].board.as_ref());
+        let ways = board.map_or(1, |board| ways_tried(board, &self.engines, true));
+        self.wanted.len() * ways.max(1)
+    }
+
+    fn ways(found: &Self::Found) -> usize {
+        found.len()
+    }
+
+    fn work(&self, run: &Run<Self>, step: &mut dyn FnMut(usize)) {
+        let mut from = None;
+        run.update(|now| {
+            from = Some(Resume {
+                found: now.found.clone(),
+                stages: now.stages,
+            })
+        });
+        let Some(from) = from else {
+            return;
+        };
+        // What may be pushed aside: the board as the job began.
+        let may = self
+            .push
+            .then(|| Pushable::of(&self.drawing, &self.footprints));
+        let mut steps = 0;
+        candidates_every_from(
+            &self.drawing,
+            &self.footprints,
+            &self.wanted,
+            &self.engines,
+            may.as_ref(),
+            &from,
+            &mut || {
+                if !run.update(|now| now.done += 1) {
+                    return false;
+                }
+                steps += 1;
+                step(steps);
+                true
+            },
+            &mut |way| {
+                run.update(|now| now.found.push(way.clone()));
+            },
+            &mut |stages| {
+                run.update(|now| {
+                    now.stages = stages;
+                    now.steps = now.done;
+                });
+            },
+        );
     }
 }

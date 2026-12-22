@@ -213,6 +213,52 @@
         ],
         "type": "object"
       },
+      "BoardFigures": {
+        "description": "How a whole board scores.",
+        "properties": {
+          "bends": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "broken": {
+            "description": "Places copper breaks a rule a fab would fail.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "length": {
+            "description": "Its tracks' length in all.",
+            "format": "double",
+            "type": "number"
+          },
+          "score": {
+            "description": "Its length, vias and bends weighed together, over the straight length\nof its connections; lower is better. Fewer rules broken comes first,\nthen fewer unrouted.",
+            "format": "double",
+            "type": "number"
+          },
+          "unrouted": {
+            "description": "Connections still to route.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vias": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "broken",
+          "unrouted",
+          "length",
+          "vias",
+          "bends",
+          "score"
+        ],
+        "type": "object"
+      },
       "BoardInfo": {
         "description": "The board in outline.",
         "properties": {
@@ -1162,6 +1208,71 @@
         ],
         "type": "object"
       },
+      "ImproveArgs": {
+        "additionalProperties": false,
+        "description": "What to improve with.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "engines": {
+            "description": "The routing engines to use, by id (\"topo\", \"maze\"): each change is\ntried with the first, and with the others when none helps. Default: all.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "session": {
+            "type": "string"
+          },
+          "steps": {
+            "description": "About the most connections to route in all, trying changes. Default:\nas many as `route` takes for the whole board.",
+            "format": "uint32",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
+      "ImprovedRow": {
+        "description": "The best board an `improve` job has found, beside the one it was given.",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/BoardFigures"
+          },
+          "before": {
+            "$ref": "#/components/schemas/BoardFigures"
+          },
+          "swaps": {
+            "description": "The pin and gate swaps made, in order: \"U1 6↔23\".",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "swaps"
+        ],
+        "type": "object"
+      },
       "Info": {
         "description": "The drawing in outline.",
         "properties": {
@@ -1209,7 +1320,7 @@
         "description": "A routing job.",
         "properties": {
           "job": {
-            "description": "The job's id, as `route` gave it.",
+            "description": "The job's id, as `route` or `improve` gave it.",
             "type": "string"
           }
         },
@@ -1217,6 +1328,21 @@
           "job"
         ],
         "type": "object"
+      },
+      "JobKind": {
+        "description": "What a job does.",
+        "oneOf": [
+          {
+            "const": "route",
+            "description": "Finds ways to route connections: see `candidates`.",
+            "type": "string"
+          },
+          {
+            "const": "improve",
+            "description": "Makes the whole board better: see `improved` in its status.",
+            "type": "string"
+          }
+        ]
       },
       "JobState": {
         "description": "Where a routing job is.",
@@ -1244,13 +1370,13 @@
         "description": "How far a routing job has got.",
         "properties": {
           "connections": {
-            "description": "Connections it routes.",
+            "description": "Connections it routes; for `improve`, those open when it began.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
           },
           "done": {
-            "description": "Steps done, of `total`: a step is one connection routed one way.\nStopped, those carrying on starts from.",
+            "description": "Steps done, of `total`: a step is one connection routed one way. An\n`improve` job can be done well before its total. Stopped, those carrying on starts from.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -1262,9 +1388,24 @@
               "null"
             ]
           },
+          "improved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImprovedRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What `improve` has made of the board so far, once that's better."
+          },
           "job": {
             "description": "The job's id.",
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobKind",
+            "description": "The command that began it."
           },
           "percent": {
             "description": "Never 100 before it's done.",
@@ -1291,7 +1432,7 @@
             "type": "integer"
           },
           "ways": {
-            "description": "Ways found so far.",
+            "description": "Ways found so far; for `improve`, 1 once it has a better board.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -1300,6 +1441,7 @@
         "required": [
           "job",
           "session",
+          "kind",
           "state",
           "percent",
           "done",
@@ -1315,7 +1457,7 @@
         "description": "Waiting for a routing job.",
         "properties": {
           "job": {
-            "description": "The job's id, as `route` gave it.",
+            "description": "The job's id, as `route` or `improve` gave it.",
             "type": "string"
           },
           "timeout_s": {
@@ -1335,10 +1477,10 @@
         "type": "object"
       },
       "Laid": {
-        "description": "A way laid on the board.",
+        "description": "A way laid on the board, or an `improve` job's board put on.",
         "properties": {
           "laid": {
-            "description": "Connections laid.",
+            "description": "Connections laid; for `improve`, how many fewer are left to route.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -1350,12 +1492,14 @@
             "type": "integer"
           },
           "name": {
+            "description": "The way's name; \"Improve\" for `improve`.",
             "type": "string"
           },
           "session": {
             "$ref": "#/components/schemas/SessionInfo"
           },
           "way": {
+            "description": "The way's number; 0 for `improve`.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -1384,11 +1528,11 @@
             ]
           },
           "job": {
-            "description": "The job's id, as `route` gave it.",
+            "description": "The job's id, as `route` or `improve` gave it.",
             "type": "string"
           },
           "way": {
-            "description": "The way, as `candidates` numbers them. Default: the best.",
+            "description": "The way, as `candidates` numbers them. Default: the best. An `improve`\njob has only its best, so takes none.",
             "format": "uint",
             "minimum": 0,
             "type": [
@@ -3364,7 +3508,7 @@
     },
     "/v1/candidates": {
       "post": {
-        "description": "The ways a routing job has found, best first, with their figures, and why one of them left connections unrouted.",
+        "description": "The ways a routing job has found, best first, with their figures, and why one of them left connections unrouted. For `route`'s jobs only.",
         "operationId": "candidates",
         "requestBody": {
           "content": {
@@ -4670,6 +4814,115 @@
         "summary": "Import a KiCad board (`.kicad_pcb`) as a new session, with the rules of the `.kicad_pro` and `.kicad_dru` beside it"
       }
     },
+    "/v1/improve": {
+      "post": {
+        "description": "Improve the board, as the app's Improve button does: route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better. Only copper the router laid is taken up; parts never move. It runs as a job, as `route` does: follow it with `job_wait` or `job_status`, whose `improved` has the best board so far beside the one it was given, and put that on with `lay`, even from a job stopped early. A large board takes many minutes.",
+        "operationId": "improve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImproveArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Improve the board, as the app's Improve button does: route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better"
+      }
+    },
     "/v1/info": {
       "post": {
         "description": "The drawing's pages, parts and board: size, layers, and copper counts.",
@@ -4781,7 +5034,7 @@
     },
     "/v1/job_resume": {
       "post": {
-        "description": "Carry on a stopped (or failed) routing job. A way stopped partway is tried again from its start. A job running or done is left as it is. Refused once the drawing has changed.",
+        "description": "Carry on a stopped (or failed) routing job. A way stopped partway is tried again from its start; Improve carries on from its best board. A job running or done is left as it is. Refused once the drawing has changed.",
         "operationId": "job_resume",
         "requestBody": {
           "content": {
@@ -5217,7 +5470,7 @@
     },
     "/v1/lay": {
       "post": {
-        "description": "Lay one of the ways a routing job found on the board, the best unless told which: every connection it routed, as one undo step. Refused once the drawing has changed since the job began.",
+        "description": "Lay one of the ways a routing job found on the board, the best unless told which: every connection it routed, as one undo step. Of an `improve` job, put its best board on: its routes, and its pin swaps on the schematic. Refused once the drawing has changed since the job began.",
         "operationId": "lay",
         "requestBody": {
           "content": {

@@ -58,7 +58,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`), `suggest/`
   (Suggest, Compare's `candidates`, Sketch, Paint, rip-up, bus, tree search,
   push fallback, `overlap.rs` a via in pads overlapping on opposite faces,
-  `job.rs` the route job the Route button and the server run, `improve/`
+  `job.rs` the jobs the Route and Improve buttons and the server run, `improve/`
   swaps and reroutes tried over and over, kept when the whole board scores
   better),
   `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),

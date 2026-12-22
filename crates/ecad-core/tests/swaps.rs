@@ -545,6 +545,7 @@ fn improved(
         engines: engines(),
         budget: 200,
         finish,
+        from: None,
     };
     let mut go_on = || {
         routed += 1;

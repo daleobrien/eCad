@@ -41,6 +41,7 @@ impl Render for SheetView {
         }
         self.apply_restore_centre();
         self.note_view();
+        self.check_improving();
         self.maybe_schedule_autosave(cx);
         let view = self.view();
 

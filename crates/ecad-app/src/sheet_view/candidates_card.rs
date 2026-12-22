@@ -148,6 +148,7 @@ impl SheetView {
     /// ways, and show the best when done.
     pub(crate) fn start_candidates(&mut self, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
+        self.dismiss_improve();
         let wanted = self.wanted_connections();
         if wanted.is_empty() {
             self.lay_note = Some("Nothing to route.".into());
@@ -423,6 +424,7 @@ impl SheetView {
             out.push(
                 route_button(
                     cx,
+                    "route",
                     Icon::Stop,
                     format!("Routing {percent}%"),
                     Some((part, true)),
@@ -440,6 +442,7 @@ impl SheetView {
             out.push(
                 route_button(
                     cx,
+                    "route",
                     Icon::Play,
                     format!("Resume {percent}%"),
                     Some((part, false)),
@@ -486,11 +489,12 @@ impl SheetView {
 /// How wide the Route button is, in every state, so it doesn't jump.
 const ROUTE_WIDTH: f32 = 150.0;
 
-/// The Route button: one place for **Route all**, a run's progress, and
+/// The Route button, and Improve's: one place for **Route all**, a run's progress, and
 /// carrying on once stopped. `filled` (0 to 1, and whether it's running)
 /// fills it from the left, blue while running and grey once stopped.
 pub(crate) fn route_button(
     cx: &Context<SheetView>,
+    id: &'static str,
     icon: Icon,
     label: String,
     filled: Option<(f32, bool)>,
@@ -498,7 +502,7 @@ pub(crate) fn route_button(
     on: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
 ) -> Stateful<Div> {
     let mut button = div()
-        .id("route")
+        .id(id)
         .relative()
         .flex()
         .flex_none()

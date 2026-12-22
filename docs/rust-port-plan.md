@@ -2443,3 +2443,15 @@ history.
 - Why: the way found is pulled tight afterwards, back into the room it left. Even paid to follow its own path in the answer, Maze leaves 58 open; PathFinder, which holds each way's room as copper while it lays the others, leaves 6. The table is in `docs/demand_map_plan.md`.
 - No saved field.
 - Tests: `engine/demand.rs` (what a map holds, what it costs), `engine/tests.rs` (`maze_leaves_room_where_copper_is_wanted`), `tuning.rs`.
+
+### 2026-12-22 — PathFinder's routes of one net share a via
+
+- PathFinder broke rules on 24 of `core`'s 52 boards, 155 times. All of those looked at (152, on 23 boards) were two vias' holes too close, mostly of one net: ways of one net share room in the rounds, so two could choose a via in the same place, and both were drilled.
+- Now a way is laid to its net's via already there (`suggest::negotiate::lay_sharing`): cut at that via, and only the pieces between places the board doesn't join yet are laid, each with its own record (`Laying::join`). If a via is still too close (`vias_clear`), the way is refused and Maze routes it.
+- Every check that a via fits counts the fab's hole gap as well as the copper's (`Router::hole_needs`), for all the routers, and so do PathFinder's rounds (`Crowd::stamp_pieces`). The new via's hole is taken as a route's own (`suggest::via_drill`). Pushing copper aside doesn't check the hole gap yet.
+- If the route that owns a shared via is taken up, or laid afresh when its part moves, the other route is left open there and the ratsnest shows it, as with a via in a pad.
+- `core` on the laptop, the 51 boards that finished, before → after. PathFinder: breaking rules 24 → 0, open 941 → 942, clean 6 → 7, same time. (Only refusing such vias left 1,012 open.) Topological: 2 → 0, open 1,308 → 1,299. Maze: 4 → 2, open 1,149 → 1,154; the two left are tracks crossing, another fault. The cases are the same for these three.
+- Route and Improve against `pick-c2-core` (EC2), on the boards both finished; the run was stopped with 5 of its 104 left, all killed at their limit in the baseline too. Route, 50 boards: open 727 → 707, ratio 0.989, 3 better and 1 worse (`door_bell` 13 → 14), 16 clean and none breaking rules, as before. Improve, 46 boards: open 442 → 444, 1 better and 2 worse, 22 clean and none breaking.
+- `baseline.json` isn't written again yet: it wants a full run.
+- No saved field.
+- Tests: `tests/negotiate.rs` (`ways_of_one_net_share_a_via`), `route/tests.rs` (`a_vias_hole_keeps_the_fabs_hole_gap`), `engine/tests.rs` (`a_via_marks_the_fabs_hole_gap`).

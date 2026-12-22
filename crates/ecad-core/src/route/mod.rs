@@ -410,11 +410,12 @@ impl Router {
 
     /// The worst clash of a via `radius` round at `at`, of a route started
     /// on `start`, with other copper on any layer: `needs(start, shape)
-    /// .max(fab.via_gap)` from each. Keep-outs aren't counted: a via checks
+    /// .max(fab.via_gap)` from each, and its hole the fab's `hole_gap` from
+    /// another via's. Keep-outs aren't counted: a via checks
     /// those itself ([`crate::keepout::via_clear`]).
     pub(crate) fn via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
         let via_gap = self.limits.fab.via_gap;
-        let reach = radius + self.limits.widest_gap();
+        let reach = radius + self.limits.widest_gap().max(self.limits.fab.hole_gap);
         let index = &self.index;
         index
             .near(u32::MAX, Rect::from_corners(at, at).inset(reach))
@@ -431,6 +432,7 @@ impl Router {
                 } else {
                     needs.max(via_gap)
                 };
+                let needs = needs.max(self.hole_needs(shape, radius));
                 let has = shape.distance_to_segment(at, at) - radius;
                 (has < needs - 1e-6).then_some(Clash {
                     shape: s,
@@ -441,24 +443,38 @@ impl Router {
             .min_by(|x, y| (x.has - x.needs).total_cmp(&(y.has - y.needs)))
     }
 
+    /// The gap between the copper of a new via `radius` round and `shape`
+    /// that keeps their holes the fab's `hole_gap` apart; 0 if `shape`
+    /// isn't a via.
+    fn hole_needs(&self, shape: &Shape, radius: f64) -> f64 {
+        let Item::Via(v) = shape.item else {
+            return 0.0;
+        };
+        let other = &self.copper.vias[v];
+        let drill = crate::suggest::via_drill(&self.limits.fab);
+        self.limits.fab.hole_gap + (drill + other.drill - other.diameter) / 2.0 - radius
+    }
+
     /// The worst clash of a via `radius` round at `at` with a via of the
     /// route's own copper (`start`'s net or group). Same-net copper is no
     /// obstacle to a track, but two vias of one net still need the fab's
-    /// `via_gap` between them: closer, they overlap and their holes are
-    /// drilled into each other. A route reuses such a via instead (an end
+    /// `via_gap` between them, and `hole_gap` between their holes: closer,
+    /// they overlap and are drilled into each other. A route reuses such a via instead (an end
     /// pad's via reaches every layer it's on, see
     /// [`crate::suggest::pad_via`]).
     pub(crate) fn own_via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
-        let needs = self.limits.fab.via_gap;
+        let via_gap = self.limits.fab.via_gap;
         let index = &self.index;
+        let reach = radius + via_gap.max(self.limits.fab.hole_gap);
         index
-            .near(u32::MAX, Rect::from_corners(at, at).inset(radius + needs))
+            .near(u32::MAX, Rect::from_corners(at, at).inset(reach))
             .into_iter()
             .filter(|&s| {
                 let shape = &index.shapes[s];
                 matches!(shape.item, Item::Via(_)) && start.owns(shape)
             })
             .filter_map(|s| {
+                let needs = via_gap.max(self.hole_needs(&index.shapes[s], radius));
                 let has = index.shapes[s].distance_to_segment(at, at) - radius;
                 (has < needs - 1e-6).then_some(Clash {
                     shape: s,

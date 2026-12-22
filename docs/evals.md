@@ -308,5 +308,7 @@ price and cost for `--hours` and asks before launching.
 - **A spade panic** ("Failed to locate position") while the map is built,
   seen on `transistorfet__computie__k30-SBC` and
   `flypie__Ace-2019__acez180` with `topo.via_cost=2.0`.
-- **PathFinder's boards breaking rules** (27 of 52 on `core`, mostly
-  TooClose) want a change to how it routes, not to its prices.
+- **Maze crossing two tracks** of different nets, on `fanpico`,
+  `BLDCM-Power` and the planted `planted40.dense-1`: not looked into yet.
+- **`baseline.json`** is from before PathFinder's ways shared vias; write it
+  again from the next full run of `core`.

@@ -352,9 +352,7 @@ fn through_pour(
     let mut parts = parts.into_iter();
     let mut laying = parts.next()?;
     for part in parts {
-        laying.more.extend(part.records().cloned());
-        laying.tracks.extend(part.tracks);
-        laying.vias.extend(part.vias);
+        laying.join(part);
     }
     Some((best, laying))
 }

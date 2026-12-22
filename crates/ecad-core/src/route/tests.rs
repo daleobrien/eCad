@@ -451,3 +451,39 @@ fn a_track_keeps_to_the_board_and_off_its_edge() {
     );
     assert!(bare.clear_of_edge(HALF, Pt::ORIGIN, &[Pt::new(50.0, 0.0)]));
 }
+
+#[test]
+fn a_vias_hole_keeps_the_fabs_hole_gap() {
+    let via = crate::board::Via {
+        id: uuid::Uuid::new_v4(),
+        at: Pt::new(10.0, 0.0),
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+        net: None,
+    };
+    let mut c = copper(
+        vec![pad("R1", 0.0, 0.0, 0), pad("R2", 0.0, 5.0, 1)],
+        Vec::new(),
+        vec![via],
+    );
+    c.group[2] = c.group[0];
+    // Holes 0.7 mm apart want 1 mm from middle to middle; the copper's
+    // gaps only 0.8 mm.
+    let fab = FabLimits {
+        hole_gap: 0.7,
+        via_gap: 0.2,
+        ..FabLimits::default()
+    };
+    let r = Router::from_parts(
+        c,
+        NetLimits::uniform(0.2, fab),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let (own, other) = (r.start_of(0), r.start_of(1));
+    let (near, far) = (Pt::new(10.95, 0.0), Pt::new(11.05, 0.0));
+    assert!(r.own_via_in_the_way(own, near, 0.3).is_some());
+    assert!(r.own_via_in_the_way(own, far, 0.3).is_none());
+    assert!(r.via_in_the_way(other, near, 0.3).is_some());
+    assert!(r.via_in_the_way(other, far, 0.3).is_none());
+}

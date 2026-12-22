@@ -16,7 +16,7 @@ use super::{Job, Run};
 use crate::geometry::{Geometry, Pt};
 use crate::laid::Laying;
 use crate::rules::NetLimits;
-use crate::suggest::{diagnose, Request, Why};
+use crate::suggest::{diagnose, via_drill, Request, Why};
 use crate::topo::{via_fits, NoWay};
 use crate::tuning;
 
@@ -171,7 +171,8 @@ impl Crowd {
     /// half width, and via cells within the via's radius, the via gap and
     /// its half width; a via marks every layer within the key's half
     /// width, the via gap and its radius, and via cells within two radii
-    /// and the via gap.
+    /// and the via gap, or the fab's hole gap between their holes if that's
+    /// more.
     fn stamp_pieces(
         &self,
         limits: &NetLimits,
@@ -192,11 +193,12 @@ impl Crowd {
                     _ => key.gap.max(limits.gap(net)),
                 };
                 let gv = g.max(limits.fab.via_gap);
+                let holes = limits.fab.hole_gap + via_drill(&limits.fab);
                 let (mut states, mut vias) = (Vec::new(), Vec::new());
                 for &(layer, a, b, own) in pieces {
                     let (track, via) = match layer {
                         Some(_) => (key.half + g + own, via_radius + gv + own),
-                        None => (key.half + gv + own, via_radius + gv + own),
+                        None => (key.half + gv + own, (via_radius + gv + own).max(holes)),
                     };
                     near.clear();
                     self.cells_near(a, b, track, &mut near);

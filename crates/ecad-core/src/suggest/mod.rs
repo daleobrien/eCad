@@ -251,6 +251,11 @@ pub fn route_along(
         .route(&job, request, steer)
 }
 
+/// The hole of a new route's via, on a board with the fab's limits `fab`.
+pub(crate) fn via_drill(fab: &crate::rules::FabLimits) -> f64 {
+    VIA.1.max(fab.drill)
+}
+
 /// The board's setup in `drawing`, if it has a board.
 pub fn setup(drawing: &Drawing) -> Option<Setup> {
     let page = drawing.board_page_index()?;

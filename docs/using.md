@@ -1113,7 +1113,8 @@ the same control: a grey strip with the chosen option raised in white.
   that copper's net and the net's width. A dashed line points from the
   cursor to the nearest pad of the net not yet joined. Each step keeps the
   net's gap from other nets' copper (the larger of the two nets' gaps, more
-  by a plated hole or via): if the usual bend comes too close it bends the
+  by a plated hole or via; a via's hole also keeps the fab's hole gap from
+  other vias' holes): if the usual bend comes too close it bends the
   other way, or goes round the copper in the way, and only if neither works
   is the step refused (or, with Push copper aside on, the copper pushed
   aside: below). Then the preview turns red, a ring marks the copper

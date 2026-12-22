@@ -119,8 +119,8 @@ pulled tight, back into the room it had left. Two things point to that:
   room", `suggest/negotiate.rs`).
 
 So knowing where copper will go isn't what Maze lacks; keeping the room is.
-PathFinder does both, without a model. Its trouble is the rules it breaks,
-which [`evals.md`](evals.md) has under Left for later.
+PathFinder does both, without a model. Its trouble was the rules it broke,
+since mended (its ways of one net share a via; see the progress log).
 
 What the gate was:
 

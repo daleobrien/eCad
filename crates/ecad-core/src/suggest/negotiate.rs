@@ -1,25 +1,29 @@
 //! PathFinder's run (R13): the connections asked for routed together on
 //! Maze's grid with negotiated congestion ([`crate::engine::negotiate`]),
 //! then laid one by one, each round the ones before, with one router
-//! grown as each is laid (R12).
+//! grown as each is laid (R12). Ways of one net share room in the rounds,
+//! so two may have a via in one place: the later is laid to the via that's
+//! there ([`lay_sharing`]).
 
 use std::collections::HashMap;
 
 use super::pour_link::{plan_connection_with, pour_way};
 use super::{
-    end_pads, grow, joined, lay_found, plan_connection_in, setup, style_of, Pours, Request, Setup,
-    Suggestion, Why,
+    end_pads, grow, joined, lay_found, pad_via, plan_connection_in, setup, style_of, Pours,
+    Request, Setup, Suggestion, Why,
 };
 use uuid::Uuid;
 
 use crate::board::{Track, Via};
 use crate::connections::End;
+use crate::copper_index::Item;
 use crate::engine::{self, board_pitch, Ask, Job, Run, Settled, MAZE};
 use crate::footprint::Footprint;
+use crate::geometry::Pt;
 use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
-use crate::route::Router;
+use crate::route::{Router, Start};
 use crate::shove::Pushable;
 use crate::topo::Steer;
 
@@ -156,7 +160,13 @@ pub fn suggest_negotiated(
         };
         let result = match &settled[k] {
             Settled::Way { runs, fight } => {
-                let direct = lay_found(laid, &drawing, &netlist, request, runs);
+                let direct = lay_sharing(
+                    (laid, router.as_ref().unwrap_or(laid)),
+                    (&drawing, footprints, &netlist),
+                    &mut pours,
+                    request,
+                    runs,
+                );
                 let found = plan_connection_with(
                     laid, &drawing, footprints, &netlist, &mut pours, request, direct, None,
                 );
@@ -221,6 +231,144 @@ pub fn suggest_negotiated(
         rounds: rounds.rounds,
         fighting: rounds.fighting,
     })
+}
+
+/// Where a way stops: a place, the layers it's joined on there (a
+/// bitmask), and the connected group of the copper there.
+#[derive(Copy, Clone)]
+struct Stop {
+    at: Pt,
+    layers: u32,
+    group: usize,
+}
+
+/// The way `runs` for `request` laid round the copper `laid` knows
+/// ([`lay_found`]), sharing its net's vias: where one of its vias would be
+/// too close to one of its net already on the board (`real`: that board,
+/// with no room held), it goes to that via instead, and what joins two
+/// places the board joins already is left out. Or why it can't be, a via
+/// still too close included.
+fn lay_sharing(
+    (laid, real): (&Router, &Router),
+    (drawing, footprints, netlist): (&Drawing, &HashMap<String, Footprint>, &Netlist),
+    pours: &mut Pours,
+    request: Request,
+    runs: &[Run],
+) -> Result<Laying, Why> {
+    let (Some(a), Some(b)) = end_pads(real.copper(), request.from, request.to) else {
+        return lay_found(laid, drawing, netlist, request, runs);
+    };
+    let start = real.start_of(a);
+    let radius = setup(drawing).map_or(0.0, |setup| setup.via.0 / 2.0);
+    // The vias to share, each with the run it ends.
+    let shared: Vec<(usize, &Via)> = runs
+        .windows(2)
+        .enumerate()
+        .filter_map(|(i, pair)| {
+            let at = *pair[1].line.first()?;
+            let clash = real.own_via_in_the_way(start, at, radius)?;
+            let Item::Via(v) = real.index().shapes[clash.shape].item else {
+                return None;
+            };
+            let via = &real.copper().vias[v];
+            (via.on(pair[0].layer) && via.on(pair[1].layer)).then_some((i, via))
+        })
+        .collect();
+    if shared.is_empty() {
+        let laying = lay_found(laid, drawing, netlist, request, runs)?;
+        return vias_clear(real, start, laying);
+    }
+    let copper = if pours.reach(drawing, footprints, request.from, request.to) {
+        pours.with_copper(drawing, footprints).1
+    } else {
+        pours.bare_copper(drawing, footprints)
+    };
+    let vias_from = copper.track_base() + copper.tracks.len();
+    let pad = |p: usize| {
+        let site = &real.copper().pads[p];
+        let (at, more) = pad_via(real, p).unwrap_or((site.center, 0));
+        Stop {
+            at,
+            layers: site.layers | more,
+            group: copper.group[p],
+        }
+    };
+    // The way's stops, each with the first run after it.
+    let mut stops = vec![(pad(a), 0)];
+    for (i, via) in shared {
+        if let Some(v) = copper.vias.iter().position(|c| c.id == via.id) {
+            let stop = Stop {
+                at: via.at,
+                layers: via.layers(),
+                group: copper.group[vias_from + v],
+            };
+            stops.push((stop, i + 1));
+        }
+    }
+    stops.push((pad(b), runs.len()));
+    let mut laying: Option<Laying> = None;
+    let mut k = 0;
+    loop {
+        // On from the last stop the board joins to this one.
+        let here = stops[k].0.group;
+        k = (k..stops.len())
+            .rev()
+            .find(|&j| stops[j].0.group == here)
+            .unwrap_or(k);
+        let Some(&(to, end)) = stops.get(k + 1) else {
+            break;
+        };
+        let (from, first) = stops[k];
+        let mut piece = runs[first..end].to_vec();
+        if let Some(p) = piece.first_mut().and_then(|run| run.line.first_mut()) {
+            *p = from.at;
+        }
+        if let Some(p) = piece.last_mut().and_then(|run| run.line.last_mut()) {
+            *p = to.at;
+        }
+        let asked = Request {
+            from: from.at,
+            from_layers: Some(from.layers),
+            to: to.at,
+            to_layers: Some(to.layers),
+            ..request
+        };
+        let part = lay_found(laid, drawing, netlist, asked, &piece)?;
+        match &mut laying {
+            Some(whole) => whole.join(part),
+            None => laying = Some(part),
+        }
+        k += 1;
+    }
+    let laying = laying.ok_or_else(|| Why::plain("Its pads are joined already"))?;
+    vias_clear(real, start, laying)
+}
+
+/// `laying`, of a route started on `start`, if its vias are clear of the
+/// copper `real` knows and of each other; or why not.
+fn vias_clear(real: &Router, start: Start, laying: Laying) -> Result<Laying, Why> {
+    let hole_gap = real.limits().fab.hole_gap;
+    for (i, via) in laying.vias.iter().enumerate() {
+        let radius = via.diameter / 2.0;
+        let clash = real
+            .via_in_the_way(start, via.at, radius)
+            .or_else(|| real.own_via_in_the_way(start, via.at, radius));
+        let reason = match clash {
+            Some(clash) => real.reason(&clash),
+            None if laying.vias[..i].iter().any(|other| {
+                via.at.distance(other.at) - (via.drill + other.drill) / 2.0 < hole_gap - 1e-6
+            }) =>
+            {
+                "Two of its vias are too close".into()
+            }
+            None => continue,
+        };
+        return Err(Why {
+            at: Some(via.at),
+            ..Why::plain(&reason)
+        });
+    }
+    Ok(laying)
 }
 
 /// A way's room held while the others are laid: its tracks and vias, and

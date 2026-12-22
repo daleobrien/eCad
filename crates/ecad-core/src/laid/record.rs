@@ -49,6 +49,13 @@ impl Laying {
         first.into_iter().chain(&self.more)
     }
 
+    /// Add `part`, another piece of the same connection.
+    pub(crate) fn join(&mut self, part: Laying) {
+        self.more.extend(part.records().cloned());
+        self.tracks.extend(part.tracks);
+        self.vias.extend(part.vias);
+    }
+
     /// How long its tracks are in all, millimetres.
     pub fn length(&self) -> f64 {
         self.tracks

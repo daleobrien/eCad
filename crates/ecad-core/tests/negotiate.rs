@@ -10,7 +10,7 @@ use ecad_core::engine::{negotiate, Ask, Job, Rounds, RouteEngine, MAZE, TOPOLOGI
 use ecad_core::route::Router;
 use ecad_core::suggest::{candidates_every, put, setup, suggest_negotiated, Negotiated, Request};
 use ecad_core::topo::Steer;
-use ecad_core::Pt;
+use ecad_core::{CopperLayer, Pt};
 
 fn maze() -> Steer<'static> {
     Steer {
@@ -213,4 +213,37 @@ fn best_of_all_adds_pathfinder_only_where_nothing_routed_everything() {
         "{:?}",
         found.iter().map(|c| &c.name).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn ways_of_one_net_share_a_via() {
+    // From a top pad to two on the bottom: both want a via in one place.
+    let (a, b, c) = (
+        Pt::new(10.0, 20.0),
+        Pt::new(40.0, 19.0),
+        Pt::new(40.0, 21.5),
+    );
+    let mut drawing = pour_board(&[(SMD, a), (SMD, b), (SMD, c)], false, Vec::new());
+    let page = drawing.board_page_index().unwrap();
+    let board = drawing.pages[page].board.as_mut().unwrap();
+    for placement in &mut board.placements[1..] {
+        placement.side = Some(CopperLayer::Bottom);
+    }
+    let footprints = pour_footprints();
+    let ends: Vec<_> = wanted(&drawing, &footprints)
+        .into_iter()
+        .flat_map(|(from, to)| [from, to])
+        .collect();
+    let end = |at: Pt| ends.iter().find(|e| e.at.distance(at) < 1e-6).unwrap();
+    let pairs = [b, c].map(|to| (end(a).clone(), end(to).clone()));
+    let found = suggest_negotiated(&drawing, &footprints, &pairs, None, &mut || true).unwrap();
+    assert_eq!(routed(&found.suggestions), 2, "{:?}", found.suggestions);
+    for s in &found.suggestions {
+        put(&mut drawing, s.result.as_ref().unwrap());
+    }
+    assert_eq!(errors(&drawing, &footprints), Vec::<String>::new());
+    assert_eq!(wanted(&drawing, &footprints), Vec::new(), "all joined");
+    let board = board_of(&drawing);
+    assert_eq!(board.vias.len(), 1, "{:?}", board.vias);
+    assert!(board.routes.iter().all(|route| route.intact(board)));
 }

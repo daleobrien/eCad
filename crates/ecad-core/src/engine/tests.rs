@@ -702,6 +702,30 @@ fn marks_are_exact_for_each_kind_of_lane() {
 }
 
 #[test]
+fn a_via_marks_the_fabs_hole_gap() {
+    let key = negotiate::Key {
+        half: 0.15,
+        gap: 0.2,
+        partner: None,
+    };
+    let fab = FabLimits {
+        hole_gap: 0.9,
+        via_gap: 0.2,
+        ..FabLimits::default()
+    };
+    let limits = NetLimits::uniform(0.2, fab);
+    let mut crowd = new_crowd(2, vec![key]);
+    let cells = crowd.board.cells();
+    let middle = crowd.board.index((50, 50));
+    let marked = crowd.stamps(&limits, 0.3, Some(0), 0.15, &[middle, cells + middle]);
+    crowd.add(&marked);
+    // Two 0.3 mm holes 0.9 mm apart; the copper wants only 0.8 mm.
+    let reach = 0.9 + 0.3;
+    assert!(crowd.via_marks[0][probe(&crowd, reach - 0.05, reach)] > 0);
+    assert_eq!(crowd.via_marks[0][probe(&crowd, reach + 0.05, reach)], 0);
+}
+
+#[test]
 fn a_via_marks_by_its_own_size() {
     let key = negotiate::Key {
         half: 0.15,

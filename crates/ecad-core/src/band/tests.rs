@@ -179,3 +179,38 @@ fn a_piece_no_bend_reaches_is_stepped_along_at_45() {
         .in_the_way(start, TOP, HALF, Pt::ORIGIN, rest, end)
         .is_none());
 }
+
+#[test]
+fn a_path_round_a_notch_isnt_straightened_across_it() {
+    // A notch 4 mm wide from the top edge down to y = 4: no copper there
+    // to keep a straight track out.
+    let outline = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 10.0),
+        (12.0, 10.0),
+        (12.0, 4.0),
+        (8.0, 4.0),
+        (8.0, 10.0),
+        (0.0, 10.0),
+    ]
+    .map(|(x, y)| Pt::new(x, y));
+    let r = Router::from_parts(
+        copper(
+            vec![pad("R1", 4.0, 7.0, 0), pad("R2", 16.0, 7.0, 0)],
+            Vec::new(),
+            Vec::new(),
+        ),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into()],
+    )
+    .on_board(&outline);
+    let round = [(4.0, 7.0), (7.0, 3.0), (13.0, 3.0), (16.0, 7.0)].map(|(x, y)| Pt::new(x, y));
+    let start = r.start_at(round[0], TOP);
+    let tight = tighten(&r, start, (TOP, HALF), &round);
+    assert_eq!(tight, round);
+    let (points, all) = finish(&r, start, (TOP, HALF), tight, Style::Diagonal);
+    assert!(all, "{points:?}");
+    assert_eq!((points[0], points[points.len() - 1]), (round[0], round[3]));
+    assert!(r.clear_of_edge(HALF, points[0], &points[1..]), "{points:?}");
+}

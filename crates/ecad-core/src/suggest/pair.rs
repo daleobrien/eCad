@@ -89,6 +89,7 @@ pub fn merged(router: &Router, a: usize, b: usize) -> Router {
         }
     }
     Router::from_parts(copper, router.limits().clone(), router.names().to_vec())
+        .on_board(router.outline())
 }
 
 /// Net `a`'s route for the pair of nets `a` and `b` along `request` (`a`'s

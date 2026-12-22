@@ -133,6 +133,7 @@ fn along(route: &LaidRoute, router: &Router, map: &Map, from: Pt, to: Pt) -> Opt
         if router
             .in_the_way(start, piece.layer, half, *first, rest, end)
             .is_some()
+            || !router.clear_of_edge(half, *first, rest)
         {
             return None;
         }

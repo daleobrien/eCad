@@ -404,3 +404,50 @@ fn a_squeezing_router_lets_a_route_up_to_its_copper_but_not_over() {
     assert!(via(&squeezing, 0.45).is_none());
     assert!(via(&squeezing, 0.3).is_some());
 }
+
+/// A board 20 × 10 mm with a notch 4 mm wide in the middle of its top
+/// edge, down to y = 4.
+fn notched() -> Router {
+    let outline = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 10.0),
+        (12.0, 10.0),
+        (12.0, 4.0),
+        (8.0, 4.0),
+        (8.0, 10.0),
+        (0.0, 10.0),
+    ]
+    .map(|(x, y)| Pt::new(x, y));
+    let limits = NetLimits::uniform(0.2, FabLimits::default());
+    Router::from_parts(copper(Vec::new(), Vec::new(), Vec::new()), limits, vec![])
+        .on_board(&outline)
+}
+
+#[test]
+fn a_track_keeps_to_the_board_and_off_its_edge() {
+    let r = notched();
+    let clear = |from: (f64, f64), way: &[(f64, f64)]| {
+        let way: Vec<Pt> = way.iter().map(|&(x, y)| Pt::new(x, y)).collect();
+        r.clear_of_edge(HALF, Pt::new(from.0, from.1), &way)
+    };
+    // Across the notch it leaves the board; under it, it doesn't.
+    assert!(!clear((4.0, 7.0), &[(16.0, 7.0)]));
+    assert!(clear((4.0, 7.0), &[(7.0, 3.0), (13.0, 3.0), (16.0, 7.0)]));
+    // The fab's 0.2 mm and half the track under the notch, to the hair.
+    let under = 4.0 - r.limits().fab.edge - HALF;
+    assert!(clear((4.0, under), &[(16.0, under)]));
+    assert!(!clear((4.0, under + 0.01), &[(16.0, under + 0.01)]));
+    // From a pad nearer the edge than that a track gets away, but no
+    // nearer to the edge than the pad, nor over it.
+    assert!(clear((4.0, 0.15), &[(4.0, 5.0)]));
+    assert!(!clear((4.0, 0.15), &[(5.0, 0.05), (6.0, 5.0)]));
+    assert!(!clear((7.9, 7.0), &[(12.1, 7.0)]));
+    // A router with no board has no edge.
+    let bare = Router::from_parts(
+        copper(Vec::new(), Vec::new(), Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec![],
+    );
+    assert!(bare.clear_of_edge(HALF, Pt::ORIGIN, &[Pt::new(50.0, 0.0)]));
+}

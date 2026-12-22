@@ -3,16 +3,9 @@
 # not listed here, or worse than listed. When a change puts one right, take
 # its line out; `ecad-eval cases` lists what's still wrong.
 
-improve edge.corner missed
-improve edge.neck missed
-improve edge.notch missed
-improve edge.slit missed
 improve gap.corners missed
-pathfinder edge.corner broke
 pathfinder edge.neck missed
-pathfinder edge.notch broke
 pathfinder edge.rim missed
-pathfinder edge.slit broke
 pathfinder gap.corners missed
 pathfinder gap.dogleg missed
 pathfinder gap.tight missed
@@ -21,16 +14,9 @@ pathfinder impossible.one-of-two missed
 pathfinder impossible.two-of-three missed
 pathfinder order.nested missed
 pathfinder order.side missed
-route edge.corner broke
-route edge.neck broke
-route edge.notch broke
-route edge.slit broke
 route gap.corners missed
-suggest-maze edge.corner broke
 suggest-maze edge.neck missed
-suggest-maze edge.notch broke
 suggest-maze edge.rim missed
-suggest-maze edge.slit broke
 suggest-maze gap.corners missed
 suggest-maze gap.dogleg missed
 suggest-maze gap.tight missed
@@ -39,10 +25,6 @@ suggest-maze impossible.two-of-three missed
 suggest-maze order.nested missed
 suggest-maze order.side missed
 suggest-maze order.trap missed
-suggest-topo edge.corner broke
-suggest-topo edge.neck broke
-suggest-topo edge.notch broke
-suggest-topo edge.slit broke
 suggest-topo gap.corners missed
 suggest-topo order.nested missed
 suggest-topo order.side missed

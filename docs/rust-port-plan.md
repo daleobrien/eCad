@@ -2608,3 +2608,13 @@ original Swift sources have been removed from the repository.
 - `cases/known.txt` lists the failures known on drawn cases; `make check` fails on a new or worse one.
 - No router changed, so not run through the corpus. No saved field.
 - Tests: `ecad-eval`'s `cases/tests.rs`: every witness holds, no drawn case worse than known, a seed makes the same board, what the reader refuses, the grades.
+
+### 2026-12-22 — Routes keep to a board that isn't a rectangle
+
+- A route's track was straightened across a notch, slit or inner corner, off the board: the search kept to the board, but the shaping after it looked only at copper. `Router` now carries the board's outline, and `Router::clear_of_edge` holds each straightened piece to the fab's edge gap: in `band::tighten`, the 45° redraw (`band/diagonal.rs`) and a re-flow, which finds the way afresh when its old way round would now leave the board.
+- A piece from a pad nearer the edge than that gap may be as near as the pad is, and no nearer.
+- `ecad-eval cases`, `edge`: Route, Improve and topological alone 1 → 5 of 5, Maze and PathFinder 0 → 3; the two they miss are openings as narrow as the `gap` ones they miss. The same copper as before on every other case. `cases/known.txt` is shorter by those.
+- Not covered: tracks drawn by hand, a bundle's lanes, length tuning and push and shove still check only copper.
+- Not yet run through the corpus: `core` is running, `train` is to follow on EC2.
+- No saved field.
+- Tests: `route/tests.rs` (`a_track_keeps_to_the_board_and_off_its_edge`), `band/tests.rs` (`a_path_round_a_notch_isnt_straightened_across_it`), and the drawn cases.

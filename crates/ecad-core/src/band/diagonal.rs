@@ -1,7 +1,7 @@
 //! The 45° finish: a tight any-angle path redrawn in level, upright and
 //! diagonal pieces. From each corner it reaches as far along the path as a
-//! two-piece bend stays clear, so the result has few corners; where no bend
-//! is clear it keeps the any-angle piece.
+//! two-piece bend stays clear of copper and the board's edge, so the result
+//! has few corners; where no bend is clear it keeps the any-angle piece.
 
 use crate::board::CopperLayer;
 use crate::geometry::Pt;
@@ -30,6 +30,7 @@ pub(super) fn redraw(
         router
             .in_the_way(start, layer, half, from, way, end)
             .is_none()
+            && router.clear_of_edge(half, from, way)
     };
     let mut out = vec![first];
     let mut all = true;

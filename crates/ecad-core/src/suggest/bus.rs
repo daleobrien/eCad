@@ -267,7 +267,8 @@ pub fn suggest_bus(
 
             // Middles first, in a scratch copy of the router.
             let mut trial =
-                Router::from_parts(copper.clone(), limits.clone(), real.names().to_vec());
+                Router::from_parts(copper.clone(), limits.clone(), real.names().to_vec())
+                    .on_board(real.outline());
             let mut pads: Vec<(usize, usize)> = Vec::new();
             for lane in &mut lanes {
                 let pair = end_pads(trial.copper(), lane.near.at, lane.far.at);

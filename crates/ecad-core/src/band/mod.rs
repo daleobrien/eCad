@@ -122,7 +122,7 @@ pub fn finish(
 
 /// `points` on `layer`, `half` either side, with every corner that can go
 /// taken out: from each corner, straight on to the furthest one that's
-/// clear. For a path through points that were pushed about (a re-flow).
+/// clear of copper and the board's edge. For a path through points that were pushed about (a re-flow).
 pub fn tighten(
     router: &Router,
     start: Start,
@@ -143,6 +143,7 @@ pub fn tighten(
                 router
                     .in_the_way(start, layer, half, from, &[points[j]], end)
                     .is_none()
+                    && router.clear_of_edge(half, from, &[points[j]])
             })
             .unwrap_or(i + 1);
         out.push(points[j]);

@@ -2597,3 +2597,14 @@ original Swift sources have been removed from the repository.
 - Not run through the eval: no router there uses Re-route.
 - No saved field.
 - Tests: `tests/pour_link.rs` (`a_run_…`): the cheapest way kept, a detour laid shorter, a run through other copper laid again though longer.
+
+### 2026-12-22 — Routing cases with known answers (E4)
+
+- `ecad-eval cases`: small boards whose answer is known (fewest left open, fewest vias, and copper that shows it), routed by every router in one process and graded per family, with no corpus. `cases::Case` is a case, `Case::witness` checks its copper with the eval's own judge, `cases::grade::Grade` grades a line. It writes a run folder, so `compare` works on two.
+- 26 drawn cases in five families (`crates/ecad-eval/cases/*.txt`: gap, order, crossing, edge, impossible), and planted boards (`cases::planted`): copper grown at random round what's laid, its ends the pads, at 5, 10, 20 and 40 nets, on two layers, one, and one packed tighter.
+- First run (seeds 1–3, 5,000 steps): the same copper twice on all 310 results. Right on drawn cases: Route and Improve 21 of 26, topological alone 18, Maze 13, PathFinder 13. On packed one-layer boards of 40 nets, connections routed: Route 99%, Improve 99%, PathFinder 98%, Maze 75%, topological 74%.
+- Found, not fixed: on a board that isn't a rectangle every router cuts across a notch, slit or inner corner, off the board. The search maps know the edge, but the check used to straighten a track (`Router::in_the_way`) looks only at copper. And no router takes a legal way at 45° between two corners 0.707 mm apart: the topological map grows pads with square corners (`grown_rectangle`).
+- Tried and dropped: planted boards with whole nets placed at random (every router routed nearly all), and roomy two-layer ones (likewise).
+- `cases/known.txt` lists the failures known on drawn cases; `make check` fails on a new or worse one.
+- No router changed, so not run through the corpus. No saved field.
+- Tests: `ecad-eval`'s `cases/tests.rs`: every witness holds, no drawn case worse than known, a seed makes the same board, what the reader refuses, the grades.

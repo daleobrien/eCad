@@ -117,6 +117,11 @@ impl Ready {
         ))
     }
 
+    /// A drawing with a board made in code (`cases`), with its footprints.
+    pub fn of(drawing: Drawing, footprints: HashMap<String, Footprint>) -> Self {
+        Self::filled(drawing, footprints, Vec::new(), 0, false, Vec::new())
+    }
+
     /// A board, filled, its wanted connections and starting problems found.
     fn filled(
         drawing: Drawing,

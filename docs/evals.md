@@ -9,7 +9,7 @@ The step names used in module docs and the progress log come from the
 plan this page replaced: **K1–K5** built the KiCad board import, **E1**
 the runner, **E2** compare and the baseline, **E3** tuning (E3a the
 settings struct, E3b the splits, E3c the search), **E1c** the runs on
-EC2. What each step did, and its numbers, is in the progress log in
+EC2, **E4** the small cases with known answers. What each step did, and its numbers, is in the progress log in
 [`rust-port-plan.md`](rust-port-plan.md).
 
 ## The boards
@@ -214,6 +214,54 @@ ranks them in `evals/<n>/tune.md` by Scoring's order.
 
 One knob at a time keeps each change explainable; a search over many at
 once waits until it's known which knobs matter.
+
+## Small cases with known answers (E4)
+
+The corpus says a change is worse; the cases say at what. Each is a board
+of a few nets with its answer: how few connections must stay open, how few
+vias it takes, why, and a **witness**, copper that shows it, judged by the
+same judge as a router's. They need no corpus and take about 10 seconds.
+
+```
+ecad-eval cases [--name n] [--only part,…] [--held-out] [--list]
+                [--routers r,…] [--steps N | --seconds S] [--jobs N]
+                [--pictures failed|all] [--settings file.json]
+```
+
+It writes `evals/<name>/` (`cases` by default, written over each time) as
+`run` does, so `compare` sets two runs side by side, and the tables as
+`cases.md`. `--pictures all` draws the witnesses too. Times are only worth
+comparing with `--jobs 1`.
+
+- **A grade**, first that applies: failed (panicked), broke (a rule), missed
+  (more open than need be), right. `×1.05` is the median length, with vias
+  weighed as in Scoring, against the witness's, on boards routed whole;
+  under 1 is shorter. **Beyond** means a router did better than the case
+  says is possible: the case is wrong.
+- **Drawn cases** (`crates/ecad-eval/cases/<family>.txt`; how they're
+  written is in `src/cases/text.rs`): `gap` (clearance), `order` (the
+  shortest net first shuts another in), `crossing` (vias), `edge` (boards
+  that aren't rectangles, and tracks along the edge), `impossible` (leave
+  it open, break nothing). All have one set of rules, so a track needs an
+  opening of 0.65 mm exactly.
+- **Planted boards** (`src/cases/planted.rs`): copper laid at random, pads
+  put at its ends, the copper taken away. 5, 10, 20 and 40 nets; `dense` on
+  two layers, `flat` on one, `packed` on one and fuller. Their witness only
+  shows the board routes: it winds, so expect to be well under ×1.
+- **Seeds:** 1–3 while working; `--held-out` is 101–103, for a last look.
+- **`make check`** routes the drawn cases with every router and fails on
+  one that does worse than `cases/known.txt`, the list of failures known.
+  Take a line out when a change puts it right.
+
+The corpus still decides what's kept: a change that helps only the cases
+is tuned to toys.
+
+Next: gaps swept from too narrow to wide and each case turned, mirrored and
+its nets reordered; more families (cycles, room for one via, escapes,
+nets of three pads and more); cases joined on one board; real patterns
+(fan-out, connector to connector, a key matrix, a small BGA); a shrinker
+that takes parts off a failing corpus board while it still fails (redrawn
+by hand to be committed: no corpus geometry is); published switchboxes.
 
 ## On EC2 (E1c)
 

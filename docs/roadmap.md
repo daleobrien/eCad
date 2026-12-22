@@ -142,6 +142,9 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   compared board by board, settings tuned on a held-out split. (Built and
   in use; tuning carries on as routing changes. See
   [`evals.md`](evals.md).)
+- [x] **E4:** small cases with known answers, drawn and planted, routed
+  and graded by family with no corpus. (First step; what's next is in
+  [`evals.md`](evals.md).)
 
 ## Stage 12: the part store
 

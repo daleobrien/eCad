@@ -39,6 +39,10 @@
 //!   value of the knobs (`tune`, E3c) and the default as runs under
 //!   `evals/<n>/`, and ranks them in `evals/<n>/tune.md`; a look at
 //!   held-out is written to `crates/ecad-eval/tuning.md`.
+//! - `ecad-eval cases [--name n] [--only part,…] [--held-out] [--list]`
+//!   routes the small cases with known answers (`cases`, E4) with each
+//!   router, in this process and with no corpus, and prints a table per
+//!   family; `--list` only names them.
 //!
 //! `--settings` is routing's tuning for the run (`ecad_core::tuning`, E3):
 //! a JSON file naming only what it changes; `run` records what it changes
@@ -56,6 +60,7 @@
 //! holds the lines written; `score` and `compare` are E2.
 
 mod board;
+mod cases;
 mod compare;
 mod judge;
 mod picture;
@@ -122,7 +127,8 @@ fn main() -> Result<()> {
         ("baseline", [run]) => write_baseline(run, &flags),
         ("split", []) => write_splits(&flags),
         ("tune", []) => tune(&flags),
-        ("one" | "run" | "compare" | "baseline" | "split" | "tune", _) => {
+        ("cases", []) => cases::run::cases(&flags),
+        ("one" | "run" | "compare" | "baseline" | "split" | "tune" | "cases", _) => {
             bail!("{command}: wrong arguments {positional:?}\n{USAGE}")
         }
         _ => bail!("no command {command:?}\n{USAGE}"),
@@ -145,18 +151,23 @@ const USAGE: &str = "usage:
                 [--knob …] [--grid] [--split quick|train|held-out]
                 [--train <tune n>] and run's --steps, --jobs, --threads,
                 --boards, --corpus
+  ecad-eval cases [--name <n>] [--only part,…] [--held-out] [--list]
+                [--routers r,…] [--steps N | --seconds S] [--jobs N]
+                [--pictures failed|all] [--settings file.json]
     (a <run> is a folder under evals/ or a path; a <base> or <new> may
     also be a baseline .json file)
 routers: route, suggest-topo, suggest-maze, pathfinder, improve";
 
 /// Flags that take no value.
-const SWITCHES: [&str; 6] = [
+const SWITCHES: [&str; 8] = [
     "resume",
     "child",
     "anyway",
     "fail-on-worse",
     "check",
     "grid",
+    "held-out",
+    "list",
 ];
 
 /// Flags that may be given more than once, their values a line each.

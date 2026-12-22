@@ -32,7 +32,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   writes `baseline.json` (`docs/evals.md`, E1–E3); `split`
   deals the boards into `splits.json` (held-out, train, quick, core;
   `split.rs`), which `run --split` runs; `tune` tries a knob's values
-  (`tune.rs`), its looks at held-out in `tuning.md`.
+  (`tune.rs`), its looks at held-out in `tuning.md`; `cases` routes small
+  boards with known answers (`src/cases/`, E4; drawn in `cases/*.txt`,
+  failures known in `cases/known.txt`), no corpus needed.
 - `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
   the replies and the OpenAPI spec (`spec.rs`). After changing a command

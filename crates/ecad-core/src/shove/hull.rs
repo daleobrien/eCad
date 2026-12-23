@@ -2,8 +2,9 @@
 //! it: the room is the piece swept by an octagon, so a track walked round
 //! a level, upright or 45° piece keeps to level, upright and 45° pieces.
 
-use crate::board_copper::{polygon_contains, segment_distance};
+use crate::geometry::path_length;
 use crate::geometry::Pt;
+use crate::geometry::{polygon_contains, segment_distance};
 
 /// The room `r` round the piece `a`–`b` (a point when `a == b`), as a
 /// convex polygon, counter-clockwise: the piece swept by an octagon whose
@@ -94,11 +95,6 @@ fn crossing(a: Pt, b: Pt, c: Pt, d: Pt) -> Option<(f64, f64)> {
     (ok(t) && ok(u)).then_some((t.clamp(0.0, 1.0), u.clamp(0.0, 1.0)))
 }
 
-/// The length of the path through `points`.
-fn length(points: &[Pt]) -> f64 {
-    points.windows(2).map(|w| w[0].distance(w[1])).sum()
-}
-
 /// How `line` gets clear of `room` round the piece `piece`: where it
 /// first goes into the room and last comes out, joined the way round
 /// the room on the side the track was on.
@@ -186,7 +182,7 @@ pub(super) fn walk_round(line: &[Pt], room: &[Pt], piece: (Pt, Pt)) -> Walk {
         let mut path = vec![e.at];
         path.extend_from_slice(way);
         path.push(x.at);
-        length(&path)
+        path_length(&path)
     };
     let way = match (holds(&ccw), holds(&cw)) {
         (false, true) => ccw,

@@ -87,9 +87,7 @@ impl SheetView {
         .unwrap_or_default();
         self.parts_field_original = Some(value.clone());
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         self.editing = Some(EditState {
             target: EditTarget::PartsField(field),
             buffer: TextEdit::new(value),

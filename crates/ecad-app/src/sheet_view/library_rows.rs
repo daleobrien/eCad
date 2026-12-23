@@ -229,7 +229,7 @@ impl SheetView {
         if let Some(row) = self.footprint_choice_row(index, depth, cx) {
             return row;
         }
-        let Some(name) = self.library_footprints.get(index) else {
+        let Some(name) = self.library.footprints.get(index) else {
             return div().into_any_element();
         };
         let edit = self.library_edit.is_none().then(|| {
@@ -263,7 +263,7 @@ impl SheetView {
             ]
         });
         library_row(("library-footprint", index), depth)
-            .child(footprint_thumb(self.library_thumbs.footprint(name)))
+            .child(footprint_thumb(self.library.thumbs.footprint(name)))
             .child(row_name(name.clone(), self.library_query()))
             .children(behind.into_iter().flatten())
             .children(edit)

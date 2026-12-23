@@ -6,12 +6,13 @@ use uuid::Uuid;
 use super::{fingerprint, Anchor, LaidLeg, LaidRoute, PadRef, Wrap};
 use crate::band::{finish, pull, Style};
 use crate::board::{CopperLayer, Track, Via};
-use crate::board_copper::layer_bit;
+use crate::board_copper::{layer_bit, BoardCopper};
 use crate::copper_index::Item;
+use crate::engine::neck::leg_lines;
 use crate::geometry::{Pt, Rect};
+use crate::request::pads_at;
 use crate::route::{Router, Start};
 use crate::shove::Shoved;
-use crate::suggest::neck::leg_lines;
 use crate::topo::{Map, Plan};
 
 /// How near a bend must be to the room an obstacle needs to count as
@@ -113,6 +114,17 @@ pub fn lay_points(
     }
 }
 
+/// The pad centred at `at` on any of `layers` (a bitmask), as a reference
+/// that moves with its footprint.
+pub(crate) fn pad_ref(copper: &BoardCopper, at: Pt, layers: u32) -> Option<PadRef> {
+    pads_at(copper, at)
+        .find(|&i| copper.pads[i].layers & layers != 0)
+        .map(|i| PadRef {
+            placement: copper.pads[i].placement,
+            pad: copper.pads[i].index,
+        })
+}
+
 /// A track drawn with the Route tool, `points` on `layer`, `width` wide
 /// in `style`, from `start`'s copper, as a laid route: [`lay_points`] with
 /// its ends' pads where it starts or ends on one (so it moves with them),
@@ -131,9 +143,9 @@ pub fn lay_drawn(
     let to = points.last().copied().unwrap_or(from);
     let ends = Ends {
         from,
-        from_pad: crate::suggest::pad_ref(copper, from, bit),
+        from_pad: pad_ref(copper, from, bit),
         to,
-        to_pad: crate::suggest::pad_ref(copper, to, bit),
+        to_pad: pad_ref(copper, to, bit),
     };
     let mut laying = lay_points(router, start, (layer, style, width), ends, points);
     // The fingerprint doesn't depend on ids, so setting one keeps it.

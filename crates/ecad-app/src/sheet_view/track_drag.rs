@@ -31,7 +31,7 @@ impl SheetView {
     /// `pixels` on screen, in board millimetres.
     pub(crate) fn board_reach(&self, pixels: f64) -> f64 {
         let scale = self.board_ref().map_or(1.0, |board| board.scale);
-        pixels / (self.zoom.max(0.0001) as f64 * scale)
+        pixels / (self.viewport.zoom.max(0.0001) as f64 * scale)
     }
 
     /// A press at `bp` on the track selected on its own: on a corner, start
@@ -229,14 +229,11 @@ impl SheetView {
         let Some(piece) = self.picked_piece() else {
             return;
         };
-        self.push_undo();
-        if self
-            .board_mut()
-            .and_then(|board| board.split_track(piece.id, piece.at))
-            .is_none()
-        {
-            self.history.undo.pop();
-        }
+        self.edit(|this| {
+            this.board_mut()
+                .and_then(|board| board.split_track(piece.id, piece.at))
+                .is_some()
+        });
         self.track_piece = None;
         cx.notify();
     }

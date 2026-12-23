@@ -10,18 +10,17 @@ impl SheetView {
     /// Turn the Not Connected tool on or off.
     pub(crate) fn set_no_connect_mode(&mut self, on: bool, cx: &mut Context<Self>) {
         if on {
-            self.cancel_placing();
-            self.set_wire_mode(false, cx);
-            self.pan_mode = false;
+            self.take_up(Tool::NoConnect);
+        } else if self.tool == Tool::NoConnect {
+            self.tool = Tool::Select;
         }
-        self.no_connect_mode = on;
         cx.notify();
     }
 
     /// Mark the pin whose free end is near `p` not connected, or clear its
     /// mark.
     pub(crate) fn no_connect_click(&mut self, p: Pt, cx: &mut Context<Self>) {
-        let reach = (1.5 * PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let reach = (1.5 * PICK_PIXELS / self.viewport.zoom.max(0.0001)) as f64;
         let hit = self
             .drawing
             .pages

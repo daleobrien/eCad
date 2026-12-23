@@ -9,13 +9,13 @@
 //! if any, then those at full width, then the narrow piece at the end, so
 //! what takes a route up, lays it again or undoes it takes all of it.
 
-use super::{end_pads, pad_ref, Request, Setup, Why};
+use super::{route_along, thread_layers, Job, RouteEngine, Run, THREAD_SLACK};
 use crate::band::{Piece, Style};
 use crate::board::{Board, CopperLayer, Track, Via};
 use crate::board_copper::layer_bit;
-use crate::engine::{thread_layers, Job, RouteEngine, Run, THREAD_SLACK};
 use crate::geometry::Pt;
-use crate::laid::{fingerprint, lay, lay_points, Ends, LaidRoute, Laying};
+use crate::laid::{fingerprint, lay, lay_points, pad_ref, Ends, LaidRoute, Laying};
+use crate::request::{end_pads, Request, Setup, Why};
 use crate::route::{Router, Start};
 use crate::rules::NetLimits;
 use crate::topo::{Map, Steer};
@@ -368,7 +368,7 @@ pub(crate) fn afresh(
         to_layers: on(route.legs.last()),
         width: Some(route.width),
     };
-    super::route_along(router, setup, |_| route.style, request, Steer::default())
+    route_along(router, setup, |_| route.style, request, Steer::default())
 }
 
 /// The lines of `route`'s `tracks` (in its order), one for each leg that

@@ -25,15 +25,16 @@ impl SheetView {
         self.hover = None;
         self.editing = None;
         self.drag = Drag::Idle;
-        self.pending.clear();
-        self.wire_cursor = None;
+        if let Some(line) = self.tool.wire_mut() {
+            line.clear();
+        }
         self.board_selection.clear();
         self.board_hover = None;
         self.outline_selected = false;
         self.board_drag = BoardDrag::Idle;
-        self.routing = false;
-        self.route_pending.clear();
-        self.route_cursor = None;
+        if self.tool.is_route() {
+            self.tool = Tool::Select;
+        }
         cx.notify();
     }
 
@@ -55,20 +56,18 @@ impl SheetView {
         self.hover = None;
         self.editing = None;
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         let (screen_x, screen_y) = self.sheet_area_centre();
-        self.ox = screen_x - point.x as f32 * self.zoom;
-        self.oy = screen_y - (self.sheet_h - point.y as f32) * self.zoom;
-        self.fits = false;
+        self.viewport.ox = screen_x - point.x as f32 * self.viewport.zoom;
+        self.viewport.oy = screen_y - (self.viewport.sheet_h - point.y as f32) * self.viewport.zoom;
+        self.viewport.fits = false;
         self.board_selection.clear();
         self.board_hover = None;
         self.outline_selected = false;
         self.board_drag = BoardDrag::Idle;
-        self.routing = false;
-        self.route_pending.clear();
-        self.route_cursor = None;
+        if self.tool.is_route() {
+            self.tool = Tool::Select;
+        }
         cx.notify();
     }
 
@@ -76,9 +75,7 @@ impl SheetView {
     pub(crate) fn start_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.take_typing(window, cx);
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         self.editing = Some(EditState {
             target: EditTarget::Find,
             buffer: TextEdit::default(),
@@ -92,7 +89,7 @@ impl SheetView {
     /// anything else, so a box opened from a menu or shortcut can be typed
     /// into straight away.
     pub(crate) fn take_typing(&mut self, window: &mut Window, cx: &mut App) {
-        if let Some(search) = self.library_search.as_mut() {
+        if let Some(search) = self.library.search.as_mut() {
             search.focused = false;
         }
         window.focus(&self.focus, cx);
@@ -136,13 +133,11 @@ impl SheetView {
         self.selection = ids.into_iter().collect();
         self.hover = None;
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         let (screen_x, screen_y) = self.sheet_area_centre();
-        self.ox = screen_x - point.x as f32 * self.zoom;
-        self.oy = screen_y - (self.sheet_h - point.y as f32) * self.zoom;
-        self.fits = false;
+        self.viewport.ox = screen_x - point.x as f32 * self.viewport.zoom;
+        self.viewport.oy = screen_y - (self.viewport.sheet_h - point.y as f32) * self.viewport.zoom;
+        self.viewport.fits = false;
     }
 
     pub(crate) fn run_find(&mut self, query: &str, cx: &mut Context<Self>) {

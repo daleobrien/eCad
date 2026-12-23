@@ -1,6 +1,6 @@
 //! What a candidate costs, to pick the best of several without being asked
 //! (Compare's **Best of all**). Two gates come first, in order: rules a fab
-//! would fail (a broken route, not a worse one; [`super::breaks`]),
+//! would fail (a broken route, not a worse one; `suggest/breaks.rs`),
 //! then connections left open once the pours are filled again (or a way
 //! that skips the hard ones, or cuts up a pour, would look short). Past the gates, one number in which lower is better:
 //!

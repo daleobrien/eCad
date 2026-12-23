@@ -3,6 +3,9 @@
 //! sets them out: written here, read back by `--resume` and `--repeat`,
 //! and by E2's compare.
 
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -243,4 +246,24 @@ fn is_none_made(swaps: &usize) -> bool {
 pub fn rounded(x: f64, places: i32) -> f64 {
     let scale = 10f64.powi(places);
     (x * scale).round() / scale + 0.0
+}
+
+/// Where pass `pass`'s lines go: `results.jsonl`, then `results.2.jsonl`…
+pub fn results_path(out: &Path, pass: usize) -> PathBuf {
+    if pass <= 1 {
+        out.join("results.jsonl")
+    } else {
+        out.join(format!("results.{pass}.jsonl"))
+    }
+}
+
+/// The lines in a results file; none if it isn't there.
+pub fn read_results(path: &Path) -> Result<Vec<ResultLine>> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(Vec::new());
+    };
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).with_context(|| format!("a line of {}", path.display())))
+        .collect()
 }

@@ -40,7 +40,9 @@ impl SheetView {
     /// to the pad the guide points at. If it finds none, its ghost comes on
     /// to show why.
     pub(crate) fn accept_topo(&mut self, cx: &mut Context<Self>) {
-        let (Some(&from), Some(cursor)) = (self.route_pending.last(), self.route_cursor) else {
+        let (Some(&from), Some(cursor)) =
+            (self.tool.route_points().last(), self.tool.route_cursor())
+        else {
             return;
         };
         let Some(session) = self.route_session.as_ref() else {
@@ -83,9 +85,13 @@ impl SheetView {
         // board the pushing way is planned on (so nothing is pushed into
         // them), and never move themselves.
         let pending =
-            (self.push_aside && self.route_pending.len() >= 2).then(|| ecad_core::Track {
+            (self.push_aside && self.tool.route_points().len() >= 2).then(|| ecad_core::Track {
                 id: session.track,
-                ..ecad_core::Track::new(self.route_layer, session.width, self.route_pending.clone())
+                ..ecad_core::Track::new(
+                    self.route_layer,
+                    session.width,
+                    self.tool.route_points().to_vec(),
+                )
             });
         let push = self.push_aside;
         self.run_routing(
@@ -101,18 +107,22 @@ impl SheetView {
                 }
             },
             move |view, found, current, cx| {
-                if !current || !view.routing || view.route_pending.last() != Some(&from) {
+                if !current
+                    || !view.tool.is_route()
+                    || view.tool.route_points().last() != Some(&from)
+                {
                     return;
                 }
                 match found {
                     Ok(laying) => {
                         // The corners clicked so far stay as a track of
                         // their own.
-                        if view.route_pending.len() >= 2 {
+                        if view.tool.route_points().len() >= 2 {
                             view.finish_route(cx);
                         } else {
-                            view.route_pending.clear();
-                            view.route_cursor = None;
+                            if let Some(line) = view.tool.route_mut() {
+                                line.clear();
+                            }
                             view.push_undo();
                         }
                         view.put_laying(&laying);

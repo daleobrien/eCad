@@ -1,8 +1,7 @@
 //! eCad core: the schematic model, geometry, netlist and file formats.
 //!
 //! This crate is UI-agnostic: it holds everything that does not need a window,
-//! so it can be unit-tested and reused by the GPUI app (and, one day, by the
-//! board editor).
+//! so it can be unit-tested and reused by the GPUI app and the server.
 
 pub mod annotate;
 pub mod arrange;
@@ -73,6 +72,7 @@ pub mod primitive;
 pub mod rails;
 pub mod random;
 pub mod replace;
+pub mod request;
 pub mod return_path;
 pub mod route;
 pub mod rules;

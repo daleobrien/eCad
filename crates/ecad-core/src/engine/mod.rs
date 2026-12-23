@@ -1,13 +1,17 @@
 //! Routing engines (R1 to R5): ways of routing a connection on the board, named
 //! so the app can pick one. Every board tool reaches the chosen engine
-//! through [`crate::suggest::route_along`], carried on its
+//! through [`route_along`], carried on its
 //! [`Steer`](crate::topo::Steer).
 
+mod along;
 mod best;
+pub mod cost;
 mod demand;
 mod maze;
+pub(crate) mod neck;
 mod negotiate;
 mod order;
+mod overlap;
 mod reach;
 mod stage;
 #[cfg(test)]
@@ -15,6 +19,7 @@ mod tests;
 mod thread;
 mod topo;
 
+pub use along::{route_along, route_with};
 pub use best::{laying_cost, Best, BEST};
 pub use demand::{Demand, DemandMap};
 pub(crate) use maze::{
@@ -32,8 +37,8 @@ use std::fmt::Debug;
 
 use crate::band::Style;
 use crate::laid::Laying;
+use crate::request::{Request, Setup, Why};
 use crate::route::Router;
-use crate::suggest::{Request, Setup, Why};
 use crate::topo::Steer;
 
 /// What an engine routes with: the board's copper and rules, its setup,

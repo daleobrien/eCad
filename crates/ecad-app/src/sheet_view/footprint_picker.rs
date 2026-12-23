@@ -164,15 +164,15 @@ impl SheetView {
     /// The drawing of library footprint `name`, if it has been read; if not,
     /// it's read straight after this frame and the panel drawn again.
     fn footprint_drawing(&self, name: &str, cx: &mut Context<Self>) -> Option<Arc<Footprint>> {
-        if let Some(found) = self.library_thumbs.footprint(name) {
+        if let Some(found) = self.library.thumbs.footprint(name) {
             return Some(found);
         }
-        if !self.library_thumbs.has_footprint(name) {
+        if !self.library.thumbs.has_footprint(name) {
             let (name, view) = (name.to_string(), cx.entity());
             cx.defer(move |cx| {
                 view.update(cx, |this, cx| {
                     let root = crate::library_location::library_root();
-                    this.library_thumbs.load_footprint(root.as_deref(), &name);
+                    this.library.thumbs.load_footprint(root.as_deref(), &name);
                     cx.notify();
                 })
             });
@@ -213,21 +213,22 @@ impl SheetView {
             .unwrap_or_default();
         let current = current.map(str::to_string);
         let pick_from = current.clone().unwrap_or(first);
-        let (was_shown, was_tab, was_activity) = match self.footprint_choice.take() {
+        let (was_shown, was_tab, was_activity) = match self.library.footprint_choice.take() {
             Some(choice) => (choice.was_shown, choice.was_tab, choice.was_activity),
-            None => (self.show_left, self.library_tab, self.activity),
+            None => (self.show_left, self.library.tab, self.activity),
         };
         self.open_activity(Activity::Library);
-        self.library_tab = LibraryTab::Footprints;
-        self.library_search = None;
+        self.library.tab = LibraryTab::Footprints;
+        self.library.search = None;
         self.ensure_library();
         let picked = self
-            .library_footprints
+            .library
+            .footprints
             .iter()
             .find(|name| same_footprint(name, &pick_from))
             .cloned()
             .unwrap_or_default();
-        self.footprint_choice = Some(FootprintChoice {
+        self.library.footprint_choice = Some(FootprintChoice {
             parts,
             title: format!("Footprint for {whose}").trim().to_string(),
             current,
@@ -247,24 +248,24 @@ impl SheetView {
     fn choice_rows(&self) -> Vec<String> {
         let query = self.library_query();
         let none = query.is_none().then(String::new);
-        let found = self
-            .library_footprints
-            .iter()
-            .filter(|name| query.is_none_or(|q| super::library_search::matches_search(name, q)));
+        let found =
+            self.library.footprints.iter().filter(|name| {
+                query.is_none_or(|q| super::library_search::matches_search(name, q))
+            });
         none.into_iter().chain(found.cloned()).collect()
     }
 
     /// Scroll the sidebar's list to the picked footprint: near the top when
     /// `jump` (on starting), otherwise only as far as it takes to show it.
     fn reveal_picked(&self, jump: bool) {
-        let Some(choice) = self.footprint_choice.as_ref() else {
+        let Some(choice) = self.library.footprint_choice.as_ref() else {
             return;
         };
         let Some(index) = self.choice_rows().iter().position(|n| *n == choice.picked) else {
             return;
         };
         let top = row_top(index);
-        let scroll = &self.library_scroll;
+        let scroll = &self.library.scroll;
         let shown: f32 = scroll.offset().y.into();
         let shown = -shown;
         let height: f32 = scroll.bounds().size.height.into();
@@ -284,7 +285,7 @@ impl SheetView {
     /// picked, in the chooser's list.
     pub(crate) fn step_footprint_choice(&mut self, step: isize) {
         let rows = self.choice_rows();
-        let Some(choice) = self.footprint_choice.as_mut() else {
+        let Some(choice) = self.library.footprint_choice.as_mut() else {
             return;
         };
         if rows.is_empty() {
@@ -299,7 +300,7 @@ impl SheetView {
     /// A key that the chooser takes while it is open: Esc cancels, Enter
     /// saves, ↑ ↓ pick. False for any other key.
     pub(crate) fn footprint_choice_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        if self.footprint_choice.is_none() {
+        if self.library.footprint_choice.is_none() {
             return false;
         }
         match key {
@@ -316,25 +317,25 @@ impl SheetView {
     /// Whether the library sidebar is open, and on which list, as it is to
     /// be saved with the drawing: as it was before choosing a footprint.
     pub(crate) fn library_to_save(&self) -> (bool, LibraryTab, Activity) {
-        match self.footprint_choice.as_ref() {
+        match self.library.footprint_choice.as_ref() {
             Some(choice) => (choice.was_shown, choice.was_tab, choice.was_activity),
-            None => (self.show_left, self.library_tab, self.activity),
+            None => (self.show_left, self.library.tab, self.activity),
         }
     }
 
     /// Stop choosing, putting the sidebar back as it was.
     pub(crate) fn end_footprint_choice(&mut self) {
-        if let Some(choice) = self.footprint_choice.take() {
+        if let Some(choice) = self.library.footprint_choice.take() {
             self.show_left = choice.was_shown;
             self.activity = choice.was_activity;
-            self.library_tab = choice.was_tab;
-            self.library_search = None;
+            self.library.tab = choice.was_tab;
+            self.library.search = None;
         }
     }
 
     /// Give the part the footprint picked, and stop choosing.
     pub(crate) fn save_footprint_choice(&mut self, cx: &mut Context<Self>) {
-        let Some(choice) = self.footprint_choice.as_ref() else {
+        let Some(choice) = self.library.footprint_choice.as_ref() else {
             return;
         };
         let (parts, picked) = (choice.parts.clone(), choice.picked.clone());
@@ -345,21 +346,20 @@ impl SheetView {
     /// Give `parts` footprint `name`, on the schematic and the board, as one
     /// undo step.
     pub(crate) fn choose_footprint(&mut self, parts: &[Uuid], name: &str, cx: &mut Context<Self>) {
-        self.push_undo();
-        let mut changed = false;
-        for &part in parts {
-            changed |= Arc::make_mut(&mut self.drawing).set_footprint(part, name);
-        }
-        if !changed {
-            self.history.undo.pop();
-        }
+        self.edit(|this| {
+            let mut changed = false;
+            for &part in parts {
+                changed |= Arc::make_mut(&mut this.drawing).set_footprint(part, name);
+            }
+            changed
+        });
         cx.notify();
     }
 
     /// The strip at the top of the sidebar while choosing: whose footprint,
     /// Cancel and Save.
     pub(crate) fn footprint_choice_banner(&self, cx: &Context<Self>) -> Option<Div> {
-        let choice = self.footprint_choice.as_ref()?;
+        let choice = self.library.footprint_choice.as_ref()?;
         Some(
             div()
                 .flex()
@@ -401,7 +401,7 @@ impl SheetView {
     /// The None row at the top of the chooser's list (while nothing is
     /// searched for).
     pub(crate) fn footprint_choice_none_row(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        let choice = self.footprint_choice.as_ref()?;
+        let choice = self.library.footprint_choice.as_ref()?;
         if self.library_query().is_some() {
             return None;
         }
@@ -425,14 +425,14 @@ impl SheetView {
         depth: usize,
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
-        let choice = self.footprint_choice.as_ref()?;
-        let name = self.library_footprints.get(index)?;
+        let choice = self.library.footprint_choice.as_ref()?;
+        let name = self.library.footprints.get(index)?;
         let current = choice
             .current
             .as_deref()
             .is_some_and(|c| same_footprint(name, c));
         let row = library_row(("library-footprint", index), depth)
-            .child(footprint_thumb(self.library_thumbs.footprint(name)))
+            .child(footprint_thumb(self.library.thumbs.footprint(name)))
             .child(row_name(name.clone(), self.library_query()))
             .children(current.then(|| div().text_xs().text_color(rgb(QUIET)).child("current")));
         Some(self.choice_row_actions(row, name.clone(), *name == choice.picked, cx))
@@ -451,7 +451,7 @@ impl SheetView {
         row.on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
-                if let Some(choice) = this.footprint_choice.as_mut() {
+                if let Some(choice) = this.library.footprint_choice.as_mut() {
                     choice.picked = name.clone();
                 }
                 if ev.click_count >= 2 {
@@ -465,7 +465,8 @@ impl SheetView {
 
     /// The name of the footprint picked, while choosing.
     pub(crate) fn picked_footprint(&self) -> Option<&str> {
-        self.footprint_choice
+        self.library
+            .footprint_choice
             .as_ref()
             .map(|choice| choice.picked.as_str())
     }
@@ -482,7 +483,7 @@ impl SheetView {
             .p(px(6.0))
             .border_t_1()
             .border_color(rgb(palette::BORDER_PANEL));
-        let Some(footprint) = self.library_thumbs.footprint(name) else {
+        let Some(footprint) = self.library.thumbs.footprint(name) else {
             return Some(
                 column.child(
                     div()

@@ -16,10 +16,8 @@ pub(crate) enum Focus {
 pub(crate) struct FocusInputs {
     /// The drawing has a board.
     pub(crate) has_board: bool,
-    pub(crate) routing: bool,
-    pub(crate) drawing_pour: bool,
-    pub(crate) placing_via: bool,
-    pub(crate) draft_tool: bool,
+    /// The tool in hand works on the board (routing, a pour, a via...).
+    pub(crate) board_tool: bool,
     pub(crate) board_selected: bool,
     /// The last click was in the board.
     pub(crate) in_pcb: bool,
@@ -28,12 +26,7 @@ pub(crate) struct FocusInputs {
 /// Board when any board flag is set and there is a board; otherwise
 /// Schematic.
 pub(crate) fn focus_from(inputs: FocusInputs) -> Focus {
-    let on_board = inputs.routing
-        || inputs.drawing_pour
-        || inputs.placing_via
-        || inputs.draft_tool
-        || inputs.board_selected
-        || inputs.in_pcb;
+    let on_board = inputs.board_tool || inputs.board_selected || inputs.in_pcb;
     if on_board && inputs.has_board {
         Focus::Board
     } else {
@@ -71,11 +64,8 @@ mod tests {
 
     #[test]
     fn each_flag_alone_is_board() {
-        let flags: [fn(&mut FocusInputs); 6] = [
-            |i| i.routing = true,
-            |i| i.drawing_pour = true,
-            |i| i.placing_via = true,
-            |i| i.draft_tool = true,
+        let flags: [fn(&mut FocusInputs); 3] = [
+            |i| i.board_tool = true,
             |i| i.board_selected = true,
             |i| i.in_pcb = true,
         ];
@@ -95,10 +85,7 @@ mod tests {
     fn no_board_is_always_schematic() {
         let all = FocusInputs {
             has_board: false,
-            routing: true,
-            drawing_pour: true,
-            placing_via: true,
-            draft_tool: true,
+            board_tool: true,
             board_selected: true,
             in_pcb: true,
         };

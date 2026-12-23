@@ -26,14 +26,14 @@ impl SheetView {
         };
         let mut card = card().child(fold_heading(
             "knows-heading",
-            self.knows_open,
+            self.open.knows,
             "Datasheet",
             Some(summary(headline)),
             None,
             cx,
-            |this| this.knows_open = !this.knows_open,
+            |this| this.open.knows = !this.open.knows,
         ));
-        if !self.knows_open {
+        if !self.open.knows {
             return card;
         }
         let quiet = |text: String| div().text_sm().text_color(rgb(QUIET)).child(text);
@@ -79,9 +79,7 @@ impl SheetView {
 
     fn start_facts_edit(&mut self, part: Uuid, cx: &mut Context<Self>) {
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         self.editing = Some(EditState {
             target: EditTarget::Facts { part },
             buffer: TextEdit::new(String::new()),
@@ -112,14 +110,13 @@ impl SheetView {
     }
 
     fn remove_fact(&mut self, part: Uuid, index: usize, cx: &mut Context<Self>) {
-        self.push_undo();
-        if !self.change_facts(part, |list| {
-            if index < list.len() {
-                list.remove(index);
-            }
-        }) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| {
+            this.change_facts(part, |list| {
+                if index < list.len() {
+                    list.remove(index);
+                }
+            })
+        });
         self.knows_note = None;
         cx.notify();
     }

@@ -97,7 +97,7 @@ pub struct ClassRules {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<crate::band::Style>,
     /// Whether its tracks may be narrow at a pad too tight for them
-    /// (`suggest::neck`); `None` is yes.
+    /// (`engine::neck`); `None` is yes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub narrow_ends: Option<bool>,
 }
@@ -125,7 +125,7 @@ pub struct NetClass {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<crate::band::Style>,
     /// Whether its tracks may be narrow at a pad too tight for them
-    /// (`suggest::neck`); `None` keeps the base class's.
+    /// (`engine::neck`); `None` keeps the base class's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub narrow_ends: Option<bool>,
 }
@@ -208,7 +208,7 @@ pub struct NetProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clearance: Option<f64>,
     /// Whether its tracks may be narrow at a pad too tight for them
-    /// (`suggest::neck`); `None` follows its class.
+    /// (`engine::neck`); `None` follows its class.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub narrow_ends: Option<bool>,
 }

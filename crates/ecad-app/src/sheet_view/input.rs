@@ -7,7 +7,7 @@ impl SheetView {
     pub(crate) fn in_chrome(&self, position: Point<Pixels>) -> bool {
         let x: f32 = position.x.into();
         let y: f32 = position.y.into();
-        if y < TOP_CHROME || y > self.viewport_h - BOTTOM_CHROME {
+        if y < TOP_CHROME || y > self.viewport.height - BOTTOM_CHROME {
             return true;
         }
         if x < ACTIVITY_BAR_WIDTH
@@ -18,7 +18,7 @@ impl SheetView {
         if self.over_palette(x, y) || self.over_mini_toolbar(x, y) {
             return true;
         }
-        if self.show_right && x > self.viewport_w - INSPECTOR_WIDTH {
+        if self.show_right && x > self.viewport.width - INSPECTOR_WIDTH {
             return true;
         }
         false
@@ -43,7 +43,7 @@ impl SheetView {
             cx.notify();
         }
         // A click elsewhere takes the typing from the library's search box.
-        if let Some(search) = self.library_search.as_mut().filter(|s| s.focused) {
+        if let Some(search) = self.library.search.as_mut().filter(|s| s.focused) {
             search.focused = false;
             self.update_caret_blink(cx);
             cx.notify();
@@ -71,8 +71,8 @@ impl SheetView {
             let sy: f32 = ev.position.y.into();
             self.drag = Drag::Pan {
                 start: (sx, sy),
-                ox: self.ox,
-                oy: self.oy,
+                ox: self.viewport.ox,
+                oy: self.viewport.oy,
             };
             cx.notify();
             return;
@@ -83,16 +83,12 @@ impl SheetView {
             // Properties follow the click: the board's for the board, the
             // selection's (or the sheet's) for the rest.
             if self.in_pcb {
-                if self.routing {
-                    self.route_click(p, ev, cx);
-                } else if self.pour_drawing.is_some() {
-                    self.pour_click(p, ev, cx);
-                } else if self.placing_via {
-                    self.via_click(p, ev, cx);
-                } else if self.draft_tool.is_some() {
-                    self.draft_click(p, ev, cx);
-                } else {
-                    self.board_mouse_down(p, ev, cx);
+                match self.tool {
+                    Tool::Route(_) => self.route_click(p, ev, cx),
+                    Tool::Outline { .. } => self.pour_click(p, ev, cx),
+                    Tool::Via { .. } => self.via_click(p, ev, cx),
+                    Tool::Draft { .. } => self.draft_click(p, ev, cx),
+                    _ => self.board_mouse_down(p, ev, cx),
                 }
                 return;
             }
@@ -104,11 +100,11 @@ impl SheetView {
             }
         }
 
-        if ev.button == MouseButton::Left && self.wire_mode {
+        if ev.button == MouseButton::Left && self.tool.is_wire() {
             self.wire_click(p, ev.click_count, cx);
             return;
         }
-        if ev.button == MouseButton::Left && self.no_connect_mode {
+        if ev.button == MouseButton::Left && self.tool == Tool::NoConnect {
             self.no_connect_click(p, cx);
             return;
         }
@@ -241,8 +237,8 @@ impl SheetView {
                 let sy: f32 = ev.position.y.into();
                 self.drag = Drag::Pan {
                     start: (sx, sy),
-                    ox: self.ox,
-                    oy: self.oy,
+                    ox: self.viewport.ox,
+                    oy: self.viewport.oy,
                 };
             }
             _ => {}
@@ -268,24 +264,13 @@ impl SheetView {
         }
         {
             let sheet = self.model_at(ev.position);
-            if self.routing {
-                if let Some(bp) = self.board_point(sheet) {
-                    self.route_cursor = Some(self.route_snap(bp, ev.modifiers.alt));
-                    cx.notify();
-                }
-                return;
-            }
-            if self.pour_drawing.is_some() {
-                self.pour_move(sheet, ev.modifiers.alt, cx);
-                return;
-            }
-            if self.placing_via {
-                self.via_move(sheet, ev.modifiers.alt, cx);
-                return;
-            }
-            if self.draft_tool.is_some() {
-                self.draft_move(sheet, ev.modifiers.alt, cx);
-                return;
+            let alt = ev.modifiers.alt;
+            match self.tool {
+                Tool::Route(_) => return self.route_move(sheet, alt, cx),
+                Tool::Outline { .. } => return self.pour_move(sheet, alt, cx),
+                Tool::Via { .. } => return self.via_move(sheet, alt, cx),
+                Tool::Draft { .. } => return self.draft_move(sheet, alt, cx),
+                _ => {}
             }
             if !matches!(self.board_drag, BoardDrag::Idle) || self.board_contains(sheet) {
                 self.board_mouse_move(ev, cx);
@@ -295,8 +280,11 @@ impl SheetView {
                 cx.notify();
             }
         }
-        if self.wire_mode && matches!(self.drag, Drag::Idle) {
-            self.wire_cursor = Some(self.snap_for_wire(self.model_at(ev.position)));
+        if self.tool.is_wire() && matches!(self.drag, Drag::Idle) {
+            let cursor = self.snap_for_wire(self.model_at(ev.position));
+            if let Some(line) = self.tool.wire_mut() {
+                line.cursor = Some(cursor);
+            }
             cx.notify();
             return;
         }
@@ -447,9 +435,9 @@ impl SheetView {
             Drag::Pan { start, ox, oy } => {
                 let sx: f32 = ev.position.x.into();
                 let sy: f32 = ev.position.y.into();
-                self.ox = ox + (sx - start.0);
-                self.oy = oy + (sy - start.1);
-                self.fits = false;
+                self.viewport.ox = ox + (sx - start.0);
+                self.viewport.oy = oy + (sy - start.1);
+                self.viewport.fits = false;
                 self.drag = Drag::Pan { start, ox, oy };
                 cx.notify();
             }
@@ -498,9 +486,9 @@ impl SheetView {
             let factor = 1.1f32.powf(dy / 30.0).clamp(0.5, 2.0);
             self.zoom_around(ev.position, factor);
         } else {
-            self.ox += dx;
-            self.oy += dy;
-            self.fits = false;
+            self.viewport.ox += dx;
+            self.viewport.oy += dy;
+            self.viewport.fits = false;
         }
         cx.notify();
     }
@@ -582,11 +570,11 @@ impl SheetView {
             }
         }
 
-        if self.draft_tool.is_some() && key == "escape" {
+        if self.tool.draft().is_some() && key == "escape" {
             self.draft_escape(cx);
             return;
         }
-        if self.pour_drawing.is_some() {
+        if self.tool.is_outline() {
             match key.as_str() {
                 "escape" => return self.pour_escape(cx),
                 "backspace" | "delete" => return self.pour_back(cx),
@@ -602,7 +590,7 @@ impl SheetView {
         }
         // Route's candidates: ↑ ↓ show the one before or after; Esc puts
         // them away (Return lays the one shown, as a suggestion below).
-        if self.candidates_listed() && !self.routing && !command {
+        if self.candidates_listed() && !self.tool.is_route() && !command {
             match key.as_str() {
                 "up" if self.step_candidate(-1, cx) => return,
                 "down" if self.step_candidate(1, cx) => return,
@@ -615,7 +603,7 @@ impl SheetView {
             }
         }
         // Improve: Return keeps the better board, Esc puts it away.
-        if self.improving.is_some() && !self.routing && !command {
+        if self.improving.is_some() && !self.tool.is_route() && !command {
             match key.as_str() {
                 "enter" | "return" if self.improve_ready() => {
                     self.keep_improved(cx);
@@ -630,7 +618,7 @@ impl SheetView {
             }
         }
         // Suggested routes: Return lays them all, Esc dismisses them.
-        if self.suggesting.is_some() && !self.routing {
+        if self.suggesting.is_some() && !self.tool.is_route() {
             match key.as_str() {
                 "enter" | "return" => {
                     self.accept_all_suggestions(cx);
@@ -652,14 +640,12 @@ impl SheetView {
             cx.notify();
             return;
         }
-        if self.routing {
+        if self.tool.is_route() {
             match key.as_str() {
                 "escape" => {
-                    if !self.route_pending.is_empty() {
-                        self.route_pending.clear();
-                        self.route_cursor = None;
-                    } else {
-                        self.routing = false;
+                    match self.tool.route_mut() {
+                        Some(line) if !line.points.is_empty() => line.clear(),
+                        _ => self.tool = Tool::Select,
                     }
                     cx.notify();
                     return;
@@ -681,18 +667,18 @@ impl SheetView {
                     return;
                 }
                 "w" if !command => {
-                    self.routing = false;
-                    self.route_pending.clear();
-                    self.route_cursor = None;
+                    self.tool = Tool::Select;
                     cx.notify();
                     return;
                 }
                 "backspace" | "delete" => {
-                    self.route_pending.pop();
-                    self.drop_stale_pushes();
-                    if self.route_pending.is_empty() {
-                        self.route_cursor = None;
+                    if let Some(line) = self.tool.route_mut() {
+                        line.points.pop();
+                        if line.points.is_empty() {
+                            line.cursor = None;
+                        }
                     }
+                    self.drop_stale_pushes();
                     cx.notify();
                     return;
                 }
@@ -700,13 +686,13 @@ impl SheetView {
             }
         }
         // The Via tool: Esc puts it away; V turns it on, on the board.
-        if self.placing_via && key == "escape" {
+        if self.tool.is_via() && key == "escape" {
             self.toggle_via_tool(cx);
             return;
         }
         if key == "v"
             && !command
-            && !self.routing
+            && !self.tool.is_route()
             && self.toolbar_context() == crate::toolbar::ToolbarContext::Pcb
         {
             self.via_command(cx);
@@ -760,50 +746,37 @@ impl SheetView {
                 self.delete_selection();
             }
             "v" if command => self.paste(cx),
-            "escape" => {
-                if self.no_connect_mode {
-                    self.no_connect_mode = false;
-                } else if self.wire_mode {
-                    if !self.pending.is_empty() {
-                        self.pending.clear();
-                        self.wire_cursor = None;
-                    } else {
-                        self.wire_mode = false;
-                    }
-                } else {
+            "escape" => match &mut self.tool {
+                Tool::Wire { line, .. } if !line.points.is_empty() => line.clear(),
+                Tool::Wire { .. } | Tool::NoConnect => self.tool = Tool::Select,
+                _ => {
                     self.selection.clear();
                     self.board_pad = None;
                     self.net_pick = None;
                     self.outline_selected = false;
                     self.drag = Drag::Idle;
-                    self.fits = true;
+                    self.viewport.fits = true;
                 }
-            }
+            },
             "w" if !command => {
-                self.cancel_placing();
-                self.wire_mode = !self.laying(PrimitiveKind::Wire);
-                self.wire_kind = PrimitiveKind::Wire;
-                self.pending.clear();
-                self.wire_cursor = None;
+                let on = !self.laying(PrimitiveKind::Wire);
+                self.set_wire_mode(on, cx);
             }
             "b" if !command => {
-                self.cancel_placing();
-                self.wire_mode = !self.laying(PrimitiveKind::Bus);
-                self.wire_kind = PrimitiveKind::Bus;
-                self.pending.clear();
-                self.wire_cursor = None;
+                let on = !self.laying(PrimitiveKind::Bus);
+                self.set_bus_mode(on, cx);
             }
             "return" | "enter" if !command => {
-                if self.wire_mode {
+                if self.tool.is_wire() {
                     self.finish_wire(cx);
                 } else {
                     return;
                 }
             }
             "delete" | "backspace" => {
-                if self.wire_mode {
-                    self.pending.pop();
-                    self.wire_cursor = None;
+                if let Some(line) = self.tool.wire_mut() {
+                    line.points.pop();
+                    line.cursor = None;
                 } else {
                     self.delete_selection();
                 }

@@ -307,7 +307,7 @@ impl SheetView {
     pub(crate) fn suggestion_at(&self, bp: Pt) -> Option<usize> {
         let s = self.suggesting.as_ref()?;
         let board = self.board_ref()?;
-        let reach = 4.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        let reach = 4.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
         s.list.iter().position(|suggestion| {
             suggestion.result.as_ref().is_ok_and(|laying| {
                 let on_track = laying.tracks.iter().any(|track| {

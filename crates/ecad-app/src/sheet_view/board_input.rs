@@ -187,7 +187,7 @@ impl SheetView {
         let inside = self.board_is_endless()
             || self
                 .board_ref()
-                .is_some_and(|board| point_in_polygon(bp, &board.outline));
+                .is_some_and(|board| ecad_core::geometry::polygon_contains(&board.outline, bp));
         if inside {
             if !toggling {
                 self.board_selection.clear();
@@ -302,8 +302,8 @@ impl SheetView {
                             self.footprint_cache.get(&placement.footprint)
                         {
                             let b = footprint.placed_bounds(placement);
-                            if rect_contains(band, Pt::new(b.x, b.y))
-                                && rect_contains(band, Pt::new(b.max_x(), b.max_y()))
+                            if band.contains(Pt::new(b.x, b.y))
+                                && band.contains(Pt::new(b.max_x(), b.max_y()))
                             {
                                 ids.insert(placement.id);
                             }
@@ -313,8 +313,8 @@ impl SheetView {
                 if let Some(board) = self.board_ref() {
                     for draft in &board.drafts {
                         let b = draft.bounds();
-                        if rect_contains(band, Pt::new(b.x, b.y))
-                            && rect_contains(band, Pt::new(b.max_x(), b.max_y()))
+                        if band.contains(Pt::new(b.x, b.y))
+                            && band.contains(Pt::new(b.max_x(), b.max_y()))
                         {
                             ids.insert(draft.id);
                         }

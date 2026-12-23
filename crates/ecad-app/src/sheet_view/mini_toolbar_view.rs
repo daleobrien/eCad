@@ -56,14 +56,8 @@ impl SheetView {
             || !matches!(self.board_drag, BoardDrag::Idle)
             || self.palette_drag.is_some()
             || self.text_drag
-            || self.routing
-            || self.pour_drawing.is_some()
-            || self.placing_via
-            || self.draft_tool.is_some()
+            || self.tool != Tool::Select
             || self.sketch.is_some()
-            || self.wire_mode
-            || self.no_connect_mode
-            || self.placing.is_some()
             || self.pan_mode
             || self.command_palette.is_some()
             || self.library_edit.is_some()
@@ -207,7 +201,12 @@ impl SheetView {
             bottom_right.y.into(),
         );
         let (left, top, right, bottom) = self.sheet_insets();
-        let area = (left, top, self.viewport_w - right, self.viewport_h - bottom);
+        let area = (
+            left,
+            top,
+            self.viewport.width - right,
+            self.viewport.height - bottom,
+        );
         // A selection scrolled right out of the canvas has no row.
         if selection.2 < area.0
             || selection.0 > area.2
@@ -340,8 +339,8 @@ impl SheetView {
     /// Put Properties out, if it's away, without the view refitting to the
     /// new space.
     fn show_properties_held(&mut self) {
-        if !self.show_right && self.zoom > 0.0 {
-            self.fits = false;
+        if !self.show_right && self.viewport.zoom > 0.0 {
+            self.viewport.fits = false;
         }
         self.show_properties();
     }
@@ -398,9 +397,10 @@ impl SheetView {
         self.in_pcb = true;
         if let Some(at) = self.board_selection_bounds().map(|r| r.center()) {
             let (screen_x, screen_y) = self.sheet_area_centre();
-            self.ox = screen_x - at.x as f32 * self.zoom;
-            self.oy = screen_y - (self.sheet_h - at.y as f32) * self.zoom;
-            self.fits = false;
+            self.viewport.ox = screen_x - at.x as f32 * self.viewport.zoom;
+            self.viewport.oy =
+                screen_y - (self.viewport.sheet_h - at.y as f32) * self.viewport.zoom;
+            self.viewport.fits = false;
         }
         cx.notify();
     }

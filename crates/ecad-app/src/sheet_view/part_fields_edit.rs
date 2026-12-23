@@ -16,9 +16,7 @@ impl SheetView {
             return;
         };
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         self.editing = Some(EditState {
             target,
             buffer: TextEdit::new(text),
@@ -130,7 +128,7 @@ impl SheetView {
             });
             true
         });
-        self.details_open = true;
+        self.open.details = true;
         self.start_part_extra_edit(
             EditTarget::PartField {
                 part,
@@ -144,18 +142,16 @@ impl SheetView {
     /// Remove field `index` from part `part` (and its other units; one
     /// undo).
     pub(super) fn remove_part_field(&mut self, part: Uuid, index: usize) {
-        self.push_undo();
-        let removed = self.change_part_info(part, |info| {
-            if index < info.fields.len() {
-                info.fields.remove(index);
-                true
-            } else {
-                false
-            }
+        self.edit(|this| {
+            this.change_part_info(part, |info| {
+                if index < info.fields.len() {
+                    info.fields.remove(index);
+                    true
+                } else {
+                    false
+                }
+            })
         });
-        if !removed {
-            self.history.undo.pop();
-        }
     }
 
     fn part_info(&self, part: Uuid) -> Option<&PartInfo> {

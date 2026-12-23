@@ -9,9 +9,10 @@ use crate::board::{Board, CopperLayer};
 use crate::board_copper::layer_bit;
 use crate::connections::End;
 use crate::geometry::Pt;
+use crate::laid::pad_ref;
 use crate::laid::{Ends, Laying};
+use crate::request::{diagnose, end_layers, end_pads, pad_via, Request, Why};
 use crate::route::Start;
-use crate::suggest::{diagnose, end_layers, end_pads, pad_ref, pad_via, Request, Why};
 use crate::topo::{LayerPaint, Map, NoWay, Plan, Steer};
 
 /// Finds a way from one end to the other: a corridor of legs, with vias

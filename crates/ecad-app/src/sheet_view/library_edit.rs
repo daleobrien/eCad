@@ -85,7 +85,7 @@ impl SheetView {
             drawing,
             cx,
         );
-        self.zoom_target = Some(area);
+        self.viewport.target = Some(area);
     }
 
     /// Open library footprint `name` for editing.
@@ -134,7 +134,7 @@ impl SheetView {
             cx,
         );
         self.in_pcb = true;
-        self.zoom_target = Some(frame);
+        self.viewport.target = Some(frame);
     }
 
     /// Put your drawing aside and show `drawing` for editing.
@@ -165,7 +165,7 @@ impl SheetView {
             view,
         };
         self.clear_for_drawing();
-        self.fits = false;
+        self.viewport.fits = false;
         self.library_edit = Some(Box::new(edit));
         self.edit_close_confirm = false;
         cx.notify();
@@ -241,7 +241,7 @@ impl SheetView {
         self.clear_for_drawing();
         self.apply_view_state(&edit.view);
         self.edit_close_confirm = false;
-        self.library = None;
+        self.library.entries = None;
         cx.notify();
     }
 
@@ -334,7 +334,7 @@ impl SheetView {
             }
         }
         self.dirty = false;
-        self.library = None;
+        self.library.entries = None;
         cx.notify();
     }
 

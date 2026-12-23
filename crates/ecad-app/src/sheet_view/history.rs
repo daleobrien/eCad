@@ -5,7 +5,31 @@
 use super::*;
 
 impl SheetView {
+    /// Make an edit as one undo step. `change` says whether it changed
+    /// anything; when it didn't, the drawing, the steps to redo and the
+    /// unsaved mark stay as they were.
+    ///
+    /// A drag, which changes the drawing again and again in one step, calls
+    /// [`Self::push_undo`] at its first move instead.
+    pub(crate) fn edit(&mut self, change: impl FnOnce(&mut Self) -> bool) -> bool {
+        let (before, dirty) = (self.drawing.clone(), self.dirty);
+        let changed = change(self);
+        if changed {
+            self.record(Arc::unwrap_or_clone(before));
+        } else {
+            self.drawing = before;
+            self.dirty = dirty;
+        }
+        changed
+    }
+
+    /// Keep the drawing as it is now as a step to undo to, before a change.
     pub(crate) fn push_undo(&mut self) {
+        self.record((*self.drawing).clone());
+    }
+
+    /// Keep `before` as the step to undo to.
+    fn record(&mut self, before: Drawing) {
         // Editing from an earlier step: the later ones are kept as a
         // branch to return to (the History card).
         if let Some(tip) = self.history.redo.first() {
@@ -16,7 +40,7 @@ impl SheetView {
                 when: std::time::Instant::now(),
             });
         }
-        self.history.push((*self.drawing).clone());
+        self.history.push(before);
         self.dirty = true;
         self.routability_before = None;
         self.offered_fix = None;
@@ -54,7 +78,9 @@ impl SheetView {
         self.hover = None;
         self.drag = Drag::Idle;
         self.editing = None;
-        self.wire_cursor = None;
+        if let Some(line) = self.tool.wire_mut() {
+            line.cursor = None;
+        }
         self.offered_fix = None;
         self.dirty = true;
     }

@@ -54,24 +54,19 @@ impl KeepoutWhat {
 impl SheetView {
     /// Start drawing a keep-out (or stop).
     pub(crate) fn toggle_keepout_tool(&mut self, cx: &mut Context<Self>) {
-        let drawing_one = self.pour_drawing.is_some() && self.keepout_drawing;
         if self.board_ref().is_none() {
             return;
         }
-        if self.pour_drawing.is_some() {
-            self.toggle_pour_tool(cx);
+        if matches!(self.tool, Tool::Outline { keepout: true, .. }) {
+            self.tool = Tool::Select;
+            cx.notify();
+        } else {
+            self.start_outline(true, cx);
         }
-        if !drawing_one {
-            self.toggle_pour_tool(cx);
-            self.keepout_drawing = true;
-            self.picked_keepout = None;
-        }
-        cx.notify();
     }
 
     /// Add a keep-out over `outline` on every layer, and pick it.
     pub(super) fn finish_keepout(&mut self, outline: Vec<Pt>, cx: &mut Context<Self>) {
-        self.keepout_drawing = false;
         let keepout = Keepout::new(outline);
         let id = keepout.id;
         self.push_undo();

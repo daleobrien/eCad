@@ -22,7 +22,7 @@ impl SheetView {
         }
         self.open_activity(Activity::Pours);
         self.board_selection.clear();
-        self.pours_open = true;
+        self.open.pours = true;
         cx.notify();
     }
 
@@ -43,15 +43,13 @@ impl SheetView {
     /// Take pour `id` away.
     pub(crate) fn remove_pour(&mut self, id: Uuid, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.push_undo();
-        let removed = self.board_mut().is_some_and(|board| {
-            let before = board.zones.len();
-            board.zones.retain(|z| z.id != id);
-            board.zones.len() != before
+        self.edit(|this| {
+            this.board_mut().is_some_and(|board| {
+                let before = board.zones.len();
+                board.zones.retain(|z| z.id != id);
+                board.zones.len() != before
+            })
         });
-        if !removed {
-            self.history.undo.pop();
-        }
         cx.notify();
     }
 
@@ -74,14 +72,11 @@ impl SheetView {
         change: impl FnOnce(&mut Zone) -> bool,
     ) {
         self.commit_edit(cx);
-        self.push_undo();
-        let changed = self
-            .board_mut()
-            .and_then(|board| board.zones.iter_mut().find(|z| z.id == id))
-            .is_some_and(change);
-        if !changed {
-            self.history.undo.pop();
-        }
+        self.edit(|this| {
+            this.board_mut()
+                .and_then(|board| board.zones.iter_mut().find(|z| z.id == id))
+                .is_some_and(change)
+        });
         cx.notify();
     }
 

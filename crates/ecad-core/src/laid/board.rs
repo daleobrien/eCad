@@ -11,15 +11,14 @@ use super::{fingerprint, lay, reflow, Anchor, Ends, LaidRoute, Laying, PadRef};
 use crate::board::{Board, CopperLayer, Track, Via};
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
+use crate::engine::neck;
 use crate::footprint::Footprint;
 use crate::geometry::{Pt, Rect};
 use crate::model::Drawing;
+use crate::request::Setup;
 use crate::route::Router;
-use crate::suggest::{neck, Setup};
+use crate::rules::NEW_VIA;
 use crate::topo::Map;
-
-/// The size of a via (diameter, drill) when a route has none to copy.
-const VIA: (f64, f64) = (0.6, 0.3);
 
 /// A route laid again: the old record, and what replaces its copper.
 #[derive(Clone, Debug, PartialEq)]
@@ -186,7 +185,7 @@ pub(super) fn reflow_one(
         .iter()
         .filter_map(|id| board.vias.iter().find(|v| v.id == *id))
         .collect();
-    let via = old_vias.first().map_or(VIA, |v| (v.diameter, v.drill));
+    let via = old_vias.first().map_or(NEW_VIA, |v| (v.diameter, v.drill));
     let first = route.legs.first()?.layer;
     let from = pad_at(router, route.from_pad).unwrap_or(route.from);
     let start = router.start_at(from, first);

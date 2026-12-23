@@ -14,6 +14,7 @@ mod board_multi;
 mod board_route;
 mod bus_view;
 mod candidates_card;
+mod canvas_scene;
 mod cards;
 mod caret;
 mod check_panel;
@@ -55,6 +56,7 @@ mod library_edit;
 mod library_folder;
 mod library_rows;
 mod library_search;
+mod library_state;
 mod live_check;
 mod live_values;
 mod mini_toolbar_view;
@@ -66,6 +68,7 @@ mod net_rail;
 mod no_connect;
 mod nudge_card;
 mod nudge_drag;
+mod open_cards;
 mod pad_notch;
 mod pad_select;
 mod palette_view;
@@ -104,6 +107,7 @@ mod suggesting;
 mod swap_card;
 mod tidy_panel;
 mod timeline_card;
+mod tool;
 mod toolbar;
 mod tooltips;
 mod topo_preview;
@@ -114,18 +118,23 @@ mod types;
 mod variant_card;
 mod via_tool;
 mod view;
+mod viewport;
 
 use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT, FIELD_RADIUS};
-use self::geometry::{append_route, point_in_polygon, rect_contains, rect_intersects, route45};
+use self::geometry::{append_route, rect_intersects, route45};
 pub(crate) use self::library::{LibraryDrag, LibraryEntry};
 use self::library_rows::{LibraryTab, LibraryThumbs};
 use self::library_search::LibrarySearch;
+use self::library_state::LibraryPanel;
+use self::open_cards::OpenCards;
+use self::tool::{Stroke, Tool};
 use self::toolbar::ToolbarPopup;
 pub(crate) use self::tooltips::{IconTooltip, TextTooltip};
 pub(crate) use self::types::{
     BoardDrag, BoardField, ClassField, Drag, EditState, EditTarget, FabField, InspectorField,
     NetField, PaletteDrag, PlacementField, PourField, ReplaceText, TitleField, TrackPiece,
 };
+use self::viewport::Viewport;
 use crate::activity::Activity;
 use crate::settings::{palette, ui};
 use crate::text_edit::TextEdit;
@@ -198,24 +207,12 @@ pub struct SheetView {
     workspace_kept: crate::palettes::Palettes,
     /// A palette being moved, resized or torn off the left panel.
     palette_drag: Option<PaletteDrag>,
-    library: Option<Vec<LibraryEntry>>,
-    /// The names of the library's footprints, read with `library`.
-    library_footprints: Vec<String>,
-    /// Footprints whose library file differs from the drawing's copy that
-    /// Keep has left as they are, until the library is read again.
-    footprints_kept: HashSet<String>,
-    /// Which list the library sidebar shows.
-    library_tab: LibraryTab,
-    /// The library sidebar's search box, while it's open.
-    library_search: Option<LibrarySearch>,
+    /// The library sidebar.
+    library: LibraryPanel,
     /// The command palette (Cmd-K), while it's open.
     command_palette: Option<command_palette::CommandPalette>,
     /// The ids of the commands run last, latest first.
     recent_commands: Vec<String>,
-    /// The drawings behind the library rows' thumbnails.
-    library_thumbs: LibraryThumbs,
-    /// Library folders the user has collapsed, by relative path.
-    library_collapsed: HashSet<String>,
     /// Footprint definitions by the name a placement uses, cached after lookup.
     footprint_cache: ecad_core::footprints::Cache,
     /// The drawing as the board was last brought in step with it.
@@ -240,29 +237,18 @@ pub struct SheetView {
     board_from_below: bool,
     /// The pad picked on the PCB, whose net is lit up.
     board_pad: Option<ecad_core::net_highlight::PadRef>,
-    /// The footprint tool in hand, the clicks so far of the shape it's
-    /// drawing and the pointer, and what it draws on and with.
-    draft_tool: Option<draft::DraftTool>,
     /// A library part or footprint being edited in place of the drawing,
     /// which it holds meanwhile; and whether closing it asks to discard.
     library_edit: Option<Box<library_edit::LibraryEdit>>,
-    /// An area to fill the view with at the next draw (what an edit opened).
-    zoom_target: Option<Rect>,
     edit_close_confirm: bool,
-    draft_points: Vec<Pt>,
-    draft_cursor: Option<Pt>,
-    draft_layer: ecad_core::FootprintLayer,
-    draft_back: bool,
-    draft_grid: ecad_core::draft::PadGrid,
-    draft_grid_kind: ecad_core::draft::PadKind,
+    /// What the footprint tools draw on and with.
+    draft: draft::DraftSettings,
     /// The wire, net label or pin picked on the schematic, whose net is lit.
     net_pick: Option<ecad_core::ItemRef>,
     /// Which PCB layers show, the one worked on, and how the others look.
     layers: ecad_core::LayerView,
     /// The Layers card's groups folded away.
     layer_groups_folded: HashSet<ecad_core::LayerGroup>,
-    /// Whether the Layers card at the top of the PCB panel is open.
-    layers_open: bool,
     /// The layer shown on its own (⌥-click), and the layers hidden before,
     /// put back with another ⌥-click.
     layer_solo: Option<(ecad_core::BoardLayer, HashSet<ecad_core::BoardLayer>)>,
@@ -271,62 +257,31 @@ pub struct SheetView {
     /// What a field of several parts showed when typing into it began
     /// (empty when mixed), so leaving it unchanged changes nothing.
     parts_field_original: Option<String>,
-    /// Arrange's settings, for several selected parts, and for several
-    /// selected footprints on the PCB.
-    /// Whether part details show the pin table (folded away at first).
-    pins_open: bool,
-    /// Whether a net card lists the net's pins (folded away at first).
-    net_pins_open: bool,
-    /// Whether the net card's Class drop-down is open.
-    net_class_open: bool,
-    /// Whether a power net's card shows its rail open.
-    net_rail_open: bool,
-    /// Whether the board's details show the Rules card open.
-    rules_open: bool,
-    /// Whether the Rules card lists every named net, not just those with
-    /// rules of their own.
-    rules_all_nets: bool,
+    /// Which cards and folds in the panels are open.
+    open: OpenCards,
     /// The netlist, copper and connections, worked out once per change.
     derived_cache: derived::DerivedCache,
     /// Design Check's last report, and the drawing it was made from.
     checked: Option<live_check::Checked>,
     /// The problem whose waiver reason is being typed, by key.
     waiving: Option<String>,
-    /// Whether the Check tab shows the waived problems.
-    check_waived_open: bool,
     /// The pours' fills, refilled in the background as the drawing changes.
     pours: pours::PourState,
-    /// Whether the board's details show the Pours card open.
-    pours_open: bool,
     /// How strongly pours are filled on screen.
     pour_shade: pours::PourShade,
-    /// The Pour tool's corners so far, while it's on.
-    pour_drawing: Option<Vec<Pt>>,
-    /// Where the Pour tool's next corner would go.
-    pour_cursor: Option<Pt>,
-    /// Whether the Via tool is on: each click drops a via.
-    placing_via: bool,
     /// What notching a footprint's pads clear of its holes did: the
     /// footprint, and what to say.
     notch_note: Option<(String, String)>,
-    /// Where the Via tool's next via would go.
-    via_cursor: Option<Pt>,
     /// The pour picked on the board, whose settings show.
     picked_pour: Option<Uuid>,
-    /// Whether the outline being drawn (in `pour_drawing`) is a keep-out's.
-    keepout_drawing: bool,
     /// The keep-out picked on the board, whose settings show.
     picked_keepout: Option<Uuid>,
     /// The spacing for stitching vias, millimetres.
     stitch_pitch: f64,
     /// Stitching vias suggested for a pour, not yet added.
     stitch_preview: Option<(Uuid, Vec<Pt>)>,
-    /// Whether the board's details show the Connections card open.
-    connections_open: bool,
     /// The placement whose suggested nudge shows as a ghost.
     nudge_shown: Option<Uuid>,
-    /// Whether the Connections card lists every row, not just the first.
-    connections_all: bool,
     /// The Connections card's bundles opened to list their connections, by
     /// their two footprints' placements.
     open_bundles: Vec<[Uuid; 2]>,
@@ -364,19 +319,11 @@ pub struct SheetView {
     /// How routable the board was before the last move of a footprint, to
     /// show what the move changed; cleared by any other change.
     routability_before: Option<ecad_core::connections::Routability>,
-    /// Whether part details show manufacturer, description and datasheet.
-    details_open: bool,
-    /// Whether part details show where the part is and which way it faces.
-    placement_open: bool,
-    /// Whether part details show the Interfaces card open.
-    interfaces_open: bool,
     /// What connecting two interfaces last did.
     interface_note: Option<String>,
     /// A problem's fix shown on the sheet as a ghost (its key, and the
     /// fix), added with Return.
     offered_fix: Option<(String, ecad_core::checks::Fix)>,
-    /// Whether a part's Datasheet card is open.
-    knows_open: bool,
     /// What adding facts did, or why a line couldn't be read.
     knows_note: Option<String>,
     /// Tools ▸ Annotate Parts…: its preview, open in the Details panel.
@@ -388,17 +335,18 @@ pub struct SheetView {
     /// Tools ▸ New Part from Pin Table: the table read, while its card is
     /// open.
     pin_table: Option<ecad_core::pin_table::PinTable>,
+    /// Arrange's settings, for several selected parts, and for several
+    /// selected footprints on the PCB.
     arrange: arrange_panel::ArrangeSettings,
     board_arrange: arrange_panel::ArrangeSettings,
-    /// A part's footprint being chosen in the library sidebar.
-    footprint_choice: Option<footprint_picker::FootprintChoice>,
-    /// The library sidebar list's scrolling.
-    library_scroll: ScrollHandle,
     /// A drag that began in the in-place text editor, selecting text.
     text_drag: bool,
     board_drag: BoardDrag,
-    /// Routing tracks: pending corners and cursor in board millimetres.
-    routing: bool,
+    /// The tool in hand, with what it has drawn so far.
+    tool: Tool,
+    /// Dragging anywhere moves the view, whatever tool is in hand.
+    pan_mode: bool,
+    /// The copper layer routes and pours go on.
     route_layer: CopperLayer,
     /// Whether the mini-toolbar shows over the selection.
     mini_toolbar_on: bool,
@@ -417,44 +365,18 @@ pub struct SheetView {
     /// The connections picked in the Connections card's list, which Route
     /// routes ahead of the board's selection; empty for none.
     picked_connections: Vec<connections_panel::Picked>,
-    /// Whether the Connections card's Advanced fold (the Engine row) is open.
-    routing_advanced_open: bool,
-    route_pending: Vec<Pt>,
     /// The route going: what it started on and the copper then.
     route_session: Option<route_plan::RouteSession>,
-    route_cursor: Option<Pt>,
 
-    wire_mode: bool,
-    /// What the wire tool lays: wires, or (the Bus tool) a bus.
-    wire_kind: PrimitiveKind,
-    /// Clicking a pin end marks it not connected, or clears the mark.
-    no_connect_mode: bool,
-    /// A shape picked from the toolbar, following the pointer until a click
-    /// drops it; `placing_shown` while the pointer is over the sheet.
-    placing: Option<PrimitiveKind>,
-    placing_shown: bool,
-    pan_mode: bool,
-    pending: Vec<Pt>,
-    wire_cursor: Option<Pt>,
-
-    zoom: f32,
-    ox: f32,
-    oy: f32,
-    sheet_h: f32,
-    fits: bool,
-    viewport_w: f32,
-    viewport_h: f32,
+    /// What the window shows of the sheet.
+    viewport: Viewport,
     /// Last window bounds written to Application Support (to restore next launch).
     last_bounds: Option<(f32, f32, f32, f32)>,
-    /// A saved pan, applied on the next render once the window size is known.
-    restore_centre: Option<[f64; 2]>,
     /// Each sheet's last zoom and pan, by sheet index; the shown sheet's is
     /// the live view, written back here when switching away.
     page_views: Vec<PageView>,
     /// The last view state captured, to detect changes worth saving.
     view_synced: Option<ViewState>,
-    /// A new (or older) drawing starts with the library's categories folded.
-    library_default_collapsed: bool,
 
     /// The toolbar layouts for the schematic and the PCB.
     schematic_toolbar: crate::toolbar::Layout,
@@ -470,6 +392,4 @@ pub struct SheetView {
     /// Whether the text caret is showing (it blinks while typing).
     caret_on: bool,
     caret_blink: Option<Task<()>>,
-    /// The view from before the last Fit, so Fit again can go back.
-    fit_undo: Option<state::FitUndo>,
 }

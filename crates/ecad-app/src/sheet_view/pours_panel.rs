@@ -36,14 +36,14 @@ impl SheetView {
         .into_any_element();
         let mut card = card().child(fold_heading(
             "pours-heading",
-            self.pours_open,
+            self.open.pours,
             "Pours",
             Some(summary(headline)),
             Some(add),
             cx,
-            |this| this.pours_open = !this.pours_open,
+            |this| this.open.pours = !this.open.pours,
         ));
-        if !self.pours_open {
+        if !self.open.pours {
             return card;
         }
         if count == 0 {

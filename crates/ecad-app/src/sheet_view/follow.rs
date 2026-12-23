@@ -36,7 +36,7 @@ impl SheetView {
         };
         let selection = self.selection.clone();
         let (width, color) = (self.ink_width, self.ink_color);
-        let reach = f64::from(PICK_PIXELS / self.zoom.max(0.0001));
+        let reach = f64::from(PICK_PIXELS / self.viewport.zoom.max(0.0001));
         let merged = self
             .page_mut()
             .map(|page| {
@@ -58,7 +58,7 @@ impl SheetView {
     /// Wire drawing snaps to a nearby pin end, net label or wire corner
     /// first, then to the grid.
     pub(crate) fn snap_for_wire(&self, p: Pt) -> Pt {
-        let reach = f64::from(PICK_PIXELS / self.zoom.max(0.0001));
+        let reach = f64::from(PICK_PIXELS / self.viewport.zoom.max(0.0001));
         self.drawing
             .pages
             .get(self.page_index)

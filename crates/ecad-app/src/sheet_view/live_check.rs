@@ -112,11 +112,11 @@ impl SheetView {
         let span = SPAN * scale;
         let area =
             ecad_core::geometry::Rect::new(point.x - span / 2.0, point.y - span / 2.0, span, span);
-        let (zoom, ox, oy) = (self.zoom, self.ox, self.oy);
+        let (zoom, ox, oy) = (self.viewport.zoom, self.viewport.ox, self.viewport.oy);
         self.fill_view_with(area);
-        if self.zoom < zoom {
+        if self.viewport.zoom < zoom {
             // Already closer than that: keep the zoom, centred as before.
-            (self.zoom, self.ox, self.oy) = (zoom, ox, oy);
+            (self.viewport.zoom, self.viewport.ox, self.viewport.oy) = (zoom, ox, oy);
         }
     }
 
@@ -175,10 +175,7 @@ impl SheetView {
             Fix::Route { at, .. } => self.start_route_at(*at, cx),
             _ => {
                 self.commit_edit(cx);
-                self.push_undo();
-                if !fix.apply(Arc::make_mut(&mut self.drawing)) {
-                    self.history.undo.pop();
-                }
+                self.edit(|this| fix.apply(Arc::make_mut(&mut this.drawing)));
                 cx.notify();
             }
         }
@@ -216,10 +213,7 @@ impl SheetView {
     /// Take the waiver off problem `key`, as one undo.
     pub(crate) fn unwaive(&mut self, key: &str, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.push_undo();
-        if !Arc::make_mut(&mut self.drawing).unwaive(key) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| Arc::make_mut(&mut this.drawing).unwaive(key));
         cx.notify();
     }
 }

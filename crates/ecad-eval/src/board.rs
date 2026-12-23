@@ -135,12 +135,12 @@ impl Ready {
         custom_rules: bool,
         relaxed: Vec<Rule>,
     ) -> Self {
-        crate::stage("fill");
+        crate::system::stage("fill");
         let started = Instant::now();
         let fill = fill_board(&drawing, &footprints);
         let fill_s = started.elapsed().as_secs_f64();
 
-        crate::stage("check");
+        crate::system::stage("check");
         let copper = BoardCopper::with_fills(&drawing, &footprints, Some(&fill));
         let wanted = Connections::new(&copper)
             .list

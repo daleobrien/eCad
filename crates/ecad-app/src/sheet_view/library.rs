@@ -107,18 +107,18 @@ type RowOf<'a> = &'a dyn Fn(&SheetView, usize, usize) -> AnyElement;
 
 impl SheetView {
     pub(super) fn ensure_library(&mut self) {
-        if self.library.is_some() {
+        if self.library.entries.is_some() {
             return;
         }
         let root = crate::library_location::library_root();
-        self.library_footprints = root
+        self.library.footprints = root
             .as_deref()
             .map(ecad_core::footprints::names)
             .unwrap_or_default();
-        self.library_thumbs.clear();
-        self.footprints_kept.clear();
-        self.library = Some(scan_library(root));
-        if self.library_default_collapsed {
+        self.library.thumbs.clear();
+        self.library.footprints_kept.clear();
+        self.library.entries = Some(scan_library(root));
+        if self.library.default_collapsed {
             self.fold_library_categories();
         }
     }
@@ -127,7 +127,7 @@ impl SheetView {
     /// search box and the library's folder, filling the left panel.
     pub(crate) fn library_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.ensure_library();
-        let tab = self.library_tab;
+        let tab = self.library.tab;
         let tree = self.library_tree(tab);
         // While searching, every folder holding a match is open.
         let searching = self.library_query().is_some();
@@ -135,7 +135,7 @@ impl SheetView {
         let collapsed = if searching {
             &open_all
         } else {
-            &self.library_collapsed
+            &self.library.collapsed
         };
         let mut shown = Vec::new();
         shown_items(&tree, collapsed, &mut shown);
@@ -162,8 +162,8 @@ impl SheetView {
                 cx,
             ),
         };
-        let parts = self.library.as_ref().map_or(0, Vec::len);
-        let footprints = self.library_footprints.len();
+        let parts = self.library.entries.as_ref().map_or(0, Vec::len);
+        let footprints = self.library.footprints.len();
         let switch = chooser(
             cx,
             "library-tab",
@@ -172,7 +172,7 @@ impl SheetView {
                 Choice::text(format!("Footprints ({footprints})"), LibraryTab::Footprints),
             ],
             tab,
-            |this, tab, _cx| this.library_tab = tab,
+            |this, tab, _cx| this.library.tab = tab,
         );
 
         // The switch (and the search box) stay put above the rows, which
@@ -200,6 +200,7 @@ impl SheetView {
             .children(self.library_search_field(cx));
         // Not while a footprint is being chosen: the list picks then.
         let only_here = self
+            .library
             .footprint_choice
             .is_none()
             .then(|| self.only_in_drawing_note(tab))
@@ -224,7 +225,7 @@ impl SheetView {
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scroll()
-                    .track_scroll(&self.library_scroll)
+                    .track_scroll(&self.library.scroll)
                     .p(px(6.0))
                     .child(rows),
             )
@@ -239,7 +240,7 @@ impl SheetView {
         let search = self.library_query().unwrap_or_default();
         match tab {
             LibraryTab::Parts => {
-                let entries = self.library.as_deref().unwrap_or_default();
+                let entries = self.library.entries.as_deref().unwrap_or_default();
                 let rels: Vec<&str> = entries.iter().map(|e| e.rel.as_str()).collect();
                 build_tree(&rels, |rel| {
                     let name = rel.strip_suffix(".ecadpart").unwrap_or(rel);
@@ -247,7 +248,7 @@ impl SheetView {
                 })
             }
             LibraryTab::Footprints => {
-                let rels: Vec<&str> = self.library_footprints.iter().map(String::as_str).collect();
+                let rels: Vec<&str> = self.library.footprints.iter().map(String::as_str).collect();
                 build_tree(&rels, |name| matches_search(name, search))
             }
         }
@@ -259,23 +260,23 @@ impl SheetView {
             LibraryTab::Parts => {
                 let paths: Vec<PathBuf> = shown
                     .iter()
-                    .filter_map(|&i| self.library.as_ref()?.get(i))
+                    .filter_map(|&i| self.library.entries.as_ref()?.get(i))
                     .map(|entry| entry.path.clone())
                     .collect();
                 for path in paths {
-                    self.library_thumbs.load_part(&path);
+                    self.library.thumbs.load_part(&path);
                 }
             }
             LibraryTab::Footprints => {
                 let root = crate::library_location::library_root();
                 for &i in shown {
-                    if let Some(name) = self.library_footprints.get(i) {
-                        self.library_thumbs.load_footprint(root.as_deref(), name);
+                    if let Some(name) = self.library.footprints.get(i) {
+                        self.library.thumbs.load_footprint(root.as_deref(), name);
                     }
                 }
                 // The footprint picked, for the large drawing.
                 if let Some(name) = self.picked_footprint().map(str::to_string) {
-                    self.library_thumbs.load_footprint(root.as_deref(), &name);
+                    self.library.thumbs.load_footprint(root.as_deref(), &name);
                 }
             }
         }
@@ -291,7 +292,7 @@ impl SheetView {
         let mut column = div().flex().flex_col().gap(px(1.0));
         for child in &folder.folders {
             let collapsed =
-                self.library_query().is_none() && self.library_collapsed.contains(&child.rel);
+                self.library_query().is_none() && self.library.collapsed.contains(&child.rel);
             let marker = if collapsed { "▸" } else { "▾" };
             let rel = child.rel.clone();
             let folder_row = div()
@@ -322,10 +323,10 @@ impl SheetView {
     /// One part of the library: its symbol, its name and a pencil. The row
     /// can be dragged onto the sheet.
     fn part_row(&self, index: usize, depth: usize, cx: &Context<Self>) -> AnyElement {
-        let Some(entry) = self.library.as_ref().and_then(|l| l.get(index)) else {
+        let Some(entry) = self.library.entries.as_ref().and_then(|l| l.get(index)) else {
             return div().into_any_element();
         };
-        let definition = self.library_thumbs.part(&entry.path);
+        let definition = self.library.thumbs.part(&entry.path);
         let multi = definition
             .as_ref()
             .filter(|part| part.is_multi_unit())
@@ -355,7 +356,7 @@ impl SheetView {
             )
         });
         library_row(("library-part", index), depth)
-            .child(part_thumb(self.library_thumbs.part(&entry.path)))
+            .child(part_thumb(self.library.thumbs.part(&entry.path)))
             .child(row_name(label, self.library_query()))
             .children(multi.map(|count| {
                 div()
@@ -373,8 +374,8 @@ impl SheetView {
     }
 
     fn toggle_folder(&mut self, rel: &str, cx: &mut Context<Self>) {
-        if !self.library_collapsed.remove(rel) {
-            self.library_collapsed.insert(rel.to_string());
+        if !self.library.collapsed.remove(rel) {
+            self.library.collapsed.insert(rel.to_string());
         }
         cx.notify();
     }

@@ -3,10 +3,10 @@
 //! connection. It is a choice beside the engines, not one of them, so
 //! Compare (which already runs every engine) never runs it.
 
+use super::cost::{bends, Cost, Figures};
 use super::{engines, Can, Job, RouteEngine};
 use crate::laid::Laying;
-use crate::suggest::cost::{bends, Cost, Figures};
-use crate::suggest::{Request, Why};
+use crate::request::{Request, Why};
 use crate::topo::Steer;
 
 /// Every engine tried, the cheapest route kept.

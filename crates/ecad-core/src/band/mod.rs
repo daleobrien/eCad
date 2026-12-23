@@ -13,6 +13,7 @@ pub use funnel::pull;
 use serde::{Deserialize, Serialize};
 
 use crate::board::CopperLayer;
+use crate::geometry::path_length;
 use crate::geometry::Pt;
 use crate::route::{Router, Start};
 use crate::topo::Plan;
@@ -59,11 +60,6 @@ impl Style {
     }
 }
 
-/// The length of the path through `points`.
-pub fn length(points: &[Pt]) -> f64 {
-    points.windows(2).map(|w| w[0].distance(w[1])).sum()
-}
-
 /// `plan` as copper in `style`, for a route started on `start`, `half` its
 /// width either side, checked against the copper `router` knows.
 pub fn band(router: &Router, start: Start, half: f64, plan: &Plan, style: Style) -> Banded {
@@ -98,7 +94,7 @@ pub fn band(router: &Router, start: Start, half: f64, plan: &Plan, style: Style)
 /// A banded route of `pieces` and `vias`, with its length.
 pub(crate) fn banded(pieces: Vec<Piece>, vias: Vec<Pt>, problems: Vec<String>) -> Banded {
     Banded {
-        length: pieces.iter().map(|piece| length(&piece.points)).sum(),
+        length: pieces.iter().map(|piece| path_length(&piece.points)).sum(),
         vias,
         pieces,
         problems,

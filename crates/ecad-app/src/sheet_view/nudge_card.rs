@@ -107,19 +107,16 @@ impl SheetView {
 
     fn make_nudge(&mut self, nudge: &Nudge, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.push_undo();
-        let page = self.drawing.board_page_index();
-        let changed = page.is_some_and(|page| {
-            Arc::make_mut(&mut self.drawing).pages[page]
-                .board
-                .as_mut()
-                .is_some_and(|board| nudges::apply(board, nudge))
+        let changed = self.edit(|this| {
+            this.drawing.board_page_index().is_some_and(|page| {
+                Arc::make_mut(&mut this.drawing).pages[page]
+                    .board
+                    .as_mut()
+                    .is_some_and(|board| nudges::apply(board, nudge))
+            })
         });
         if changed {
-            self.dirty = true;
             self.nudge_shown = None;
-        } else {
-            self.history.undo.pop();
         }
         cx.notify();
     }

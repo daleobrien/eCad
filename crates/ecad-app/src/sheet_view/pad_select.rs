@@ -32,7 +32,7 @@ impl SheetView {
     pub(crate) fn net_item_at(&self, part: Uuid, p: Pt) -> Option<ItemRef> {
         let page = self.drawing.pages.get(self.page_index)?;
         let part = page.parts.iter().find(|candidate| candidate.id == part)?;
-        let reach = f64::from(PICK_PIXELS / self.zoom.max(0.0001));
+        let reach = f64::from(PICK_PIXELS / self.viewport.zoom.max(0.0001));
         part.items
             .iter()
             .enumerate()

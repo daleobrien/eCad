@@ -14,7 +14,7 @@ const SNAP_PIXELS: f64 = 8.0;
 impl SheetView {
     /// **Via**: drop one while routing, else turn the Via tool on or off.
     pub(crate) fn via_command(&mut self, cx: &mut Context<Self>) {
-        if self.routing {
+        if self.tool.is_route() {
             self.add_via(cx);
         } else {
             self.toggle_via_tool(cx);
@@ -23,16 +23,14 @@ impl SheetView {
 
     /// Turn the Via tool on or off.
     pub(crate) fn toggle_via_tool(&mut self, cx: &mut Context<Self>) {
-        self.placing_via = !self.placing_via;
-        if self.placing_via {
-            self.pour_drawing = None;
-            self.pour_cursor = None;
-            self.draft_tool = None;
+        if self.tool.is_via() {
+            self.tool = Tool::Select;
+        } else {
+            self.take_up(Tool::Via { cursor: None });
             self.sketch = None;
             self.board_selection.clear();
             self.board_drag = BoardDrag::Idle;
         }
-        self.via_cursor = None;
         cx.notify();
     }
 
@@ -48,7 +46,7 @@ impl SheetView {
         {
             return center;
         }
-        let reach = SNAP_PIXELS / (self.zoom.max(0.0001) as f64 * board.scale);
+        let reach = SNAP_PIXELS / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
         let corners = board
             .tracks
             .iter()
@@ -76,7 +74,7 @@ impl SheetView {
         };
         let at = self.via_snap(bp, ev.modifiers.alt);
         self.place_via(at);
-        self.via_cursor = Some(at);
+        self.tool = Tool::Via { cursor: Some(at) };
         cx.notify();
     }
 
@@ -99,14 +97,17 @@ impl SheetView {
     /// The cursor with the Via tool on.
     pub(crate) fn via_move(&mut self, sheet: Pt, alt: bool, cx: &mut Context<Self>) {
         if let Some(bp) = self.board_point(sheet) {
-            self.via_cursor = Some(self.via_snap(bp, alt));
+            let cursor = Some(self.via_snap(bp, alt));
+            self.tool = Tool::Via { cursor };
             cx.notify();
         }
     }
 
     /// The via the tool would drop, to show: where, and how big.
     pub(crate) fn via_shown(&self) -> Option<(Vec<Pt>, f64)> {
-        let at = self.via_cursor.filter(|_| self.placing_via)?;
+        let Tool::Via { cursor: Some(at) } = self.tool else {
+            return None;
+        };
         Some((vec![at], self.stitch_via().0))
     }
 }

@@ -39,12 +39,13 @@ use super::negotiate::negotiated_while;
 use super::rip_up::Pass;
 use super::{bus_bundles, suggest_bus, suggest_mcts, suggest_steered, Suggestion};
 use crate::board::Board;
-use crate::board_copper::{segment_distance, BoardCopper};
+use crate::board_copper::BoardCopper;
 use crate::connections::End;
 use crate::engine::{
     default_engine, sequencers, threads, Going, Needed, RouteEngine, Sequencer, ShortestFirst,
 };
 use crate::footprint::Footprint;
+use crate::geometry::segment_distance;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;

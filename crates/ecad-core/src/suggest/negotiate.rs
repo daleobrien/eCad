@@ -9,20 +9,22 @@ use std::collections::HashMap;
 
 use super::pour_link::{plan_connection_with, pour_way};
 use super::{
-    end_pads, grow, joined, lay_found, neck::may_narrow, pad_via, plan_connection_in, setup,
-    style_of, Pours, Request, Setup, Suggestion, Why,
+    end_pads, grow, joined, lay_found, plan_connection_in, setup, style_of, Pours, Request, Setup,
+    Suggestion, Why,
 };
 use uuid::Uuid;
 
 use crate::board::{Track, Via};
 use crate::connections::End;
 use crate::copper_index::Item;
+use crate::engine::neck::may_narrow;
 use crate::engine::{self, board_pitch, Ask, Going, Job, Run, Settled, MAZE};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
+use crate::request::pad_via;
 use crate::route::{Router, Start};
 use crate::shove::Pushable;
 use crate::topo::Steer;

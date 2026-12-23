@@ -155,7 +155,7 @@ pub(crate) fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<
     if edges.is_empty() || least <= 0.0 {
         return Vec::new();
     }
-    let inside = |p: Pt| crate::board_copper::polygon_contains(&board.outline, p);
+    let inside = |p: Pt| crate::geometry::polygon_contains(&board.outline, p);
     let mm = |d: f64| format!("{:.2} mm", d.max(0.0));
     let mut out = Vec::new();
     for track in &copper.tracks {
@@ -168,7 +168,7 @@ pub(crate) fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<
             .windows(2)
             .flat_map(|s| edges.iter().map(move |e| (s, e)))
             .map(|(s, e)| {
-                let d = crate::board_copper::segment_distance(s[0], s[1], e.0, e.1);
+                let d = crate::geometry::segment_distance(s[0], s[1], e.0, e.1);
                 (d - track.width / 2.0, s, e)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));

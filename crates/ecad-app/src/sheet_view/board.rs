@@ -119,7 +119,7 @@ impl SheetView {
 
     pub(crate) fn board_contains(&self, sheet: Pt) -> bool {
         self.board_ref()
-            .is_some_and(|board| self.board_is_endless() || rect_contains(board.frame(), sheet))
+            .is_some_and(|board| self.board_is_endless() || board.frame().contains(sheet))
     }
 
     pub(crate) fn ensure_board_footprints(&mut self) {
@@ -138,7 +138,7 @@ impl SheetView {
                 Some(Some(footprint)) => footprint.placed_bounds(placement),
                 _ => placement.world_rect(Footprint::MISSING),
             };
-            if rect_contains(area.inset(0.5), bp) {
+            if area.inset(0.5).contains(bp) {
                 return Some(placement.id);
             }
         }
@@ -151,7 +151,7 @@ impl SheetView {
         let Some(board) = self.board_ref() else {
             return false;
         };
-        let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        let reach = 6.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
         let n = board.outline.len();
         n >= 2
             && (0..n).any(|i| {
@@ -162,7 +162,7 @@ impl SheetView {
 
     pub(crate) fn board_corner_at(&self, bp: Pt) -> Option<usize> {
         let board = self.board_ref()?;
-        let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        let reach = 6.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
         board
             .outline
             .iter()
@@ -256,14 +256,12 @@ impl SheetView {
             return;
         }
         let ids = self.board_selection.clone();
-        self.push_undo();
-        let removed = self
-            .board_mut()
-            .is_some_and(|board| !board.delete_items(&ids).is_empty());
+        let removed = self.edit(|this| {
+            this.board_mut()
+                .is_some_and(|board| !board.delete_items(&ids).is_empty())
+        });
         if removed {
             self.board_selection.clear();
-        } else {
-            self.history.undo.pop();
         }
         cx.notify();
     }

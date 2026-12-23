@@ -35,21 +35,18 @@ impl SheetView {
     /// Give group `id` a part's details, numbered with the next free "U".
     pub(crate) fn make_part_of(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let mut used = self.drawing.used_indices();
-        self.push_undo();
-        let made = self
-            .page_mut()
-            .and_then(|page| page.parts.iter_mut().find(|p| p.id == id))
-            .is_some_and(|part| {
-                if !make_part(part) {
-                    return false;
-                }
-                number_parts(std::slice::from_mut(part), &mut used);
-                part.sync_labels();
-                true
-            });
-        if !made {
-            self.history.undo.pop();
-        }
+        self.edit(|this| {
+            this.page_mut()
+                .and_then(|page| page.parts.iter_mut().find(|p| p.id == id))
+                .is_some_and(|part| {
+                    if !make_part(part) {
+                        return false;
+                    }
+                    number_parts(std::slice::from_mut(part), &mut used);
+                    part.sync_labels();
+                    true
+                })
+        });
         cx.notify();
     }
 
@@ -119,7 +116,7 @@ impl SheetView {
                     if let Some(rel) = rel {
                         view.link_part(id, rel, origin);
                     }
-                    view.library = None;
+                    view.library.entries = None;
                     cx.notify();
                 })
                 .ok();

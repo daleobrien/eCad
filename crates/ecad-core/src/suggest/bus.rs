@@ -22,6 +22,7 @@ use crate::board_copper::layer_bit;
 use crate::connections::{bundles_of, Bundle, End};
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
+use crate::geometry::path_length;
 use crate::geometry::Pt;
 use crate::laid::{lay_points, Ends, Laying};
 use crate::model::Drawing;
@@ -105,353 +106,28 @@ pub fn suggest_bus(
     go_on: &mut dyn FnMut() -> bool,
 ) -> Option<Bused> {
     let netlist = Netlist::new(drawing);
-    let mut drawing = drawing.clone();
-    let mut router = Router::new(&drawing, footprints);
-    let mut pours = Pours::default();
-    let setup = setup(&drawing);
-    let n = wanted.len();
-    let mut result: Vec<Option<Result<Laying, Why>>> = vec![None; n];
-    let mut loose = vec![true; n];
-    let (mut buses, mut on_bus) = (0, 0);
-
-    if let (Some(_), Some(setup)) = (&router, &setup) {
+    let mut work = Work {
+        footprints,
+        netlist: &netlist,
+        wanted,
+        engine,
+        drawing: drawing.clone(),
+        router: Router::new(drawing, footprints),
+        pours: Pours::default(),
+        result: vec![None; wanted.len()],
+        loose: vec![true; wanted.len()],
+        buses: 0,
+        on_bus: 0,
+    };
+    if let (Some(_), Some(setup)) = (&work.router, setup(drawing)) {
         for bundle in bus_bundles(wanted) {
-            // Members not joined already.
-            let mut members: Vec<usize> = Vec::new();
-            for &i in &bundle.members {
-                if joined(
-                    &drawing,
-                    footprints,
-                    &mut pours,
-                    wanted[i].0.at,
-                    wanted[i].1.at,
-                ) {
-                    loose[i] = false;
-                } else {
-                    members.push(i);
-                }
-            }
-            let ends = |i: usize| {
-                let (a, b) = &wanted[i];
-                if a.placement == bundle.ends[0] {
-                    (a, b)
-                } else {
-                    (b, a)
-                }
-            };
-            let sides: Vec<(f64, f64)> = members
-                .iter()
-                .map(|&i| {
-                    let (near, far) = ends(i);
-                    (side(bundle.trunk, near.at), side(bundle.trunk, far.at))
-                })
-                .collect();
-            let picked: Vec<usize> = in_lanes(&sides).0.into_iter().map(|k| members[k]).collect();
-            if picked.len() < BUS_LEAST {
-                continue;
-            }
-            let Some(real) = &router else { break };
-            let copper = real.copper();
-            let limits = real.limits();
-            let mut lanes: Vec<Lane> = picked
-                .iter()
-                .map(|&i| {
-                    let (near, far) = ends(i);
-                    let net = real.start_at(near.at, CopperLayer::Top).net.or_else(|| {
-                        end_pads(copper, near.at, far.at)
-                            .0
-                            .and_then(|p| copper.pads[p].net)
-                    });
-                    Lane {
-                        i,
-                        near,
-                        far,
-                        net,
-                        width: limits.width(net).unwrap_or(setup.track_width),
-                        on: true,
-                        line: Vec::new(),
-                        middle: Vec::new(),
-                        fans: [Vec::new(), Vec::new()],
-                    }
-                })
-                .collect();
-            let mut layers = u32::MAX;
-            for lane in &lanes {
-                let (a, b) = end_layers(copper, lane.near.at, lane.far.at);
-                layers &= a & b;
-            }
-            let widths: Vec<f64> = lanes.iter().map(|l| l.width).collect();
-            let gaps: Vec<f64> = lanes
-                .windows(2)
-                .map(|w| limits.gap_between(w[0].net, w[1].net))
-                .collect();
-            let (place, half) = places(&widths, &gaps);
-            let step = place.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
-            // The bus's style: the lanes' own when they share one.
-            let style = {
-                let of = style_of(&drawing, &netlist);
-                let styles: Vec<Style> = lanes
-                    .iter()
-                    .map(|l| l.net.map_or_else(Style::default, &of))
-                    .collect();
-                if styles.iter().all(|s| *s == styles[0]) {
-                    styles[0]
-                } else {
-                    Style::AnyAngle
-                }
-            };
-            let Some((layer, spine)) = spine(real, setup, layers, bundle.trunk, half, style) else {
-                continue;
-            };
-            let on_layer = Setup {
-                stack: vec![layer],
-                ..setup.clone()
-            };
-            let on = layer_bit(layer);
-
-            // Lines: the spine offset to each lane's place.
-            for (lane, &by) in lanes.iter_mut().zip(&place) {
-                match offset(&spine, by) {
-                    Some(line) => lane.line = line,
-                    None => lane.on = false,
-                }
-            }
-            // Ends cut back, so each fan can leave towards its pad.
-            let m = spine.len();
-            let toward = |from: Pt, to: Pt| {
-                let d = to - from;
-                let length = d.x.hypot(d.y);
-                if length < 1e-12 {
-                    Pt::ORIGIN
-                } else {
-                    d * (1.0 / length)
-                }
-            };
-            let live: Vec<usize> = (0..lanes.len()).filter(|&k| lanes[k].on).collect();
-            let staggered = |at_start: bool| {
-                let ends: Vec<Pt> = live
-                    .iter()
-                    .map(|&k| {
-                        let line = &lanes[k].line;
-                        if at_start {
-                            line[0]
-                        } else {
-                            line[line.len() - 1]
-                        }
-                    })
-                    .collect();
-                let pads: Vec<Pt> = live
-                    .iter()
-                    .map(|&k| {
-                        if at_start {
-                            lanes[k].near.at
-                        } else {
-                            lanes[k].far.at
-                        }
-                    })
-                    .collect();
-                let into = if at_start {
-                    toward(spine[0], spine[1])
-                } else {
-                    toward(spine[m - 1], spine[m - 2])
-                };
-                staggers(&ends, &pads, into, step)
-            };
-            let (near_cut, far_cut) = (staggered(true), staggered(false));
-            for (j, &k) in live.iter().enumerate() {
-                match trim(&lanes[k].line, near_cut[j], far_cut[j], MIDDLE_LEAST) {
-                    Some(middle) => lanes[k].middle = middle,
-                    None => lanes[k].on = false,
-                }
-            }
-
-            // Middles first, in a scratch copy of the router.
-            let mut trial =
-                Router::from_parts(copper.clone(), limits.clone(), real.names().to_vec())
-                    .on_board(real.outline());
-            let mut pads: Vec<(usize, usize)> = Vec::new();
-            for lane in &mut lanes {
-                let pair = end_pads(trial.copper(), lane.near.at, lane.far.at);
-                let (Some(a), Some(b), true) = (pair.0, pair.1, lane.on) else {
-                    pads.push((0, 0));
-                    lane.on = false;
-                    continue;
-                };
-                pads.push((a, b));
-                let start = trial.start_at(lane.near.at, layer);
-                let m = &lane.middle;
-                if trial
-                    .in_the_way(
-                        start,
-                        layer,
-                        lane.width / 2.0,
-                        m[0],
-                        &m[1..],
-                        m[m.len() - 1],
-                    )
-                    .is_some()
-                {
-                    lane.on = false;
-                    continue;
-                }
-                trial.add(&[Track::new(layer, lane.width, m.clone())], &[], a);
-                trial.refile();
-            }
-
-            // Fans, straight first.
-            let mut pending: Vec<(usize, usize)> = Vec::new();
-            for k in 0..lanes.len() {
-                if !lanes[k].on {
-                    continue;
-                }
-                for f in 0..2 {
-                    let lane = &lanes[k];
-                    let (pad_at, end, pad) = if f == 0 {
-                        (lane.near.at, lane.middle[0], pads[k].0)
-                    } else {
-                        (lane.far.at, lane.middle[lane.middle.len() - 1], pads[k].1)
-                    };
-                    let half = lane.width / 2.0;
-                    let start = trial.start_at(pad_at, layer);
-                    let way = finish(&trial, start, (layer, half), vec![pad_at, end], style).0;
-                    if way.len() >= 2
-                        && trial
-                            .in_the_way(start, layer, half, pad_at, &way[1..], end)
-                            .is_none()
-                    {
-                        trial.add(&[Track::new(layer, lane.width, way.clone())], &[], pad);
-                        trial.refile();
-                        lanes[k].fans[f] = way;
-                    } else {
-                        pending.push((k, f));
-                    }
-                }
-            }
-            for (k, f) in pending {
-                if !lanes[k].on {
-                    continue;
-                }
-                let lane = &lanes[k];
-                let (pad_at, end, pad) = if f == 0 {
-                    (lane.near.at, lane.middle[0], pads[k].0)
-                } else {
-                    (lane.far.at, lane.middle[lane.middle.len() - 1], pads[k].1)
-                };
-                let request = Request {
-                    from: pad_at,
-                    from_layers: Some(on),
-                    to: end,
-                    to_layers: Some(on),
-                    width: Some(lane.width),
-                };
-                let found = route_along(
-                    &trial,
-                    &on_layer,
-                    |_| style,
-                    request,
-                    Steer::default().with_engine(Some(engine)),
-                );
-                match found {
-                    Ok(laying) => {
-                        trial.add(&laying.tracks, &laying.vias, pad);
-                        trial.refile();
-                        lanes[k].fans[f] = stroke(&laying);
-                    }
-                    Err(_) => lanes[k].on = false,
-                }
-            }
-
-            // Laying, in near-side order, each round the ones before.
-            let mut laid_any = false;
-            for lane in &lanes {
-                let i = lane.i;
-                if lane.on && !joined(&drawing, footprints, &mut pours, lane.near.at, lane.far.at) {
-                    let Some(real) = &router else { break };
-                    let mut points: Vec<Pt> = Vec::new();
-                    let far_fan = lane.fans[1].iter().rev();
-                    for &p in lane.fans[0].iter().chain(&lane.middle).chain(far_fan) {
-                        if points.last().is_none_or(|q| q.distance(p) > 1e-9) {
-                            points.push(p);
-                        }
-                    }
-                    let copper = real.copper();
-                    let laying = lay_points(
-                        real,
-                        real.start_at(lane.near.at, layer),
-                        (layer, style, lane.width),
-                        Ends {
-                            from: lane.near.at,
-                            from_pad: pad_ref(copper, lane.near.at, on),
-                            to: lane.far.at,
-                            to_pad: pad_ref(copper, lane.far.at, on),
-                        },
-                        points,
-                    );
-                    let request = Request {
-                        from: lane.near.at,
-                        from_layers: None,
-                        to: lane.far.at,
-                        to_layers: None,
-                        width: None,
-                    };
-                    pours.put(&mut drawing, &laying);
-                    grow(&mut router, &drawing, footprints, &laying, request);
-                    result[i] = Some(Ok(laying));
-                    loose[i] = false;
-                    on_bus += 1;
-                    laid_any = true;
-                } else if lane.on {
-                    // An earlier lane joined it.
-                    loose[i] = false;
-                }
-                if !go_on() {
-                    return None;
-                }
-            }
-            if laid_any {
-                buses += 1;
-            }
+            work.bus(&bundle, &setup, go_on)?;
         }
     }
+    work.rest(go_on)?;
 
-    // The rest, in `wanted`'s order.
-    for (i, (from, to)) in wanted.iter().enumerate() {
-        if !loose[i] {
-            continue;
-        }
-        if joined(&drawing, footprints, &mut pours, from.at, to.at) {
-            continue;
-        }
-        let request = Request {
-            from: from.at,
-            from_layers: None,
-            to: to.at,
-            to_layers: None,
-            width: None,
-        };
-        let found = match &router {
-            Some(real) => plan_connection_in(
-                real,
-                &drawing,
-                footprints,
-                &netlist,
-                &mut pours,
-                request,
-                Steer::default().with_engine(Some(engine)),
-            ),
-            None => Err(Why::plain("There's no board")),
-        };
-        if let Ok(laying) = &found {
-            pours.put(&mut drawing, laying);
-            grow(&mut router, &drawing, footprints, laying, request);
-        }
-        result[i] = Some(found);
-        if !go_on() {
-            return None;
-        }
-    }
-
-    let suggestions = result
+    let suggestions = work
+        .result
         .into_iter()
         .enumerate()
         .filter_map(|(i, found)| {
@@ -464,9 +140,442 @@ pub fn suggest_bus(
         .collect();
     Some(Bused {
         suggestions,
-        buses,
-        on_bus,
+        buses: work.buses,
+        on_bus: work.on_bus,
     })
+}
+
+/// The routing as it goes: the board with what's laid so far, and what
+/// became of each connection.
+struct Work<'a> {
+    footprints: &'a HashMap<String, Footprint>,
+    netlist: &'a Netlist,
+    wanted: &'a [(End, End)],
+    engine: &'static dyn RouteEngine,
+    drawing: Drawing,
+    router: Option<Router>,
+    pours: Pours,
+    result: Vec<Option<Result<Laying, Why>>>,
+    /// Those still to route plainly.
+    loose: Vec<bool>,
+    buses: usize,
+    on_bus: usize,
+}
+
+impl Work<'_> {
+    /// Lay what can be of `bundle` as a bus; the rest of it stays loose.
+    /// `None` when `go_on` stopped the work.
+    fn bus(
+        &mut self,
+        bundle: &Bundle,
+        setup: &Setup,
+        go_on: &mut dyn FnMut() -> bool,
+    ) -> Option<()> {
+        // Members not joined already.
+        let mut members: Vec<usize> = Vec::new();
+        for &i in &bundle.members {
+            if joined(
+                &self.drawing,
+                self.footprints,
+                &mut self.pours,
+                self.wanted[i].0.at,
+                self.wanted[i].1.at,
+            ) {
+                self.loose[i] = false;
+            } else {
+                members.push(i);
+            }
+        }
+        let ends = |i: usize| {
+            let (a, b) = &self.wanted[i];
+            if a.placement == bundle.ends[0] {
+                (a, b)
+            } else {
+                (b, a)
+            }
+        };
+        let sides: Vec<(f64, f64)> = members
+            .iter()
+            .map(|&i| {
+                let (near, far) = ends(i);
+                (side(bundle.trunk, near.at), side(bundle.trunk, far.at))
+            })
+            .collect();
+        let picked: Vec<usize> = in_lanes(&sides).0.into_iter().map(|k| members[k]).collect();
+        if picked.len() < BUS_LEAST {
+            return Some(());
+        }
+        let Some(real) = &self.router else {
+            return Some(());
+        };
+        let copper = real.copper();
+        let limits = real.limits();
+        let mut lanes: Vec<Lane> = picked
+            .iter()
+            .map(|&i| {
+                let (near, far) = ends(i);
+                let net = real.start_at(near.at, CopperLayer::Top).net.or_else(|| {
+                    end_pads(copper, near.at, far.at)
+                        .0
+                        .and_then(|p| copper.pads[p].net)
+                });
+                Lane {
+                    i,
+                    near,
+                    far,
+                    net,
+                    width: limits.width(net).unwrap_or(setup.track_width),
+                    on: true,
+                    line: Vec::new(),
+                    middle: Vec::new(),
+                    fans: [Vec::new(), Vec::new()],
+                }
+            })
+            .collect();
+        let mut layers = u32::MAX;
+        for lane in &lanes {
+            let (a, b) = end_layers(copper, lane.near.at, lane.far.at);
+            layers &= a & b;
+        }
+        let widths: Vec<f64> = lanes.iter().map(|l| l.width).collect();
+        let gaps: Vec<f64> = lanes
+            .windows(2)
+            .map(|w| limits.gap_between(w[0].net, w[1].net))
+            .collect();
+        let (place, half) = places(&widths, &gaps);
+        let step = place.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+        // The bus's style: the lanes' own when they share one.
+        let style = {
+            let of = style_of(&self.drawing, self.netlist);
+            let styles: Vec<Style> = lanes
+                .iter()
+                .map(|l| l.net.map_or_else(Style::default, &of))
+                .collect();
+            if styles.iter().all(|s| *s == styles[0]) {
+                styles[0]
+            } else {
+                Style::AnyAngle
+            }
+        };
+        let Some((layer, spine)) = spine(real, setup, layers, bundle.trunk, half, style) else {
+            return Some(());
+        };
+        let on_layer = Setup {
+            stack: vec![layer],
+            ..setup.clone()
+        };
+
+        cut_lanes(&mut lanes, &spine, &place, step);
+        // Tried in a scratch copy of the router.
+        let mut trial = Router::from_parts(copper.clone(), limits.clone(), real.names().to_vec())
+            .on_board(real.outline());
+        let pads = lay_middles(&mut trial, &mut lanes, layer);
+        lay_fans(
+            &mut trial,
+            &mut lanes,
+            &pads,
+            (&on_layer, style),
+            self.engine,
+        );
+        self.lay_lanes(&lanes, layer, style, go_on)
+    }
+
+    /// Lay `lanes` in near-side order, each round the ones before. `None`
+    /// when `go_on` stopped the work.
+    fn lay_lanes(
+        &mut self,
+        lanes: &[Lane],
+        layer: CopperLayer,
+        style: Style,
+        go_on: &mut dyn FnMut() -> bool,
+    ) -> Option<()> {
+        let on = layer_bit(layer);
+        let mut laid_any = false;
+        for lane in lanes {
+            let i = lane.i;
+            if lane.on
+                && !joined(
+                    &self.drawing,
+                    self.footprints,
+                    &mut self.pours,
+                    lane.near.at,
+                    lane.far.at,
+                )
+            {
+                let Some(real) = &self.router else { break };
+                let mut points: Vec<Pt> = Vec::new();
+                let far_fan = lane.fans[1].iter().rev();
+                for &p in lane.fans[0].iter().chain(&lane.middle).chain(far_fan) {
+                    if points.last().is_none_or(|q| q.distance(p) > 1e-9) {
+                        points.push(p);
+                    }
+                }
+                let copper = real.copper();
+                let laying = lay_points(
+                    real,
+                    real.start_at(lane.near.at, layer),
+                    (layer, style, lane.width),
+                    Ends {
+                        from: lane.near.at,
+                        from_pad: pad_ref(copper, lane.near.at, on),
+                        to: lane.far.at,
+                        to_pad: pad_ref(copper, lane.far.at, on),
+                    },
+                    points,
+                );
+                let request = Request {
+                    from: lane.near.at,
+                    from_layers: None,
+                    to: lane.far.at,
+                    to_layers: None,
+                    width: None,
+                };
+                self.pours.put(&mut self.drawing, &laying);
+                grow(
+                    &mut self.router,
+                    &self.drawing,
+                    self.footprints,
+                    &laying,
+                    request,
+                );
+                self.result[i] = Some(Ok(laying));
+                self.loose[i] = false;
+                self.on_bus += 1;
+                laid_any = true;
+            } else if lane.on {
+                // An earlier lane joined it.
+                self.loose[i] = false;
+            }
+            if !go_on() {
+                return None;
+            }
+        }
+        if laid_any {
+            self.buses += 1;
+        }
+        Some(())
+    }
+
+    /// Route the loose ones plainly, in `wanted`'s order. `None` when
+    /// `go_on` stopped the work.
+    fn rest(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<()> {
+        for (i, (from, to)) in self.wanted.iter().enumerate() {
+            if !self.loose[i] {
+                continue;
+            }
+            if joined(
+                &self.drawing,
+                self.footprints,
+                &mut self.pours,
+                from.at,
+                to.at,
+            ) {
+                continue;
+            }
+            let request = Request {
+                from: from.at,
+                from_layers: None,
+                to: to.at,
+                to_layers: None,
+                width: None,
+            };
+            let found = match &self.router {
+                Some(real) => plan_connection_in(
+                    real,
+                    &self.drawing,
+                    self.footprints,
+                    self.netlist,
+                    &mut self.pours,
+                    request,
+                    Steer::default().with_engine(Some(self.engine)),
+                ),
+                None => Err(Why::plain("There's no board")),
+            };
+            if let Ok(laying) = &found {
+                self.pours.put(&mut self.drawing, laying);
+                grow(
+                    &mut self.router,
+                    &self.drawing,
+                    self.footprints,
+                    laying,
+                    request,
+                );
+            }
+            self.result[i] = Some(found);
+            if !go_on() {
+                return None;
+            }
+        }
+        Some(())
+    }
+}
+
+/// Give each of `lanes` its line, `spine` offset to its `place`, and its
+/// middle: the line's ends cut back, so each fan can leave towards its
+/// pad. A lane with no room for one is off the bus.
+fn cut_lanes(lanes: &mut [Lane], spine: &[Pt], place: &[f64], step: f64) {
+    for (lane, &by) in lanes.iter_mut().zip(place) {
+        match offset(spine, by) {
+            Some(line) => lane.line = line,
+            None => lane.on = false,
+        }
+    }
+    let m = spine.len();
+    let toward = |from: Pt, to: Pt| {
+        let d = to - from;
+        let length = d.x.hypot(d.y);
+        if length < 1e-12 {
+            Pt::ORIGIN
+        } else {
+            d * (1.0 / length)
+        }
+    };
+    let live: Vec<usize> = (0..lanes.len()).filter(|&k| lanes[k].on).collect();
+    let staggered = |at_start: bool| {
+        let ends: Vec<Pt> = live
+            .iter()
+            .map(|&k| {
+                let line = &lanes[k].line;
+                if at_start {
+                    line[0]
+                } else {
+                    line[line.len() - 1]
+                }
+            })
+            .collect();
+        let pads: Vec<Pt> = live
+            .iter()
+            .map(|&k| {
+                if at_start {
+                    lanes[k].near.at
+                } else {
+                    lanes[k].far.at
+                }
+            })
+            .collect();
+        let into = if at_start {
+            toward(spine[0], spine[1])
+        } else {
+            toward(spine[m - 1], spine[m - 2])
+        };
+        staggers(&ends, &pads, into, step)
+    };
+    let (near_cut, far_cut) = (staggered(true), staggered(false));
+    for (j, &k) in live.iter().enumerate() {
+        match trim(&lanes[k].line, near_cut[j], far_cut[j], MIDDLE_LEAST) {
+            Some(middle) => lanes[k].middle = middle,
+            None => lanes[k].on = false,
+        }
+    }
+}
+
+/// Lay each lane's middle on `trial`, taking off the bus those with
+/// something in the way: the pads each lane joins.
+fn lay_middles(trial: &mut Router, lanes: &mut [Lane], layer: CopperLayer) -> Vec<(usize, usize)> {
+    let mut pads: Vec<(usize, usize)> = Vec::new();
+    for lane in lanes.iter_mut() {
+        let pair = end_pads(trial.copper(), lane.near.at, lane.far.at);
+        let (Some(a), Some(b), true) = (pair.0, pair.1, lane.on) else {
+            pads.push((0, 0));
+            lane.on = false;
+            continue;
+        };
+        pads.push((a, b));
+        let start = trial.start_at(lane.near.at, layer);
+        let m = &lane.middle;
+        if trial
+            .in_the_way(
+                start,
+                layer,
+                lane.width / 2.0,
+                m[0],
+                &m[1..],
+                m[m.len() - 1],
+            )
+            .is_some()
+        {
+            lane.on = false;
+            continue;
+        }
+        trial.add(&[Track::new(layer, lane.width, m.clone())], &[], a);
+        trial.refile();
+    }
+    pads
+}
+
+/// Lay each lane's fans on `trial`: straight ones first, then those with
+/// something in the way, routed by `engine` on the bus's layer alone. A
+/// lane with a fan that can't be is off the bus.
+fn lay_fans(
+    trial: &mut Router,
+    lanes: &mut [Lane],
+    pads: &[(usize, usize)],
+    (on_layer, style): (&Setup, Style),
+    engine: &'static dyn RouteEngine,
+) {
+    let layer = on_layer.stack[0];
+    let on = layer_bit(layer);
+    let mut pending: Vec<(usize, usize)> = Vec::new();
+    for k in 0..lanes.len() {
+        if !lanes[k].on {
+            continue;
+        }
+        for f in 0..2 {
+            let lane = &lanes[k];
+            let (pad_at, end, pad) = if f == 0 {
+                (lane.near.at, lane.middle[0], pads[k].0)
+            } else {
+                (lane.far.at, lane.middle[lane.middle.len() - 1], pads[k].1)
+            };
+            let half = lane.width / 2.0;
+            let start = trial.start_at(pad_at, layer);
+            let way = finish(trial, start, (layer, half), vec![pad_at, end], style).0;
+            if way.len() >= 2
+                && trial
+                    .in_the_way(start, layer, half, pad_at, &way[1..], end)
+                    .is_none()
+            {
+                trial.add(&[Track::new(layer, lane.width, way.clone())], &[], pad);
+                trial.refile();
+                lanes[k].fans[f] = way;
+            } else {
+                pending.push((k, f));
+            }
+        }
+    }
+    for (k, f) in pending {
+        if !lanes[k].on {
+            continue;
+        }
+        let lane = &lanes[k];
+        let (pad_at, end, pad) = if f == 0 {
+            (lane.near.at, lane.middle[0], pads[k].0)
+        } else {
+            (lane.far.at, lane.middle[lane.middle.len() - 1], pads[k].1)
+        };
+        let request = Request {
+            from: pad_at,
+            from_layers: Some(on),
+            to: end,
+            to_layers: Some(on),
+            width: Some(lane.width),
+        };
+        let found = route_along(
+            trial,
+            on_layer,
+            |_| style,
+            request,
+            Steer::default().with_engine(Some(engine)),
+        );
+        match found {
+            Ok(laying) => {
+                trial.add(&laying.tracks, &laying.vias, pad);
+                trial.refile();
+                lanes[k].fans[f] = stroke(&laying);
+            }
+            Err(_) => lanes[k].on = false,
+        }
+    }
 }
 
 /// The bus's centreline between `trunk`'s ends: on each copper layer in
@@ -522,7 +631,7 @@ fn spine(
         }
         for leg in tries.into_iter().flatten() {
             let line = finish(router, open, (layer, half), band::pull(&leg), style).0;
-            let length = band::length(&line);
+            let length = path_length(&line);
             if best.as_ref().is_none_or(|(least, _, _)| length < *least) {
                 best = Some((length, layer, line));
             }

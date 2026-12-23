@@ -105,7 +105,7 @@ impl SheetView {
             EditTarget::Find => {
                 let w = 320.0f32;
                 Some(EditOverlay {
-                    x: (self.viewport_w - w) / 2.0,
+                    x: (self.viewport.width - w) / 2.0,
                     y: TOOLBAR_HEIGHT + 12.0,
                     w,
                     h: 26.0,

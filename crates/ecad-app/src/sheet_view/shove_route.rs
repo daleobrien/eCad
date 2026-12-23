@@ -32,8 +32,8 @@ pub(crate) type ShoveCell = RefCell<Option<ShoveCache>>;
 impl SheetView {
     /// What a shove of the step to `to` would be worked out for.
     fn shove_key(&self, to: Pt) -> Option<ShoveKey> {
-        let last = *self.route_pending.last()?;
-        Some((self.route_pending.len(), last, to, self.route_layer))
+        let last = *self.tool.route_points().last()?;
+        Some((self.tool.route_points().len(), last, to, self.route_layer))
     }
 
     /// The step to `to` pushing copper aside (the corners after the last
@@ -59,7 +59,7 @@ impl SheetView {
             &session.router,
             session.start,
             (self.route_layer, session.width, session.track),
-            (&self.route_pending, to),
+            (self.tool.route_points(), to),
             &session.may,
         );
         *cell = Some(ShoveCache {
@@ -100,7 +100,7 @@ impl SheetView {
         let Some(session) = self.route_session.as_ref() else {
             return false;
         };
-        let mut points = self.route_pending.clone();
+        let mut points = self.tool.route_points().to_vec();
         points.extend(way.iter().copied());
         points.dedup_by(|p, q| p.distance(*q) < 1e-9);
         let track = ecad_core::Track {
@@ -120,8 +120,10 @@ impl SheetView {
             return false;
         }
         let router = Arc::new(session.router.shoved(&shoved));
-        self.route_pending.extend(way);
-        let pending = self.route_pending.len();
+        if let Some(line) = self.tool.route_mut() {
+            line.points.extend(way);
+        }
+        let pending = self.tool.route_points().len();
         if let Some(session) = self.route_session.as_mut() {
             session.pushed.push(Pushed {
                 pending,
@@ -135,12 +137,15 @@ impl SheetView {
     /// While routing, the copper a shove moves, as routes laid again: the
     /// step to the cursor's when it pushes, else the last click's.
     pub(crate) fn shove_ghosts(&self) -> Option<Vec<Reflowed>> {
-        if !self.routing || self.route_pending.is_empty() {
+        if !self.tool.is_route() || self.tool.route_points().is_empty() {
             return None;
         }
         let board = self.board_ref()?;
         let session = self.route_session.as_ref()?;
-        let key = self.route_cursor.and_then(|cursor| self.shove_key(cursor));
+        let key = self
+            .tool
+            .route_cursor()
+            .and_then(|cursor| self.shove_key(cursor));
         let cell = session.shove.borrow();
         let at_cursor = cell
             .as_ref()

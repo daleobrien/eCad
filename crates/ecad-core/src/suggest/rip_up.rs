@@ -14,10 +14,10 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::neck::may_narrow;
 use super::{end_pads, grow, joined, plan_connection_in, Pours, Request, Suggestion, Why};
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
+use crate::engine::neck::may_narrow;
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
 use crate::laid::Laying;

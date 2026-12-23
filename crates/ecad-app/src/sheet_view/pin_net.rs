@@ -14,7 +14,7 @@ impl SheetView {
     /// The pin (part and item) whose end is at `p`, if it's joined to
     /// nothing.
     pub(crate) fn free_pin_at(&self, p: Pt) -> Option<(Uuid, usize)> {
-        let reach = f64::from(PICK_PIXELS / self.zoom.max(0.0001));
+        let reach = f64::from(PICK_PIXELS / self.viewport.zoom.max(0.0001));
         let derived = self.derived();
         let page = self.drawing.pages.get(self.page_index)?;
         let hidden = self.hidden_parts();

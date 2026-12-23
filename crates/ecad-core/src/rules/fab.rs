@@ -97,6 +97,15 @@ fn jlcpcb(layers: u32, ounces: f64) -> FabLimits {
     }
 }
 
+/// The vias the new router adds (diameter and drill, millimetres), unless
+/// the fab's least are bigger.
+pub(crate) const NEW_VIA: (f64, f64) = (0.6, 0.3);
+
+/// The hole of a new route's via, on a board with the fab's limits `fab`.
+pub(crate) fn via_drill(fab: &FabLimits) -> f64 {
+    NEW_VIA.1.max(fab.drill)
+}
+
 /// A fab's minimums, in millimetres.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

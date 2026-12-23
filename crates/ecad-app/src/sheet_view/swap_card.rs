@@ -260,9 +260,7 @@ impl SheetView {
     /// swapped (another undo).
     fn make_swap(&mut self, suggestion: &Suggestion, reroute: bool, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.push_undo();
-        if !swaps::take(Arc::make_mut(&mut self.drawing), suggestion) {
-            self.history.undo.pop();
+        if !self.edit(|this| swaps::take(Arc::make_mut(&mut this.drawing), suggestion)) {
             cx.notify();
             return;
         }
@@ -297,24 +295,20 @@ impl SheetView {
     /// Mark the notes at `indices` reviewed, as one undo.
     fn swap_group_reviewed(&mut self, indices: &[usize], cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.push_undo();
-        let drawing = Arc::make_mut(&mut self.drawing);
-        let mut any = false;
-        for &i in indices.iter().rev() {
-            any |= swaps::reviewed(drawing, Some(i));
-        }
-        if !any {
-            self.history.undo.pop();
-        }
+        self.edit(|this| {
+            let drawing = Arc::make_mut(&mut this.drawing);
+            let mut any = false;
+            for &i in indices.iter().rev() {
+                any |= swaps::reviewed(drawing, Some(i));
+            }
+            any
+        });
         cx.notify();
     }
 
     fn swaps_reviewed(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.push_undo();
-        if !swaps::reviewed(Arc::make_mut(&mut self.drawing), index) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| swaps::reviewed(Arc::make_mut(&mut this.drawing), index));
         cx.notify();
     }
 

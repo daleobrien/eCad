@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::board::Ready;
-use crate::cpu_seconds;
 use crate::judge::copper_hash;
 use crate::maps::{Maps, Source, Whose};
 use crate::result::{rounded, Point};
+use crate::system::cpu_seconds;
 
 /// A router the eval runs.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

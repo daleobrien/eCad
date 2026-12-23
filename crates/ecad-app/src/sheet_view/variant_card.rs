@@ -145,10 +145,7 @@ impl SheetView {
             .and_then(|i| self.drawing.variants.get(i))
             .map(|v| v.name.clone());
         self.commit_edit(cx);
-        self.push_undo();
-        if !variants::choose(Arc::make_mut(&mut self.drawing), name.as_deref()) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| variants::choose(Arc::make_mut(&mut this.drawing), name.as_deref()));
         cx.notify();
     }
 
@@ -164,19 +161,13 @@ impl SheetView {
             return;
         };
         self.commit_edit(cx);
-        self.push_undo();
-        if !variants::remove(Arc::make_mut(&mut self.drawing), &name) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| variants::remove(Arc::make_mut(&mut this.drawing), &name));
         cx.notify();
     }
 
     fn set_variant_fitted(&mut self, group: Uuid, fitted: bool, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.push_undo();
-        if !variants::set_fitted(Arc::make_mut(&mut self.drawing), group, fitted) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| variants::set_fitted(Arc::make_mut(&mut this.drawing), group, fitted));
         cx.notify();
     }
 

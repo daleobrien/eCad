@@ -84,7 +84,8 @@ pub(crate) fn lit_name(name: String, search: &str) -> AnyElement {
 impl SheetView {
     /// The search typed, if the box is open with something in it.
     pub(crate) fn library_query(&self) -> Option<&str> {
-        self.library_search
+        self.library
+            .search
             .as_ref()
             .map(|search| search.edit.text())
             .filter(|text| !text.trim().is_empty())
@@ -92,7 +93,8 @@ impl SheetView {
 
     /// Whether typing goes to the search box.
     pub(crate) fn library_search_focused(&self) -> bool {
-        self.library_search
+        self.library
+            .search
             .as_ref()
             .is_some_and(|search| search.focused)
     }
@@ -100,12 +102,12 @@ impl SheetView {
     /// Open the search box (showing the library if it's hidden) and type into
     /// it, or close it if it's open.
     pub(crate) fn toggle_library_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.library_search.is_some() && self.activity_open(Activity::Library) {
-            self.library_search = None;
+        if self.library.search.is_some() && self.activity_open(Activity::Library) {
+            self.library.search = None;
         } else {
             self.open_activity(Activity::Library);
             self.commit_edit(cx);
-            self.library_search = Some(LibrarySearch {
+            self.library.search = Some(LibrarySearch {
                 edit: TextEdit::default(),
                 focused: true,
             });
@@ -120,17 +122,17 @@ impl SheetView {
         let key = ev.keystroke.key.to_lowercase();
         let modifiers = &ev.keystroke.modifiers;
         match key.as_str() {
-            "escape" => self.library_search = None,
+            "escape" => self.library.search = None,
             // Choosing a footprint, ↑ ↓ pick among the matches.
-            "up" if self.footprint_choice.is_some() => self.step_footprint_choice(-1),
-            "down" if self.footprint_choice.is_some() => self.step_footprint_choice(1),
+            "up" if self.library.footprint_choice.is_some() => self.step_footprint_choice(-1),
+            "down" if self.library.footprint_choice.is_some() => self.step_footprint_choice(1),
             "enter" | "return" => {
-                if let Some(search) = self.library_search.as_mut() {
+                if let Some(search) = self.library.search.as_mut() {
                     search.focused = false;
                 }
             }
             _ => {
-                if let Some(search) = self.library_search.as_mut() {
+                if let Some(search) = self.library.search.as_mut() {
                     if !clipboard_key(&key, modifiers.secondary(cx), &mut search.edit, cx) {
                         let typed = ev.keystroke.key_char.as_deref();
                         search.edit.key(&key, typed, key_mods(modifiers, cx));
@@ -145,7 +147,7 @@ impl SheetView {
 
     /// The magnifier beside the switch, lit while the search box is open.
     pub(crate) fn library_search_button(&self, cx: &Context<Self>) -> Stateful<Div> {
-        let open = self.library_search.is_some();
+        let open = self.library.search.is_some();
         let mut button = div()
             .id("library-search")
             .flex_none()
@@ -184,7 +186,7 @@ impl SheetView {
 
     /// The search box under the switch, while it's open.
     pub(crate) fn library_search_field(&self, cx: &Context<Self>) -> Option<Div> {
-        let search = self.library_search.as_ref()?;
+        let search = self.library.search.as_ref()?;
         let spot = FieldSpot::default();
         let edge = if search.focused { FOCUS_EDGE } else { EDGE };
         let shown = edit_text(
@@ -211,7 +213,7 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    if let Some(search) = this.library_search.as_mut() {
+                    if let Some(search) = this.library.search.as_mut() {
                         search.focused = true;
                         if let Some(at) = spot.caret_at(search.edit.text(), ev.position, window) {
                             click_text(&mut search.edit, at, ev);
@@ -235,7 +237,7 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
                     cx.stop_propagation();
-                    this.library_search = None;
+                    this.library.search = None;
                     this.update_caret_blink(cx);
                     cx.notify();
                 }),

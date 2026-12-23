@@ -328,7 +328,7 @@ impl SheetView {
             rows = rows.child(row);
         }
 
-        let left = ((self.viewport_w - WIDTH) / 2.0).max(8.0);
+        let left = ((self.viewport.width - WIDTH) / 2.0).max(8.0);
         let panel = div()
             .absolute()
             .top(px(TOOLBAR_HEIGHT + 24.0))

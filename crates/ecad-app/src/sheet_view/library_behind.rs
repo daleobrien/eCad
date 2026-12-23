@@ -11,9 +11,10 @@ impl SheetView {
     /// Whether library footprint `name` differs from the drawing's own copy
     /// of it, and hasn't been kept as it is.
     pub(crate) fn footprint_behind(&self, name: &str) -> bool {
-        !self.footprints_kept.contains(name)
+        !self.library.footprints_kept.contains(name)
             && self
-                .library_thumbs
+                .library
+                .thumbs
                 .footprint(name)
                 .is_some_and(|library| ecad_core::footprints::behind(&self.drawing, name, &library))
     }
@@ -21,7 +22,8 @@ impl SheetView {
     /// How many of the drawing's copies of library part `entry` its library
     /// file would redraw.
     pub(crate) fn copies_behind(&self, entry: &LibraryEntry) -> usize {
-        self.library_thumbs
+        self.library
+            .thumbs
             .part(&entry.path)
             .map_or(0, |definition| {
                 ecad_core::part_library::copies_behind(&self.drawing, &entry.rel, &definition)
@@ -31,7 +33,7 @@ impl SheetView {
     /// Replace the drawing's copy of footprint `name` with the library's,
     /// as one undo step.
     pub(crate) fn update_footprint_from_library(&mut self, name: &str, cx: &mut Context<Self>) {
-        let Some(library) = self.library_thumbs.footprint(name) else {
+        let Some(library) = self.library.thumbs.footprint(name) else {
             return;
         };
         self.push_undo();
@@ -44,7 +46,7 @@ impl SheetView {
     /// Leave the drawing's copy of footprint `name` as it is: its mark goes
     /// until the library is read again.
     pub(crate) fn keep_footprint(&mut self, name: &str, cx: &mut Context<Self>) {
-        self.footprints_kept.insert(name.to_string());
+        self.library.footprints_kept.insert(name.to_string());
         cx.notify();
     }
 
@@ -55,7 +57,7 @@ impl SheetView {
         entry: &LibraryEntry,
         cx: &mut Context<Self>,
     ) {
-        let Some(definition) = self.library_thumbs.part(&entry.path) else {
+        let Some(definition) = self.library.thumbs.part(&entry.path) else {
             return;
         };
         self.push_undo();
@@ -74,12 +76,13 @@ impl SheetView {
     pub(crate) fn only_in_drawing_note(&self, tab: LibraryTab) -> Option<Div> {
         let (names, what) = match tab {
             LibraryTab::Footprints => (
-                ecad_core::footprints::only_in_drawing(&self.drawing, &self.library_footprints),
+                ecad_core::footprints::only_in_drawing(&self.drawing, &self.library.footprints),
                 "Kept in this drawing, not in the library",
             ),
             LibraryTab::Parts => {
                 let library: Vec<&str> = self
                     .library
+                    .entries
                     .iter()
                     .flatten()
                     .map(|entry| entry.rel.as_str())

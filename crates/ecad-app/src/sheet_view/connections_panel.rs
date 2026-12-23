@@ -64,14 +64,14 @@ impl SheetView {
         };
         let card = card().child(fold_heading(
             "connections-heading",
-            self.connections_open,
+            self.open.connections,
             "Connections",
             Some(summary(headline)),
             None,
             cx,
-            |this| this.connections_open = !this.connections_open,
+            |this| this.open.connections = !this.open.connections,
         ));
-        if !self.connections_open {
+        if !self.open.connections {
             return card;
         }
         let shown = toggles(
@@ -198,16 +198,16 @@ impl SheetView {
             .gap(px(4.0))
             .child(fold_heading(
                 "routing-advanced",
-                self.routing_advanced_open,
+                self.open.routing_advanced,
                 "Advanced",
                 None,
                 None,
                 cx,
-                |this| this.routing_advanced_open = !this.routing_advanced_open,
+                |this| this.open.routing_advanced = !this.open.routing_advanced,
             ))
-            .children(self.routing_advanced_open.then(|| self.angles_row(cx)))
-            .children(self.routing_advanced_open.then(|| self.engine_row(cx)))
-            .children(self.routing_advanced_open.then(|| self.push_aside_row(cx)));
+            .children(self.open.routing_advanced.then(|| self.angles_row(cx)))
+            .children(self.open.routing_advanced.then(|| self.engine_row(cx)))
+            .children(self.open.routing_advanced.then(|| self.push_aside_row(cx)));
         card.child(self.routability_strip(routability))
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
@@ -267,7 +267,7 @@ impl SheetView {
             .map(Row::Bundle)
             .chain(connections.loose().into_iter().map(Row::Loose))
             .collect();
-        let shown = if self.connections_all {
+        let shown = if self.open.connections_all {
             all.len()
         } else {
             all.len().min(ROWS_AT_FIRST)
@@ -292,7 +292,7 @@ impl SheetView {
             }
         }
         let hidden = all.len() - shown;
-        let toggle = if self.connections_all && all.len() > ROWS_AT_FIRST {
+        let toggle = if self.open.connections_all && all.len() > ROWS_AT_FIRST {
             Some("Show fewer".to_string())
         } else {
             (hidden > 0).then(|| format!("Show all {}", all.len()))
@@ -307,7 +307,7 @@ impl SheetView {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                        this.connections_all = !this.connections_all;
+                        this.open.connections_all = !this.open.connections_all;
                         cx.notify();
                     }),
                 )
@@ -495,13 +495,12 @@ impl SheetView {
                 self.page_index = page;
             }
         }
-        if !self.routing {
+        if !self.tool.is_route() {
             self.toggle_routing(cx);
         }
         self.ensure_board_footprints();
         self.begin_route(at);
-        self.route_pending = vec![at];
-        self.route_cursor = Some(at);
+        self.tool.route_from(at);
         cx.notify();
     }
 
@@ -517,9 +516,10 @@ impl SheetView {
         if let Some(board) = self.board_ref() {
             let point = crate::render::board_to_sheet(board, self.board_from_below, middle);
             let (screen_x, screen_y) = self.sheet_area_centre();
-            self.ox = screen_x - point.x as f32 * self.zoom;
-            self.oy = screen_y - (self.sheet_h - point.y as f32) * self.zoom;
-            self.fits = false;
+            self.viewport.ox = screen_x - point.x as f32 * self.viewport.zoom;
+            self.viewport.oy =
+                screen_y - (self.viewport.sheet_h - point.y as f32) * self.viewport.zoom;
+            self.viewport.fits = false;
         }
         cx.notify();
     }

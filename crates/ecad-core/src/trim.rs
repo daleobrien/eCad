@@ -31,8 +31,9 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::board::{Board, CopperLayer, Track, Via};
-use crate::board_copper::{polygon_contains, BoardCopper, PadSite};
+use crate::board_copper::{BoardCopper, PadSite};
 use crate::footprint::Footprint;
+use crate::geometry::polygon_contains;
 use crate::geometry::{Geometry, Pt};
 use crate::model::Drawing;
 use crate::netlist::{Netlist, TOLERANCE};

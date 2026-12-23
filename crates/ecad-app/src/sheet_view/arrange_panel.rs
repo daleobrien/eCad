@@ -611,33 +611,32 @@ impl SheetView {
         }
         let plan = self.arrange_plan(board);
         let (width, color) = (self.ink_width, self.ink_color);
-        self.push_undo();
-        let mut moved = false;
-        for item in plan {
-            let d = item.to;
-            if d.x.abs() < 1e-9 && d.y.abs() < 1e-9 {
-                continue;
-            }
-            if board {
-                if let Some(p) = self
-                    .board_mut()
-                    .and_then(|b| b.placements.iter_mut().find(|p| p.id == item.id))
-                {
-                    p.offset = Pt::new(p.offset.x + d.x, p.offset.y + d.y);
+        self.edit(|this| {
+            let mut moved = false;
+            for item in plan {
+                let d = item.to;
+                if d.x.abs() < 1e-9 && d.y.abs() < 1e-9 {
+                    continue;
+                }
+                if board {
+                    if let Some(p) = this
+                        .board_mut()
+                        .and_then(|b| b.placements.iter_mut().find(|p| p.id == item.id))
+                    {
+                        p.offset = Pt::new(p.offset.x + d.x, p.offset.y + d.y);
+                        moved = true;
+                    }
+                } else if let Some(page) = this.page_mut() {
+                    // Each part with its own wiring following, as when dragged.
+                    let one: HashSet<Uuid> = HashSet::from([item.id]);
+                    let mut follow = Follow::begin(page, &one);
+                    follow.move_by(page, &one, d, width, color);
+                    follow.finish(page, &one, 0.0, width, color);
                     moved = true;
                 }
-            } else if let Some(page) = self.page_mut() {
-                // Each part with its own wiring following, as when dragged.
-                let one: HashSet<Uuid> = HashSet::from([item.id]);
-                let mut follow = Follow::begin(page, &one);
-                follow.move_by(page, &one, d, width, color);
-                follow.finish(page, &one, 0.0, width, color);
-                moved = true;
             }
-        }
-        if !moved {
-            self.history.undo.pop();
-        }
+            moved
+        });
         cx.notify();
     }
 

@@ -14,19 +14,24 @@ const CLOSE_PIXELS: f64 = 8.0;
 impl SheetView {
     /// Start or stop drawing a pour.
     pub(crate) fn toggle_pour_tool(&mut self, cx: &mut Context<Self>) {
-        self.keepout_drawing = false;
-        if self.pour_drawing.take().is_none() {
-            if self.routing {
-                self.toggle_routing(cx);
-            }
-            self.draft_tool = None;
-            self.placing_via = false;
-            self.board_selection.clear();
-            self.picked_pour = None;
-            self.picked_keepout = None;
-            self.pour_drawing = Some(Vec::new());
+        if self.tool.is_outline() {
+            self.tool = Tool::Select;
+            cx.notify();
+        } else {
+            self.start_outline(false, cx);
         }
-        self.pour_cursor = None;
+    }
+
+    /// Start drawing a pour's outline, or a keep-out's.
+    pub(super) fn start_outline(&mut self, keepout: bool, cx: &mut Context<Self>) {
+        if self.tool.is_route() {
+            self.toggle_routing(cx);
+        }
+        let line = Stroke::default();
+        self.take_up(Tool::Outline { keepout, line });
+        self.board_selection.clear();
+        self.picked_pour = None;
+        self.picked_keepout = None;
         cx.notify();
     }
 
@@ -37,8 +42,8 @@ impl SheetView {
         };
         let q = bp.snapped(if ev.modifiers.alt { 0.1 } else { 0.5 });
         let scale = self.board_ref().map_or(1.0, |board| board.scale);
-        let reach = CLOSE_PIXELS / (self.zoom.max(0.0001) as f64 * scale);
-        let Some(points) = self.pour_drawing.as_mut() else {
+        let reach = CLOSE_PIXELS / (self.viewport.zoom.max(0.0001) as f64 * scale);
+        let Some(Stroke { points, cursor }) = self.tool.outline_mut() else {
             return;
         };
         let on_first = points
@@ -52,44 +57,40 @@ impl SheetView {
             self.finish_pour(outline, cx);
             return;
         }
-        self.pour_cursor = Some(q);
+        *cursor = Some(q);
         cx.notify();
     }
 
     /// The cursor while drawing a pour.
     pub(crate) fn pour_move(&mut self, sheet: Pt, alt: bool, cx: &mut Context<Self>) {
-        if let Some(bp) = self.board_point(sheet) {
-            self.pour_cursor = Some(bp.snapped(if alt { 0.1 } else { 0.5 }));
+        let bp = self.board_point(sheet);
+        if let (Some(bp), Some(line)) = (bp, self.tool.outline_mut()) {
+            line.cursor = Some(bp.snapped(if alt { 0.1 } else { 0.5 }));
             cx.notify();
         }
     }
 
     /// Esc while drawing: drop the corners so far, or stop.
     pub(crate) fn pour_escape(&mut self, cx: &mut Context<Self>) {
-        match self.pour_drawing.as_mut() {
-            Some(points) if !points.is_empty() => points.clear(),
-            _ => {
-                self.pour_drawing = None;
-                self.keepout_drawing = false;
-            }
+        match self.tool.outline_mut() {
+            Some(line) if !line.points.is_empty() => line.clear(),
+            _ => self.tool = Tool::Select,
         }
-        self.pour_cursor = None;
         cx.notify();
     }
 
     /// Backspace while drawing: take the last corner back.
     pub(crate) fn pour_back(&mut self, cx: &mut Context<Self>) {
-        if let Some(points) = self.pour_drawing.as_mut() {
-            points.pop();
+        if let Some(line) = self.tool.outline_mut() {
+            line.points.pop();
         }
         cx.notify();
     }
 
     /// Add a pour filling `outline` on the active layer, and pick it.
     fn finish_pour(&mut self, outline: Vec<Pt>, cx: &mut Context<Self>) {
-        self.pour_drawing = None;
-        self.pour_cursor = None;
-        if self.keepout_drawing {
+        let drawn = std::mem::take(&mut self.tool);
+        if matches!(drawn, Tool::Outline { keepout: true, .. }) {
             self.finish_keepout(outline, cx);
             return;
         }
@@ -127,7 +128,7 @@ impl SheetView {
             (None, Some(id)) => (id, &board.zones.iter().find(|z| z.id == id)?.outline),
             (None, None) => return None,
         };
-        let reach = 6.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        let reach = 6.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
         outline
             .iter()
             .enumerate()
@@ -164,25 +165,22 @@ impl SheetView {
             .map(|b| b.outline.clone())
             .unwrap_or_default();
         self.commit_edit(cx);
-        self.push_undo();
-        let changed = self
-            .board_mut()
-            .and_then(|board| board.zones.iter_mut().find(|z| z.id == id))
-            .is_some_and(|zone| {
-                let outline = if whole { Vec::new() } else { board_outline };
-                std::mem::replace(&mut zone.outline, outline) != zone.outline
-            });
-        if !changed {
-            self.history.undo.pop();
-        }
+        self.edit(|this| {
+            this.board_mut()
+                .and_then(|board| board.zones.iter_mut().find(|z| z.id == id))
+                .is_some_and(|zone| {
+                    let outline = if whole { Vec::new() } else { board_outline };
+                    std::mem::replace(&mut zone.outline, outline) != zone.outline
+                })
+        });
         cx.notify();
     }
 
     /// The outline to draw over the board: the one being drawn, or the
     /// picked pour's.
     pub(crate) fn pour_outline_shown(&self) -> Option<(Vec<Pt>, bool, bool)> {
-        if let Some(points) = &self.pour_drawing {
-            return Some((points.clone(), false, true));
+        if let Some(line) = self.tool.outline() {
+            return Some((line.points.clone(), false, true));
         }
         if let Some(id) = self.picked_keepout {
             let board = self.board_ref()?;

@@ -178,7 +178,7 @@ impl Default for RipUp {
     }
 }
 
-/// How Candidates scores a way (`suggest::cost`).
+/// How Candidates scores a way (`engine::cost`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Cost {
@@ -314,7 +314,7 @@ impl Default for Improve {
     }
 }
 
-/// Narrow ends at tight pads (`suggest::neck`).
+/// Narrow ends at tight pads (`engine::neck`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Narrow {

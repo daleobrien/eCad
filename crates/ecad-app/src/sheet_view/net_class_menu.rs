@@ -18,7 +18,7 @@ impl SheetView {
         guess: BaseClass,
         cx: &mut Context<Self>,
     ) -> Div {
-        let open = self.net_class_open;
+        let open = self.open.net_class;
         let button = div()
             .id("net-class")
             .flex()
@@ -43,7 +43,7 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     cx.stop_propagation();
-                    this.net_class_open = !open;
+                    this.open.net_class = !open;
                     cx.notify();
                 }),
             );
@@ -60,7 +60,7 @@ impl SheetView {
                 .text_color(rgb(palette::INK))
                 .occlude()
                 .on_mouse_down_out(cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                    this.net_class_open = false;
+                    this.open.net_class = false;
                     cx.notify();
                 }));
             let built_in = BaseClass::ALL
@@ -86,7 +86,7 @@ impl SheetView {
                         MouseButton::Left,
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                             cx.stop_propagation();
-                            this.net_class_open = false;
+                            this.open.net_class = false;
                             this.set_net_class(part, pick, guess);
                             cx.notify();
                         }),
@@ -123,7 +123,7 @@ impl SheetView {
                         MouseButton::Left,
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                             cx.stop_propagation();
-                            this.net_class_open = false;
+                            this.open.net_class = false;
                             this.new_class_for_net(part, base);
                             cx.notify();
                         }),

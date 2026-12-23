@@ -4,8 +4,9 @@
 //! index files near it.
 
 use super::{CopperIndex, Item, Shape};
-use crate::board_copper::{layer_bit, segment_distance, BoardCopper, Problem};
+use crate::board_copper::{layer_bit, BoardCopper, Problem};
 use crate::checks::Rule;
+use crate::geometry::segment_distance;
 use crate::geometry::Geometry;
 use crate::rules::NetLimits;
 

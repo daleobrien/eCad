@@ -16,9 +16,10 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement};
-use crate::board_copper::{polygon_contains, BoardCopper, RatsnestLine};
+use crate::board_copper::{BoardCopper, RatsnestLine};
 use crate::connections::{Routability, Score};
 use crate::footprint::Footprint;
+use crate::geometry::polygon_contains;
 use crate::geometry::{Pt, Rect};
 
 /// How far apart pads must stay from other nets' tracks and vias, beyond

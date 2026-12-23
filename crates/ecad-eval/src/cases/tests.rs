@@ -14,7 +14,7 @@ const KNOWN: &str = include_str!("../../cases/known.txt");
 
 fn budget() -> Budget {
     Budget {
-        steps: Some(crate::DEFAULT_STEPS),
+        steps: Some(crate::flags::DEFAULT_STEPS),
         seconds: None,
     }
 }

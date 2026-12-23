@@ -11,12 +11,14 @@
 //! laid afterwards ([`crate::suggest::suggest_negotiated`]).
 
 use super::maze::{blocked_for, find_path, no_vias, runs_of, Toll, Window, NO_WAY};
+use super::neck::may_narrow;
 use super::stage::Aim;
 use super::{Job, Run};
 use crate::geometry::{Geometry, Pt};
 use crate::laid::Laying;
+use crate::request::{diagnose, Request, Why};
+use crate::rules::via_drill;
 use crate::rules::NetLimits;
-use crate::suggest::{diagnose, neck::may_narrow, via_drill, Request, Why};
 use crate::topo::NoWay;
 use crate::tuning;
 
@@ -359,7 +361,7 @@ impl Toll for Price<'_> {
     fn via(&self, cell: usize) -> f64 {
         let crowd = self.crowd;
         let (c, cells) = (self.board_cell(cell), crowd.board.cells());
-        let history = (0..crowd.layers)
+        let history = (0..self.crowd.layers)
             .map(|k| f64::from(crowd.history[k * cells + c]))
             .fold(0.0, f64::max);
         let marks = f64::from(self.via_marks(c, cell));
@@ -566,11 +568,8 @@ pub fn negotiate(
     go_on: &mut dyn FnMut(Going) -> bool,
 ) -> Option<Rounds> {
     let settings = &tuning::current().negotiate;
-    let (router, setup) = (job.router, job.setup);
-    let limits = router.limits();
-    let via_radius = setup.via.0 / 2.0;
     let aims: Vec<Result<Aim, Why>> = asks.iter().map(|a| Aim::new(job, a.request)).collect();
-    let Some(board) = Window::board(&setup.outline) else {
+    let Some(board) = Window::board(&job.setup.outline) else {
         let settled = asks
             .iter()
             .zip(aims)
@@ -588,272 +587,26 @@ pub fn negotiate(
         });
     };
 
-    // The kinds of lane, in the order first met; past `MARK_KEYS`, the
-    // rest share one with the largest half width and gap among them.
-    let wanted: Vec<Option<Key>> = aims
-        .iter()
-        .map(|aim| {
-            aim.as_ref().ok().map(|aim| Key {
-                half: aim.half,
-                gap: limits.gap(Some(aim.net)),
-                partner: limits.partner(aim.net),
-            })
-        })
-        .collect();
-    let mut kinds: Vec<Key> = Vec::new();
-    for key in wanted.iter().flatten() {
-        if !kinds.contains(key) {
-            kinds.push(*key);
-        }
-    }
-    let keys: Vec<Key> = if kinds.len() <= MARK_KEYS {
-        kinds.clone()
-    } else {
-        let rest = &kinds[MARK_KEYS - 1..];
-        let mut keys = kinds[..MARK_KEYS - 1].to_vec();
-        keys.push(Key {
-            half: rest.iter().map(|k| k.half).fold(0.0, f64::max),
-            gap: rest.iter().map(|k| k.gap).fold(0.0, f64::max),
-            partner: None,
-        });
-        keys
-    };
-    let key_of = |key: &Key| keys.iter().position(|k| k == key).unwrap_or(MARK_KEYS - 1);
-    let mut crowd = Crowd::new(board, setup.stack.len(), keys.clone());
-    let mut lanes: Vec<Lane> = aims
-        .into_iter()
-        .zip(&wanted)
-        .map(|(aim, key)| {
-            let (aim, out) = match aim {
-                Ok(aim) => (Some(aim), None),
-                Err(why) => (None, Some(why)),
-            };
-            Lane {
-                net: aim.as_ref().map(|a| a.net),
-                aim,
-                key: key.as_ref().map_or(0, key_of),
-                area: None,
-                path: Vec::new(),
-                marked: Vec::new(),
-                fixed: false,
-                out,
-                fight: None,
-            }
-        })
-        .collect();
-
-    // The lanes of `net` with marks on the board, their marks taken off.
-    let lift = |crowd: &mut Crowd, lanes: &[Lane], net: Option<usize>| -> Vec<usize> {
-        let Some(net) = net else {
-            return Vec::new();
-        };
-        let ids: Vec<usize> = (0..lanes.len())
-            .filter(|&j| lanes[j].net == Some(net) && !lanes[j].marked.is_empty())
-            .collect();
-        for &j in &ids {
-            crowd.take(&lanes[j].marked);
-        }
-        ids
-    };
-    let lower = |crowd: &mut Crowd, lanes: &[Lane], ids: &[usize]| {
-        for &j in ids {
-            crowd.add(&lanes[j].marked);
-        }
-    };
-    // A lane's search on its area: its way as board states.
-    let search =
-        |crowd: &Crowd, aim: &Aim, area: &mut Area, key: usize, present: f64, own: Option<&Own>| {
-            let Area {
-                window,
-                at,
-                shut,
-                no_via,
-                ..
-            } = area;
-            let price = Price {
-                crowd,
-                window,
-                at: *at,
-                key,
-                present,
-                own,
-            };
-            let path = find_path(
-                job,
-                window,
-                shut,
-                no_via,
-                (aim.from, aim.to),
-                false,
-                Some(&price),
-            )?;
-            let (wcells, bcells) = (window.cells(), crowd.board.cells());
-            Ok::<Vec<usize>, NoWay>(
-                path.into_iter()
-                    .map(|s| {
-                        let (i, j) = window.cell(s % wcells);
-                        (s / wcells) * bcells + crowd.board.index((i + at.0, j + at.1))
-                    })
-                    .collect(),
-            )
-        };
-
-    // Round 1: every lane in turn, present and history 0. Every step
-    // costs 1 then, whatever's marked, so the searches don't depend on
-    // each other: they're all made at once, then taken in turn.
-    let mut firsts: Vec<usize> = (0..lanes.len())
-        .filter(|&i| lanes[i].aim.is_some())
-        .collect();
-    let found_first = in_parallel(&mut firsts, needed, |&mut i| {
-        let (aim, key) = (lanes[i].aim.as_ref()?, lanes[i].key);
-        let mut area = Area::new(job, aim, &crowd.board, Some(tuning::current().maze.margin));
-        let found = match search(&crowd, aim, &mut area, key, 0.0, None) {
-            Err(no) if no.reason == NO_WAY && area.margin.is_some() => {
-                let mut whole = Area::new(job, aim, &crowd.board, None);
-                let found = search(&crowd, aim, &mut whole, key, 0.0, None);
-                if found.is_ok() {
-                    area = whole;
-                }
-                found
-            }
-            found => found,
-        };
-        Some((area, found))
-    })?;
-    let mut found_first: Vec<Option<(Area, Searched)>> = {
-        let mut by_lane: Vec<Option<_>> = (0..lanes.len()).map(|_| None).collect();
-        for (i, found) in firsts.into_iter().zip(found_first) {
-            by_lane[i] = found;
-        }
-        by_lane
-    };
-    for i in 0..lanes.len() {
-        let pour = asks[i].pour.as_ref();
-        let Some(aim) = lanes[i].aim.take() else {
-            if let Some((_, laying)) = pour {
-                let marked = crowd.stamps_laying(limits, via_radius, None, laying, &setup.stack);
-                crowd.add(&marked);
-                let lane = &mut lanes[i];
-                (lane.marked, lane.fixed, lane.out) = (marked, true, None);
-            }
-            if !go_on(Going::Step) {
-                return None;
-            }
-            continue;
-        };
-        let net = lanes[i].net;
-        let ids = lift(&mut crowd, &lanes, net);
-        let Some((area, found)) = found_first[i].take() else {
-            unreachable!("every lane with an aim was searched");
-        };
-        let lane = &mut lanes[i];
-        match (found, pour) {
-            (Ok(path), Some((cost, laying))) => {
-                let runs = runs_of(&crowd.board, &setup.stack, &path, aim.from.0, aim.to.0);
-                let length: f64 = runs
-                    .iter()
-                    .flat_map(|run| run.line.windows(2))
-                    .map(|w| w[0].distance(w[1]))
-                    .sum();
-                let grid =
-                    length + tuning::current().topo.via_cost * runs.len().saturating_sub(1) as f64;
-                if *cost <= grid {
-                    lane.marked =
-                        crowd.stamps_laying(limits, via_radius, net, laying, &setup.stack);
-                    lane.fixed = true;
-                } else {
-                    lane.marked = crowd.stamps(limits, via_radius, net, aim.half, &path);
-                    lane.path = path;
-                    lane.area = Some(area);
-                }
-            }
-            (Ok(path), None) => {
-                lane.marked = crowd.stamps(limits, via_radius, net, aim.half, &path);
-                lane.path = path;
-                lane.area = Some(area);
-            }
-            (Err(_), Some((_, laying))) => {
-                lane.marked = crowd.stamps_laying(limits, via_radius, net, laying, &setup.stack);
-                lane.fixed = true;
-            }
-            (Err(no), None) => {
-                lane.out = Some(diagnose(router, aim.start, aim.half, no));
-            }
-        }
-        lane.aim = Some(aim);
-        crowd.add(&lanes[i].marked);
-        lower(&mut crowd, &lanes, &ids);
-        if !go_on(Going::Step) {
-            return None;
-        }
-    }
-
-    // One that may have narrow ends can still be routed, by the laying.
-    let narrows = |lane: &Lane| lane.net.is_some_and(|net| may_narrow(limits, net));
-    let never = lanes
-        .iter()
-        .filter(|l| l.out.is_some() && !narrows(l))
-        .count();
-    if !go_on(Going::Never(never)) {
+    let mut talks = Talks::new(job, board, aims);
+    talks.first_round(asks, needed, go_on)?;
+    if !go_on(Going::Never(talks.never())) {
         return None;
     }
 
     let mut fights = Vec::new();
     let (mut fewest, mut stall) = (usize::MAX, 0);
-    let mut kept: Vec<(Vec<usize>, Option<Fight>)> = Vec::new();
+    let mut kept: Vec<Kept> = Vec::new();
     let mut round = 1;
     let mut present = 0.0;
     loop {
-        // Each lane's fight, its net's marks taken off; and the states
-        // over-used.
-        let mut over_used: Vec<u32> = Vec::new();
-        let cells = crowd.board.cells();
-        let mut nets: Vec<Option<usize>> = Vec::new();
-        for lane in lanes.iter().filter(|l| l.routed()) {
-            if !nets.contains(&lane.net) {
-                nets.push(lane.net);
-            }
-        }
-        for net in nets {
-            let ids = lift(&mut crowd, &lanes, net);
-            for i in 0..lanes.len() {
-                if lanes[i].net != net || !lanes[i].routed() {
-                    continue;
-                }
-                let lane = &lanes[i];
-                let (states, vias, first) = crowd.over(lane.key, &lane.path);
-                let fight = first.map(|f| {
-                    let mut with: Vec<usize> = lanes
-                        .iter()
-                        .filter(|other| other.net != net && !other.marked.is_empty())
-                        .filter(|other| {
-                            let (s, v) = &other.marked[lane.key];
-                            states.iter().any(|x| s.binary_search(x).is_ok())
-                                || vias.iter().any(|x| v.binary_search(x).is_ok())
-                        })
-                        .filter_map(|other| other.net)
-                        .collect();
-                    with.sort_unstable();
-                    with.dedup();
-                    Fight {
-                        at: crowd.board.at(crowd.board.cell(lane.path[f] % cells)),
-                        nets: with,
-                    }
-                });
-                over_used.extend(&states);
-                for c in vias {
-                    over_used.extend((0..crowd.layers).map(|k| (k * cells) as u32 + c));
-                }
-                lanes[i].fight = fight;
-            }
-            lower(&mut crowd, &lanes, &ids);
-        }
-        let fighting = lanes.iter().filter(|l| l.fight.is_some()).count();
+        let mut over_used = talks.find_fights();
+        let fighting = talks.lanes.iter().filter(|l| l.fight.is_some()).count();
         fights.push(fighting);
         let fewer = fighting < fewest;
         if fighting <= fewest {
             fewest = fighting;
-            kept = lanes
+            kept = talks
+                .lanes
                 .iter()
                 .map(|l| (l.path.clone(), l.fight.clone()))
                 .collect();
@@ -869,33 +622,400 @@ pub fn negotiate(
         over_used.sort_unstable();
         over_used.dedup();
         for s in over_used {
-            crowd.history[s as usize] += settings.history_step as f32;
+            talks.crowd.history[s as usize] += settings.history_step as f32;
         }
         if round % settings.widen == 0 {
-            for lane in lanes.iter_mut().filter(|l| l.fight.is_some()) {
-                let (Some(aim), Some(area)) = (&lane.aim, &lane.area) else {
-                    continue;
-                };
-                if let Some(margin) = area.margin {
-                    lane.area = Some(Area::new(job, aim, &crowd.board, Some(margin * 2.0)));
-                }
-            }
+            talks.widen();
         }
-
-        // The next round: only the lanes that fought, in order. Each
-        // lane's search is first made at once with the others, on the
-        // board as the round found it less its own net's marks (which are
-        // always taken off for its search); in turn, it's kept unless a
-        // way of another net moved earlier in the round within its window,
-        // and made again if one did. The ways are those of one at a time.
         round += 1;
         present = (settings.present_first * settings.present_growth.powi(round as i32 - 2))
             .min(settings.present_most);
+        talks.next_round(present, needed, go_on)?;
+    }
+
+    Some(Rounds {
+        settled: talks.settled(kept),
+        rounds: round,
+        fighting: fewest,
+        fights,
+    })
+}
+
+/// A lane's way and its fight, in the best round so far.
+type Kept = (Vec<usize>, Option<Fight>);
+
+/// The kinds of lane among `wanted`, in the order first met; past
+/// `MARK_KEYS`, the rest share one with the largest half width and gap
+/// among them.
+fn kinds_of(wanted: &[Option<Key>]) -> Vec<Key> {
+    let mut kinds: Vec<Key> = Vec::new();
+    for key in wanted.iter().flatten() {
+        if !kinds.contains(key) {
+            kinds.push(*key);
+        }
+    }
+    if kinds.len() <= MARK_KEYS {
+        kinds
+    } else {
+        let rest = &kinds[MARK_KEYS - 1..];
+        let mut keys = kinds[..MARK_KEYS - 1].to_vec();
+        keys.push(Key {
+            half: rest.iter().map(|k| k.half).fold(0.0, f64::max),
+            gap: rest.iter().map(|k| k.gap).fold(0.0, f64::max),
+            partner: None,
+        });
+        keys
+    }
+}
+
+/// A lane's search on its area: its way as board states.
+fn search(
+    job: &Job,
+    crowd: &Crowd,
+    aim: &Aim,
+    area: &mut Area,
+    key: usize,
+    present: f64,
+    own: Option<&Own>,
+) -> Searched {
+    let Area {
+        window,
+        at,
+        shut,
+        no_via,
+        ..
+    } = area;
+    let price = Price {
+        crowd,
+        window,
+        at: *at,
+        key,
+        present,
+        own,
+    };
+    let path = find_path(
+        job,
+        window,
+        shut,
+        no_via,
+        (aim.from, aim.to),
+        false,
+        Some(&price),
+    )?;
+    let (wcells, bcells) = (window.cells(), crowd.board.cells());
+    Ok(path
+        .into_iter()
+        .map(|s| {
+            let (i, j) = window.cell(s % wcells);
+            (s / wcells) * bcells + crowd.board.index((i + at.0, j + at.1))
+        })
+        .collect())
+}
+
+/// The connections being negotiated: their lanes, and the marks their
+/// ways leave on the board.
+struct Talks<'a> {
+    job: &'a Job<'a>,
+    limits: &'a NetLimits,
+    via_radius: f64,
+    crowd: Crowd,
+    lanes: Vec<Lane>,
+}
+
+impl<'a> Talks<'a> {
+    fn new(job: &'a Job<'a>, board: Window, aims: Vec<Result<Aim, Why>>) -> Self {
+        let limits = job.router.limits();
+        let wanted: Vec<Option<Key>> = aims
+            .iter()
+            .map(|aim| {
+                aim.as_ref().ok().map(|aim| Key {
+                    half: aim.half,
+                    gap: limits.gap(Some(aim.net)),
+                    partner: limits.partner(aim.net),
+                })
+            })
+            .collect();
+        let keys = kinds_of(&wanted);
+        let crowd = Crowd::new(board, job.setup.stack.len(), keys.clone());
+        let key_of = |key: &Key| keys.iter().position(|k| k == key).unwrap_or(MARK_KEYS - 1);
+        let lanes: Vec<Lane> = aims
+            .into_iter()
+            .zip(&wanted)
+            .map(|(aim, key)| {
+                let (aim, out) = match aim {
+                    Ok(aim) => (Some(aim), None),
+                    Err(why) => (None, Some(why)),
+                };
+                Lane {
+                    net: aim.as_ref().map(|a| a.net),
+                    aim,
+                    key: key.as_ref().map_or(0, key_of),
+                    area: None,
+                    path: Vec::new(),
+                    marked: Vec::new(),
+                    fixed: false,
+                    out,
+                    fight: None,
+                }
+            })
+            .collect();
+        Self {
+            job,
+            limits,
+            via_radius: job.setup.via.0 / 2.0,
+            crowd,
+            lanes,
+        }
+    }
+
+    /// The lanes of `net` with marks on the board, their marks taken off.
+    fn lift(&mut self, net: Option<usize>) -> Vec<usize> {
+        let Some(net) = net else {
+            return Vec::new();
+        };
+        let ids: Vec<usize> = (0..self.lanes.len())
+            .filter(|&j| self.lanes[j].net == Some(net) && !self.lanes[j].marked.is_empty())
+            .collect();
+        for &j in &ids {
+            self.crowd.take(&self.lanes[j].marked);
+        }
+        ids
+    }
+
+    /// The marks of the lanes `ids`, as [`lift`](Self::lift) gave them, put back.
+    fn lower(&mut self, ids: &[usize]) {
+        for &j in ids {
+            self.crowd.add(&self.lanes[j].marked);
+        }
+    }
+
+    /// Round 1: every lane in turn, present and history 0. Every step
+    /// costs 1 then, whatever's marked, so the searches don't depend on
+    /// each other: they're all made at once, then taken in turn. `None`
+    /// when `needed` or `go_on` stopped it.
+    fn first_round(
+        &mut self,
+        asks: &[Ask],
+        needed: Needed,
+        go_on: &mut dyn FnMut(Going) -> bool,
+    ) -> Option<()> {
+        let mut firsts: Vec<usize> = (0..self.lanes.len())
+            .filter(|&i| self.lanes[i].aim.is_some())
+            .collect();
+        let found_first = in_parallel(&mut firsts, needed, |&mut i| {
+            let (aim, key) = (self.lanes[i].aim.as_ref()?, self.lanes[i].key);
+            let mut area = Area::new(
+                self.job,
+                aim,
+                &self.crowd.board,
+                Some(tuning::current().maze.margin),
+            );
+            let found = match search(self.job, &self.crowd, aim, &mut area, key, 0.0, None) {
+                Err(no) if no.reason == NO_WAY && area.margin.is_some() => {
+                    let mut whole = Area::new(self.job, aim, &self.crowd.board, None);
+                    let found = search(self.job, &self.crowd, aim, &mut whole, key, 0.0, None);
+                    if found.is_ok() {
+                        area = whole;
+                    }
+                    found
+                }
+                found => found,
+            };
+            Some((area, found))
+        })?;
+        let mut found_first: Vec<Option<(Area, Searched)>> = {
+            let mut by_lane: Vec<Option<_>> = (0..self.lanes.len()).map(|_| None).collect();
+            for (i, found) in firsts.into_iter().zip(found_first) {
+                by_lane[i] = found;
+            }
+            by_lane
+        };
+        for i in 0..self.lanes.len() {
+            let pour = asks[i].pour.as_ref();
+            let Some(aim) = self.lanes[i].aim.take() else {
+                if let Some((_, laying)) = pour {
+                    let marked = self.crowd.stamps_laying(
+                        self.limits,
+                        self.via_radius,
+                        None,
+                        laying,
+                        &self.job.setup.stack,
+                    );
+                    self.crowd.add(&marked);
+                    let lane = &mut self.lanes[i];
+                    (lane.marked, lane.fixed, lane.out) = (marked, true, None);
+                }
+                if !go_on(Going::Step) {
+                    return None;
+                }
+                continue;
+            };
+            let net = self.lanes[i].net;
+            let ids = self.lift(net);
+            let Some((area, found)) = found_first[i].take() else {
+                unreachable!("every lane with an aim was searched");
+            };
+            let lane = &mut self.lanes[i];
+            match (found, pour) {
+                (Ok(path), Some((cost, laying))) => {
+                    let runs = runs_of(
+                        &self.crowd.board,
+                        &self.job.setup.stack,
+                        &path,
+                        aim.from.0,
+                        aim.to.0,
+                    );
+                    let length: f64 = runs
+                        .iter()
+                        .flat_map(|run| run.line.windows(2))
+                        .map(|w| w[0].distance(w[1]))
+                        .sum();
+                    let grid = length
+                        + tuning::current().topo.via_cost * runs.len().saturating_sub(1) as f64;
+                    if *cost <= grid {
+                        lane.marked = self.crowd.stamps_laying(
+                            self.limits,
+                            self.via_radius,
+                            net,
+                            laying,
+                            &self.job.setup.stack,
+                        );
+                        lane.fixed = true;
+                    } else {
+                        lane.marked =
+                            self.crowd
+                                .stamps(self.limits, self.via_radius, net, aim.half, &path);
+                        lane.path = path;
+                        lane.area = Some(area);
+                    }
+                }
+                (Ok(path), None) => {
+                    lane.marked =
+                        self.crowd
+                            .stamps(self.limits, self.via_radius, net, aim.half, &path);
+                    lane.path = path;
+                    lane.area = Some(area);
+                }
+                (Err(_), Some((_, laying))) => {
+                    lane.marked = self.crowd.stamps_laying(
+                        self.limits,
+                        self.via_radius,
+                        net,
+                        laying,
+                        &self.job.setup.stack,
+                    );
+                    lane.fixed = true;
+                }
+                (Err(no), None) => {
+                    lane.out = Some(diagnose(self.job.router, aim.start, aim.half, no));
+                }
+            }
+            lane.aim = Some(aim);
+            self.crowd.add(&self.lanes[i].marked);
+            self.lower(&ids);
+            if !go_on(Going::Step) {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    /// How many lanes have no way at all. One that may have narrow ends
+    /// can still be routed, by the laying.
+    fn never(&self) -> usize {
+        let narrows = |lane: &Lane| lane.net.is_some_and(|net| may_narrow(self.limits, net));
+        let out = self.lanes.iter().filter(|l| l.out.is_some());
+        out.filter(|l| !narrows(l)).count()
+    }
+
+    /// Work out each lane's fight, its net's marks taken off. The states
+    /// over-used, some more than once.
+    fn find_fights(&mut self) -> Vec<u32> {
+        let mut over_used: Vec<u32> = Vec::new();
+        let cells = self.crowd.board.cells();
+        let mut nets: Vec<Option<usize>> = Vec::new();
+        for lane in self.lanes.iter().filter(|l| l.routed()) {
+            if !nets.contains(&lane.net) {
+                nets.push(lane.net);
+            }
+        }
+        for net in nets {
+            let ids = self.lift(net);
+            for i in 0..self.lanes.len() {
+                if self.lanes[i].net != net || !self.lanes[i].routed() {
+                    continue;
+                }
+                let lane = &self.lanes[i];
+                let (states, vias, first) = self.crowd.over(lane.key, &lane.path);
+                let fight = first.map(|f| {
+                    let mut with: Vec<usize> = self
+                        .lanes
+                        .iter()
+                        .filter(|other| other.net != net && !other.marked.is_empty())
+                        .filter(|other| {
+                            let (s, v) = &other.marked[lane.key];
+                            states.iter().any(|x| s.binary_search(x).is_ok())
+                                || vias.iter().any(|x| v.binary_search(x).is_ok())
+                        })
+                        .filter_map(|other| other.net)
+                        .collect();
+                    with.sort_unstable();
+                    with.dedup();
+                    Fight {
+                        at: self
+                            .crowd
+                            .board
+                            .at(self.crowd.board.cell(lane.path[f] % cells)),
+                        nets: with,
+                    }
+                });
+                over_used.extend(&states);
+                for c in vias {
+                    over_used.extend((0..self.crowd.layers).map(|k| (k * cells) as u32 + c));
+                }
+                self.lanes[i].fight = fight;
+            }
+            self.lower(&ids);
+        }
+        over_used
+    }
+
+    /// Give each lane that fights and searches only part of the board
+    /// more of it.
+    fn widen(&mut self) {
+        for lane in self.lanes.iter_mut().filter(|l| l.fight.is_some()) {
+            let (Some(aim), Some(area)) = (&lane.aim, &lane.area) else {
+                continue;
+            };
+            if let Some(margin) = area.margin {
+                lane.area = Some(Area::new(
+                    self.job,
+                    aim,
+                    &self.crowd.board,
+                    Some(margin * 2.0),
+                ));
+            }
+        }
+    }
+
+    /// The next round: only the lanes that fought, in order. Each
+    /// lane's search is first made at once with the others, on the
+    /// board as the round found it less its own net's marks (which are
+    /// always taken off for its search); in turn, it's kept unless a
+    /// way of another net moved earlier in the round within its window,
+    /// and made again if one did. The ways are those of one at a time.
+    /// `None` when `needed` or `go_on` stopped it.
+    fn next_round(
+        &mut self,
+        present: f64,
+        needed: Needed,
+        go_on: &mut dyn FnMut(Going) -> bool,
+    ) -> Option<()> {
         // A lane's own marks are worked out by the thread that searches
         // for it and dropped after: held for every lane at once, they'd
         // take a window's states each.
         let mut guessing: Vec<(usize, Area)> = Vec::new();
-        for (i, lane) in lanes.iter_mut().enumerate() {
+        for (i, lane) in self.lanes.iter_mut().enumerate() {
             if lane.fight.is_none() || lane.aim.is_none() {
                 continue;
             }
@@ -904,39 +1024,49 @@ pub fn negotiate(
             }
         }
         let guessed = in_parallel(&mut guessing, needed, |(i, area)| {
-            let lane = &lanes[*i];
+            let lane = &self.lanes[*i];
             let aim = lane.aim.as_ref()?;
-            let own = Own::new(&crowd, &lanes, lane.net, lane.key, area);
-            Some(search(&crowd, aim, area, lane.key, present, Some(&own)))
+            let own = Own::new(&self.crowd, &self.lanes, lane.net, lane.key, area);
+            Some(search(
+                self.job,
+                &self.crowd,
+                aim,
+                area,
+                lane.key,
+                present,
+                Some(&own),
+            ))
         })?;
-        let mut guesses: Vec<Option<Searched>> = (0..lanes.len()).map(|_| None).collect();
+        let mut guesses: Vec<Option<Searched>> = (0..self.lanes.len()).map(|_| None).collect();
         for ((i, area), guess) in guessing.into_iter().zip(guessed) {
-            lanes[i].area = Some(area);
+            self.lanes[i].area = Some(area);
             guesses[i] = guess;
         }
         // Other nets' ways moved so far this round: their net, and their
         // marks before and after.
         let mut moved: Vec<(Option<usize>, Marked, Marked)> = Vec::new();
-        for i in 0..lanes.len() {
-            if lanes[i].fight.is_none() {
+        for i in 0..self.lanes.len() {
+            if self.lanes[i].fight.is_none() {
                 continue;
             }
-            let (net, key) = (lanes[i].net, lanes[i].key);
-            let ids = lift(&mut crowd, &lanes, net);
-            let lane = &mut lanes[i];
+            let (net, key) = (self.lanes[i].net, self.lanes[i].key);
+            let ids = self.lift(net);
+            let lane = &mut self.lanes[i];
             if let (Some(aim), Some(area)) = (&lane.aim, lane.area.as_mut()) {
                 let stale = moved.iter().any(|(other, before, after)| {
                     (other.is_none() || *other != net)
-                        && (area.meets(&crowd.board, key, before)
-                            || area.meets(&crowd.board, key, after))
+                        && (area.meets(&self.crowd.board, key, before)
+                            || area.meets(&self.crowd.board, key, after))
                 });
                 let found = match guesses[i].take() {
                     Some(guess) if !stale => guess,
-                    _ => search(&crowd, aim, area, key, present, None),
+                    _ => search(self.job, &self.crowd, aim, area, key, present, None),
                 };
                 // A search that fails keeps the old way.
                 if let Ok(path) = found {
-                    let marked = crowd.stamps(limits, via_radius, net, aim.half, &path);
+                    let marked =
+                        self.crowd
+                            .stamps(self.limits, self.via_radius, net, aim.half, &path);
                     if path != lane.path {
                         moved.push((net, std::mem::take(&mut lane.marked), marked.clone()));
                     }
@@ -944,36 +1074,35 @@ pub fn negotiate(
                     lane.path = path;
                 }
             }
-            lower(&mut crowd, &lanes, &ids);
+            self.lower(&ids);
             if !go_on(Going::Step) {
                 return None;
             }
         }
+        Some(())
     }
 
-    let settled = lanes
-        .into_iter()
-        .zip(kept)
-        .map(|(lane, (path, fight))| {
-            if lane.fixed {
-                return Settled::Pour;
-            }
-            if let Some(why) = lane.out {
-                return Settled::None(why);
-            }
-            match &lane.aim {
-                Some(aim) => Settled::Way {
-                    runs: runs_of(&crowd.board, &setup.stack, &path, aim.from.0, aim.to.0),
-                    fight,
-                },
-                None => Settled::None(Why::plain("The route doesn't start on a net")),
-            }
-        })
-        .collect();
-    Some(Rounds {
-        settled,
-        rounds: round,
-        fighting: fewest,
-        fights,
-    })
+    /// What was found for each lane, its way as `kept`.
+    fn settled(self, kept: Vec<Kept>) -> Vec<Settled> {
+        let (crowd, stack) = (self.crowd, &self.job.setup.stack);
+        self.lanes
+            .into_iter()
+            .zip(kept)
+            .map(|(lane, (path, fight))| {
+                if lane.fixed {
+                    return Settled::Pour;
+                }
+                if let Some(why) = lane.out {
+                    return Settled::None(why);
+                }
+                match &lane.aim {
+                    Some(aim) => Settled::Way {
+                        runs: runs_of(&crowd.board, stack, &path, aim.from.0, aim.to.0),
+                        fight,
+                    },
+                    None => Settled::None(Why::plain("The route doesn't start on a net")),
+                }
+            })
+            .collect()
+    }
 }

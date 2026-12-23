@@ -18,9 +18,10 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::board::{CopperLayer, Track, Via};
-use crate::board_copper::{polygon_contains, segment_distance, BoardCopper};
+use crate::board_copper::BoardCopper;
 use crate::copper_index::{Clash, CopperIndex, Item, Shape};
 use crate::footprint::Footprint;
+use crate::geometry::{polygon_contains, segment_distance};
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::laid::Laying;
 use crate::model::Drawing;
@@ -457,7 +458,7 @@ impl Router {
             return 0.0;
         };
         let other = &self.copper.vias[v];
-        let drill = crate::suggest::via_drill(&self.limits.fab);
+        let drill = crate::rules::via_drill(&self.limits.fab);
         self.limits.fab.hole_gap + (drill + other.drill - other.diameter) / 2.0 - radius
     }
 
@@ -467,7 +468,7 @@ impl Router {
     /// `via_gap` between them, and `hole_gap` between their holes: closer,
     /// they overlap and are drilled into each other. A route reuses such a via instead (an end
     /// pad's via reaches every layer it's on, see
-    /// [`crate::suggest::pad_via`]).
+    /// [`crate::request::pad_via`]).
     pub(crate) fn own_via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
         let via_gap = self.limits.fab.via_gap;
         let index = &self.index;

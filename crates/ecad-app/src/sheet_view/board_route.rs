@@ -8,18 +8,15 @@ use ecad_core::route::Step;
 
 impl SheetView {
     pub(crate) fn toggle_routing(&mut self, cx: &mut Context<Self>) {
-        self.routing = !self.routing;
-        self.placing_via = false;
-        self.via_cursor = None;
-        self.draft_tool = None;
-        self.draft_points.clear();
-        self.route_pending.clear();
-        self.route_cursor = None;
+        if self.tool.is_route() {
+            self.tool = Tool::Select;
+        } else {
+            self.take_up(Tool::Route(Stroke::default()));
+        }
         self.selection.clear();
         self.board_selection.clear();
         self.drag = Drag::Idle;
         self.board_drag = BoardDrag::Idle;
-        self.wire_mode = false;
         if let Some(board) = self.board_ref() {
             if !board.layers().contains(&self.route_layer) {
                 self.route_layer = CopperLayer::Top;
@@ -36,7 +33,7 @@ impl SheetView {
         if let Some(center) = self.pad_under(bp, self.route_layer) {
             return center;
         }
-        let reach = 8.0 / (self.zoom.max(0.0001) as f64 * board.scale);
+        let reach = 8.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
         let mut best: Option<Pt> = None;
         let mut best_distance = reach;
         for track in &board.tracks {
@@ -106,37 +103,55 @@ impl SheetView {
         None
     }
 
+    /// The cursor while routing.
+    pub(crate) fn route_move(&mut self, sheet: Pt, alt: bool, cx: &mut Context<Self>) {
+        let Some(bp) = self.board_point(sheet) else {
+            return;
+        };
+        let cursor = self.route_snap(bp, alt);
+        if let Some(line) = self.tool.route_mut() {
+            line.cursor = Some(cursor);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn route_click(&mut self, sheet: Pt, ev: &MouseDownEvent, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
         let q = self.route_snap(bp, ev.modifiers.alt);
-        if self.route_pending.is_empty() {
+        if self.tool.route_points().is_empty() {
             // The copper here gives the route its net and width.
             self.begin_route(q);
-            self.route_pending = vec![q];
-            self.route_cursor = Some(q);
+            self.tool.route_from(q);
             cx.notify();
             return;
         }
-        let last = *self.route_pending.last().unwrap();
+        let last = *self.tool.route_points().last().unwrap();
         if last.distance(q) > 1e-6 {
-            match self.route_step_to(q) {
+            let way = match self.route_step_to(q) {
                 // Copper pushed aside, the step laid.
-                Some(Step::Blocked(_)) if self.try_shove(q) => {}
+                Some(Step::Blocked(_)) if self.try_shove(q) => Vec::new(),
                 // Refused: the reason shows by the cursor.
                 Some(Step::Blocked(_)) => {
-                    self.route_cursor = Some(q);
+                    if let Some(line) = self.tool.route_mut() {
+                        line.cursor = Some(q);
+                    }
                     cx.notify();
                     return;
                 }
-                Some(Step::Clear(way)) => self.route_pending.extend(way),
-                None => self.route_pending.extend(route45(last, q)),
+                Some(Step::Clear(way)) => way,
+                None => route45(last, q),
+            };
+            if let Some(line) = self.tool.route_mut() {
+                line.points.extend(way);
             }
         }
-        self.route_cursor = Some(q);
-        let start = self.route_pending.first().copied().unwrap_or(q);
+        if let Some(line) = self.tool.route_mut() {
+            line.cursor = Some(q);
+        }
+        let start = self.tool.route_points().first().copied().unwrap_or(q);
         let away = q.distance(start) > 1e-6;
         let on_pad = self.pad_under(bp, self.route_layer).is_some() && away;
         // Back onto a track: done, the new route replacing what it bypasses.
@@ -152,7 +167,7 @@ impl SheetView {
     /// route (so it follows its parts and can be pushed aside later), with
     /// the copper its last shove pushed aside, as one undo.
     pub(crate) fn finish_route(&mut self, cx: &mut Context<Self>) {
-        let pending = !self.route_pending.is_empty();
+        let pending = !self.tool.route_points().is_empty();
         let pushed = match self.route_session.as_mut() {
             Some(session) => {
                 *session.shove.borrow_mut() = None;
@@ -162,8 +177,8 @@ impl SheetView {
             }
             None => None,
         };
-        let clean = distinct_points(std::mem::take(&mut self.route_pending));
-        self.route_cursor = None;
+        let drawn = self.tool.route_mut().map(std::mem::take);
+        let clean = distinct_points(drawn.unwrap_or_default().points);
         if clean.len() >= 2 {
             let width = self
                 .route_session_width()
@@ -228,7 +243,7 @@ impl SheetView {
     }
 
     pub(crate) fn add_via(&mut self, cx: &mut Context<Self>) {
-        let Some(last) = self.route_pending.last().copied() else {
+        let Some(last) = self.tool.route_points().last().copied() else {
             self.route_layer = self.via_layer();
             cx.notify();
             return;
@@ -248,8 +263,7 @@ impl SheetView {
             }
         }
         self.route_layer = self.via_layer();
-        self.route_pending = vec![last];
-        self.route_cursor = Some(last);
+        self.tool.route_from(last);
         // Going on from the via: a route of its own, round the copper as
         // it is now (the track just finished, and what it pushed).
         self.begin_route(last);

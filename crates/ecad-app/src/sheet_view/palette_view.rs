@@ -184,7 +184,7 @@ impl SheetView {
             ACTIVITY_BAR_WIDTH,
             TOOLBAR_HEIGHT,
             LEFT_PANEL_WIDTH,
-            (self.viewport_h - TOOLBAR_HEIGHT - BOTTOM_CHROME).max(0.0),
+            (self.viewport.height - TOOLBAR_HEIGHT - BOTTOM_CHROME).max(0.0),
         )
     }
 
@@ -200,8 +200,8 @@ impl SheetView {
         let window = palettes::Rect::new(
             0.0,
             top,
-            self.viewport_w,
-            (self.viewport_h - top - BOTTOM_CHROME).max(palettes::HEADER_H),
+            self.viewport.width,
+            (self.viewport.height - top - BOTTOM_CHROME).max(palettes::HEADER_H),
         );
         self.palettes.clamp(window);
     }
@@ -221,8 +221,8 @@ impl SheetView {
     /// goes: a view fitted to the sheet would otherwise refit to the new
     /// space, sliding the drawing under the palettes.
     fn hold_view(&mut self) {
-        if self.zoom > 0.0 {
-            self.fits = false;
+        if self.viewport.zoom > 0.0 {
+            self.viewport.fits = false;
         }
     }
 

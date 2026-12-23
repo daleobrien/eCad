@@ -25,7 +25,7 @@ impl SheetView {
         if rail.sources.is_empty() && rail.loads.is_empty() {
             return None;
         }
-        let open = self.net_rail_open;
+        let open = self.open.net_rail;
         let total = rail.total();
         let mut section = div().flex().flex_col().gap(px(2.0)).child(fold_heading(
             "net-rail-heading",
@@ -34,7 +34,7 @@ impl SheetView {
             Some(summary(load_summary(&rail))),
             None,
             cx,
-            |this| this.net_rail_open = !this.net_rail_open,
+            |this| this.open.net_rail = !this.open.net_rail,
         ));
         if !open {
             return Some(section);
@@ -109,10 +109,9 @@ impl SheetView {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                            this.push_undo();
-                            if !this.change_net(part, |props| props.current = Some(total)) {
-                                this.history.undo.pop();
-                            }
+                            this.edit(|this| {
+                                this.change_net(part, |props| props.current = Some(total))
+                            });
                             cx.notify();
                         }),
                     ),

@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use super::route_along;
 use super::stage::Ready;
 use super::*;
 use crate::board::{Board, CopperLayer};
@@ -7,7 +8,6 @@ use crate::connections::End;
 use crate::geometry::Pt;
 use crate::laid::Ends;
 use crate::rules::{FabLimits, NetLimits};
-use crate::suggest::route_along;
 use crate::test_copper::{copper, pad};
 use crate::topo::{Map, NoWay, Plan};
 use crate::tuning;

@@ -17,6 +17,26 @@ pub(crate) enum DraftTool {
     Shape(PrimitiveKind),
 }
 
+/// What a footprint tool draws on and with.
+pub(crate) struct DraftSettings {
+    pub(crate) layer: ecad_core::FootprintLayer,
+    /// Drawing on the back face.
+    pub(crate) back: bool,
+    pub(crate) grid: ecad_core::draft::PadGrid,
+    pub(crate) grid_kind: PadKind,
+}
+
+impl Default for DraftSettings {
+    fn default() -> Self {
+        Self {
+            layer: ecad_core::FootprintLayer::Silk,
+            back: false,
+            grid: Default::default(),
+            grid_kind: PadKind::ThroughHole,
+        }
+    }
+}
+
 impl DraftTool {
     /// How many clicks draw one of the tool's shapes.
     fn clicks(self) -> usize {
@@ -53,30 +73,28 @@ pub(crate) fn draft_shape(kind: PrimitiveKind, points: &[Pt]) -> Option<Primitiv
 impl SheetView {
     /// Pick up `tool`, or put it away if it's already in hand.
     pub(crate) fn toggle_draft_tool(&mut self, tool: DraftTool, cx: &mut Context<Self>) {
-        let again = self.draft_tool == Some(tool);
+        let again = self.tool.draft() == Some(tool);
         self.set_draft_tool((!again).then_some(tool), cx);
     }
 
     pub(crate) fn set_draft_tool(&mut self, tool: Option<DraftTool>, cx: &mut Context<Self>) {
-        if tool.is_some() {
-            self.cancel_placing();
-            self.set_wire_mode(false, cx);
-            self.pan_mode = false;
-            if self.routing {
+        if let Some(tool) = tool {
+            if self.tool.is_route() {
                 self.toggle_routing(cx);
             }
+            let line = Stroke::default();
+            self.take_up(Tool::Draft { tool, line });
             // The tool's settings show in the PCB's details.
             self.show_properties();
+        } else if self.tool.draft().is_some() {
+            self.tool = Tool::Select;
         }
-        self.draft_tool = tool;
-        self.draft_points.clear();
-        self.draft_cursor = None;
         cx.notify();
     }
 
     /// A click on the board with a footprint tool in hand.
     pub(crate) fn draft_click(&mut self, sheet: Pt, ev: &MouseDownEvent, cx: &mut Context<Self>) {
-        let (Some(tool), Some(bp)) = (self.draft_tool, self.board_point(sheet)) else {
+        let (Some(tool), Some(bp)) = (self.tool.draft(), self.board_point(sheet)) else {
             return;
         };
         let at = bp.snapped(draft_pitch(ev.modifiers.alt));
@@ -87,18 +105,21 @@ impl SheetView {
             }
             DraftTool::Grid => {
                 let number = self.board_ref().map_or(1, |b| b.next_pad_number());
-                let pads = self.draft_grid.pads(self.draft_grid_kind, at, number);
+                let pads = self.draft.grid.pads(self.draft.grid_kind, at, number);
                 self.add_drafts(pads.into_iter().map(BoardDraft::pad).collect());
             }
             DraftTool::Shape(kind) => {
-                self.draft_points.push(at);
-                if self.draft_points.len() >= tool.clicks() {
-                    let points = std::mem::take(&mut self.draft_points);
+                let Some(line) = self.tool.draft_mut() else {
+                    return;
+                };
+                line.points.push(at);
+                if line.points.len() >= tool.clicks() {
+                    let points = std::mem::take(&mut line.points);
                     if let Some(mut item) = draft_shape(kind, &points) {
-                        item.line_width = line_width(self.draft_layer);
+                        item.line_width = line_width(self.draft.layer);
                         self.add_drafts(vec![BoardDraft::graphic(FootprintGraphic {
-                            layer: self.draft_layer,
-                            back: self.draft_back,
+                            layer: self.draft.layer,
+                            back: self.draft.back,
                             item,
                         })]);
                     }
@@ -113,29 +134,35 @@ impl SheetView {
         let cursor = self
             .board_point(sheet)
             .map(|bp| bp.snapped(draft_pitch(alt)));
-        if cursor != self.draft_cursor {
-            self.draft_cursor = cursor;
+        if let Some(line) = self.tool.draft_mut().filter(|line| line.cursor != cursor) {
+            line.cursor = cursor;
             cx.notify();
         }
     }
 
     /// Esc while drawing: drop the clicks so far, or put the tool away.
     pub(crate) fn draft_escape(&mut self, cx: &mut Context<Self>) {
-        if self.draft_points.is_empty() {
-            self.set_draft_tool(None, cx);
-        } else {
-            self.draft_points.clear();
-            cx.notify();
+        match self.tool.draft_mut() {
+            Some(line) if !line.points.is_empty() => {
+                line.points.clear();
+                cx.notify();
+            }
+            _ => self.set_draft_tool(None, cx),
         }
     }
 
     /// The shape being drawn, through the clicks so far and the pointer.
     pub(crate) fn draft_preview(&self) -> Option<Primitive> {
-        let Some(DraftTool::Shape(kind)) = self.draft_tool else {
+        let Tool::Draft {
+            tool: DraftTool::Shape(kind),
+            line,
+        } = &self.tool
+        else {
             return None;
         };
-        let mut points = self.draft_points.clone();
-        points.push(self.draft_cursor?);
+        let kind = *kind;
+        let mut points = line.points.clone();
+        points.push(line.cursor?);
         // An arc with only two points so far shows as a line.
         let kind = if kind == PrimitiveKind::Arc3pt && points.len() < 3 {
             PrimitiveKind::Line
@@ -143,7 +170,7 @@ impl SheetView {
             kind
         };
         let mut item = draft_shape(kind, &points)?;
-        item.line_width = line_width(self.draft_layer);
+        item.line_width = line_width(self.draft.layer);
         Some(item)
     }
 
@@ -163,7 +190,8 @@ impl SheetView {
     /// The draft nearest `bp` (board millimetres), within picking distance.
     pub(crate) fn board_draft_at(&self, bp: Pt) -> Option<Uuid> {
         let board = self.board_ref()?;
-        let reach = f64::from(PICK_PIXELS) / (f64::from(self.zoom.max(0.0001)) * board.scale);
+        let reach =
+            f64::from(PICK_PIXELS) / (f64::from(self.viewport.zoom.max(0.0001)) * board.scale);
         board
             .drafts
             .iter()
@@ -264,7 +292,7 @@ impl SheetView {
                         );
                     }
                     view.footprint_cache.remove(&name);
-                    view.library = None;
+                    view.library.entries = None;
                     cx.notify();
                 })
                 .ok();

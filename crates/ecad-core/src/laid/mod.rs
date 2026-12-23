@@ -16,6 +16,7 @@ mod reflow;
 mod tests;
 
 pub use board::{reflow_all, reflow_routes, settle, LeftWhy, Reflow, Reflowed};
+pub(crate) use record::pad_ref;
 pub use record::{lay, lay_drawn, lay_points, record_again, Ends, Laying};
 pub use reflow::{reflow, Relaid};
 

@@ -108,7 +108,7 @@ pub fn judge_routed(board: &Ready, routed: &Routed) -> Judged {
 
 /// Judge `suggestions` routed on `board`.
 pub fn judge(board: &Ready, suggestions: &[Suggestion]) -> Judged {
-    crate::stage("judge");
+    crate::system::stage("judge");
     // 1. Lay every suggestion that found a way, as Lay route does.
     let mut laid = board.drawing.clone();
     for laying in suggestions.iter().filter_map(|s| s.result.as_ref().ok()) {
@@ -122,7 +122,7 @@ pub fn judge(board: &Ready, suggestions: &[Suggestion]) -> Judged {
 /// `board` hasn't. Its straight length is its ratsnest without that
 /// copper, less what's still open: with pins swapped it isn't `board`'s.
 pub fn judge_drawing(board: &Ready, laid: &Drawing) -> Judged {
-    crate::stage("judge");
+    crate::system::stage("judge");
     let empty = Board::default();
     let (start, now) = (
         board_of(&board.drawing).unwrap_or(&empty),

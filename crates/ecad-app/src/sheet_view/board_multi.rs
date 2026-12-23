@@ -23,19 +23,18 @@ impl SheetView {
         locked: bool,
         cx: &mut Context<Self>,
     ) {
-        self.push_undo();
-        let mut changed = false;
-        if let Some(board) = self.board_mut() {
-            for p in board.placements.iter_mut().filter(|p| ids.contains(&p.id)) {
-                if p.locked != locked {
-                    p.locked = locked;
-                    changed = true;
+        self.edit(|this| {
+            let mut changed = false;
+            if let Some(board) = this.board_mut() {
+                for p in board.placements.iter_mut().filter(|p| ids.contains(&p.id)) {
+                    if p.locked != locked {
+                        p.locked = locked;
+                        changed = true;
+                    }
                 }
             }
-        }
-        if !changed {
-            self.history.undo.pop();
-        }
+            changed
+        });
         cx.notify();
     }
 
@@ -47,15 +46,13 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) {
         let ids: HashSet<Uuid> = ids.iter().copied().collect();
-        self.push_undo();
-        let changed = self
-            .board_mut()
-            .is_some_and(|board| board.set_side(&ids, bottom));
+        let changed = self.edit(|this| {
+            this.board_mut()
+                .is_some_and(|board| board.set_side(&ids, bottom))
+        });
         if changed {
             // Routes they carry, or now land on, are laid again.
             self.reflow_moved(&ids, cx);
-        } else {
-            self.history.undo.pop();
         }
         cx.notify();
     }

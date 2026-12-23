@@ -127,11 +127,11 @@ impl SheetView {
     /// last picked (copper or drawing) as the toolbar and tools now have it.
     pub(crate) fn active_layer(&self) -> BoardLayer {
         let copper = BoardLayer::Copper(self.route_layer);
-        let drawing = BoardLayer::of_drawing(self.draft_layer, self.draft_back);
-        if self.routing {
+        let drawing = BoardLayer::of_drawing(self.draft.layer, self.draft.back);
+        if self.tool.is_route() {
             return copper;
         }
-        if matches!(self.draft_tool, Some(DraftTool::Shape(_))) {
+        if matches!(self.tool.draft(), Some(DraftTool::Shape(_))) {
             return drawing;
         }
         match self.layers.active {
@@ -155,8 +155,8 @@ impl SheetView {
         match layer {
             BoardLayer::Copper(copper) => self.route_layer = copper,
             BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => {
-                self.draft_layer = drawing;
-                self.draft_back = matches!(layer, BoardLayer::Back(_));
+                self.draft.layer = drawing;
+                self.draft.back = matches!(layer, BoardLayer::Back(_));
             }
             _ => return,
         }
@@ -205,7 +205,7 @@ impl SheetView {
     pub(crate) fn layers_card(&self, cx: &mut Context<Self>) -> Option<Div> {
         let copper = self.board_ref()?.layers();
         let active = self.active_layer();
-        let open = self.layers_open;
+        let open = self.open.layers;
         let marker = if open { "▾" } else { "▸" };
         let title = div()
             .id("layers-heading")
@@ -233,7 +233,7 @@ impl SheetView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                    this.layers_open = !this.layers_open;
+                    this.open.layers = !this.open.layers;
                     cx.notify();
                 }),
             );

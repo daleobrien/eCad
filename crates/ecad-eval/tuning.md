@@ -20,7 +20,7 @@ Every run on E3b's held-out split, in order (`docs/evals.md`, E3c). After ten, a
 
 - At `8c1ca01`, on held-out's 59 boards. Default → this value: clean 22 → 23, breaking rules 0 → 0, open 36 → 35, failed 1 → 1; ratios open 1.041, quality 1.000, time 0.847.
 - Held-out test: **fails (open ratio 1.041)**.
-- Run backwards: narrow ends (`suggest/neck.rs`) are the default here, and the value turns them off. So, off → on: clean 23 → 22, open ratio 0.961, time 1.18.
+- Run backwards: narrow ends (`engine/neck.rs`) are the default here, and the value turns them off. So, off → on: clean 23 → 22, open ratio 0.961, time 1.18.
 - Train (`train-off` → `train-on`, 176 boards, on the laptop, 600 s a board at most; 168 finished both times): clean 51 → 53, breaking rules 0 → 0, connections open 2808 → 2452, open ratio 0.887, CPU 1.18.
 - Kept: not as they were. By the rule narrow ends fail for Route: one fewer clean. That's `expansion`, 27 connections, 0 → 2 open. Of the 58 boards that finished, 10 have fewer connections open and 2 more (1524 → 1442 in all). They're now tried only after rip-up, judged on core and train (progress log, "Narrow ends only after rip-up"). That wasn't run on held-out: this look led to it.
 

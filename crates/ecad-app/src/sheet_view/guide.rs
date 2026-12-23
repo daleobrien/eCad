@@ -86,7 +86,7 @@ impl SheetView {
     /// Carry the stroke on to `bp`, if one is being drawn.
     pub(crate) fn sketch_drag(&mut self, bp: Pt) -> bool {
         let step = self.board_ref().map_or(0.1, |board| {
-            3.0 / (self.zoom.max(0.0001) as f64 * board.scale)
+            3.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale)
         });
         let Some(sketch) = self.sketch.as_mut().filter(|s| s.drawing) else {
             return false;

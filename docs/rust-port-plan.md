@@ -2579,3 +2579,16 @@ history.
 - A via in a pad always gave its footprint. A second click there, let go without a drag, picks the via (`via_in_pad`); dragging still moves the footprint.
 - No saved field.
 - Tests: `sheet_view/edit_tests.rs` (`a_via_is_picked_and_deleted_with_its_track_selected`, `a_second_click_picks_the_via_in_a_pad`).
+
+### 2026-12-23 — Tidying the code's structure
+
+- Nothing routes, checks or saves differently, but for the two changes to the editor below.
+- Routing's shared types left `suggest/`, so `engine`, `laid`, `shove` and `route` no longer use it: `request/` has `Request`, `Setup` and `Why` (`diagnose`), `engine/` has `cost.rs`, `neck.rs`, `overlap.rs` and `along.rs`. `suggest` still gives them out under the old names.
+- `ecad-eval`'s `main.rs` is split: `flags.rs`, `corpus.rs`, `system.rs`, and a file per command in `commands/`.
+- `polygon_contains`, `segment_distance` and `path_length` are in `geometry.rs`, in place of copies.
+- Long functions split: Design Check (`design_check::Sheets`), copper's groups (`board_copper/join.rs`), PathFinder (`negotiate::Talks`), Bus (`bus::Work`), and the editor's `render` (`sheet_view/canvas_scene.rs`).
+- `SheetView::edit` makes an edit as one undo step, for the 45 or so edits that took a step and dropped it when nothing changed. **Changed:** such an edit used to lose the steps to redo and mark the drawing unsaved; now it leaves both. Drags, and edits that always change something, still call `push_undo`.
+- `SheetView`'s state is grouped, 166 fields to 114: `Tool` (the tool in hand, with its corners), `Viewport`, `OpenCards`, `LibraryPanel`, `DraftSettings`.
+- **Changed:** there's one tool at a time. W with the Via tool on, say, left both on. Taking one up puts the last away; Pan still leaves a board tool in hand, to go on after. Opening another drawing puts any tool away.
+- No saved field.
+- Tests: `sheet_view/edit_tests.rs` (`an_edit_that_changes_nothing_leaves_redo_and_the_saved_mark`, `taking_up_a_tool_puts_the_last_away`), `sheet_view/tool.rs`. `ecad-eval cases --steps 200` gave the same 310 results before and after, times aside.

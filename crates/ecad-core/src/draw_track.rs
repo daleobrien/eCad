@@ -10,8 +10,9 @@ use std::fmt;
 use uuid::Uuid;
 
 use crate::board::{Board, CopperLayer, Track};
-use crate::board_copper::{polygon_contains, BoardCopper};
+use crate::board_copper::BoardCopper;
 use crate::footprint::Footprint;
+use crate::geometry::polygon_contains;
 use crate::geometry::{Geometry, Pt};
 use crate::laid::{lay_drawn, Laying};
 use crate::model::Drawing;

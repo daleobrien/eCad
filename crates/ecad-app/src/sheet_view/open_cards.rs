@@ -1,0 +1,62 @@
+//! Which cards and folds in the panels are open. Not saved, but for those
+//! `state.rs` puts in the drawing's view.
+
+/// Which cards and folds are open.
+pub(crate) struct OpenCards {
+    /// Whether part details show the pin table (folded away at first).
+    pub(crate) pins: bool,
+    /// Whether a net card lists the net's pins (folded away at first).
+    pub(crate) net_pins: bool,
+    /// Whether the net card's Class drop-down is open.
+    pub(crate) net_class: bool,
+    /// Whether a power net's card shows its rail open.
+    pub(crate) net_rail: bool,
+    /// Whether the board's details show the Rules card open.
+    pub(crate) rules: bool,
+    /// Whether the Rules card lists every named net, not just those with
+    /// rules of their own.
+    pub(crate) rules_all_nets: bool,
+    /// Whether the Check tab shows the waived problems.
+    pub(crate) check_waived: bool,
+    /// Whether the board's details show the Pours card open.
+    pub(crate) pours: bool,
+    /// Whether the board's details show the Connections card open.
+    pub(crate) connections: bool,
+    /// Whether the Connections card lists every row, not just the first.
+    pub(crate) connections_all: bool,
+    /// Whether part details show manufacturer, description and datasheet.
+    pub(crate) details: bool,
+    /// Whether part details show where the part is and which way it faces.
+    pub(crate) placement: bool,
+    /// Whether part details show the Interfaces card open.
+    pub(crate) interfaces: bool,
+    /// Whether a part's Datasheet card is open.
+    pub(crate) knows: bool,
+    /// Whether the Connections card's Advanced fold (the Engine row) is open.
+    pub(crate) routing_advanced: bool,
+    /// Whether the Layers card at the top of the PCB panel is open.
+    pub(crate) layers: bool,
+}
+
+impl Default for OpenCards {
+    fn default() -> Self {
+        Self {
+            pins: false,
+            net_pins: false,
+            net_class: false,
+            net_rail: true,
+            rules: true,
+            rules_all_nets: false,
+            check_waived: false,
+            pours: true,
+            connections: true,
+            connections_all: false,
+            details: false,
+            placement: false,
+            interfaces: false,
+            knows: false,
+            routing_advanced: false,
+            layers: false,
+        }
+    }
+}

@@ -169,12 +169,12 @@ impl Rect {
         Rect::new(min_x, min_y, max_x - min_x, max_y - min_y)
     }
 
-    /// Grown (or shrunk) by `d` on every side.
     /// Whether `p` is inside or on the edge.
     pub fn contains(&self, p: Pt) -> bool {
         p.x >= self.x && p.x <= self.max_x() && p.y >= self.y && p.y <= self.max_y()
     }
 
+    /// Grown by `d` on every side (shrunk, when it's negative).
     pub fn inset(&self, d: f64) -> Rect {
         Rect::new(self.x - d, self.y - d, self.w + 2.0 * d, self.h + 2.0 * d)
     }
@@ -279,6 +279,50 @@ impl Geometry {
     }
 }
 
+/// Ray-casting point-in-polygon test.
+pub fn polygon_contains(poly: &[Pt], p: Pt) -> bool {
+    if poly.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let a = poly[i];
+        let b = poly[j];
+        if (a.y > p.y) != (b.y > p.y) {
+            let x = (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x;
+            if p.x < x {
+                inside = !inside;
+            }
+        }
+        j = i;
+    }
+    inside
+}
+
+/// The least distance between two segments (0 if they cross).
+pub fn segment_distance(a1: Pt, a2: Pt, b1: Pt, b2: Pt) -> f64 {
+    let cross = |o: Pt, a: Pt, b: Pt| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    let d1 = cross(b1, b2, a1);
+    let d2 = cross(b1, b2, a2);
+    let d3 = cross(a1, a2, b1);
+    let d4 = cross(a1, a2, b2);
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    {
+        return 0.0;
+    }
+    Geometry::distance_to_segment(a1, b1, b2)
+        .min(Geometry::distance_to_segment(a2, b1, b2))
+        .min(Geometry::distance_to_segment(b1, a1, a2))
+        .min(Geometry::distance_to_segment(b2, a1, a2))
+}
+
+/// The length of the path through `points`.
+pub fn path_length(points: &[Pt]) -> f64 {
+    points.windows(2).map(|w| w[0].distance(w[1])).sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,5 +410,27 @@ mod tests {
         assert_eq!(json, "[420.0,297.0]");
         let back: Pt = serde_json::from_str(&json).unwrap();
         assert_eq!(back, pt(420.0, 297.0));
+    }
+
+    #[test]
+    fn polygon_and_segment_helpers() {
+        let square = [
+            Pt::new(0.0, 0.0),
+            Pt::new(10.0, 0.0),
+            Pt::new(10.0, 10.0),
+            Pt::new(0.0, 10.0),
+        ];
+        assert!(polygon_contains(&square, Pt::new(5.0, 5.0)));
+        assert!(!polygon_contains(&square, Pt::new(15.0, 5.0)));
+        // Crossing segments are zero apart.
+        assert_eq!(
+            segment_distance(
+                Pt::new(0.0, 0.0),
+                Pt::new(10.0, 10.0),
+                Pt::new(0.0, 10.0),
+                Pt::new(10.0, 0.0)
+            ),
+            0.0
+        );
     }
 }

@@ -2,7 +2,8 @@
 //! via, with the layers it's on, its net, and its outline.
 
 use crate::board::Via;
-use crate::board_copper::{polygon_contains, segment_distance, PadSite};
+use crate::board_copper::PadSite;
+use crate::geometry::{polygon_contains, segment_distance};
 use crate::geometry::{Geometry, Pt, Rect};
 
 /// What a shape is on the board.

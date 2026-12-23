@@ -13,9 +13,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::board::{Board, CopperLayer};
-use crate::board_copper::{layer_bit, polygon_contains, segment_distance, BoardCopper, Problem};
+use crate::board_copper::{layer_bit, BoardCopper, Problem};
 use crate::checks::Rule;
 use crate::footprint::Footprint;
+use crate::geometry::{polygon_contains, segment_distance};
 use crate::geometry::{Pt, Rect};
 
 /// A keep-out area.

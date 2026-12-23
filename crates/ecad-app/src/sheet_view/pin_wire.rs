@@ -9,7 +9,7 @@ use super::*;
 impl SheetView {
     /// The end of a pin on this sheet within picking distance of `p`.
     pub(crate) fn pin_end_at(&self, p: Pt) -> Option<Pt> {
-        let reach = f64::from(PICK_PIXELS / self.zoom.max(0.0001));
+        let reach = f64::from(PICK_PIXELS / self.viewport.zoom.max(0.0001));
         let hidden = self.hidden_parts();
         self.drawing
             .pages

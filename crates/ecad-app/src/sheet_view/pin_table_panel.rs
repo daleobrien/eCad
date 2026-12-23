@@ -77,21 +77,20 @@ impl SheetView {
         if found.rows.is_empty() {
             return;
         }
-        self.push_undo();
-        let mut changed = 0;
-        let drawing = Arc::make_mut(&mut self.drawing);
-        for part in drawing
-            .pages
-            .iter_mut()
-            .flat_map(|page| page.parts.iter_mut())
-        {
-            if group_id(part) == group {
-                changed += update_pins(part, &found.rows);
+        self.edit(|this| {
+            let mut changed = 0;
+            let drawing = Arc::make_mut(&mut this.drawing);
+            for part in drawing
+                .pages
+                .iter_mut()
+                .flat_map(|page| page.parts.iter_mut())
+            {
+                if group_id(part) == group {
+                    changed += update_pins(part, &found.rows);
+                }
             }
-        }
-        if changed == 0 {
-            self.history.undo.pop();
-        }
+            changed > 0
+        });
         cx.notify();
     }
 

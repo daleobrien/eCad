@@ -133,55 +133,52 @@ impl SheetView {
 
     /// The title-block field under `p`, if any.
     pub(crate) fn toggle_label(&mut self, part: Uuid, field: LabelField, cx: &mut Context<Self>) {
-        self.push_undo();
-        let mut changed = false;
-        if let Some(page) = self.page_mut() {
-            if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
-                let visible = p.shows_label(field);
-                p.set_label(field, !visible);
-                if !visible {
-                    p.sync_labels();
+        self.edit(|this| {
+            let mut changed = false;
+            if let Some(page) = this.page_mut() {
+                if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
+                    let visible = p.shows_label(field);
+                    p.set_label(field, !visible);
+                    if !visible {
+                        p.sync_labels();
+                    }
+                    changed = true;
                 }
-                changed = true;
             }
-        }
-        if !changed {
-            self.history.undo.pop();
-        }
+            changed
+        });
         cx.notify();
     }
 
     /// Show part `part`'s pin numbers on the sheet if any are hidden, or
     /// hide them all.
     pub(crate) fn toggle_pin_numbers(&mut self, part: Uuid, cx: &mut Context<Self>) {
-        self.push_undo();
-        let mut changed = false;
-        if let Some(page) = self.page_mut() {
-            if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
-                let visible = p.shows_pin_numbers();
-                p.set_pin_numbers(!visible);
-                changed = true;
+        self.edit(|this| {
+            let mut changed = false;
+            if let Some(page) = this.page_mut() {
+                if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
+                    let visible = p.shows_pin_numbers();
+                    p.set_pin_numbers(!visible);
+                    changed = true;
+                }
             }
-        }
-        if !changed {
-            self.history.undo.pop();
-        }
+            changed
+        });
         cx.notify();
     }
 
     pub(crate) fn toggle_pin_names(&mut self, part: Uuid, cx: &mut Context<Self>) {
-        self.push_undo();
-        let mut changed = false;
-        if let Some(page) = self.page_mut() {
-            if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
-                let visible = p.shows_pin_names();
-                p.set_pin_names(!visible);
-                changed = true;
+        self.edit(|this| {
+            let mut changed = false;
+            if let Some(page) = this.page_mut() {
+                if let Some(p) = page.parts.iter_mut().find(|p| p.id == part) {
+                    let visible = p.shows_pin_names();
+                    p.set_pin_names(!visible);
+                    changed = true;
+                }
             }
-        }
-        if !changed {
-            self.history.undo.pop();
-        }
+            changed
+        });
         cx.notify();
     }
 
@@ -270,9 +267,7 @@ impl SheetView {
         }
         self.selection.clear();
         self.selection.insert(id);
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         cx.notify();
     }
 
@@ -406,37 +401,40 @@ impl SheetView {
     }
 
     pub(crate) fn set_wire_mode(&mut self, on: bool, cx: &mut Context<Self>) {
-        if on {
-            self.cancel_placing();
-            self.no_connect_mode = false;
-        }
-        self.wire_mode = on;
-        self.wire_kind = PrimitiveKind::Wire;
-        self.pending.clear();
-        self.wire_cursor = None;
-        cx.notify();
+        self.set_laying(PrimitiveKind::Wire, on, cx);
     }
 
     /// The Bus tool: the wire tool laying a bus.
     pub(crate) fn set_bus_mode(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.set_wire_mode(on, cx);
+        self.set_laying(PrimitiveKind::Bus, on, cx);
+    }
+
+    fn set_laying(&mut self, kind: PrimitiveKind, on: bool, cx: &mut Context<Self>) {
         if on {
-            self.wire_kind = PrimitiveKind::Bus;
+            let line = Stroke::default();
+            self.take_up(Tool::Wire { kind, line });
+        } else {
+            self.put_down_wire();
         }
+        cx.notify();
     }
 
     /// Whether the wire tool is on laying `kind`.
     pub(crate) fn laying(&self, kind: PrimitiveKind) -> bool {
-        self.wire_mode && self.wire_kind == kind
+        matches!(self.tool, Tool::Wire { kind: laid, .. } if laid == kind)
     }
 
     /// A click in wire mode adds a corner. Clicking a pin, net label or wire
     /// (or the last corner again, or double-clicking) finishes the wire.
     pub(crate) fn wire_click(&mut self, p: Pt, click_count: usize, cx: &mut Context<Self>) {
         let p = self.snap_for_wire(p);
-        self.wire_cursor = Some(p);
-        let Some(last) = self.pending.last().copied() else {
-            self.pending.push(p);
+        let Tool::Wire { kind, line } = &mut self.tool else {
+            return;
+        };
+        let kind = *kind;
+        line.cursor = Some(p);
+        let Some(last) = line.points.last().copied() else {
+            line.points.push(p);
             cx.notify();
             return;
         };
@@ -444,9 +442,9 @@ impl SheetView {
             self.finish_wire(cx);
             return;
         }
-        append_route(&mut self.pending, last, p);
+        append_route(&mut line.points, last, p);
         // A bus ends where it's finished, not on what it meets.
-        if self.wire_kind == PrimitiveKind::Wire && self.is_connection_point(p) {
+        if kind == PrimitiveKind::Wire && self.is_connection_point(p) {
             self.finish_wire(cx);
         } else {
             cx.notify();
@@ -454,10 +452,14 @@ impl SheetView {
     }
 
     pub(crate) fn finish_wire(&mut self, cx: &mut Context<Self>) {
-        if self.pending.len() >= 2 {
+        let Tool::Wire { kind, line } = &mut self.tool else {
+            return;
+        };
+        let (kind, points) = (*kind, std::mem::take(line).points);
+        if points.len() >= 2 {
             self.push_undo();
-            let bus = self.wire_kind == PrimitiveKind::Bus;
-            let mut item = Primitive::new(self.wire_kind, self.pending.clone());
+            let bus = kind == PrimitiveKind::Bus;
+            let mut item = Primitive::new(kind, points);
             item.color = self.ink_color;
             item.line_width = if bus {
                 ecad_core::bus::WIDTH
@@ -474,14 +476,10 @@ impl SheetView {
             }
             if bus {
                 // Name it straight away: what it carries.
-                self.pending.clear();
-                self.wire_cursor = None;
                 self.start_edit(id, 0, cx);
                 return;
             }
         }
-        self.pending.clear();
-        self.wire_cursor = None;
         cx.notify();
     }
 

@@ -51,7 +51,7 @@ impl Side {
             .with_context(|| format!("no run {what:?} (no {})", header_path.display()))?;
         let header: RunHeader = serde_json::from_str(&text)
             .with_context(|| format!("reading {}", header_path.display()))?;
-        let lines = crate::read_results(&dir.join("results.jsonl"))?;
+        let lines = crate::result::read_results(&dir.join("results.jsonl"))?;
         Ok(Self {
             label: what.to_string(),
             header,

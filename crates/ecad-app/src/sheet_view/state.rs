@@ -47,15 +47,9 @@ impl SheetView {
             workspace_focus: None,
             workspace_kept: crate::palettes::Palettes::default(),
             palette_drag: None,
-            library: None,
-            library_footprints: Vec::new(),
-            footprints_kept: HashSet::new(),
-            library_tab: LibraryTab::default(),
-            library_search: None,
+            library: LibraryPanel::new(saved.is_none()),
             command_palette: None,
             recent_commands: command_palette::load_recent(),
-            library_thumbs: LibraryThumbs::default(),
-            library_collapsed: HashSet::new(),
             footprint_cache: HashMap::new(),
             board_synced: std::sync::Weak::new(),
             board_selection: HashSet::new(),
@@ -68,49 +62,27 @@ impl SheetView {
             outline_hover: false,
             board_from_below: false,
             board_pad: None,
-            draft_tool: None,
             library_edit: None,
-            zoom_target: None,
             edit_close_confirm: false,
-            draft_points: Vec::new(),
-            draft_cursor: None,
-            draft_layer: ecad_core::FootprintLayer::Silk,
-            draft_back: false,
-            draft_grid: ecad_core::draft::PadGrid::default(),
-            draft_grid_kind: ecad_core::draft::PadKind::ThroughHole,
+            draft: Default::default(),
             net_pick: None,
             layers: ecad_core::LayerView::default(),
             layer_groups_folded: layers_panel::FOLDED_AT_FIRST.into_iter().collect(),
-            layers_open: false,
             layer_solo: None,
             page_menu: None,
             parts_field_original: None,
-            pins_open: false,
-            net_pins_open: false,
-            net_class_open: false,
-            net_rail_open: true,
-            rules_open: true,
-            rules_all_nets: false,
+            open: OpenCards::default(),
             derived_cache: Default::default(),
             checked: None,
             waiving: None,
-            check_waived_open: false,
             pours: Default::default(),
-            pours_open: true,
             pour_shade: Default::default(),
-            pour_drawing: None,
-            pour_cursor: None,
-            placing_via: false,
             notch_note: None,
-            via_cursor: None,
             picked_pour: None,
-            keepout_drawing: false,
             picked_keepout: None,
             stitch_pitch: 5.0,
             stitch_preview: None,
-            connections_open: true,
             nudge_shown: None,
-            connections_all: false,
             open_bundles: Vec::new(),
             bundle_ratsnest: true,
             show_congestion: false,
@@ -128,11 +100,7 @@ impl SheetView {
             sketch: None,
             nudge: Default::default(),
             routability_before: None,
-            details_open: false,
-            placement_open: false,
-            interfaces_open: false,
             interface_note: None,
-            knows_open: false,
             offered_fix: None,
             knows_note: None,
             annotating: None,
@@ -141,11 +109,9 @@ impl SheetView {
             pin_table: None,
             arrange: arrange_panel::ArrangeSettings::schematic(),
             board_arrange: arrange_panel::ArrangeSettings::board(),
-            footprint_choice: None,
-            library_scroll: ScrollHandle::new(),
             text_drag: false,
             board_drag: BoardDrag::Idle,
-            routing: false,
+            tool: Tool::Select,
             route_layer: CopperLayer::Top,
             route_engine: crate::route_engine::chosen(),
             push_aside: crate::push_aside::chosen(),
@@ -153,30 +119,12 @@ impl SheetView {
             mini_click: None,
             opaque_layers: crate::layer_look::chosen(),
             picked_connections: Vec::new(),
-            routing_advanced_open: false,
-            route_pending: Vec::new(),
             route_session: None,
-            route_cursor: None,
-            wire_mode: false,
-            wire_kind: PrimitiveKind::Wire,
-            no_connect_mode: false,
-            placing: None,
-            placing_shown: false,
             pan_mode: false,
-            pending: Vec::new(),
-            wire_cursor: None,
-            zoom: 0.0,
-            ox: 0.0,
-            oy: 0.0,
-            sheet_h: 297.0,
-            fits: true,
-            viewport_w: 1200.0,
-            viewport_h: 800.0,
+            viewport: Viewport::default(),
             last_bounds: None,
-            restore_centre: None,
             page_views: Vec::new(),
             view_synced: None,
-            library_default_collapsed: saved.is_none(),
             schematic_toolbar: crate::toolbar::Layout::load(
                 crate::toolbar::ToolbarContext::Schematic,
             ),
@@ -187,7 +135,6 @@ impl SheetView {
             follow: None,
             caret_on: true,
             caret_blink: None,
-            fit_undo: None,
         };
         if let Some(state) = saved {
             this.apply_view_state(&state);
@@ -219,12 +166,12 @@ impl SheetView {
     /// and going back still returns to the view from before the first fit.
     pub(crate) fn zoom_to_fit(&mut self) {
         if self.is_fitted() {
-            if let Some(undo) = self.fit_undo.take() {
+            if let Some(undo) = self.viewport.before_fit.take() {
                 self.restore_view(undo.before);
             }
             return;
         }
-        let before = match &self.fit_undo {
+        let before = match &self.viewport.before_fit {
             Some(undo) => undo.before,
             None => self.view_snap(),
         };
@@ -236,9 +183,9 @@ impl SheetView {
         };
         match target {
             Some(r) => self.zoom_to_rect(r),
-            None => self.fits = true,
+            None => self.viewport.fits = true,
         }
-        self.fit_undo = Some(FitUndo {
+        self.viewport.before_fit = Some(FitUndo {
             before,
             selection: self.selection.clone(),
             board_selection: self.board_selection.clone(),
@@ -248,25 +195,25 @@ impl SheetView {
     /// True after a Fit, while the same things are selected, so pressing Fit
     /// again would go back.
     pub(crate) fn is_fitted(&self) -> bool {
-        self.fit_undo.as_ref().is_some_and(|undo| {
+        self.viewport.before_fit.as_ref().is_some_and(|undo| {
             undo.selection == self.selection && undo.board_selection == self.board_selection
         })
     }
 
     fn view_snap(&self) -> ViewSnap {
         ViewSnap {
-            zoom: self.zoom,
-            ox: self.ox,
-            oy: self.oy,
-            fits: self.fits,
+            zoom: self.viewport.zoom,
+            ox: self.viewport.ox,
+            oy: self.viewport.oy,
+            fits: self.viewport.fits,
         }
     }
 
     fn restore_view(&mut self, snap: ViewSnap) {
-        self.zoom = snap.zoom;
-        self.ox = snap.ox;
-        self.oy = snap.oy;
-        self.fits = snap.fits;
+        self.viewport.zoom = snap.zoom;
+        self.viewport.ox = snap.ox;
+        self.viewport.oy = snap.oy;
+        self.viewport.fits = snap.fits;
     }
 
     /// The area the selected footprints, tracks and vias cover, in sheet
@@ -301,15 +248,15 @@ impl SheetView {
     /// Show `r` (sheet millimetres) as large as it fits, centred.
     pub(crate) fn zoom_to_rect(&mut self, r: Rect) {
         let (left, top, right, bottom) = self.sheet_insets();
-        let avail_w = (self.viewport_w - left - right).max(1.0);
-        let avail_h = (self.viewport_h - top - bottom).max(1.0);
+        let avail_w = (self.viewport.width - left - right).max(1.0);
+        let avail_h = (self.viewport.height - top - bottom).max(1.0);
         let zoom = fit_zoom(avail_w, avail_h, r.w as f32, r.h as f32);
         let c = r.center();
         let (sx, sy) = self.sheet_area_centre();
-        self.zoom = zoom;
-        self.ox = sx - c.x as f32 * zoom;
-        self.oy = sy - (self.sheet_h - c.y as f32) * zoom;
-        self.fits = false;
+        self.viewport.zoom = zoom;
+        self.viewport.ox = sx - c.x as f32 * zoom;
+        self.viewport.oy = sy - (self.viewport.sheet_h - c.y as f32) * zoom;
+        self.viewport.fits = false;
     }
 
     /// Show `r` (sheet millimetres) as large as the view allows, centred,
@@ -317,18 +264,18 @@ impl SheetView {
     /// small things fill the view too.
     pub(crate) fn fill_view_with(&mut self, r: Rect) {
         let (left, top, right, bottom) = self.sheet_insets();
-        let avail_w = (self.viewport_w - left - right).max(1.0);
-        let avail_h = (self.viewport_h - top - bottom).max(1.0);
+        let avail_w = (self.viewport.width - left - right).max(1.0);
+        let avail_h = (self.viewport.height - top - bottom).max(1.0);
         let w = (r.w as f32 * 1.15).max(1.0);
         let h = (r.h as f32 * 1.15).max(1.0);
         let zoom = (avail_w / w).min(avail_h / h).clamp(MIN_ZOOM, MAX_ZOOM);
         let c = r.center();
         let (sx, sy) = self.sheet_area_centre();
-        self.zoom = zoom;
-        self.ox = sx - c.x as f32 * zoom;
-        self.oy = sy - (self.sheet_h - c.y as f32) * zoom;
-        self.fits = false;
-        self.fit_undo = None;
+        self.viewport.zoom = zoom;
+        self.viewport.ox = sx - c.x as f32 * zoom;
+        self.viewport.oy = sy - (self.viewport.sheet_h - c.y as f32) * zoom;
+        self.viewport.fits = false;
+        self.viewport.before_fit = None;
     }
 
     /// Look at the board from its other face, keeping the same part of the
@@ -336,7 +283,7 @@ impl SheetView {
     /// as it is.)
     pub(crate) fn toggle_view_from_below(&mut self) {
         self.board_from_below = !self.board_from_below;
-        if self.fits {
+        if self.viewport.fits {
             return;
         }
         let Some(centre) = self
@@ -345,33 +292,37 @@ impl SheetView {
         else {
             return;
         };
-        (self.ox, self.oy) =
-            origin_for_centre(centre, self.zoom, self.sheet_h, self.sheet_area_centre());
+        (self.viewport.ox, self.viewport.oy) = origin_for_centre(
+            centre,
+            self.viewport.zoom,
+            self.viewport.sheet_h,
+            self.sheet_area_centre(),
+        );
     }
 
     /// The centre of the area the sheet is drawn in, in window pixels.
     pub(crate) fn sheet_area_centre(&self) -> (f32, f32) {
         let (left, top, right, bottom) = self.sheet_insets();
         (
-            left + (self.viewport_w - left - right) / 2.0,
-            top + (self.viewport_h - top - bottom) / 2.0,
+            left + (self.viewport.width - left - right) / 2.0,
+            top + (self.viewport.height - top - bottom) / 2.0,
         )
     }
 
     /// The sheet millimetre at the centre of the visible area.
     fn centre_model(&self) -> [f64; 2] {
         model_at_screen(
-            self.ox,
-            self.oy,
-            self.zoom,
-            self.sheet_h,
+            self.viewport.ox,
+            self.viewport.oy,
+            self.viewport.zoom,
+            self.viewport.sheet_h,
             self.sheet_area_centre(),
         )
     }
 
     /// Snapshot the current view, for saving with the drawing.
     pub(crate) fn capture_view(&self) -> ViewState {
-        let mut library_collapsed: Vec<String> = self.library_collapsed.iter().cloned().collect();
+        let mut library_collapsed: Vec<String> = self.library.collapsed.iter().cloned().collect();
         library_collapsed.sort();
         let mut selection: Vec<Uuid> = self.selection.iter().copied().collect();
         selection.sort();
@@ -417,55 +368,55 @@ impl SheetView {
         let mut folded: Vec<LayerGroup> = self.layer_groups_folded.iter().copied().collect();
         folded.sort_by_key(|group| *group as u8);
         Cards {
-            layers: self.layers_open,
+            layers: self.open.layers,
             layer_groups_folded: Some(folded),
-            part_details: self.details_open,
-            placement: self.placement_open,
-            interfaces: self.interfaces_open,
-            knows: self.knows_open,
-            pins: self.pins_open,
-            net_pins: self.net_pins_open,
-            net_rail: self.net_rail_open,
-            rules: self.rules_open,
-            rules_all_nets: self.rules_all_nets,
-            waived: self.check_waived_open,
-            pours: self.pours_open,
-            connections: self.connections_open,
-            connections_all: self.connections_all,
+            part_details: self.open.details,
+            placement: self.open.placement,
+            interfaces: self.open.interfaces,
+            knows: self.open.knows,
+            pins: self.open.pins,
+            net_pins: self.open.net_pins,
+            net_rail: self.open.net_rail,
+            rules: self.open.rules,
+            rules_all_nets: self.open.rules_all_nets,
+            waived: self.open.check_waived,
+            pours: self.open.pours,
+            connections: self.open.connections,
+            connections_all: self.open.connections_all,
         }
     }
 
     /// Open the cards a drawing was saved with open.
     fn apply_cards(&mut self, cards: &Cards) {
-        self.layers_open = cards.layers;
+        self.open.layers = cards.layers;
         self.layer_groups_folded = match &cards.layer_groups_folded {
             Some(folded) => folded.iter().copied().collect(),
             None => layers_panel::FOLDED_AT_FIRST.into_iter().collect(),
         };
-        self.details_open = cards.part_details;
-        self.placement_open = cards.placement;
-        self.interfaces_open = cards.interfaces;
-        self.knows_open = cards.knows;
-        self.pins_open = cards.pins;
-        self.net_pins_open = cards.net_pins;
-        self.net_rail_open = cards.net_rail;
-        self.rules_open = cards.rules;
-        self.rules_all_nets = cards.rules_all_nets;
-        self.check_waived_open = cards.waived;
-        self.pours_open = cards.pours;
-        self.connections_open = cards.connections;
-        self.connections_all = cards.connections_all;
+        self.open.details = cards.part_details;
+        self.open.placement = cards.placement;
+        self.open.interfaces = cards.interfaces;
+        self.open.knows = cards.knows;
+        self.open.pins = cards.pins;
+        self.open.net_pins = cards.net_pins;
+        self.open.net_rail = cards.net_rail;
+        self.open.rules = cards.rules;
+        self.open.rules_all_nets = cards.rules_all_nets;
+        self.open.check_waived = cards.waived;
+        self.open.pours = cards.pours;
+        self.open.connections = cards.connections;
+        self.open.connections_all = cards.connections_all;
     }
 
     /// The shown sheet's zoom and pan. While it is fitted to the window this
     /// is "fit" rather than the window's size, so a different window re-fits.
     fn current_page_view(&self) -> PageView {
-        if self.fits || self.zoom <= 0.0 {
+        if self.viewport.fits || self.viewport.zoom <= 0.0 {
             PageView::default()
         } else {
             PageView {
                 centre: self.centre_model(),
-                zoom: self.zoom,
+                zoom: self.viewport.zoom,
             }
         }
     }
@@ -490,14 +441,14 @@ impl SheetView {
             .copied()
             .unwrap_or_default();
         if view.zoom > 0.0 {
-            self.zoom = view.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
-            self.fits = false;
-            self.restore_centre = Some(view.centre);
+            self.viewport.zoom = view.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+            self.viewport.fits = false;
+            self.viewport.restore_centre = Some(view.centre);
         } else {
-            self.fits = true;
-            self.restore_centre = None;
+            self.viewport.fits = true;
+            self.viewport.restore_centre = None;
         }
-        self.fit_undo = None;
+        self.viewport.before_fit = None;
     }
 
     /// Restore the view saved in a drawing. The pan is kept as a sheet point and
@@ -508,15 +459,15 @@ impl SheetView {
         self.page_views = (0..self.drawing.pages.len())
             .map(|index| state.page_view(index))
             .collect();
-        self.footprint_choice = None;
+        self.library.footprint_choice = None;
         self.show_left = state.show_library;
-        self.library_tab = state.library_list.into();
+        self.library.tab = state.library_list.into();
         self.show_right = state.show_inspector;
         self.activity = Activity::from_saved(state.inspector_tab);
         // A board's activity comes back with the board's focus, so it isn't
         // open greyed out.
         self.in_pcb = !self.activity.suits(Focus::Schematic) && self.board_ref().is_some();
-        self.library_collapsed = state.library_collapsed.iter().cloned().collect();
+        self.library.collapsed = state.library_collapsed.iter().cloned().collect();
         self.layers.hidden = match &state.hidden_layers {
             Some(hidden) => hidden.iter().copied().collect(),
             // Older files named the drawing layers shown besides the
@@ -545,7 +496,7 @@ impl SheetView {
         }
         self.apply_cards(&state.cards);
         self.layer_solo = None;
-        self.library_default_collapsed = false;
+        self.library.default_collapsed = false;
 
         let on_page: HashSet<Uuid> = self
             .drawing
@@ -566,12 +517,17 @@ impl SheetView {
 
     /// Apply a saved pan, now that the viewport size is known.
     pub(crate) fn apply_restore_centre(&mut self) {
-        let Some(centre) = self.restore_centre.take() else {
+        let Some(centre) = self.viewport.restore_centre.take() else {
             return;
         };
-        let (ox, oy) = origin_for_centre(centre, self.zoom, self.sheet_h, self.sheet_area_centre());
-        self.ox = ox;
-        self.oy = oy;
+        let (ox, oy) = origin_for_centre(
+            centre,
+            self.viewport.zoom,
+            self.viewport.sheet_h,
+            self.sheet_area_centre(),
+        );
+        self.viewport.ox = ox;
+        self.viewport.oy = oy;
     }
 
     /// Each frame: mark the drawing dirty when the view has moved, so
@@ -583,7 +539,7 @@ impl SheetView {
     pub(crate) fn note_view(&mut self) {
         // A drawing without a saved view starts with the library's categories
         // folded, so the sidebar opens tidy rather than fully expanded.
-        if self.library_default_collapsed {
+        if self.library.default_collapsed {
             self.ensure_library();
             self.fold_library_categories();
         }
@@ -622,17 +578,17 @@ impl SheetView {
     /// view of its own. If the library has not been scanned yet it is scanned on
     /// the next sync.
     pub(crate) fn fold_library_categories(&mut self) {
-        self.library_collapsed.clear();
-        match &self.library {
+        self.library.collapsed.clear();
+        match &self.library.entries {
             Some(entries) => {
                 for entry in entries {
                     if let Some((top, _)) = entry.rel.split_once('/') {
-                        self.library_collapsed.insert(top.to_string());
+                        self.library.collapsed.insert(top.to_string());
                     }
                 }
-                self.library_default_collapsed = false;
+                self.library.default_collapsed = false;
             }
-            None => self.library_default_collapsed = true,
+            None => self.library.default_collapsed = true,
         }
     }
 }

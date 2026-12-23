@@ -51,9 +51,7 @@ impl SheetView {
             self.selection.clear();
             self.selection.insert(part);
             self.drag = Drag::Idle;
-            self.wire_mode = false;
-            self.pending.clear();
-            self.wire_cursor = None;
+            self.put_down_wire();
             self.editing = Some(EditState {
                 target: EditTarget::Item { part, item },
                 buffer: TextEdit::new(buffer),
@@ -77,63 +75,67 @@ impl SheetView {
             return;
         }
         let buffer = edit.buffer.into_text();
-        self.push_undo();
-        let changed = match edit.target {
-            EditTarget::Item { part, item } => self.commit_item_text(part, item, &buffer),
-            EditTarget::Field { part, field } => {
-                self.commit_inspector_field(part, field, buffer.trim())
+        self.edit(|this| {
+            match edit.target {
+                EditTarget::Item { part, item } => this.commit_item_text(part, item, &buffer),
+                EditTarget::Field { part, field } => {
+                    this.commit_inspector_field(part, field, buffer.trim())
+                }
+                EditTarget::PartsField(field) => this.commit_parts_field(field, buffer.trim()),
+                EditTarget::TitleField(field) => this.commit_title_field(field, buffer.trim()),
+                EditTarget::BoardField(field) => this.commit_board_field(field, buffer.trim()),
+                EditTarget::CopperField { id, field } => {
+                    this.commit_copper_field(id, field, &buffer)
+                }
+                EditTarget::DraftField { id, field } => this.commit_draft_field(id, field, &buffer),
+                EditTarget::PlacementField { id, field } => {
+                    this.commit_placement_field(id, field, buffer.trim())
+                }
+                EditTarget::PartLocation { part, y } => this.commit_part_location(part, y, &buffer),
+                EditTarget::Arrange { board, value } => {
+                    // A setting, not a change to the drawing: no undo entry.
+                    this.commit_arrange_value(board, value, buffer.trim());
+                    false
+                }
+                EditTarget::PlacementsField(field) => {
+                    this.commit_placements_field(field, buffer.trim())
+                }
+                EditTarget::PinNumber { part, item } => {
+                    this.commit_pin_number(part, item, buffer.trim())
+                }
+                EditTarget::Shape { part, field } => this.commit_shape_field(part, field, &buffer),
+                EditTarget::Find | EditTarget::Replace(_) => false,
+                EditTarget::NetName { part } => this.commit_net_name(part, buffer.trim()),
+                EditTarget::NetValue { part, field } => {
+                    this.commit_net_value(part, field, buffer.trim())
+                }
+                target @ (EditTarget::RuleNet { .. }
+                | EditTarget::RuleClass { .. }
+                | EditTarget::FabLimit(_)) => this.commit_rule_value(target, buffer.trim()),
+                target @ (EditTarget::Supply { .. }
+                | EditTarget::PartField { .. }
+                | EditTarget::PinCurrent { .. }) => this.commit_part_extra(target, buffer.trim()),
+                EditTarget::PageName(index) => {
+                    Arc::make_mut(&mut this.drawing).rename_page(index, &buffer)
+                }
+                EditTarget::Waiver => this.commit_waiver(&buffer),
+                EditTarget::Facts { part } => this.commit_facts(part, &buffer),
+                EditTarget::Pour { zone, field } => {
+                    this.commit_pour_field(zone, field, buffer.trim())
+                }
+                EditTarget::KeepoutName(id) => this.commit_keepout_name(id, buffer.trim()),
+                target @ (EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. }) => {
+                    this.commit_block_text(target, buffer.trim())
+                }
+                target @ (EditTarget::VariantName | EditTarget::VariantValue { .. }) => {
+                    this.commit_variant_text(target, buffer.trim())
+                }
+                EditTarget::PinNet { part, item, .. } => {
+                    this.commit_pin_net(part, item, buffer.trim())
+                }
+                EditTarget::PinSwaps { group } => this.commit_pin_swaps(group, buffer.trim()),
             }
-            EditTarget::PartsField(field) => self.commit_parts_field(field, buffer.trim()),
-            EditTarget::TitleField(field) => self.commit_title_field(field, buffer.trim()),
-            EditTarget::BoardField(field) => self.commit_board_field(field, buffer.trim()),
-            EditTarget::CopperField { id, field } => self.commit_copper_field(id, field, &buffer),
-            EditTarget::DraftField { id, field } => self.commit_draft_field(id, field, &buffer),
-            EditTarget::PlacementField { id, field } => {
-                self.commit_placement_field(id, field, buffer.trim())
-            }
-            EditTarget::PartLocation { part, y } => self.commit_part_location(part, y, &buffer),
-            EditTarget::Arrange { board, value } => {
-                // A setting, not a change to the drawing: no undo entry.
-                self.commit_arrange_value(board, value, buffer.trim());
-                false
-            }
-            EditTarget::PlacementsField(field) => {
-                self.commit_placements_field(field, buffer.trim())
-            }
-            EditTarget::PinNumber { part, item } => {
-                self.commit_pin_number(part, item, buffer.trim())
-            }
-            EditTarget::Shape { part, field } => self.commit_shape_field(part, field, &buffer),
-            EditTarget::Find | EditTarget::Replace(_) => false,
-            EditTarget::NetName { part } => self.commit_net_name(part, buffer.trim()),
-            EditTarget::NetValue { part, field } => {
-                self.commit_net_value(part, field, buffer.trim())
-            }
-            target @ (EditTarget::RuleNet { .. }
-            | EditTarget::RuleClass { .. }
-            | EditTarget::FabLimit(_)) => self.commit_rule_value(target, buffer.trim()),
-            target @ (EditTarget::Supply { .. }
-            | EditTarget::PartField { .. }
-            | EditTarget::PinCurrent { .. }) => self.commit_part_extra(target, buffer.trim()),
-            EditTarget::PageName(index) => {
-                Arc::make_mut(&mut self.drawing).rename_page(index, &buffer)
-            }
-            EditTarget::Waiver => self.commit_waiver(&buffer),
-            EditTarget::Facts { part } => self.commit_facts(part, &buffer),
-            EditTarget::Pour { zone, field } => self.commit_pour_field(zone, field, buffer.trim()),
-            EditTarget::KeepoutName(id) => self.commit_keepout_name(id, buffer.trim()),
-            target @ (EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. }) => {
-                self.commit_block_text(target, buffer.trim())
-            }
-            target @ (EditTarget::VariantName | EditTarget::VariantValue { .. }) => {
-                self.commit_variant_text(target, buffer.trim())
-            }
-            EditTarget::PinNet { part, item, .. } => self.commit_pin_net(part, item, buffer.trim()),
-            EditTarget::PinSwaps { group } => self.commit_pin_swaps(group, buffer.trim()),
-        };
-        if !changed {
-            self.history.undo.pop();
-        }
+        });
         cx.notify();
     }
 
@@ -351,9 +353,7 @@ impl SheetView {
             self.selection.clear();
             self.selection.insert(part);
             self.drag = Drag::Idle;
-            self.wire_mode = false;
-            self.pending.clear();
-            self.wire_cursor = None;
+            self.put_down_wire();
             self.editing = Some(EditState {
                 target: EditTarget::Field { part, field },
                 buffer: TextEdit::new(buffer),
@@ -370,9 +370,7 @@ impl SheetView {
             .map(|block| field.value(block).to_string())
             .unwrap_or_default();
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         self.editing = Some(EditState {
             target: EditTarget::TitleField(field),
             buffer: TextEdit::new(buffer),

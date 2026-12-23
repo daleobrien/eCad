@@ -194,8 +194,8 @@ impl SheetView {
         let centre = place.map(|r| r.center()).unwrap_or_else(|| {
             let (x, y) = self.sheet_area_centre();
             Pt::new(
-                ((x - self.ox) / self.zoom) as f64,
-                (self.sheet_h - (y - self.oy) / self.zoom) as f64,
+                ((x - self.viewport.ox) / self.viewport.zoom) as f64,
+                (self.viewport.sheet_h - (y - self.viewport.oy) / self.viewport.zoom) as f64,
             )
         });
         if let Some(c) = self.compare.as_mut() {

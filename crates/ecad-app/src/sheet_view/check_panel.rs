@@ -32,7 +32,7 @@ impl SheetView {
                     cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
                         this.show_activity(Activity::Route, cx);
                         this.board_selection.clear();
-                        this.connections_open = true;
+                        this.open.connections = true;
                         cx.notify();
                     }),
                 ),
@@ -159,7 +159,7 @@ impl SheetView {
     /// The waived problems, folded away at first, each with its reason and
     /// a link to take the waiver off.
     fn waived_rows(&self, report: &Report, cx: &mut Context<Self>) -> Div {
-        let open = self.check_waived_open;
+        let open = self.open.check_waived;
         let marker = if open { "▾" } else { "▸" };
         let mut rows = div().flex().flex_col().gap(px(4.0)).mt(px(4.0)).child(
             div()
@@ -171,7 +171,7 @@ impl SheetView {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                        this.check_waived_open = !this.check_waived_open;
+                        this.open.check_waived = !this.open.check_waived;
                         cx.notify();
                     }),
                 ),

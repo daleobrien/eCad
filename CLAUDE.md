@@ -24,10 +24,12 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   netlist, board and copper, routing, checks, exports. Tested.
 - `crates/ecad-app/` — the GPUI app (binary `ecad`). `main.rs` has actions,
   menus and keys; `sheet_view/` is the editor (one `SheetView`, split by
-  feature); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`
+  feature; `tool.rs` is the tool in hand, `history.rs` has `edit`, the way to
+  make a change as one undo step, `canvas_scene.rs` gathers what's drawn); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`
   files at the top keep UI choices in the state folder (`*.txt`).
 - `crates/ecad-eval/` — the routing eval (binary `ecad-eval`): KiCad corpus
-  boards routed by each router and judged, a JSON line each; `compare`
+  boards routed by each router and judged, a JSON line each (a file per
+  command in `src/commands/`); `compare`
   sets two runs side by side (`score.rs`, `compare.rs`) and `baseline`
   writes `baseline.json` (`docs/evals.md`, E1–E3); `split`
   deals the boards into `splits.json` (held-out, train, quick, core;
@@ -59,9 +61,11 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 ## Names that don't say where they live
 
 - Routing: `topo/` (the new router's map), `engine/` (engines: Topological,
-  Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`), `suggest/`
+  Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`; `neck.rs` narrow ends at tight pads, `overlap.rs` a via in pads overlapping on opposite faces,
+  `cost.rs` what a routing costs, `along.rs` a route by a given way),
+  `request/` (one connection asked for, and `why.rs`, why it can't be routed), `suggest/`
   (Suggest, Compare's `candidates`, whose ways run at once in `crew.rs`, Sketch, Paint, rip-up, bus, tree search,
-  push fallback, `neck.rs` narrow ends at tight pads, `overlap.rs` a via in pads overlapping on opposite faces,
+  push fallback,
   `job.rs` the jobs the Route and Improve buttons and the server run, `improve/`
   swaps and reroutes tried over and over, kept when the whole board scores
   better; `shorten.rs` in it is Shorten Tracks, without the swaps),

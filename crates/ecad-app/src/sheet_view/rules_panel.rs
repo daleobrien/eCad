@@ -25,14 +25,14 @@ impl SheetView {
         let limits = board.limits();
         let mut card = card().child(fold_heading(
             "rules-heading",
-            self.rules_open,
+            self.open.rules,
             "Rules",
             Some(summary(board.fab.name())),
             None,
             cx,
-            |this| this.rules_open = !this.rules_open,
+            |this| this.open.rules = !this.open.rules,
         ));
-        if !self.rules_open {
+        if !self.open.rules {
             return card;
         }
         let fabs = chooser(
@@ -104,7 +104,7 @@ impl SheetView {
             rules.track_width.from != Source::Class || rules.clearance.from != Source::Class
         };
         let with_own = nets.iter().filter(|(_, _, rules)| own(rules)).count();
-        let all = self.rules_all_nets;
+        let all = self.open.rules_all_nets;
         if with_own == 0 && !all {
             rows = rows.child(quiet("Every net follows its class.".into()));
         }
@@ -162,7 +162,7 @@ impl SheetView {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                        this.rules_all_nets = !this.rules_all_nets;
+                        this.open.rules_all_nets = !this.open.rules_all_nets;
                         cx.notify();
                     }),
                 )

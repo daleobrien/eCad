@@ -44,9 +44,7 @@ impl SheetView {
     fn start_replace_edit(&mut self, which: ReplaceText, cx: &mut Context<Self>) {
         let text = self.replace_text(which);
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         self.editing = Some(EditState {
             target: EditTarget::Replace(which),
             buffer: TextEdit::new(text),

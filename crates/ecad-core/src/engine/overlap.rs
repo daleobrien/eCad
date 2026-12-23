@@ -14,7 +14,7 @@ use crate::laid::{LaidRoute, Laying, PadRef};
 use crate::route::Router;
 use crate::topo::via_fits;
 
-use super::{end_pads, Request, Setup};
+use crate::request::{end_pads, Request, Setup};
 
 /// How finely the overlap is searched for a spot, millimetres.
 const STEP: f64 = 0.05;

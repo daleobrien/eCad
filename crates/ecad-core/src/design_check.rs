@@ -45,13 +45,43 @@ pub struct DesignCheck;
 impl DesignCheck {
     pub fn run(drawing: &Drawing) -> Vec<DesignIssue> {
         let netlist = Netlist::new(drawing);
+        let sheets = Sheets::new(drawing, &netlist);
         let mut issues: Vec<DesignIssue> = Vec::new();
+        sheets.pins(&mut issues);
+        sheets.nets(&mut issues);
+        sheets.references(&mut issues);
+        sheets.loose_ends(&mut issues);
+        sheets.interfaces(&mut issues);
+        sheets.knowledge(&mut issues);
+        sheets.buses(&mut issues);
+        issues.sort_by(|a, b| {
+            a.severity
+                .cmp(&b.severity)
+                .then(a.page.cmp(&b.page))
+                .then(a.message.cmp(&b.message))
+        });
+        issues
+    }
+}
 
-        struct PinSite<'a> {
-            page: usize,
-            item: &'a Primitive,
-            part: &'a Part,
-        }
+/// A pin on a sheet: its page, itself and its part.
+struct PinSite<'a> {
+    page: usize,
+    item: &'a Primitive,
+    part: &'a Part,
+}
+
+/// The drawing being checked, its nets, and its pins and net labels by
+/// where they are. Each method is one kind of check.
+struct Sheets<'a> {
+    drawing: &'a Drawing,
+    netlist: &'a Netlist,
+    pins: HashMap<ItemRef, PinSite<'a>>,
+    label_style: HashMap<ItemRef, NetStyle>,
+}
+
+impl<'a> Sheets<'a> {
+    fn new(drawing: &'a Drawing, netlist: &'a Netlist) -> Self {
         let mut pins: HashMap<ItemRef, PinSite> = HashMap::new();
         let mut label_style: HashMap<ItemRef, NetStyle> = HashMap::new();
         for (p, page) in drawing.pages.iter().enumerate() {
@@ -80,23 +110,34 @@ impl DesignCheck {
                 }
             }
         }
-        let name = |r: &ItemRef| Netlist::pin_name(*r, drawing);
+        Self {
+            drawing,
+            netlist,
+            pins,
+            label_style,
+        }
+    }
 
-        // Pins: unconnected, alone on their net, or wired despite ✕.
-        for (r, site) in &pins {
+    fn name(&self, r: &ItemRef) -> String {
+        Netlist::pin_name(*r, self.drawing)
+    }
+
+    /// Pins: unconnected, alone on their net, or wired despite ✕.
+    fn pins(&self, issues: &mut Vec<DesignIssue>) {
+        for (r, site) in &self.pins {
             let Some(point) = site.item.points.first().copied() else {
                 continue;
             };
             let marked_open = site.item.no_connect == Some(true);
             let exempt = marked_open || site.item.pin_type == Some(PinType::NoConnect);
-            if let Some(&n) = netlist.net_of.get(r) {
-                let net = &netlist.nets[n];
+            if let Some(&n) = self.netlist.net_of.get(r) {
+                let net = &self.netlist.nets[n];
                 if marked_open {
                     issues.push(DesignIssue {
                         severity: Severity::Warning,
                         message: format!(
                             "{} is marked not connected but is wired to {}",
-                            name(r),
+                            self.name(r),
                             net.name
                         ),
                         page: site.page,
@@ -104,40 +145,42 @@ impl DesignCheck {
                         part: Some(site.part.id),
                         rule: Rule::WiredNoConnect,
                         fix: Some(Fix::ClearNoConnect(*r)),
-                        key: Rule::WiredNoConnect.key(name(r)),
+                        key: Rule::WiredNoConnect.key(self.name(r)),
                     });
                 } else if net.pins.len() == 1 && !exempt {
                     issues.push(DesignIssue {
                         severity: Severity::Warning,
-                        message: format!("{} is the only pin on net {}", name(r), net.name),
+                        message: format!("{} is the only pin on net {}", self.name(r), net.name),
                         page: site.page,
                         point,
                         part: Some(site.part.id),
                         rule: Rule::LonePin,
                         fix: None,
-                        key: Rule::LonePin.key(name(r)),
+                        key: Rule::LonePin.key(self.name(r)),
                     });
                 }
             } else if !exempt {
                 issues.push(DesignIssue {
                     severity: Severity::Warning,
-                    message: format!("{} is not connected", name(r)),
+                    message: format!("{} is not connected", self.name(r)),
                     page: site.page,
                     point,
                     part: Some(site.part.id),
                     rule: Rule::UnconnectedPin,
                     fix: Some(Fix::MarkNotConnected(*r)),
-                    key: Rule::UnconnectedPin.key(name(r)),
+                    key: Rule::UnconnectedPin.key(self.name(r)),
                 });
             }
         }
+    }
 
-        // Nets: outputs fighting, power pins with nothing supplying them.
-        for net in &netlist.nets {
+    /// Nets: outputs fighting, power pins with nothing supplying them.
+    fn nets(&self, issues: &mut Vec<DesignIssue>) {
+        for net in &self.netlist.nets {
             let Some(first) = net.pins.first() else {
                 continue;
             };
-            let Some(site) = pins.get(first) else {
+            let Some(site) = self.pins.get(first) else {
                 continue;
             };
             let types: Vec<(ItemRef, PinType)> = net
@@ -146,7 +189,8 @@ impl DesignCheck {
                 .map(|r| {
                     (
                         *r,
-                        pins.get(r)
+                        self.pins
+                            .get(r)
                             .and_then(|s| s.item.pin_type)
                             .unwrap_or(PinType::Passive),
                     )
@@ -158,7 +202,7 @@ impl DesignCheck {
                 .map(|(r, _)| *r)
                 .collect();
             if outputs.len() > 1 {
-                let mut names: Vec<String> = outputs.iter().map(&name).collect();
+                let mut names: Vec<String> = outputs.iter().map(|r| self.name(r)).collect();
                 names.sort();
                 if let Some(point) = site.item.points.first().copied() {
                     issues.push(DesignIssue {
@@ -183,20 +227,22 @@ impl DesignCheck {
                 .find(|(_, t)| *t == PinType::Power)
                 .map(|(r, _)| *r);
             let supplied = !outputs.is_empty()
-                || net
-                    .labels
-                    .iter()
-                    .any(|r| label_style.get(r).map(|s| is_supply(*s)).unwrap_or(false));
+                || net.labels.iter().any(|r| {
+                    self.label_style
+                        .get(r)
+                        .map(|s| is_supply(*s))
+                        .unwrap_or(false)
+                });
             if let Some(p) = power {
                 if !supplied {
-                    if let Some(at) = pins.get(&p) {
+                    if let Some(at) = self.pins.get(&p) {
                         if let Some(point) = at.item.points.first().copied() {
                             issues.push(DesignIssue {
                                 severity: Severity::Warning,
                                 message: format!(
                                     "Net {} has power pins but no power or ground symbol ({})",
                                     net.name,
-                                    name(&p)
+                                    self.name(&p)
                                 ),
                                 page: at.page,
                                 point,
@@ -220,16 +266,16 @@ impl DesignCheck {
                 let styles: Vec<NetStyle> = net
                     .labels
                     .iter()
-                    .filter_map(|r| label_style.get(r).copied())
+                    .filter_map(|r| self.label_style.get(r).copied())
                     .collect();
-                let at = pins.get(&g);
+                let at = self.pins.get(&g);
                 let point = at.and_then(|at| at.item.points.first().copied());
                 if let (Some((severity, problem)), Some(at), Some(point)) =
                     (ground_problem(&styles), at, point)
                 {
                     issues.push(DesignIssue {
                         severity,
-                        message: problem.message(&net.name, &name(&g)),
+                        message: problem.message(&net.name, &self.name(&g)),
                         page: at.page,
                         point,
                         part: Some(at.part.id),
@@ -240,11 +286,13 @@ impl DesignCheck {
                 }
             }
         }
+    }
 
-        // References: missing or used twice. The units of one multi-unit part are
-        // one part here: they share a reference on purpose.
+    /// References: missing or used twice. The units of one multi-unit part are
+    /// one part here: they share a reference on purpose.
+    fn references(&self, issues: &mut Vec<DesignIssue>) {
         let mut by_reference: HashMap<String, Vec<(usize, &Part)>> = HashMap::new();
-        for group in groups_paged(drawing) {
+        for group in groups_paged(self.drawing) {
             let Some((page, part)) = group.first().copied() else {
                 continue;
             };
@@ -294,9 +342,11 @@ impl DesignCheck {
                 }
             }
         }
+    }
 
-        // Loose ends: wire ends and net labels touching nothing.
-        for (p, page) in drawing.pages.iter().enumerate() {
+    /// Loose ends: wire ends and net labels touching nothing.
+    fn loose_ends(&self, issues: &mut Vec<DesignIssue>) {
+        for (p, page) in self.drawing.pages.iter().enumerate() {
             let mut points: Vec<Pt> = Vec::new();
             let mut wires: Vec<(Uuid, Vec<Pt>)> = Vec::new();
             let mut buses: Vec<Vec<Pt>> = Vec::new();
@@ -370,9 +420,11 @@ impl DesignCheck {
                 }
             }
         }
+    }
 
-        // Interfaces: pins on one net whose roles can't meet.
-        for clash in crate::interface::clashes(drawing, &netlist) {
+    /// Interfaces: pins on one net whose roles can't meet.
+    fn interfaces(&self, issues: &mut Vec<DesignIssue>) {
+        for clash in crate::interface::clashes(self.drawing, self.netlist) {
             issues.push(DesignIssue {
                 severity: Severity::Warning,
                 message: clash.message,
@@ -384,9 +436,11 @@ impl DesignCheck {
                 key: Rule::RoleClash.key(clash.key),
             });
         }
+    }
 
-        // What parts know: their datasheets' needs and ratings.
-        for problem in crate::knowledge::problems(drawing, &netlist) {
+    /// What parts know: their datasheets' needs and ratings.
+    fn knowledge(&self, issues: &mut Vec<DesignIssue>) {
+        for problem in crate::knowledge::problems(self.drawing, self.netlist) {
             let (rule, severity) = match problem.kind {
                 crate::knowledge::Kind::Unmet => (Rule::NeedNotMet, Severity::Warning),
                 crate::knowledge::Kind::OverRating => (Rule::OverRating, Severity::Error),
@@ -403,9 +457,11 @@ impl DesignCheck {
                 key: rule.key(problem.key),
             });
         }
+    }
 
-        // Buses: what leaves one should be one of its members.
-        for bus in crate::bus::buses(drawing, &netlist) {
+    /// Buses: what leaves one should be one of its members.
+    fn buses(&self, issues: &mut Vec<DesignIssue>) {
+        for bus in crate::bus::buses(self.drawing, self.netlist) {
             let name = if bus.name.is_empty() {
                 "A bus".to_string()
             } else {
@@ -437,14 +493,6 @@ impl DesignCheck {
                 });
             }
         }
-
-        issues.sort_by(|a, b| {
-            a.severity
-                .cmp(&b.severity)
-                .then(a.page.cmp(&b.page))
-                .then(a.message.cmp(&b.message))
-        });
-        issues
     }
 }
 

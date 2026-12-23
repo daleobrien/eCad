@@ -198,9 +198,7 @@ impl SheetView {
             ),
         };
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         self.editing = Some(EditState {
             target,
             buffer: TextEdit::new(text),
@@ -212,10 +210,7 @@ impl SheetView {
     /// undo).
     pub(super) fn set_net_class(&mut self, part: Uuid, pick: ClassPick, guess: BaseClass) {
         let class = self.drawing.stored_class(pick, guess);
-        self.push_undo();
-        if !self.change_net(part, |props| props.class = class) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| this.change_net(part, |props| props.class = class));
     }
 
     /// Make a class of the drawing's own, based on `base`, and put the net
@@ -228,17 +223,11 @@ impl SheetView {
     }
 
     pub(super) fn set_net_narrow_ends(&mut self, part: Uuid, to: Option<bool>) {
-        self.push_undo();
-        if !self.change_net(part, |props| props.narrow_ends = to) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| this.change_net(part, |props| props.narrow_ends = to));
     }
 
     pub(super) fn set_net_priority(&mut self, part: Uuid, priority: Priority) {
-        self.push_undo();
-        if !self.change_net(part, |props| props.priority = priority) {
-            self.history.undo.pop();
-        }
+        self.edit(|this| this.change_net(part, |props| props.priority = priority));
     }
 }
 

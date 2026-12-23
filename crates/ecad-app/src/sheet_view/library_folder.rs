@@ -72,9 +72,9 @@ impl SheetView {
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     // Everything read from the old library is read afresh.
-                    view.library = None;
+                    view.library.entries = None;
                     view.footprint_cache.clear();
-                    view.library_collapsed.clear();
+                    view.library.collapsed.clear();
                     cx.notify();
                 })
                 .ok();

@@ -41,10 +41,7 @@ impl SheetView {
     pub(crate) fn focus(&self) -> Focus {
         focus_from(FocusInputs {
             has_board: self.board_ref().is_some(),
-            routing: self.routing,
-            drawing_pour: self.pour_drawing.is_some(),
-            placing_via: self.placing_via,
-            draft_tool: self.draft_tool.is_some(),
+            board_tool: self.tool.on_board(),
             board_selected: !self.board_selection.is_empty(),
             in_pcb: self.in_pcb,
         })
@@ -66,16 +63,9 @@ impl SheetView {
         match self.focus() {
             Focus::Schematic => self.in_pcb = true,
             Focus::Board => {
-                self.routing = false;
-                self.route_pending.clear();
-                self.route_cursor = None;
-                self.placing_via = false;
-                self.via_cursor = None;
-                self.pour_drawing = None;
-                self.pour_cursor = None;
-                self.keepout_drawing = false;
-                self.draft_tool = None;
-                self.draft_points.clear();
+                if self.tool.on_board() {
+                    self.tool = Tool::Select;
+                }
                 self.board_selection.clear();
                 self.board_pad = None;
                 self.net_pick = None;
@@ -124,21 +114,16 @@ impl SheetView {
         match item {
             ToolbarItem::ToggleLibrary => ItemState::active_if(self.left_shown()),
             ToolbarItem::ToggleInspector => ItemState::active_if(self.show_right),
-            ToolbarItem::Select => ItemState::active_if(
-                !self.wire_mode
-                    && !self.no_connect_mode
-                    && self.draft_tool.is_none()
-                    && !self.pan_mode
-                    && !self.routing
-                    && self.placing.is_none(),
-            ),
+            ToolbarItem::Select => {
+                ItemState::active_if(self.tool == Tool::Select && !self.pan_mode)
+            }
             ToolbarItem::Pan => ItemState::active_if(self.pan_mode),
             ToolbarItem::ZoomToFit => ItemState::active_if(self.is_fitted()),
             ToolbarItem::Place(kind @ (PrimitiveKind::Wire | PrimitiveKind::Bus)) => {
                 ItemState::active_if(self.laying(kind))
             }
-            ToolbarItem::Place(kind) => ItemState::active_if(self.placing == Some(kind)),
-            ToolbarItem::NoConnect => ItemState::active_if(self.no_connect_mode),
+            ToolbarItem::Place(kind) => ItemState::active_if(self.placing() == Some(kind)),
+            ToolbarItem::NoConnect => ItemState::active_if(self.tool == Tool::NoConnect),
             ToolbarItem::Rotate => {
                 if self.toolbar_context() == ToolbarContext::Pcb {
                     ItemState::enabled_if(self.selected_placements() + self.selected_drafts() > 0)
@@ -149,16 +134,16 @@ impl SheetView {
             ToolbarItem::Flip | ToolbarItem::Fill => ItemState::enabled_if(selected),
             ToolbarItem::Group => ItemState::enabled_if(self.selection.len() > 1),
             ToolbarItem::Explode => ItemState::enabled_if(selected),
-            ToolbarItem::Route => ItemState::active_if(self.routing),
+            ToolbarItem::Route => ItemState::active_if(self.tool.is_route()),
             ToolbarItem::Pour => {
-                ItemState::active_if(self.pour_drawing.is_some() && !self.keepout_drawing)
+                ItemState::active_if(matches!(self.tool, Tool::Outline { keepout: false, .. }))
             }
             // While routing, drops a via at the last corner; otherwise the
             // Via tool, to drop vias by hand.
-            ToolbarItem::Via if self.routing => {
-                ItemState::enabled_if(!self.route_pending.is_empty())
+            ToolbarItem::Via if self.tool.is_route() => {
+                ItemState::enabled_if(!self.tool.route_points().is_empty())
             }
-            ToolbarItem::Via => ItemState::active_if(self.placing_via),
+            ToolbarItem::Via => ItemState::active_if(self.tool.is_via()),
             ToolbarItem::OtherSide => ItemState::enabled_if(self.selected_placements() > 0),
             ToolbarItem::DeleteCopper => {
                 let copper = self.board_selection.len() - self.selected_placements();
@@ -168,18 +153,18 @@ impl SheetView {
                 ItemState::active_if(self.activity_open(Activity::Layers))
             }
             ToolbarItem::Layers => {
-                ItemState::active_if(self.activity_open(Activity::Layers) && self.layers_open)
+                ItemState::active_if(self.activity_open(Activity::Layers) && self.open.layers)
             }
             ToolbarItem::Check => ItemState::active_if(self.activity_open(Activity::Check)),
             ToolbarItem::ViewFromBelow => ItemState::active_if(self.board_from_below),
             ToolbarItem::DraftPad(kind) => {
-                ItemState::active_if(self.draft_tool == Some(DraftTool::Pad(kind)))
+                ItemState::active_if(self.tool.draft() == Some(DraftTool::Pad(kind)))
             }
             ToolbarItem::DraftGrid => {
-                ItemState::active_if(self.draft_tool == Some(DraftTool::Grid))
+                ItemState::active_if(self.tool.draft() == Some(DraftTool::Grid))
             }
             ToolbarItem::DraftShape(kind) => {
-                ItemState::active_if(self.draft_tool == Some(DraftTool::Shape(kind)))
+                ItemState::active_if(self.tool.draft() == Some(DraftTool::Shape(kind)))
             }
             // Editing a library item, it saves the edit (shown once changed).
             ToolbarItem::SaveFootprint | ToolbarItem::SavePart if self.library_edit.is_some() => {
@@ -219,37 +204,29 @@ impl SheetView {
             // Showing or hiding a panel keeps the zoom and the view.
             ToolbarItem::ToggleInspector => self.show_right = !self.show_right,
             ToolbarItem::Select => {
-                self.pan_mode = false;
-                self.no_connect_mode = false;
-                self.set_draft_tool(None, cx);
-                self.cancel_placing();
-                if self.routing {
+                if self.tool.is_route() {
                     self.toggle_routing(cx);
                 }
-                self.set_wire_mode(false, cx);
+                self.take_up(Tool::Select);
             }
             ToolbarItem::Pan => {
-                self.cancel_placing();
-                self.no_connect_mode = false;
+                // A tool on the board stays in hand, to go on after.
+                if !self.tool.on_board() {
+                    self.tool = Tool::Select;
+                }
                 self.pan_mode = !self.pan_mode;
-                self.set_wire_mode(false, cx);
             }
             ToolbarItem::Place(PrimitiveKind::Wire) => {
-                self.pan_mode = false;
                 let on = !self.laying(PrimitiveKind::Wire);
                 self.set_wire_mode(on, cx);
             }
             ToolbarItem::Place(PrimitiveKind::Bus) => {
-                self.pan_mode = false;
                 let on = !self.laying(PrimitiveKind::Bus);
                 self.set_bus_mode(on, cx);
             }
-            ToolbarItem::Place(kind) => {
-                self.pan_mode = false;
-                self.start_placing(kind, cx);
-            }
+            ToolbarItem::Place(kind) => self.start_placing(kind, cx),
             ToolbarItem::NoConnect => {
-                let on = !self.no_connect_mode;
+                let on = self.tool != Tool::NoConnect;
                 self.set_no_connect_mode(on, cx);
             }
             ToolbarItem::Rotate if pcb => self.rotate_board_selection(cx),
@@ -277,16 +254,16 @@ impl SheetView {
                 } else {
                     self.open_activity(Activity::Layers);
                 }
-                self.fits = true;
+                self.viewport.fits = true;
             }
             // The Layers activity, with its Layers card opened, or folded
             // again.
             ToolbarItem::Layers => {
-                if self.activity_open(Activity::Layers) && self.layers_open {
-                    self.layers_open = false;
+                if self.activity_open(Activity::Layers) && self.open.layers {
+                    self.open.layers = false;
                 } else {
                     self.open_activity(Activity::Layers);
-                    self.layers_open = true;
+                    self.open.layers = true;
                 }
             }
             ToolbarItem::ViewFromBelow => self.toggle_view_from_below(),
@@ -304,7 +281,7 @@ impl SheetView {
                 } else {
                     self.open_activity(Activity::Check);
                 }
-                self.fits = true;
+                self.viewport.fits = true;
             }
         }
         cx.notify();
@@ -322,34 +299,28 @@ impl SheetView {
     /// [`ecad_core::grouping::group`]).
     pub(crate) fn group_selection(&mut self) {
         let selection = self.selection.clone();
-        let before = self.drawing.clone();
-        self.push_undo();
-        let page = self.page_index;
-        let grouped =
-            ecad_core::grouping::group(Arc::make_mut(&mut self.drawing), page, &selection);
-        match grouped {
-            Some(id) => self.selection = HashSet::from([id]),
-            None => {
-                self.history.undo.pop();
-                self.drawing = before;
-            }
-        }
+        self.edit(|this| {
+            let page = this.page_index;
+            let drawing = Arc::make_mut(&mut this.drawing);
+            let Some(id) = ecad_core::grouping::group(drawing, page, &selection) else {
+                return false;
+            };
+            this.selection = HashSet::from([id]);
+            true
+        });
     }
 
     /// Split the selected parts into their pieces (see
     /// [`ecad_core::grouping::explode`]).
     pub(crate) fn explode_selection(&mut self) {
         let selection = self.selection.clone();
-        let before = self.drawing.clone();
-        self.push_undo();
-        let page = self.page_index;
-        let exploded =
-            ecad_core::grouping::explode(Arc::make_mut(&mut self.drawing), page, &selection);
-        if exploded != selection {
-            self.selection = exploded;
-        } else {
-            self.history.undo.pop();
-            self.drawing = before;
-        }
+        self.edit(|this| {
+            let page = this.page_index;
+            let drawing = Arc::make_mut(&mut this.drawing);
+            let pieces = ecad_core::grouping::explode(drawing, page, &selection);
+            let exploded = pieces != selection;
+            this.selection = pieces;
+            exploded
+        });
     }
 }

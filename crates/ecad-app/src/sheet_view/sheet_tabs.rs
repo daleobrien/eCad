@@ -232,10 +232,8 @@ impl SheetView {
 
     /// Remove sheet `index` (never the last one); ⌘Z brings it back.
     pub(crate) fn delete_sheet(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.push_undo();
         self.remember_page_view();
-        if !Arc::make_mut(&mut self.drawing).remove_page(index) {
-            self.history.undo.pop();
+        if !self.edit(|this| Arc::make_mut(&mut this.drawing).remove_page(index)) {
             return;
         }
         self.page_views.remove(index);
@@ -245,10 +243,8 @@ impl SheetView {
 
     /// Move sheet `from` to position `to`, keeping it shown.
     pub(crate) fn move_sheet(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
-        self.push_undo();
         self.remember_page_view();
-        if !Arc::make_mut(&mut self.drawing).move_page(from, to) {
-            self.history.undo.pop();
+        if !self.edit(|this| Arc::make_mut(&mut this.drawing).move_page(from, to)) {
             return;
         }
         let view = self.page_views.remove(from);

@@ -320,14 +320,14 @@ impl SheetView {
             .into_any_element();
         let mut card = card().child(fold_heading(
             "placement-heading",
-            self.placement_open,
+            self.open.placement,
             "Placement",
             Some(folded),
             None,
             cx,
-            |this| this.placement_open = !this.placement_open,
+            |this| this.open.placement = !this.open.placement,
         ));
-        if !self.placement_open {
+        if !self.open.placement {
             return card;
         }
         let mut axes = div().flex().gap(px(8.0));
@@ -430,14 +430,14 @@ impl SheetView {
             .map(|value| summary(value.to_string()));
         let mut card = card().child(fold_heading(
             "parameters-heading",
-            self.details_open,
+            self.open.details,
             "Parameters",
             first,
             None,
             cx,
-            |this| this.details_open = !this.details_open,
+            |this| this.open.details = !this.open.details,
         ));
-        if !self.details_open {
+        if !self.open.details {
             return card;
         }
         for (label, box_id, field, value) in rows {

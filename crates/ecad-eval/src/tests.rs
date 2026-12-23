@@ -36,7 +36,7 @@ fn ready(board: &str, project: Option<&str>) -> Ready {
 fn every_router_routes(board: &Ready, what: &str) {
     assert!(!board.wanted.is_empty(), "{what}: nothing to route");
     for router in routers::ALL {
-        let first = route(router, board, &steps(crate::DEFAULT_STEPS));
+        let first = route(router, board, &steps(crate::flags::DEFAULT_STEPS));
         // Improve carries on to its budget, where the others end.
         assert!(
             !first.stopped || router == routers::Router::Improve,
@@ -52,7 +52,10 @@ fn every_router_routes(board: &Ready, what: &str) {
             router.name(),
             judged.gate_by_rule
         );
-        let again = judge_routed(board, &route(router, board, &steps(crate::DEFAULT_STEPS)));
+        let again = judge_routed(
+            board,
+            &route(router, board, &steps(crate::flags::DEFAULT_STEPS)),
+        );
         assert_eq!(
             judged.copper,
             again.copper,
@@ -191,7 +194,7 @@ fn a_repeat_lists_what_differs() {
     let mut killed = line("c", "", "");
     killed.status = "killed".into();
     let again = [line("a", "1", "x"), line("b", "2", "w"), killed];
-    let text = crate::repeat_differences(&first, &again, 2);
+    let text = crate::commands::run::repeat_differences(&first, &again, 2);
     assert!(
         text.starts_with("repeat pass 2: 2 compared, 1 differ in copper, 1 in status"),
         "{text}"
@@ -205,22 +208,25 @@ fn a_repeat_lists_what_differs() {
 fn flags_take_switches_and_one_budget() {
     let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let flags =
-        crate::Flags::parse(&args(&["--resume", "--seconds", "30", "--jobs", "3"])).unwrap();
+        crate::flags::Flags::parse(&args(&["--resume", "--seconds", "30", "--jobs", "3"])).unwrap();
     assert!(flags.has("resume"));
     assert_eq!(flags.budget().unwrap().seconds, Some(30.0));
     assert_eq!(
         flags.limit(&flags.budget().unwrap()).unwrap().as_secs_f64(),
-        30.0 + crate::GRACE_S
+        30.0 + crate::flags::GRACE_S
     );
-    let limited = crate::Flags::parse(&args(&["--limit", "7"])).unwrap();
+    let limited = crate::flags::Flags::parse(&args(&["--limit", "7"])).unwrap();
     assert_eq!(
         limited.limit(&limited.budget().unwrap()).unwrap().as_secs(),
         7
     );
-    let both = crate::Flags::parse(&args(&["--steps", "3", "--seconds", "1"])).unwrap();
+    let both = crate::flags::Flags::parse(&args(&["--steps", "3", "--seconds", "1"])).unwrap();
     assert!(both.budget().is_err());
-    let none = crate::Flags::parse(&[]).unwrap();
-    assert_eq!(none.budget().unwrap().steps, Some(crate::DEFAULT_STEPS));
+    let none = crate::flags::Flags::parse(&[]).unwrap();
+    assert_eq!(
+        none.budget().unwrap().steps,
+        Some(crate::flags::DEFAULT_STEPS)
+    );
 }
 
 #[test]
@@ -245,15 +251,15 @@ fn a_whole_id_in_boards_names_that_board_alone() {
         .collect();
     let parts = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     assert_eq!(
-        crate::picked(ids.clone(), &parts(&["fanpico"])),
+        crate::corpus::picked(ids.clone(), &parts(&["fanpico"])),
         ["fanpico"]
     );
     assert_eq!(
-        crate::picked(ids.clone(), &parts(&["fanpi"])),
+        crate::corpus::picked(ids.clone(), &parts(&["fanpi"])),
         ["fanpico", "fanpico_31b08e"]
     );
     assert_eq!(
-        crate::picked(ids, &parts(&["minuet", "siz"])),
+        crate::corpus::picked(ids, &parts(&["minuet", "siz"])),
         ["minuet", "sizif"]
     );
 }
@@ -535,7 +541,7 @@ fn the_committed_splits_nest_and_core_is_the_baselines_boards() {
     );
     // With the corpus at hand, it still deals the committed file.
     if let Some(corpus) = std::env::var_os("ECAD_CORPUS").map(PathBuf::from) {
-        let ids = crate::board_ids(&corpus).unwrap();
+        let ids = crate::corpus::board_ids(&corpus).unwrap();
         let made = crate::split::Splits::deal(&crate::split::strata(&corpus, &ids).unwrap(), "");
         assert_eq!(made.train, splits.train);
         assert_eq!(made.held_out, splits.held_out);
@@ -585,7 +591,7 @@ fn knobs_may_be_given_twice() {
     ]
     .map(String::from)
     .into();
-    let flags = crate::Flags::parse(&args).unwrap();
+    let flags = crate::flags::Flags::parse(&args).unwrap();
     assert_eq!(flags.get("knob"), Some("a.b=1\nc.d=2"));
     assert!(flags.has("grid"));
     let run = flags.without(&["knob"]).with("name", "x/default");

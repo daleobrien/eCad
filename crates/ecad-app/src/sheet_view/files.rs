@@ -189,8 +189,8 @@ impl SheetView {
                             view.history.clear();
                             view.dirty = true;
                             view.autosave_scheduled = false;
-                            view.fits = true;
-                            view.restore_centre = None;
+                            view.viewport.fits = true;
+                            view.viewport.restore_centre = None;
                             view.page_views.clear();
                             view.view_synced = None;
                             view.fold_library_categories();
@@ -266,7 +266,7 @@ impl SheetView {
                             for note in &imported.notes {
                                 eprintln!("{note}");
                             }
-                            view.library = None;
+                            view.library.entries = None;
                             view.footprint_cache.clear();
                             // The board's footprints go in the drawing too,
                             // so it opens whole without the library.
@@ -278,7 +278,7 @@ impl SheetView {
                             view.history.clear();
                             view.dirty = true;
                             view.clear_for_drawing();
-                            view.fits = true;
+                            view.viewport.fits = true;
                             view.fold_library_categories();
                         }
                         Err(error) => {
@@ -342,7 +342,7 @@ impl SheetView {
             eprintln!("KiCad symbols: {written} imported, {failed} failed");
             cx.update(|app| {
                 this.update(app, |view, cx| {
-                    view.library = None;
+                    view.library.entries = None;
                     view.footprint_cache.clear();
                     cx.notify();
                 })
@@ -413,7 +413,7 @@ impl SheetView {
                         }
                     }
                     view.footprint_cache.clear();
-                    view.library = None;
+                    view.library.entries = None;
                     cx.notify();
                 })
                 .ok();
@@ -519,7 +519,7 @@ impl SheetView {
                     for (path, error) in &report.failed {
                         eprintln!("  {}: {error}", path.display());
                     }
-                    self.library = None;
+                    self.library.entries = None;
                     self.footprint_cache.clear();
                 }
                 Err(error) => eprintln!("could not re-save the library: {error:#}"),
@@ -616,7 +616,7 @@ impl SheetView {
                 match self.drawing.view.clone() {
                     Some(state) => self.apply_view_state(&state),
                     None => {
-                        self.fits = true;
+                        self.viewport.fits = true;
                         self.fold_library_categories();
                     }
                 }
@@ -642,19 +642,12 @@ impl SheetView {
         self.net_pick = None;
         self.outline_selected = false;
         self.board_drag = BoardDrag::Idle;
-        self.routing = false;
-        self.placing_via = false;
-        self.via_cursor = None;
-        self.route_pending.clear();
-        self.route_cursor = None;
-        self.draft_tool = None;
-        self.draft_points.clear();
-        self.draft_cursor = None;
+        self.tool = Tool::Select;
         self.autosave_scheduled = false;
-        self.restore_centre = None;
+        self.viewport.restore_centre = None;
         self.view_synced = None;
         self.page_views.clear();
-        self.fit_undo = None;
+        self.viewport.before_fit = None;
         self.compare = None;
         self.timeline = None;
         self.branches = Default::default();

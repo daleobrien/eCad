@@ -10,10 +10,10 @@ impl SheetView {
     /// How the sheet maps onto the screen right now.
     pub(crate) fn view(&self) -> View {
         View {
-            zoom: self.zoom,
-            ox: self.ox,
-            oy: self.oy,
-            sheet_h: self.sheet_h,
+            zoom: self.viewport.zoom,
+            ox: self.viewport.ox,
+            oy: self.viewport.oy,
+            sheet_h: self.viewport.sheet_h,
         }
     }
 
@@ -25,7 +25,7 @@ impl SheetView {
             return folded.parts.first().copied();
         }
         let page = self.drawing.pages.get(self.page_index)?;
-        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let tolerance = (PICK_PIXELS / self.viewport.zoom.max(0.0001)) as f64;
         let hidden = self.hidden_parts();
         let mut best: Option<(Uuid, f64)> = None;
         for part in page.parts.iter().rev() {
@@ -44,14 +44,14 @@ impl SheetView {
     /// sits, for dragging it on its own.
     pub(super) fn hit_label(&self, p: Pt) -> Option<(Uuid, usize, Pt)> {
         let page = self.drawing.pages.get(self.page_index)?;
-        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let tolerance = (PICK_PIXELS / self.viewport.zoom.max(0.0001)) as f64;
         let hidden = self.hidden_parts();
         page.parts.iter().rev().find_map(|part| {
             if hidden.contains(&part.id) {
                 return None;
             }
             part.items.iter().enumerate().rev().find_map(|(i, item)| {
-                let near = rect_contains(item.bounds(), p) || item.distance_to(p) <= tolerance;
+                let near = item.bounds().contains(p) || item.distance_to(p) <= tolerance;
                 let at = *item.points.first()?;
                 (item.field.is_some() && !item.is_hidden() && near).then_some((part.id, i, at))
             })
@@ -61,7 +61,7 @@ impl SheetView {
     /// The text-bearing item (label, pin or text) near `p`, for editing.
     pub(super) fn hit_editable(&self, p: Pt) -> Option<(Uuid, usize)> {
         let page = self.drawing.pages.get(self.page_index)?;
-        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let tolerance = (PICK_PIXELS / self.viewport.zoom.max(0.0001)) as f64;
         let hidden = self.hidden_parts();
         for part in page.parts.iter().rev() {
             if hidden.contains(&part.id) {
@@ -86,7 +86,7 @@ impl SheetView {
                 ) {
                     continue;
                 }
-                if rect_contains(item.bounds(), p) || item.distance_to(p) <= tolerance {
+                if item.bounds().contains(p) || item.distance_to(p) <= tolerance {
                     return Some((part.id, i));
                 }
             }
@@ -97,7 +97,7 @@ impl SheetView {
     /// A control point of a selected single-primitive part near `p`.
     pub(super) fn hit_control(&self, p: Pt) -> Option<(Uuid, usize)> {
         let page = self.drawing.pages.get(self.page_index)?;
-        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let tolerance = (PICK_PIXELS / self.viewport.zoom.max(0.0001)) as f64;
         for part in page.parts.iter().rev() {
             if !self.selection.contains(&part.id) || part.items.len() != 1 {
                 continue;
@@ -131,10 +131,10 @@ impl SheetView {
 
     /// The folded copy whose box is at `p`.
     pub(crate) fn folded_at(&self, p: Pt) -> Option<ecad_core::blocks::Folded> {
-        let tolerance = (PICK_PIXELS / self.zoom.max(0.0001)) as f64;
+        let tolerance = (PICK_PIXELS / self.viewport.zoom.max(0.0001)) as f64;
         self.folded_here()
             .into_iter()
-            .find(|f| rect_contains(f.bounds.inset(tolerance), p))
+            .find(|f| f.bounds.inset(tolerance).contains(p))
     }
 
     pub(super) fn page_mut(&mut self) -> Option<&mut Page> {
@@ -190,23 +190,23 @@ impl SheetView {
     }
 
     pub(super) fn zoom_by(&mut self, factor: f32) {
-        let cx = self.viewport_w / 2.0;
-        let cy = self.viewport_h / 2.0;
+        let cx = self.viewport.width / 2.0;
+        let cy = self.viewport.height / 2.0;
         self.zoom_around(point(px(cx), px(cy)), factor);
     }
 
     pub(super) fn zoom_around(&mut self, screen: Point<Pixels>, factor: f32) {
         let model = self.model_at(screen);
-        let new_zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
-        if (new_zoom - self.zoom).abs() < 1e-6 {
+        let new_zoom = (self.viewport.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        if (new_zoom - self.viewport.zoom).abs() < 1e-6 {
             return;
         }
         let sx: f32 = screen.x.into();
         let sy: f32 = screen.y.into();
-        self.zoom = new_zoom;
-        self.fits = false;
-        self.ox = sx - model.x as f32 * new_zoom;
-        self.oy = sy - (self.sheet_h - model.y as f32) * new_zoom;
+        self.viewport.zoom = new_zoom;
+        self.viewport.fits = false;
+        self.viewport.ox = sx - model.x as f32 * new_zoom;
+        self.viewport.oy = sy - (self.viewport.sheet_h - model.y as f32) * new_zoom;
     }
 }
 
@@ -237,29 +237,4 @@ pub(super) fn route45(from: Pt, to: Pt) -> Vec<Pt> {
 
 pub(super) fn rect_intersects(a: Rect, b: Rect) -> bool {
     !(b.max_x() < a.x || b.x > a.max_x() || b.max_y() < a.y || b.y > a.max_y())
-}
-
-pub(super) fn rect_contains(r: Rect, p: Pt) -> bool {
-    p.x >= r.x && p.x <= r.max_x() && p.y >= r.y && p.y <= r.max_y()
-}
-
-/// Ray-casting point-in-polygon test.
-pub(super) fn point_in_polygon(p: Pt, poly: &[Pt]) -> bool {
-    if poly.len() < 3 {
-        return false;
-    }
-    let mut inside = false;
-    let mut j = poly.len() - 1;
-    for i in 0..poly.len() {
-        let a = poly[i];
-        let b = poly[j];
-        if (a.y > p.y) != (b.y > p.y) {
-            let x = a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x);
-            if p.x < x {
-                inside = !inside;
-            }
-        }
-        j = i;
-    }
-    inside
 }

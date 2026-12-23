@@ -48,13 +48,10 @@ impl SheetView {
         };
         let tidy = self.tidy_plan();
         let (width, color) = (self.ink_width, self.ink_color);
-        self.push_undo();
-        let changed = self
-            .page_mut()
-            .is_some_and(|page| apply(page, &tidy, which, width, color));
-        if !changed {
-            self.history.undo.pop();
-        }
+        self.edit(|this| {
+            this.page_mut()
+                .is_some_and(|page| apply(page, &tidy, which, width, color))
+        });
         cx.notify();
     }
 

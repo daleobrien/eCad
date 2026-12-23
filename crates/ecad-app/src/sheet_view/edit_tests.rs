@@ -60,7 +60,7 @@ fn view(drawing: Drawing, cx: &mut TestAppContext) -> Entity<SheetView> {
     view.update(cx, |view, _| {
         view.page_index = page;
         view.push_aside = false;
-        view.zoom = 10.0;
+        view.viewport.zoom = 10.0;
         view.ensure_board_footprints();
     });
     view
@@ -582,10 +582,10 @@ fn a_second_click_picks_the_via_in_a_pad(cx: &mut TestAppContext) {
 
 /// Route from `points[0]` on the top, its corners as given.
 fn begin(view: &mut SheetView, points: &[Pt]) {
-    view.routing = true;
+    view.take_up(Tool::Route(Stroke::default()));
     view.route_layer = CopperLayer::Top;
     view.begin_route(points[0]);
-    view.route_pending = points.to_vec();
+    view.tool.route_mut().unwrap().points = points.to_vec();
 }
 
 /// GND's way round the outside on the top.
@@ -607,7 +607,7 @@ fn a_route_drawn_is_a_track_with_its_record(cx: &mut TestAppContext) {
         let session = view.route_session.as_ref().unwrap();
         let made = (session.track, session.width);
         view.finish_route(cx);
-        assert!(view.route_pending.is_empty() && view.route_cursor.is_none());
+        assert!(view.tool.route_points().is_empty() && view.tool.route_cursor().is_none());
         made
     });
     let after = drawing_of(&view, cx);
@@ -710,7 +710,7 @@ fn a_route_that_pushed_copper_aside_moves_it_as_one_step(cx: &mut TestAppContext
         assert!(view.try_shove(Pt::new(9.0, 7.8)));
         let session = view.route_session.as_ref().unwrap();
         assert_eq!(session.pushed.len(), 1);
-        let made = (session.track, view.route_pending.clone());
+        let made = (session.track, view.tool.route_points().to_vec());
         view.finish_route(cx);
         made
     });
@@ -738,7 +738,7 @@ fn a_via_finishes_the_route_and_starts_the_next_layer(cx: &mut TestAppContext) {
         begin(view, &[G1, at]);
         view.add_via(cx);
         assert_eq!(view.route_layer, CopperLayer::Bottom);
-        assert_eq!(view.route_pending, [at]);
+        assert_eq!(view.tool.route_points(), [at]);
         assert!(view.route_session.is_some());
         went = Some((*view.drawing).clone());
     });
@@ -825,4 +825,54 @@ fn a_nets_guessed_class_is_stored_as_none(cx: &mut TestAppContext) {
     // Guessed already: nothing to do.
     class(&view, cx, ClassPick::Base(BaseClass::Ground));
     assert_eq!(steps(&view, cx), 3);
+}
+
+#[gpui::test]
+fn an_edit_that_changes_nothing_leaves_redo_and_the_saved_mark(cx: &mut TestAppContext) {
+    let before = crossed();
+    let view = view(before.clone(), cx);
+    view.update(cx, |view, _| {
+        let turn = |view: &mut SheetView| {
+            view.edit(|this| {
+                this.board_mut()
+                    .is_some_and(|board| !std::mem::replace(&mut board.teardrops, true))
+            })
+        };
+        assert!(turn(view) && view.dirty);
+        view.undo();
+        assert_eq!(*view.drawing, before);
+        view.dirty = false;
+        // Changed, but said not to be: put back as it was.
+        assert!(!view.edit(|this| {
+            this.board_mut().unwrap().teardrops = true;
+            false
+        }));
+        assert_eq!(*view.drawing, before);
+        assert!(!view.dirty);
+        view.redo();
+        assert!(view.board_ref().unwrap().teardrops);
+    });
+    assert_eq!(steps(&view, cx), 1);
+}
+
+#[gpui::test]
+fn taking_up_a_tool_puts_the_last_away(cx: &mut TestAppContext) {
+    let view = view(crossed(), cx);
+    view.update(cx, |view, cx| {
+        view.toggle_via_tool(cx);
+        view.set_wire_mode(true, cx);
+        assert!(view.tool.is_wire());
+        view.toggle_keepout_tool(cx);
+        assert!(matches!(view.tool, Tool::Outline { keepout: true, .. }));
+        // Pan moves the view part way through an outline.
+        view.perform(crate::toolbar::ToolbarItem::Pan, cx);
+        assert!(view.pan_mode && view.tool.is_outline());
+        view.toggle_routing(cx);
+        assert!(!view.pan_mode && view.tool.is_route());
+        // Only the wire tool goes when typing starts.
+        view.put_down_wire();
+        assert!(view.tool.is_route());
+        view.toggle_routing(cx);
+        assert_eq!(view.tool, Tool::Select);
+    });
 }

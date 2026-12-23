@@ -21,14 +21,15 @@ use uuid::Uuid;
 
 use crate::band::{finish, tighten, Style};
 use crate::board::{Board, CopperLayer, Track, Via};
-use crate::board_copper::{layer_bit, polygon_contains, segment_distance, BoardCopper};
+use crate::board_copper::{layer_bit, BoardCopper};
 use crate::copper_index::{Clash, Item, Shape};
 use crate::footprint::Footprint;
+use crate::geometry::{polygon_contains, segment_distance};
 use crate::geometry::{Geometry, Pt};
 use crate::laid::{record_again, LaidRoute, Laying, Reflowed};
 use crate::model::Drawing;
+use crate::request::Why;
 use crate::route::{bends, Router, Start};
-use crate::suggest::Why;
 use hull::{room, walk_round, Walk};
 
 /// The deepest push: what the new track moves is 1 deep, what that moves

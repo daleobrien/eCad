@@ -63,7 +63,7 @@ fn kind_choices() -> Vec<Choice<PadKind>> {
 impl SheetView {
     /// The settings of the footprint tool in hand, if one is.
     pub(crate) fn draft_tool_details(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let tool = self.draft_tool?;
+        let tool = self.tool.draft()?;
         let mut content = div().flex().flex_col().gap(px(3.0));
         match tool {
             DraftTool::Pad(_) => {
@@ -78,7 +78,7 @@ impl SheetView {
                     .into_iter()
                     .map(|p| Choice::text(format!("{p} mm"), p))
                     .collect();
-                let grid = self.draft_grid;
+                let grid = self.draft.grid;
                 content = content
                     .child(heading("Pad grid"))
                     .child(labelled(
@@ -87,9 +87,9 @@ impl SheetView {
                             cx,
                             "grid-kind",
                             kind_choices(),
-                            self.draft_grid_kind,
+                            self.draft.grid_kind,
                             |this, kind, cx| {
-                                this.draft_grid_kind = kind;
+                                this.draft.grid_kind = kind;
                                 cx.notify();
                             },
                         ),
@@ -97,21 +97,21 @@ impl SheetView {
                     .child(labelled(
                         "Across",
                         chooser(cx, "grid-columns", columns, grid.columns, |this, n, cx| {
-                            this.draft_grid.columns = n;
+                            this.draft.grid.columns = n;
                             cx.notify();
                         }),
                     ))
                     .child(labelled(
                         "Down",
                         chooser(cx, "grid-rows", rows, grid.rows, |this, n, cx| {
-                            this.draft_grid.rows = n;
+                            this.draft.grid.rows = n;
                             cx.notify();
                         }),
                     ))
                     .child(labelled(
                         "Pitch",
                         chooser(cx, "grid-pitch", pitches, grid.pitch, |this, p, cx| {
-                            this.draft_grid.pitch = p;
+                            this.draft.grid.pitch = p;
                             cx.notify();
                         }),
                     ))
@@ -125,9 +125,9 @@ impl SheetView {
                     cx,
                     "draft-layer",
                     layer_choices(),
-                    self.draft_layer,
+                    self.draft.layer,
                     |this, layer, cx| {
-                        let back = this.draft_back;
+                        let back = this.draft.back;
                         this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
                         cx.notify();
                     },
@@ -136,9 +136,9 @@ impl SheetView {
                     cx,
                     "draft-face",
                     face_choices(),
-                    self.draft_back,
+                    self.draft.back,
                     |this, back, cx| {
-                        let layer = this.draft_layer;
+                        let layer = this.draft.layer;
                         this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
                         cx.notify();
                     },

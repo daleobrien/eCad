@@ -189,14 +189,14 @@ impl SheetView {
             .into_any_element();
         let mut table = card().child(fold_heading(
             "pins-heading",
-            self.pins_open,
+            self.open.pins,
             "Pins",
             Some(summary(pins.len().to_string())),
             Some(eyes),
             cx,
-            |this| this.pins_open = !this.pins_open,
+            |this| this.open.pins = !this.open.pins,
         ));
-        if !self.pins_open {
+        if !self.open.pins {
             return Some(table);
         }
         for (index, pin) in pins {

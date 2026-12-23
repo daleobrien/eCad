@@ -1,8 +1,10 @@
 use super::*;
+use crate::board::CopperLayer;
 use crate::rules::{FabLimits, NetLimits};
 use crate::test_copper::{copper, pad};
 use crate::topo::{Guide, LayerPaint};
 use crate::tuning;
+use uuid::Uuid;
 
 const TOP: CopperLayer = CopperLayer::Top;
 
@@ -101,7 +103,7 @@ fn a_via_on_a_pad_is_part_of_the_pad_not_a_gap() {
         reason: "No way".into(),
         near: Some((Pt::new(10.0, 0.18), TOP)),
     };
-    let why = why::diagnose(&r, r.start_at(Pt::ORIGIN, TOP), 0.1, no);
+    let why = diagnose(&r, r.start_at(Pt::ORIGIN, TOP), 0.1, no);
     assert!(!why.reason.contains("a via"), "{}", why.reason);
     assert!(why.reason.contains("there's 0.40 mm"), "{}", why.reason);
 }

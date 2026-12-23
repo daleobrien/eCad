@@ -69,11 +69,11 @@ impl SheetView {
             return;
         }
         self.commit_edit(cx);
-        self.push_undo();
-        let trimmed = self.trim_in_place();
-        if trimmed.is_empty() {
-            self.history.undo.pop();
-        }
+        let mut trimmed = Trimmed::default();
+        self.edit(|this| {
+            trimmed = this.trim_in_place();
+            !trimmed.is_empty()
+        });
         self.lay_note = Some(trimmed.note());
         cx.notify();
     }
@@ -123,13 +123,6 @@ impl SheetView {
         if tracks + vias == 0 {
             return;
         }
-        self.push_undo();
-        self.replace_board_copper(drawing);
-        self.lay_note = Some(format!(
-            "Deleted {} and {}.",
-            counted(tracks, "track"),
-            counted(vias, "via")
-        ));
         cx.notify();
     }
 }

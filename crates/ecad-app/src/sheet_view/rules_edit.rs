@@ -138,9 +138,7 @@ impl SheetView {
     pub(super) fn start_rule_edit(&mut self, target: EditTarget, cx: &mut Context<Self>) {
         let text = self.rule_value_text(target);
         self.drag = Drag::Idle;
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         self.editing = Some(EditState {
             target,
             buffer: TextEdit::new(text),

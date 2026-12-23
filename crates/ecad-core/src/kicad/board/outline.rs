@@ -3,7 +3,7 @@
 //! into loops. The largest loop is the outline; loops inside it are cut-outs.
 
 use super::{arc_line, circle_line, is_footprint, open_polygon, pts_of, Frame, Notes};
-use crate::board_copper::polygon_contains;
+use crate::geometry::polygon_contains;
 use crate::geometry::Pt;
 use crate::kicad::footprint::xy;
 use crate::kicad::footprint_graphics::arc_points;

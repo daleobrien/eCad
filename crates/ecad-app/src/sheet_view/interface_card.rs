@@ -29,14 +29,14 @@ impl SheetView {
         };
         let mut card = card().child(fold_heading(
             "interfaces-heading",
-            self.interfaces_open,
+            self.open.interfaces,
             "Interfaces",
             Some(summary(headline)),
             None,
             cx,
-            |this| this.interfaces_open = !this.interfaces_open,
+            |this| this.open.interfaces = !this.open.interfaces,
         ));
-        if !self.interfaces_open {
+        if !self.open.interfaces {
             return card;
         }
         let quiet = |text: String| div().text_sm().text_color(rgb(QUIET)).child(text);

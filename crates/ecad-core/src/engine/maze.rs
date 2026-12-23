@@ -20,8 +20,8 @@ use crate::board_copper::layer_bit;
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::keepout::via_clear;
 use crate::laid::Laying;
+use crate::request::{diagnose, Request, Why};
 use crate::route::Start;
-use crate::suggest::{diagnose, Request, Why};
 use crate::topo::{Map, NoWay, Plan, Steer, OUTER};
 use crate::tuning;
 

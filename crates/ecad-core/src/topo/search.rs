@@ -9,7 +9,8 @@ use std::collections::{BinaryHeap, HashMap};
 
 use super::{Face, Leg, Map, Plan, Steer};
 use crate::board::CopperLayer;
-use crate::board_copper::{layer_bit, polygon_contains};
+use crate::board_copper::layer_bit;
+use crate::geometry::polygon_contains;
 use crate::geometry::{Geometry, Pt};
 use crate::route::{Router, Start};
 use crate::tuning;

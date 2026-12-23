@@ -25,6 +25,7 @@ use crate::board_copper::BoardCopper;
 use crate::connections::{Connection, Connections, End};
 use crate::fnv::Fnv;
 use crate::footprint::Footprint;
+use crate::geometry::path_length;
 use crate::lengths::lengths;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
@@ -189,7 +190,7 @@ pub(super) fn board_of(drawing: &Drawing) -> Option<&Board> {
 }
 
 pub(super) fn length_of(track: &Track) -> f64 {
-    track.points.windows(2).map(|w| w[0].distance(w[1])).sum()
+    path_length(&track.points)
 }
 
 fn may_route(drawing: &Drawing, netlist: &Netlist, copper: &BoardCopper) -> Vec<Connection> {

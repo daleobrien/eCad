@@ -17,27 +17,38 @@ impl SheetView {
             self.set_bus_mode(true, cx);
             return;
         }
-        let again = self.placing == Some(kind);
-        self.set_wire_mode(false, cx);
-        self.no_connect_mode = false;
-        self.placing = (!again).then_some(kind);
-        self.placing_shown = false;
+        let again = self.placing() == Some(kind);
+        self.take_up(match again {
+            true => Tool::Select,
+            false => Tool::Place { kind, shown: false },
+        });
         cx.notify();
     }
 
     /// Put away the shape being placed. Returns whether there was one.
     pub(crate) fn cancel_placing(&mut self) -> bool {
-        self.placing_shown = false;
-        self.placing.take().is_some()
+        let placing = self.placing().is_some();
+        if placing {
+            self.tool = Tool::Select;
+        }
+        placing
+    }
+
+    /// The kind of shape being placed.
+    pub(crate) fn placing(&self) -> Option<PrimitiveKind> {
+        match self.tool {
+            Tool::Place { kind, .. } => Some(kind),
+            _ => None,
+        }
     }
 
     /// Follow the pointer with the shape being placed; it hides over panels.
     pub(crate) fn placing_move(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        if self.placing.is_none() {
-            return;
+        let over = !self.in_chrome(position);
+        if let Tool::Place { shown, .. } = &mut self.tool {
+            *shown = over;
+            cx.notify();
         }
-        self.placing_shown = !self.in_chrome(position);
-        cx.notify();
     }
 
     /// Drop the shape being placed at `position`. Returns whether one was.
@@ -46,10 +57,10 @@ impl SheetView {
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(kind) = self.placing.take() else {
+        let Some(kind) = self.placing() else {
             return false;
         };
-        self.placing_shown = false;
+        self.tool = Tool::Select;
         let at = library::landing_point(&self.view(), position);
         self.place_at(kind, at, cx);
         true
@@ -58,7 +69,9 @@ impl SheetView {
     /// The shape being placed, while the pointer is over the sheet, to draw
     /// with the library's drag preview.
     pub(crate) fn placing_preview(&self) -> Option<Part> {
-        let kind = self.placing.filter(|_| self.placing_shown)?;
+        let Tool::Place { kind, shown: true } = self.tool else {
+            return None;
+        };
         Some(Part::new(vec![self.new_item(kind, Pt::ORIGIN)], None))
     }
 
@@ -85,9 +98,7 @@ impl SheetView {
         }
         self.selection.clear();
         self.selection.insert(id);
-        self.wire_mode = false;
-        self.pending.clear();
-        self.wire_cursor = None;
+        self.put_down_wire();
         cx.notify();
     }
 }

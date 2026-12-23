@@ -3,8 +3,8 @@
 
 use std::collections::HashSet;
 
-use ecad_core::board_copper::polygon_contains;
 use ecad_core::draw_track::{draw_track, DrawRefused};
+use ecad_core::geometry::polygon_contains;
 use ecad_core::geometry::Pt;
 use ecad_core::laid::settle;
 use ecad_core::trim::{remove_net_copper, trim_dead_copper};

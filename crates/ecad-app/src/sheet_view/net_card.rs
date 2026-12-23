@@ -191,7 +191,7 @@ impl SheetView {
         ));
         let hint = "Blue: the board's track width and gap. Hover for why; click to set by hand.";
 
-        let open = self.net_pins_open;
+        let open = self.open.net_pins;
         let pins_summary = summary(match net.pins.len() {
             0 => "none".to_string(),
             _ => net.pins.join(", "),
@@ -228,7 +228,7 @@ impl SheetView {
                     Some(pins_summary),
                     None,
                     cx,
-                    |this| this.net_pins_open = !this.net_pins_open,
+                    |this| this.open.net_pins = !this.open.net_pins,
                 ))
                 .child(pins),
         )

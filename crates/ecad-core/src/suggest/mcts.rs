@@ -11,10 +11,10 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use super::candidates::figures_of;
-use super::neck::may_narrow;
 use super::rip_up::{distance, net_of};
 use super::{grow, joined, plan_connection_in, put, Pours, Request, Suggestion, Why};
 use crate::connections::End;
+use crate::engine::neck::may_narrow;
 use crate::engine::{default_engine, RouteEngine};
 use crate::footprint::Footprint;
 use crate::laid::Laying;

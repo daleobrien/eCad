@@ -15,11 +15,11 @@ use ecad_core::tuning;
 use super::grade::{tables, Row};
 use super::{planted, text, Case};
 use crate::board::Ready;
+use crate::flags::Flags;
 use crate::judge::Judged;
 use crate::picture::{self, Pictures};
 use crate::result::{rounded, Budget, ResultLine, RunHeader};
 use crate::routers::Router;
-use crate::Flags;
 
 /// What `run.json` has as its corpus.
 const CORPUS: &str = "cases";
@@ -29,7 +29,7 @@ const WITNESS: &str = "witness";
 
 /// `cases`: see the module's doc.
 pub fn cases(flags: &Flags) -> Result<()> {
-    if let Some(tuning) = crate::settings(flags)? {
+    if let Some(tuning) = crate::flags::settings(flags)? {
         if tuning::set(tuning).is_err() {
             bail!("routing's tuning was read before --settings was");
         }
@@ -59,7 +59,7 @@ pub fn cases(flags: &Flags) -> Result<()> {
     let at_once: usize = flags.number("jobs", (cores / 2).max(1))?;
     let pictures = flags.pictures()?;
     let name = flags.get("name").unwrap_or("cases");
-    let out = crate::evals_dir().join(name);
+    let out = crate::system::evals_dir().join(name);
     // A run of cases is quick, so one of the same name is written over;
     // a run of the corpus never is.
     if let Ok(old) = std::fs::read_to_string(out.join("run.json")) {
@@ -76,19 +76,19 @@ pub fn cases(flags: &Flags) -> Result<()> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
     let header = RunHeader {
         name: name.to_string(),
-        ecad_commit: crate::git(repo, &["rev-parse", "HEAD"]),
-        ecad_dirty: !crate::git(repo, &["status", "--porcelain"]).is_empty(),
+        ecad_commit: crate::system::git(repo, &["rev-parse", "HEAD"]),
+        ecad_dirty: !crate::system::git(repo, &["status", "--porcelain"]).is_empty(),
         corpus: CORPUS.into(),
         routers: routers.iter().map(|r| r.name().to_string()).collect(),
         budget: budget.clone(),
         jobs: at_once,
         repeat: 1,
         settings: tuning::current().changes(),
-        machine: crate::machine(),
-        started: crate::now_utc(),
+        machine: crate::system::machine(),
+        started: crate::system::now_utc(),
         ..RunHeader::default()
     };
-    crate::write_whole(
+    crate::system::write_whole(
         &out.join("run.json"),
         &serde_json::to_string_pretty(&header)?,
     )?;
@@ -102,7 +102,7 @@ pub fn cases(flags: &Flags) -> Result<()> {
             if pictures == Pictures::All {
                 let title = format!("{} · {WITNESS} · {}", case.id, case.why);
                 let path = out.join("svg").join(format!("{}.{WITNESS}.svg", case.id));
-                crate::write_whole(&path, &picture::draw(&judged, &title))?;
+                crate::system::write_whole(&path, &picture::draw(&judged, &title))?;
             }
             let line = witness_line(case, &ready, &judged);
             Ok((ready, line))
@@ -149,7 +149,7 @@ pub fn cases(flags: &Flags) -> Result<()> {
         text.push_str(&serde_json::to_string(line)?);
         text.push('\n');
     }
-    crate::write_whole(&out.join("results.jsonl"), &text)?;
+    crate::system::write_whole(&out.join("results.jsonl"), &text)?;
     let rows: Vec<Row> = cases
         .iter()
         .zip(ready)
@@ -162,7 +162,7 @@ pub fn cases(flags: &Flags) -> Result<()> {
         .collect();
     let names: Vec<&str> = routers.iter().map(|r| r.name()).collect();
     let report = tables(&rows, &names);
-    crate::write_whole(&out.join("cases.md"), &report)?;
+    crate::system::write_whole(&out.join("cases.md"), &report)?;
     print!("{report}");
     Ok(())
 }
@@ -176,12 +176,12 @@ pub fn route_case(
     picture: Option<(&Path, Pictures)>,
 ) -> ResultLine {
     let routed = catch_unwind(AssertUnwindSafe(|| {
-        crate::route_and_judge(ready, router, budget, picture, &case.id)
+        crate::commands::one::route_and_judge(ready, router, budget, picture, &case.id)
     }));
     let mut line = routed.unwrap_or_else(|panic| ResultLine {
         router: router.name().to_string(),
         status: "panicked".into(),
-        error: Some(crate::panic_message(&*panic)),
+        error: Some(crate::system::panic_message(&*panic)),
         wanted: ready.wanted.len(),
         ..ResultLine::default()
     });

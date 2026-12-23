@@ -780,6 +780,18 @@ mm". The ⇄ button makes it: the schematic's pins
 are renumbered (a gate swap trades the two units), the wiring stays where
 it is, and the board's connections follow, as one undo.
 
+**Swap all** makes the best swap, works the connections out again, and
+goes on until none is left that helps, as one undo; the card then says how
+many it made and what they did ("Made 9 swaps: 37 crossings to 18, 1387 mm
+to 1376."). Where swaps delete tracks, it routes what they open again,
+every engine every way, and keeps that only if the whole board is better
+for it (rules broken, then connections open, then length, vias and
+bends): all of them together, or else one at a time. So on a routed board
+some may still be listed when it's done: a swap is listed by straight
+lines, and those left don't make the routed board better. Tracks drawn or
+changed by hand stay. The toolbar has **Stop**, which leaves the board as
+it was. It's in Cmd-K too.
+
 A pad that's already routed can swap too. Tracks have no net of their
 own, so a track left on a pad that moved would join two nets: the swap
 deletes each run of tracks and vias from a moved pad up to the next pad
@@ -1209,8 +1221,9 @@ the same control: a grey strip with the chosen option raised in white.
   outline of its own (a copy of the board's) to drag; **Fill the whole
   board** goes back. A pour counts as copper: pads, tracks and vias its
   fill reaches are joined, so connections made through a pour drop out of
-  the ratsnest and Design Check (until a refill lands, a pour joins its
-  net's pads inside its outline). A picked pour's details also offer
+  the ratsnest and Design Check. Until a refill lands the last fill counts
+  (a new pour, or one whose net or layer changed, joins its net's pads
+  inside its outline). A picked pour's details also offer
   **Stitching vias**: pick a spacing (2.5, 5 or 10 mm) and **Suggest**
   shows rings where vias would join it to its net's pours on other layers,
   on a grid across it and closer together along the board's edge, each

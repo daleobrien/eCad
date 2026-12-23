@@ -7,11 +7,11 @@
 
 use std::collections::HashMap;
 
-use ecad_core::connections::Connections;
+use ecad_core::connections::{Connection, Connections};
 use ecad_core::engine::engines;
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size, Unit};
-use ecad_core::suggest::{breed, improve, Breed, Improve, Improved};
+use ecad_core::suggest::{breed, improve, lay, suggest, swap_all, Breed, Improve, Improved};
 use ecad_core::swaps::{self, Swap};
 use ecad_core::units::group_id;
 use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Pt, Track};
@@ -678,4 +678,75 @@ fn improve_swaps_routed_twins_and_leaves_the_vias_joining_them() {
     assert!(out.better());
     assert_eq!((out.after.open, out.after.broken), (0, 0));
     assert!(out.after.length < out.before.length);
+}
+
+#[test]
+fn swap_all_leaves_no_swap_that_deletes_nothing() {
+    let sets = vec![vec![1, 3], vec![2, 4]];
+    let boards = [crossed(Vec::new()), crossed(vec![vec![1, 2]])];
+    let (twin_board, twin_prints, ..) = twins(sets);
+    let boards = boards
+        .into_iter()
+        .map(|(d, f, _)| (d, f))
+        .chain([(twin_board, twin_prints)]);
+    for (drawing, footprints) in boards {
+        let all = swap_all(&drawing, &footprints, engines(), &mut || true).unwrap();
+        assert!(all.made > 0);
+        assert_eq!(all.after.crossings, crossings(&all.drawing, &footprints));
+        assert!(all.after.crossings < all.before.crossings);
+        assert!(!all.drawing.swapped.is_empty(), "to review");
+        let copper = BoardCopper::new(&all.drawing, &footprints);
+        assert!(swaps::suggest(&all.drawing, &copper).is_empty());
+        // Again, there's nothing to do; stopped, nothing's given.
+        let again = swap_all(&all.drawing, &footprints, engines(), &mut || true).unwrap();
+        assert_eq!((again.made, again.drawing == all.drawing), (0, true));
+        assert!(swap_all(&drawing, &footprints, engines(), &mut || false).is_none());
+    }
+}
+
+#[test]
+fn swap_all_leaves_tracks_drawn_by_hand() {
+    let (mut drawing, footprints, _) = crossed(Vec::new());
+    let board = drawing.pages[1].board.as_mut().unwrap();
+    let ends = vec![Pt::new(10.0, 9.0), Pt::new(30.0, 11.0)];
+    board.tracks.push(Track::new(CopperLayer::Top, 0.25, ends));
+    let copper = BoardCopper::new(&drawing, &footprints);
+    let found = swaps::suggest(&drawing, &copper);
+    assert!(found.iter().all(|s| s.rips()));
+    let all = swap_all(&drawing, &footprints, engines(), &mut || true).unwrap();
+    assert_eq!((all.made, all.put_back), (0, false));
+    assert!(all.drawing == drawing);
+}
+
+#[test]
+fn swap_all_swaps_routed_pins_and_routes_them_again() {
+    let (mut drawing, footprints, _) = crossed(Vec::new());
+    let open = |d: &Drawing| Connections::new(&BoardCopper::new(d, &footprints));
+    let ends = |c: &Connection| (c.from.clone(), c.to.clone());
+    let wanted: Vec<_> = open(&drawing).list.iter().map(ends).collect();
+    let found = suggest(&drawing, &footprints, &wanted);
+    assert_eq!(lay(&mut drawing, &found), 2);
+    let all = swap_all(&drawing, &footprints, engines(), &mut || true).unwrap();
+    assert_eq!((all.made, all.routed), (1, 2), "{:?}", all.scores);
+    let (was, is) = all.scores.unwrap();
+    assert!(is.length < was.length && is.open == 0 && is.broken == 0);
+    assert!(open(&all.drawing).list.is_empty());
+    // Pressed again it changes nothing, whatever's still listed.
+    let again = swap_all(&all.drawing, &footprints, engines(), &mut || true).unwrap();
+    assert!(again.drawing == all.drawing);
+    // Stopped anywhere, nothing's given.
+    let mut steps = 0;
+    swap_all(&drawing, &footprints, engines(), &mut || {
+        steps += 1;
+        true
+    });
+    for at in 1..=steps {
+        let mut n = 0;
+        let mut go_on = || {
+            n += 1;
+            n < at
+        };
+        let stopped = swap_all(&drawing, &footprints, engines(), &mut go_on);
+        assert!(stopped.is_none(), "at {at} of {steps}");
+    }
 }

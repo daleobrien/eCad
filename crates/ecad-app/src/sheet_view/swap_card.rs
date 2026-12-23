@@ -2,7 +2,8 @@
 //! lists the swaps that would leave the board's connections crossing less
 //! (or shorter), each made with one click as one undo, deleting the
 //! tracks a routed pin's swap would leave on the wrong net (or deleting
-//! them and routing those nets again); a part's **Pin
+//! them and routing those nets again), or with **Swap all** made over and
+//! over, routing again what they open, while the board is better for it; a part's **Pin
 //! swaps** card says which of its pins can trade places; and **Swaps to
 //! review** lists the swaps made, whose pins show on the sheet until
 //! they're marked reviewed. See [`ecad_core::swaps`].
@@ -11,10 +12,12 @@ use std::rc::Rc;
 
 use super::cards::{card, icon_button};
 use super::rules_panel::quiet;
-use super::segmented::action_button;
+use super::segmented::{action_button, action_button_at};
 use super::*;
 use std::collections::HashSet;
 
+use ecad_core::suggest::job::engine_order;
+use ecad_core::suggest::{swap_all, SwappedAll};
 use ecad_core::swaps::{self, Suggestion};
 
 /// Suggestions listed.
@@ -81,11 +84,23 @@ impl SheetView {
         if found.is_empty() {
             return None;
         }
+        let all = action_button_at(cx, "swap-all", 0, "Swap all", false, Self::start_swap_all)
+            .tooltip(super::help::help_tip(
+                "Swap all",
+                "Make the best swap, look again, and go on until none is left, as one undo. Tracks swaps delete are routed again, and that's kept only if the whole board is better for it.",
+            ));
         let mut out = div().flex().flex_col().gap(px(3.0)).pt(px(4.0)).child(
             div()
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child("Swaps"),
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Swaps"),
+                )
+                .child(all),
         );
         for (i, suggestion) in found.iter().take(SHOWN).enumerate() {
             let ripped = suggestion.rip_short();
@@ -292,6 +307,48 @@ impl SheetView {
         cx.notify();
     }
 
+    /// **Swap all**: make the swaps suggested, best first, until none is
+    /// left, routing again what they open while the board is better for it
+    /// ([`swap_all`]), away from the screen; as one undo.
+    pub(crate) fn start_swap_all(&mut self, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
+        self.settle_now();
+        self.ensure_board_footprints();
+        self.stop_routing();
+        // As the first save would, which would leave the swaps behind.
+        self.keep_footprints();
+        self.lay_note = None;
+        let drawing = self.drawing.clone();
+        let footprints = self.derived().footprints.clone();
+        let engines = engine_order(self.route_engine());
+        self.run_routing(
+            "Swapping",
+            0,
+            move |progress| swap_all(&drawing, &footprints, &engines, &mut || !progress.stopped()),
+            |view, found, current, cx| view.swapped_all(found, current, cx),
+            cx,
+        );
+        cx.notify();
+    }
+
+    fn swapped_all(&mut self, found: Option<SwappedAll>, current: bool, cx: &mut Context<Self>) {
+        let Some(found) = found else {
+            return;
+        };
+        self.lay_note = Some(if !current {
+            "The drawing changed while swapping, so nothing was swapped.".into()
+        } else {
+            swapped_note(&found)
+        });
+        if current && found.made > 0 {
+            self.edit(|this| {
+                this.drawing = Arc::new(found.drawing);
+                true
+            });
+        }
+        cx.notify();
+    }
+
     /// Mark the notes at `indices` reviewed, as one undo.
     fn swap_group_reviewed(&mut self, indices: &[usize], cx: &mut Context<Self>) {
         self.commit_edit(cx);
@@ -343,5 +400,40 @@ impl SheetView {
             changed |= swaps::set_sets(drawing, twin, sets);
         }
         changed
+    }
+}
+
+/// What Swap all did: "Made 9 swaps: 37 crossings to 18, 1387 mm to 1376.",
+/// or on a routed board "Made 15 swaps and routed 39 again: 1386 mm to
+/// 1376, 71 vias to 69."
+fn swapped_note(found: &SwappedAll) -> String {
+    if found.made == 0 {
+        return if found.put_back {
+            "Swapped and routed again, but the board was no better for it, so nothing was changed."
+                .into()
+        } else {
+            "No swaps to make: those listed need tracks gone that were drawn by hand or have a length to keep.".into()
+        };
+    }
+    let swaps = match found.made {
+        1 => "1 swap".to_string(),
+        n => format!("{n} swaps"),
+    };
+    let (before, after) = (found.before, found.after);
+    match &found.scores {
+        Some((was, is)) if found.routed > 0 => {
+            let open = match is.open {
+                0 => String::new(),
+                n => format!(", {n} still to route"),
+            };
+            format!(
+                "Made {swaps} and routed {} again: {:.0} mm to {:.0}, {} vias to {}{open}.",
+                found.routed, was.length, is.length, was.vias, is.vias
+            )
+        }
+        _ => format!(
+            "Made {swaps}: {} crossings to {}, {:.0} mm to {:.0}.",
+            before.crossings, after.crossings, before.length, after.length
+        ),
     }
 }

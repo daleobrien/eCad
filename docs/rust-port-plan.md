@@ -2608,3 +2608,16 @@ history.
 - Improve doesn't draw its best board as it goes.
 - No saved field.
 - Tests: `candidates_card/tests.rs` (`moving_the_view_and_saving_it_leaves_the_run_going`, `the_run_is_drawn_as_it_goes`), `suggest/job/tests.rs` (`the_first_way_can_be_seen_growing`).
+
+### 2026-12-23 — No flash of connections while pours refill, and Swap all
+
+- After an edit, a swap say, connections made through a pour on another layer showed as unrouted until the refill landed: with no fills to go by, a pour joins only its net's pads on its own layer, not vias. Now the last fills count until then (`SheetView::standing_fills`), in the ratsnest and in Design Check (`fills_to_check`). A pour whose net or layer changed doesn't stand in.
+- A pad that has just been put on a pour's net can still show as unrouted until the refill, as the last fill keeps clear of it.
+- On 36Keys routed, with a ground and a supply pour, the first swap listed showed 26 connections to route and then 6; now 6 at once.
+- **Swap all**, beside Swaps in the Connections card and in Cmd-K (`suggest::swap_all`, `SheetView::start_swap_all`): makes the best swap over and over until none is left, on a background thread, as one undo.
+- Swaps that delete tracks go in rounds: swapped until none is left, what they opened routed again every way, and kept only if the whole board scores better, as Improve scores it; else the swaps are tried one at a time and the first that's better is kept. Swapping and routing until none is listed never ends: on 36Keys 20 swaps were listed, then after each round 7, 7, 11, 12, 31, and the board got worse from the second.
+- Copper drawn or changed by hand, and nets with a pair or a length to keep, stay, as in Improve.
+- 36Keys unrouted: 9 swaps, 37 crossings to 18, in 54 ms. Routed: 3 swaps, 1386 mm to 1382, 187 bends to 178, in 5.5 s; pressed again, nothing changes.
+- The Connections card said "Length -0" with nothing left to route.
+- No saved field. Not in the server's commands.
+- Tests: `sheet_view/edit_tests.rs` (`a_refill_leaves_pads_joined_through_a_pour`, `swap_all_is_one_step`), `tests/swaps.rs` (`swap_all_leaves_no_swap_that_deletes_nothing`, `swap_all_leaves_tracks_drawn_by_hand`, `swap_all_swaps_routed_pins_and_routes_them_again`).

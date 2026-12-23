@@ -8,8 +8,8 @@
 //! was made from by a weak pointer, which an edit (`Arc::make_mut`) or an
 //! undo leaves behind, and the footprints by how many are loaded. Unlike
 //! the report it's worked out again during a drag, so the ratsnest follows
-//! the part. Once the pours' fills are up to date, the copper counts them:
-//! pads joined only through a pour aren't left to route.
+//! the part. The copper counts the pours' fills, the last ones until a
+//! refill lands: pads joined only through a pour aren't left to route.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -53,8 +53,8 @@ pub(crate) struct DerivedCache(RefCell<Option<Cached>>);
 struct Cached {
     drawing: Weak<Drawing>,
     footprints: (usize, usize),
-    /// The pours' fills it counted, if they were up to date.
-    filled: Option<usize>,
+    /// The pours' fills when it was made ([`SheetView::fills_made`]).
+    filled: usize,
     derived: Rc<Derived>,
 }
 
@@ -68,8 +68,7 @@ impl SheetView {
     /// What's worked out from the drawing as it is now.
     pub(crate) fn derived(&self) -> Rc<Derived> {
         let footprints = self.footprints_loaded();
-        let fills = self.current_fills();
-        let filled = fills.as_ref().map(|f| Arc::as_ptr(f) as usize);
+        let filled = self.fills_made();
         if let Some(cached) = self.derived_cache.0.borrow().as_ref() {
             let same = cached
                 .drawing
@@ -79,8 +78,8 @@ impl SheetView {
                 return cached.derived.clone();
             }
         }
-        let fills = fills.as_deref().map(Vec::as_slice);
-        let derived = Rc::new(work_out(&self.drawing, &self.footprint_cache, fills));
+        let fills = self.standing_fills();
+        let derived = Rc::new(work_out(&self.drawing, &self.footprint_cache, &fills));
         *self.derived_cache.0.borrow_mut() = Some(Cached {
             drawing: Arc::downgrade(&self.drawing),
             footprints,
@@ -102,14 +101,10 @@ impl SheetView {
     }
 }
 
-fn work_out(
-    drawing: &Drawing,
-    cache: &ecad_core::footprints::Cache,
-    fills: Option<&[Fill]>,
-) -> Derived {
+fn work_out(drawing: &Drawing, cache: &ecad_core::footprints::Cache, fills: &[Fill]) -> Derived {
     let footprints = ecad_core::footprints::found(cache);
     Derived {
-        core: ecad_core::derived::Derived::work_out(drawing, footprints, fills),
+        core: ecad_core::derived::Derived::work_out(drawing, footprints, Some(fills)),
         swaps: RefCell::new(None),
         twins: RefCell::new(None),
         nudges: RefCell::new(None),

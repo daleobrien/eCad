@@ -891,3 +891,83 @@ fn deleting_all_copper_is_one_step(cx: &mut TestAppContext) {
     view.update(cx, |view, _| view.undo());
     assert_eq!(drawing_of(&view, cx), before);
 }
+
+/// Two pads joined by vias to a pour on the other side stay joined while
+/// the pour refills after an edit.
+#[gpui::test]
+fn a_refill_leaves_pads_joined_through_a_pour(cx: &mut TestAppContext) {
+    let mut drawing = crossed();
+    let board = board_in(&mut drawing);
+    for at in [G1, G2] {
+        board.vias.push(Via {
+            id: Uuid::new_v4(),
+            at,
+            drill: 0.3,
+            diameter: 0.6,
+            span: None,
+            net: None,
+        });
+    }
+    let pour = ecad_core::board::Zone::new("GND", ecad_core::CopperLayer::Bottom);
+    board.zones.push(pour);
+    let view = view(drawing, cx);
+    let open = |view: &mut SheetView| view.derived().connections.list.len();
+    let unrouted = |view: &mut SheetView| {
+        let report = view.check_report();
+        let text = |i: &ecad_core::checks::Issue| format!("{i:?}");
+        let mut issues: Vec<String> = report.open.iter().map(text).collect();
+        issues.sort();
+        issues
+    };
+    view.update(cx, |view, cx| {
+        assert!(view.pour_fills(cx).1, "a refill is under way");
+    });
+    cx.run_until_parked();
+    let before = view.update(cx, |view, cx| {
+        assert!(!view.pour_fills(cx).1);
+        assert_eq!(open(view), 1, "only /A is left");
+        unrouted(view)
+    });
+    view.update(cx, |view, cx| {
+        view.edit(|this| {
+            board_in(Arc::make_mut(&mut this.drawing)).teardrops = true;
+            true
+        });
+        assert!(view.pour_fills(cx).1, "behind the drawing");
+        assert_eq!(open(view), 1);
+        assert_eq!(unrouted(view), before);
+    });
+    cx.run_until_parked();
+    // A pour whose net changes doesn't stand in with its old fill.
+    view.update(cx, |view, cx| {
+        view.pour_fills(cx);
+        view.edit(|this| {
+            board_in(Arc::make_mut(&mut this.drawing)).zones[0].net = "/A".into();
+            true
+        });
+        assert!(view.standing_fills().is_empty());
+        assert_eq!(open(view), 2);
+    });
+}
+
+/// Swap all makes its swaps as one undo step.
+#[gpui::test]
+fn swap_all_is_one_step(cx: &mut TestAppContext) {
+    let view = view(crossed(), cx);
+    let before = view.update(cx, |view, cx| {
+        assert_eq!(view.routability().crossings, 1);
+        view.start_swap_all(cx);
+        view.drawing.clone()
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    assert_eq!(steps(&view, cx), 1);
+    view.update(cx, |view, _| {
+        assert_eq!(view.routability().crossings, 0);
+        assert!(view.lay_note.as_deref().unwrap().starts_with("Made "));
+        assert!(view.dirty && !view.drawing.swapped.is_empty());
+        view.undo();
+        assert!(*view.drawing == *before);
+    });
+}

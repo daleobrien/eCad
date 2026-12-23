@@ -19,8 +19,8 @@ use ecad_core::checks::{run, Fix, Place, Report};
 pub(crate) struct Checked {
     drawing: Weak<Drawing>,
     footprints: (usize, usize),
-    /// The pours' fills it counted, if they were up to date.
-    filled: Option<usize>,
+    /// The pours' fills when it was made ([`SheetView::fills_made`]).
+    filled: usize,
     report: Rc<Report>,
 }
 
@@ -33,8 +33,7 @@ impl SheetView {
     /// Design Check's report on the drawing as it is now.
     pub(crate) fn check_report(&mut self) -> Rc<Report> {
         let footprints = self.footprints_loaded();
-        let fills = self.current_fills();
-        let filled = fills.as_ref().map(|f| Arc::as_ptr(f) as usize);
+        let filled = self.fills_made();
         if let Some(checked) = &self.checked {
             let same = checked
                 .drawing
@@ -48,9 +47,11 @@ impl SheetView {
                 return checked.report.clone();
             }
         }
+        let derived = self.derived();
+        let fills = self.fills_to_check(&derived.netlist);
         let report = Rc::new(run(
             &self.drawing,
-            &self.derived().footprints,
+            &derived.footprints,
             fills.as_deref().map(Vec::as_slice),
         ));
         self.checked = Some(Checked {

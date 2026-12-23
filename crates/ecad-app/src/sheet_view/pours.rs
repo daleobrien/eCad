@@ -3,11 +3,17 @@
 //! fills stay on screen, faded, until the new ones land. One refill runs at
 //! a time; if the drawing has moved on by the time it lands, the next look
 //! starts another, so the fills catch up with the last edit.
+//!
+//! Meanwhile the last fills stand in for the new ones in what's worked out
+//! too ([`SheetView::standing_fills`]): the ratsnest and Design Check. With
+//! none, every pad reaching a pour through a via would show as unrouted
+//! until the refill landed.
 
 use std::sync::Weak;
 
 use super::*;
 use ecad_core::pour::{fill_board, Fill};
+use ecad_core::{CopperLayer, Netlist};
 
 /// The fills, and what they were made from.
 #[derive(Default)]
@@ -15,6 +21,8 @@ pub(crate) struct PourState {
     fills: Arc<Vec<Fill>>,
     made_from: Weak<Drawing>,
     footprints: (usize, usize),
+    /// Each pour's net and layer when it was filled.
+    zones: HashMap<Uuid, (String, CopperLayer)>,
     /// Whether a refill is under way.
     running: bool,
 }
@@ -58,6 +66,10 @@ impl SheetView {
         let drawing = self.drawing.clone();
         let loaded = self.derived().footprints.clone();
         let made_from = Arc::downgrade(&self.drawing);
+        let zones = self.board_ref().map_or(HashMap::new(), |board| {
+            let zone = |z: &ecad_core::board::Zone| (z.id, (z.net.clone(), z.layer));
+            board.zones.iter().map(zone).collect()
+        });
         self.pours.running = true;
         let task = cx
             .background_executor()
@@ -70,6 +82,7 @@ impl SheetView {
                         fills: Arc::new(fills),
                         made_from,
                         footprints,
+                        zones,
                         running: false,
                     };
                     cx.notify();
@@ -89,6 +102,47 @@ impl SheetView {
             .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
             && self.pours.footprints == self.footprints_loaded();
         current.then(|| self.pours.fills.clone())
+    }
+
+    /// The fills to work with: up to date, or the last ones until the
+    /// refill lands, leaving out those of pours that have since changed net
+    /// or layer (or gone). A pour with none here joins its net's pads
+    /// inside its outline.
+    pub(crate) fn standing_fills(&self) -> Arc<Vec<Fill>> {
+        if let Some(fills) = self.current_fills() {
+            return fills;
+        }
+        let zones = self.board_ref().map_or(&[][..], |board| &board.zones);
+        let stands = |fill: &&Fill| {
+            let was = self.pours.zones.get(&fill.zone);
+            zones.iter().any(|z| {
+                z.id == fill.zone && was.is_some_and(|(net, l)| *net == z.net && *l == z.layer)
+            })
+        };
+        if self.pours.fills.iter().all(|fill| stands(&fill)) {
+            return self.pours.fills.clone();
+        }
+        Arc::new(self.pours.fills.iter().filter(stands).cloned().collect())
+    }
+
+    /// [`Self::standing_fills`] for Design Check, which looks at the fills
+    /// themselves: their nets as `netlist` numbers them. `None` while a
+    /// pour has no fill yet.
+    pub(crate) fn fills_to_check(&self, netlist: &Netlist) -> Option<Arc<Vec<Fill>>> {
+        if let Some(fills) = self.current_fills() {
+            return Some(fills);
+        }
+        let mut fills = (*self.standing_fills()).clone();
+        for zone in self.board_ref().map_or(&[][..], |board| &board.zones) {
+            let fill = fills.iter_mut().find(|fill| fill.zone == zone.id)?;
+            fill.net = netlist.nets.iter().position(|net| net.name == zone.net);
+        }
+        Some(Arc::new(fills))
+    }
+
+    /// Which fills were last worked out, to know when others have been.
+    pub(crate) fn fills_made(&self) -> usize {
+        Arc::as_ptr(&self.pours.fills) as usize
     }
 
     /// The fills as last worked out, without starting a refill.

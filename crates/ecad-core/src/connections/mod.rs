@@ -126,7 +126,8 @@ impl Connections {
         Routability {
             unrouted: self.list.len(),
             crossings: self.crossings.len(),
-            length: self.list.iter().map(Connection::length).sum(),
+            // An empty f64 sum is -0.0, which prints as "-0".
+            length: self.list.iter().map(Connection::length).sum::<f64>() + 0.0,
         }
     }
 

@@ -2652,3 +2652,9 @@ history.
 - A drawing left on Route opened again on Layers: the view kept only the old tabs' names, and Route, Pours and Cost all fold onto Board. It now keeps the panel's own id too (`ViewState::activity`, `Activity::opened`).
 - Drawing revision 2 (of version 3). `toggle-vias-in-pads` in Cmd-K. Not in the server's commands, but it routes by what the drawing says.
 - Tests: `tests/stacked_pads.rs` (`with_vias_kept_out_of_pads_the_via_goes_beside_them`), `tests/pour_link.rs` (`a_pad_boxed_in_takes_a_via_in_the_pad`), `tests/format.rs` (`revision_two_of_version_three_keeps_vias_out_of_pads`, `a_view_from_before_the_routing_options_has_them_open`), `sheet_view/edit_tests.rs` (`keeping_vias_out_of_pads_is_one_undo`, `the_route_panel_opens_as_it_was_left`), `activity.rs` (`a_saved_activity_opens_again`).
+
+### 2026-12-24 — Options in a card of its own
+
+- Folding **Connections** in the Route activity hid **Options** too, as they were inside it. Options is now a card of its own above Connections (`SheetView::routing_options_card`), and each folds by itself.
+- No saved field: `Cards::routing_options` still says whether it's open.
+- Tests: none new.

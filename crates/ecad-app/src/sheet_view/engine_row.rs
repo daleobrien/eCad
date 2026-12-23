@@ -1,4 +1,4 @@
-//! The rows of icon choices in the Connections card's Options: track
+//! The rows of icon choices in the Route activity's Options: track
 //! angles, the engine, whether copper is pushed aside and whether vias go
 //! in pads ([`option_row`] lines their icons up).
 //!
@@ -47,7 +47,7 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The Connections card's Push aside row: whether a blocked Route tool
+    /// The Options card's Push aside row: whether a blocked Route tool
     /// step pushes laid copper aside.
     pub(crate) fn push_aside_row(&self, cx: &mut Context<Self>) -> Div {
         let choices = vec![
@@ -71,7 +71,7 @@ impl SheetView {
         option_row("Push aside", pick)
     }
 
-    /// The Connections card's Vias in pads row: whether the router may put
+    /// The Options card's Vias in pads row: whether the router may put
     /// a via in a pad (a choice the board keeps).
     pub(crate) fn vias_in_pads_row(&self, cx: &mut Context<Self>) -> Div {
         let choices = vec![
@@ -125,7 +125,7 @@ impl SheetView {
         }
     }
 
-    /// The Connections card's Track angles row: every net class's tracks
+    /// The Options card's Track angles row: every net class's tracks
     /// drawn at 0, 45 and 90° only, or at any angle (a choice the drawing
     /// keeps, in its classes' rules). Neither is lit when the classes
     /// differ (set one by one in the Rules card).
@@ -159,7 +159,7 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The Connections card's Engine row: one icon per engine and one for
+    /// The Options card's Engine row: one icon per engine and one for
     /// Best of all, each named in its tooltip.
     pub(crate) fn engine_row(&self, cx: &mut Context<Self>) -> Div {
         let choices = engine::choices()
@@ -183,7 +183,7 @@ impl SheetView {
 /// The room an option's name takes, so every row's icons start in line.
 const NAME_W: f32 = 76.0;
 
-/// A row of the Connections card's Options: its name, then its icons.
+/// A row of the Route activity's Options: its name, then its icons.
 pub(super) fn option_row(name: &'static str, pick: impl IntoElement) -> Div {
     div()
         .flex()

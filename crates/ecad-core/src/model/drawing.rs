@@ -207,7 +207,7 @@ pub struct Cards {
     /// The board's Connections card, and whether it lists every row.
     pub connections: bool,
     pub connections_all: bool,
-    /// The Connections card's Options (track angles, engine and so on).
+    /// The Route activity's Options card (track angles, engine and so on).
     pub routing_options: bool,
 }
 
@@ -234,7 +234,7 @@ impl Default for Cards {
     }
 }
 
-/// How connections and pours are drawn on the PCB: the Connections card's
+/// How connections and pours are drawn on the PCB: the Options card's
 /// Show toggles and the Pours card's Show.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

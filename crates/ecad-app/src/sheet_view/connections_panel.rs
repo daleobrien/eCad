@@ -1,10 +1,10 @@
-//! The Connections card in the board's details: at its top the Options (rows
-//! of icon choices: track angles, the engine, pushing copper aside, vias in
-//! pads ([`super::engine_row`]), and what's shown: the ratsnest bundled,
-//! crowded areas shaded, the new router's ghost), then how routable the
-//! placement is (connections still to route, how many cross, their length, and how
-//! that changed with the last move), then the bundles and the connections
-//! still to route. Click one to pick it (light its net and look at it),
+//! The Route activity's two cards. Options: rows of icon choices (track
+//! angles, the engine, pushing copper aside, vias in pads
+//! ([`super::engine_row`]), and what's shown: the ratsnest bundled, crowded
+//! areas shaded, the new router's ghost). Connections, below it: how routable
+//! the placement is (connections still to route, how many cross, their
+//! length, and how that changed with the last move), then the bundles and the
+//! connections still to route. Click one to pick it (light its net and look at it),
 //! Shift- or Cmd-click to pick more, double-click to start routing from it
 //! by hand. **Route** routes the picked connections (else the board's
 //! selection, else all) with every engine every way and shows the best
@@ -35,7 +35,7 @@ const ROWS_AT_FIRST: usize = 12;
 /// Net names shown on a bundle's row before "…".
 const NETS_SHOWN: usize = 2;
 
-/// What the toggles under the list switch.
+/// What the Options card's Show toggles switch.
 #[derive(Copy, Clone)]
 enum Show {
     Bundles,
@@ -56,25 +56,20 @@ impl SheetView {
         self.derived().connections.routability()
     }
 
-    /// The Connections card.
-    pub(crate) fn connections_card(&self, cx: &mut Context<Self>) -> Div {
-        let derived = self.derived();
-        let connections = &derived.connections;
-        let routability = connections.routability();
-        let headline = match routability.unrouted {
-            0 => "All routed".to_string(),
-            n => format!("{n} to route"),
-        };
+    /// The Options card: how routes are laid and what's shown. A card of its
+    /// own, so folding Connections leaves it be.
+    pub(crate) fn routing_options_card(&self, cx: &mut Context<Self>) -> Div {
+        let open = self.open.routing_options;
         let card = card().child(fold_heading(
-            "connections-heading",
-            self.open.connections,
-            "Connections",
-            Some(summary(headline)),
+            "routing-options",
+            open,
+            "Options",
+            None,
             None,
             cx,
-            |this| this.open.connections = !this.open.connections,
+            |this| this.open.routing_options = !this.open.routing_options,
         ));
-        if !self.open.connections {
+        if !open {
             return card;
         }
         let shown = toggles(
@@ -108,6 +103,34 @@ impl SheetView {
                 cx.notify();
             },
         );
+        card.child(self.angles_row(cx))
+            .child(self.engine_row(cx))
+            .child(self.push_aside_row(cx))
+            .child(self.vias_in_pads_row(cx))
+            .child(option_row("Show", shown))
+    }
+
+    /// The Connections card.
+    pub(crate) fn connections_card(&self, cx: &mut Context<Self>) -> Div {
+        let derived = self.derived();
+        let connections = &derived.connections;
+        let routability = connections.routability();
+        let headline = match routability.unrouted {
+            0 => "All routed".to_string(),
+            n => format!("{n} to route"),
+        };
+        let card = card().child(fold_heading(
+            "connections-heading",
+            self.open.connections,
+            "Connections",
+            Some(summary(headline)),
+            None,
+            cx,
+            |this| this.open.connections = !this.open.connections,
+        ));
+        if !self.open.connections {
+            return card;
+        }
         let faulty = self.faulty_routes();
         let widen = self.faulty_widenings(&faulty).len();
         let faulty = faulty.len() + widen;
@@ -191,30 +214,7 @@ impl SheetView {
                 "Click nets to pick them (Shift or Cmd for more). Route tries every engine every way and {then} the best."
             ))
         });
-        let open = self.open.routing_options;
-        let options = div()
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .child(fold_heading(
-                "routing-options",
-                open,
-                "Options",
-                None,
-                None,
-                cx,
-                |this| this.open.routing_options = !this.open.routing_options,
-            ))
-            .when(open, |options| {
-                options
-                    .child(self.angles_row(cx))
-                    .child(self.engine_row(cx))
-                    .child(self.push_aside_row(cx))
-                    .child(self.vias_in_pads_row(cx))
-                    .child(option_row("Show", shown))
-            });
-        card.child(options)
-            .child(self.routability_strip(routability))
+        card.child(self.routability_strip(routability))
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
             .children(route)

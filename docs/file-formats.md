@@ -321,7 +321,7 @@ and which cards in the side panel were open (`cards`: `layers`,
 `interfaces`, `knows` (the Datasheet card),
 `pins`, `net_pins`, `net_rail`, `rules`, `rules_all_nets`, `waived`,
 `pours`, `connections`, `connections_all` and `routing_options` (the
-Connections card's Options); each left out takes the app's
+Route activity's Options card); each left out takes the app's
 first choice). Files from before the Layers panel have
 `board_layers` instead: the drawing layers shown besides the silkscreen (any
 of `"fab"`, `"courtyard"` and `"user"`). It doesn't change the design; a file

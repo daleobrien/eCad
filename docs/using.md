@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the Connections card (at its top **Options**, rows of icons: Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router; then Route, Improve, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the **Options** card (rows of icons: Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the Connections card (Route, Improve, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -1163,8 +1163,8 @@ the same control: a grey strip with the chosen option raised in white.
   the Route buttons and **Suggest** push too, as below. **Backspace**
   takes back the last corner and the moves made for it; **Esc** cancels as
   before, and nothing has moved on the board until the track is finished.
-  Turn it off with the **Push aside** row in the Connections card's
-  Options (or Cmd-K, "Push Copper Aside On or Off").
+  Turn it off with the **Push aside** row in the **Route** activity's
+  **Options** card (or Cmd-K, "Push Copper Aside On or Off").
 - A track finished with the Route tool is a laid route, like the
   router's: it follows its parts when they move and can be pushed aside
   later. Editing it by hand pins it where it is.
@@ -1351,8 +1351,8 @@ the same control: a grey strip with the chosen option raised in white.
   style comes from the net's class: each class in the **Rules** card has a
   **45°**/**Any** switch (click to change; bold when set on the class,
   plain when it follows its base), and a **narrows**/**full width** one
-  (below). **Track angles**, in the Connections card's
-  **Options**, sets every class at once: 0/45/90° (a track in
+  (below). **Track angles**, in the **Route** activity's
+  **Options** card, sets every class at once: 0/45/90° (a track in
   level, 45° and upright pieces) or any angle (a slanting track); neither
   is lit when the classes differ. At 0/45/90° every piece is level,
   upright or 45°: where no two-piece bend gets round the copper in the
@@ -1583,9 +1583,9 @@ the same control: a grey strip with the chosen option raised in white.
   round the pads and vias it bent round; if that no longer fits, it's
   found afresh, and if there's no way at all its old tracks stay. Tracks
   you drew yourself don't move.
-- **New router** (also under the Connections card) shows the new router's
+- **New router** (in the **Options** card's Show row) shows the new router's
   ghost. While you route, it ghosts what the routing engine chosen in the
-  Connections card's Engine row would do from your last corner to the pad
+  **Options** card's Engine row would do from your last corner to the pad
   the dashed guide points at: the free space it searched on the current layer as faint triangles
   (the board less every other net's copper, grown by the gap each needs
   plus half the track), its shortest path through them as a thin line, the
@@ -1593,8 +1593,8 @@ the same control: a grey strip with the chosen option raised in white.
   to pass under something on the other layer, and a note by the pad with
   the engine's name, the length and vias (or why it found no way). It adds nothing to the
   board; it's there to compare with the route you draw.
-- **Routing engines.** The **Engine** row, in the Connections card's
-  **Options**, chooses how the router finds its way for the tools
+- **Routing engines.** The **Engine** row, in the **Route** activity's
+  **Options** card, chooses how the router finds its way for the tools
   that route one way (Tab, Fix faulty, Suggest, Sketch, Paint, Re-route,
   Nudge, the mini-toolbar); Route tries every engine, the chosen one
   first, so it wins a tie. **Topological** (the default) finds a way
@@ -1612,8 +1612,8 @@ the same control: a grey strip with the chosen option raised in white.
   all), named in its tooltip. The choice is remembered for next time in the app, not
   saved with the drawing. A connection that's cheaper through a copper pour
   still joins through the pour, whichever engine is chosen.
-- **Vias in pads.** The **Vias in pads** row, in the Connections card's
-  **Options**, says whether the router may put a via in a pad: a via in a
+- **Vias in pads.** The **Vias in pads** row, in the **Route** activity's
+  **Options** card, says whether the router may put a via in a pad: a via in a
   pad (allowed, as it is to begin with), or beside one on a short track.
   A via in a pad is shortest, but solder runs down its hole unless the fab
   fills and caps it, which costs more. Kept out, no via the router lays,

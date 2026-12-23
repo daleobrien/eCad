@@ -121,7 +121,7 @@ pub struct SetFieldArgs {
     pub base_revision: Option<u64>,
 }
 
-/// What can be set on a net. A net class has the last two only.
+/// What can be set on a net. A net class has the last three only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NetProperty {
@@ -144,6 +144,9 @@ pub enum NetProperty {
     MinLength,
     TrackWidth,
     Clearance,
+    /// "yes" or "no": whether its tracks may be narrow at a pad too tight
+    /// for their width.
+    NarrowEnds,
 }
 
 /// A number, or text: a name, or an amount with its unit ("500 mA").
@@ -164,7 +167,7 @@ pub struct SetNetPropertyArgs {
     /// it's refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net: Option<String>,
-    /// A net class, for its `track_width` or `clearance`.
+    /// A net class, for its `track_width`, `clearance` or `narrow_ends`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
     pub property: NetProperty,

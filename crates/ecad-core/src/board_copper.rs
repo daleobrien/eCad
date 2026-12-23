@@ -659,6 +659,21 @@ impl BoardCopper {
         self.pads.len()
     }
 
+    /// Whether track `t` is short enough to be a route's narrow end, and
+    /// starts or ends on a pad of its own copper.
+    fn is_pad_end(&self, t: usize) -> bool {
+        let track = &self.tracks[t];
+        let length: f64 = track.points.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let group = self.group[self.track_base() + t];
+        length <= crate::tuning::current().narrow.reach + 1e-6
+            && self.pads.iter().enumerate().any(|(p, pad)| {
+                let mut ends = track.points.first().into_iter().chain(track.points.last());
+                self.group[p] == group
+                    && pad.has_layer(track.layer)
+                    && ends.any(|end| pad.contains(*end))
+            })
+    }
+
     pub fn net_of_track(&self, t: usize) -> Option<usize> {
         self.net_of_group()
             .get(&self.group[self.track_base() + t])
@@ -787,6 +802,28 @@ impl BoardCopper {
                     }),
                     key: Rule::NarrowForFab.key(track.id),
                 });
+            } else if let Some(narrow) = limits
+                .narrow_ends(net)
+                .filter(|_| track.width < wanted - 0.001)
+                .filter(|narrow| track.width >= narrow.width - 0.001 && self.is_pad_end(t))
+            {
+                // A narrow end its net may have: only worth saying where
+                // nothing says how much it carries.
+                if !narrow.sure {
+                    found.push(Problem {
+                        tracks: vec![track.id],
+                        error: false,
+                        message: format!(
+                            "A {} track{on_net} narrows to {} mm at its pad; set the net's current to check that's enough",
+                            track.layer.title().to_lowercase(),
+                            mm(track.width),
+                        ),
+                        at: track.points.first().copied().unwrap_or(Pt::ORIGIN),
+                        rule: Rule::NarrowForNet,
+                        fix: None,
+                        key: Rule::NarrowForNet.key(track.id),
+                    });
+                }
             } else if track.width < wanted - 0.001 {
                 found.push(Problem {
                     tracks: vec![track.id],

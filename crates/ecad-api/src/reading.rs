@@ -147,7 +147,7 @@ pub(crate) fn net(session: &mut Session, name: &str) -> ApiResult<NetInfo> {
     let board = drawing
         .board_page_index()
         .and_then(|i| drawing.pages[i].board.as_ref());
-    let (class, track_width, clearance) = match board {
+    let (class, track_width, clearance, narrow_to) = match board {
         Some(board) => {
             let ruled = rules::net_rules(drawing, board, name, guess);
             let show = |r: rules::Ruled| Ruled {
@@ -158,9 +158,10 @@ pub(crate) fn net(session: &mut Session, name: &str) -> ApiResult<NetInfo> {
                 ruled.class.clone(),
                 Some(show(ruled.track_width)),
                 Some(show(ruled.clearance)),
+                ruled.narrow_ends.map(|narrow| narrow.width),
             )
         }
-        None => (rules::class_of(drawing, name, guess).0, None, None),
+        None => (rules::class_of(drawing, name, guess).0, None, None, None),
     };
     Ok(NetInfo {
         name: net.name.clone(),
@@ -180,6 +181,7 @@ pub(crate) fn net(session: &mut Session, name: &str) -> ApiResult<NetInfo> {
         min_length: props.min_length,
         track_width,
         clearance,
+        narrow_to,
     })
 }
 

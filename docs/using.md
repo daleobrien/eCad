@@ -557,6 +557,11 @@ for uncoated outer layers, and neither below the class's own or the fab's
 minimum. The line under them says where each came from. Click one to set it
 by hand; clear it to go back to the worked-out value.
 
+**At pads** says whether its tracks may be narrow where a pad is too tight
+for their width (fine-pitch pins, say): **Narrow**, **Full** (never), or
+**Class**, which follows the class, and is where it starts. See
+[Narrow ends](#narrow-ends).
+
 A **Power** net's card also shows its **Rail**: where it comes from and
 what it powers, each part with its current, and the total against what the
 source can give (red when it's over, with how many parts don't say). Click a
@@ -1327,7 +1332,8 @@ the same control: a grey strip with the chosen option raised in white.
   shorter than going round. Its tracks follow the net's width, and its
   style comes from the net's class: each class in the **Rules** card has a
   **45°**/**Any** switch (click to change; bold when set on the class,
-  plain when it follows its base). **Track angles**, in the Connections card's
+  plain when it follows its base), and a **narrows**/**full width** one
+  (below). **Track angles**, in the Connections card's
   **Advanced** fold, sets every class at once: 0/45/90° (a track in
   level, 45° and upright pieces) or any angle (a slanting track); neither
   is lit when the classes differ. At 0/45/90° every piece is level,
@@ -1336,6 +1342,18 @@ the same control: a grey strip with the chosen option raised in white.
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
+- <a id="narrow-ends"></a>**Narrow ends.** A pad can be too tight for its
+  net's track width: a 0.5 mm track doesn't leave a 0.5 mm pitch pin
+  without touching the next one. Where a connection has no way at its
+  width, every engine tries again with the track narrow from that pad, for
+  3 mm at most, and full width from where that fits. It's never narrower
+  than the fab's minimum, 0.1 mm, or what the net's **Current** needs. It's
+  one route: it moves with its parts, and re-routes and deletes, as any
+  other. Design Check accepts it, but on a power or ground net with no
+  current set it warns, as nothing says the narrow part can carry it: set
+  the current. A class's **narrows**/**full width** switch in the **Rules**
+  card, or a net's **At pads**, turns it off. Nets in a differential pair
+  are never narrowed. A track you draw yourself keeps the width you give it.
 - **Routing runs in the background.** Route, Improve, Fix faulty, Suggest, Sketch,
   Re-route, **Tab** and letting go of a dragged
   route are worked out away from the screen, so the window keeps

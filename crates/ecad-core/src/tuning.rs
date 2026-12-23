@@ -51,6 +51,7 @@ pub struct Tuning {
     pub push: Push,
     pub improve: Improve,
     pub demand: Demand,
+    pub narrow: Narrow,
 }
 
 /// The grid engine (`engine::maze`).
@@ -300,6 +301,21 @@ impl Default for Improve {
             worse: 0.03,
             sidesteps: 4,
         }
+    }
+}
+
+/// Narrow ends at tight pads (`suggest::neck`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Narrow {
+    /// How far from its pad a track may be narrow, along it, millimetres;
+    /// 0 for never.
+    pub reach: f64,
+}
+
+impl Default for Narrow {
+    fn default() -> Self {
+        Self { reach: 3.0 }
     }
 }
 

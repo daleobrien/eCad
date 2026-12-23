@@ -2511,3 +2511,15 @@ history.
 ### 2026-12-23 — A plan for breeding boards
 
 - `docs/breeding_plan.md` (G1–G5): an experiment with a genetic algorithm on top of the routers. It crosses two whole routed boards, some nets from one laid in the other, and the routers mend what no longer fits. Each step has a gate that stops the work if it fails; G1 asks whether boards can be crossed at all, and G2 whether crossing helps or only the extra searching. In the roadmap as Stage 15. No code yet.
+
+### 2026-12-23 — Narrow ends at tight pads
+
+- A 0.5 mm track can't leave a 0.5 mm pitch pin. Of the connections that failed with a board to themselves (8 boards), 3 in 4 routed with a 0.1 mm track. So one with no way at its net's width is now tried again narrow, and its full width laid from where that first fits (`suggest/neck.rs`, `with_narrow_ends`), by every engine.
+- It started as a look at whether finer cells where a board is crowded (a quadtree) would help. Cells of 0.05 mm cost PathFinder 3.9 times the CPU and took Route only from 410 open to 393 on `quick`, so that wasn't built.
+- `tuning.narrow.reach` (3 mm, 0 for never) is how far from its pad a track may be narrow. The narrowest is the fab's minimum, 0.1 mm or what the net's current needs (`rules::NarrowEnds`), and it's widened again in steps of 0.05 mm to what fits.
+- One route, one record: its first and last tracks may be narrower than `LaidRoute::width`. So taking up, re-routing, Improve and undo take all of it, and an older eCad reads it. `record_again` counts a narrow end and the track it runs into as one leg.
+- Re-flow keeps the way round and the vias (`neck::along_again`), and a route moved into a tight place may gain a narrow end (`neck::afresh`).
+- PathFinder tries those its rounds found no way for once more at the end, and `Going::Never` leaves out nets that may narrow, or Route could drop it too soon.
+- `narrow_ends` on nets, built-in classes and the drawing's own (**saved**, drawing revision 1): yes unless it says no. Never for a differential pair. In the net card (**At pads**), the Rules card, and the API (`narrow_ends`, `narrow_to`).
+- Design Check accepts an allowed narrow end. On a supply net (by class or by name) with no current set it warns, saying to set the current.
+- Tests: `tests/narrow_ends.rs`, `tests/format.rs`, `rules/mod.rs`, `ecad-api/tests/editing_schematic.rs`. `tests/pathfinder_left_out.rs` turns it off, as a net that may narrow isn't given up on.

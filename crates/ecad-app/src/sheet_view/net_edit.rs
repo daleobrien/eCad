@@ -227,6 +227,13 @@ impl SheetView {
         self.change_net(part, |props| props.class = Some(name));
     }
 
+    pub(super) fn set_net_narrow_ends(&mut self, part: Uuid, to: Option<bool>) {
+        self.push_undo();
+        if !self.change_net(part, |props| props.narrow_ends = to) {
+            self.history.undo.pop();
+        }
+    }
+
     pub(super) fn set_net_priority(&mut self, part: Uuid, priority: Priority) {
         self.push_undo();
         if !self.change_net(part, |props| props.priority = priority) {

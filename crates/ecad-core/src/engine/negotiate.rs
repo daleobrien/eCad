@@ -16,7 +16,7 @@ use super::{Job, Run};
 use crate::geometry::{Geometry, Pt};
 use crate::laid::Laying;
 use crate::rules::NetLimits;
-use crate::suggest::{diagnose, via_drill, Request, Why};
+use crate::suggest::{diagnose, neck::may_narrow, via_drill, Request, Why};
 use crate::topo::NoWay;
 use crate::tuning;
 
@@ -788,7 +788,12 @@ pub fn negotiate(
         }
     }
 
-    let never = lanes.iter().filter(|l| l.out.is_some()).count();
+    // One that may have narrow ends can still be routed, by the laying.
+    let narrows = |lane: &Lane| lane.net.is_some_and(|net| may_narrow(limits, net));
+    let never = lanes
+        .iter()
+        .filter(|l| l.out.is_some() && !narrows(l))
+        .count();
     if !go_on(Going::Never(never)) {
         return None;
     }

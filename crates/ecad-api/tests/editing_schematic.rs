@@ -182,6 +182,26 @@ fn a_nets_properties_are_set_and_cleared() {
     );
     assert_eq!(set("clearance", json!(0.4)).clearance.unwrap().value, 0.4);
     assert_eq!(set("class", json!("power")).class, "Power");
+    // Narrow ends: allowed until it says not.
+    assert_eq!(set("narrow_ends", json!("no")).narrow_to, None);
+    let width = set("track_width", json!(0.8));
+    assert!(width.narrow_to.unwrap() < 0.8);
+}
+
+#[test]
+fn a_class_says_whether_its_tracks_may_be_narrow_at_pads() {
+    let mut board = Board::of("class-narrow", &sampler());
+    let before = board.text();
+    for class in ["Motor", "Signal"] {
+        let args = json!({"class": class, "property": "narrow_ends", "value": "no"});
+        let _: Edited = board.edit("set_net_property", args.clone());
+        board.no_op("set_net_property", args);
+        let clear = json!({"class": class, "property": "narrow_ends", "clear": true});
+        let _: Edited = board.edit("set_net_property", clear);
+    }
+    assert_eq!(board.text(), before);
+    let bad = json!({"class": "Motor", "property": "narrow_ends", "value": 0.2});
+    board.no_edit("set_net_property", bad, ErrorCode::BadArgument);
 }
 
 #[test]

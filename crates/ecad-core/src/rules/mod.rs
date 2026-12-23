@@ -89,6 +89,46 @@ pub struct NetRules {
     pub base: BaseClass,
     pub track_width: Ruled,
     pub clearance: Ruled,
+    /// How narrow its tracks may be at a tight pad; `None` never narrower.
+    pub narrow_ends: Option<NarrowEnds>,
+}
+
+/// How narrow a net's tracks may be at a pad too tight for their width.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NarrowEnds {
+    /// The narrowest, millimetres.
+    pub width: f64,
+    /// Whether that's enough for what it carries as far as is known: not
+    /// for a supply whose current isn't set.
+    pub sure: bool,
+}
+
+/// The narrowest a track is made at a tight pad, millimetres, where the
+/// board's minimum is less (or isn't given).
+const NARROWEST: f64 = 0.1;
+
+/// Whether net `name` is called what a supply is ("+5V", "/Power/VBUS"),
+/// whatever its class: a KiCad board's classes are all based on Signal.
+fn named_as_supply(name: &str) -> bool {
+    let last = name.rsplit('/').next().unwrap_or(name);
+    let plain = last.trim_start_matches(['+', '-']);
+    matches!(
+        crate::pin_table::guess_type(plain),
+        PinType::Ground | PinType::Power
+    )
+}
+
+/// Whether class `name`'s tracks may be narrow at tight pads: as the class
+/// says, or its base class, or yes.
+pub fn class_narrow_ends(drawing: &Drawing, name: &str) -> bool {
+    let base_narrow = |base: BaseClass| {
+        let rules = drawing.class_rules.get(&base);
+        rules.and_then(|rules| rules.narrow_ends).unwrap_or(true)
+    };
+    match drawing.net_class(name) {
+        Some(own) => own.narrow_ends.unwrap_or_else(|| base_narrow(own.base)),
+        None => base_narrow(BaseClass::named(name).unwrap_or_default()),
+    }
 }
 
 /// The class a net with nothing set takes from what's on it: Ground for a
@@ -257,10 +297,23 @@ pub fn net_rules(drawing: &Drawing, board: &Board, name: &str, guess: BaseClass)
     let from_voltage = props
         .voltage
         .map(|volts| (clearance_for_voltage(volts), Source::Voltage));
+    let track_width = pick(class_width, from_current, limits.track, props.track_width);
+    let may = props
+        .narrow_ends
+        .unwrap_or_else(|| class_narrow_ends(drawing, &class));
+    let carries = from_current.map_or(0.0, |(width, _)| width);
+    // A pair's width is what its impedance is worked out from.
+    let narrow_ends = (may && props.pair_with.is_none())
+        .then_some(NarrowEnds {
+            width: limits.track.max(NARROWEST).max(carries),
+            sure: props.current.is_some() || !(base.is_supply() || named_as_supply(name)),
+        })
+        .filter(|narrow| narrow.width < track_width.value - 1e-6);
     NetRules {
+        narrow_ends,
         class,
         base,
-        track_width: pick(class_width, from_current, limits.track, props.track_width),
+        track_width,
         clearance: pick(class_gap, from_voltage, limits.gap, props.clearance),
     }
 }
@@ -268,7 +321,7 @@ pub fn net_rules(drawing: &Drawing, board: &Board, name: &str, guess: BaseClass)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::net_props::NetClass;
+    use crate::net_props::{ClassPick, NetClass};
 
     #[test]
     fn a_class_sets_how_the_new_router_draws() {
@@ -359,6 +412,47 @@ mod tests {
         // A class of the drawing's own based on Power follows it.
         let name = drawing.add_net_class(BaseClass::Power);
         assert_eq!(class_values(&drawing, &board, &name).0, 0.8);
+    }
+
+    #[test]
+    fn a_net_or_its_class_says_whether_its_ends_may_be_narrow() {
+        let mut drawing = Drawing::new_drawing();
+        let board = Board::default();
+        let ends = |drawing: &Drawing, name: &str, guess| {
+            net_rules(drawing, &board, name, guess).narrow_ends
+        };
+        let least = board.limits().track.max(NARROWEST);
+        let signal = ends(&drawing, "SDA", BaseClass::Signal).unwrap();
+        assert_eq!((signal.width, signal.sure), (least, true));
+        // A supply may too, but nothing says it's enough until its current
+        // is set; then it's never narrower than that needs.
+        assert!(!ends(&drawing, "+5V", BaseClass::Power).unwrap().sure);
+        let props = NetProps {
+            current: Some(1.0),
+            track_width: Some(2.0),
+            ..NetProps::default()
+        };
+        drawing.set_net_props("+5V", props);
+        let supply = ends(&drawing, "+5V", BaseClass::Power).unwrap();
+        assert!(supply.sure && supply.width > least);
+        assert_eq!(supply.width, width_for_current(1.0, board.copper_ounces()));
+        // A class says no for its nets, a class based on it follows, and a
+        // net's own word wins.
+        assert!(drawing.set_class_narrow_ends(ClassPick::Base(BaseClass::Power), Some(false)));
+        assert_eq!(ends(&drawing, "+5V", BaseClass::Power), None);
+        let own = drawing.add_net_class(BaseClass::Power);
+        assert!(!class_narrow_ends(&drawing, &own));
+        assert!(drawing.set_class_narrow_ends(ClassPick::Own(0), Some(true)));
+        assert!(class_narrow_ends(&drawing, &own));
+        let props = NetProps {
+            narrow_ends: Some(true),
+            ..NetProps::default()
+        };
+        drawing.set_net_props("+3V3", props);
+        assert!(ends(&drawing, "+3V3", BaseClass::Power).is_some());
+        // Back to the default saves nothing.
+        assert!(drawing.set_class_narrow_ends(ClassPick::Base(BaseClass::Power), None));
+        assert!(drawing.class_rules.is_empty());
     }
 
     #[test]

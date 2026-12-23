@@ -5,7 +5,7 @@ use super::net_edit::{number, parse_amount, ClassPick};
 use super::*;
 use ecad_core::band::Style;
 use ecad_core::net_props::{BaseClass, ClassValue};
-use ecad_core::rules::{class_style, guessed_base, Fab, FabLimits};
+use ecad_core::rules::{class_narrow_ends, class_style, guessed_base, Fab, FabLimits};
 
 impl SheetView {
     /// The named nets (and any with properties), in name order: the rows of
@@ -91,12 +91,8 @@ impl SheetView {
     /// class matching its base, saves nothing.
     pub(super) fn toggle_class_style(&mut self, row: usize) {
         let builtin = BaseClass::ALL.len();
-        let name = match BaseClass::ALL.get(row) {
-            Some(base) => base.name().to_string(),
-            None => match self.drawing.net_classes.get(row - builtin) {
-                Some(class) => class.name.clone(),
-                None => return,
-            },
+        let Some(name) = self.class_name(row) else {
+            return;
         };
         let next = match class_style(&self.drawing, &name) {
             Style::Diagonal => Style::AnyAngle,
@@ -113,6 +109,28 @@ impl SheetView {
             let base_style = class_style(drawing, base.name());
             drawing.net_classes[row - builtin].style = (next != base_style).then_some(next);
         }
+        self.dirty = true;
+    }
+
+    /// Switch whether class `row`'s tracks may be narrow at tight pads. A
+    /// built-in class that may, or an own class matching its base, saves
+    /// nothing.
+    pub(super) fn toggle_class_narrow_ends(&mut self, row: usize) {
+        let Some(name) = self.class_name(row) else {
+            return;
+        };
+        let next = !class_narrow_ends(&self.drawing, &name);
+        self.push_undo();
+        let drawing = Arc::make_mut(&mut self.drawing);
+        let (pick, usual) = match BaseClass::ALL.get(row) {
+            Some(&base) => (ClassPick::Base(base), true),
+            None => {
+                let own = row - BaseClass::ALL.len();
+                let base = drawing.net_classes[own].base;
+                (ClassPick::Own(own), class_narrow_ends(drawing, base.name()))
+            }
+        };
+        drawing.set_class_narrow_ends(pick, (next != usual).then_some(next));
         self.dirty = true;
     }
 

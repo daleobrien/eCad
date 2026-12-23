@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use super::pour_link::{plan_connection_with, pour_way};
 use super::{
-    end_pads, grow, joined, lay_found, pad_via, plan_connection_in, setup, style_of, Pours,
-    Request, Setup, Suggestion, Why,
+    end_pads, grow, joined, lay_found, neck::may_narrow, pad_via, plan_connection_in, setup,
+    style_of, Pours, Request, Setup, Suggestion, Why,
 };
 use uuid::Uuid;
 
@@ -138,8 +138,16 @@ pub(super) fn negotiated_while(
     let pour_first = (0..n).filter(|&k| matches!(settled[k], Settled::Pour));
     let clean = (0..n).filter(|&k| matches!(&settled[k], Settled::Way { fight: None, .. }));
     let fought = (0..n).filter(|&k| matches!(&settled[k], Settled::Way { fight: Some(_), .. }));
-    // With pushing, last, those the rounds found no way for at all.
-    let stuck = (0..n).filter(|&k| push.is_some() && matches!(settled[k], Settled::None(_)));
+    // Last, those the rounds found no way for at all, where pushing or
+    // narrow ends may make one.
+    let narrows = |k: usize| {
+        let (from, _) = end_pads(board.copper(), requests[k].from, requests[k].to);
+        from.and_then(|pad| board.copper().pads[pad].net)
+            .is_some_and(|net| may_narrow(board.limits(), net))
+    };
+    let narrows: Vec<bool> = (0..n).map(narrows).collect();
+    let stuck = (0..n)
+        .filter(|&k| (push.is_some() || narrows[k]) && matches!(settled[k], Settled::None(_)));
     let mut results: Vec<Option<Result<Laying, Why>>> = settled
         .iter()
         .map(|s| match s {

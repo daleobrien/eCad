@@ -70,7 +70,13 @@ pub fn reflow(route: &LaidRoute, router: &Router, map: &Map) -> Result<Relaid, S
 
 /// The route from `from` to `to` by its bends where their obstacles are
 /// now, if every piece has a way.
-fn along(route: &LaidRoute, router: &Router, map: &Map, from: Pt, to: Pt) -> Option<Banded> {
+pub(super) fn along(
+    route: &LaidRoute,
+    router: &Router,
+    map: &Map,
+    from: Pt,
+    to: Pt,
+) -> Option<Banded> {
     let copper = router.copper();
     let vias: Option<Vec<Pt>> = route
         .vias

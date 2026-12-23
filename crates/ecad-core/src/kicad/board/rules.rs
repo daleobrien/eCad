@@ -349,6 +349,7 @@ fn apply(drawing: &mut Drawing, json: &Value, source: &str, notes: &mut Vec<Stri
         track_width: width,
         clearance: gap,
         style: None,
+        narrow_ends: None,
     };
     for class in classes.iter().filter(|c| c.name != "Default") {
         if drawing.net_class(&class.name).is_none() {

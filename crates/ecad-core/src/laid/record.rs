@@ -11,6 +11,7 @@ use crate::copper_index::Item;
 use crate::geometry::{Pt, Rect};
 use crate::route::{Router, Start};
 use crate::shove::Shoved;
+use crate::suggest::neck::leg_lines;
 use crate::topo::{Map, Plan};
 
 /// How near a bend must be to the room an obstacle needs to count as
@@ -148,7 +149,8 @@ pub fn lay_drawn(
 /// same id, style, width and ends, each leg's wraps found again from its
 /// track's inner corners as [`lay`] finds them, and the fingerprint of the
 /// new copper. Legs and tracks pair up in order: each leg takes the next
-/// of the route's tracks on its layer; a leg with none (all in a pad)
+/// of the route's tracks on its layer (with a narrow end it runs into); a
+/// leg with none (all in a pad)
 /// keeps no wraps.
 pub fn record_again(
     router: &Router,
@@ -176,27 +178,25 @@ pub fn record_again(
             let layer = route.legs.first().map_or(CopperLayer::Top, |l| l.layer);
             router.start_at(route.from, layer)
         });
+    let lines = leg_lines(route, &tracks);
     let mut next = 0;
     let legs = route
         .legs
         .iter()
         .map(|leg| {
-            let track = tracks[next.min(tracks.len())..]
+            let line = lines[next.min(lines.len())..]
                 .iter()
-                .position(|t| t.layer == leg.layer)
+                .position(|(layer, _)| *layer == leg.layer)
                 .map(|i| next + i);
-            let Some(t) = track else {
+            let Some(t) = line else {
                 return LaidLeg {
                     layer: leg.layer,
                     wraps: Vec::new(),
                 };
             };
             next = t + 1;
-            let track = tracks[t];
-            let inner = track
-                .points
-                .get(1..track.points.len().saturating_sub(1))
-                .unwrap_or(&[]);
+            let points = &lines[t].1;
+            let inner = points.get(1..points.len().saturating_sub(1)).unwrap_or(&[]);
             let wraps = inner
                 .iter()
                 .map(|&q| {

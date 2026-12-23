@@ -1785,6 +1785,14 @@
           "named": {
             "type": "boolean"
           },
+          "narrow_to": {
+            "description": "How narrow its tracks may be at a pad too tight for their width;\nleft empty when they may not.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "pair_gap": {
             "format": "double",
             "type": [
@@ -1864,7 +1872,7 @@
         "type": "string"
       },
       "NetProperty": {
-        "description": "What can be set on a net. A net class has the last two only.",
+        "description": "What can be set on a net. A net class has the last three only.",
         "oneOf": [
           {
             "enum": [
@@ -1911,6 +1919,11 @@
           {
             "const": "min_length",
             "description": "The shortest its routing should be.",
+            "type": "string"
+          },
+          {
+            "const": "narrow_ends",
+            "description": "\"yes\" or \"no\": whether its tracks may be narrow at a pad too tight\nfor their width.",
             "type": "string"
           }
         ]
@@ -2680,7 +2693,7 @@
             ]
           },
           "class": {
-            "description": "A net class, for its `track_width` or `clearance`.",
+            "description": "A net class, for its `track_width`, `clearance` or `narrow_ends`.",
             "type": [
               "string",
               "null"

@@ -300,6 +300,7 @@ fn set_on_net(
         NetProperty::MinLength => props.min_length = number("mm")?,
         NetProperty::TrackWidth => props.track_width = number("mm")?,
         NetProperty::Clearance => props.clearance = number("mm")?,
+        NetProperty::NarrowEnds => props.narrow_ends = value.map(yes_or_no).transpose()?,
     }
     Ok(drawing.set_net_props(name, props))
 }
@@ -315,9 +316,13 @@ fn set_on_class(
     let which = match property {
         NetProperty::TrackWidth => ClassValue::TrackWidth,
         NetProperty::Clearance => ClassValue::Clearance,
+        NetProperty::NarrowEnds => {
+            let to = value.map(yes_or_no).transpose()?;
+            return Ok(drawing.set_class_narrow_ends(pick, to));
+        }
         _ => {
             return Err(ApiError::bad_argument(
-                "a class has only `track_width` and `clearance`",
+                "a class has only `track_width`, `clearance` and `narrow_ends`",
             ))
         }
     };
@@ -329,6 +334,14 @@ fn class_named(drawing: &Drawing, name: &str) -> ApiResult<ClassPick> {
     drawing
         .class_pick(name)
         .ok_or_else(|| ApiError::not_found(format!("no net class {name}")))
+}
+
+fn yes_or_no(value: &PropertyValue) -> ApiResult<bool> {
+    match text(value)?.to_ascii_lowercase().as_str() {
+        "yes" => Ok(true),
+        "no" => Ok(false),
+        _ => Err(ApiError::bad_argument("give \"yes\" or \"no\"")),
+    }
 }
 
 fn priority(name: &str) -> ApiResult<Priority> {

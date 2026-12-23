@@ -12,6 +12,7 @@ mod crew;
 mod improve;
 pub mod job;
 mod mcts;
+pub(crate) mod neck;
 mod negotiate;
 mod nudge;
 mod overlap;
@@ -229,7 +230,8 @@ pub fn route_with(
 }
 
 /// The route `request` asks for as [`route_with`] finds it, steered by
-/// `steer` (a guide to keep near, a layer painted on).
+/// `steer` (a guide to keep near, a layer painted on). With no way at its
+/// net's width, one with narrow ends at its pads ([`neck`]).
 pub fn route_along(
     router: &Router,
     setup: &Setup,
@@ -246,10 +248,10 @@ pub fn route_along(
         setup,
         style_of: &style_of,
     };
-    steer
-        .engine
-        .unwrap_or_else(engine::default_engine)
+    let engine = steer.engine.unwrap_or_else(engine::default_engine);
+    engine
         .route(&job, request, steer)
+        .or_else(|why| neck::with_narrow_ends(&job, engine, request, steer).ok_or(why))
 }
 
 /// The hole of a new route's via, on a board with the fab's limits `fab`.

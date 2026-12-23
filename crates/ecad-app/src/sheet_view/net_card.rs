@@ -1,5 +1,6 @@
 //! The net card, in the details of a selected wire or net label: the net's
 //! name, its class, the current and voltage on it, how soon to route it,
+//! whether its tracks may be narrow at tight pads,
 //! the net it pairs with and its length, with the board's track width and
 //! gap worked out from them (in blue; click one to set it by hand), and its
 //! pins, folded away; a power net's rail too (`net_rail`). The changes it
@@ -10,7 +11,7 @@ use super::net_edit::{number, ClassPick};
 use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::net_props::{BaseClass, Priority};
-use ecad_core::rules::{amps_text, net_rules};
+use ecad_core::rules::{amps_text, class_narrow_ends, net_rules};
 
 /// Where values worked out for the board are shown.
 const DERIVED: u32 = palette::ACCENT;
@@ -134,6 +135,23 @@ impl SheetView {
             props.priority,
             move |this, priority, _cx| this.set_net_priority(part, priority),
         ));
+        // What its class says, for the choice that follows it.
+        let class_says = match class_narrow_ends(&self.drawing, &rules.class) {
+            true => "As its class says: narrow where a pad is too tight for its width",
+            false => "As its class says: full width everywhere",
+        };
+        let at_pads = row("At pads").child(chooser(
+            cx,
+            "net-narrow-ends",
+            vec![
+                Choice::text("Class", None).tip(class_says),
+                Choice::text("Narrow", Some(true))
+                    .tip("May be narrow where a pad is too tight for its width"),
+                Choice::text("Full", Some(false)).tip("Full width everywhere"),
+            ],
+            props.narrow_ends,
+            move |this, to, _cx| this.set_net_narrow_ends(part, to),
+        ));
         let pair = row("Pair with").child(value_box(
             self,
             "net-pair",
@@ -191,6 +209,7 @@ impl SheetView {
                 .child(current)
                 .child(voltage)
                 .child(priority)
+                .child(at_pads)
                 .child(pair)
                 .children(pair_gap)
                 .child(length)

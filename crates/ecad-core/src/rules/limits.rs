@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{guessed_base, net_rules, FabLimits};
+use super::{guessed_base, net_rules, FabLimits, NarrowEnds};
 use crate::board::Board;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
@@ -13,6 +13,8 @@ use crate::netlist::Netlist;
 pub struct NetLimits {
     width: HashMap<usize, f64>,
     gap: HashMap<usize, f64>,
+    /// How narrow nets' tracks may be at tight pads, for those that may.
+    narrow: HashMap<usize, NarrowEnds>,
     /// Differential pairs' own gaps, by their nets, lower first.
     pair_gap: HashMap<(usize, usize), f64>,
     /// For copper on no net.
@@ -33,8 +35,14 @@ impl NetLimits {
             let rules = net_rules(drawing, board, &net.name, guessed_base(drawing, net));
             limits.width.insert(index, rules.track_width.value);
             limits.gap.insert(index, rules.clearance.value);
+            if let Some(narrow) = rules.narrow_ends {
+                limits.narrow.insert(index, narrow);
+            }
         }
         for (a, b) in crate::lengths::pairs(drawing, netlist) {
+            // The other side of a pair may not say it's in one.
+            limits.narrow.remove(&a);
+            limits.narrow.remove(&b);
             let set = |n: usize| drawing.net_props(&netlist.nets[n].name).pair_gap;
             let gap = match (set(a), set(b)) {
                 (Some(x), Some(y)) => Some(x.max(y)),
@@ -107,6 +115,11 @@ impl NetLimits {
     /// The track width net `net` wants, if it's a net.
     pub fn width(&self, net: Option<usize>) -> Option<f64> {
         net.and_then(|net| self.width.get(&net).copied())
+    }
+
+    /// How narrow net `net`'s tracks may be at a tight pad, if they may.
+    pub fn narrow_ends(&self, net: Option<usize>) -> Option<NarrowEnds> {
+        net.and_then(|net| self.narrow.get(&net).copied())
     }
 
     /// The least gap round copper on net `net`.

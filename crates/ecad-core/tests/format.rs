@@ -5,6 +5,7 @@
 use ecad_core::document::{
     inspect, load_drawing_noted, read_drawing, write_drawing, DRAWING_REVISION, DRAWING_VERSION,
 };
+use ecad_core::net_props::BaseClass;
 use ecad_core::net_tints::NetColours;
 use ecad_core::{gzip, PrimitiveKind};
 use serde_json::{json, Value};
@@ -538,4 +539,17 @@ fn version_three_saves_each_shape_copies_share_once() {
     // A version 2 drawing opens as it was: every part has its items.
     let older = read_drawing(&fixture("drawing-v2-r22.json")).unwrap();
     assert!(older.pages[0].parts.iter().all(|p| !p.items.is_empty()));
+}
+
+#[test]
+fn revision_one_of_version_three_keeps_which_nets_may_narrow_at_pads() {
+    let drawing = round_trips("drawing-v3-r1.json");
+    assert_eq!(drawing.net_props("+3V3").narrow_ends, Some(false));
+    assert_eq!(drawing.net_classes[0].narrow_ends, Some(true));
+    let ground = drawing.class_rules[&BaseClass::Ground];
+    assert_eq!(ground.narrow_ends, Some(false));
+    // Said nowhere in an older drawing.
+    let older = read_drawing(&fixture("drawing-v3.json")).unwrap();
+    assert!(older.nets.values().all(|net| net.narrow_ends.is_none()));
+    assert!(older.class_rules.values().all(|c| c.narrow_ends.is_none()));
 }

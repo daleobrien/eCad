@@ -85,7 +85,7 @@ impl BaseClass {
 }
 
 /// A built-in class's own track width and gap, replacing what it takes from
-/// the board.
+/// the board, and how its tracks are laid.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ClassRules {
@@ -96,6 +96,10 @@ pub struct ClassRules {
     /// How the new router draws its tracks; `None` is 45°.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<crate::band::Style>,
+    /// Whether its tracks may be narrow at a pad too tight for them
+    /// (`suggest::neck`); `None` is yes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub narrow_ends: Option<bool>,
 }
 
 impl ClassRules {
@@ -120,6 +124,10 @@ pub struct NetClass {
     /// How the new router draws its tracks; `None` keeps the base class's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<crate::band::Style>,
+    /// Whether its tracks may be narrow at a pad too tight for them
+    /// (`suggest::neck`); `None` keeps the base class's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub narrow_ends: Option<bool>,
 }
 
 /// A net class: a built-in one, or the drawing's own by index.
@@ -199,6 +207,10 @@ pub struct NetProps {
     /// A clearance set by hand, over what's worked out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clearance: Option<f64>,
+    /// Whether its tracks may be narrow at a pad too tight for them
+    /// (`suggest::neck`); `None` follows its class.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub narrow_ends: Option<bool>,
 }
 
 impl NetProps {
@@ -258,6 +270,23 @@ impl Drawing {
             self.class_rules.insert(base, rules);
         }
         true
+    }
+
+    /// Set whether class `pick`'s tracks may be narrow at tight pads, or
+    /// with `None` go back to yes (a built-in class) or its base's (the
+    /// drawing's own). Returns whether anything changed.
+    pub fn set_class_narrow_ends(&mut self, pick: ClassPick, to: Option<bool>) -> bool {
+        match pick {
+            ClassPick::Base(base) => {
+                let mut rules = self.class_rules.get(&base).copied().unwrap_or_default();
+                rules.narrow_ends = to;
+                self.set_class_rules(base, rules)
+            }
+            ClassPick::Own(index) => self
+                .net_classes
+                .get_mut(index)
+                .is_some_and(|class| std::mem::replace(&mut class.narrow_ends, to) != to),
+        }
     }
 
     /// Add a class of the drawing's own, based on `base`, named Class 1,

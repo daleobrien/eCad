@@ -60,7 +60,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Routing: `topo/` (the new router's map), `engine/` (engines: Topological,
   Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`), `suggest/`
   (Suggest, Compare's `candidates`, whose ways run at once in `crew.rs`, Sketch, Paint, rip-up, bus, tree search,
-  push fallback, `overlap.rs` a via in pads overlapping on opposite faces,
+  push fallback, `neck.rs` narrow ends at tight pads, `overlap.rs` a via in pads overlapping on opposite faces,
   `job.rs` the jobs the Route and Improve buttons and the server run, `improve/`
   swaps and reroutes tried over and over, kept when the whole board scores
   better; `shorten.rs` in it is Shorten Tracks, without the swaps),

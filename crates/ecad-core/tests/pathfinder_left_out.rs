@@ -6,6 +6,7 @@ mod common;
 
 use common::*;
 use ecad_core::engine::{RouteEngine, TOPOLOGICAL};
+use ecad_core::net_props::{BaseClass, ClassPick};
 use ecad_core::shove::Pushable;
 use ecad_core::suggest::{candidates_every, suggest_negotiated, ways_tried};
 use ecad_core::tuning::{self, Tuning};
@@ -16,7 +17,9 @@ fn pathfinder_is_dropped_when_it_routes_fewer_than_another_way() {
     tuning.maze.search_limit = 1;
     tuning::set(tuning).unwrap();
 
-    let (drawing, footprints) = both_inside();
+    let (mut drawing, footprints) = both_inside();
+    // One that may have narrow ends might be routed by them: it's kept.
+    drawing.set_class_narrow_ends(ClassPick::Base(BaseClass::Signal), Some(false));
     let wanted = wanted(&drawing, &footprints);
     let alone = suggest_negotiated(&drawing, &footprints, &wanted, None, &mut || true).unwrap();
     assert_eq!(routed(&alone.suggestions), 0);

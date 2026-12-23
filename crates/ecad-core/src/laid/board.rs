@@ -6,14 +6,16 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::{fingerprint, lay, reflow, Anchor, Ends, LaidRoute, Laying};
+use super::reflow::along;
+use super::{fingerprint, lay, reflow, Anchor, Ends, LaidRoute, Laying, PadRef};
 use crate::board::{Board, CopperLayer, Track, Via};
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
 use crate::footprint::Footprint;
-use crate::geometry::Rect;
+use crate::geometry::{Pt, Rect};
 use crate::model::Drawing;
 use crate::route::Router;
+use crate::suggest::{neck, Setup};
 use crate::topo::Map;
 
 /// The size of a via (diameter, drill) when a route has none to copy.
@@ -169,7 +171,10 @@ pub fn settle(
     reflow
 }
 
-/// `route` laid again on `board` (whose copper `router` knows).
+/// `route` laid again on `board` (whose copper `router` knows): one with a
+/// narrow end the same way round at its narrow width, then widened from
+/// where its full width fits; and one with no way at its width now, found
+/// afresh with narrow ends where its net may have them.
 pub(super) fn reflow_one(
     board: &Board,
     router: &Router,
@@ -183,27 +188,43 @@ pub(super) fn reflow_one(
         .collect();
     let via = old_vias.first().map_or(VIA, |v| (v.diameter, v.drill));
     let first = route.legs.first()?.layer;
-    let from = route
-        .from_pad
-        .and_then(|pad| {
-            router
-                .copper()
-                .pads
-                .iter()
-                .find(|p| p.placement == pad.placement && p.index == pad.pad)
-                .map(|p| p.center)
-        })
-        .unwrap_or(route.from);
+    let from = pad_at(router, route.from_pad).unwrap_or(route.from);
     let start = router.start_at(from, first);
-    let map = Map::new(
-        router,
-        start,
-        route.width / 2.0,
-        via.0,
-        &board.outline,
-        stack,
-    );
-    let relaid = reflow(route, router, &map).ok()?;
+    let map = |half: f64| Map::new(router, start, half, via.0, &board.outline, stack);
+    let setup = Setup {
+        outline: board.outline.clone(),
+        stack: stack.to_vec(),
+        track_width: board.track_width,
+        via,
+    };
+    let replaced = |mut laying: Laying, kept: bool| {
+        laying.route.id = route.id;
+        Reflowed {
+            old: route.clone(),
+            laying,
+            kept,
+        }
+    };
+    let to = pad_at(router, route.to_pad).unwrap_or(route.to);
+    let afresh = || {
+        let laying = neck::afresh((router, &setup), route, from, to).ok()?;
+        Some(replaced(laying, false))
+    };
+    if neck::has_narrow_end(route, board) {
+        let again = start
+            .net
+            .and_then(|net| neck::narrowest(router.limits(), net, route.width))
+            .and_then(|least| along(route, router, &map(least / 2.0), from, to))
+            .and_then(|banded| neck::along_again((router, &setup), start, route, &banded.pieces));
+        return again.map(|laying| replaced(laying, true)).or_else(afresh);
+    }
+    let map = map(route.width / 2.0);
+    let Ok(relaid) = reflow(route, router, &map) else {
+        return start
+            .net
+            .filter(|&net| neck::may_narrow(router.limits(), net))
+            .and_then(|_| afresh());
+    };
     let laying = match &relaid.plan {
         // Found afresh: laid as new, with new bends, under the same id.
         Some(plan) => {
@@ -247,6 +268,14 @@ pub(super) fn reflow_one(
         laying,
         kept: relaid.kept,
     })
+}
+
+/// Where `pad` is now, if it's still on the board.
+fn pad_at(router: &Router, pad: Option<PadRef>) -> Option<Pt> {
+    let pad = pad?;
+    let mut pads = router.copper().pads.iter();
+    pads.find(|p| p.placement == pad.placement && p.index == pad.pad)
+        .map(|p| p.center)
 }
 
 impl Board {

@@ -160,6 +160,9 @@ pub struct NetInfo {
     pub track_width: Option<Ruled>,
     /// Its clearance on the board, and where that comes from.
     pub clearance: Option<Ruled>,
+    /// How narrow its tracks may be at a pad too tight for their width;
+    /// left empty when they may not.
+    pub narrow_to: Option<f64>,
 }
 
 /// How soon a net is routed.

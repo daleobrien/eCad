@@ -301,6 +301,10 @@ price and cost for `--hours` and asks before launching.
   defers the security group (`make eval-ec2-sweep` deletes those left).
 - **Spot taken back:** `--resume --name <name>` launches again with the
   pulled lines and runs `ecad-eval run --resume`.
+- **Several runs on one box:** `--script <file>` runs that script there
+  instead, for runs that need another's CPU times first
+  (`breeding_g4.sh`). Its runs' names start with `--name`; it can't be
+  resumed.
 - **Compare like with like:** a Graviton core is slower than the
   laptop's and Linux's `libm` can move copper in the last bit, so compare
   EC2 runs with EC2 runs of the same type. A steps budget compares across

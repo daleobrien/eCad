@@ -35,7 +35,15 @@
 #                                    # and runs `ecad-eval run --resume`
 #   ./scripts/aws/eval_ec2.sh --sweep-only   # retry deferred security groups
 #
-# Flags: --name N, --eval-args '…', --hours H (watchdog; deadman H+1),
+#   ./scripts/aws/eval_ec2.sh --name g4-core --type c8g.24xlarge --hours 6 \
+#       --script scripts/aws/breeding_g4.sh   # several runs on one box
+#
+# --script FILE: a bash script from this machine (it needn't be tracked)
+#   run on the box, from ~/ecad with NAME set, in place of step 5's one
+#   run. Its runs' names must start with NAME: those are pulled. Needs
+#   --type; not with --eval-args or --resume.
+#
+# Flags: --name N, --eval-args '…', --script FILE, --hours H (watchdog; deadman H+1),
 #   --type T (else the smallest c8g with a vCPU per job; see
 #   pick_type), --region R / --regions "R1 R2", --on-demand,
 #   --pull-every S (300), --resume, --keep, --yes, --ubuntu V (26.04),
@@ -67,6 +75,7 @@ UBUNTU="26.04"
 VOLUME_GB=40
 NAME=""
 EVAL_ARGS=""
+SCRIPT=""
 HOURS=2
 PULL_EVERY=300
 SPOT=1
@@ -83,6 +92,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --name)        NAME="$2"; shift ;;
         --eval-args)   EVAL_ARGS="$2"; shift ;;
+        --script)      SCRIPT="$2"; shift ;;
         --hours)       HOURS="$2"; shift ;;
         --pull-every)  PULL_EVERY="$2"; shift ;;
         --region|--regions) REGION_CANDIDATES="$2"; shift ;;
@@ -143,7 +153,7 @@ LOCAL_EVAL="$REPO/evals"
 pull_results() {
     [ -n "$REMOTE" ] || return 0
     mkdir -p "$LOCAL_EVAL"
-    rsh "tar -czf - -C ~/ecad/evals '$NAME' 2>/dev/null" \
+    rsh "cd ~/ecad/evals && tar -czf - '$NAME'* 2>/dev/null" \
         > "$WORK/pull.tar.gz" 2>/dev/null || true
     [ -s "$WORK/pull.tar.gz" ] || return 1
     tar -xzf "$WORK/pull.tar.gz" -C "$LOCAL_EVAL" 2>/dev/null || true
@@ -153,6 +163,10 @@ pull_results() {
 
 # The lines written so far, over every pass's results file.
 lines_done() {
+    if [ -n "$SCRIPT" ]; then
+        cat "$LOCAL_EVAL/$NAME"*/results*.jsonl 2>/dev/null | wc -l | tr -d ' '
+        return
+    fi
     cat "$LOCAL_EVAL/$NAME"/results*.jsonl 2>/dev/null | wc -l | tr -d ' '
 }
 
@@ -219,6 +233,16 @@ CORPUS_COMMIT="$(git -C "$ECAD_CORPUS" rev-parse HEAD 2>/dev/null)" \
 case " $EVAL_ARGS " in
     *" --name "*|*" --corpus "*) die "--eval-args must not set --name or --corpus: this script does" ;;
 esac
+if [ -n "$SCRIPT" ]; then
+    [ -f "$SCRIPT" ] || die "--script: no file $SCRIPT"
+    bash -n "$SCRIPT" || die "--script: $SCRIPT doesn't parse"
+    [ -z "$EVAL_ARGS" ] || die "--script and --eval-args: give one"
+    [ "$RESUME" = 0 ] || die "--script can't be resumed"
+    [ "$TYPE_EXPLICIT" = 1 ] || die "--script needs --type"
+    for was in "$LOCAL_EVAL/$NAME"*; do
+        [ ! -e "$was" ] || die "$was exists: pick another --name"
+    done
+fi
 ASKED_ARGS="$EVAL_ARGS"     # as given, for the --resume hint
 if [ "$RESUME" = 1 ]; then
     [ -f "$LOCAL_EVAL/$NAME/run.json" ] || die "--resume: no $LOCAL_EVAL/$NAME/run.json to carry on from"
@@ -302,6 +326,12 @@ case " $EVAL_ARGS " in
     *) EVAL_ARGS="$EVAL_ARGS --jobs \$(nproc)"; JOBS_NOTE="every core" ;;
 esac
 EVAL_ARGS="${EVAL_ARGS# }"
+# What step 5 runs, from ~/ecad.
+RUNS="./target/release/ecad-eval run --name $NAME $EVAL_ARGS"
+if [ -n "$SCRIPT" ]; then
+    RUNS="NAME=$NAME bash ~/eval-script.sh"
+    JOBS_NOTE="as $SCRIPT says"
+fi
 require_tracked scripts/aws/setup/eval.sh
 build_tree_tarball
 
@@ -325,8 +355,8 @@ price_region
 say "Plan"
 printf '   %-12s %s\n' region "$REGION — $(region_name "$REGION")" type "$ITYPE ($ARCH)" \
     zones "$AZS" market "$(market_summary)" \
-    eval "ecad-eval run --name $NAME $EVAL_ARGS" \
-    jobs "$JOBS_NOTE; about $JOBS_AT_ONCE at once$([ "$TYPE_EXPLICIT" = 0 ] && echo ', the type sized to them')" \
+    eval "$RUNS" \
+    jobs "$JOBS_NOTE$([ -z "$SCRIPT" ] && echo "; about $JOBS_AT_ONCE at once")$([ "$TYPE_EXPLICIT" = 0 ] && echo ', the type sized to them')" \
     corpus "$(printf '%s' "$CORPUS_COMMIT" | cut -c1-9)" \
     tree "$(printf '%s' "$TREE_COMMIT" | cut -c1-9)$([ "$TREE_DIRTY" = 1 ] && echo ' (dirty)')" \
     limit "${HOURS} h watchdog, deadman $(( DEADMAN / 60 )) h" \
@@ -401,7 +431,8 @@ if ! rsh "bash ~/ecad/scripts/aws/setup/eval.sh '$CORPUS_COMMIT'" 2>&1 | tee "$W
 fi
 
 # ── 5. start ──────────────────────────────────────────────────────────
-say "Starting ecad-eval run --name $NAME $EVAL_ARGS"
+say "Starting $RUNS"
+[ -z "$SCRIPT" ] || rsh 'cat > ~/eval-script.sh' < "$SCRIPT"
 # Under nohup, its stdin /dev/null, so a dropped ssh doesn't stop it; its
 # children exit when it does (E1b). eval.rc appears when it ends. The cd
 # is its own command, not `cd && nohup … &`: that backgrounds the whole
@@ -409,7 +440,7 @@ say "Starting ecad-eval run --name $NAME $EVAL_ARGS"
 rsh "rm -f ~/eval.rc; cd ~/ecad || exit 1; nohup env \
     ECAD_CORPUS=\$HOME/pcb-corpus ECAD_EVAL_COMMIT='$TREE_COMMIT' \
     ECAD_EVAL_DIRTY='$TREE_DIRTY' ECAD_EVAL_MACHINE='$ITYPE' \
-    bash -c './target/release/ecad-eval run --name $NAME $EVAL_ARGS; echo \$? > ~/eval.rc' \
+    bash -c '$RUNS; echo \$? > ~/eval.rc' \
     > ~/eval.log 2>&1 < /dev/null &"
 
 # ── 6. watch and pull ─────────────────────────────────────────────────

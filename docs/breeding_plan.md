@@ -303,16 +303,28 @@ threads give the same copper.
 
 ### G4: the verdict
 
-With pin swaps on and the clean boards back in. Against today's `improve` at
-the same CPU, each before the next:
+With pin swaps on and the clean boards back in. `breed` against
+`improve-more` (Route, then a longer Improve), both read at **3 × the CPU
+`improve` takes** on the board, each before the next:
 
-1. **`core`:** open ratio at most 0.95, no more boards failed or breaking
-   rules, no fewer clean, quality ratio at most 1. Look at every worse
-   board's picture.
+1. **`core`:** with each of three seeds, open ratio at most 0.95, no more
+   boards failed or breaking rules, no fewer clean, quality ratio at most 1.
+   Look at every worse board's picture.
 2. **`train`** on EC2, the same. Ask first: it costs money.
 3. **`held-out`**, once, logged in `tuning.md`, under the rule there.
 
 If it fails, take the code out and note the numbers in the progress log.
+
+**Set 2026-12-24, before the run.** The rival was `improve` at the same CPU.
+But `improve` often stops before twice its own time, so it can't be read
+there, and at its own time breeding is known to be behind (1.14 on `quick`).
+What's asked now is whether a long run is better spent breeding than on a
+longer Improve, which anyone can have today by pressing Route, then Improve.
+3 × is about where `breed` stopped gaining on it on `quick` (0.84). The
+limits are as they were. 1 × and 2 × are reported too, but don't decide.
+
+Boards `improve` doesn't finish in 25 minutes have no CPU time to go by, and
+are left out for both; say which. `scripts/aws/breeding_g4.sh` is the run.
 
 ### G5: in the app
 

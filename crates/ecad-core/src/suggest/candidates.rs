@@ -17,7 +17,8 @@
 //! [`candidates_every`] runs every engine with every order, for Compare's
 //! **Best of all**, and each way that leaves something unrouted again with
 //! rip-up ("… · Rip-up", [`super::suggest_rip_up`]), carrying on from the
-//! plain way rather than routing it again; then **Bus** where the
+//! plain way rather than routing it again (only the twin may have narrow
+//! ends, for what it can't make room for); then **Bus** where the
 //! connections include a bundle ([`super::suggest_bus`]); then, unless a
 //! way routed everything and broke no rule, **PathFinder**
 //! ([`super::suggest_negotiated`]), dropped after its first round when it
@@ -391,7 +392,7 @@ impl Task<'_> {
             guide: None,
             engine: Some(engine),
             push: self.push,
-            demand: None,
+            ..Steer::default()
         };
         let name = if self.engines.len() > 1 {
             format!("{} \u{b7} {}", engine.name(), sequencer.name())
@@ -419,15 +420,20 @@ impl Task<'_> {
         let Some(mut pass) = pass else {
             return false;
         };
+        // Only the twin has narrow ends, last (see `Pass::narrow`): it
+        // leaves no more open than this way with them would.
         if !tell(Event::Way(name.clone(), pass.suggestions())) {
             return false;
         }
         let mut made = 0;
         if pass.left_unrouted() {
-            let Some(tries) = pass.retry(&mut || tell(STEP)) else {
-                return false;
+            let mut counted = || {
+                made += 1;
+                tell(STEP)
             };
-            made = tries;
+            if pass.retry(&mut counted).is_none() || pass.narrow(&mut counted).is_none() {
+                return false;
+            }
             let name = format!("{name} \u{b7} Rip-up");
             if !tell(Event::Way(name, pass.into_suggestions())) {
                 return false;

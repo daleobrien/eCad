@@ -148,6 +148,9 @@ pub struct Steer<'a> {
     /// Where copper will be wanted, for Maze to leave room; `None` (always,
     /// but in the routing eval) leaves none.
     pub demand: Option<&'a dyn Demand>,
+    /// No narrow ends at tight pads, for a run that lays all it can at full
+    /// width first.
+    pub full_width: bool,
 }
 
 impl<'a> Steer<'a> {
@@ -159,7 +162,13 @@ impl<'a> Steer<'a> {
             engine: None,
             push: None,
             demand: None,
+            full_width: false,
         }
+    }
+
+    /// The same, with narrow ends at tight pads or (`full_width`) without.
+    pub fn with_full_width(self, full_width: bool) -> Self {
+        Self { full_width, ..self }
     }
 
     /// The same, routed by `engine` (`None` is the default engine).

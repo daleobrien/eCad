@@ -3,13 +3,15 @@
 //! their way, are laid again in many orders, each by either engine; the
 //! best way's other routes are kept as they are. Each step of the tree is
 //! "route this connection next, with this engine"; a rollout finishes the
-//! knot in order with the first engine. Nothing is random, so a run
+//! knot in order with the first engine, then tries those left with narrow
+//! ends. Nothing is random, so a run
 //! repeats exactly. The budget is a number of routings, not a time.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use super::candidates::figures_of;
+use super::neck::may_narrow;
 use super::rip_up::{distance, net_of};
 use super::{grow, joined, plan_connection_in, put, Pours, Request, Suggestion, Why};
 use crate::connections::End;
@@ -152,6 +154,8 @@ struct Search<'a> {
     loose: Vec<usize>,
     /// Absent ones the board itself joins: left out for good.
     joined: Vec<bool>,
+    /// Which of `wanted` may have narrow ends.
+    narrows: Vec<bool>,
     /// The drawing with the best way's routes outside the knot put.
     base: Drawing,
     base_router: Router,
@@ -191,6 +195,10 @@ impl<'a> Search<'a> {
             .collect();
         let router = Router::new(drawing, footprints)?;
         let nets: Vec<Option<usize>> = wanted.iter().map(|w| net_of(router.copper(), w)).collect();
+        let narrows = nets
+            .iter()
+            .map(|net| net.is_some_and(|net| may_narrow(router.limits(), net)))
+            .collect();
         // The stuck: those another way routed first.
         let failed: Vec<usize> = (0..wanted.len())
             .filter(|&i| matches!(was[i], Was::Failed(_)))
@@ -281,6 +289,7 @@ impl<'a> Search<'a> {
             knot,
             loose,
             joined: joined_now,
+            narrows,
             base,
             base_router,
             routings: 0,
@@ -324,7 +333,8 @@ impl<'a> Search<'a> {
             // Expand.
             let mut state = self.state(&nodes, at);
             let (c, e) = nodes[at].untried.remove(0);
-            let result = self.route(&mut state, self.knot[c], self.engines[e], go_on)?;
+            let i = self.knot[c];
+            let result = self.route(&mut state, i, self.engines[e], true, go_on)?;
             let child = nodes.len();
             nodes.push(Node {
                 step: Some((c, e)),
@@ -356,12 +366,21 @@ impl<'a> Search<'a> {
                     continue;
                 }
                 let i = self.knot[c];
-                let result = self.route(&mut state, i, self.engines[0], go_on)?;
+                let result = self.route(&mut state, i, self.engines[0], true, go_on)?;
                 results.insert(i, result);
             }
             for k in 0..self.loose.len() {
                 let i = self.loose[k];
-                let result = self.route(&mut state, i, self.engines[0], go_on)?;
+                let result = self.route(&mut state, i, self.engines[0], true, go_on)?;
+                results.insert(i, result);
+            }
+            // Those left, with narrow ends: last, as in rip-up.
+            let left = self.knot.iter().chain(&self.loose).copied();
+            let left: Vec<usize> = left
+                .filter(|i| matches!(results.get(i), Some(Some(Err(_)))) && self.narrows[*i])
+                .collect();
+            for i in left {
+                let result = self.route(&mut state, i, self.engines[0], false, go_on)?;
                 results.insert(i, result);
             }
             rollouts += 1;
@@ -446,12 +465,14 @@ impl<'a> Search<'a> {
 
     /// Route connection `i` round what's on `state`'s board with `engine`,
     /// and put it there if it's found; `None` if it's joined already.
-    /// Each routing calls `go_on`.
+    /// With `full_width`, never with narrow ends. Each routing calls
+    /// `go_on`.
     fn route(
         &mut self,
         state: &mut State,
         i: usize,
         engine: &'static dyn RouteEngine,
+        full_width: bool,
         go_on: &mut dyn FnMut() -> bool,
     ) -> Result<Option<Result<Laying, Why>>, Stopped> {
         let (from, to) = &self.wanted[i];
@@ -475,7 +496,8 @@ impl<'a> Search<'a> {
                 request,
                 Steer::default()
                     .with_engine(Some(engine))
-                    .with_push(self.push),
+                    .with_push(self.push)
+                    .with_full_width(full_width),
             ),
             None => Err(Why::plain("There's no board")),
         };

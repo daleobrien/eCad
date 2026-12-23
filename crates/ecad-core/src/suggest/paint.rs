@@ -64,8 +64,7 @@ fn paint_using(
         guide: Some(&guide),
         paint: Some(paint),
         engine,
-        push: None,
-        demand: None,
+        ..Steer::default()
     };
     relay(router, setup, route, steer)
 }

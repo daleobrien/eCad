@@ -1346,7 +1346,9 @@ the same control: a grey strip with the chosen option raised in white.
   net's track width: a 0.5 mm track doesn't leave a 0.5 mm pitch pin
   without touching the next one. Where a connection has no way at its
   width, every engine tries again with the track narrow from that pad, for
-  3 mm at most, and full width from where that fits. It's never narrower
+  3 mm at most, and full width from where that fits. **Route** and
+  **Improve** first do all they can at full width, taking up tracks in the
+  way, and narrow only what's still open. It's never narrower
   than the fab's minimum, 0.1 mm, or what the net's **Current** needs. It's
   one route: it moves with its parts, and re-routes and deletes, as any
   other. Design Check accepts it, but on a power or ground net with no

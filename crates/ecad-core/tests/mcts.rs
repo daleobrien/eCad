@@ -116,6 +116,8 @@ fn tree_search_leaves_the_rest_as_they_were() {
 #[test]
 fn tree_search_tries_every_way_when_the_budget_allows() {
     let (drawing, footprints) = both_inside();
+    // Only what it tries at full width.
+    let drawing = full_width(drawing);
     let wanted = wanted(&drawing, &footprints);
     let (_, found) = search(&drawing, &footprints, &wanted, &BOTH, 100);
     assert_eq!(found.knot, 2);
@@ -129,6 +131,8 @@ fn tree_search_tries_every_way_when_the_budget_allows() {
 #[test]
 fn tree_search_keeps_to_its_budget() {
     let (drawing, footprints) = both_inside();
+    // Only what it tries at full width.
+    let drawing = full_width(drawing);
     let wanted = wanted(&drawing, &footprints);
     let (_, found) = search(&drawing, &footprints, &wanted, &BOTH, 5);
     // The third rollout finishes.

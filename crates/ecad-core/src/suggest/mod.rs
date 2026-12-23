@@ -231,7 +231,8 @@ pub fn route_with(
 
 /// The route `request` asks for as [`route_with`] finds it, steered by
 /// `steer` (a guide to keep near, a layer painted on). With no way at its
-/// net's width, one with narrow ends at its pads ([`neck`]).
+/// net's width, one with narrow ends at its pads ([`neck`]), unless
+/// `steer` says full width only.
 pub fn route_along(
     router: &Router,
     setup: &Setup,
@@ -249,9 +250,12 @@ pub fn route_along(
         style_of: &style_of,
     };
     let engine = steer.engine.unwrap_or_else(engine::default_engine);
-    engine
-        .route(&job, request, steer)
-        .or_else(|why| neck::with_narrow_ends(&job, engine, request, steer).ok_or(why))
+    engine.route(&job, request, steer).or_else(|why| {
+        let narrow = (!steer.full_width)
+            .then(|| neck::with_narrow_ends(&job, engine, request, steer))
+            .flatten();
+        narrow.ok_or(why)
+    })
 }
 
 /// The hole of a new route's via, on a board with the fab's limits `fab`.

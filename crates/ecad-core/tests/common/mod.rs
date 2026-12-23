@@ -791,3 +791,10 @@ pub fn squeeze() -> (Drawing, HashMap<String, Footprint>) {
 pub fn shut() -> (Drawing, HashMap<String, Footprint>) {
     squeezed(0.8)
 }
+
+/// `drawing` with no narrow ends at tight pads, for its signal nets.
+pub fn full_width(mut drawing: Drawing) -> Drawing {
+    use ecad_core::net_props::{BaseClass, ClassPick};
+    drawing.set_class_narrow_ends(ClassPick::Base(BaseClass::Signal), Some(false));
+    drawing
+}

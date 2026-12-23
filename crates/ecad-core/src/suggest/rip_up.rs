@@ -4,11 +4,17 @@
 //! after it. That's kept only when every one of them routes again, so it
 //! never makes the board worse and never loops. Copper already on the
 //! board is never taken up.
+//!
+//! All of that is at full width. Those still open after it are tried once
+//! more with narrow ends at tight pads ([`super::neck`]), last: laid in
+//! turn, one would take room the others need, and wouldn't have room made
+//! for it. So narrow ends never leave more open than none would.
 
 use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
+use super::neck::may_narrow;
 use super::{end_pads, grow, joined, plan_connection_in, Pours, Request, Suggestion, Why};
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
@@ -24,7 +30,8 @@ use crate::tuning;
 /// `wanted` routed in order as [`super::suggest_steered`] does, except that
 /// a connection that fails takes up the routes this run laid in its way,
 /// is routed first, and they are laid again after it; that's kept only
-/// when all of them route again. The results in `wanted`'s order (none
+/// when all of them route again. Those left are then tried with narrow
+/// ends. The results in `wanted`'s order (none
 /// for a connection the board already joins), or `None` when `go_on`
 /// stopped it.
 pub fn suggest_rip_up(
@@ -37,14 +44,15 @@ pub fn suggest_rip_up(
     let netlist = Netlist::new(drawing);
     let mut pass = Pass::first(drawing, footprints, &netlist, wanted, steer, go_on)?;
     pass.retry(go_on)?;
+    pass.narrow(go_on)?;
     Some(pass.into_suggestions())
 }
 
 /// A run of routing `wanted` in turn: its working board, and for each
 /// connection whether the board already joined it, its laying, or why
-/// it failed. [`Pass::first`] is the plain way (as `suggest_steered`);
-/// [`Pass::retry`] carries on from it with rip-up, so Best of all routes
-/// each way once for both.
+/// it failed. [`Pass::first`] is the plain way (as `suggest_steered`, but
+/// at full width only); [`Pass::retry`] carries on from it with rip-up, so
+/// Best of all routes each way once for both; [`Pass::narrow`] ends it.
 pub(crate) struct Pass<'a> {
     run: Run<'a>,
     nets: Vec<Option<usize>>,
@@ -57,8 +65,8 @@ pub(crate) struct Pass<'a> {
 
 impl<'a> Pass<'a> {
     /// Route `wanted` in turn on a copy of `drawing`, as
-    /// [`super::suggest_steered`] does, calling `go_on` after each
-    /// connection it routes; `None` when that stopped it.
+    /// [`super::suggest_steered`] does but with no narrow ends, calling
+    /// `go_on` after each connection it routes; `None` when that stopped it.
     pub(crate) fn first(
         drawing: &Drawing,
         footprints: &'a HashMap<String, Footprint>,
@@ -80,7 +88,7 @@ impl<'a> Pass<'a> {
                 footprints,
                 netlist,
                 pours: Pours::default(),
-                steer,
+                steer: steer.with_full_width(true),
                 wanted,
             },
             nets,
@@ -193,6 +201,41 @@ impl<'a> Pass<'a> {
             }
         }
         Some(made)
+    }
+
+    /// Try each connection still open once more, with narrow ends where its
+    /// net may have them. `go_on` is called after each; `None` when that
+    /// stopped it. Nothing is taken up, so none that's laid is lost.
+    pub(crate) fn narrow(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<()> {
+        for i in 0..self.failed.len() {
+            let may = self.failed[i].is_some()
+                && self.run.router.as_ref().is_some_and(|router| {
+                    self.nets[i].is_some_and(|net| may_narrow(router.limits(), net))
+                });
+            if !may {
+                continue;
+            }
+            let run = &mut self.run;
+            let (from, to) = &run.wanted[i];
+            if joined(&run.drawing, run.footprints, &mut run.pours, from.at, to.at) {
+                self.failed[i] = None;
+                self.skipped[i] = true;
+                continue;
+            }
+            let full_width = run.steer;
+            run.steer = full_width.with_full_width(false);
+            let result = run.route(i);
+            run.steer = full_width;
+            if let Ok(laying) = result {
+                self.laid[i] = Some(laying);
+                self.failed[i] = None;
+                self.order.push(i);
+            }
+            if !go_on() {
+                return None;
+            }
+        }
+        Some(())
     }
 
     /// The results so far, one for each connection the board didn't

@@ -8,11 +8,11 @@ use std::collections::{HashMap, HashSet};
 
 use common::*;
 use ecad_core::checks::{self, Rule};
-use ecad_core::engine::{MAZE, TOPOLOGICAL};
+use ecad_core::engine::{RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::laid::settle;
 use ecad_core::model::{Drawing, Page, Part, Primitive, PrimitiveKind, Size};
 use ecad_core::net_props::{BaseClass, ClassPick, NetProps};
-use ecad_core::suggest::{put, suggest_negotiated, Suggestion};
+use ecad_core::suggest::{candidates_every, put, suggest_negotiated, suggest_rip_up, Suggestion};
 use ecad_core::topo::Steer;
 use ecad_core::{Board, Footprint, Pt, Track};
 use uuid::Uuid;
@@ -144,6 +144,46 @@ fn every_engine_narrows_at_a_tight_pad_only() {
     // PathFinder's rounds find it no way; it's laid after them.
     let found = suggest_negotiated(&drawing, &footprints, &wanted, None, &mut || true).unwrap();
     check(&with(&drawing, &found.suggestions), &footprints);
+}
+
+#[test]
+fn rip_up_makes_room_before_anything_is_narrowed() {
+    // Rip-up routes both at full width; routed in turn, the second would
+    // have narrowed instead of asking for room.
+    let (drawing, footprints) = crowded();
+    let ways = wanted(&drawing, &footprints);
+    let found = suggest_rip_up(&drawing, &footprints, &ways, maze(), &mut || true).unwrap();
+    let at_full = full_width(drawing.clone());
+    let full = suggest_rip_up(&at_full, &footprints, &ways, maze(), &mut || true).unwrap();
+    assert_eq!(routed(&full), ways.len());
+    assert_eq!(copper(&found), copper(&full));
+    // What it can't make room for is narrowed.
+    let (drawing, footprints) = tight("SDA");
+    let ways = wanted(&drawing, &footprints);
+    let found = suggest_rip_up(&drawing, &footprints, &ways, maze(), &mut || true).unwrap();
+    check(&with(&drawing, &found), &footprints);
+}
+
+#[test]
+fn route_narrows_in_the_rip_up_ways_only() {
+    let (drawing, footprints) = tight("SDA");
+    let ways = wanted(&drawing, &footprints);
+    let engines: [&'static dyn RouteEngine; 2] = [&TOPOLOGICAL, &MAZE];
+    let found = candidates_every(
+        &drawing,
+        &footprints,
+        &ways,
+        &engines,
+        None,
+        &mut || true,
+        &mut |_| {},
+    );
+    let open = |name: &str| found.iter().find(|c| c.name == name).map(|c| c.open);
+    assert_eq!(open("Topological \u{b7} Shortest first"), Some(1));
+    assert_eq!(
+        open("Topological \u{b7} Shortest first \u{b7} Rip-up"),
+        Some(0)
+    );
 }
 
 #[test]

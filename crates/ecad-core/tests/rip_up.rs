@@ -137,6 +137,8 @@ static TEST: Staged = Staged {
 #[test]
 fn rip_up_gives_up_without_a_place() {
     let (drawing, footprints) = crowded();
+    // Only what it tries at full width.
+    let drawing = full_width(drawing);
     let wanted = wanted(&drawing, &footprints);
     let steer = Steer::default().with_engine(Some(&TEST));
     let first = plain(&drawing, &footprints, &wanted, steer);

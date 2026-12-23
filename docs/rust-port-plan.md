@@ -2531,3 +2531,15 @@ history.
 - PathFinder on `16Ch-Sensor-Hub` takes 557 s (534 before), nearly all of it filling its pours again after each route, so it went past `train`'s limit. Given longer it leaves 49 open, not 60.
 - `baseline.json` is an EC2 run of five routers from before this, and wasn't written again.
 - The net card's and Rules card's new controls weren't seen in the running app.
+
+### 2026-12-23 — Narrow ends only after rip-up
+
+- Laid in turn, a narrow end took room a later connection needed, and never had room made for it, as it hadn't failed. That's why a few boards got worse with them. Now a way does all it can at full width, rip-up too, and only then tries those still open with narrow ends (`rip_up::Pass::narrow`, `Steer::full_width`). Nothing laid is lost to one, so a way can't leave more open than with none.
+- In Route only the rip-up twin of each way has them; Improve's rip-up has them last too, and so does each rollout of Tree search. PathFinder did already. Suggest and Bus still take connections in turn.
+- Route, no narrow ends → these, no board breaking rules:
+  - `core` (51 boards): 769 → 626 open (617 in turn), clean 16 → 16, open ratio 0.836, time 1.15. No board worse; `power` 7 → 6 and `sc14cvmdect-devboard` 3 → 2, which were 8 and 5 in turn.
+  - `train` (the 166 finished both times in 600 s): 2609 → 2301 open (2278 in turn), clean 51 → 54 (53 in turn), open ratio 0.885, time 1.10. One board worse, `OtterCastAudioV2` 67 → 68, stopped by its steps both times. `ghoul` and `kharon386_main_42508b` went past 600 s with other work on the laptop; given 1,200 s they took about 305 s each and left 59 (60) and 127 (139).
+- Tried and dropped: one more rip-up after, with narrow ends allowed. On 23 boards of `quick` 171 open, not 180, but 1.37 times the CPU, over the limit of 1.25.
+- Not run on `held-out` again: look 3 there is what pointed to this, so it's no longer a fair test of it.
+- No saved field.
+- Tests: `tests/narrow_ends.rs` (rip-up makes room first; only the rip-up ways narrow). `tests/mcts.rs` and `tests/rip_up.rs` count tries at full width only.

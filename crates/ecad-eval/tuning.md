@@ -22,7 +22,7 @@ Every run on E3b's held-out split, in order (`docs/evals.md`, E3c). After ten, a
 - Held-out test: **fails (open ratio 1.041)**.
 - Run backwards: narrow ends (`suggest/neck.rs`) are the default here, and the value turns them off. So, off → on: clean 23 → 22, open ratio 0.961, time 1.18.
 - Train (`train-off` → `train-on`, 176 boards, on the laptop, 600 s a board at most; 168 finished both times): clean 51 → 53, breaking rules 0 → 0, connections open 2808 → 2452, open ratio 0.887, CPU 1.18.
-- Kept: not settled. By the rule narrow ends fail for Route: one fewer clean. That's `expansion`, 27 connections, 0 → 2 open. Of the 58 boards that finished, 10 have fewer connections open and 2 more (1524 → 1442 in all).
+- Kept: not as they were. By the rule narrow ends fail for Route: one fewer clean. That's `expansion`, 27 connections, 0 → 2 open. Of the 58 boards that finished, 10 have fewer connections open and 2 more (1524 → 1442 in all). They're now tried only after rip-up, judged on core and train (progress log, "Narrow ends only after rip-up"). That wasn't run on held-out: this look led to it.
 
 ## 4. `narrow.reach=0.0` for `pathfinder`, 2026-12-23T04:01:57Z
 
@@ -30,4 +30,4 @@ Every run on E3b's held-out split, in order (`docs/evals.md`, E3c). After ten, a
 - Held-out test: **fails (open ratio 1.085)**.
 - Run backwards, as look 3. Off → on: clean 14 → 14, open ratio 0.922, time 1.02.
 - Train (as look 3; 170 finished both times): clean 25 → 28, breaking rules 3 → 3, connections open 6650 → 5928, open ratio 0.815, CPU 1.02.
-- Kept: narrow ends pass for PathFinder: 15 boards have fewer connections open and none more (2912 → 2782 in all). Whether they stay on goes with look 3.
+- Kept: narrow ends pass for PathFinder: 15 boards have fewer connections open and none more (2912 → 2782 in all). PathFinder already tried them last.

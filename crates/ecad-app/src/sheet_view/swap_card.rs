@@ -17,7 +17,7 @@ use super::*;
 use std::collections::HashSet;
 
 use ecad_core::suggest::job::engine_order;
-use ecad_core::suggest::{swap_all, SwappedAll};
+use ecad_core::suggest::{swap_all, SwapDoing, SwapStage, SwappedAll};
 use ecad_core::swaps::{self, Suggestion};
 
 /// Suggestions listed.
@@ -81,14 +81,29 @@ impl SheetView {
     /// The Connections card's Swaps, when there are any worth making.
     pub(crate) fn swaps_section(&self, cx: &mut Context<Self>) -> Option<Div> {
         let found = self.swap_suggestions();
-        if found.is_empty() {
+        let going = self.job_going(SWAPPING);
+        let note = self.lay_note.clone().filter(|_| self.swap_noted());
+        if found.is_empty() && !going && note.is_none() {
             return None;
         }
-        let all = action_button_at(cx, "swap-all", 0, "Swap all", false, Self::start_swap_all)
+        let all = if going {
+            action_button_at(cx, "swap-all", 0, "\u{25a0} Stop", true, |this, cx| {
+                this.stop_job(cx)
+            })
+            .tooltip(super::help::help_tip(
+                "Stop",
+                "Stop swapping. The board stays as it was before Swap all.",
+            ))
+        } else {
+            action_button_at(cx, "swap-all", 0, "Swap all", false, Self::start_swap_all)
             .tooltip(super::help::help_tip(
                 "Swap all",
                 "Make the best swap, look again, and go on until none is left, as one undo. Tracks swaps delete are routed again, and that's kept only if the whole board is better for it.",
-            ));
+            ))
+        };
+        let stage = self.swap_stage.lock().ok().and_then(|s| s.clone());
+        let stage = stage.filter(|_| going);
+        let text = going.then(|| stage_text(stage.as_ref()));
         let mut out = div().flex().flex_col().gap(px(3.0)).pt(px(4.0)).child(
             div()
                 .flex()
@@ -100,24 +115,21 @@ impl SheetView {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("Swaps"),
                 )
-                .child(all),
+                .children((going || !found.is_empty()).then_some(all)),
         );
+        // What it's doing, then what came of it, by the button.
+        out = out.children(
+            text.or(note)
+                .map(|text| div().text_xs().text_color(rgb(palette::INK)).child(text)),
+        );
+        if going {
+            return Some(match &stage {
+                Some(stage) => self.swaps_at_work(out, &stage.list, stage.at),
+                None => self.swaps_at_work(out, &found, Some(usize::MAX)),
+            });
+        }
         for (i, suggestion) in found.iter().take(SHOWN).enumerate() {
-            let ripped = suggestion.rip_short();
-            let mut text = div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w(px(0.0))
-                .child(
-                    div()
-                        .text_sm()
-                        .child(swaps::short(&self.drawing, &suggestion.swap)),
-                )
-                .child(quiet(suggestion.gain_short()));
-            if !ripped.is_empty() {
-                text = text.child(quiet(ripped));
-            }
+            let text = self.swap_text(suggestion);
             // "U1 6↔23 · U2 9↔24", the gain and what it deletes under it,
             // the buttons beside.
             let mut row = div().flex().items_center().gap(px(6.0)).child(text);
@@ -152,6 +164,50 @@ impl SheetView {
             out = out.child(quiet(format!("{} more", found.len() - SHOWN)));
         }
         Some(out)
+    }
+
+    /// A swap's row: "U1 6↔23 · U2 9↔24", with the gain and what it deletes
+    /// under it.
+    fn swap_text(&self, suggestion: &Suggestion) -> Div {
+        let ripped = suggestion.rip_short();
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(0.0))
+            .child(
+                div()
+                    .text_sm()
+                    .child(swaps::short(&self.drawing, &suggestion.swap)),
+            )
+            .child(quiet(suggestion.gain_short()))
+            .children((!ripped.is_empty()).then(|| quiet(ripped)))
+    }
+
+    /// The list while Swap all works down it: the swap it's on (all, when
+    /// `at` is `None`) highlighted, and those after it. Those it's done
+    /// with are gone from the top. No buttons: a click would stop the run.
+    fn swaps_at_work(&self, mut out: Div, list: &[Suggestion], at: Option<usize>) -> Div {
+        let from = at.filter(|&i| i < list.len()).unwrap_or(0);
+        for (i, suggestion) in list.iter().enumerate().skip(from).take(SHOWN) {
+            let on = at.is_none_or(|at| at == i);
+            out = out.child(
+                self.swap_text(suggestion)
+                    .flex_none()
+                    .px(px(6.0))
+                    .py(px(2.0))
+                    .rounded(px(4.0))
+                    .border_l_2()
+                    .border_color(if on {
+                        rgb(palette::ACCENT)
+                    } else {
+                        gpui::rgba(0)
+                    })
+                    .when(on, |d| d.bg(rgb(palette::ACTIVE_BG))),
+            );
+        }
+        let more = list.len().saturating_sub(from + SHOWN);
+        out.children((more > 0).then(|| quiet(format!("{more} more"))))
     }
 
     /// A part's Pin swaps card: its swappable pins, typed as "1 2; 5 6 7".
@@ -307,6 +363,11 @@ impl SheetView {
         cx.notify();
     }
 
+    /// Whether the note is Swap all's, about the drawing as it is now.
+    pub(crate) fn swap_noted(&self) -> bool {
+        std::ptr::eq(self.swap_noted.as_ptr(), Arc::as_ptr(&self.drawing))
+    }
+
     /// **Swap all**: make the swaps suggested, best first, until none is
     /// left, routing again what they open while the board is better for it
     /// ([`swap_all`]), away from the screen; as one undo.
@@ -321,10 +382,20 @@ impl SheetView {
         let drawing = self.drawing.clone();
         let footprints = self.derived().footprints.clone();
         let engines = engine_order(self.route_engine());
+        let stage = Arc::new(std::sync::Mutex::new(None));
+        self.swap_stage = stage.clone();
         self.run_routing(
-            "Swapping",
+            SWAPPING,
             0,
-            move |progress| swap_all(&drawing, &footprints, &engines, &mut || !progress.stopped()),
+            move |progress| {
+                let mut tell = |at: SwapStage| {
+                    if let Ok(mut stage) = stage.lock() {
+                        *stage = Some(at);
+                    }
+                };
+                let mut go_on = || !progress.stopped();
+                swap_all(&drawing, &footprints, &engines, &mut go_on, &mut tell)
+            },
             |view, found, current, cx| view.swapped_all(found, current, cx),
             cx,
         );
@@ -346,6 +417,7 @@ impl SheetView {
                 true
             });
         }
+        self.swap_noted = Arc::downgrade(&self.drawing);
         cx.notify();
     }
 
@@ -400,6 +472,34 @@ impl SheetView {
             changed |= swaps::set_sets(drawing, twin, sets);
         }
         changed
+    }
+}
+
+/// Swap all's job, as the toolbar names it.
+const SWAPPING: &str = "Swapping";
+
+/// What Swap all is doing: "Trying each and routing again: 3 of 20, 2 kept."
+fn stage_text(stage: Option<&SwapStage>) -> String {
+    let Some(stage) = stage else {
+        return "Starting…".into();
+    };
+    let kept = |n: usize| match n {
+        0 => String::new(),
+        n => format!(", {n} kept"),
+    };
+    match stage.doing {
+        SwapDoing::Swapping => format!("Swapping: {} made.", stage.made),
+        SwapDoing::Routing => format!(
+            "Made these {}, routing what they opened{}.",
+            stage.list.len(),
+            kept(stage.made)
+        ),
+        SwapDoing::Trying => format!(
+            "Trying each and routing again: {} of {}{}.",
+            stage.at.unwrap_or(0) + 1,
+            stage.list.len(),
+            kept(stage.made)
+        ),
     }
 }
 

@@ -362,6 +362,14 @@ pub struct SheetView {
     /// Whether a blocked Route tool step pushes laid copper aside (kept in
     /// the state folder, see `push_aside`).
     pub(crate) push_aside: bool,
+    /// Where Swap all's run has got to (see `swap_card`).
+    swap_stage: Arc<std::sync::Mutex<Option<ecad_core::suggest::SwapStage>>>,
+    /// The drawing Swap all's note is about: while it's this one, the note
+    /// shows by its button.
+    swap_noted: std::sync::Weak<Drawing>,
+    /// Whether Route lays the best way when its run ends, rather than
+    /// waiting for Lay (kept in the state folder, see `lay_when_done`).
+    pub(crate) lay_when_done: bool,
     /// The connections picked in the Connections card's list, which Route
     /// routes ahead of the board's selection; empty for none.
     picked_connections: Vec<connections_panel::Picked>,

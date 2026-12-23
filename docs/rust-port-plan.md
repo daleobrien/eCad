@@ -2621,3 +2621,18 @@ history.
 - The Connections card said "Length -0" with nothing left to route.
 - No saved field. Not in the server's commands.
 - Tests: `sheet_view/edit_tests.rs` (`a_refill_leaves_pads_joined_through_a_pour`, `swap_all_is_one_step`), `tests/swaps.rs` (`swap_all_leaves_no_swap_that_deletes_nothing`, `swap_all_leaves_tracks_drawn_by_hand`, `swap_all_swaps_routed_pins_and_routes_them_again`).
+
+### 2026-12-23 — Lay when done
+
+- **Lay when done**, a box under the Route button (and `toggle-lay-when-done` in Cmd-K): a Route run that gets to its end lays its best way itself, as one undo, instead of waiting for Lay (`SheetView::candidates_done`). Off by default; kept in `lay-when-done.txt` in the state folder (`lay_when_done.rs`).
+- It lays nothing when the run is stopped (it does once resumed to the end), when the board changed meanwhile, or when the best way breaks a rule: that one stays as ghosts, and the card says so.
+- Improve still waits for Keep.
+- No saved field.
+- Tests: `sheet_view/candidates_card/tests.rs` (`lay_when_done_lays_at_the_end_only`, `lay_when_done_leaves_a_board_changed_meanwhile`), `lay_when_done.rs`.
+
+### 2026-12-23 — The swap list shows Swap all at work
+
+- Swap all only said "Swapping…" in the toolbar, and what it did in a grey line, so on a routed board it looked as if it did nothing. Now the Swaps list follows it: the swap it's on highlighted, those done gone from the top, a line above saying which of how many and how many are kept, **Stop** in place of the button, and the result under the heading (`swap_card.rs`: `swaps_at_work`, `stage_text`, `swap_noted`).
+- `suggest::swap_all` tells where it's got to (`SwapStage`, `SwapDoing`).
+- No saved field.
+- Tests: `tests/swaps.rs` (`swap_all_swaps_routed_pins_and_routes_them_again`, the stages told).

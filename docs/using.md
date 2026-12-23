@@ -789,8 +789,12 @@ for it (rules broken, then connections open, then length, vias and
 bends): all of them together, or else one at a time. So on a routed board
 some may still be listed when it's done: a swap is listed by straight
 lines, and those left don't make the routed board better. Tracks drawn or
-changed by hand stay. The toolbar has **Stop**, which leaves the board as
-it was. It's in Cmd-K too.
+changed by hand stay. While it works, the list shows how
+far it's got: the swap it's on is highlighted, and those it's done with
+drop off the top. All are highlighted while it routes a whole round
+together. **Stop** stands where Swap all was, and leaves the board as it
+was. What came of it is said under the heading, also when nothing was
+better. It's in Cmd-K too.
 
 A pad that's already routed can swap too. Tracks have no net of their
 own, so a track left on a pad that moved would join two nets: the swap
@@ -1506,8 +1510,15 @@ the same control: a grey strip with the chosen option raised in white.
   many ("Lay all 12", or "Lay 30 of 40 routed", the rest left to route).
   Lay stands where Route was, with **×** (or **Esc**) to put them away;
   to route again, put them away and click ▶ **Route all**. Routing an
-  unchanged board again finds the same ways. Nothing is laid until you choose; changing the
-  board drops them.
+  unchanged board again finds the same ways. Nothing is laid until you choose
+  (but see **Lay when done**); changing the board drops them.
+  Tick **Lay when done**, under the Route button, to have the best way laid
+  as soon as Route finishes, without pressing Lay: what it routed goes down
+  as one undo, and the card says how many. You can tick it while Route
+  runs. Stopping Route lays nothing, and if the best way breaks a rule it
+  waits for you to choose. It's off to begin with, and is remembered for
+  every drawing on this computer. It's also **Lay Routes When Done On or
+  Off** in ⌘K.
   When no way routes anything there is nothing to lay: the card lists
   each engine's reasons instead (a clearance one says which part to
   move, and by how much), and each way that failed is listed on its own.

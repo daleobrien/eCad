@@ -215,9 +215,14 @@ impl SheetView {
         )
     }
 
+    /// Whether the job going is the one labelled `label`.
+    pub(crate) fn job_going(&self, label: &str) -> bool {
+        self.routing_job.as_ref().is_some_and(|j| j.label == label)
+    }
+
     /// **Stop**: stop the job going, keeping what it has handed over so
     /// far (suggestions shown stay).
-    fn stop_job(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn stop_job(&mut self, cx: &mut Context<Self>) {
         self.stop_routing();
         self.lay_note = Some("Stopped.".into());
         cx.notify();

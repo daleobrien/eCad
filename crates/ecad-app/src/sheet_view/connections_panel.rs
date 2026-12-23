@@ -186,11 +186,13 @@ impl SheetView {
                     ))
                 }))
         });
+        let lay_when_done =
+            (!improving && (comparing || wanted > 0)).then(|| self.lay_when_done_row(cx));
         let hint = (!comparing && !improving && wanted > 0).then(|| {
-            quiet(
-                "Click nets to pick them (Shift or Cmd for more). Route tries every engine every way and shows the best."
-                    .into(),
-            )
+            let then = if self.lay_when_done { "lays" } else { "shows" };
+            quiet(format!(
+                "Click nets to pick them (Shift or Cmd for more). Route tries every engine every way and {then} the best."
+            ))
         });
         let advanced = div()
             .flex()
@@ -212,10 +214,16 @@ impl SheetView {
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
             .children(route)
+            .children(lay_when_done)
             .children(hint)
             .children(self.candidates_section(cx))
             .children(self.improve_section())
-            .children(self.lay_note.clone().map(quiet))
+            .children(
+                self.lay_note
+                    .clone()
+                    .filter(|_| !self.swap_noted())
+                    .map(quiet),
+            )
             .children(self.lengths_section(cx))
             .children(self.swaps_section(cx))
             .children(self.nudges_section(cx))

@@ -62,7 +62,7 @@ use whole::Whole;
 pub use breed::{CrossOutcome, CrossPair, CrossTrials};
 pub use population::{breed, Bred, Breed, Population};
 pub use shorten::{shorten_steps, Shorten};
-pub use swap_all::{swap_all, SwappedAll};
+pub use swap_all::{swap_all, SwapDoing, SwapStage, SwappedAll};
 pub use whole::BoardScore;
 
 /// The least a quality must drop to count as better: less is rounding.

@@ -34,6 +34,7 @@ fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
     view.update(cx, |view, _| {
         view.route_engine = "topo";
         view.push_aside = false;
+        view.lay_when_done = false;
     });
     view
 }
@@ -290,6 +291,50 @@ fn lay_is_one_undo_step(cx: &mut TestAppContext) {
         assert!(*view.drawing == *before);
         assert!(view.history.undo.is_empty());
     });
+}
+
+/// With Lay when done, a run that ends lays its best way as one undo; one
+/// stopped lays nothing until it's carried on to its end.
+#[gpui::test]
+fn lay_when_done_lays_at_the_end_only(cx: &mut TestAppContext) {
+    let view = view(cx);
+    view.update(cx, |view, _| view.lay_when_done = true);
+    let before = view.update(cx, |view, _| view.drawing.clone());
+    let job = start(&view, cx);
+    view.update(cx, |view, cx| view.stop_candidates(cx));
+    settle(cx);
+    view.update(cx, |view, cx| {
+        assert!(Arc::ptr_eq(&view.drawing, &before), "stopped: nothing laid");
+        view.resume_candidates(cx);
+    });
+    settle(cx);
+    let found = job.found();
+    let best = &found[best_first(&found)[0]];
+    view.update(cx, |view, _| {
+        assert_eq!(view.lay_note.as_deref(), Some("Routed 2."));
+        assert_eq!(view.history.undo.len(), 1);
+        assert!(view.dirty && !view.candidates_listed() && view.suggesting.is_none());
+        let mut by_hand = (*before).clone();
+        ecad_core::suggest::lay(&mut by_hand, &best.suggestions);
+        assert!(*view.drawing == by_hand);
+        view.undo();
+        assert!(*view.drawing == *before);
+    });
+}
+
+/// Changing the board ends the run: Lay when done lays nothing on it.
+#[gpui::test]
+fn lay_when_done_leaves_a_board_changed_meanwhile(cx: &mut TestAppContext) {
+    let view = view(cx);
+    view.update(cx, |view, _| view.lay_when_done = true);
+    start(&view, cx);
+    let changed = view.update(cx, |view, _| {
+        view.push_undo();
+        Arc::make_mut(&mut view.drawing).pages[0].name.push('!');
+        view.drawing.clone()
+    });
+    settle(cx);
+    view.update(cx, |view, _| assert!(*view.drawing == *changed));
 }
 
 /// Suggest over a selected track lays it again, and Accept all takes the

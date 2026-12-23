@@ -11,7 +11,9 @@ use ecad_core::connections::{Connection, Connections};
 use ecad_core::engine::engines;
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size, Unit};
-use ecad_core::suggest::{breed, improve, lay, suggest, swap_all, Breed, Improve, Improved};
+use ecad_core::suggest::{
+    breed, improve, lay, suggest, swap_all, Breed, Improve, Improved, SwapDoing, SwapStage,
+};
 use ecad_core::swaps::{self, Swap};
 use ecad_core::units::group_id;
 use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Pt, Track};
@@ -690,7 +692,7 @@ fn swap_all_leaves_no_swap_that_deletes_nothing() {
         .map(|(d, f, _)| (d, f))
         .chain([(twin_board, twin_prints)]);
     for (drawing, footprints) in boards {
-        let all = swap_all(&drawing, &footprints, engines(), &mut || true).unwrap();
+        let all = swap_all(&drawing, &footprints, engines(), &mut || true, &mut |_| {}).unwrap();
         assert!(all.made > 0);
         assert_eq!(all.after.crossings, crossings(&all.drawing, &footprints));
         assert!(all.after.crossings < all.before.crossings);
@@ -698,9 +700,16 @@ fn swap_all_leaves_no_swap_that_deletes_nothing() {
         let copper = BoardCopper::new(&all.drawing, &footprints);
         assert!(swaps::suggest(&all.drawing, &copper).is_empty());
         // Again, there's nothing to do; stopped, nothing's given.
-        let again = swap_all(&all.drawing, &footprints, engines(), &mut || true).unwrap();
+        let again = swap_all(
+            &all.drawing,
+            &footprints,
+            engines(),
+            &mut || true,
+            &mut |_| {},
+        )
+        .unwrap();
         assert_eq!((again.made, again.drawing == all.drawing), (0, true));
-        assert!(swap_all(&drawing, &footprints, engines(), &mut || false).is_none());
+        assert!(swap_all(&drawing, &footprints, engines(), &mut || false, &mut |_| {}).is_none());
     }
 }
 
@@ -713,7 +722,7 @@ fn swap_all_leaves_tracks_drawn_by_hand() {
     let copper = BoardCopper::new(&drawing, &footprints);
     let found = swaps::suggest(&drawing, &copper);
     assert!(found.iter().all(|s| s.rips()));
-    let all = swap_all(&drawing, &footprints, engines(), &mut || true).unwrap();
+    let all = swap_all(&drawing, &footprints, engines(), &mut || true, &mut |_| {}).unwrap();
     assert_eq!((all.made, all.put_back), (0, false));
     assert!(all.drawing == drawing);
 }
@@ -726,27 +735,43 @@ fn swap_all_swaps_routed_pins_and_routes_them_again() {
     let wanted: Vec<_> = open(&drawing).list.iter().map(ends).collect();
     let found = suggest(&drawing, &footprints, &wanted);
     assert_eq!(lay(&mut drawing, &found), 2);
-    let all = swap_all(&drawing, &footprints, engines(), &mut || true).unwrap();
+    let all = swap_all(&drawing, &footprints, engines(), &mut || true, &mut |_| {}).unwrap();
     assert_eq!((all.made, all.routed), (1, 2), "{:?}", all.scores);
     let (was, is) = all.scores.unwrap();
     assert!(is.length < was.length && is.open == 0 && is.broken == 0);
     assert!(open(&all.drawing).list.is_empty());
     // Pressed again it changes nothing, whatever's still listed.
-    let again = swap_all(&all.drawing, &footprints, engines(), &mut || true).unwrap();
+    let again = swap_all(
+        &all.drawing,
+        &footprints,
+        engines(),
+        &mut || true,
+        &mut |_| {},
+    )
+    .unwrap();
     assert!(again.drawing == all.drawing);
     // Stopped anywhere, nothing's given.
     let mut steps = 0;
-    swap_all(&drawing, &footprints, engines(), &mut || {
+    let mut stages = Vec::new();
+    let mut count = || {
         steps += 1;
         true
-    });
+    };
+    let mut tell = |stage: SwapStage| stages.push((stage.doing, stage.list.len(), stage.at));
+    swap_all(&drawing, &footprints, engines(), &mut count, &mut tell);
+    assert_eq!(stages[0].0, SwapDoing::Swapping);
+    assert_eq!(stages[0].2, Some(0));
+    assert!(
+        stages.contains(&(SwapDoing::Routing, 1, None)),
+        "{stages:?}"
+    );
     for at in 1..=steps {
         let mut n = 0;
         let mut go_on = || {
             n += 1;
             n < at
         };
-        let stopped = swap_all(&drawing, &footprints, engines(), &mut go_on);
+        let stopped = swap_all(&drawing, &footprints, engines(), &mut go_on, &mut |_| {});
         assert!(stopped.is_none(), "at {at} of {steps}");
     }
 }

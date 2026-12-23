@@ -17,6 +17,7 @@
 //! stays, as in Improve.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -48,14 +49,40 @@ pub struct SwappedAll {
     pub scores: Option<(BoardScore, BoardScore)>,
 }
 
+/// Where Swap All has got to: the swaps it's working down, and which it's
+/// on.
+#[derive(Clone, Debug)]
+pub struct SwapStage {
+    pub doing: SwapDoing,
+    /// The swaps it's working down, best first.
+    pub list: Arc<Vec<Suggestion>>,
+    /// The one of `list` it's on; `None` when it's on all of them.
+    pub at: Option<usize>,
+    /// How many swaps are made: this round while swapping, else kept.
+    pub made: usize,
+}
+
+/// What Swap All is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwapDoing {
+    /// Making one swap after another.
+    Swapping,
+    /// Routing again what a round of swaps, `list`, opened.
+    Routing,
+    /// Making one swap and routing again, to see if it's better.
+    Trying,
+}
+
 /// Make the swaps worth making on the board in `drawing`, routing what they
 /// open with `engines`. `go_on` is called before each swap and after each
-/// connection routed; `None` when it stopped the work.
+/// connection routed; `None` when it stopped the work. `tell` hears where
+/// it's got to.
 pub fn swap_all(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     engines: &[&'static dyn RouteEngine],
     go_on: &mut dyn FnMut() -> bool,
+    tell: &mut dyn FnMut(SwapStage),
 ) -> Option<SwappedAll> {
     let mut out = SwappedAll {
         drawing: drawing.clone(),
@@ -71,23 +98,36 @@ pub fn swap_all(
     };
     let given = whole.look(drawing);
     out.before = routability(&given.copper);
-    let (swapped, made, _) = swaps(drawing.clone(), &whole, &HashSet::new(), go_on)?;
+    let (swapped, taken) = swaps(drawing.clone(), &whole, &HashSet::new(), go_on, tell)?;
     out.drawing = swapped;
-    out.made = made;
+    out.made = taken.len();
     let mut now = whole.look(&out.drawing);
     loop {
-        let (next, made, ripped) = swaps(out.drawing.clone(), &whole, &now.loose, go_on)?;
-        if !ripped {
+        let (next, taken) = swaps(out.drawing.clone(), &whole, &now.loose, go_on, tell)?;
+        if !taken.iter().any(Suggestion::rips) {
             break;
         }
+        let made = taken.len();
+        tell(SwapStage {
+            doing: SwapDoing::Routing,
+            list: Arc::new(taken),
+            at: None,
+            made: out.made,
+        });
         let mut better = again(&whole, &now, next, engines, go_on)?.map(|kept| (kept, made));
         if better.is_none() && made > 1 {
-            for swap in suggest(&out.drawing, &now.copper) {
-                if !only(&swap, &now.loose) {
-                    continue;
-                }
+            let mut singles = suggest(&out.drawing, &now.copper);
+            singles.retain(|swap| only(swap, &now.loose));
+            let singles = Arc::new(singles);
+            for (i, swap) in singles.iter().enumerate() {
+                tell(SwapStage {
+                    doing: SwapDoing::Trying,
+                    list: singles.clone(),
+                    at: Some(i),
+                    made: out.made,
+                });
                 let mut next = out.drawing.clone();
-                take(&mut next, &swap);
+                take(&mut next, swap);
                 if let Some(kept) = again(&whole, &now, next, engines, go_on)? {
                     better = Some((kept, 1));
                     break;
@@ -145,28 +185,33 @@ fn routability(copper: &BoardCopper) -> Routability {
 }
 
 /// `drawing` with swaps made, best first, until none is left that deletes
-/// only copper in `loose` (none, when that's empty): how many, and whether
-/// any deleted copper. Each of those leaves less copper to delete, and
+/// only copper in `loose` (none, when that's empty), and the swaps made. Each that deletes any leaves less copper to delete, and
 /// each other one a better ratsnest, so it ends.
 fn swaps(
     mut drawing: Drawing,
     whole: &Whole,
     loose: &HashSet<Uuid>,
     go_on: &mut dyn FnMut() -> bool,
-) -> Option<(Drawing, usize, bool)> {
+    tell: &mut dyn FnMut(SwapStage),
+) -> Option<(Drawing, Vec<Suggestion>)> {
     let mut copper = whole.copper(&drawing);
     let mut refused: HashSet<String> = HashSet::new();
-    let (mut made, mut ripped) = (0, false);
+    let mut made: Vec<Suggestion> = Vec::new();
     loop {
         if !go_on() {
             return None;
         }
-        let next = suggest(&drawing, &copper)
-            .into_iter()
-            .find(|s| only(s, loose) && !refused.contains(&s.key()));
-        let Some(next) = next else {
-            return Some((drawing, made, ripped));
+        let mut list = suggest(&drawing, &copper);
+        list.retain(|s| only(s, loose) && !refused.contains(&s.key()));
+        let Some(next) = list.first().cloned() else {
+            return Some((drawing, made));
         };
+        tell(SwapStage {
+            doing: SwapDoing::Swapping,
+            list: Arc::new(list),
+            at: Some(0),
+            made: made.len(),
+        });
         let mut tried = drawing.clone();
         let changed = take(&mut tried, &next);
         let then = whole.copper(&tried);
@@ -174,8 +219,7 @@ fn swaps(
         if changed && (next.rips() || better()) {
             drawing = tried;
             copper = then;
-            made += 1;
-            ripped |= next.rips();
+            made.push(next);
         } else {
             refused.insert(next.key());
         }

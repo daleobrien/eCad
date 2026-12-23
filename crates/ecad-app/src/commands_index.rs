@@ -236,6 +236,13 @@ pub(crate) const COMMANDS: &[Command] = &[
     cmd("sketch", "Sketch a route", "Route", None, Board),
     cmd("paint", "Paint layer", "Route", None, Board),
     cmd(
+        "toggle-lay-when-done",
+        "Lay Routes When Done On or Off",
+        "Route",
+        None,
+        Board,
+    ),
+    cmd(
         "toggle-push-aside",
         "Push Copper Aside On or Off",
         "Route",

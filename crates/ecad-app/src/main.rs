@@ -10,6 +10,7 @@
 mod activity;
 mod commands_index;
 mod focus;
+mod lay_when_done;
 mod layer_look;
 mod library_location;
 mod mini_toolbar;

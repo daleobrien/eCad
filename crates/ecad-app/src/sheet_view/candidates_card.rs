@@ -18,6 +18,9 @@
 //! nothing for this run). Stopped: ▶ **Resume** carries on from the stages
 //! finished, with ×. Done: **Lay**, with ×. × or Esc puts them away;
 //! changing the board drops them.
+//!
+//! With **Lay when done** ticked ([`crate::lay_when_done`]) a run that gets
+//! to its end lays the best way itself, unless that breaks a rule.
 
 #[cfg(test)]
 mod tests;
@@ -248,13 +251,49 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The run got to its end: show the best way.
+    /// The run got to its end: show the best way, and with Lay when done,
+    /// lay it. One that breaks a rule is left for the user to choose.
     fn candidates_done(&mut self, cx: &mut Context<Self>) {
         if let Some(c) = self.candidates.as_mut() {
             c.running = false;
             c.complete = true;
         }
         self.show_best_candidate(cx);
+        if self.lay_when_done {
+            let best = self.candidates_now().and_then(|(c, list)| {
+                let best = list.get(c.shown?)?;
+                Some((best.routed, best.clashes))
+            });
+            match best {
+                Some((routed, 0)) if routed > 0 => self.accept_all_suggestions(cx),
+                Some((routed, _)) if routed > 0 => {
+                    self.lay_note = Some(
+                        "Not laid: the best way breaks a rule. Lay it, or pick another.".into(),
+                    );
+                }
+                _ => {}
+            }
+        }
+        cx.notify();
+    }
+
+    /// The **Lay when done** box, under the Route button.
+    pub(crate) fn lay_when_done_row(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        super::cards::check_box(
+            "lay-when-done",
+            "Lay when done",
+            self.lay_when_done,
+            "When Route finishes, lay the best way it found instead of waiting for Lay, as one undo. Stopping it lays nothing, and a way that breaks a rule waits for you.",
+            cx,
+            |this, cx| this.toggle_lay_when_done(cx),
+        )
+    }
+
+    /// Lay when done or not, from now on (a run going included), and
+    /// remember it.
+    pub(crate) fn toggle_lay_when_done(&mut self, cx: &mut Context<Self>) {
+        self.lay_when_done = !self.lay_when_done;
+        crate::lay_when_done::remember(self.lay_when_done);
         cx.notify();
     }
 

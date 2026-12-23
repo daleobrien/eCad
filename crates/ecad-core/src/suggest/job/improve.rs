@@ -85,6 +85,7 @@ impl Work for Asked {
             finish: false,
             from: from.as_deref(),
             shorten: self.shorten.as_ref(),
+            clear: false,
         };
         let keep = |better: &Improved| {
             let found = Arc::new(better.clone());

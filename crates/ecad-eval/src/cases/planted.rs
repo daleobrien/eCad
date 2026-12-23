@@ -11,6 +11,7 @@
 //! before the board is made bigger, so it's fuller ([`KINDS`]). The same seed makes the same board on every machine: only
 //! sums, products and square roots.
 
+use ecad_core::random::Random;
 use ecad_core::{Board, CopperLayer, Pt};
 
 use super::{track, via, Case, CasePad, GAP, TRACK, VIA};
@@ -275,30 +276,4 @@ fn from_piece(at: Pt, piece: &Laid) -> f64 {
     };
     let (x, y) = (piece.a.x + along * dx - at.x, piece.a.y + along * dy - at.y);
     (x * x + y * y).sqrt()
-}
-
-/// SplitMix64.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// 0 up to 1.
-    fn unit(&mut self) -> f64 {
-        (self.next() >> 11) as f64 / (1u64 << 53) as f64
-    }
-
-    fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
-    }
-
-    fn one_in(&mut self, n: u64) -> bool {
-        self.below(n) == 0
-    }
 }

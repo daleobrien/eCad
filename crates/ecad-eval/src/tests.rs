@@ -651,3 +651,48 @@ fn a_tune_ranks_by_scorings_order_and_held_out_wants_no_worse() {
     assert!(entry.contains("Held-out test: **passes**"), "{entry}");
     assert_eq!(looks(&format!("# Looks\n\nintro\n\n{entry}{entry}")), 2);
 }
+
+#[test]
+fn a_trace_is_read_at_a_cpu_time() {
+    let at = |cpu_s: f64, open: usize| crate::result::Point {
+        cpu_s,
+        open,
+        length_mm: 10.0,
+        // What the board came with, and one more to begin with.
+        broken: if cpu_s < 2.0 { 10 } else { 9 },
+        vias: 0,
+    };
+    let line = ResultLine {
+        trace: vec![at(1.0, 5), at(2.0, 3), at(4.0, 3)],
+        ..scored("a", 9, 3, 0, 10.0, 1.0)
+    };
+    assert_eq!(line.at_cpu(0.5), None);
+    assert_eq!(line.at_cpu(1.5).unwrap().open, 5);
+    assert_eq!(line.at_cpu(1.5).unwrap().gate, 1);
+    assert_eq!(line.at_cpu(3.0).unwrap().gate, 0);
+    assert_eq!(line.at_cpu(3.0).unwrap().open, 3);
+    // It had nothing left to try, so more time would change nothing.
+    assert_eq!(line.at_cpu(9.0).unwrap().open, 3);
+    let stopped = ResultLine {
+        stopped: true,
+        ..line
+    };
+    assert_eq!(stopped.at_cpu(9.0), None);
+    assert_eq!(stopped.at_cpu(4.0).unwrap().open, 3);
+}
+
+#[test]
+fn what_carries_on_from_route_ends_no_worse_and_repeats() {
+    let board = ready("four_layer.kicad_pcb", None);
+    use routers::Router::{Breed, BreedNone, Clear, ImproveMore};
+    for router in [ImproveMore, Clear, Breed, BreedNone] {
+        let first = route(router, &board, &steps(500));
+        let (start, end) = (first.trace[0], *first.trace.last().unwrap());
+        assert!(start.cpu_s <= end.cpu_s);
+        assert!((end.broken, end.open) <= (start.broken, start.open));
+        let judged = judge_routed(&board, &first);
+        assert_eq!((judged.open, judged.gate), (end.open, end.broken));
+        let again = judge_routed(&board, &route(router, &board, &steps(500)));
+        assert_eq!(judged.copper, again.copper, "{}", router.name());
+    }
+}

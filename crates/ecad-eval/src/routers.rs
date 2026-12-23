@@ -6,8 +6,8 @@
 use ecad_core::engine::{engines, Demand, RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::model::Drawing;
 use ecad_core::suggest::{
-    best_first, candidates_every, improve, suggest_negotiated, suggest_steered, ways_tried,
-    Improve, Suggestion,
+    best_first, breed, candidates_every, improve, lay, suggest_negotiated, suggest_steered,
+    ways_tried, BoardScore, Breed, Candidate, CrossTrials, Improve, Improved, Suggestion,
 };
 use ecad_core::topo::Steer;
 use std::time::{Duration, Instant};
@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::board::Ready;
+use crate::cpu_seconds;
 use crate::judge::copper_hash;
 use crate::maps::{Maps, Source, Whose};
+use crate::result::{rounded, Point};
 
 /// A router the eval runs.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -38,7 +40,23 @@ pub enum Router {
     /// [`Router::SuggestMaze`] given a map of where copper will be wanted
     /// (D1 of `docs/demand_map_plan.md`). Not in [`ALL`]: run by name.
     MazeMap(Source, Whose),
+    /// Route, then its ways crossed in pairs and the same nets cleared
+    /// (G1 of `docs/breeding_plan.md`): what's laid is Route's; the trials
+    /// are in [`Routed::crossing`]. Not in [`ALL`]: run by name.
+    CrossTrials,
+    /// Route, then Improve from its best way with [`MORE`] times the steps
+    /// (G2). Run by name.
+    ImproveMore,
+    /// [`Router::ImproveMore`], also clearing room for what's open.
+    Clear,
+    /// Route, then its ways bred, crossed or only changed (G2).
+    Breed,
+    BreedNone,
 }
+
+/// How many times Route's steps Improve is given after it, so that it
+/// runs to twice the CPU `improve` alone takes.
+const MORE: u64 = 4;
 
 /// Every map Maze is tried with.
 pub const MAPS: [Router; 6] = [
@@ -67,6 +85,11 @@ impl Router {
             Self::SuggestMaze => "suggest-maze",
             Self::Pathfinder => "pathfinder",
             Self::Improve => "improve",
+            Self::CrossTrials => "cross-trials",
+            Self::ImproveMore => "improve-more",
+            Self::Clear => "clear",
+            Self::Breed => "breed",
+            Self::BreedNone => "breed-none",
             Self::MazeMap(Source::Perfect, Whose::All) => "maze-perfect",
             Self::MazeMap(Source::Perfect, Whose::Others) => "maze-perfect-others",
             Self::MazeMap(Source::Perfect, Whose::Left) => "maze-perfect-left",
@@ -77,7 +100,16 @@ impl Router {
     }
 
     pub fn by_name(name: &str) -> Option<Self> {
-        ALL.into_iter().chain(MAPS).find(|r| r.name() == name)
+        ALL.into_iter()
+            .chain(MAPS)
+            .chain([
+                Self::CrossTrials,
+                Self::ImproveMore,
+                Self::Clear,
+                Self::Breed,
+                Self::BreedNone,
+            ])
+            .find(|r| r.name() == name)
     }
 }
 
@@ -94,6 +126,79 @@ pub struct Way {
     pub copper: String,
 }
 
+/// What crossing Route's ways made of a board, and clearing (G1).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Crossing {
+    /// Connections open in the best way; of those, the ones another way
+    /// joins; of those, the ones on a net with too many pads to cross.
+    pub open: usize,
+    pub joined: usize,
+    pub kept: usize,
+    /// The best way's quality.
+    pub quality: f64,
+    pub trials: Vec<Trial>,
+}
+
+/// One trial: a connection, another way that joins it, and what was done.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Trial {
+    pub connection: usize,
+    pub way: usize,
+    pub nets: usize,
+    /// "crossed" or "cleared".
+    pub how: String,
+    pub engine: String,
+    pub open: usize,
+    pub broken: usize,
+    pub quality: f64,
+    pub better: bool,
+    pub better_than_both: bool,
+    pub routings: usize,
+    pub cpu_s: f64,
+}
+
+/// `found`, Route's ways on `board`, crossed and cleared with each engine.
+fn cross_trials(board: &Ready, found: &[Candidate]) -> Option<Crossing> {
+    let ways: Vec<&[Suggestion]> = found.iter().map(|c| &c.suggestions[..]).collect();
+    let trials = CrossTrials::new(&board.drawing, &board.footprints, &ways)?;
+    let mut out = Crossing {
+        open: trials.open,
+        joined: trials.joined,
+        kept: trials.kept,
+        quality: rounded(trials.before().cost().quality, 4),
+        trials: Vec::new(),
+    };
+    for pair in &trials.pairs {
+        for engine in engines() {
+            for how in ["crossed", "cleared"] {
+                let started = cpu_seconds();
+                let made = match how {
+                    "crossed" => trials.crossed(pair, *engine),
+                    _ => trials.cleared(pair, *engine),
+                };
+                let cpu = started.zip(cpu_seconds()).map_or(0.0, |(a, b)| b - a);
+                out.trials.push(Trial {
+                    connection: pair.connection,
+                    way: pair.way,
+                    nets: pair.nets.len(),
+                    how: how.to_string(),
+                    engine: engine.id().to_string(),
+                    open: made.score.open,
+                    broken: made.score.broken,
+                    quality: rounded(made.score.cost().quality, 4),
+                    better: made.better,
+                    better_than_both: made.better_than_both,
+                    routings: made.routings,
+                    cpu_s: rounded(cpu, 4),
+                });
+            }
+        }
+    }
+    Some(out)
+}
+
 /// What a router made of a board.
 pub struct Routed {
     /// The suggestions to lay (those that found a way are laid).
@@ -104,6 +209,11 @@ pub struct Routed {
     /// How many pin and gate swaps it made.
     pub swaps: usize,
     pub ways: Vec<Way>,
+    pub crossing: Option<Crossing>,
+    /// How unlike each other the boards bred ended
+    /// ([`ecad_core::suggest::Population::variety`]).
+    pub variety: Option<f64>,
+    pub trace: Vec<Point>,
     /// How many times it asked whether to go on.
     pub steps: u64,
     /// Whether the budget stopped it.
@@ -115,6 +225,8 @@ pub struct Routed {
 struct Budget {
     most: u64,
     until: Option<Instant>,
+    /// The process's CPU seconds to stop at.
+    cpu: Option<f64>,
     steps: u64,
     stopped: bool,
 }
@@ -123,7 +235,11 @@ impl Budget {
     /// Whether to go on: yes for the first `most` asks, until `until`.
     fn go_on(&mut self) -> bool {
         self.steps += 1;
-        if self.steps > self.most || self.until.is_some_and(|t| Instant::now() >= t) {
+        let over = |most: f64| cpu_seconds().is_some_and(|now| now >= most);
+        if self.steps > self.most
+            || self.until.is_some_and(|t| Instant::now() >= t)
+            || self.cpu.is_some_and(over)
+        {
             self.stopped = true;
         }
         !self.stopped
@@ -142,6 +258,111 @@ pub fn route_steps(board: &Ready) -> u64 {
     (ways * board.wanted.len()) as u64
 }
 
+/// `board` improved: from nothing laid (`improve`), or from the best way
+/// Route finds.
+fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
+    let started = cpu_seconds();
+    let point = |score: &BoardScore| Point {
+        cpu_s: started
+            .zip(cpu_seconds())
+            .map_or(0.0, |(a, b)| rounded(b - a, 3)),
+        open: score.open,
+        broken: score.broken,
+        length_mm: rounded(score.length, 3),
+        vias: score.vias,
+    };
+    let mut trace = Vec::new();
+    let mut drawing = board.drawing.clone();
+    let footprints = &board.footprints;
+    let most = budget.most.min(route_steps(board));
+    let mut steps = 0;
+    let mut ways = Vec::new();
+    if router == Router::Improve {
+        budget.most = most;
+    } else {
+        let mut go_on = || budget.go_on();
+        let found = candidates_every(
+            &drawing,
+            footprints,
+            &board.wanted,
+            engines(),
+            None,
+            &mut go_on,
+            &mut |_| {},
+        );
+        ways = found;
+        if let Some(&best) = best_first(&ways).first() {
+            lay(&mut drawing, &ways[best].suggestions);
+        }
+        steps = budget.steps;
+        budget = Budget {
+            most: most * MORE,
+            // Said by `run --at-cpu`, from when routing began.
+            cpu: std::env::var("ECAD_EVAL_CPU_S")
+                .ok()
+                .and_then(|s| s.parse::<f64>().ok())
+                .zip(started)
+                .map(|(s, from)| from + s),
+            steps: 0,
+            stopped: false,
+            ..budget
+        };
+    }
+    let ask = Improve {
+        drawing: &drawing,
+        footprints,
+        engines: engines(),
+        budget: usize::try_from(budget.most).unwrap_or(usize::MAX),
+        finish: false,
+        from: None,
+        shorten: None,
+        clear: router == Router::Clear,
+    };
+    let began = started
+        .zip(cpu_seconds())
+        .map_or(0.0, |(a, b)| rounded(b - a, 3));
+    let mut variety = None;
+    let mut found = |better: &Improved| trace.push(point(&better.after));
+    let out = if matches!(router, Router::Breed | Router::BreedNone) {
+        let ways: Vec<&[Suggestion]> = ways.iter().map(|w| &w.suggestions[..]).collect();
+        let ask = Breed {
+            drawing: &board.drawing,
+            footprints,
+            engines: engines(),
+            ways: &ways,
+            budget: ask.budget,
+            cross: router == Router::Breed,
+            from: None,
+        };
+        breed(ask, &mut || budget.go_on(), &mut found).map(|bred| {
+            variety = Some(rounded(bred.population.variety(), 3));
+            bred.improved
+        })
+    } else {
+        improve(ask, &mut || budget.go_on(), &mut found)
+    };
+    // The board it began from, at the time it had it.
+    if let Some(out) = &out {
+        let start = Point {
+            cpu_s: began,
+            ..point(&out.before)
+        };
+        trace.insert(0, start);
+    }
+    trace.extend(out.as_ref().map(|o| point(&o.after)));
+    Routed {
+        suggestions: Vec::new(),
+        ways: Vec::new(),
+        crossing: None,
+        variety,
+        trace,
+        steps: steps + budget.steps,
+        stopped: out.as_ref().is_some_and(|o| o.stopped),
+        swaps: out.as_ref().map_or(0, |o| o.swaps.len()),
+        board: out.map(|o| o.drawing),
+    }
+}
+
 /// Route `board`'s wanted connections with `router`, stopping it at
 /// `budget`: after so many asks to go on, or so many seconds.
 pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> Routed {
@@ -150,33 +371,20 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
         until: budget
             .seconds
             .map(|s| Instant::now() + Duration::from_secs_f64(s)),
+        cpu: None,
         steps: 0,
         stopped: false,
     };
     let (drawing, footprints, wanted) = (&board.drawing, &board.footprints, &board.wanted[..]);
-    if router == Router::Improve {
-        budget.most = budget.most.min(route_steps(board));
-        let ask = Improve {
-            drawing,
-            footprints,
-            engines: engines(),
-            budget: usize::try_from(budget.most).unwrap_or(usize::MAX),
-            finish: false,
-            from: None,
-            shorten: None,
-        };
-        let out = improve(ask, &mut || budget.go_on(), &mut |_| {});
-        return Routed {
-            suggestions: Vec::new(),
-            ways: Vec::new(),
-            steps: budget.steps,
-            stopped: out.as_ref().is_some_and(|o| o.stopped),
-            swaps: out.as_ref().map_or(0, |o| o.swaps.len()),
-            board: out.map(|o| o.drawing),
-        };
+    if matches!(
+        router,
+        Router::Improve | Router::ImproveMore | Router::Clear | Router::Breed | Router::BreedNone
+    ) {
+        return improved(router, board, budget);
     }
+    let mut crossing = None;
     let (suggestions, ways) = match router {
-        Router::Route => {
+        Router::Route | Router::CrossTrials => {
             let all: Vec<&'static dyn RouteEngine> = engines().to_vec();
             let found = candidates_every(
                 drawing,
@@ -187,6 +395,9 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
                 &mut || budget.go_on(),
                 &mut |_| {},
             );
+            if router == Router::CrossTrials {
+                crossing = cross_trials(board, &found);
+            }
             let ways = found
                 .iter()
                 .map(|c| Way {
@@ -236,13 +447,22 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
                 suggest_negotiated(drawing, footprints, wanted, None, &mut || budget.go_on());
             (found.map(|n| n.suggestions).unwrap_or_default(), Vec::new())
         }
-        Router::Improve => unreachable!("returned above"),
+        Router::Improve
+        | Router::ImproveMore
+        | Router::Clear
+        | Router::Breed
+        | Router::BreedNone => {
+            unreachable!("returned above")
+        }
     };
     Routed {
         suggestions,
         board: None,
         swaps: 0,
         ways,
+        crossing,
+        variety: None,
+        trace: Vec::new(),
         steps: budget.steps,
         stopped: budget.stopped,
     }

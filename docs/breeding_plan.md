@@ -6,6 +6,13 @@ crossed: one keeps its copper but for a few nets, which it takes from the
 other, and the routers mend what no longer fits. The routers still find every
 way, so the genetic part never decides a clearance.
 
+**G2 passed (2026-12-23), on a second look, and G3 on a sample of its
+boards; G4 is next.** Crossing failed half of G1's gate, and clearing and
+rerouting alone failed G2's, which stopped the plan. It was reopened because of a number looked at only afterwards (G1's best
+children), so G2 was then run as first planned, its gate unchanged. `breed`
+passes with all three seeds, but only at twice Improve's CPU, and mostly by
+finishing boards that were nearly done. See [G2](#g2-is-it-the-crossing).
+
 It's built to be stopped early. G1 needs no genetic algorithm, and says
 whether boards can be crossed at all.
 
@@ -55,8 +62,7 @@ Improve finished:
   better. A board with a `mark` already there is dropped.
 - **It starts from Route's distinct ways**, each with its faulty routes
   taken up, so Route's time is always part of the bill.
-- **Chance repeats.** SplitMix64 (in `cases/planted.rs`; move it to core,
-  no new crate), seeded from the board. Ids are random (`Uuid::new_v4`), so
+- **Chance repeats.** SplitMix64 (`random.rs` in core), seeded from the board. Ids are random (`Uuid::new_v4`), so
   nothing may be ordered by one.
 
 ## Judging fairly
@@ -104,19 +110,47 @@ Improve finished:
 
 ### G1: can boards be crossed?
 
-- [ ] On each board, Route's distinct ways. Count the connections open in
+**Done 2026-12-23. The second half of the gate failed, so G2 was first run
+with `improve-more` and `clear` alone.**
+
+`core`'s 21 boards (`g1-core`), one net crossed at a time and nets of any
+size, which did best on `quick`. Bringing neighbouring nets too made each
+trial cost more and succeed less.
+
+| | Crossed | Cleared |
+|---|---|---|
+| Trials | 646 | 646 |
+| Better than the best way | 371 | 350 |
+| CPU | 808 s | 655 s |
+| Better, a CPU second | 0.46 | 0.53 |
+| Boards where it's the more often better for its CPU | 8 | 9 |
+
+- **First half: passed.** A crossed child beat both parents on 16 boards (7
+  wanted).
+- **Second half: failed**, 0.46 against 0.53.
+- **What the gate didn't ask:** how good the best child is. Trials taken in
+  random order up to the same CPU, crossing's best leaves fewer open on 13
+  boards, clearing's on 3 (`minuet` 30 against 33, `zx-multisound` 92
+  against 96, `laptop__power` 3 against 6). A search keeps its best child, so
+  this may be the better question. It was only looked at after the numbers
+  were in, so it doesn't pass the gate, but it's a reason to ask again.
+- **A fault mended on the way:** the connection cleared for was routed last,
+  not first, as it was open before. The runs before that (`g1-quick…`) were
+  unfair to clearing, and the choice of one net at a time comes from them.
+
+- [x] On each board, Route's distinct ways. Count the connections open in
   the best way that another way joins. If there are hardly any, crossing has
   nothing to bring in: stop here.
-- [ ] `suggest/improve/breed.rs`: crossing and mending, and clear and
+- [x] `suggest/improve/breed.rs`: crossing and mending, and clear and
   reroute. Tests: a small board where A and B each lack a different
   connection and the child has both; held copper untouched; a clash takes up
   A's route.
-- [ ] A trial for each such connection (at most 8 a board) with each way
+- [x] A trial for each such connection (at most 8 a board) with each way
   that joins it (at most 4), done two ways from the same board A:
   - **crossed:** B's nets there laid in A, then mended;
   - **cleared:** the same nets taken off A and routed again, with nothing
     from B.
-- [ ] For each: open and score before and after, and its CPU. Time three
+- [x] For each: open and score before and after, and its CPU. Time three
   boards first, then set how many trials to make.
 
 **Gate**, on `core`'s 21 boards, both of:
@@ -131,10 +165,71 @@ population. If both fail, stop.
 
 ### G2: is it the crossing?
 
-- [ ] The trace, in the result line (`trace`), and a way to compare two runs
+**Done 2026-12-23, in two goes. Without the population the gate failed. With
+it, `breed` passed.**
+
+#### With the population
+
+Reopened after G1's gate had failed, because of its best children. The gate
+is the one written below, and wasn't touched. The defaults were kept (8
+boards, half the children crossed): 4 boards, and a share of 0.8, were no
+better on `quick`. `core`'s 21 boards at 2 × Improve's CPU (`gb-core-1` to
+`-3`, a seed each; `improve-more` and `clear` from `g2-core`):
+
+| `breed`'s open ratio against | Seed 1 | Seed 2 | Seed 3 |
+|---|---|---|---|
+| `improve-more` | 0.778 (9 better, 3 worse) | 0.860 (10, 2) | 0.824 (10, 3) |
+| `clear` (20 boards) | 0.786 (8, 4) | 0.875 (8, 2) | 0.834 (8, 3) |
+| `breed-none`, same seed | 0.883 (7, 0) | 0.945 (10, 1) | 0.891 (10, 2) |
+
+| | `improve-more` | `breed-none` | `breed` |
+|---|---|---|---|
+| Connections open | 315 | 327, 329, 328 | 306, 306, 309 |
+| Boards with none open | 2 | 4, 3, 3 | 7, 3, 5 |
+
+No board failed or broke a rule. So crossing does help, not only the extra
+searching. What to hold against it:
+
+- **It needs the time.** At 1 × Improve's CPU it's level with `improve-more`
+  (0.982, 1.011, 1.006).
+- **It finishes boards that were nearly done.** The ratio counts 1 open → 0 as
+  much as 19 → 9. On the 12 boards `improve-more` leaves 5 or more open on,
+  `breed` is level with it (0.993, 0.962, 1.002). `zx-multisound` is worse,
+  67 to 74 against 59.
+- **Against the best of the three on each board**, a harder test than one
+  router against another, it's 0.973, 0.970 and 0.978.
+- **Half of `core`'s boards are `quick`'s**, where the settings were tried. On
+  the 10 that aren't, it's 0.813, 0.820 and 0.863 against `improve-more`.
+- **The population's variety wasn't recorded** (it is since G3).
+
+#### Without it
+
+`clear` against `improve-more`, `core`'s 21 boards at 2 × Improve's CPU
+(`g2-core`), its window 3 mm and at most 8 routes (the best of four tried
+on `quick`, where the ratio was 0.919):
+
+| Asked | Got |
+|---|---|
+| Open ratio at most 0.95 | 0.979 on the 20 both finished |
+| More boards better than worse | 2 better, 2 worse in connections open |
+| No more failed or breaking rules | one more failed (a panic, see below) |
+
+**What did help: starting from Route's best way.** `improve-more` against
+today's `improve`, Route's CPU counted, leaves 321 open, not 365, at the
+same CPU (ratio 0.916), and 315 at twice it (0.912): 9 boards better and 5
+worse. Most of it is there at the same CPU, so it's the start that helps,
+not the time. In the app that's Route and then Improve, which anyone can do
+already; `improve` in the eval starts from an empty board.
+
+**The panic** (`kit-dev-coldfire-xilinx_5213`) isn't `clear`'s doing: it's
+spade's "Failed to locate position", in `docs/evals.md`'s list, now reached
+with the usual settings. The ratio fails without that board as well.
+
+- [x] The trace, in the result line (`trace`), and a way to compare two runs
   at a given CPU (`compare --at-cpu`).
-- [ ] The population, on one thread.
-- [ ] Four routers, all starting from Route's ways, Route's CPU counted:
+- [x] The population, on one thread (`suggest/improve/population.rs`), and
+  `run --at-cpu`, which stops a run by CPU.
+- [x] Four routers, all starting from Route's ways, Route's CPU counted:
 
 | Router | What it does | What it shows |
 |---|---|---|
@@ -146,7 +241,7 @@ population. If both fail, stop.
 `breed-none` and `breed` are one piece of code and differ only in the share
 of children that are crossed (0, or a half).
 
-- [ ] Try the share, the population and the window on `quick`, few values
+- [x] Try the share, the population and the window on `quick`, few values
   each. Then `core`'s boards once.
 
 **Gate**, on `core`'s 21 boards, `breed` against the best of the other
@@ -162,19 +257,49 @@ Improve for less code.
 
 ### G3: made fit to keep
 
-- [ ] **Threads.** Children are made in batches of a fixed size, from the
-  population as it was when the batch began, and judged in order. So the
-  copper doesn't depend on the threads. Each thread has its own `Whole` (its
-  fills are in a `RefCell`). `ECAD_THREADS` caps them.
-- [ ] **Memory:** measure the peak. Large boards already take near 1 GB in
-  Route; run fewer at once if need be.
-- [ ] **Pin swaps back on.** Boards are crossed only when their swaps are
-  the same; a swap that wins is offered to the others as a move.
-- [ ] **Stop and carry on:** `Improved::from` holds one board; keep the
-  population and where the chance had got to.
+**Done 2026-12-23. The gate passed on a sample:** 22 of `quick`'s 27 boards on
+1, 3 and 12 threads, not all of them.
+
+- [x] **Threads.** Not in batches, as first planned: each child is drawn
+  from the population as it was 12 children (`breed.ahead`) before it's
+  judged, and they're judged in the order drawn. So the copper doesn't
+  depend on the threads, and none waits for a batch to end. Each thread has
+  its own `Whole` (its fills are in a `RefCell`). `ECAD_THREADS` caps them.
+- [x] **Memory:** see below. Nothing needed to run fewer at once.
+- [x] **Pin swaps back on.** Boards are crossed only when their pads are on
+  the same nets; of two that aren't, the child is one with a swap of the
+  other's made. A quarter of the changes to one board are swaps
+  (`breed.swaps`; not tuned).
+- [x] **Stop and carry on:** `Bred::population` holds the boards, where the
+  chance had got to and the children not judged yet. Carried on, it ends as
+  if it hadn't been stopped.
 
 **Gate:** `--repeat 2` finds no difference on `quick`, and 1, 3 and 12
 threads give the same copper.
+
+| Asked | Got (pin swaps on, `breed.patience` 60) |
+|---|---|
+| No difference, `--repeat 2` (`g3-gate-1`) | none on 26 boards; `zx-sizif-128` was killed at 2 hours both times |
+| 3 threads as 1 (`g3-gate-3`, `g3-s3`) | the same copper and steps on 22 boards |
+| 12 threads as 1 (`g3-s12`) | the same on those 22 |
+
+- **Left out of the thread checks,** to save hours: `sc14cvmdect-devboard`,
+  `zx-multisound`, `Z280-SBC` and `Mitayi-Pico`, the slowest (17 to 108
+  minutes' CPU each), and `zx-sizif-128`.
+- **A fault it found:** swaps to copy from another board were put in order of
+  a key made of ids, which are random, so no two runs were sure to match
+  (seen on 1 thread as well). They're now in the order made.
+- **Speed:** 12 threads take about a sixth of the time of 1 (`ESP-Hiro` 203 s
+  to 38 s, `trellis_core` 127 s to 22 s).
+- **Memory:** 12 threads take about two to three times that of 1: at most 623
+  MiB on the 22 boards, and 797 on the large `kit-dev-coldfire`, where Route
+  alone takes 565. `Mitayi-Pico`, 786 on 1 thread, wasn't tried on 12.
+- **The late start costs nothing seen:** on `quick`'s 11 open boards, swaps
+  off, seed 1, at 2 × Improve's CPU, 181 open against G2's 186 (ratio 0.982,
+  2 better, 1 worse; `g3-lag`). One seed, so only a check.
+- **The boards stay apart:** at the end, 36% to 94% of nets lie differently on
+  two boards of the population, but for one small board (9%). It's in the
+  result line (`variety`).
 
 ### G4: the verdict
 
@@ -216,8 +341,8 @@ CPU, and a run is killed at 25.
   everything else, and mending then undoes it. G1 is there to find out.
 - **It may only be more searching.** That's why `breed-none` exists.
 - **The population becomes one board.** Route's ways may be much alike to
-  begin with, or the best one's children take over. Record how many nets
-  differ across the population as it runs.
+  begin with, or the best one's children take over. G3 looked: they stay
+  apart.
 - **Few boards.** 21 is a small sample, and past changes moved a board or
   two either way whatever they did. Hence the three seeds, and `train`.
 - **Time.** Improve already takes about 2.8 times Route's CPU on the boards

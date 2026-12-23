@@ -509,7 +509,7 @@ fn in_parallel<T: Send, R: Send>(
 }
 
 /// How many threads PathFinder's searches run on, and how many of Route's
-/// ways run at once: `ECAD_THREADS` if it's
+/// ways, or children bred (`suggest::improve::population`), run at once: `ECAD_THREADS` if it's
 /// set to a count, else one per core. The routing eval sets it for each
 /// child, so many children at once don't each take every core (and hold a
 /// search's state on each). The ways don't depend on it.

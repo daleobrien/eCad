@@ -22,19 +22,24 @@
 //! shortest length. Parts never move. Nothing is random, so a run repeats
 //! exactly.
 //!
+//! **Breeding** ([`population`]) keeps many boards rather than one, and
+//! crosses them ([`breed`](mod@breed)). An experiment, only in the eval.
+//!
 //! **Shorten** ([`shorten`]) is the same without the swaps: only laying
 //! routes again, to save length, vias and bends.
 //!
 //! [`LaidRoute::intact`]: crate::laid::LaidRoute::intact
 
+mod breed;
 mod moves;
+mod population;
 mod shorten;
 #[cfg(test)]
 mod tests;
 mod whole;
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -53,6 +58,8 @@ use crate::tuning;
 use moves::Move;
 use whole::Whole;
 
+pub use breed::{CrossOutcome, CrossPair, CrossTrials};
+pub use population::{breed, Bred, Breed, Population};
 pub use shorten::{shorten_steps, Shorten};
 pub use whole::BoardScore;
 
@@ -80,6 +87,9 @@ pub struct Improve<'a> {
     /// Only lay routes again, to shorten them: no swaps, and nothing open
     /// is routed. `finish` isn't looked at.
     pub shorten: Option<&'a Shorten>,
+    /// Whether to also try taking up the routes round a connection that's
+    /// open (G2 of `docs/breeding_plan.md`; only the eval does).
+    pub clear: bool,
 }
 
 /// What [`improve`] made of a board.
@@ -199,7 +209,7 @@ struct Try {
     open: Vec<(End, End)>,
     /// The copper a move may take up.
     loose: HashSet<Uuid>,
-    copper: Rc<BoardCopper>,
+    copper: Arc<BoardCopper>,
     /// For each rule broken, the tracks and vias that break it.
     breaks: Vec<Vec<Uuid>>,
 }
@@ -219,6 +229,25 @@ impl Try {
             steps,
         }
     }
+}
+
+/// `next` without the routes that break a rule, while it breaks more than
+/// `had`, what the board given did: rules come before connections open, so
+/// a board all but routed would lose to an empty one for a single clash.
+fn cleared(whole: &Whole, had: usize, mut next: Try) -> Try {
+    // Taking one up can show another (a pour filling in, say).
+    for _ in 0..CLEARINGS {
+        if next.score.broken <= had {
+            break;
+        }
+        let up = moves::at_fault(&next);
+        if up.is_empty() {
+            break;
+        }
+        moves::remove(&mut next.drawing, &up);
+        next = Try::new(whole, next.drawing, next.swaps, next.steps);
+    }
+    next
 }
 
 struct Search<'a, 'b> {
@@ -266,7 +295,7 @@ impl Search<'_, '_> {
         let mut failed: HashMap<String, usize> = HashMap::new();
         let mut sidesteps = 0;
         'round: loop {
-            let mut moves = moves::of(&now, &self.whole);
+            let mut moves = moves::of(&now, &self.whole, self.ask.clear);
             moves.sort_by_key(|m| failed.get(&m.key).copied().unwrap_or(0));
             let mut least: Option<Try> = None;
             for engine in self.ask.engines {
@@ -358,26 +387,8 @@ impl Search<'_, '_> {
             .ok_or(Stopped)?;
         lay(&mut drawing, &laid);
         self.tries += 1;
-        Ok(self.cleared(Try::new(&self.whole, drawing, swaps, steps)))
-    }
-
-    /// `next` without the routes that break a rule the board given didn't:
-    /// rules come before connections open, so a board all but routed would
-    /// lose to an empty one for a single clash.
-    fn cleared(&self, mut next: Try) -> Try {
-        // Taking one up can show another (a pour filling in, say).
-        for _ in 0..CLEARINGS {
-            if next.score.broken <= self.before.broken {
-                break;
-            }
-            let up = moves::at_fault(&next);
-            if up.is_empty() {
-                break;
-            }
-            moves::remove(&mut next.drawing, &up);
-            next = Try::new(&self.whole, next.drawing, next.swaps, next.steps);
-        }
-        next
+        let next = Try::new(&self.whole, drawing, swaps, steps);
+        Ok(cleared(&self.whole, self.before.broken, next))
     }
 
     /// `best` with everything the router laid routed afresh, every engine
@@ -409,7 +420,7 @@ impl Search<'_, '_> {
             let mut steps = best.steps.clone();
             steps.push(format!("Route all afresh: {}", way.name));
             let next = Try::new(&self.whole, drawing, best.swaps.clone(), steps);
-            let next = self.cleared(next);
+            let next = cleared(&self.whole, self.before.broken, next);
             if beats(&next.score, &top.as_ref().unwrap_or(best).score) {
                 top = Some(next);
             }

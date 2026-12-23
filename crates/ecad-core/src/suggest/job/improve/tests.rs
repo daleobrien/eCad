@@ -38,6 +38,7 @@ fn run_through_it_finds_what_a_direct_call_does() {
         finish: false,
         from: None,
         shorten: None,
+        clear: false,
     };
     let direct = improve(ask, &mut || true, &mut |_| {}).unwrap();
     let job = ImproveJob::new(asked);

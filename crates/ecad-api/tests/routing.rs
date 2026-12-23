@@ -204,6 +204,7 @@ fn a_board_is_improved_as_core_would_and_laid_as_one_step() {
         finish: false,
         from: None,
         shorten: None,
+        clear: false,
     };
     let best = improve(ask, &mut || true, &mut |_| {}).unwrap();
 

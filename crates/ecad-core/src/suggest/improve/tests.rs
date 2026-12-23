@@ -1,10 +1,14 @@
 //! What the whole-board score counts as broken, and which routes are taken
 //! up for it (whole runs are tried in `tests/swaps.rs`); and routes made to
-//! go the long way round, shortened.
+//! go the long way round, shortened; and two boards crossed.
 
 use std::collections::{HashMap, HashSet};
 
-use super::{beats, improve, moves, shorten_steps, Improve, Improved, Shorten, Try, Whole};
+use super::population::breed_on;
+use super::{
+    beats, breed, improve, moves, shorten_steps, Bred, Breed, Improve, Improved, Population,
+    Shorten, Try, Whole,
+};
 use crate::board::Board;
 use crate::engine::engines;
 use crate::footprint::Footprint;
@@ -159,6 +163,7 @@ fn shortened(
         finish: false,
         from: None,
         shorten: Some(shorten),
+        clear: false,
     };
     improve(ask, &mut || true, &mut |_| {}).expect("a board")
 }
@@ -206,4 +211,172 @@ fn a_track_changed_by_hand_is_not_shortened_nor_an_open_connection_routed() {
     assert!(!found.better());
     let tracks = board(&mut drawing).tracks.clone();
     assert_eq!(board(&mut found.drawing).tracks, tracks);
+}
+
+/// `bare` with only the connection of `found` at `i` laid.
+fn with_only(bare: &Drawing, found: &[crate::suggest::Suggestion], i: usize) -> Drawing {
+    let mut drawing = bare.clone();
+    put(&mut drawing, found[i].result.as_ref().expect("a way"));
+    drawing
+}
+
+/// The net of each connection of `found`.
+fn nets_of(on: &Try, found: &[crate::suggest::Suggestion]) -> Vec<usize> {
+    let pads = &on.copper.pads;
+    let at = |s: &crate::suggest::Suggestion| {
+        pads.iter()
+            .find(|p| p.placement == s.from.placement && p.index == s.from.pad)
+            .and_then(|p| p.net)
+            .expect("a net")
+    };
+    found.iter().map(at).collect()
+}
+
+#[test]
+fn a_child_has_what_each_parent_lacks() {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let wanted = look(&whole, bare.clone()).open;
+    let found = suggest(&bare, &footprints, &wanted);
+    let a = look(&whole, with_only(&bare, &found, 0));
+    let b = look(&whole, with_only(&bare, &found, 1));
+    assert_eq!((a.score.open, b.score.open), (1, 1));
+
+    let nets = nets_of(&a, &found);
+    let (drawing, freed) = breed::crossed(&whole, &a, &b, &nets[1..]);
+    let child = look(&whole, drawing);
+    assert_eq!((child.score.broken, child.score.open), (0, 0));
+    assert!(freed.is_empty());
+    // Both routes can still be taken up.
+    assert_eq!(child.loose.len(), a.loose.len() + b.loose.len());
+}
+
+#[test]
+fn where_two_parents_clash_the_first_ones_route_goes() {
+    // Each routed as though the other weren't there: they cross.
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let wanted = look(&whole, bare.clone()).open;
+    let found: Vec<_> = wanted
+        .iter()
+        .flat_map(|w| suggest(&bare, &footprints, std::slice::from_ref(w)))
+        .collect();
+    let a = look(&whole, with_only(&bare, &found, 0));
+    let b = look(&whole, with_only(&bare, &found, 1));
+    let nets = nets_of(&a, &found);
+    let (drawing, freed) = breed::crossed(&whole, &a, &b, &nets[1..]);
+    let child = look(&whole, drawing);
+    assert_eq!((child.score.broken, child.score.open), (0, 1));
+    assert_eq!(child.loose, b.loose);
+    assert!(!freed.is_empty());
+}
+
+#[test]
+fn copper_drawn_by_hand_is_neither_crossed_nor_taken_up() {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let wanted = look(&whole, bare.clone()).open;
+    let found: Vec<_> = wanted
+        .iter()
+        .flat_map(|w| suggest(&bare, &footprints, std::slice::from_ref(w)))
+        .collect();
+    // A's track is one drawn by hand: no record of a route.
+    let mut held = with_only(&bare, &found, 0);
+    board(&mut held).routes.clear();
+    let tracks = board(&mut held).tracks.clone();
+    let a = look(&whole, held);
+    assert!(a.loose.is_empty());
+    let b = look(&whole, with_only(&bare, &found, 1));
+    let nets = nets_of(&a, &found);
+    let (mut drawing, _) = breed::crossed(&whole, &a, &b, &nets);
+    for track in tracks {
+        assert!(board(&mut drawing).tracks.contains(&track));
+    }
+}
+
+#[test]
+fn a_connection_room_is_cleared_for_is_routed_first() {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let wanted = look(&whole, bare.clone()).open;
+    let found = suggest(&bare, &footprints, &wanted);
+    // Whichever is open, and so not opened by the move.
+    for (laid, open) in [(0, 1), (1, 0)] {
+        let a = look(&whole, with_only(&bare, &found, laid));
+        let (from, to) = &wanted[open];
+        let pad = |end: &crate::connections::End| crate::laid::PadRef {
+            placement: end.placement,
+            pad: end.pad,
+        };
+        let m = moves::Move::rerouting(a.loose.clone(), Some((pad(from), pad(to))));
+        let mut drawing = a.drawing.clone();
+        let freed = moves::take_up(&mut drawing, &m, &whole, &a).unwrap();
+        let order = moves::wanted(&drawing, &m, &whole, &a.open, &freed);
+        assert_eq!(order.len(), 2);
+        let first = [&order[0].0, &order[0].1];
+        assert!(first.contains(&from) && first.contains(&to));
+    }
+}
+
+/// The board of [`crossed`] bred from two ways, each with a connection the
+/// other lacks; `most` asks to go on answered yes.
+fn bred(threads: usize, cross: bool, most: usize, from: Option<&Population>) -> Bred {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let wanted = look(&whole, bare.clone()).open;
+    let found = suggest(&bare, &footprints, &wanted);
+    let ask = Breed {
+        drawing: &bare,
+        footprints: &footprints,
+        engines: engines(),
+        ways: &[&found[..1], &found[1..]],
+        budget: 60,
+        cross,
+        from,
+    };
+    let mut left = most;
+    let mut go_on = || {
+        left = left.saturating_sub(1);
+        left > 0
+    };
+    let mut last = None;
+    let mut heard = |better: &Improved| {
+        assert!(last.is_none_or(|was| beats(&better.after, &was)));
+        last = Some(better.after);
+    };
+    breed_on(threads, ask, &mut go_on, &mut heard).expect("a board")
+}
+
+/// What must be the same of two runs.
+fn figures(of: &Bred) -> (super::BoardScore, usize, usize, Vec<String>, f64) {
+    let i = &of.improved;
+    let variety = of.population.variety();
+    (i.after, i.routings, i.tries, i.steps.clone(), variety)
+}
+
+#[test]
+fn a_population_joins_what_no_way_did_whatever_the_threads() {
+    for cross in [true, false] {
+        let out = bred(1, cross, usize::MAX, None);
+        assert_eq!((out.improved.before.open, out.improved.after.open), (1, 0));
+        assert_eq!(out.improved.after.broken, 0);
+        for threads in [1, 3, 12] {
+            let again = bred(threads, cross, usize::MAX, None);
+            assert_eq!(figures(&out), figures(&again), "{threads} threads");
+        }
+    }
+}
+
+#[test]
+fn a_population_stopped_and_carried_on_ends_as_if_it_had_not_been() {
+    let whole = bred(3, true, usize::MAX, None);
+    for most in [1, 2, 5, 17, 40] {
+        let part = bred(3, true, most, None);
+        assert!(part.improved.stopped);
+        if most == 1 {
+            assert_eq!(part.improved.after, part.improved.before);
+        }
+        let rest = bred(3, true, usize::MAX, Some(&part.population));
+        assert_eq!(figures(&whole), figures(&rest), "stopped at {most}");
+    }
 }

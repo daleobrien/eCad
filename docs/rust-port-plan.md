@@ -2511,3 +2511,32 @@ history.
 ### 2026-12-23 — A plan for breeding boards
 
 - `docs/breeding_plan.md` (G1–G5): an experiment with a genetic algorithm on top of the routers. It crosses two whole routed boards, some nets from one laid in the other, and the routers mend what no longer fits. Each step has a gate that stops the work if it fails; G1 asks whether boards can be crossed at all, and G2 whether crossing helps or only the extra searching. In the roadmap as Stage 15. No code yet.
+
+### 2026-12-23 — Crossing boards, and clearing room, don't earn their keep (G1, G2)
+
+- `suggest/improve/breed.rs` crosses two routed boards: a net's copper from one laid in the other, the other's routes that clash with it taken up, and what's open routed again. The eval's `cross-trials` tries it on Route's ways, beside taking the same net up and routing it afresh. On 21 `core` boards a crossed child beat both parents on 16, but crossing bettered the best way less often for its CPU (0.46 a second against 0.53), which fails G1's gate. So no population was built. Its best children were better, though, on 13 boards against 3; that was only looked at afterwards.
+- Improve can also clear room (`Improve::clear`, off but in the eval): the routes nearest a connection that's open are taken up and it's routed first. `clear` against `improve-more`, the same without it, at twice Improve's CPU: open ratio 0.979 where 0.95 was asked, 2 boards better and 2 worse. G2's gate fails, so G3 to G5 are stopped.
+- Improve from Route's best way leaves 321 open where Improve from an empty board leaves 365, at the same CPU with Route's counted (ratio 0.916, 9 better, 5 worse).
+- The eval writes a trace of the best board at each CPU time, and `compare --at-cpu` reads two routers' at the same one.
+- `moves::wanted` puts a connection a move is for first though it was open before. No move Improve made till now was for one, so its copper is the same (Improve and Route on 5 boards, against `pick-c2-quick`).
+- Nothing changes in the app or the server. No saved field.
+- Tests: `suggest/improve/tests.rs` (a child has what each parent lacks, a clash takes up the first's route, copper drawn by hand stays, a connection room is cleared for goes first), the eval's `tests.rs` (a trace read at a CPU time, and what carries on from Route ends no worse and repeats).
+
+### 2026-12-23 — A population of boards, bred (G2, reopened)
+
+- `suggest/improve/population.rs`: 8 routed boards, begun from Route's ways. Each child is two boards crossed or one changed, routed again, and takes the place of the board most like it if it scores better. Reopened after G1's gate failed, because its best children were better, which was seen only afterwards; G2's gate is as it was first written.
+- On `core`'s 21 boards at twice Improve's CPU, three seeds: open ratio 0.778 to 0.860 against `improve-more`, and 0.883 to 0.945 against `breed-none`, the same without crossing. 306 to 309 open against 315 and 327 to 329. No board fails or breaks a rule. The gate (0.95) passes.
+- At Improve's own CPU it gains nothing over `improve-more` (0.982 to 1.011), and at twice it the gain is mostly in finishing boards with few left open.
+- `ecad-eval run --at-cpu <times> --cpu-of <run>` stops a run by CPU. SplitMix64 moved from the eval's `cases/planted.rs` to core's `random.rs`.
+- Nothing changes in the app or the server. No saved field.
+- Tests: `suggest/improve/tests.rs` (a population joins what no way did, repeats, and stopped at once gives back the best way), `random.rs`, the eval's `tests.rs` (`breed` and `breed-none` end no worse than Route and repeat).
+
+### 2026-12-23 — Breeding on threads, with pin swaps, stopped and carried on (G3)
+
+- `suggest/improve/population.rs` makes children on threads (`crew.rs`) and judges them in the order drawn, each drawn from the population as it was 12 children before. The copper is the same on 1, 3 and 12 threads (22 of `quick`'s boards; the slowest five weren't compared), and on 26 boards run twice. 12 threads take about a sixth of the time of 1.
+- Pin swaps are on: a board is crossed only with one whose pads are on the same nets, and otherwise tries one of its swaps.
+- Stopped, `breed` hands back its population (`Bred::population`), and carried on from it ends as if it hadn't been stopped.
+- Swaps to try from another board were ordered by a key made of ids, so runs didn't repeat. The gate found it; they're now in the order made.
+- `Try` holds its copper in an `Arc`, to go between threads. The eval's line has `variety`, how unlike the boards bred ended.
+- Nothing changes in the app or the server. No saved field.
+- Tests: `suggest/improve/tests.rs` (the same on 1, 3 and 12 threads; stopped anywhere and carried on), `population.rs` (the order of swaps), `tests/swaps.rs` (boards bred swap pins and list the swaps the board has).

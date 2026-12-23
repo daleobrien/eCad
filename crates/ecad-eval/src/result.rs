@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::routers::Way;
+use crate::routers::{Crossing, Way};
 
 /// One board routed by one router, and how it was judged.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -66,9 +66,57 @@ pub struct ResultLine {
     pub rule_notes: usize,
     pub custom_rules: bool,
     pub ways: Vec<Way>,
+    /// Boards crossed and cleared (`cross-trials`, G1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crossing: Option<Crossing>,
+    /// How unlike each other the boards bred ended: the share of nets that
+    /// lie differently on two of them (`breed`, G3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variety: Option<f64>,
+    /// The best board so far each time there was a better one, and at the
+    /// end (Improve and the routers that carry on from Route).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub trace: Vec<Point>,
+}
+
+/// The best board a router had, after so much CPU time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Point {
+    pub cpu_s: f64,
+    pub open: usize,
+    pub broken: usize,
+    pub length_mm: f64,
+    pub vias: usize,
 }
 
 impl ResultLine {
+    /// This line as it would be had the router been stopped after `cpu_s`,
+    /// by its trace. One that came to the end of what it had to try by
+    /// then stays as it ended; `None` if it was stopped short of that, or
+    /// had no board yet.
+    pub fn at_cpu(&self, cpu_s: f64) -> Option<Self> {
+        if self.status != "ok" {
+            return Some(self.clone());
+        }
+        let last = self.trace.last()?;
+        let end = last.cpu_s;
+        if self.stopped && end < cpu_s {
+            return None;
+        }
+        let at = self.trace.iter().rev().find(|p| p.cpu_s <= cpu_s)?;
+        Some(Self {
+            open: at.open,
+            // The trace counts what the board came with too; `gate` doesn't.
+            gate: (self.gate + at.broken).saturating_sub(last.broken),
+            length_mm: at.length_mm,
+            vias: at.vias,
+            cpu_s: Some(end.min(cpu_s)),
+            trace: Vec::new(),
+            ..self.clone()
+        })
+    }
+
     /// A short line for the terminal.
     pub fn summary(&self) -> String {
         let pass = if self.pass > 1 {

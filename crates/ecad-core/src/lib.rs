@@ -71,6 +71,7 @@ pub mod plot;
 pub mod pour;
 pub mod primitive;
 pub mod rails;
+pub mod random;
 pub mod replace;
 pub mod return_path;
 pub mod route;

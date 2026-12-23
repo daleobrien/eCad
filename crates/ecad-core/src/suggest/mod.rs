@@ -32,7 +32,10 @@ pub use candidates::{
     candidates_using, figures_of, ways_tried, Candidate, Resume, BUS_SHARE, MCTS_SHARE,
     PATHFINDER_SHARE,
 };
-pub use improve::{improve, improve_steps, shorten_steps, BoardScore, Improve, Improved, Shorten};
+pub use improve::{
+    breed, improve, improve_steps, shorten_steps, BoardScore, Bred, Breed, CrossOutcome, CrossPair,
+    CrossTrials, Improve, Improved, Population, Shorten,
+};
 pub use mcts::{suggest_mcts, Searched, MCTS_KNOT};
 pub use negotiate::{suggest_negotiated, Negotiated};
 pub use nudge::{nudge, nudge_using, nudge_with};

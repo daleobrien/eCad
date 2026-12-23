@@ -11,7 +11,7 @@ use ecad_core::connections::Connections;
 use ecad_core::engine::engines;
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size, Unit};
-use ecad_core::suggest::{improve, Improve, Improved};
+use ecad_core::suggest::{breed, improve, Breed, Improve, Improved};
 use ecad_core::swaps::{self, Swap};
 use ecad_core::units::group_id;
 use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Pt, Track};
@@ -547,6 +547,7 @@ fn improved(
         finish,
         from: None,
         shorten: None,
+        clear: false,
     };
     let mut go_on = || {
         routed += 1;
@@ -587,6 +588,36 @@ fn improve_swaps_a_resistors_ends_and_routes_both_connections() {
     let again = improved(&drawing, &footprints, usize::MAX, false);
     assert_eq!(copper_of(&again.drawing), copper_of(&out.drawing));
     assert_eq!(again.steps, out.steps);
+}
+
+#[test]
+fn boards_bred_swap_pins_too_and_say_so() {
+    let (drawing, footprints, _) = crossed(Vec::new());
+    // The only way: nothing routed.
+    let ask = Breed {
+        drawing: &drawing,
+        footprints: &footprints,
+        engines: engines(),
+        ways: &[&[]],
+        budget: 400,
+        cross: true,
+        from: None,
+    };
+    let out = breed(ask, &mut || true, &mut |_| {}).expect("a board");
+    let out = out.improved;
+    assert_eq!((out.after.open, out.after.broken), (0, 0));
+    assert!(!out.swaps.is_empty(), "{:?}", out.steps);
+    // The swaps it lists are those the board has.
+    let mut again = drawing.clone();
+    for swap in &out.swaps {
+        assert!(swaps::apply(&mut again, swap));
+    }
+    let nets = |d: &Drawing| {
+        let copper = BoardCopper::new(d, &footprints);
+        copper.pads.iter().map(|p| p.net).collect::<Vec<_>>()
+    };
+    assert_eq!(nets(&again), nets(&out.drawing));
+    assert_ne!(nets(&again), nets(&drawing));
 }
 
 #[test]

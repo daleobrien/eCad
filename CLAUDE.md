@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), not begun.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), G4 next.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -35,7 +35,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (`tune.rs`), its looks at held-out in `tuning.md`; `cases` routes small
   boards with known answers (`src/cases/`, E4; drawn in `cases/*.txt`,
   failures known in `cases/known.txt`), no corpus needed; `maps.rs` makes
-  the demand maps the `maze-…` routers give Maze (D1).
+  the demand maps the `maze-…` routers give Maze (D1); `cross-trials`,
+  `improve-more`, `clear`, `breed` and `breed-none` are the breeding plan's (G1, G2).
 - `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
   the replies and the OpenAPI spec (`spec.rs`). After changing a command
@@ -70,7 +71,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `ecad-eval --settings` changes them for a run.
 - Edits the app and the server share: `placement_edit.rs` (move, turn, flip,
   delete by id), `part_edit.rs` (a part's fields), `draw_track.rs` (a drawn
-  track), `net_props.rs` (nets and classes). `fnv.rs` hashes fingerprints
+  track), `net_props.rs` (nets and classes). `random.rs` is chance
+  that repeats, from a seed. `fnv.rs` hashes fingerprints
   saved in files and the keys the server hands out.
 - Schematic stage names: blocks and variants (S6), `text_form.rs` (S8),
   `dc.rs` live values (S9), `knowledge.rs` (datasheet facts),

@@ -80,7 +80,7 @@ ecad-eval run --name <name> [--routers r,…] [--boards part,…]
               [--split train|held-out|quick|core|all] [--steps N | --seconds S]
               [--jobs N] [--threads N] [--settings file.json]
               [--extra drawing.ecad] [--repeat 2] [--resume]
-              [--pictures failed|all]
+              [--pictures failed|all] [--at-cpu <times> --cpu-of <run>]
 ```
 
 Writes `evals/<name>/` (`ECAD_EVAL_DIR` moves it): `run.json` (commit,
@@ -106,6 +106,19 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
 - **Maze with a demand map:** `maze-perfect` and `maze-hand`, each also
   `-others` and `-left` (`maps.rs`, D1 of
   [`demand_map_plan.md`](demand_map_plan.md)), run only when named.
+- **From [`breeding_plan.md`](breeding_plan.md)**, run only when named:
+  `improve-more` (Route, then Improve from its best way with four times the
+  steps), `clear` (the same, also clearing room for what's open), `breed`
+  (Route, then a population of its ways crossed and changed), `breed-none`
+  (the same, never crossed; `breed.seed` in `--settings` picks the run of
+  chance, and `variety` in the line says how unlike the boards ended) and `cross-trials` (Route, its ways then crossed in pairs; the trials are in
+  the line's `crossing`).
+- **Traces:** Improve and those that carry on from Route write the best
+  board they had at each CPU time (`trace`). `compare … --at-cpu 2 --cpu-of
+  <run>` reads both sides at twice the CPU `improve` took on each board in
+  that run, for routers whose steps cost unlike amounts. `run … --at-cpu
+  2.05 --cpu-of <run>` stops them there, a little past where they're read;
+  stopped by the clock, a run doesn't repeat exactly.
 - **Improve's steps:** a budget is only a most, and Route ends well under
   it on all but the largest boards. So `improve` is also held to the steps
   Route takes to finish that board (`route_steps`): what it gains comes
@@ -308,7 +321,9 @@ price and cost for `--hours` and asks before launching.
   class patterns, `PadSite::rotation` for off-quarter pads on the bottom.
 - **A spade panic** ("Failed to locate position") while the map is built,
   seen on `transistorfet__computie__k30-SBC` and
-  `flypie__Ace-2019__acez180` with `topo.via_cost=2.0`.
+  `flypie__Ace-2019__acez180` with `topo.via_cost=2.0`, and with the usual
+  settings on `kit-dev-coldfire-xilinx_5213`, part way through improving it
+  (`clear`). Improve in the app could meet it too.
 - **Maze crossing two tracks** of different nets, on `fanpico`,
   `BLDCM-Power` and the planted `planted40.dense-1`: not looked into yet.
 - **`baseline.json`** is from before PathFinder's ways shared vias; write it

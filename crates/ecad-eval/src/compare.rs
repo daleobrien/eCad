@@ -4,7 +4,7 @@
 //! got better. Also `baseline.json` itself, written from a run: per
 //! board × router what compare needs, and no geometry.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -58,6 +58,32 @@ impl Side {
             lines,
             dir: Some(dir),
         })
+    }
+
+    /// The CPU `router` took on each board it finished.
+    pub fn cpu_of(&self, router: &str) -> HashMap<String, f64> {
+        let lines = self.lines.iter();
+        let lines = lines.filter(|l| l.router == router && l.status == "ok");
+        lines
+            .filter_map(|l| Some((l.board.clone(), l.cpu_s?)))
+            .collect()
+    }
+
+    /// Its lines as they'd be had each been stopped after `times` the CPU
+    /// `of` gives its board ([`ResultLine::at_cpu`]); a board that didn't
+    /// run that far is said and left out.
+    pub fn at_cpu(self, of: &HashMap<String, f64>, times: f64) -> Self {
+        let lines = self.lines.iter().filter_map(|l| {
+            let at = of.get(&l.board).and_then(|cpu| l.at_cpu(cpu * times));
+            if at.is_none() {
+                eprintln!("{}: {} {} left out", self.label, l.board, l.router);
+            }
+            at
+        });
+        Self {
+            lines: lines.collect(),
+            ..self
+        }
     }
 
     /// The picture of a board × router, if this side has one.

@@ -12,8 +12,7 @@
 //! - `ecad-eval run --name <n> [--routers r,…] [--boards part,…] [--split s]
 //!   [--steps N | --seconds S] [--jobs N] [--threads N] [--limit S]
 //!   [--extra a.ecad,…] [--repeat 2] [--resume] [--pictures failed|all]
-//!   [--settings file.json]`
-//!   routes the boards
+//!   [--settings file.json] [--at-cpu 2 --cpu-of <run>]` routes the boards
 //!   whose ids hold any `part` (a `part` that is a whole id names that
 //!   board alone; every board by default) with each router,
 //!   each board × router a child of its own, `--jobs` at once (half the
@@ -22,12 +21,16 @@
 //!   children don't oversubscribe the box), and writes `evals/<n>/` at the repo's root
 //!   (git-ignored; `ECAD_EVAL_DIR` moves it): `run.json`,
 //!   `results.jsonl` (`results.<pass>.jsonl` for repeats), `repeat.txt`,
-//!   `notes/<board>.txt` and `svg/<board>.<router>.svg`.
+//!   `notes/<board>.txt` and `svg/<board>.<router>.svg`. `--at-cpu 2
+//!   --cpu-of <run>` stops what carries on from Route at 2 times the CPU
+//!   `improve` took on the board in that run.
 //!
 //! - `ecad-eval compare <base> <new> [--router r [--base-router r]] [--md file]
 //!   [--fail-on-worse] [--anyway]` sets two runs (each a run under
 //!   `evals/`, a folder, or a `baseline.json`) side by side per router:
 //!   totals, ratios and a verdict, then the boards worse and better (E2).
+//!   `--at-cpu 2 --cpu-of <run>` reads each side's traces at 2 times the
+//!   CPU `improve` took on the board in that run.
 //! - `ecad-eval baseline <run> [--out file]` writes the run as
 //!   `crates/ecad-eval/baseline.json`.
 //! - `ecad-eval split [--out file] [--check]` deals the corpus's boards
@@ -144,8 +147,10 @@ const USAGE: &str = "usage:
                 [--steps N | --seconds S] [--jobs N] [--threads N]
                 [--limit S] [--extra a.ecad,…] [--repeat N] [--resume]
                 [--pictures failed|all] [--settings file.json] [--corpus dir]
+                [--at-cpu <times> --cpu-of <run>]
   ecad-eval compare <base> <new> [--router r [--base-router r]] [--md file]
                 [--fail-on-worse] [--anyway] [--corpus dir]
+                [--at-cpu <times> --cpu-of <run>]
   ecad-eval baseline <run> [--out file]
   ecad-eval split [--out file] [--check] [--corpus dir]
   ecad-eval tune --name <n> --router <r> --knob group.field=v1,v2,…
@@ -582,6 +587,12 @@ fn run(flags: &Flags) -> Result<()> {
     boards.sort_by_key(|b| std::cmp::Reverse(b.size()));
     let kicad = corpus.as_deref().map(kicad_connections).unwrap_or_default();
     let exe = std::env::current_exe().context("finding ecad-eval")?;
+    // How much CPU each board may take, by what `improve` took.
+    let cpu_of = match flags.get("cpu-of") {
+        Some(of) => compare::Side::load(of, &evals_dir())?.cpu_of("improve"),
+        None => HashMap::new(),
+    };
+    let times: f64 = flags.number("at-cpu", 1.0)?;
     let mut jobs = Vec::new();
     for board in &boards {
         let id = board.id();
@@ -602,6 +613,9 @@ fn run(flags: &Flags) -> Result<()> {
                     .args(board.args());
                 if let Some(corpus) = &corpus {
                     command.arg("--corpus").arg(corpus);
+                }
+                if let Some(cpu) = cpu_of.get(&id) {
+                    command.env("ECAD_EVAL_CPU_S", (cpu * times).to_string());
                 }
                 if let Some(file) = &settings_file {
                     command.arg("--settings").arg(file);
@@ -675,6 +689,17 @@ fn compare_runs(base: &str, new: &str, flags: &Flags) -> Result<()> {
         compare::Side::load(base, &evals)?,
         compare::Side::load(new, &evals)?,
     );
+    let (base, new) = match flags.get("at-cpu") {
+        Some(_) => {
+            let times: f64 = flags.number("at-cpu", 1.0)?;
+            let Some(of) = flags.get("cpu-of") else {
+                bail!("--at-cpu needs --cpu-of, a run with `improve`\n{USAGE}");
+            };
+            let of = compare::Side::load(of, &evals)?.cpu_of("improve");
+            (base.at_cpu(&of, times), new.at_cpu(&of, times))
+        }
+        None => (base, new),
+    };
     let mut asked = compare::Asked {
         router: flags.get("router").map(str::to_string),
         base_router: flags.get("base-router").map(str::to_string),
@@ -1137,6 +1162,9 @@ fn route_and_judge(
         rule_notes: ready.rule_notes,
         custom_rules: ready.custom_rules,
         ways: routed.ways,
+        crossing: routed.crossing,
+        variety: routed.variety,
+        trace: routed.trace,
         ..ResultLine::default()
     }
 }
@@ -1330,7 +1358,7 @@ fn usage() -> Option<libc::rusage> {
 }
 
 /// The process's CPU time so far, user and system, every thread.
-fn cpu_seconds() -> Option<f64> {
+pub fn cpu_seconds() -> Option<f64> {
     let usage = usage()?;
     let seconds = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
     Some(seconds(usage.ru_utime) + seconds(usage.ru_stime))

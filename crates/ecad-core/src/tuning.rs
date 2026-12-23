@@ -51,6 +51,7 @@ pub struct Tuning {
     pub push: Push,
     pub improve: Improve,
     pub demand: Demand,
+    pub breed: Breed,
 }
 
 /// The grid engine (`engine::maze`).
@@ -285,6 +286,12 @@ pub struct Improve {
     pub worse: f64,
     /// The most such steps in a row with no new best.
     pub sidesteps: usize,
+    /// The most open connections room is cleared for, a round.
+    pub clearings: usize,
+    /// How near one's straight line a route is taken up, millimetres.
+    pub window: f64,
+    /// The most routes taken up for one.
+    pub cleared: usize,
 }
 
 impl Default for Improve {
@@ -299,6 +306,9 @@ impl Default for Improve {
             others: 4,
             worse: 0.03,
             sidesteps: 4,
+            clearings: 8,
+            window: 3.0,
+            cleared: 8,
         }
     }
 }
@@ -319,6 +329,50 @@ impl Default for Demand {
         Self {
             strength: 1.0,
             cell: 0.5,
+        }
+    }
+}
+
+/// Crossing two routed boards (`suggest::improve::breed`), and a
+/// population of them (`suggest::improve::population`). Only the
+/// routing eval does.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Breed {
+    /// A net with more pads than this isn't crossed.
+    pub pads: usize,
+    /// How near the net crossed another's copper is for it to come too,
+    /// millimetres.
+    pub reach: f64,
+    /// The most nets that come with it.
+    pub nets: usize,
+    /// How many boards are kept (`suggest::improve::population`).
+    pub boards: usize,
+    /// The share of children that are two boards crossed.
+    pub share: f64,
+    /// How often a board is changed by a swap, when it has any to try.
+    pub swaps: f64,
+    /// How many children are drawn before the first of them is judged: the
+    /// most threads it can use.
+    pub ahead: usize,
+    /// Children in a row that took no board's place before it ends.
+    pub patience: usize,
+    /// Which run of chance.
+    pub seed: u64,
+}
+
+impl Default for Breed {
+    fn default() -> Self {
+        Self {
+            pads: 100_000,
+            reach: 1.0,
+            nets: 0,
+            boards: 8,
+            share: 0.5,
+            swaps: 0.25,
+            ahead: 12,
+            patience: 400,
+            seed: 1,
         }
     }
 }
@@ -422,7 +476,12 @@ mod tests {
         assert_eq!((i.swaps, i.paired, i.worst), (12, 4, 8));
         assert_eq!((i.over, i.near, i.worse), (3.0, 0.5, 0.03));
         assert_eq!((i.across, i.others, i.sidesteps), (4, 4, 4));
+        assert_eq!((i.clearings, i.window, i.cleared), (8, 3.0, 8));
         assert_eq!((t.demand.strength, t.demand.cell), (1.0, 0.5));
+        let b = &t.breed;
+        assert_eq!((b.pads, b.reach, b.nets), (100_000, 1.0, 0));
+        assert_eq!((b.boards, b.share, b.patience, b.seed), (8, 0.5, 400, 1));
+        assert_eq!((b.swaps, b.ahead), (0.25, 12));
         assert_eq!(t.changes(), None);
     }
 

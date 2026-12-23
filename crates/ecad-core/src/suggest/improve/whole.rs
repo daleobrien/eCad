@@ -15,7 +15,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -95,7 +95,7 @@ pub(super) struct Seen {
     pub open: Vec<(End, End)>,
     /// The tracks and vias a move may take up.
     pub loose: HashSet<Uuid>,
-    pub copper: Rc<BoardCopper>,
+    pub copper: Arc<BoardCopper>,
     /// For each rule broken, the tracks and vias that break it.
     pub breaks: Vec<Vec<Uuid>>,
 }
@@ -178,7 +178,7 @@ impl<'a> Whole<'a> {
             mark: mark(&copper),
             open: Connections::pairs(&may_route(drawing, &netlist, &copper)),
             loose,
-            copper: Rc::new(copper),
+            copper: Arc::new(copper),
             breaks,
         }
     }

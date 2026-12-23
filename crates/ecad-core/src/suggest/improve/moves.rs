@@ -8,9 +8,12 @@
 //!   other.
 //! - **Right of way**: a route much longer than straight is taken up with
 //!   the routes across its straight line, and routed before them.
+//! - **Clear and reroute** ([`super::Improve::clear`]): the routes nearest
+//!   the straight line of a connection that's open are taken up, it's
+//!   routed, and they are again after it.
 
-use std::collections::HashSet;
-use std::rc::Rc;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -39,8 +42,32 @@ pub(super) struct Move {
     first: Option<(PadRef, PadRef)>,
 }
 
+impl Move {
+    /// `swaps` made, together.
+    pub fn swapping(swaps: Vec<Swap>, text: String) -> Self {
+        Self {
+            key: swaps.iter().map(Swap::key).collect::<Vec<_>>().join("+"),
+            text,
+            swaps,
+            rip: HashSet::new(),
+            first: None,
+        }
+    }
+
+    /// `rip` taken up and what that opens routed, `first` before the rest.
+    pub fn rerouting(rip: HashSet<Uuid>, first: Option<(PadRef, PadRef)>) -> Self {
+        Self {
+            key: String::new(),
+            text: String::new(),
+            swaps: Vec::new(),
+            rip,
+            first,
+        }
+    }
+}
+
 /// The moves worth trying on `now`, likeliest first.
-pub(super) fn of(now: &Try, whole: &Whole) -> Vec<Move> {
+pub(super) fn of(now: &Try, whole: &Whole, clear: bool) -> Vec<Move> {
     let limits = &tuning::current().improve;
     let drawing = &now.drawing;
     let mut bare = drawing.clone();
@@ -56,19 +83,15 @@ pub(super) fn of(now: &Try, whole: &Whole) -> Vec<Move> {
         .map(|s| s.swap)
         .filter(|s| keys.insert(s.key()))
         .collect();
-    let swap = |swaps: Vec<Swap>| Move {
-        key: swaps.iter().map(Swap::key).collect::<Vec<_>>().join("+"),
-        text: swaps
-            .iter()
-            .map(|s| swaps::short(drawing, s))
-            .collect::<Vec<_>>()
-            .join(" and "),
-        swaps,
-        rip: HashSet::new(),
-        first: None,
+    let swap = |swaps: Vec<Swap>| {
+        let each: Vec<_> = swaps.iter().map(|s| swaps::short(drawing, s)).collect();
+        Move::swapping(swaps, each.join(" and "))
     };
     let mut out: Vec<Move> = singles.iter().map(|s| swap(vec![s.clone()])).collect();
     if let Some(board) = board_of(drawing) {
+        if clear {
+            out.extend(clearings(board, now));
+        }
         out.extend(right_of_way(board, &now.loose, &now.copper));
     }
     let top = &singles[..singles.len().min(limits.paired)];
@@ -78,6 +101,62 @@ pub(super) fn of(now: &Try, whole: &Whole) -> Vec<Move> {
         }
     }
     out
+}
+
+/// A move for each of the shortest connections open on `now`: the routes
+/// nearest its straight line taken up, and it routed first.
+pub(super) fn clearings(board: &Board, now: &Try) -> Vec<Move> {
+    let limits = &tuning::current().improve;
+    let segments: HashMap<Uuid, Vec<(Pt, Pt)>> = board
+        .tracks
+        .iter()
+        .map(|t| (t.id, t.points.windows(2).map(|w| (w[0], w[1])).collect()))
+        .collect();
+    let own = |r: &LaidRoute| r.tracks.iter().chain(&r.vias).copied().collect::<Vec<_>>();
+    let routes: Vec<&LaidRoute> = board
+        .routes
+        .iter()
+        .filter(|r| own(r).iter().all(|id| now.loose.contains(id)))
+        .collect();
+    let mut open: Vec<&(End, End)> = now.open.iter().collect();
+    let length = |(a, b): &(End, End)| a.at.distance(b.at);
+    open.sort_by(|a, b| length(a).total_cmp(&length(b)));
+    open.into_iter()
+        .take(limits.clearings)
+        .filter_map(|(from, to)| {
+            let mut near: Vec<(f64, &LaidRoute)> = routes
+                .iter()
+                .map(|r| {
+                    let gap = r
+                        .tracks
+                        .iter()
+                        .filter_map(|id| segments.get(id))
+                        .flatten()
+                        .map(|(a, b)| segment_distance(from.at, to.at, *a, *b))
+                        .fold(f64::INFINITY, f64::min);
+                    (gap, *r)
+                })
+                .filter(|(gap, _)| *gap <= limits.window)
+                .collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            near.truncate(limits.cleared);
+            if near.is_empty() {
+                return None;
+            }
+            let pad = |end: &End| PadRef {
+                placement: end.placement,
+                pad: end.pad,
+            };
+            let name = format!("{} to {}", from.label(), to.label());
+            Some(Move {
+                key: format!("clear:{name}"),
+                text: format!("Clear the way for {name}"),
+                swaps: Vec::new(),
+                rip: near.iter().flat_map(|(_, r)| own(r)).collect(),
+                first: Some((pad(from), pad(to))),
+            })
+        })
+        .collect()
 }
 
 /// A move for each of the poorest routes: it and the routes across its
@@ -216,7 +295,7 @@ pub(super) fn take_up(
         let copper = if i == 0 && m.rip.is_empty() {
             now.copper.clone()
         } else {
-            Rc::new(whole.copper(drawing))
+            Arc::new(whole.copper(drawing))
         };
         let moving = swaps::moving(drawing, &copper, swap)?;
         let mut rip = moving.rip;
@@ -249,7 +328,7 @@ pub(super) fn take_up(
 }
 
 /// The connections to route once `m` is made on `drawing`: the one with
-/// the right of way, then those it opened, shortest first, then a few that
+/// the right of way (or that room was cleared for), then those it opened, shortest first, then a few that
 /// were `open` before with a piece of what it took up (`freed`) near their
 /// straight line, which may have a way now.
 pub(super) fn wanted(
@@ -271,9 +350,17 @@ pub(super) fn wanted(
         open.iter()
             .any(|(a, b)| (a == from && b == to) || (a == to && b == from))
     };
+    // One open already that the move is for (a route that had the right of
+    // way was joined).
+    let asked = |from: &End, to: &End| {
+        m.first
+            .is_some_and(|(a, b)| (is(from, a) && is(to, b)) || (is(from, b) && is(to, a)))
+    };
     let (mut first, mut new, mut old) = (Vec::new(), Vec::new(), Vec::new());
     for c in list {
-        let into = if was_open(&c.from, &c.to) {
+        let into = if asked(&c.from, &c.to) {
+            &mut first
+        } else if was_open(&c.from, &c.to) {
             &mut old
         } else if Some(c.net) == first_net {
             &mut first

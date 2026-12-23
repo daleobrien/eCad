@@ -971,3 +971,39 @@ fn swap_all_is_one_step(cx: &mut TestAppContext) {
         assert!(*view.drawing == *before);
     });
 }
+
+#[gpui::test]
+fn keeping_vias_out_of_pads_is_one_undo(cx: &mut TestAppContext) {
+    let view = view(crossed(), cx);
+    let in_pads = |view: &SheetView| view.board_ref().unwrap().vias_in_pads;
+    view.update(cx, |view, cx| {
+        assert!(in_pads(view));
+        view.set_vias_in_pads(true, cx);
+        assert_eq!(view.history.undo.len(), 0, "already so");
+        view.set_vias_in_pads(false, cx);
+        assert!(!in_pads(view));
+        assert_eq!(view.history.undo.len(), 1);
+        view.toggle_vias_in_pads(cx);
+        assert!(in_pads(view));
+        view.undo();
+        assert!(!in_pads(view));
+    });
+}
+
+#[gpui::test]
+fn the_route_panel_opens_as_it_was_left(cx: &mut TestAppContext) {
+    let first = view(crossed(), cx);
+    let saved = first.update(cx, |view, _| {
+        assert!(view.open.routing_options, "open to begin with");
+        view.open.routing_options = false;
+        view.open.connections_all = true;
+        view.activity = crate::activity::Activity::Route;
+        (*view.drawing_to_save()).clone()
+    });
+    let again = view(saved, cx);
+    again.update(cx, |view, _| {
+        assert!(!view.open.routing_options);
+        assert!(view.open.connections_all);
+        assert_eq!(view.activity, crate::activity::Activity::Route);
+    });
+}

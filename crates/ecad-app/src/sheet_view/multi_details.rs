@@ -177,9 +177,13 @@ impl SheetView {
                 (Choice::text(field.title(), field), all)
             })
             .collect();
-        content = content.child(toggles(cx, "parts-labels", labels, |this, field, cx| {
-            this.toggle_label_on_parts(field, cx)
-        }));
+        content = content.child(toggles(
+            cx,
+            "parts-labels",
+            7.0,
+            labels,
+            |this, field, cx| this.toggle_label_on_parts(field, cx),
+        ));
         content.child(self.arrange_section(false, cx))
     }
 

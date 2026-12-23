@@ -129,7 +129,10 @@ impl SheetView {
             inset: edge + diameter / 2.0 + 0.2,
         };
         let fills = self.pour_fills_shown();
-        let points = suggest(&fills, zone, &outline, &taken, plan);
+        let mut points = suggest(&fills, zone, &outline, &taken, plan);
+        if let Some(copper) = derived.copper.as_ref() {
+            points.retain(|&at| !copper.bars_via(at, diameter / 2.0));
+        }
         self.stitch_preview = Some((zone, points));
         cx.notify();
     }

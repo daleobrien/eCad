@@ -435,7 +435,8 @@ impl Router {
     }
 
     /// The gap a new via `radius` round, of a route started on `start`, needs
-    /// from `shape`: from other nets' copper, and from the vias of its own.
+    /// from `shape`: from other nets' copper, and from the vias of its own
+    /// (and to be clear of its pads, where vias aren't to go in pads).
     /// `None` when it needs none; keep-outs aren't counted
     /// ([`Router::via_in_the_way`]).
     pub(crate) fn via_needs(&self, start: Start, shape: &Shape, radius: f64) -> Option<f64> {
@@ -443,11 +444,28 @@ impl Router {
         let needs = match shape.item {
             Item::Keepout(_) => return None,
             Item::Via(_) if start.owns(shape) => via_gap,
+            Item::Pad(_) if start.owns(shape) && !self.copper.vias_in_pads => 0.0,
             _ if start.owns(shape) => return None,
             _ if self.squeezes(shape) => self.needs(start, shape),
             _ => self.needs(start, shape).max(via_gap),
         };
         Some(needs.max(self.hole_needs(shape, radius)))
+    }
+
+    /// Whether a via `radius` round at `at`, of a route started on `start`,
+    /// would touch a pad of its own net where vias aren't to go in pads.
+    pub(crate) fn in_barred_pad(&self, start: Start, at: Pt, radius: f64) -> bool {
+        !self.copper.vias_in_pads
+            && self
+                .index
+                .near(u32::MAX, Rect::from_corners(at, at).inset(radius))
+                .into_iter()
+                .map(|s| &self.index.shapes[s])
+                .any(|shape| {
+                    matches!(shape.item, Item::Pad(_))
+                        && start.owns(shape)
+                        && shape.distance_to_segment(at, at) < radius - 1e-6
+                })
     }
 
     /// The gap between the copper of a new via `radius` round and `shape`

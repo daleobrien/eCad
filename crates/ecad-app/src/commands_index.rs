@@ -249,6 +249,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         None,
         Board,
     ),
+    cmd(
+        "toggle-vias-in-pads",
+        "Vias in Pads On or Off",
+        "Route",
+        None,
+        Board,
+    ),
     cmd("run-check", "Run Design Check", "Check", None, Both),
     cmd("draw-pour", "Draw pour outline", "Pours", None, Board),
 ];

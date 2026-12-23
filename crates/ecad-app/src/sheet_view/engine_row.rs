@@ -1,5 +1,8 @@
-//! The routing engine (R5): the **Engine** row in the Connections card's
-//! Advanced fold picks one of [`ecad_core::engine::engines`], and the
+//! The rows of icon choices in the Connections card's Options: track
+//! angles, the engine, whether copper is pushed aside and whether vias go
+//! in pads ([`option_row`] lines their icons up).
+//!
+//! The routing engine (R5): the **Engine** row picks one of [`ecad_core::engine::engines`], and the
 //! board-routing tools that route one way (Tab, Fix faulty, Suggest,
 //! Sketch, Re-route, Nudge, Paint, pairs, the mini-toolbar) route with it.
 //! Best of all routes each connection with every engine and keeps the
@@ -39,6 +42,79 @@ impl SheetView {
         }
         self.route_engine = id;
         crate::route_engine::remember(id);
+        self.forget_routing_found();
+        self.lay_note = None;
+        cx.notify();
+    }
+
+    /// The Connections card's Push aside row: whether a blocked Route tool
+    /// step pushes laid copper aside.
+    pub(crate) fn push_aside_row(&self, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::shown(choice_icon(Icon::PushAside), true).tip(
+                "Push copper aside: when tracks or vias block a Route tool step, move them out of the way",
+            ),
+            Choice::shown(choice_icon(Icon::PushNot), false)
+                .tip("Leave copper where it is: a blocked Route tool step is refused"),
+        ];
+        let pick = chooser(
+            cx,
+            "push-aside",
+            choices,
+            self.push_aside,
+            |this, on, cx| {
+                if on != this.push_aside {
+                    this.toggle_push_aside(cx);
+                }
+            },
+        );
+        option_row("Push aside", pick)
+    }
+
+    /// The Connections card's Vias in pads row: whether the router may put
+    /// a via in a pad (a choice the board keeps).
+    pub(crate) fn vias_in_pads_row(&self, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::shown(choice_icon(Icon::ViaInPad), true)
+                .tip("Allow vias in pads: shortest, but the fab should fill and cap them"),
+            Choice::shown(choice_icon(Icon::ViaBesidePad), false).tip(
+                "Keep vias out of pads: the router puts them beside the pad, on a short track",
+            ),
+        ];
+        let current = self.board_ref().is_none_or(|board| board.vias_in_pads);
+        let pick = chooser(cx, "vias-in-pads", choices, current, |this, on, cx| {
+            this.set_vias_in_pads(on, cx);
+        });
+        option_row("Vias in pads", pick)
+    }
+
+    /// Let the router put vias in pads, or not, from now on (undoable).
+    /// Those already there stay. Suggestions worked out before are put away.
+    pub(crate) fn set_vias_in_pads(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self
+            .board_ref()
+            .is_none_or(|board| board.vias_in_pads == on)
+        {
+            return;
+        }
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            board.vias_in_pads = on;
+        }
+        self.forget_routing_found();
+        cx.notify();
+    }
+
+    /// Turn vias in pads on or off (Cmd-K).
+    pub(crate) fn toggle_vias_in_pads(&mut self, cx: &mut Context<Self>) {
+        if let Some(on) = self.board_ref().map(|board| board.vias_in_pads) {
+            self.set_vias_in_pads(!on, cx);
+        }
+    }
+
+    /// Put away what was worked out with the old choices: suggestions,
+    /// candidates and the routing ghost.
+    fn forget_routing_found(&mut self) {
         self.dismiss_suggestions();
         if self.candidates.is_some() {
             self.stop_routing();
@@ -47,21 +123,6 @@ impl SheetView {
         if let Some(session) = self.route_session.as_ref() {
             *session.topo.borrow_mut() = None;
         }
-        self.lay_note = None;
-        cx.notify();
-    }
-
-    /// The Connections card's Push copper aside switch, under the Engine
-    /// row: whether a blocked Route tool step pushes laid copper aside.
-    pub(crate) fn push_aside_row(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        super::cards::check_box(
-            "push-aside",
-            "Push copper aside",
-            self.push_aside,
-            "When a Route tool step is blocked by tracks or vias the router or the Route tool laid, push them aside instead of refusing it",
-            cx,
-            |this, cx| this.toggle_push_aside(cx),
-        )
     }
 
     /// The Connections card's Track angles row: every net class's tracks
@@ -81,13 +142,7 @@ impl SheetView {
                 this.choose_board_style(style, cx);
             }
         });
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(6.0))
-            .child(quiet("Track angles".into()))
-            .child(pick)
+        option_row("Track angles", pick)
     }
 
     /// Draw every class's new tracks in `style` from now on (undoable).
@@ -100,14 +155,7 @@ impl SheetView {
         self.push_undo();
         self.drawing = Arc::new(next);
         self.dirty = true;
-        self.dismiss_suggestions();
-        if self.candidates.is_some() {
-            self.stop_routing();
-            self.candidates = None;
-        }
-        if let Some(session) = self.route_session.as_ref() {
-            *session.topo.borrow_mut() = None;
-        }
+        self.forget_routing_found();
         cx.notify();
     }
 
@@ -128,14 +176,21 @@ impl SheetView {
             self.route_engine,
             |this, id, cx| this.choose_route_engine(id, cx),
         );
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(6.0))
-            .child(quiet("Engine".into()))
-            .child(pick)
+        option_row("Engine", pick)
     }
+}
+
+/// The room an option's name takes, so every row's icons start in line.
+const NAME_W: f32 = 76.0;
+
+/// A row of the Connections card's Options: its name, then its icons.
+pub(super) fn option_row(name: &'static str, pick: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .child(quiet(name.into()).flex_none().w(px(NAME_W)))
+        .child(pick)
 }
 
 /// The icon and tooltip for the Engine row's choice `id`.

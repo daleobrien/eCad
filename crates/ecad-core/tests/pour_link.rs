@@ -258,6 +258,16 @@ fn a_pad_boxed_in_takes_a_via_in_the_pad() {
     );
     let (_, joined) = joins(&drawing, &laying, A, B);
     assert!(joined);
+    // With vias kept out of pads it goes down beside the pad, in the corner
+    // of the box where one just fits.
+    let mut barred = drawing.clone();
+    board_of(&mut barred).vias_in_pads = false;
+    let laying = plan(&barred, A, B);
+    let copper = copper_of(&barred);
+    assert!(!laying.vias.is_empty());
+    for via in &laying.vias {
+        assert!(!copper.bars_via(via.at, via.diameter / 2.0), "{:?}", via.at);
+    }
 }
 
 #[test]

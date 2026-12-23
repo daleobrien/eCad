@@ -142,6 +142,11 @@ pub struct ViewState {
     pub show_inspector: bool,
     /// Which inspector tab was showing.
     pub inspector_tab: InspectorTab,
+    /// The panel (activity) open in the left panel, by its id: "route".
+    /// `None` in files from before it, which had only
+    /// [`ViewState::inspector_tab`], the nearest of fewer names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
     /// Which list the library showed: its parts or its footprints.
     pub library_list: LibraryList,
     /// Library folders folded away, by path relative to the library root.
@@ -202,6 +207,8 @@ pub struct Cards {
     /// The board's Connections card, and whether it lists every row.
     pub connections: bool,
     pub connections_all: bool,
+    /// The Connections card's Options (track angles, engine and so on).
+    pub routing_options: bool,
 }
 
 impl Default for Cards {
@@ -222,6 +229,7 @@ impl Default for Cards {
             pours: true,
             connections: true,
             connections_all: false,
+            routing_options: true,
         }
     }
 }
@@ -285,6 +293,7 @@ impl ViewState {
             && self.show_library == other.show_library
             && self.show_inspector == other.show_inspector
             && self.inspector_tab == other.inspector_tab
+            && self.activity == other.activity
             && self.library_list == other.library_list
             && self.library_collapsed == other.library_collapsed
             && self.selection == other.selection
@@ -511,6 +520,7 @@ mod tests {
             show_library: true,
             show_inspector: true,
             inspector_tab: InspectorTab::Title,
+            activity: Some("route".into()),
             library_list: LibraryList::Parts,
             library_collapsed: vec!["Connectors".into(), "ICs".into()],
             selection: vec![Uuid::nil()],
@@ -553,6 +563,9 @@ mod tests {
         let mut tab = base.clone();
         tab.inspector_tab = InspectorTab::Board;
         assert!(!base.similar(&tab));
+        let mut panel = base.clone();
+        panel.activity = Some("pours".into());
+        assert!(!base.similar(&panel));
 
         let mut list = base.clone();
         list.library_list = LibraryList::Footprints;

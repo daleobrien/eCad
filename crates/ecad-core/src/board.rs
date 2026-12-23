@@ -440,6 +440,11 @@ pub struct Board {
     /// [`crate::teardrop`]). Saved only when on.
     #[serde(skip_serializing_if = "is_false")]
     pub teardrops: bool,
+    /// Whether the router may put a via in a pad of its own net (see
+    /// [`crate::route::Router::via_needs`]). A via in a pad draws solder
+    /// down its hole unless the fab fills it. Saved only when off.
+    #[serde(skip_serializing_if = "is_true")]
+    pub vias_in_pads: bool,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -478,6 +483,7 @@ impl Default for Board {
             fab_limits: crate::rules::FabLimits::default(),
             auto_place: true,
             teardrops: false,
+            vias_in_pads: true,
             extra: Default::default(),
         }
     }

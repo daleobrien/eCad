@@ -270,3 +270,41 @@ fn pads_apart_on_opposite_faces_take_the_short_way_down() {
         }
     }
 }
+
+/// `drawing` with vias kept out of pads.
+fn no_vias_in_pads(mut drawing: Drawing) -> Drawing {
+    let page = drawing.board_page_index().unwrap();
+    drawing.pages[page].board.as_mut().unwrap().vias_in_pads = false;
+    drawing
+}
+
+/// Whether a via `VIA` across at `p` touches the square pad centred at
+/// `centre`.
+fn touches(p: Pt, centre: Pt) -> bool {
+    let out = |d: f64| (d.abs() - SIDE / 2.0).max(0.0);
+    out(p.x - centre.x).hypot(out(p.y - centre.y)) < VIA / 2.0 - 1e-6
+}
+
+#[test]
+fn with_vias_kept_out_of_pads_the_via_goes_beside_them() {
+    // Stacked, overlapping, and well apart: always out of both pads, by a
+    // short way.
+    for (by, most) in [
+        (Pt::new(0.0, 0.0), 5.0),
+        (Pt::new(0.6, 0.0), 5.0),
+        (Pt::new(0.0, -10.0), 13.0),
+    ] {
+        let b = A + by;
+        for tracks in [Vec::new(), routed()] {
+            for (name, laying) in lay(&no_vias_in_pads(board(b, tracks)), b) {
+                assert!(!laying.vias.is_empty(), "{name}: a via to change face");
+                for via in &laying.vias {
+                    let at = via.at;
+                    assert!(!touches(at, A) && !touches(at, b), "{name}: {by:?} {at:?}");
+                }
+                let long = laying.length();
+                assert!(long < most, "{name}: {by:?}, {long:.1} mm");
+            }
+        }
+    }
+}

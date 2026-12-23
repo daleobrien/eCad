@@ -18,6 +18,9 @@ const MAIN_INK: u32 = palette::ACCENT;
 /// The most choices shown side by side; past this a stepper is used.
 pub(crate) const MOST_SEGMENTS: usize = 6;
 
+/// The room either side of what a chooser's segment shows.
+pub(crate) const SEGMENT_PAD: f32 = 10.0;
+
 /// One choice: what its segment shows, the value it picks, and an optional
 /// tooltip (for choices shown as pictures).
 pub(crate) struct Choice<T> {
@@ -91,24 +94,34 @@ fn segmented<T: Copy + PartialEq + 'static>(
     let mut control = strip(name);
     for (index, choice) in choices.into_iter().enumerate() {
         let raised = choice.value == current;
-        control = control.child(choice_segment(cx, name, index, choice, raised, 10.0, &on));
+        control = control.child(choice_segment(
+            cx,
+            name,
+            index,
+            choice,
+            raised,
+            SEGMENT_PAD,
+            &on,
+        ));
     }
     control
 }
 
 /// Choices that each turn on or off by themselves, such as which labels a
-/// part shows: every one that is on is raised. `on` is called with the choice
-/// clicked.
+/// part shows: every one that is on is raised. `pad` is the room either side
+/// of each ([`SEGMENT_PAD`] to line up with choosers). `on` is called with the
+/// choice clicked.
 pub(crate) fn toggles<T: Copy + 'static>(
     cx: &Context<SheetView>,
     name: &'static str,
+    pad: f32,
     choices: Vec<(Choice<T>, bool)>,
     on: impl Fn(&mut SheetView, T, &mut Context<SheetView>) + 'static,
 ) -> Stateful<Div> {
     let on: Choose<T> = Rc::new(on);
     let mut control = strip(name);
     for (index, (choice, raised)) in choices.into_iter().enumerate() {
-        control = control.child(choice_segment(cx, name, index, choice, raised, 7.0, &on));
+        control = control.child(choice_segment(cx, name, index, choice, raised, pad, &on));
     }
     control
 }

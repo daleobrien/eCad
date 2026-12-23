@@ -198,6 +198,9 @@ pub struct BoardCopper {
     /// The board's keep-outs that keep tracks or vias out: obstacles to
     /// routing (see [`crate::copper_index::Item::Keepout`]).
     pub keepouts: Vec<crate::keepout::Keepout>,
+    /// Whether a new via may be in a pad of its own net
+    /// ([`crate::Board::vias_in_pads`]).
+    pub vias_in_pads: bool,
 }
 
 impl BoardCopper {
@@ -233,6 +236,7 @@ impl BoardCopper {
             zone_nets: Vec::new(),
             group: Vec::new(),
             keepouts: Vec::new(),
+            vias_in_pads: true,
         };
         let Some(index) = drawing.board_page_index() else {
             return copper;
@@ -240,6 +244,7 @@ impl BoardCopper {
         let Some(board) = drawing.pages[index].board.as_ref() else {
             return copper;
         };
+        copper.vias_in_pads = board.vias_in_pads;
         copper.keepouts = board
             .keepouts
             .iter()
@@ -320,6 +325,16 @@ impl BoardCopper {
             })
             .map(|(v, _)| base + v);
         pads.chain(tracks).chain(vias).collect()
+    }
+
+    /// Whether a new via `radius` round at `at` would touch a pad where vias
+    /// aren't to go in pads ([`BoardCopper::vias_in_pads`]).
+    pub fn bars_via(&self, at: Pt, radius: f64) -> bool {
+        !self.vias_in_pads
+            && self
+                .pads
+                .iter()
+                .any(|pad| !pad.unplated && pad.distance_to_segment(at, at) < radius - 1e-6)
     }
 
     pub fn track_base(&self) -> usize {
@@ -992,6 +1007,7 @@ mod tests {
             zone_nets: Vec::new(),
             group: vec![0, 1, 0, 1],
             keepouts: Vec::new(),
+            vias_in_pads: true,
         };
         let lines = copper.unrouted();
         let found: Vec<(usize, (usize, usize))> = lines.iter().map(|l| (l.net, l.pads)).collect();

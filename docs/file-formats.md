@@ -82,6 +82,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing | 22 | `footprints`, the drawing's own copy of each footprint its board uses. An older app keeps them but goes on using the library's. |
 | Drawing (version 3) | 0 | Revisions count again from 0 with version 3; revisions 1–22 above are of version 2. |
 | Drawing (version 3) | 1 | `narrow_ends` on nets, `class_rules` and `net_classes`. An app from before keeps it, but doesn't narrow tracks. |
+| Drawing (version 3) | 2 | Boards' `vias_in_pads`, and in the view `activity` and `routing_options` (in `cards`). An app from before keeps `vias_in_pads`, but its router still puts vias in pads. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -282,6 +283,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `layer_count` | 1, 2, 4, 6 … 32. |
 | `drafts` | A footprint being drawn: loose pads (`{"id": …, "item": {"pad": {…}}}`) and drawing (`{"item": {"graphic": {…}}}`), as in a footprint but in board millimetres, `back` meaning the board's bottom. Written only when there are some. |
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
+| `vias_in_pads` | Written only as `false`: the router keeps its vias out of pads of their own net. Vias already there, or put there by hand, stay. |
 | `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. |
 
 **Copper layers** are `"top"`, `"bottom"`, or `"inner1"` to `"inner30"`
@@ -294,7 +296,10 @@ index), its `centre` (a sheet point) and `zoom` (pixels per millimetre, 0 to
 fit the sheet), every sheet's own `pages` view, whether the library and
 inspector were open (`show_library`, `show_inspector`) and which inspector tab
 showed (`inspector_tab`: `"details"`, `"check"`, `"title"`, `"board"` or
-`"layers"`),
+`"layers"`), the panel open in the left panel (`activity`: `"library"`,
+`"layers"`, `"route"`, `"check"`, `"pours"`, `"tidy"`, `"variants"`, `"cost"`,
+`"changes"`, `"calculators"` or `"history"`; left out, or a name not known,
+`inspector_tab` says),
 which list the library showed (`library_list`: `"parts"` or `"footprints"`),
 the library folders folded away (`library_collapsed`), the parts selected
 (`selection`), the PCB layers switched off in the Layers card
@@ -315,7 +320,8 @@ and which cards in the side panel were open (`cards`: `layers`,
 `"front"`, `"inner"`, `"back"` and `"board"`), `part_details`, `placement`,
 `interfaces`, `knows` (the Datasheet card),
 `pins`, `net_pins`, `net_rail`, `rules`, `rules_all_nets`, `waived`,
-`pours`, `connections` and `connections_all`; each left out takes the app's
+`pours`, `connections`, `connections_all` and `routing_options` (the
+Connections card's Options); each left out takes the app's
 first choice). Files from before the Layers panel have
 `board_layers` instead: the drawing layers shown besides the silkscreen (any
 of `"fab"`, `"courtyard"` and `"user"`). It doesn't change the design; a file

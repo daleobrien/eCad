@@ -32,8 +32,9 @@ pub(crate) struct OpenCards {
     pub(crate) interfaces: bool,
     /// Whether a part's Datasheet card is open.
     pub(crate) knows: bool,
-    /// Whether the Connections card's Advanced fold (the Engine row) is open.
-    pub(crate) routing_advanced: bool,
+    /// Whether the Connections card's Options (the rows of icon choices at
+    /// its top) are open.
+    pub(crate) routing_options: bool,
     /// Whether the Layers card at the top of the PCB panel is open.
     pub(crate) layers: bool,
 }
@@ -55,7 +56,7 @@ impl Default for OpenCards {
             placement: false,
             interfaces: false,
             knows: false,
-            routing_advanced: false,
+            routing_options: true,
             layers: false,
         }
     }

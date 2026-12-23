@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the Connections card (Route, Improve, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths, Advanced with the Engine row, Show: Bundle, Congestion, New router) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the Connections card (at its top **Options**, rows of icons: Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router; then Route, Improve, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -1163,9 +1163,8 @@ the same control: a grey strip with the chosen option raised in white.
   the Route buttons and **Suggest** push too, as below. **Backspace**
   takes back the last corner and the moves made for it; **Esc** cancels as
   before, and nothing has moved on the board until the track is finished.
-  Turn it off with **Push copper aside**, the check box under the Engine
-  row in the Connections card's Advanced fold (or Cmd-K, "Push Copper
-  Aside On or Off").
+  Turn it off with the **Push aside** row in the Connections card's
+  Options (or Cmd-K, "Push Copper Aside On or Off").
 - A track finished with the Route tool is a laid route, like the
   router's: it follows its parts when they move and can be pushed aside
   later. Editing it by hand pins it where it is.
@@ -1353,7 +1352,7 @@ the same control: a grey strip with the chosen option raised in white.
   **45°**/**Any** switch (click to change; bold when set on the class,
   plain when it follows its base), and a **narrows**/**full width** one
   (below). **Track angles**, in the Connections card's
-  **Advanced** fold, sets every class at once: 0/45/90° (a track in
+  **Options**, sets every class at once: 0/45/90° (a track in
   level, 45° and upright pieces) or any angle (a slanting track); neither
   is lit when the classes differ. At 0/45/90° every piece is level,
   upright or 45°: where no two-piece bend gets round the copper in the
@@ -1595,7 +1594,7 @@ the same control: a grey strip with the chosen option raised in white.
   the engine's name, the length and vias (or why it found no way). It adds nothing to the
   board; it's there to compare with the route you draw.
 - **Routing engines.** The **Engine** row, in the Connections card's
-  **Advanced** fold, chooses how the router finds its way for the tools
+  **Options**, chooses how the router finds its way for the tools
   that route one way (Tab, Fix faulty, Suggest, Sketch, Paint, Re-route,
   Nudge, the mini-toolbar); Route tries every engine, the chosen one
   first, so it wins a tie. **Topological** (the default) finds a way
@@ -1613,6 +1612,21 @@ the same control: a grey strip with the chosen option raised in white.
   all), named in its tooltip. The choice is remembered for next time in the app, not
   saved with the drawing. A connection that's cheaper through a copper pour
   still joins through the pour, whichever engine is chosen.
+- **Vias in pads.** The **Vias in pads** row, in the Connections card's
+  **Options**, says whether the router may put a via in a pad: a via in a
+  pad (allowed, as it is to begin with), or beside one on a short track.
+  A via in a pad is shortest, but solder runs down its hole unless the fab
+  fills and caps it, which costs more. Kept out, no via the router lays,
+  pushes aside or suggests for stitching touches a pad of its own net,
+  through-hole pads included; pads back to back on opposite faces are
+  joined by a via beside them. It's for the whole board, saved with the
+  drawing, and one undo. Vias already in pads stay (a route to such a pad
+  still uses the one there), and you can put one there by hand. To move
+  those laid before, route them again. It's also **Vias in Pads On or
+  Off** in ⌘K.
+- The panel you had open (Route, say) and which of its cards and folds
+  were open, Options included, come back when you open the drawing again:
+  they're saved with it.
 - Sketch, Paint, Nudge and pair routing need an engine that can follow a
   sketch. With Maze chosen they use Topological instead, and their status
   line says so ("Sketch uses the Topological engine").

@@ -969,6 +969,7 @@ mod tests {
             zone_nets: vec![Some(pour_net)],
             group: vec![0, 0, 0, 0, 0],
             keepouts: Vec::new(),
+            vias_in_pads: true,
         };
         let pass = dead_copper(&board, &copper);
         (

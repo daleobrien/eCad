@@ -302,6 +302,38 @@ pub(crate) fn action_shape(
             icon_dot(fill, sp.pt(a.0, a.1), 2.2 * sp_scale(sp));
             icon_dot(fill, sp.pt(b.0, b.1), 2.2 * sp_scale(sp));
         }
+        Icon::PushAside | Icon::PushNot => {
+            // An arrow from the left at an upright track, which gives way
+            // round its tip, or stays straight and stops it.
+            let (tip, track): (f32, &[(f32, f32)]) = if icon == Icon::PushAside {
+                let bent = &[
+                    (13.0, 21.0),
+                    (13.0, 18.5),
+                    (19.5, 14.5),
+                    (19.5, 9.5),
+                    (13.0, 5.5),
+                    (13.0, 3.0),
+                ];
+                (15.0, bent)
+            } else {
+                (13.0, &[(17.5, 21.0), (17.5, 3.0)])
+            };
+            icon_poly(stroke, sp, track, false);
+            icon_line(stroke, sp, (3.0, 12.0), (tip, 12.0));
+            let back = tip - 4.0;
+            icon_poly(stroke, sp, &[(back, 16.0), (tip, 12.0), (back, 8.0)], false);
+        }
+        Icon::ViaInPad => {
+            // A pad with a via (a ring) in its middle.
+            icon_poly(stroke, sp, &rounded_rect(3.0, 4.5, 21.0, 19.5, 2.0), true);
+            icon_arc(stroke, sp, 12.0, 12.0, 3.8, 0.0, pi * 2.0);
+        }
+        Icon::ViaBesidePad => {
+            // A smaller pad, and the via out to its right on a short track.
+            icon_poly(stroke, sp, &rounded_rect(2.5, 5.5, 10.5, 18.5, 1.5), true);
+            icon_line(stroke, sp, (10.5, 12.0), (14.2, 12.0));
+            icon_arc(stroke, sp, 18.0, 12.0, 3.8, 0.0, pi * 2.0);
+        }
         Icon::EngineTopo => {
             // A triangle cut into four: free space triangulated.
             icon_poly(stroke, sp, &[(3.0, 4.0), (21.0, 4.0), (12.0, 20.0)], true);

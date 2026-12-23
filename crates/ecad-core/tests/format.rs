@@ -553,3 +553,29 @@ fn revision_one_of_version_three_keeps_which_nets_may_narrow_at_pads() {
     assert!(older.nets.values().all(|net| net.narrow_ends.is_none()));
     assert!(older.class_rules.values().all(|c| c.narrow_ends.is_none()));
 }
+
+#[test]
+fn revision_two_of_version_three_keeps_vias_out_of_pads() {
+    let in_pads = |drawing: &ecad_core::model::Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.as_ref().unwrap().vias_in_pads
+    };
+    assert!(!in_pads(&round_trips("drawing-v3-r2.json")));
+    // An older drawing's vias may go in pads, as they always could.
+    assert!(in_pads(
+        &read_drawing(&fixture("drawing-v3-r1.json")).unwrap()
+    ));
+}
+
+#[test]
+fn a_view_from_before_the_routing_options_has_them_open() {
+    use ecad_core::model::Cards;
+    let cards: Cards = serde_json::from_str(r#"{"connections": false}"#).unwrap();
+    assert!(cards.routing_options && !cards.connections);
+    let shut = Cards {
+        routing_options: false,
+        ..Cards::default()
+    };
+    let text = serde_json::to_string(&shut).unwrap();
+    assert_eq!(serde_json::from_str::<Cards>(&text).unwrap(), shut);
+}

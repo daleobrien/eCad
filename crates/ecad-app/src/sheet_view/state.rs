@@ -347,6 +347,7 @@ impl SheetView {
             show_library,
             show_inspector: self.show_right,
             inspector_tab: activity.saved_tab(),
+            activity: Some(activity.id().to_string()),
             library_list: library_tab.into(),
             library_collapsed,
             selection,
@@ -387,6 +388,7 @@ impl SheetView {
             pours: self.open.pours,
             connections: self.open.connections,
             connections_all: self.open.connections_all,
+            routing_options: self.open.routing_options,
         }
     }
 
@@ -410,6 +412,7 @@ impl SheetView {
         self.open.pours = cards.pours;
         self.open.connections = cards.connections;
         self.open.connections_all = cards.connections_all;
+        self.open.routing_options = cards.routing_options;
     }
 
     /// The shown sheet's zoom and pan. While it is fitted to the window this
@@ -467,7 +470,7 @@ impl SheetView {
         self.show_left = state.show_library;
         self.library.tab = state.library_list.into();
         self.show_right = state.show_inspector;
-        self.activity = Activity::from_saved(state.inspector_tab);
+        self.activity = Activity::opened(state.activity.as_deref(), state.inspector_tab);
         // A board's activity comes back with the board's focus, so it isn't
         // open greyed out.
         self.in_pcb = !self.activity.suits(Focus::Schematic) && self.board_ref().is_some();

@@ -99,6 +99,7 @@ fn run_for(id: &str) -> Option<Run> {
         "sketch" => Some(Run::Method(SheetView::toggle_sketch)),
         "paint" => Some(Run::Method(SheetView::toggle_paint)),
         "toggle-lay-when-done" => Some(Run::Method(SheetView::toggle_lay_when_done)),
+        "toggle-vias-in-pads" => Some(Run::Method(SheetView::toggle_vias_in_pads)),
         "toggle-push-aside" => Some(Run::Method(SheetView::toggle_push_aside)),
         "draw-pour" => Some(Run::Tool(ToolbarItem::Pour)),
         "run-check" => Some(Run::Activity(Activity::Check)),

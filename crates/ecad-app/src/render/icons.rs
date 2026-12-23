@@ -66,6 +66,14 @@ pub enum Icon {
     Angles45,
     /// A track at any angle.
     AnyAngle,
+    /// A track pushing another into a bend round it: push copper aside.
+    PushAside,
+    /// A track stopped by another: leave copper where it is.
+    PushNot,
+    /// A via in the middle of a pad: vias may go in pads.
+    ViaInPad,
+    /// A via beside a pad, a track between: vias stay out of pads.
+    ViaBesidePad,
     /// A triangle cut into triangles: the Topological engine.
     EngineTopo,
     /// A stepped path over a grid of dots: the Maze engine.
@@ -178,6 +186,10 @@ impl Icon {
             Icon::PlaceByHand => "Placed by hand",
             Icon::Angles45 => "0/45/90° tracks",
             Icon::AnyAngle => "Any-angle tracks",
+            Icon::PushAside => "Push copper aside",
+            Icon::PushNot => "Leave copper where it is",
+            Icon::ViaInPad => "Vias in pads",
+            Icon::ViaBesidePad => "Vias beside pads",
             Icon::EngineTopo => "Topological engine",
             Icon::EngineMaze => "Maze engine",
             Icon::EngineBest => "Best of all engines",
@@ -533,6 +545,10 @@ pub fn paint_icon(
         | Icon::PlaceByHand
         | Icon::Angles45
         | Icon::AnyAngle
+        | Icon::PushAside
+        | Icon::PushNot
+        | Icon::ViaInPad
+        | Icon::ViaBesidePad
         | Icon::EngineTopo
         | Icon::EngineMaze
         | Icon::EngineBest

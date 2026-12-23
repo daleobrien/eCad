@@ -66,6 +66,7 @@ impl SheetView {
         let switches = toggles(
             cx,
             "tidy-which",
+            7.0,
             vec![
                 (
                     Choice::text("Wires", Tidying::Wires)

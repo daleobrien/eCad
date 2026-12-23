@@ -90,7 +90,17 @@ impl Activity {
         }
     }
 
-    /// The activity a drawing's saved panel tab opens on. Details and the
+    /// The activity a drawing's saved view opens on: the one with the id
+    /// saved, else the one for the panel tab.
+    pub(crate) fn opened(id: Option<&str>, tab: InspectorTab) -> Activity {
+        ALL.iter()
+            .copied()
+            .find(|a| Some(a.id()) == id)
+            .unwrap_or_else(|| Self::from_saved(tab))
+    }
+
+    /// The activity a drawing's saved panel tab opens on, in a file with
+    /// no activity saved. Details and the
     /// title block (and anything unknown) open on the Library.
     pub(crate) fn from_saved(tab: InspectorTab) -> Activity {
         match tab {
@@ -100,8 +110,8 @@ impl Activity {
         }
     }
 
-    /// The panel tab to save for this activity: the drawing's file format
-    /// keeps the old tab names, so the activity is folded onto the nearest.
+    /// The panel tab to save for this activity, beside its id, for an app
+    /// that knows only the old tab names: the nearest.
     pub(crate) fn saved_tab(self) -> InspectorTab {
         match self {
             Activity::Check => InspectorTab::Check,
@@ -244,6 +254,18 @@ mod tests {
                 Activity::from_saved(a.saved_tab()).saved_tab(),
                 a.saved_tab()
             );
+        }
+    }
+
+    #[test]
+    fn a_saved_activity_opens_again() {
+        for a in ALL {
+            assert_eq!(Activity::opened(Some(a.id()), a.saved_tab()), *a);
+        }
+        // None saved, or one from a newer eCad: the tab says.
+        for id in [None, Some("unknown")] {
+            let opened = Activity::opened(id, InspectorTab::Board);
+            assert_eq!(opened, Activity::Layers);
         }
     }
 

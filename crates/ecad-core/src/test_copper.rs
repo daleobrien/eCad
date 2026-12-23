@@ -85,5 +85,6 @@ pub(crate) fn copper(
         zone_nets: Vec::new(),
         group,
         keepouts: Vec::new(),
+        vias_in_pads: true,
     }
 }

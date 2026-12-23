@@ -32,7 +32,7 @@ bundle itself. The first argument is the file to open.
 Use computer use on the app (it runs as `ecad`): `request_access` for it, then
 `app_screenshot`, `app_click`, `app_zoom` to read a card closely. Typical paths:
 
-- **Board, Route activity**: the Connections card (Swaps, Nudges, Advanced with
+- **Board, Route activity**: the Connections card (Swaps, Nudges, Options with
   the Engine row and Show toggles).
 - **Sheet**: pins' marks (swapped dot, swappable ring), hover highlights.
 - **A part's cards**: select it; Pin swaps, Datasheet, Interfaces, Block.

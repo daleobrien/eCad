@@ -257,6 +257,14 @@ impl Map {
             });
         }
         let mut fits: HashMap<(Node, u8), bool> = HashMap::new();
+        // Where vias aren't to go in pads: places beside the end pads,
+        // filed by the triangle they're in, a layer at a time.
+        let beside: Vec<Pt> = [from, to]
+            .into_iter()
+            .flat_map(|end| beside_pads(router, self.start, end, self.via_radius))
+            .collect();
+        let mut beside_in: HashMap<Node, Vec<(u8, Pt)>> = HashMap::new();
+        let mut filed = vec![beside.is_empty(); self.layers.len()];
         let mut looked = 0;
         while let Some(Open { cost, node, .. }) = open.pop() {
             let here = reached[&node];
@@ -295,6 +303,13 @@ impl Map {
                     ((layer, c.next), cost, middle, Link::Side(c.left, c.right))
                 })
                 .collect();
+            if !std::mem::replace(&mut filed[layer], true) {
+                for (spot, &p) in (3..).zip(&beside) {
+                    for f in space.faces_at(p) {
+                        beside_in.entry((layer, f)).or_default().push((spot, p));
+                    }
+                }
+            }
             let came_by_via = matches!(here.from, Some((_, Link::Via(_))));
             if vias && self.layers.len() > 1 && !came_by_via {
                 // At the face's middle, and at either end where the face
@@ -305,7 +320,8 @@ impl Map {
                 let at_to = ends.contains(&node).then_some((2, to));
                 let spots = std::iter::once((0, space.middle(face)))
                     .chain(at_from)
-                    .chain(at_to);
+                    .chain(at_to)
+                    .chain(beside_in.get(&node).into_iter().flatten().copied());
                 for (spot, p) in spots {
                     let fits = *fits
                         .entry((node, spot))
@@ -398,6 +414,45 @@ impl Map {
     pub fn via_fits(&self, router: &Router, p: Pt) -> bool {
         via_fits(router, self.start, self.via_radius, &self.outline, p)
     }
+}
+
+/// How many ways out from an end pad [`beside_pads`] looks.
+const WAYS_OUT: usize = 8;
+
+/// Where vias aren't to go in pads, the places nearest `end` that a via
+/// `radius` round just clears the pads of the route's net there, one each
+/// way out. None where vias may go in pads, or `end` is in no pad.
+fn beside_pads(router: &Router, start: Start, end: Pt, radius: f64) -> Vec<Pt> {
+    /// Just clear of the pad, millimetres.
+    const CLEAR: f64 = 0.01;
+    if !router.in_barred_pad(start, end, radius) {
+        return Vec::new();
+    }
+    (0..WAYS_OUT)
+        .filter_map(|k| {
+            let angle = std::f64::consts::TAU * k as f64 / WAYS_OUT as f64;
+            let way = Pt::new(angle.cos(), angle.sin());
+            // Far enough out to be clear, then halved down to the edge.
+            let barred = |d: f64| router.in_barred_pad(start, end + way * d, radius);
+            let mut far = radius.max(CLEAR);
+            while barred(far) {
+                far *= 2.0;
+                if far > 100.0 {
+                    return None;
+                }
+            }
+            let mut near = 0.0;
+            while far - near > CLEAR {
+                let mid = (near + far) / 2.0;
+                if barred(mid) {
+                    near = mid;
+                } else {
+                    far = mid;
+                }
+            }
+            Some(end + way * far)
+        })
+        .collect()
 }
 
 /// Whether a via `via_radius` round fits at `p` for a route started on

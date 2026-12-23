@@ -150,6 +150,7 @@ impl SheetView {
         let within = toggles(
             cx,
             "replace-in",
+            7.0,
             vec![
                 (
                     Choice::text("Values", Switch::Values).tip("Part values, such as 10k"),
@@ -169,6 +170,7 @@ impl SheetView {
         let how = toggles(
             cx,
             "replace-how",
+            7.0,
             vec![
                 (
                     Choice::text("Match case", Switch::MatchCase)

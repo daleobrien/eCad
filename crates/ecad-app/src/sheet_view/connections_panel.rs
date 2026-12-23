@@ -1,5 +1,8 @@
-//! The Connections card in the board's details: how routable the placement
-//! is (connections still to route, how many cross, their length, and how
+//! The Connections card in the board's details: at its top the Options (rows
+//! of icon choices: track angles, the engine, pushing copper aside, vias in
+//! pads ([`super::engine_row`]), and what's shown: the ratsnest bundled,
+//! crowded areas shaded, the new router's ghost), then how routable the
+//! placement is (connections still to route, how many cross, their length, and how
 //! that changed with the last move), then the bundles and the connections
 //! still to route. Click one to pick it (light its net and look at it),
 //! Shift- or Cmd-click to pick more, double-click to start routing from it
@@ -7,14 +10,14 @@
 //! selection, else all) with every engine every way and shows the best
 //! ([`super::candidates_card`]); **Improve** makes the whole board better
 //! ([`super::improve_card`]); **Fix faulty** lays again the tracks
-//! Design Check finds fault with. Below, Sketch and Paint layer, the
-//! Advanced fold (the Engine row, for Sketch, Paint, Tab and the
-//! mini-toolbar), and what's shown: the ratsnest bundled, crowded areas
-//! shaded, the new router's ghost. See [`ecad_core::connections`].
+//! Design Check finds fault with. Below, Sketch and Paint layer. See [`ecad_core::connections`].
 
 use super::cards::{card, fold_heading, summary};
+use super::engine_row::option_row;
 use super::rules_panel::quiet;
-use super::segmented::{action_button, action_button_at, choice_icon, toggles, Choice};
+use super::segmented::{
+    action_button, action_button_at, choice_icon, toggles, Choice, SEGMENT_PAD,
+};
 use super::*;
 use ecad_core::connections::{Connection, Connections, End, Routability};
 
@@ -77,6 +80,7 @@ impl SheetView {
         let shown = toggles(
             cx,
             "connections-show",
+            SEGMENT_PAD,
             vec![
                 (
                     Choice::shown(choice_icon(Icon::ShowBundle), Show::Bundles)
@@ -104,13 +108,6 @@ impl SheetView {
                 cx.notify();
             },
         );
-        let shown = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(6.0))
-            .child(quiet("Show".into()))
-            .child(shown);
         let faulty = self.faulty_routes();
         let widen = self.faulty_widenings(&faulty).len();
         let faulty = faulty.len() + widen;
@@ -194,23 +191,30 @@ impl SheetView {
                 "Click nets to pick them (Shift or Cmd for more). Route tries every engine every way and {then} the best."
             ))
         });
-        let advanced = div()
+        let open = self.open.routing_options;
+        let options = div()
             .flex()
             .flex_col()
             .gap(px(4.0))
             .child(fold_heading(
-                "routing-advanced",
-                self.open.routing_advanced,
-                "Advanced",
+                "routing-options",
+                open,
+                "Options",
                 None,
                 None,
                 cx,
-                |this| this.open.routing_advanced = !this.open.routing_advanced,
+                |this| this.open.routing_options = !this.open.routing_options,
             ))
-            .children(self.open.routing_advanced.then(|| self.angles_row(cx)))
-            .children(self.open.routing_advanced.then(|| self.engine_row(cx)))
-            .children(self.open.routing_advanced.then(|| self.push_aside_row(cx)));
-        card.child(self.routability_strip(routability))
+            .when(open, |options| {
+                options
+                    .child(self.angles_row(cx))
+                    .child(self.engine_row(cx))
+                    .child(self.push_aside_row(cx))
+                    .child(self.vias_in_pads_row(cx))
+                    .child(option_row("Show", shown))
+            });
+        card.child(options)
+            .child(self.routability_strip(routability))
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
             .children(route)
@@ -228,8 +232,6 @@ impl SheetView {
             .children(self.swaps_section(cx))
             .children(self.nudges_section(cx))
             .child(self.suggest_section(cx))
-            .child(advanced)
-            .child(shown)
     }
 
     /// Pick `keys` (a row's connections): on their own, or with `adding`,

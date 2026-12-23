@@ -28,6 +28,7 @@ impl SheetView {
         let toggling = ev.modifiers.shift || ev.modifiers.secondary(cx);
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         self.board_pad = None;
+        self.via_in_pad = None;
         self.picked_connections.clear();
         self.net_pick = None;
         self.selection.clear();
@@ -114,6 +115,11 @@ impl SheetView {
             .board_placement_at(bp)
             .filter(|_| copper_first.is_none())
         {
+            // Clicked again, a footprint gives way to the via in its pad,
+            // once the button is let go without a drag.
+            if !toggling && self.board_selection == HashSet::from([id]) {
+                self.via_in_pad = self.board_via_at(bp);
+            }
             // A click on a pad picks the pad too, lighting up its net.
             self.board_pad = self.board_pad_at(bp).filter(|pad| pad.0 == id);
             if ev.click_count >= 2 && !toggling {
@@ -393,6 +399,20 @@ impl SheetView {
                 if self.picked_pour.is_some() || self.picked_keepout.is_some() {
                     self.show_properties();
                 }
+            }
+        }
+        // A second click on a footprint, on the via in its pad: the via.
+        if let Some(via) = self.via_in_pad.take() {
+            if matches!(
+                self.board_drag,
+                BoardDrag::Move {
+                    recorded: false,
+                    ..
+                }
+            ) {
+                self.board_selection = HashSet::from([via]);
+                self.board_pad = None;
+                self.show_properties();
             }
         }
         // Footprints moved: the routes they carry follow.

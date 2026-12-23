@@ -214,15 +214,23 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The track or via under `bp`, top copper first.
+    /// The via under `bp`.
+    pub(crate) fn board_via_at(&self, bp: Pt) -> Option<Uuid> {
+        let reach = self.board_reach(4.0);
+        let vias = &self.board_ref()?.vias;
+        vias.iter()
+            .rev()
+            .find(|via| via.at.distance(bp) <= via.diameter / 2.0 + reach)
+            .map(|via| via.id)
+    }
+
+    /// The track or via under `bp`, vias first, then top copper first.
     pub(crate) fn board_copper_at(&self, bp: Pt) -> Option<Uuid> {
-        let board = self.board_ref()?;
-        let reach = 4.0 / (self.zoom.max(0.0001) as f64 * board.scale);
-        for via in board.vias.iter().rev() {
-            if via.at.distance(bp) <= via.diameter / 2.0 + reach {
-                return Some(via.id);
-            }
+        if let Some(via) = self.board_via_at(bp) {
+            return Some(via);
         }
+        let board = self.board_ref()?;
+        let reach = self.board_reach(4.0);
         for layer in board.layers().into_iter().rev() {
             for track in board.tracks.iter().rev() {
                 if track.layer != layer {

@@ -42,6 +42,10 @@ impl SheetView {
             return false;
         };
         let (id, points, width) = (track.id, track.points.clone(), track.width);
+        // A via on the track is picked itself, not the track's corner there.
+        if self.board_via_at(bp).is_some() {
+            return false;
+        }
         let reach = self.board_reach(5.0);
         let corner = points
             .iter()

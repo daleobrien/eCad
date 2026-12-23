@@ -509,6 +509,77 @@ fn deleting_takes_tracks_vias_and_drafts_but_not_parts(cx: &mut TestAppContext) 
     assert_eq!(drawing_of(&view, cx), before);
 }
 
+/// A press and release at `bp`, and what it left selected.
+fn click(view: &Entity<SheetView>, cx: &mut TestAppContext, bp: Pt) -> HashSet<Uuid> {
+    view.update(cx, |view, cx| {
+        let sheet = on_sheet(view, bp);
+        view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
+        view.board_mouse_up(cx);
+        view.board_selection.clone()
+    })
+}
+
+/// [`crossed`] with a via at `at`, and a track from there to `end`.
+fn with_via(at: Pt, end: Pt) -> (Drawing, Uuid, Uuid) {
+    let mut drawing = crossed();
+    let via = Via {
+        id: Uuid::new_v4(),
+        at,
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+        net: None,
+    };
+    let track = Track::new(CopperLayer::Top, 0.25, vec![at, end]);
+    let ids = (via.id, track.id);
+    let board = board_in(&mut drawing);
+    board.vias.push(via);
+    board.tracks.push(track);
+    (drawing, ids.0, ids.1)
+}
+
+#[gpui::test]
+fn a_via_is_picked_and_deleted_with_its_track_selected(cx: &mut TestAppContext) {
+    let at = Pt::new(8.0, 2.0);
+    let (before, via, track) = with_via(at, Pt::new(12.0, 2.0));
+    let view = view(before.clone(), cx);
+    assert_eq!(click(&view, cx, Pt::new(10.0, 2.0)), HashSet::from([track]));
+    assert_eq!(click(&view, cx, at), HashSet::from([via]));
+    view.update(cx, |view, cx| view.delete_board_selection(cx));
+    let after = drawing_of(&view, cx);
+    assert!(board_of(&after).vias.is_empty());
+    assert_eq!(board_of(&after).tracks, board_of(&before).tracks);
+    assert_eq!(steps(&view, cx), 1);
+}
+
+#[gpui::test]
+fn a_second_click_picks_the_via_in_a_pad(cx: &mut TestAppContext) {
+    let (before, via, _) = with_via(G2, Pt::new(12.0, 2.0));
+    let r2 = board_of(&before).placements[R2].id;
+    let view = view(before.clone(), cx);
+    assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
+    // Dragged, it's still the footprint that moves.
+    view.update(cx, |view, cx| {
+        let sheet = on_sheet(view, G2);
+        view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
+    });
+    drag_to(&view, cx, G2 + Pt::new(1.0, 0.0));
+    view.update(cx, |view, cx| {
+        view.board_mouse_up(cx);
+        assert_eq!(view.board_selection, HashSet::from([r2]));
+        view.undo();
+        view.board_selection = HashSet::from([r2]);
+    });
+    assert_eq!(click(&view, cx, G2), HashSet::from([via]));
+    view.update(cx, |view, cx| view.delete_board_selection(cx));
+    let after = drawing_of(&view, cx);
+    assert!(board_of(&after).vias.is_empty());
+    assert_eq!(board_of(&after).placements, board_of(&before).placements);
+    // With no via there, clicking again keeps the footprint.
+    assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
+    assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
+}
+
 /// Route from `points[0]` on the top, its corners as given.
 fn begin(view: &mut SheetView, points: &[Pt]) {
     view.routing = true;

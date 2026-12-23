@@ -1042,7 +1042,9 @@ the same control: a grey strip with the chosen option raised in white.
 - Click a track or via to select it (**shift/⌘** toggles) — it gets a blue halo
   — and **Delete** removes the selected copper. A track or via running over
   a footprint is picked before the footprint, unless you click on one of
-  the footprint's pads.
+  the footprint's pads. For a via in a pad, click it once for the
+  footprint and again for the via. A via at the end of the selected track
+  is picked itself, not the track's corner there.
 - **Drag a via** to move it: the tracks ending on it (on the layers it
   reaches) come along, their ends kept on the via, and are tidied when you
   let go. It moves in steps of 0.5 mm from where it was (0.1 mm with

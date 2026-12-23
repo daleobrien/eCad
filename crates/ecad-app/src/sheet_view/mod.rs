@@ -228,6 +228,9 @@ pub struct SheetView {
     track_drag_from: Vec<Pt>,
     /// The track ends (track, corner) on the via being dragged.
     via_drag_ends: Vec<(Uuid, usize)>,
+    /// The via in a pad of the footprint pressed, already selected alone:
+    /// letting go without a drag picks it.
+    via_in_pad: Option<Uuid>,
     board_hover: Option<Uuid>,
     /// The board's outline is selected (its corners can be dragged), or the
     /// pointer is over its edge.

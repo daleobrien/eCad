@@ -2572,3 +2572,10 @@ history.
 - Not run on `held-out` again: look 3 there is what pointed to this, so it's no longer a fair test of it.
 - No saved field.
 - Tests: `tests/narrow_ends.rs` (rip-up makes room first; only the rip-up ways narrow). `tests/mcts.rs` and `tests/rip_up.rs` count tries at full width only.
+
+### 2026-12-23 — Vias that couldn't be selected
+
+- With a track selected, a press on the via at its end took hold of the track's corner, and Delete then took the track. The via is picked now (`SheetView::board_via_at`, `press_selected_track`).
+- A via in a pad always gave its footprint. A second click there, let go without a drag, picks the via (`via_in_pad`); dragging still moves the footprint.
+- No saved field.
+- Tests: `sheet_view/edit_tests.rs` (`a_via_is_picked_and_deleted_with_its_track_selected`, `a_second_click_picks_the_via_in_a_pad`).

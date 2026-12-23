@@ -16,3 +16,18 @@ Every run on E3b's held-out split, in order (`docs/evals.md`, E3c). After ten, a
 - Train (`e3c-negotiate-train`, 176 boards): clean 21 → 20, breaking rules 73 → 68, open 81 → 87; better: 5 fewer breaking rules, 1 fewer clean, open ratio 0.975, quality ratio 1.001.
 - Kept: no. The held-out test failed: two fewer clean, one more breaking rules, open ratio 1.060. On train it was better only by trading boards breaking rules for boards left open (5 fewer breaking, 6 more open, one fewer clean); on quick every value of `present_first` and `present_growth` moved a board or two either way. `negotiate.present_first` stays 0.5. Runs: `e3c-negotiate-quick`, `e3c-negotiate-train`, `e3c-negotiate-heldout`.
 
+## 3. `narrow.reach=0.0` for `route`, 2026-12-23T03:02:05Z
+
+- At `8c1ca01`, on held-out's 59 boards. Default → this value: clean 22 → 23, breaking rules 0 → 0, open 36 → 35, failed 1 → 1; ratios open 1.041, quality 1.000, time 0.847.
+- Held-out test: **fails (open ratio 1.041)**.
+- Run backwards: narrow ends (`suggest/neck.rs`) are the default here, and the value turns them off. So, off → on: clean 23 → 22, open ratio 0.961, time 1.18.
+- Train (`train-off` → `train-on`, 176 boards, on the laptop, 600 s a board at most; 168 finished both times): clean 51 → 53, breaking rules 0 → 0, connections open 2808 → 2452, open ratio 0.887, CPU 1.18.
+- Kept: not settled. By the rule narrow ends fail for Route: one fewer clean. That's `expansion`, 27 connections, 0 → 2 open. Of the 58 boards that finished, 10 have fewer connections open and 2 more (1524 → 1442 in all).
+
+## 4. `narrow.reach=0.0` for `pathfinder`, 2026-12-23T04:01:57Z
+
+- At `8c1ca01`, on held-out's 59 boards. Default → this value: clean 14 → 14, breaking rules 0 → 0, open 45 → 45, failed 0 → 0; ratios open 1.085, quality 1.000, time 0.981.
+- Held-out test: **fails (open ratio 1.085)**.
+- Run backwards, as look 3. Off → on: clean 14 → 14, open ratio 0.922, time 1.02.
+- Train (as look 3; 170 finished both times): clean 25 → 28, breaking rules 3 → 3, connections open 6650 → 5928, open ratio 0.815, CPU 1.02.
+- Kept: narrow ends pass for PathFinder: 15 boards have fewer connections open and none more (2912 → 2782 in all). Whether they stay on goes with look 3.

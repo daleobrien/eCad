@@ -2523,3 +2523,11 @@ history.
 - `narrow_ends` on nets, built-in classes and the drawing's own (**saved**, drawing revision 1): yes unless it says no. Never for a differential pair. In the net card (**At pads**), the Rules card, and the API (`narrow_ends`, `narrow_to`).
 - Design Check accepts an allowed narrow end. On a supply net (by class or by name) with no current set it warns, saying to set the current.
 - Tests: `tests/narrow_ends.rs`, `tests/format.rs`, `rules/mod.rs`, `ecad-api/tests/editing_schematic.rs`. `tests/pathfinder_left_out.rs` turns it off, as a net that may narrow isn't given up on.
+- Measured off → on, connections open and boards clean, no new board breaking rules anywhere:
+  - `core` (51 boards; `sizif128` is always stopped at the limit): Route 769 → 617, clean 16 → 16, CPU 1.10; PathFinder 941 → 721, clean 7 → 7.
+  - `train`: Route 2808 → 2452, clean 51 → 53, CPU 1.18; PathFinder 6650 → 5928, clean 25 → 28.
+  - `held-out` (looks 3 and 4 in `tuning.md`): Route 1524 → 1442 but clean 23 → 22, which fails the rule for keeping a value; PathFinder 2912 → 2782, clean 14 → 14.
+- Worse on `core` with Route: `sc14cvmdect-devboard` 3 → 5, `power` 7 → 8, `ghoul` 60 → 64. Not looked into. Likely a connection that takes a narrow end is no longer one rip-up makes room for, and sits in another's way.
+- PathFinder on `16Ch-Sensor-Hub` takes 557 s (534 before), nearly all of it filling its pours again after each route, so it went past `train`'s limit. Given longer it leaves 49 open, not 60.
+- `baseline.json` is an EC2 run of five routers from before this, and wasn't written again.
+- The net card's and Rules card's new controls weren't seen in the running app.

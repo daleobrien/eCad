@@ -197,6 +197,7 @@ fn stopped_partway_the_ways_found_stay_and_resume_finds_the_rest(cx: &mut TestAp
             shown: None,
             all: false,
             sort: SortBy::Score,
+            live: Live::default(),
         });
         view.run_candidates(cx);
         job
@@ -318,5 +319,70 @@ fn accepting_suggestions_replaces_the_selected_tracks(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.undo();
         assert!(*view.drawing == *before);
+    });
+}
+
+/// A moved view is saved a moment later. That's no edit: the run goes on,
+/// and so do its ghosts and all that's worked out from the drawing.
+#[gpui::test]
+fn moving_the_view_and_saving_it_leaves_the_run_going(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let dir = std::env::temp_dir().join(format!("ecad-view-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("moved.ecad");
+    let job = start(&view, cx);
+    let pan_and_save = |view: &mut SheetView, zoom: f32| {
+        let before = view.drawing.clone();
+        view.note_view();
+        view.viewport.zoom = zoom;
+        view.note_view();
+        assert!(view.dirty, "there's a view to save");
+        view.autosave();
+        assert!(!view.dirty);
+        assert!(Arc::ptr_eq(&view.drawing, &before));
+        let saved = ecad_core::document::load_drawing(&path).unwrap();
+        assert!(saved.view.unwrap().similar(&view.capture_view()));
+    };
+    view.update(cx, |view, _| {
+        view.viewport.fits = false;
+        view.path = Some(path.clone());
+        pan_and_save(view, 3.0);
+    });
+    assert_eq!(card_state(&view, cx), (true, false, 0, 1));
+    settle(cx);
+    assert_eq!(job.status().state, State::Done);
+    view.update(cx, |view, _| {
+        pan_and_save(view, 5.0);
+        // Back to a view saved before, but not last.
+        pan_and_save(view, 3.0);
+        assert!(!view.routes_shown().is_empty(), "the ghosts stay");
+        assert!(view.candidates_listed());
+    });
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Mid-run the best way so far is drawn, only to look at; ■ leaves it to
+/// lay, and carrying on takes it back.
+#[gpui::test]
+fn the_run_is_drawn_as_it_goes(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let job = start(&view, cx);
+    view.update(cx, |view, _| assert!(view.routes_shown().is_empty()));
+    // The thread is done; the window hasn't looked yet.
+    cx.run_until_parked();
+    let best = {
+        let found = job.found();
+        found[best_first(&found)[0]].suggestions.clone()
+    };
+    view.update(cx, |view, cx| {
+        assert!(view.candidates.as_ref().unwrap().running);
+        assert_eq!(*view.routes_shown(), best);
+        assert!(view.suggesting.is_none(), "nothing to lay yet");
+        view.stop_candidates(cx);
+        assert!(view.suggesting.is_some());
+        assert_eq!(*view.routes_shown(), best);
+        view.resume_candidates(cx);
+        view.dismiss_candidates();
+        assert!(view.routes_shown().is_empty());
     });
 }

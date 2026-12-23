@@ -1458,12 +1458,16 @@ the same control: a grey strip with the chosen option raised in white.
   button fills up and says how far it has got ("■ Routing 38%"). It counts
   one way after another, so it moves with every connection routed, and
   jumps ahead at a way that was already done;
-  the ways found come into the table as they're found. Click it (■) to
-  stop: the ways found are kept, and the button says "▶ Resume 38%".
+  the ways found come into the table as they're found. The board shows the
+  routing as it goes, as ghosts: the first way's tracks one by one, then
+  the best way found so far, changing when a better one turns up. They're
+  only to look at until the run ends or is stopped. You can zoom, pan and
+  save meanwhile; editing the drawing ends the run. Click it (■) to
+  stop: the ways found are kept, the best of them shown, and the button
+  says "▶ Resume 38%".
   Click it again to carry on where it stopped (a way it was partway
   through starts again), or **×** (or **Esc**) to put them away. While
-  stopped you can click a way to see it, but laying waits for the run to
-  end. When it
+  stopped you can click a way to see it, and **Return** lays the one shown. When it
   ends the best way is shown as ghosts and the top five are listed in a
   table (**Show all** for the rest): each way's name (Topological is
   "Topo", PathFinder "Path"; hover for the full name and its figures),

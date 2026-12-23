@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use super::{candidates_every_from, ways_tried, Candidate, Resume};
+use super::{candidates_every_from, ways_tried, Candidate, Resume, Suggestion};
 use crate::connections::End;
 use crate::engine::{engines, RouteEngine};
 use crate::footprint::Footprint;
@@ -141,6 +141,8 @@ struct Now<F> {
     stages: usize,
     steps: usize,
     found: F,
+    /// Route's first way as it grows ([`Job::laying`]).
+    laying: Vec<Suggestion>,
 }
 
 impl<F> Now<F> {
@@ -148,6 +150,7 @@ impl<F> Now<F> {
     fn end(&mut self, state: State) {
         self.state = state;
         self.done = self.steps;
+        self.laying.clear();
     }
 }
 
@@ -165,6 +168,7 @@ impl<W: Work> Job<W> {
                     stages: 0,
                     steps: 0,
                     found: W::Found::default(),
+                    laying: Vec::new(),
                 }),
                 ended: Condvar::new(),
                 total,
@@ -235,6 +239,14 @@ impl<W: Work> Job<W> {
 
     fn now(&self) -> MutexGuard<'_, Now<W::Found>> {
         self.shared.now.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Job {
+    /// While it runs with no way found yet: the connections the first way
+    /// has laid so far, to show it growing. Empty once there's a way.
+    pub fn laying(&self) -> Vec<Suggestion> {
+        self.now().laying.clone()
     }
 }
 
@@ -341,12 +353,22 @@ impl Work for Asked {
                 true
             },
             &mut |way| {
-                run.update(|now| now.found.push(way.clone()));
+                run.update(|now| {
+                    now.laying.clear();
+                    now.found.push(way.clone());
+                });
             },
             &mut |stages| {
                 run.update(|now| {
                     now.stages = stages;
                     now.steps = now.done;
+                });
+            },
+            &mut |suggestion| {
+                run.update(|now| {
+                    if now.found.is_empty() {
+                        now.laying.push(suggestion);
+                    }
                 });
             },
         );

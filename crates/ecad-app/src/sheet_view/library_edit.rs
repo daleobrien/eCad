@@ -152,7 +152,7 @@ impl SheetView {
         if self.path.is_some() && self.dirty {
             self.autosave();
         }
-        self.sync_view_state();
+        self.drawing = self.drawing_to_save();
         let view = self.capture_view();
         let edit = LibraryEdit {
             kind,

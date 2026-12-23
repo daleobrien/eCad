@@ -238,6 +238,7 @@ pub fn candidates_among(
         engines,
         (false, None),
         (&Resume::default(), &mut |_| {}),
+        &mut |_| {},
         each,
         done,
     )
@@ -267,6 +268,7 @@ pub fn candidates_every(
         each,
         done,
         &mut |_| {},
+        &mut |_| {},
     )
 }
 
@@ -283,7 +285,9 @@ pub struct Resume {
 /// [`candidates_every`] carrying on from `from`: the stages it finished are
 /// skipped (they don't count in `each`), its ways kept and not handed to
 /// `done` again. `finished` hears the number of stages finished, this run
-/// and before, as each ends. Stopped and carried on, a run finds the same
+/// and before, as each ends. `laid` is handed each connection a way routes
+/// in its first pass, before its step in `each`, to show the way as it
+/// grows (rip-up may lay it otherwise yet). Stopped and carried on, a run finds the same
 /// ways as one let run.
 #[allow(clippy::too_many_arguments)]
 pub fn candidates_every_from(
@@ -296,6 +300,7 @@ pub fn candidates_every_from(
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
     finished: &mut dyn FnMut(usize),
+    laid: &mut dyn FnMut(Suggestion),
 ) -> Vec<Candidate> {
     ways(
         drawing,
@@ -304,6 +309,7 @@ pub fn candidates_every_from(
         engines,
         (true, push),
         (from, finished),
+        laid,
         each,
         done,
     )
@@ -416,8 +422,11 @@ impl Task<'_> {
         // twin counts as many steps as there are connections, for the
         // progress (see `ways_tried`).
         let (drawing, footprints) = (self.drawing, self.footprints);
-        let step = &mut || tell(STEP);
-        let pass = Pass::first(drawing, footprints, &self.netlist, &order, steer, step);
+        let each = &mut |s: Suggestion| {
+            let laid = s.result.is_ok();
+            (!laid || tell(Event::Laid(Box::new(s)))) && tell(STEP)
+        };
+        let pass = Pass::first(drawing, footprints, &self.netlist, &order, steer, each);
         let Some(mut pass) = pass else {
             return false;
         };
@@ -502,12 +511,17 @@ struct Listener<'a> {
     out: Vec<Candidate>,
     each: &'a mut dyn FnMut() -> bool,
     done: &'a mut dyn FnMut(&Candidate),
+    laid: &'a mut dyn FnMut(Suggestion),
 }
 
 impl Listener<'_> {
     fn hear(&mut self, event: Event) -> bool {
         match event {
             Event::Step { last } => (self.each)() || last,
+            Event::Laid(suggestion) => {
+                (self.laid)(*suggestion);
+                true
+            }
             Event::Way(name, suggestions) => {
                 self.keep(&name, suggestions);
                 true
@@ -547,6 +561,7 @@ fn ways(
     engines: &[&'static dyn RouteEngine],
     (every, push): (bool, Option<&Pushable>),
     (from, finished): (&Resume, &mut dyn FnMut(usize)),
+    laid: &mut dyn FnMut(Suggestion),
     each: &mut dyn FnMut() -> bool,
     done: &mut dyn FnMut(&Candidate),
 ) -> Vec<Candidate> {
@@ -571,6 +586,7 @@ fn ways(
         out: from.found.clone(),
         each,
         done,
+        laid,
     };
     let mut stages = Vec::new();
     for (e, engine) in engines.iter().enumerate() {

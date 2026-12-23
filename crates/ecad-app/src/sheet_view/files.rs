@@ -12,11 +12,12 @@ impl SheetView {
         if self.would_lose_changes(&path) {
             return;
         }
-        self.sync_view_state();
         self.keep_footprints();
-        match ecad_core::document::save_drawing_as(self.drawing.as_ref(), &path, self.save_text) {
+        let drawing = self.drawing_to_save();
+        match ecad_core::document::save_drawing_as(&drawing, &path, self.save_text) {
             Ok(mark) => {
                 self.file_mark = Some(mark);
+                self.view_saved = drawing.view.clone();
                 self.dirty = false;
             }
             Err(error) => eprintln!("autosave failed: {error:#}"),
@@ -63,11 +64,12 @@ impl SheetView {
     pub(crate) fn write_over(&mut self, path: &Path) -> bool {
         // Routes still settling after a move go in first.
         self.settle_now();
-        self.sync_view_state();
         self.keep_footprints();
-        match ecad_core::document::save_drawing_as(self.drawing.as_ref(), path, self.save_text) {
+        let drawing = self.drawing_to_save();
+        match ecad_core::document::save_drawing_as(&drawing, path, self.save_text) {
             Ok(mark) => {
                 self.file_mark = Some(mark);
+                self.view_saved = drawing.view.clone();
                 self.file_changed = false;
                 self.path = Some(path.to_path_buf());
                 self.display_name = path
@@ -193,6 +195,7 @@ impl SheetView {
                             view.viewport.restore_centre = None;
                             view.page_views.clear();
                             view.view_synced = None;
+                            view.view_saved = None;
                             view.fold_library_categories();
                         }
                         Err(error) => {
@@ -646,6 +649,7 @@ impl SheetView {
         self.autosave_scheduled = false;
         self.viewport.restore_centre = None;
         self.view_synced = None;
+        self.view_saved = None;
         self.page_views.clear();
         self.viewport.before_fit = None;
         self.compare = None;

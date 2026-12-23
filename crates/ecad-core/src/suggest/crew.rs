@@ -20,6 +20,9 @@ pub(super) enum Event {
     /// One connection routed, or one try. When `last`, the way is whole
     /// with it, and is kept even if the listener would stop here.
     Step { last: bool },
+    /// A connection the way it's working on has laid, before its step: to
+    /// look at meanwhile, as the way may yet lay it otherwise.
+    Laid(Box<Suggestion>),
     /// A way found, by name.
     Way(String, Vec<Suggestion>),
     /// The way it's working on will leave at least this many unrouted.

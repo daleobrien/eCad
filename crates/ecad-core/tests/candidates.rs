@@ -244,6 +244,7 @@ fn a_run_stopped_and_carried_on_finds_what_one_let_run_does() {
         },
         &mut |_| {},
         &mut |n| stages = n,
+        &mut |_| {},
     );
     assert_eq!(stages, 1, "the first stage finished, the second cut short");
     assert!(found.len() < whole.len());
@@ -260,6 +261,7 @@ fn a_run_stopped_and_carried_on_finds_what_one_let_run_does() {
         &mut || true,
         &mut |c| handed.push(c.name.clone()),
         &mut |n| last = n,
+        &mut |_| {},
     );
     assert_eq!(names(&rest), names(&whole));
     assert!(handed.iter().all(|n| n != &whole[0].name));

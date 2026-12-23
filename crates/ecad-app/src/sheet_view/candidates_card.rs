@@ -11,7 +11,9 @@
 //! connection the one shown routed, as one undo.
 //!
 //! The Route button ([`route_button`], [`SheetView::candidate_buttons`])
-//! goes through four states. Idle: ▶ **Route all**. Running: it fills as
+//! goes through four states, and while it runs the board shows the routing
+//! as it goes ([`SheetView::routes_shown`]): the first way growing, then the
+//! best way found so far. Idle: ▶ **Route all**. Running: it fills as
 //! the run goes, ■ stops it, keeping the ways found (the toolbar shows
 //! nothing for this run). Stopped: ▶ **Resume** carries on from the stages
 //! finished, with ×. Done: **Lay**, with ×. × or Esc puts them away;
@@ -26,7 +28,7 @@ use super::segmented::action_button_at;
 use super::suggesting::Suggesting;
 use super::*;
 use ecad_core::suggest::job::{engine_order, percent, Asked, Job};
-use ecad_core::suggest::{best_first, Candidate};
+use ecad_core::suggest::{best_first, Candidate, Suggestion};
 
 /// Candidates listed before "Show all".
 const LISTED: usize = 5;
@@ -134,6 +136,41 @@ pub(crate) struct Candidates {
     all: bool,
     /// The table's order.
     sort: SortBy,
+    /// What the board shows of the run going.
+    live: Live,
+}
+
+/// What a run has to show, copied from its job only when there's more:
+/// the first way as it grows, then the best way so far.
+#[derive(Default)]
+struct Live {
+    /// The ways found when it was copied, and the steps done if none were.
+    at: Option<(usize, usize)>,
+    routes: Arc<Vec<Suggestion>>,
+}
+
+impl Live {
+    fn catch_up(&mut self, job: &Job) {
+        let status = job.status();
+        let done = if status.ways == 0 { status.done } else { 0 };
+        let at = Some((status.ways, done));
+        if self.at == at {
+            return;
+        }
+        self.at = at;
+        let mut routes = if status.ways == 0 {
+            job.laying()
+        } else {
+            let mut found = job.found();
+            match best_first(&found).first() {
+                Some(&best) => found.swap_remove(best).suggestions,
+                None => Vec::new(),
+            }
+        };
+        // One with no way yet may still get one.
+        routes.retain(|s| s.result.is_ok());
+        self.routes = Arc::new(routes);
+    }
 }
 
 impl Drop for Candidates {
@@ -161,6 +198,8 @@ impl SheetView {
         // The run going, if any, while its candidates are still here to
         // stop it by.
         self.stop_routing();
+        // As the first save would, which would drop the run.
+        self.keep_footprints();
         let job = Job::new(Asked {
             drawing: self.drawing.clone(),
             footprints: self.derived().footprints.clone(),
@@ -175,6 +214,7 @@ impl SheetView {
             shown: None,
             all: false,
             sort: SortBy::Score,
+            live: Live::default(),
         });
         self.run_candidates(cx);
     }
@@ -220,8 +260,38 @@ impl SheetView {
 
     /// ▶ on a stopped run: carry on from where it stopped.
     fn resume_candidates(&mut self, cx: &mut Context<Self>) {
-        if self.candidates_now().is_some() {
+        if self.candidates_listed() {
+            // The way looked at gives its place to the run's.
+            self.suggesting = None;
+            if let Some(c) = self.candidates.as_mut() {
+                c.shown = None;
+            }
             self.run_candidates(cx);
+        }
+    }
+
+    /// ■ on the run: stop it, and show the best way so far.
+    fn stop_candidates(&mut self, cx: &mut Context<Self>) {
+        self.stop_routing();
+        if self.suggesting.is_none() {
+            self.show_best_candidate(cx);
+        }
+    }
+
+    /// The routes to draw over the board: the suggestions, else what
+    /// Route's run has so far. Those are only to look at: they can't be
+    /// clicked or laid while they still change.
+    pub(crate) fn routes_shown(&mut self) -> Arc<Vec<Suggestion>> {
+        let suggested = self.suggestions_shown();
+        if self.suggesting.is_some() || !self.candidates_listed() {
+            return suggested;
+        }
+        match self.candidates.as_mut() {
+            Some(c) if c.running => {
+                c.live.catch_up(&c.job);
+                c.live.routes.clone()
+            }
+            _ => suggested,
         }
     }
 
@@ -432,7 +502,7 @@ impl SheetView {
                         "Stop",
                         "Stop trying more ways, keeping those found; \u{25b6} carries on.",
                     ),
-                    |this, _cx| this.stop_routing(),
+                    |this, cx| this.stop_candidates(cx),
                 )
                 .into_any_element(),
             );

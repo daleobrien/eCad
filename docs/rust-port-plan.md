@@ -2598,3 +2598,13 @@ history.
 - The tidying before this cut the lines that did the deleting from `SheetView::delete_all_copper`, so it asked and then did nothing. They're back, through `edit`. Every other edit the tidying touched was compared with how it was before; none had lost anything.
 - No saved field.
 - Tests: `sheet_view/edit_tests.rs` (`deleting_all_copper_is_one_step`).
+
+### 2026-12-23 — Route goes on while the view moves, and is drawn as it goes
+
+- Zooming or panning during a Route run dropped it a second or so later. Autosave wrote the view into the drawing, which gave it a new identity, as an edit does. Now only the copy that's saved has the live view (`SheetView::drawing_to_save`), and `view_saved` is the view last saved. So Suggest's ghosts stay too, and connections, pours and Check aren't worked out again after each move.
+- A save can also put the footprints the board uses into the drawing. Route and Suggest do that before they start (`keep_footprints`), so a save during a run changes nothing.
+- While Route runs, the board shows it (`SheetView::routes_shown`): the first way's connections as each is laid (`Event::Laid`, `Job::laying`), then the best way found so far. They can't be clicked or laid until it ends or is stopped. ■ leaves the best way shown. Before the first way is whole, there's none to leave.
+- What's routed is the same: the crew only tells of each connection laid.
+- Improve doesn't draw its best board as it goes.
+- No saved field.
+- Tests: `candidates_card/tests.rs` (`moving_the_view_and_saving_it_leaves_the_run_going`, `the_run_is_drawn_as_it_goes`), `suggest/job/tests.rs` (`the_first_way_can_be_seen_growing`).

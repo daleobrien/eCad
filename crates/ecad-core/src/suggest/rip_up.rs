@@ -42,7 +42,8 @@ pub fn suggest_rip_up(
     go_on: &mut dyn FnMut() -> bool,
 ) -> Option<Vec<Suggestion>> {
     let netlist = Netlist::new(drawing);
-    let mut pass = Pass::first(drawing, footprints, &netlist, wanted, steer, go_on)?;
+    let each = &mut |_| go_on();
+    let mut pass = Pass::first(drawing, footprints, &netlist, wanted, steer, each)?;
     pass.retry(go_on)?;
     pass.narrow(go_on)?;
     Some(pass.into_suggestions())
@@ -65,15 +66,15 @@ pub(crate) struct Pass<'a> {
 
 impl<'a> Pass<'a> {
     /// Route `wanted` in turn on a copy of `drawing`, as
-    /// [`super::suggest_steered`] does but with no narrow ends, calling
-    /// `go_on` after each connection it routes; `None` when that stopped it.
+    /// [`super::suggest_steered`] does but with no narrow ends, handing
+    /// `each` every suggestion as it's found; `None` when that stopped it.
     pub(crate) fn first(
         drawing: &Drawing,
         footprints: &'a HashMap<String, Footprint>,
         netlist: &'a Netlist,
         wanted: &'a [(End, End)],
         steer: Steer<'a>,
-        go_on: &mut dyn FnMut() -> bool,
+        each: &mut dyn FnMut(Suggestion) -> bool,
     ) -> Option<Self> {
         let router = Router::new(drawing, footprints);
         let n = wanted.len();
@@ -103,14 +104,16 @@ impl<'a> Pass<'a> {
                 pass.skipped[i] = true;
                 continue;
             }
-            match run.route(i) {
+            let result = run.route(i);
+            match result.clone() {
                 Ok(laying) => {
                     pass.laid[i] = Some(laying);
                     pass.order.push(i);
                 }
                 Err(why) => pass.failed[i] = Some(why),
             }
-            if !go_on() {
+            let (from, to) = (from.clone(), to.clone());
+            if !each(Suggestion { from, to, result }) {
                 return None;
             }
         }

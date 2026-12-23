@@ -125,6 +125,7 @@ impl SheetView {
             last_bounds: None,
             page_views: Vec::new(),
             view_synced: None,
+            view_saved: None,
             schematic_toolbar: crate::toolbar::Layout::load(
                 crate::toolbar::ToolbarContext::Schematic,
             ),
@@ -513,6 +514,7 @@ impl SheetView {
 
         self.recall_page_view();
         self.view_synced = None;
+        self.view_saved = None;
     }
 
     /// Apply a saved pan, now that the viewport size is known.
@@ -531,11 +533,11 @@ impl SheetView {
     }
 
     /// Each frame: mark the drawing dirty when the view has moved, so
-    /// autosave writes it out. The view goes into the drawing only when it's
-    /// saved ([`sync_view_state`](Self::sync_view_state)): writing it here
-    /// would give the drawing a new identity every time the view changed,
-    /// and everything worked out from it (connections, pours, Check) would
-    /// be worked out again for nothing.
+    /// autosave writes it out. The view goes only into the copy that's
+    /// saved ([`drawing_to_save`](Self::drawing_to_save)): writing it into
+    /// the drawing would give that a new identity, and everything worked
+    /// out from it (connections, pours, Check) would be worked out again,
+    /// and Route's run dropped, for nothing.
     pub(crate) fn note_view(&mut self) {
         // A drawing without a saved view starts with the library's categories
         // folded, so the sidebar opens tidy rather than fully expanded.
@@ -549,29 +551,25 @@ impl SheetView {
             Some(previous) => !previous.similar(&state),
             None => false,
         };
-        let stored_matches = self
-            .drawing
-            .view
-            .as_ref()
-            .is_some_and(|stored| stored.similar(&state));
+        let stored = self.view_saved.as_ref().or(self.drawing.view.as_ref());
+        let stored_matches = stored.is_some_and(|stored| stored.similar(&state));
         if moved && !stored_matches {
             self.dirty = true;
         }
         self.view_synced = Some(state);
     }
 
-    /// Put the live view into the drawing, just before it's saved.
-    pub(crate) fn sync_view_state(&mut self) {
+    /// The drawing as it's saved: with the live view in it.
+    pub(crate) fn drawing_to_save(&mut self) -> Arc<Drawing> {
         self.note_view();
         let state = self.capture_view();
-        let stored_matches = self
-            .drawing
-            .view
-            .as_ref()
-            .is_some_and(|stored| stored.similar(&state));
-        if !stored_matches {
-            Arc::make_mut(&mut self.drawing).view = Some(state);
+        let stored = self.drawing.view.as_ref();
+        if stored.is_some_and(|stored| stored.similar(&state)) {
+            return self.drawing.clone();
         }
+        let mut drawing = (*self.drawing).clone();
+        drawing.view = Some(state);
+        Arc::new(drawing)
     }
 
     /// Fold the library's top-level folders, for a drawing that has no saved

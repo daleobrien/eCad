@@ -318,3 +318,33 @@ fn laying_a_way_puts_each_route_found_in_turn() {
     let after = Connections::new(&BoardCopper::new(&laid, &asked.footprints));
     assert!(after.list.is_empty());
 }
+
+#[test]
+fn the_first_way_can_be_seen_growing() {
+    let job = Job::new(asked("ladder.kicad_pcb"));
+    let watch = job.clone();
+    let mut seen = Vec::new();
+    job.start().unwrap().go_with(&mut |_| {
+        seen.push((watch.status().ways, watch.laying()));
+    });
+    let growing: Vec<_> = seen.iter().filter(|(ways, _)| *ways == 0).collect();
+    assert!(growing.len() > 1);
+    for (i, pair) in growing.windows(2).enumerate() {
+        let (a, b) = (&pair[0].1, &pair[1].1);
+        assert!(b.starts_with(a), "it only grows, step {i}");
+    }
+    let last = &growing.last().unwrap().1;
+    assert!(last.len() > 1 && last.iter().all(|s| s.result.is_ok()));
+    let rest = seen.iter().filter(|(ways, _)| *ways > 0);
+    assert!(rest.map(|(_, laying)| laying.len()).all(|n| n == 0));
+    // Nor is anything left of it once it's stopped.
+    let job = Job::new(asked("ladder.kicad_pcb"));
+    let watch = job.clone();
+    job.start().unwrap().go_with(&mut |n| {
+        if n == 3 {
+            assert!(!watch.laying().is_empty());
+            watch.stop();
+        }
+    });
+    assert!(job.laying().is_empty());
+}

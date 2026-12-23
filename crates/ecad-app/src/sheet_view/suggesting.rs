@@ -195,6 +195,8 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) {
         self.lay_note = None;
+        // As the first save would, which would drop them.
+        self.keep_footprints();
         // Worked out without the copper being replaced.
         let mut drawing = self.drawing.clone();
         if let Some(page) = self.drawing.board_page_index() {

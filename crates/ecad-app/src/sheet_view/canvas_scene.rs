@@ -319,7 +319,7 @@ impl SheetView {
             pour_hatched: self.pour_shade == pours::PourShade::Hatched,
             teardrops: self.derived().teardrops.clone(),
             reflowing: self.reflow_ghosts(cx),
-            suggested: self.suggestions_shown(),
+            suggested: self.routes_shown(),
             placement_ghost: self.placement_ghost(),
             sketch: self.sketch_shown().to_vec(),
             sketch_brush: self.brush_shown(),

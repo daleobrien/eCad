@@ -377,6 +377,9 @@ pub struct SheetView {
     page_views: Vec<PageView>,
     /// The last view state captured, to detect changes worth saving.
     view_synced: Option<ViewState>,
+    /// The view as last saved, once this window has saved it; until then
+    /// it's the drawing's own.
+    view_saved: Option<ViewState>,
 
     /// The toolbar layouts for the schematic and the PCB.
     schematic_toolbar: crate::toolbar::Layout,

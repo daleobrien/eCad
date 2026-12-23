@@ -876,3 +876,18 @@ fn taking_up_a_tool_puts_the_last_away(cx: &mut TestAppContext) {
         assert_eq!(view.tool, Tool::Select);
     });
 }
+
+#[gpui::test]
+fn deleting_all_copper_is_one_step(cx: &mut TestAppContext) {
+    let (before, _, _) = with_via(G1, A2);
+    let view = view(before.clone(), cx);
+    view.update(cx, |view, cx| {
+        view.delete_all_copper(cx);
+        let board = view.board_ref().unwrap();
+        assert!(board.tracks.is_empty() && board.vias.is_empty());
+        assert!(view.dirty && view.lay_note.is_some());
+    });
+    assert_eq!(steps(&view, cx), 1);
+    view.update(cx, |view, _| view.undo());
+    assert_eq!(drawing_of(&view, cx), before);
+}

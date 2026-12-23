@@ -2592,3 +2592,9 @@ history.
 - **Changed:** there's one tool at a time. W with the Via tool on, say, left both on. Taking one up puts the last away; Pan still leaves a board tool in hand, to go on after. Opening another drawing puts any tool away.
 - No saved field.
 - Tests: `sheet_view/edit_tests.rs` (`an_edit_that_changes_nothing_leaves_redo_and_the_saved_mark`, `taking_up_a_tool_puts_the_last_away`), `sheet_view/tool.rs`. `ecad-eval cases --steps 200` gave the same 310 results before and after, times aside.
+
+### 2026-12-23 — Delete All Tracks and Vias works again
+
+- The tidying before this cut the lines that did the deleting from `SheetView::delete_all_copper`, so it asked and then did nothing. They're back, through `edit`. Every other edit the tidying touched was compared with how it was before; none had lost anything.
+- No saved field.
+- Tests: `sheet_view/edit_tests.rs` (`deleting_all_copper_is_one_step`).

@@ -115,7 +115,7 @@ impl SheetView {
     }
 
     /// Take every track and via off the board, as one undo.
-    fn delete_all_copper(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn delete_all_copper(&mut self, cx: &mut Context<Self>) {
         // A routing job's result would be for the board as it was.
         self.stop_routing();
         let mut drawing = (*self.drawing).clone();
@@ -123,6 +123,15 @@ impl SheetView {
         if tracks + vias == 0 {
             return;
         }
+        self.edit(|this| {
+            this.replace_board_copper(drawing);
+            true
+        });
+        self.lay_note = Some(format!(
+            "Deleted {} and {}.",
+            counted(tracks, "track"),
+            counted(vias, "via")
+        ));
         cx.notify();
     }
 }

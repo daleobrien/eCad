@@ -2636,3 +2636,9 @@ history.
 - `suggest::swap_all` tells where it's got to (`SwapStage`, `SwapDoing`).
 - No saved field.
 - Tests: `tests/swaps.rs` (`swap_all_swaps_routed_pins_and_routes_them_again`, the stages told).
+
+### 2026-12-24 — Building without Xcode
+
+- `make app` failed with "metal shader compilation failed" once Xcode was uninstalled and macOS updated: GPUI's build compiled its shaders with `xcrun metal`, which the Command Line Tools lack. `gpui_platform` now has `runtime_shaders` on (root `Cargo.toml`), so macOS compiles the shaders when eCad starts, and no build needs `metal` or Xcode any more (the 2026-12-18 note that `test-support` needs it no longer holds).
+- No saved field.
+- Tests: none new; `make app` built with only the Command Line Tools, and the app opened a copy of 36Keys and drew its board and sheet.

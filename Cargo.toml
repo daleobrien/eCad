@@ -44,7 +44,9 @@ async-channel = "2"
 gpui = "=0.3.0"
 # Since 0.3 the platform backend (`Application` constructor) is its own crate.
 # `font-kit` is the macOS text system: without it no text is drawn.
-gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
+# `runtime_shaders` has macOS compile the shaders at launch: compiling them in
+# the build needs Xcode's Metal toolchain, which the Command Line Tools lack.
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 
 [profile.release]
 lto = "thin"

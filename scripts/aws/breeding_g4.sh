@@ -15,11 +15,14 @@ set -euo pipefail
 : "${NAME:?}"
 SPLIT="${SPLIT:-core}"
 EVAL="${EVAL:-./target/release/ecad-eval}"
+# After spot took the box: what was pulled is there, and only the rest runs.
+AGAIN=()
+[ "${RESUME:-0}" = 0 ] || AGAIN=(--resume)
 EACH=$(( $(nproc) / 4 ))
 [ "$EACH" -ge 1 ] || EACH=1
 
 "$EVAL" run --name "$NAME" --routers improve --split "$SPLIT" \
-    --jobs "$(nproc)" --threads 1 --pictures all
+    --jobs "$(nproc)" --threads 1 --pictures all ${AGAIN[@]+"${AGAIN[@]}"}
 
 # Those it finished; the rest have no CPU time to be stopped at.
 BOARDS="$(python3 - "evals/$NAME/results.jsonl" <<'PY'
@@ -35,7 +38,8 @@ run_to() {
     local name="$1" router="$2"; shift 2
     "$EVAL" run --name "$name" --routers "$router" --boards "$BOARDS" \
         --jobs "$EACH" --threads 1 --pictures all --limit 5400 \
-        --at-cpu 3.05 --cpu-of "$NAME" "$@"
+        --at-cpu 3.05 --cpu-of "$NAME" \
+        ${AGAIN[@]+"${AGAIN[@]}"} "$@"
 }
 
 PIDS=()

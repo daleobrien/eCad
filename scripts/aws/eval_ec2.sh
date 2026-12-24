@@ -41,7 +41,8 @@
 # --script FILE: a bash script from this machine (it needn't be tracked)
 #   run on the box, from ~/ecad with NAME set, in place of step 5's one
 #   run. Its runs' names must start with NAME: those are pulled. Needs
-#   --type; not with --eval-args or --resume.
+#   --type; not with --eval-args. With --resume those pulled go up again
+#   and FILE gets RESUME=1, to pass `--resume` to each of its runs.
 #
 # Flags: --name N, --eval-args '…', --script FILE, --hours H (watchdog; deadman H+1),
 #   --type T (else the smallest c8g with a vCPU per job; see
@@ -237,10 +238,9 @@ if [ -n "$SCRIPT" ]; then
     [ -f "$SCRIPT" ] || die "--script: no file $SCRIPT"
     bash -n "$SCRIPT" || die "--script: $SCRIPT doesn't parse"
     [ -z "$EVAL_ARGS" ] || die "--script and --eval-args: give one"
-    [ "$RESUME" = 0 ] || die "--script can't be resumed"
     [ "$TYPE_EXPLICIT" = 1 ] || die "--script needs --type"
     for was in "$LOCAL_EVAL/$NAME"*; do
-        [ ! -e "$was" ] || die "$was exists: pick another --name"
+        [ "$RESUME" = 1 ] || [ ! -e "$was" ] || die "$was exists: pick another --name"
     done
 fi
 ASKED_ARGS="$EVAL_ARGS"     # as given, for the --resume hint
@@ -329,7 +329,7 @@ EVAL_ARGS="${EVAL_ARGS# }"
 # What step 5 runs, from ~/ecad.
 RUNS="./target/release/ecad-eval run --name $NAME $EVAL_ARGS"
 if [ -n "$SCRIPT" ]; then
-    RUNS="NAME=$NAME bash ~/eval-script.sh"
+    RUNS="NAME=$NAME RESUME=$RESUME bash ~/eval-script.sh"
     JOBS_NOTE="as $SCRIPT says"
 fi
 require_tracked scripts/aws/setup/eval.sh
@@ -417,7 +417,9 @@ wait_for_ssh "$ITYPE" "ubuntu@$PUBLIC_IP" "${SSH_OPTS[@]}"
 say "Uploading the working tree"
 upload_tree "ubuntu@$PUBLIC_IP" "${SSH_OPTS[@]}"
 if [ "$RESUME" = 1 ]; then
-    tar -czf - -C "$LOCAL_EVAL" "$NAME" \
+    UP=("$NAME")
+    [ -z "$SCRIPT" ] || UP=($(cd "$LOCAL_EVAL" && ls -d "$NAME"*))
+    tar -czf - -C "$LOCAL_EVAL" "${UP[@]}" \
         | rsh "mkdir -p ~/ecad/evals && tar -xzf - -C ~/ecad/evals"
     info "and the $(lines_done) lines pulled so far"
 fi
@@ -426,9 +428,24 @@ REMOTE="ubuntu@$PUBLIC_IP"
 
 # ── 4. setup ──────────────────────────────────────────────────────────
 say "Setting up (packages, rust, corpus, build)"
-if ! rsh "bash ~/ecad/scripts/aws/setup/eval.sh '$CORPUS_COMMIT'" 2>&1 | tee "$WORK/setup.log"; then
-    die "setup failed (log above)"
-fi
+# Under nohup and asked after, as the run is: a dropped ssh once ended the
+# setup and cost the box. setup.rc appears when it ends.
+SETUP="rm -f ~/setup.rc; nohup bash -c \
+    'bash ~/ecad/scripts/aws/setup/eval.sh $CORPUS_COMMIT; echo \$? > ~/setup.rc' \
+    > ~/setup.log 2>&1 < /dev/null &"
+rsh "$SETUP" || { sleep 10; rsh "$SETUP"; } || die "could not start the setup"
+SETUP_RC=""
+SETUP_BY=$(( $(date +%s) + 1200 ))
+while [ -z "$SETUP_RC" ] && [ "$(date +%s)" -lt "$SETUP_BY" ]; do
+    sleep "${SETUP_POLL:-10}"
+    SETUP_RC="$(rsh 'cat ~/setup.rc 2>/dev/null' 2>/dev/null | tr -d '\r')" || true
+done
+for i in 1 2 3; do
+    rsh 'cat ~/setup.log' > "$WORK/setup.log" 2>/dev/null && break
+    sleep "${SETUP_POLL:-10}"
+done
+cat "$WORK/setup.log"
+[ "$SETUP_RC" = 0 ] || die "setup $([ -n "$SETUP_RC" ] && echo failed || echo 'did not end in 20 minutes') (log above)"
 
 # ── 5. start ──────────────────────────────────────────────────────────
 say "Starting $RUNS"
@@ -466,7 +483,7 @@ while :; do
                     --query 'Reservations[0].Instances[0].StateReason.Message' 2>/dev/null || true)"
                 REMOTE=""
                 die "the instance is $state ($reason). $(lines_done) lines were pulled; carry on with:
-      $0 --name $NAME --resume --eval-args '$ASKED_ARGS' --hours $HOURS$([ "$TYPE_EXPLICIT" = 1 ] && echo " --type $ITYPE")" ;;
+      $0 --name $NAME --resume $([ -n "$SCRIPT" ] && echo "--script $SCRIPT" || echo "--eval-args '$ASKED_ARGS'") --hours $HOURS$([ "$TYPE_EXPLICIT" = 1 ] && echo " --type $ITYPE")" ;;
         esac
         warn "pull failed ($FAILS in a row; instance $state)"
         [ "$FAILS" -ge 6 ] && die "no contact with the instance for six pulls"

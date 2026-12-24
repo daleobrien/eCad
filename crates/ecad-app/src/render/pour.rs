@@ -1,7 +1,7 @@
 //! Copper pours as filled: each piece an outline with its holes, on its
-//! layer's colour at the strength the Pours card's Show setting gives
-//! (fainter while a refill is under way), with a thin edge so a faint pour
-//! still reads. Hatched, a pour is barely filled and lined across instead,
+//! layer's colour, darkened, at the strength the Pours card's Show setting
+//! gives (fainter while a refill is under way), with a thin edge so a faint
+//! pour still reads. Hatched, a pour is barely filled and lined across instead,
 //! so what's beneath it shows.
 
 use super::*;
@@ -16,6 +16,19 @@ const HATCH: f64 = 0.8;
 /// How strong a hatched pour's lines are, against its layer's colour.
 const HATCH_LINE: f32 = 0.6;
 
+/// The shade a pour in `copper` is filled with: that colour gone as far to
+/// the board's as the theme has it, so tracks and pads on and under a big
+/// pour stand out.
+fn pour_shade(copper: Rgba, colours: &BoardColours) -> Rgba {
+    let mix = |board: f32, copper: f32| board + (copper - board) * colours.pour_shade;
+    Rgba {
+        r: mix(colours.board.r, copper.r),
+        g: mix(colours.board.g, copper.g),
+        b: mix(colours.board.b, copper.b),
+        a: 1.0,
+    }
+}
+
 /// The fills on `layer`, at layer strength `alpha`, filled at `strength`,
 /// and lined across when `hatched`.
 pub(crate) fn paint_fills(
@@ -26,7 +39,7 @@ pub(crate) fn paint_fills(
     (strength, hatched): (f32, bool),
     window: &mut Window,
 ) {
-    let mut fill_colour = bs.copper(layer);
+    let mut fill_colour = pour_shade(bs.copper(layer), bs.colours());
     fill_colour.a = alpha * strength;
     let mut edge_colour = bs.copper(layer);
     edge_colour.a = alpha * EDGE;
@@ -86,7 +99,7 @@ pub(crate) fn paint_pour_outline(
     outline: &PourOutline,
     window: &mut Window,
 ) {
-    let ink = rgb(palette::ACCENT);
+    let ink = pick_color(1.0);
     let mut points: Vec<Pt> = outline.points.iter().map(|p| bs.pt(*p)).collect();
     if let Some(cursor) = outline.cursor {
         points.push(bs.pt(cursor));
@@ -110,7 +123,7 @@ pub(crate) fn paint_suggested_vias(
     (points, diameter): (&[Pt], f64),
     window: &mut Window,
 ) {
-    let ink = rgb(palette::ACCENT);
+    let ink = pick_color(1.0);
     let radius = view.len(diameter / 2.0 * bs.scale()).max(2.0);
     for p in points {
         stroke_circle(view.sp(bs.pt(*p)), radius, 1.5, ink, window);

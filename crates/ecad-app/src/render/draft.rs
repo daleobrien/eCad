@@ -69,13 +69,13 @@ pub(crate) fn draw_drafts(
                     continue;
                 };
                 let near = graphic.back == from_below;
-                let color = faded(graphic_color(graphic.layer, near), alpha);
+                let color = faded(bs.drawing(graphic.layer, near), alpha);
                 draw_graphic(&graphic.item, color, &here, bs, view, window);
             }
         }
     }
     if let Some(preview) = overlay.draft_preview {
-        let mut color = graphic_color(overlay.draft_layer, true);
+        let mut color = bs.drawing(overlay.draft_layer, true);
         color.a = 0.6;
         draw_graphic(preview, color, &here, bs, view, window);
     }

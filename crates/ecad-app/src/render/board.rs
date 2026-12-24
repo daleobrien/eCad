@@ -6,8 +6,20 @@ use super::*;
 pub(crate) struct BoardToSheet<'a> {
     board: &'a Board,
     from_below: bool,
-    /// Copper drawn opaque rather than see-through.
-    opaque: bool,
+    look: CopperLook,
+}
+
+/// How copper's coloured: the user's choices, which don't change what's
+/// where.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CopperLook {
+    /// The colours are turned over: the back has the front's, as when the
+    /// board is seen from below and colours go by the face looked at.
+    pub flipped: bool,
+    /// Tracks and pads drawn opaque rather than see-through.
+    pub opaque: bool,
+    /// The colours themselves.
+    pub theme: BoardTheme,
 }
 
 impl<'a> BoardToSheet<'a> {
@@ -15,13 +27,13 @@ impl<'a> BoardToSheet<'a> {
         board_to_sheet(self.board, self.from_below, p)
     }
 
-    /// A mapping for `board`, seen from below or above, its copper
-    /// see-through.
-    pub(crate) fn new(board: &'a Board, from_below: bool) -> Self {
+    /// A mapping for `board`, seen from below or above, its copper coloured
+    /// as `look` says.
+    pub(crate) fn new(board: &'a Board, from_below: bool, look: CopperLook) -> Self {
         Self {
             board,
             from_below,
-            opaque: false,
+            look,
         }
     }
 
@@ -49,43 +61,42 @@ pub(crate) fn board_to_sheet(board: &Board, from_below: bool, p: Pt) -> Pt {
     )
 }
 
-/// Colours for the inner layers, used in turn from the one nearest the eye.
-const INNER_COLORS: [(f32, f32, f32); 6] = board_colors::INNER_COLORS;
-
-/// `layer`'s colour on a board of `layer_count` copper layers, seen from
-/// above or, when `from_below`, from below. Colours go by how deep the
-/// layer is from the eye: the near face gold, then the inner colours in
-/// turn, the far face blue; so turning the board over turns the order over.
-pub(crate) fn layer_color(layer: CopperLayer, from_below: bool, layer_count: u32) -> Rgba {
-    let near = |bottom: bool| {
-        if bottom == from_below {
-            board_colors::NEAR_COPPER
-        } else {
-            board_colors::FAR_COPPER
+impl CopperLook {
+    /// `theme`'s colours, for a footprint shown by itself.
+    pub(crate) fn in_theme(theme: BoardTheme) -> Self {
+        Self {
+            theme,
+            ..Self::default()
         }
-    };
-    match layer {
-        CopperLayer::Top => near(false),
-        CopperLayer::Inner(n) => {
-            let n = u32::from(n.max(1));
-            let depth = if from_below {
-                layer_count.saturating_sub(1).saturating_sub(n).max(1)
-            } else {
-                n
-            };
-            let (r, g, b) = INNER_COLORS[(depth as usize - 1) % INNER_COLORS.len()];
-            Rgba { r, g, b, a: 0.75 }
-        }
-        CopperLayer::Bottom => near(true),
     }
-}
 
-/// `color` with no transparency when `opaque`, else as it is.
-pub(crate) fn opaque_if(color: Rgba, opaque: bool) -> Rgba {
-    if opaque {
-        Rgba { a: 1.0, ..color }
-    } else {
-        color
+    /// `layer`'s colour on a board of `layer_count` copper layers: the
+    /// theme's front, then its inner colours in turn, then its back; when
+    /// `flipped` that order is turned over, so the back has the front's.
+    /// Flipped with the board, the nearest copper is always the front's
+    /// colour; not flipped, a layer keeps its own.
+    pub(crate) fn layer_color(self, layer: CopperLayer, layer_count: u32) -> Rgba {
+        let colours = self.theme.colours();
+        let face = |bottom: bool| colours.faces[usize::from(bottom != self.flipped)];
+        match layer {
+            CopperLayer::Top => face(false),
+            CopperLayer::Inner(n) => {
+                let n = u32::from(n.max(1));
+                let depth = if self.flipped {
+                    layer_count.saturating_sub(1).saturating_sub(n).max(1)
+                } else {
+                    n
+                };
+                colours.inner[(depth as usize - 1) % colours.inner.len()]
+            }
+            CopperLayer::Bottom => face(true),
+        }
+    }
+
+    /// The colour of drawing on `layer` of the board's bottom face, or its
+    /// top one; turned over with the copper's.
+    pub(crate) fn drawing_color(self, layer: FootprintLayer, bottom: bool) -> Rgba {
+        self.theme.colours().drawing(layer, bottom != self.flipped)
     }
 }
 
@@ -100,7 +111,8 @@ pub(crate) fn draw_hole(center: Point<Pixels>, r: f32, window: &mut Window) {
     fill_circle(center, r, PAPER, window);
 }
 
-/// A plated pad's hole, round or slotted, showing the paper behind.
+/// A plated pad's hole, round or slotted: the theme's colour for it, or the
+/// paper behind, with its wall if the theme draws one.
 pub(crate) fn draw_pad_hole(
     pad: &Pad,
     placement: &BoardPlacement,
@@ -113,23 +125,30 @@ pub(crate) fn draw_pad_hole(
     };
     let r = view.len(drill * bs.scale() / 2.0).max(0.5);
     let on_board = |p: Pt| bs.pt(placement.world(p));
-    match pad.slot_ends() {
-        Some((a, b)) => {
-            let (a, b) = (on_board(a), on_board(b));
-            fill_circle(view.sp(a), r, PAPER, window);
-            fill_circle(view.sp(b), r, PAPER, window);
-            stroke_poly(&[a, b], false, 2.0 * r, PAPER, view, window);
+    let colours = bs.colours();
+    let hole = colours.pad_hole.unwrap_or(PAPER);
+    let wall = colours.pad_wall.map(|wall| (r + wall_width(r), wall));
+    for (r, ink) in wall.into_iter().chain([(r, hole)]) {
+        match pad.slot_ends() {
+            Some((a, b)) => {
+                let (a, b) = (on_board(a), on_board(b));
+                fill_circle(view.sp(a), r, ink, window);
+                fill_circle(view.sp(b), r, ink, window);
+                stroke_poly(&[a, b], false, 2.0 * r, ink, view, window);
+            }
+            None => fill_circle(view.sp(on_board(pad.hole_center())), r, ink, window),
         }
-        None => fill_circle(view.sp(on_board(pad.hole_center())), r, PAPER, window),
     }
 }
 
-/// A picked pad's net on the board: bright cyan against the blue mask and
-/// gold pads.
+/// How thick a hole's wall is drawn, for a hole of radius `r` pixels.
+fn wall_width(r: f32) -> f32 {
+    (r * 0.25).clamp(0.5, 3.0)
+}
+
+/// A picked pad's net on the board: bright cyan, which no copper has.
 const NET_LIT_BOARD: Rgba = board_colors::NET_LIT;
 
-/// What's selected on the board, `alpha` strong: white, which stands out on
-/// the slate solder mask and every copper colour.
 /// A pad's copper filled: a true circle for a round one, else its
 /// outline, less any notches. `on_board` takes footprint millimetres to
 /// the sheet; `scale` is the board's.
@@ -165,6 +184,8 @@ pub(crate) fn fill_pad(
     }
 }
 
+/// What's selected on the board, `alpha` strong: white, which stands out on
+/// every theme's board and copper.
 pub(crate) fn pick_color(alpha: f32) -> Rgba {
     Rgba {
         r: 1.0,
@@ -196,44 +217,67 @@ fn far_face_first(
         .chain(placements.iter().filter(move |p| !far(p)))
 }
 
-/// The board's solder mask ("powder dusk").
-pub(crate) const SOLDER_MASK: Rgba = board_colors::SOLDER_MASK;
-
-/// A pad's colour: its face's, as its tracks have (gold on the face being
-/// looked at). Through-hole pads are on both faces, so always gold.
-pub(crate) fn pad_color(on_bottom: bool, through_hole: bool, from_below: bool) -> Rgba {
-    let bottom = if through_hole { from_below } else { on_bottom };
-    let face = if bottom {
-        CopperLayer::Bottom
-    } else {
-        CopperLayer::Top
-    };
-    // A face's colour doesn't depend on how many layers there are.
-    layer_color(face, from_below, 2)
-}
-
 impl BoardToSheet<'_> {
-    /// `layer`'s colour as the board is seen.
+    /// `layer`'s colour for its tracks, as the user has copper look.
     pub(crate) fn copper(&self, layer: CopperLayer) -> Rgba {
-        self.look(layer_color(layer, self.from_below, self.board.layer_count))
+        self.strength(self.look.layer_color(layer, self.board.layer_count))
     }
 
-    /// A pad's colour as the board is seen: on the bottom face when
-    /// `on_bottom`, through the board when `through_hole`.
+    /// The theme's colours.
+    pub(crate) fn colours(&self) -> &'static BoardColours {
+        self.look.theme.colours()
+    }
+
+    /// The colour of what goes through the board, vias and through-hole pads:
+    /// the theme's own, or the copper's of the face looked at.
+    pub(crate) fn plated(&self) -> Rgba {
+        let near = if self.from_below {
+            CopperLayer::Bottom
+        } else {
+            CopperLayer::Top
+        };
+        let copper = || self.look.layer_color(near, self.board.layer_count);
+        self.colours().plated.unwrap_or_else(copper)
+    }
+
+    /// The colour of drawing on `layer`, on the near face or, faded, the far
+    /// one.
+    pub(crate) fn drawing(&self, layer: FootprintLayer, near: bool) -> Rgba {
+        let bottom = near == self.from_below;
+        let strength = if near {
+            1.0
+        } else {
+            board_colors::FAR_FACE_ALPHA
+        };
+        faded(self.look.drawing_color(layer, bottom), strength)
+    }
+
+    /// A pad's colour as the user has copper look: its face's, as its tracks
+    /// have (the bottom's when `on_bottom`), or for a `through_hole` one,
+    /// which is on every layer, [`Self::plated`].
     pub(crate) fn pad_copper(&self, on_bottom: bool, through_hole: bool) -> Rgba {
-        self.look(pad_color(on_bottom, through_hole, self.from_below))
+        if through_hole {
+            self.strength(self.plated())
+        } else if on_bottom {
+            self.copper(CopperLayer::Bottom)
+        } else {
+            self.copper(CopperLayer::Top)
+        }
     }
 
-    /// `color`, solid when the copper is drawn opaque.
-    fn look(&self, color: Rgba) -> Rgba {
-        opaque_if(color, self.opaque)
+    /// `color`, solid or see-through.
+    fn strength(&self, color: Rgba) -> Rgba {
+        if self.look.opaque {
+            color
+        } else {
+            faded(color, board_colors::SEE_THROUGH)
+        }
     }
 }
 
-/// `layer`'s copper: its pours as filled, then its tracks over them.
-fn draw_layer_copper(
+/// `layer`'s pours, as filled.
+fn draw_layer_pours(
     view: &View,
-    board: &Board,
     layer: CopperLayer,
     bs: BoardToSheet<'_>,
     overlay: &BoardOverlay,
@@ -249,7 +293,59 @@ fn draw_layer_copper(
             window,
         );
     }
-    draw_board_tracks(view, board, layer, bs, overlay, window);
+}
+
+/// One thing the board is painted with, in turn.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Coat {
+    Pours(CopperLayer),
+    Tracks(CopperLayer),
+    /// What the parts have on a face, the one looked at when `near`: their
+    /// pads (through-hole ones with the near face) and drawing.
+    Parts {
+        near: bool,
+    },
+}
+
+/// The order the copper `layers` (top first) and the parts are painted in:
+/// from the face turned away to the one looked at, each layer's tracks over
+/// its pours, and a face's parts over its copper. So a pour never covers its
+/// own face's tracks, pads or silkscreen. The `active` layer's tracks (and
+/// pads) are lifted over everything but the near face's tracks and parts;
+/// its pours stay where they are, so they don't veil the layers between.
+fn coats(layers: Vec<CopperLayer>, from_below: bool, active: Option<CopperLayer>) -> Vec<Coat> {
+    let (near, far) = if from_below {
+        (CopperLayer::Bottom, CopperLayer::Top)
+    } else {
+        (CopperLayer::Top, CopperLayer::Bottom)
+    };
+    let active = active.filter(|layer| *layer != near && layers.contains(layer));
+    let far_parts = Coat::Parts { near: false };
+    let mut out = Vec::new();
+    // With no copper on the far face, what's drawn there is under it all.
+    if !layers.contains(&far) {
+        out.push(far_parts);
+    }
+    let mut lifted = Vec::new();
+    for layer in far_to_near(layers, from_below) {
+        if layer == near {
+            continue;
+        }
+        out.push(Coat::Pours(layer));
+        let to = if Some(layer) == active {
+            &mut lifted
+        } else {
+            &mut out
+        };
+        to.push(Coat::Tracks(layer));
+        if layer == far {
+            to.push(far_parts);
+        }
+    }
+    out.push(Coat::Pours(near));
+    out.append(&mut lifted);
+    out.extend([Coat::Tracks(near), Coat::Parts { near: true }]);
+    out
 }
 
 // MARK: - Icons
@@ -263,17 +359,13 @@ pub fn paint_board(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let bs = BoardToSheet {
-        board,
-        from_below: overlay.from_below,
-        opaque: overlay.opaque,
-    };
+    let bs = BoardToSheet::new(board, overlay.from_below, overlay.look);
 
     // The board's shape on the sheet (also the extent of its copper zones).
     let outline: Vec<Pt> = board.outline.iter().map(|p| bs.pt(*p)).collect();
     if let Some(area) = overlay.endless {
         // A footprint being edited: solder mask without end, and no outline.
-        fill_rect_model(view, area, SOLDER_MASK, window);
+        fill_rect_model(view, area, bs.colours().board, window);
         paint_board_dots(view, board, area, MASK_DOT, window);
     } else {
         // The area panel the board sits in: warm paper with a dot grid.
@@ -282,10 +374,10 @@ pub fn paint_board(
         paint_board_dots(view, board, frame, PAPER_DOT, window);
         stroke_rect_model(view, frame, 1.0, board_colors::FRAME_EDGE, window);
 
-        // The board shape: a dark, milky blue solder mask, edged when the
+        // The board shape: solder mask, edged when the
         // Edge layer shows.
         if outline.len() >= 3 {
-            fill_poly(&outline, SOLDER_MASK, view, window);
+            fill_poly(&outline, bs.colours().board, view, window);
         }
         if outline.len() >= 3 && overlay.shown.shows(BoardLayer::Edge) {
             let (edge, width) = if overlay.outline_selected {
@@ -311,140 +403,27 @@ pub fn paint_board(
         stroke_circle(c, 3.0, 1.0, rgb(palette::ACCENT), window);
     }
 
-    // Each copper layer's pours (as filled, faint, fainter while they
-    // refill) and then its tracks, together: the far layers first, the
-    // face being looked at last (the top from above, the bottom from
-    // below). The active layer goes over the other far layers, but never
-    // over nearer copper or the parts.
-    let near = if overlay.from_below {
-        CopperLayer::Bottom
-    } else {
-        CopperLayer::Top
-    };
     let active = match overlay.shown.active {
         BoardLayer::Copper(layer) => Some(layer),
         _ => None,
     };
-    for layer in far_to_near(board.layers(), overlay.from_below) {
-        if layer == near || Some(layer) == active {
-            continue;
+    for coat in coats(board.layers(), overlay.from_below, active) {
+        match coat {
+            Coat::Pours(layer) => draw_layer_pours(view, layer, bs, overlay, window),
+            Coat::Tracks(layer) => draw_board_tracks(view, board, layer, bs, overlay, window),
+            Coat::Parts { near } => {
+                draw_parts(view, footprints, labels, (bs, near), overlay, window, cx);
+            }
         }
-        draw_layer_copper(view, board, layer, bs, overlay, window);
     }
-    if let Some(layer) = active.filter(|&layer| layer != near) {
-        draw_layer_copper(view, board, layer, bs, overlay, window);
-    }
+    draw_track_handles(view, board, bs, overlay, window);
     let copper = board.layers();
     let holes = overlay.shown.shows(BoardLayer::Holes);
-
-    // Footprints: their drawing, pads, and text (the reference in the
-    // middle when the footprint doesn't place it). Those on the far face
-    // first, so the near face's parts are drawn over them.
-    for placement in far_face_first(&board.placements, overlay.from_below) {
-        let picked =
-            overlay.selection.contains(&placement.id) || overlay.linked.contains(&placement.id);
-        let Some(footprint) = footprints.get(&placement.footprint) else {
-            draw_missing_footprint(
-                view,
-                placement,
-                labels.get(&placement.part),
-                bs,
-                picked,
-                window,
-                cx,
-            );
-            continue;
-        };
-        let world = footprint.placed_bounds(placement);
-        let corner_a = bs.pt(Pt::new(world.x, world.y));
-        let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
-        let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
-        if picked {
-            fill_rect_model(view, halo, pick_color(0.12), window);
-            stroke_rect_model(view, halo, 1.5, pick_color(1.0), window);
-        } else if overlay.hover == Some(placement.id) {
-            stroke_rect_model(view, halo, 1.0, pick_color(0.65), window);
-        }
-        // Not fitted in the variant chosen: its pads faded, its drawing
-        // left out, a faint box round it.
-        let unfitted = overlay.unfitted.contains(&placement.id);
-        if unfitted {
-            stroke_rect_model(view, halo, 1.0, pick_color(0.3), window);
-        } else {
-            draw_footprint_graphics(footprint, placement, bs, overlay.shown, view, window);
-        }
-        for pad in &footprint.pads {
-            if pad.unplated {
-                if let Some(drill) = pad.drill.filter(|_| holes) {
-                    draw_hole(
-                        view.sp(bs.pt(placement.world(pad.hole_center()))),
-                        view.len(drill * board.scale / 2.0),
-                        window,
-                    );
-                }
-                continue;
-            }
-            let Some(alpha) = pad_alpha(pad, pad.on_bottom(placement), &copper, overlay.shown)
-            else {
-                continue;
-            };
-            let alpha = if unfitted { alpha * 0.25 } else { alpha };
-            let color = faded(
-                bs.pad_copper(pad.on_bottom(placement), pad.drill.is_some()),
-                alpha,
-            );
-            let on_board = |p: Pt| bs.pt(placement.world(p));
-            fill_pad(pad, &on_board, board.scale, color, view, window);
-            if holes {
-                draw_pad_hole(pad, placement, bs, view, window);
-            }
-        }
-        // The picked pad's net: a ring round each of its pads.
-        for (index, pad) in footprint.pads.iter().enumerate() {
-            let key = (placement.id, index);
-            if !overlay.lit_pads.contains(&key) {
-                continue;
-            }
-            let ring: Vec<Pt> = pad
-                .outline(circle_steps(
-                    view.len(pad.size.0.max(pad.size.1) * board.scale / 2.0),
-                ))
-                .into_iter()
-                .map(|p| bs.pt(placement.world(p)))
-                .collect();
-            let width = if overlay.pad == Some(key) { 3.0 } else { 1.75 };
-            stroke_poly(&ring, true, width, NET_LIT_BOARD, view, window);
-        }
-
-        let part_labels = labels.get(&placement.part);
-        let placed = draw_footprint_texts(
-            footprint,
-            placement,
-            part_labels,
-            bs,
-            overlay.shown,
-            view,
-            window,
-            cx,
-        );
-        let silk = BoardLayer::of_drawing(FootprintLayer::Silk, placement.is_bottom());
-        let silk_alpha = overlay.shown.alpha(silk);
-        if let (Some((reference, _)), Some(alpha)) = (part_labels.filter(|_| !placed), silk_alpha) {
-            let center = world.center();
-            let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
-            let near = placement.is_bottom() == overlay.from_below;
-            let ink = faded(graphic_color(FootprintLayer::Silk, near), alpha);
-            let face = (size_mm, placement.is_bottom());
-            draw_board_text(reference, center, face, ink, bs, view, window);
-        }
-    }
 
     // A footprint being drawn.
     draw_drafts(view, board, bs, overlay, window);
 
-    // The near face's copper, then vias on top of everything.
-    draw_layer_copper(view, board, near, bs, overlay, window);
-    // A via shows while any copper layer does.
+    // Vias, on top of everything. A via shows while any copper layer does.
     let via_alpha = overlay.shown.strongest(&copper);
     for via in board.vias.iter().filter(|_| via_alpha.is_some()) {
         let alpha = via_alpha.unwrap_or(1.0);
@@ -461,7 +440,7 @@ pub fn paint_board(
             r,
             Rgba {
                 a: alpha,
-                ..board_colors::VIA
+                ..bs.plated()
             },
             window,
         );
@@ -488,7 +467,11 @@ pub fn paint_board(
             continue;
         }
         let d = view.len(via.drill * board.scale / 2.0).max(0.5);
-        fill_circle(view.sp(center), d, board_colors::VIA_HOLE, window);
+        let colours = bs.colours();
+        if let Some(wall) = colours.via_wall {
+            fill_circle(view.sp(center), d + wall_width(d), wall, window);
+        }
+        fill_circle(view.sp(center), d, colours.via_hole, window);
     }
 
     // Keep-out areas, hatched.
@@ -520,6 +503,129 @@ pub fn paint_board(
     }
     if let Some(stitching) = overlay.stitching {
         paint_suggested_vias(view, bs, stitching, window);
+    }
+}
+
+/// What the parts have on one face, the one looked at when `near_face`: their
+/// drawing, pads, and text (the reference in the middle when the footprint
+/// doesn't place it). With the near face go what's on both, through-hole pads
+/// and holes, and the marks round a part. Parts on the far face are drawn
+/// first, so the near face's are over them.
+fn draw_parts(
+    view: &View,
+    footprints: &HashMap<String, Footprint>,
+    labels: &PartLabels,
+    (bs, near_face): (BoardToSheet<'_>, bool),
+    overlay: &BoardOverlay,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let board = bs.board;
+    let copper = board.layers();
+    let holes = overlay.shown.shows(BoardLayer::Holes);
+    for placement in far_face_first(&board.placements, bs.seen_from_below()) {
+        let picked =
+            overlay.selection.contains(&placement.id) || overlay.linked.contains(&placement.id);
+        let Some(footprint) = footprints.get(&placement.footprint) else {
+            if near_face {
+                let label = labels.get(&placement.part);
+                draw_missing_footprint(view, placement, label, bs, picked, window, cx);
+            }
+            continue;
+        };
+        let world = footprint.placed_bounds(placement);
+        let corner_a = bs.pt(Pt::new(world.x, world.y));
+        let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
+        let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
+        if !near_face {
+            // Its halo goes with the near face, over all the copper.
+        } else if picked {
+            fill_rect_model(view, halo, pick_color(0.12), window);
+            stroke_rect_model(view, halo, 1.5, pick_color(1.0), window);
+        } else if overlay.hover == Some(placement.id) {
+            stroke_rect_model(view, halo, 1.0, pick_color(0.65), window);
+        }
+        // Not fitted in the variant chosen: its pads faded, its drawing
+        // left out, a faint box round it.
+        let unfitted = overlay.unfitted.contains(&placement.id);
+        let shown = (overlay.shown, near_face);
+        if !unfitted {
+            draw_footprint_graphics(footprint, placement, bs, shown, view, window);
+        } else if near_face {
+            stroke_rect_model(view, halo, 1.0, pick_color(0.3), window);
+        }
+        for pad in &footprint.pads {
+            let through = pad.unplated || pad.drill.is_some();
+            let near = through || pad.on_bottom(placement) == bs.seen_from_below();
+            if near != near_face {
+                continue;
+            }
+            if pad.unplated {
+                if let Some(drill) = pad.drill.filter(|_| holes) {
+                    draw_hole(
+                        view.sp(bs.pt(placement.world(pad.hole_center()))),
+                        view.len(drill * board.scale / 2.0),
+                        window,
+                    );
+                }
+                continue;
+            }
+            let Some(alpha) = pad_alpha(pad, pad.on_bottom(placement), &copper, overlay.shown)
+            else {
+                continue;
+            };
+            let alpha = if unfitted { alpha * 0.25 } else { alpha };
+            let color = faded(
+                bs.pad_copper(pad.on_bottom(placement), pad.drill.is_some()),
+                alpha,
+            );
+            let on_board = |p: Pt| bs.pt(placement.world(p));
+            fill_pad(pad, &on_board, board.scale, color, view, window);
+            if holes {
+                draw_pad_hole(pad, placement, bs, view, window);
+            }
+        }
+        // The picked pad's net: a ring round each of its pads.
+        for (index, pad) in footprint.pads.iter().enumerate() {
+            let key = (placement.id, index);
+            if !near_face || !overlay.lit_pads.contains(&key) {
+                continue;
+            }
+            let ring: Vec<Pt> = pad
+                .outline(circle_steps(
+                    view.len(pad.size.0.max(pad.size.1) * board.scale / 2.0),
+                ))
+                .into_iter()
+                .map(|p| bs.pt(placement.world(p)))
+                .collect();
+            let width = if overlay.pad == Some(key) { 3.0 } else { 1.75 };
+            stroke_poly(&ring, true, width, NET_LIT_BOARD, view, window);
+        }
+
+        let part_labels = labels.get(&placement.part);
+        let placed = draw_footprint_texts(
+            footprint,
+            placement,
+            part_labels,
+            bs,
+            shown,
+            view,
+            window,
+            cx,
+        );
+        let near = placement.is_bottom() == bs.seen_from_below();
+        let silk = BoardLayer::of_drawing(FootprintLayer::Silk, placement.is_bottom());
+        let silk_alpha = overlay.shown.alpha(silk);
+        if let (Some((reference, _)), Some(alpha)) = (
+            part_labels.filter(|_| !placed && near == near_face),
+            silk_alpha,
+        ) {
+            let center = world.center();
+            let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
+            let ink = faded(bs.drawing(FootprintLayer::Silk, near), alpha);
+            let face = (size_mm, placement.is_bottom());
+            draw_board_text(reference, center, face, ink, bs, view, window);
+        }
     }
 }
 
@@ -572,13 +678,27 @@ pub(crate) fn draw_board_tracks(
             }
         }
         stroke_track(&pts, width, color, view, window);
-        // Handles on its corners, to drag.
-        if editing.is_some() {
-            for p in &pts {
-                let center = view.sp(*p);
-                fill_circle(center, 3.5, rgb(palette::WHITE), window);
-                stroke_circle(center, 3.5, 1.5, rgb(palette::ACCENT), window);
-            }
+    }
+}
+
+/// Handles on the corners of the track being edited, to drag, over the pads
+/// it ends on.
+fn draw_track_handles(
+    view: &View,
+    board: &Board,
+    bs: BoardToSheet<'_>,
+    overlay: &BoardOverlay,
+    window: &mut Window,
+) {
+    let Some((id, _)) = overlay.track_edit else {
+        return;
+    };
+    let shown = |layer| overlay.shown.shows(BoardLayer::Copper(layer));
+    for track in board.tracks.iter().filter(|t| t.id == id && shown(t.layer)) {
+        for p in &track.points {
+            let center = view.sp(bs.pt(*p));
+            fill_circle(center, 3.5, rgb(palette::WHITE), window);
+            stroke_circle(center, 3.5, 1.5, rgb(palette::ACCENT), window);
         }
     }
 }
@@ -620,7 +740,7 @@ pub(crate) fn pad_alpha(
 /// A suggested nudge: the footprint's pads where it would go, and its
 /// connections from there.
 fn paint_nudge(view: &View, bs: BoardToSheet<'_>, ghost: &NudgeGhost<'_>, window: &mut Window) {
-    let ink = canvas::GHOST_LINE;
+    let ink = board_colors::RATSNEST;
     let fill = Rgba { a: 0.35, ..ink };
     let on_board = |p: Pt| bs.pt(ghost.placement.world(p));
     for pad in &ghost.footprint.pads {
@@ -634,65 +754,125 @@ fn paint_nudge(view: &View, bs: BoardToSheet<'_>, ghost: &NudgeGhost<'_>, window
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in GPUI's own `test` attribute.
-    use super::{layer_color, opaque_if, pad_color, BoardToSheet};
+    use super::{coats, BoardToSheet, Coat, CopperLook};
+    use crate::board_theme::BoardTheme;
     use crate::settings::board as board_colors;
     use ecad_core::Board;
-    use ecad_core::CopperLayer;
+    use ecad_core::{CopperLayer, FootprintLayer};
+    use gpui::Rgba;
 
-    const GOLD: gpui::Rgba = board_colors::NEAR_COPPER;
-    const BLUE: gpui::Rgba = board_colors::FAR_COPPER;
+    /// eCad's own colours, turned over or not.
+    fn look(flipped: bool) -> CopperLook {
+        CopperLook {
+            flipped,
+            opaque: true,
+            theme: BoardTheme::Ecad,
+        }
+    }
+
+    const STACK: [CopperLayer; 4] = [
+        CopperLayer::Top,
+        CopperLayer::Inner(1),
+        CopperLayer::Inner(2),
+        CopperLayer::Bottom,
+    ];
+
+    /// How far apart in lightness two colours are (WCAG's contrast ratio).
+    fn contrast(a: Rgba, b: Rgba) -> f32 {
+        let linear = |c: f32| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let light = |c: Rgba| 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b);
+        let (a, b) = (light(a) + 0.05, light(b) + 0.05);
+        a.max(b) / a.min(b)
+    }
 
     #[test]
-    fn opaque_copper_hides_what_is_under_it() {
+    fn ecads_copper_stands_out_on_the_board() {
+        let colours = BoardTheme::Ecad.colours();
+        let copper = colours.faces.into_iter().chain(colours.inner);
+        for color in copper.chain([colours.plated.expect("gold"), board_colors::KEEPOUT]) {
+            let ratio = contrast(color, colours.board);
+            assert!(ratio >= 4.0, "{color:?} is only {ratio}");
+        }
+        // A via's hole shows in its ring.
+        assert!(contrast(colours.plated.expect("gold"), colours.via_hole) >= 4.0);
+    }
+
+    #[test]
+    fn opaque_changes_only_the_transparency() {
         let board = Board::default();
-        let mut bs = BoardToSheet::new(&board, false);
-        // See-through as it was.
-        assert!(bs.copper(CopperLayer::Top).a < 1.0);
-        assert!(bs.pad_copper(true, false).a < 1.0);
-        bs.opaque = true;
-        for color in [
-            bs.copper(CopperLayer::Top),
-            bs.copper(CopperLayer::Bottom),
-            bs.pad_copper(false, true),
+        for theme in BoardTheme::ALL {
+            let bs = |opaque| {
+                let look = CopperLook {
+                    flipped: false,
+                    opaque,
+                    theme,
+                };
+                BoardToSheet::new(&board, false, look)
+            };
+            assert!(bs(false).copper(CopperLayer::Top).a < 1.0);
+            assert!(bs(false).pad_copper(true, false).a < 1.0);
+            let [front, back] = theme.colours().faces;
+            assert_eq!(bs(true).copper(CopperLayer::Top), front);
+            assert_eq!(bs(true).copper(CopperLayer::Bottom), back);
+            assert_eq!(bs(true).pad_copper(false, true), bs(true).plated());
+        }
+    }
+
+    #[test]
+    fn colours_turn_over_with_the_copper_and_through_hole_pads_dont() {
+        let board = Board::default();
+        let colours = BoardTheme::Ecad.colours();
+        let [front, back] = colours.faces;
+        for (flipped, top, bottom) in [(false, front, back), (true, back, front)] {
+            let bs = BoardToSheet::new(&board, flipped, look(flipped));
+            assert_eq!(bs.copper(CopperLayer::Top), top);
+            assert_eq!(bs.copper(CopperLayer::Bottom), bottom);
+            assert_eq!(bs.pad_copper(false, false), top);
+            assert_eq!(bs.pad_copper(true, false), bottom);
+            assert_eq!(Some(bs.pad_copper(true, true)), colours.plated);
+        }
+    }
+
+    #[test]
+    fn a_theme_with_no_plated_colour_takes_the_face_looked_ats() {
+        let board = Board::default();
+        let [front, back] = BoardTheme::Kicad.colours().faces;
+        for (from_below, flipped, plated) in [
+            (false, false, front),
+            (true, false, back),
+            (true, true, front),
         ] {
-            assert_eq!(color.a, 1.0);
+            let look = CopperLook {
+                flipped,
+                opaque: true,
+                theme: BoardTheme::Kicad,
+            };
+            assert_eq!(BoardToSheet::new(&board, from_below, look).plated(), plated);
         }
-        // Only the transparency changes, not the colour.
-        assert_eq!(
-            bs.copper(CopperLayer::Top),
-            opaque_if(layer_color(CopperLayer::Top, false, 2), true)
-        );
-        assert_eq!(bs.copper(CopperLayer::Top).r, GOLD.r);
     }
 
     #[test]
-    fn pads_on_the_face_looked_at_are_gold() {
-        // From above: top pads gold, bottom ones blue.
-        assert_eq!(pad_color(false, false, false), GOLD);
-        assert_eq!(pad_color(true, false, false), BLUE);
-        // From below: the other way round.
-        assert_eq!(pad_color(true, false, true), GOLD);
-        assert_eq!(pad_color(false, false, true), BLUE);
-        // Through-hole pads show on both faces.
-        assert_eq!(pad_color(true, true, false), GOLD);
-        assert_eq!(pad_color(false, true, true), GOLD);
-    }
-
-    #[test]
-    fn tracks_match_their_pads_and_swap_when_flipped() {
-        for from_below in [false, true] {
-            assert_eq!(
-                layer_color(CopperLayer::Top, from_below, 2),
-                pad_color(false, false, from_below)
-            );
-            assert_eq!(
-                layer_color(CopperLayer::Bottom, from_below, 2),
-                pad_color(true, false, from_below)
-            );
-        }
-        assert_eq!(layer_color(CopperLayer::Top, false, 2), GOLD);
-        assert_eq!(layer_color(CopperLayer::Top, true, 2), BLUE);
-        assert_eq!(layer_color(CopperLayer::Bottom, true, 2), GOLD);
+    fn each_faces_silkscreen_has_its_own_colour_and_the_far_one_is_faint() {
+        let board = Board::default();
+        let [front, back] = BoardTheme::Kicad.colours().silk;
+        let look = CopperLook {
+            theme: BoardTheme::Kicad,
+            ..look(false)
+        };
+        let silk = |from_below, near| {
+            BoardToSheet::new(&board, from_below, look).drawing(FootprintLayer::Silk, near)
+        };
+        assert_eq!(silk(false, true), front);
+        assert_eq!(silk(true, true), back);
+        assert_eq!(silk(true, false).r, front.r);
+        assert_eq!(silk(false, false).r, back.r);
+        assert!(silk(false, false).a < 1.0);
     }
 
     #[test]
@@ -706,22 +886,66 @@ mod tests {
     }
 
     #[test]
-    fn turning_the_board_over_turns_the_colour_order_over() {
-        // Four layers: top, inner 1, inner 2, bottom.
-        let layers = [
-            CopperLayer::Top,
-            CopperLayer::Inner(1),
-            CopperLayer::Inner(2),
-            CopperLayer::Bottom,
-        ];
-        let above: Vec<_> = layers.iter().map(|&l| layer_color(l, false, 4)).collect();
-        let below: Vec<_> = layers
+    fn flipping_the_colours_turns_their_order_over() {
+        let up: Vec<_> = STACK
+            .iter()
+            .map(|&l| look(false).layer_color(l, 4))
+            .collect();
+        let over: Vec<_> = STACK
             .iter()
             .rev()
-            .map(|&l| layer_color(l, true, 4))
+            .map(|&l| look(true).layer_color(l, 4))
             .collect();
-        // Nearest to farthest, the colours are the same either way up.
-        assert_eq!(above, below);
-        assert_ne!(above[1], above[2]);
+        assert_eq!(up, over);
+        assert_ne!(up[1], up[2]);
+    }
+
+    /// Where `coat` comes in the painting.
+    fn turn(coats: &[Coat], coat: Coat) -> usize {
+        coats.iter().position(|c| *c == coat).expect("painted")
+    }
+
+    #[test]
+    fn pours_never_cover_their_own_faces_tracks_or_parts() {
+        for from_below in [false, true] {
+            for active in STACK {
+                let order = coats(STACK.to_vec(), from_below, Some(active));
+                // Each once.
+                assert_eq!(order.len(), 2 * STACK.len() + 2);
+                for layer in STACK {
+                    let pours = turn(&order, Coat::Pours(layer));
+                    assert!(pours < turn(&order, Coat::Tracks(layer)));
+                }
+                assert_eq!(order.last(), Some(&Coat::Parts { near: true }));
+            }
+        }
+    }
+
+    #[test]
+    fn the_layer_worked_on_shows_over_the_near_pour_but_under_near_tracks() {
+        let order = coats(STACK.to_vec(), false, Some(CopperLayer::Bottom));
+        let bottom = turn(&order, Coat::Tracks(CopperLayer::Bottom));
+        assert!(bottom > turn(&order, Coat::Pours(CopperLayer::Top)));
+        assert!(bottom < turn(&order, Coat::Tracks(CopperLayer::Top)));
+        // Its pours don't: they'd veil the inner tracks.
+        assert!(
+            turn(&order, Coat::Pours(CopperLayer::Bottom))
+                < turn(&order, Coat::Tracks(CopperLayer::Inner(1)))
+        );
+        // Its pads come with it.
+        assert_eq!(order[bottom + 1], Coat::Parts { near: false });
+        // Not worked on, it's under the near pour.
+        let order = coats(STACK.to_vec(), false, Some(CopperLayer::Top));
+        assert!(
+            turn(&order, Coat::Tracks(CopperLayer::Bottom))
+                < turn(&order, Coat::Pours(CopperLayer::Top))
+        );
+    }
+
+    #[test]
+    fn a_board_with_no_far_copper_still_shows_whats_on_that_face() {
+        let order = coats(vec![CopperLayer::Top], false, None);
+        assert_eq!(order[0], Coat::Parts { near: false });
+        assert_eq!(order.len(), 4);
     }
 }

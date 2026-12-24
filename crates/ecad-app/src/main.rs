@@ -8,6 +8,7 @@
 //! ```
 
 mod activity;
+mod board_theme;
 mod commands_index;
 mod focus;
 mod lay_when_done;

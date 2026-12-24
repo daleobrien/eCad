@@ -466,6 +466,7 @@ impl SheetView {
             );
         }
 
+        content = content.child(self.theme_row(cx));
         content = content.child(self.layers_row(board, cx));
         content = content.child(self.placing_row(board, cx));
         content = content.child(self.teardrops_row(board, cx));

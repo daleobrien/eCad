@@ -90,6 +90,7 @@ fn run_for(id: &str) -> Option<Run> {
         "toggle-properties" => Some(Run::Tool(ToolbarItem::ToggleInspector)),
         "toggle-mini-toolbar" => Some(Run::Method(SheetView::toggle_mini_toolbar)),
         "toggle-opaque-layers" => Some(Run::Method(SheetView::toggle_opaque_layers)),
+        "toggle-keep-colours" => Some(Run::Method(SheetView::toggle_keep_colours)),
         "switch-focus" => Some(Run::Method(SheetView::toggle_focus)),
         "route-all" => Some(Run::Method(SheetView::start_route)),
         "improve" => Some(Run::Method(SheetView::start_improve)),

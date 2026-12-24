@@ -242,33 +242,13 @@ pub(crate) mod canvas {
     pub(crate) const THUMBNAIL_FILL: f32 = 0.85;
 }
 
-/// Colours and drawing settings for the PCB canvas.
+/// Colours and drawing settings for the PCB canvas that are the same in
+/// every colour theme (the rest are in `board_theme`).
 pub(crate) mod board {
     use gpui::Rgba;
 
-    pub(crate) const INNER_COLORS: [(f32, f32, f32); 6] = [
-        (0.20, 0.60, 0.30),
-        (0.65, 0.35, 0.75),
-        (0.85, 0.55, 0.10),
-        (0.10, 0.60, 0.65),
-        (0.75, 0.30, 0.50),
-        (0.50, 0.50, 0.15),
-    ];
-    /// Copper on the face being looked at, pads and tracks alike: gold, as
-    /// a plated board looks (the top from above, the bottom from below).
-    pub(crate) const NEAR_COPPER: Rgba = Rgba {
-        r: 0.85,
-        g: 0.68,
-        b: 0.22,
-        a: 0.9,
-    };
-    /// Copper on the face turned away, seen through the board.
-    pub(crate) const FAR_COPPER: Rgba = Rgba {
-        r: 0.30,
-        g: 0.52,
-        b: 1.0,
-        a: 0.8,
-    };
+    /// How strong tracks and pads are when copper is see-through.
+    pub(crate) const SEE_THROUGH: f32 = 0.82;
     pub(crate) const PAPER: Rgba = Rgba {
         r: 0.937,
         g: 0.925,
@@ -293,24 +273,11 @@ pub(crate) mod board {
         b: 1.0,
         a: 0.9,
     };
-    /// The board's colour on screen: a light grey with a touch of green
-    /// (#aab0a0), so copper, pads and keep-outs stand out on it.
-    pub(crate) const SOLDER_MASK: Rgba = Rgba {
-        r: 0.667,
-        g: 0.690,
-        b: 0.627,
-        a: 1.0,
-    };
-    pub(crate) const VIA: Rgba = Rgba {
-        r: 0.55,
-        g: 0.55,
-        b: 0.55,
-        a: 1.0,
-    };
-    pub(crate) const VIA_HOLE: Rgba = Rgba {
-        r: 1.0,
-        g: 1.0,
-        b: 1.0,
+    /// Keep-out areas: a hot pink no copper has.
+    pub(crate) const KEEPOUT: Rgba = Rgba {
+        r: 1.000,
+        g: 0.416,
+        b: 0.784,
         a: 1.0,
     };
     pub(crate) const RATSNEST: Rgba = Rgba {
@@ -326,18 +293,19 @@ pub(crate) mod board {
         b: 0.24,
         a: 0.9,
     };
-    /// Rings where connections on different nets cross.
+    /// Rings where connections on different nets cross, and where a step is
+    /// refused: yellow, as red is the front copper's.
     pub(crate) const CROSSING: Rgba = Rgba {
-        r: 1.0,
-        g: 0.45,
-        b: 0.35,
-        a: 0.9,
+        r: 1.000,
+        g: 0.902,
+        b: 0.149,
+        a: 0.95,
     };
     /// Crowded squares, shaded more the more connections pass.
     pub(crate) const CONGESTION: Rgba = Rgba {
-        r: 1.0,
-        g: 0.35,
-        b: 0.2,
+        r: 1.000,
+        g: 0.639,
+        b: 0.102,
         a: 1.0,
     };
     pub(crate) const PAPER_DOT: Rgba = Rgba {
@@ -347,10 +315,10 @@ pub(crate) mod board {
         a: 1.0,
     };
     pub(crate) const MASK_DOT: Rgba = Rgba {
-        r: 1.0,
-        g: 1.0,
-        b: 1.0,
-        a: 0.45,
+        r: 1.000,
+        g: 1.000,
+        b: 1.000,
+        a: 0.16,
     };
     pub(crate) const MISSING_AMBER: Rgba = Rgba {
         r: 0.98,
@@ -359,12 +327,7 @@ pub(crate) mod board {
         a: 1.0,
     };
 
-    pub(crate) const SILK: (f32, f32, f32) = (0.95, 0.96, 0.97);
-    pub(crate) const FAB: (f32, f32, f32) = (0.70, 0.78, 0.88);
-    pub(crate) const COURTYARD: (f32, f32, f32) = (0.96, 0.58, 0.86);
-    pub(crate) const USER: (f32, f32, f32) = (0.96, 0.86, 0.45);
-
-    pub(crate) const FAR_FACE_ALPHA: f32 = 0.3;
+    pub(crate) const FAR_FACE_ALPHA: f32 = 0.5;
     pub(crate) const GRID_PITCH: f64 = 2.54;
     pub(crate) const GRID_CLOSEST_PX: f32 = 6.0;
     pub(crate) const GRID_MOST_DOTS: usize = 40_000;

@@ -12,7 +12,6 @@ use super::pours::PourShade;
 use super::rules_panel::quiet;
 use super::segmented::{action_button, choice_icon, chooser, layer_choices, Choice};
 use super::*;
-use crate::render::layer_color;
 use ecad_core::pour::kind_priority;
 use ecad_core::{Board, Zone};
 
@@ -130,7 +129,7 @@ impl SheetView {
                 ))
         };
         let layer_count = board.layer_count;
-        let from_below = self.board_from_below;
+        let look = self.copper_look();
         let layers = chooser(
             cx,
             "pour-layer",
@@ -143,7 +142,7 @@ impl SheetView {
                         .w(px(8.0))
                         .h(px(8.0))
                         .rounded(px(4.0))
-                        .bg(layer_color(layer, from_below, layer_count))
+                        .bg(look.layer_color(layer, layer_count))
                         .border_1()
                         .border_color(rgba(palette::BLACK_ALPHA_25));
                     Choice::shown(

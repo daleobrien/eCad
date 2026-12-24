@@ -1,4 +1,4 @@
-//! Keep-out areas on the board: a red outline, hatched across, bolder when
+//! Keep-out areas on the board: a pink outline, hatched across, bolder when
 //! picked.
 
 use super::*;
@@ -16,8 +16,8 @@ pub(crate) fn paint_keepouts(
 ) {
     for keepout in keepouts.iter().filter(|k| k.is_area()) {
         let is_picked = picked == Some(keepout.id);
-        let mut ink = rgb(palette::ERROR);
-        ink.a = if is_picked { 0.95 } else { 0.6 };
+        let mut ink = board_colors::KEEPOUT;
+        ink.a = if is_picked { 1.0 } else { 0.8 };
         let mut faint = ink;
         faint.a *= 0.45;
         for (a, b) in hatch(&keepout.outline, HATCH) {

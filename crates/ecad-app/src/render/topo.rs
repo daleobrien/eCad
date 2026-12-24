@@ -61,7 +61,7 @@ pub(crate) fn paint_topo(
         }
         let ring = view.len(0.3 * bs.scale()).max(3.0);
         for via in &diagonal.vias {
-            stroke_circle(view.sp(bs.pt(*via)), ring, 1.5, board_colors::VIA, window);
+            stroke_circle(view.sp(bs.pt(*via)), ring, 1.5, bs.plated(), window);
         }
     }
     let (x, y) = screen(topo.to);
@@ -88,7 +88,7 @@ pub(crate) fn paint_reflow(
     }
 }
 
-/// Suggested routes: ghosts for those found; for one stuck, a red ring
+/// Suggested routes: ghosts for those found; for one stuck, a yellow ring
 /// where, and the reason beside it.
 pub(crate) fn paint_suggestions(
     view: &View,
@@ -143,7 +143,7 @@ pub(crate) fn paint_sketch(
             stroke_track(&pts, width, faded(bs.copper(layer), 0.3), view, window);
         }
         None if pts.len() >= 2 => {
-            stroke_track(&pts, 6.0, faded(rgb(palette::ACCENT), 0.45), view, window);
+            stroke_track(&pts, 6.0, pick_color(0.45), view, window);
         }
         None => {}
     }
@@ -174,6 +174,6 @@ fn paint_laying(
     }
     let ring = view.len(0.3 * bs.scale()).max(3.0);
     for via in laying.vias.iter().chain(&laying.shoved.vias) {
-        stroke_circle(view.sp(bs.pt(via.at)), ring, 1.5, board_colors::VIA, window);
+        stroke_circle(view.sp(bs.pt(via.at)), ring, 1.5, bs.plated(), window);
     }
 }

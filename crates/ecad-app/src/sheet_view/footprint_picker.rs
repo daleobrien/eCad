@@ -143,7 +143,12 @@ impl SheetView {
                         "Footprint",
                         part_field_help(InspectorField::Footprint),
                     ))
-                    .child(footprint_card(drawing, CARD_W, CARD_H))
+                    .child(footprint_card(
+                        drawing,
+                        self.layer_look.theme,
+                        CARD_W,
+                        CARD_H,
+                    ))
                     .child(words)
                     .child(pencil())
                     .on_mouse_down(
@@ -432,7 +437,10 @@ impl SheetView {
             .as_deref()
             .is_some_and(|c| same_footprint(name, c));
         let row = library_row(("library-footprint", index), depth)
-            .child(footprint_thumb(self.library.thumbs.footprint(name)))
+            .child(footprint_thumb(
+                self.library.thumbs.footprint(name),
+                self.layer_look.theme,
+            ))
             .child(row_name(name.clone(), self.library_query()))
             .children(current.then(|| div().text_xs().text_color(rgb(QUIET)).child("current")));
         Some(self.choice_row_actions(row, name.clone(), *name == choice.picked, cx))
@@ -512,12 +520,13 @@ impl SheetView {
         }
         let description = footprint.description.clone();
         let shown = footprint.clone();
+        let theme = self.layer_look.theme;
         let mut column = column
             .child(
                 canvas(
                     move |_bounds, _window, _cx| (),
                     move |bounds, _state, window, _cx| {
-                        crate::render::paint_footprint_preview(&shown, bounds, window)
+                        crate::render::paint_footprint_preview(&shown, theme, bounds, window)
                     },
                 )
                 .w_full()

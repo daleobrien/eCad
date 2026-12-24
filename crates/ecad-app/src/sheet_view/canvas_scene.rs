@@ -55,7 +55,7 @@ struct BoardScene {
     outline_selected: bool,
     outline_hover: bool,
     from_below: bool,
-    opaque: bool,
+    look: crate::render::CopperLook,
     bundle_ratsnest: bool,
     show_congestion: bool,
     layers: ecad_core::LayerView,
@@ -324,7 +324,7 @@ impl SheetView {
             outline_selected: self.outline_selected,
             outline_hover: self.outline_hover,
             from_below: self.board_from_below,
-            opaque: self.opaque_layers,
+            look: self.copper_look(),
             bundle_ratsnest: self.bundle_ratsnest,
             show_congestion: self.show_congestion,
             layers: self.shown_layers(),
@@ -421,7 +421,8 @@ impl CanvasScene {
         if let Some((on_board, ghosts)) = self.ghosts.as_ref() {
             let page = drawing.pages.get(self.page_index);
             let board = page.and_then(|page| page.board.as_ref());
-            let bs = board.map(|b| crate::render::BoardToSheet::new(b, from_below));
+            let bs =
+                board.map(|b| crate::render::BoardToSheet::new(b, from_below, self.board.look));
             if !on_board || bs.is_some() {
                 crate::render::paint_ghosts(ghosts, bs, &self.view, window, cx);
             }
@@ -452,7 +453,7 @@ impl BoardScene {
             outline_selected: self.outline_selected,
             outline_hover: self.outline_hover,
             from_below: self.from_below,
-            opaque: self.opaque,
+            look: self.look,
             route: self
                 .route
                 .points

@@ -24,6 +24,7 @@ mod primitives;
 mod ratsnest;
 mod route;
 mod text_svg;
+mod theme_sample;
 mod thumbnail;
 mod title;
 mod topo;
@@ -41,11 +42,13 @@ pub(crate) use self::primitives::*;
 pub(crate) use self::ratsnest::*;
 pub(crate) use self::route::*;
 pub(crate) use self::text_svg::Face;
+pub(crate) use self::theme_sample::*;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
 pub(crate) use self::topo::*;
 use ecad_core::Extent;
 
+use crate::board_theme::{BoardColours, BoardTheme};
 use crate::settings::{board as board_colors, canvas, palette, ui};
 use ecad_core::line_style::{bezier_points, dash};
 use ecad_core::primitive::{Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
@@ -418,9 +421,8 @@ pub struct BoardOverlay<'a> {
     pub outline_hover: bool,
     /// Draw the board as seen from below: mirrored, bottom copper nearest.
     pub from_below: bool,
-    /// Copper drawn opaque (the nearest hides what's under it) rather than
-    /// see-through.
-    pub opaque: bool,
+    /// How copper's coloured: turned over or not, opaque or see-through.
+    pub(crate) look: CopperLook,
     /// The track being routed, with its guide and why a step is refused.
     pub route: Option<RoutePreview<'a>>,
     /// The new router's ghost for the route going, when shown.
@@ -428,7 +430,7 @@ pub struct BoardOverlay<'a> {
     /// Routes a footprint drag carries, laid again: their old tracks fade
     /// and the new ones show as ghosts.
     pub reflowing: &'a [ecad_core::laid::Reflowed],
-    /// Suggested routes: ghosts for those found, a red ring and the reason
+    /// Suggested routes: ghosts for those found, a yellow ring and the reason
     /// where one got stuck.
     pub suggested: &'a [ecad_core::suggest::Suggestion],
     /// A suggested placement nudge, as a ghost.

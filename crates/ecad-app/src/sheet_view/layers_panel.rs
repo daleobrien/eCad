@@ -7,14 +7,16 @@
 //! layer, new footprint drawing on a drawing layer); its eye hides or shows
 //! it, and ⌥-clicking an eye shows that layer alone until ⌥-clicked again.
 //! A switch above says how the other layers look: as they are, dimmed, or
-//! hidden.
+//! hidden; check boxes under it, whether copper is opaque and whether it
+//! keeps its colours when the board is flipped.
 
 use super::cards::{card, check_box};
 use super::draft::DraftTool;
 use super::help::help_tip;
 use super::segmented::{chooser, Choice};
 use super::*;
-use crate::render::{graphic_color, layer_color, paint_icon};
+use crate::layer_look::{self, LayerLook};
+use crate::render::{paint_icon, CopperLook};
 use ecad_core::layer_view::layer_groups;
 use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerGroup, LayerMode, LayerView};
 
@@ -28,14 +30,15 @@ const EYE: u32 = palette::EYE;
 const EYE_OFF: u32 = palette::EYE_OFF;
 
 /// The colour of `layer`'s swatch: what it's drawn in on a board of
-/// `layer_count` copper layers, seen from below when `from_below`.
-fn swatch_color(layer: BoardLayer, from_below: bool, layer_count: u32) -> Rgba {
+/// `layer_count` copper layers, coloured as `look` says.
+fn swatch_color(layer: BoardLayer, look: CopperLook, layer_count: u32) -> Rgba {
     match layer {
         BoardLayer::Copper(copper) => Rgba {
             a: 1.0,
-            ..layer_color(copper, from_below, layer_count)
+            ..look.layer_color(copper, layer_count)
         },
-        BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => graphic_color(drawing, true),
+        BoardLayer::Front(drawing) => look.drawing_color(drawing, false),
+        BoardLayer::Back(drawing) => look.drawing_color(drawing, true),
         BoardLayer::Edge => rgb(palette::BOARD_EDGE_SWATCH),
         BoardLayer::Holes => rgb(palette::BOARD_HOLES_SWATCH),
         BoardLayer::Ratsnest => rgb(palette::BOARD_RATSNEST_SWATCH),
@@ -265,17 +268,30 @@ impl SheetView {
         let look = check_box(
             "layer-opaque",
             "Opaque copper",
-            self.opaque_layers,
+            self.layer_look.opaque,
             "The nearest copper hides what's under it; unticked, copper lets the layers under it show",
             cx,
-            |this, _| this.set_opaque_layers(!this.opaque_layers),
+            |this, cx| this.toggle_opaque_layers(cx),
         );
-        let mut content = card().gap(px(2.0)).child(heading).child(look).child(
-            div()
-                .text_xs()
-                .text_color(rgb(QUIET))
-                .child("Click a layer to work on it. ⌥-click an eye to show only it."),
+        let keep = check_box(
+            "layer-keep-colours",
+            "Keep colours when flipped",
+            self.layer_look.keep_colours,
+            "Each layer has the same colour from either side; unticked, the face you're looking at is always red",
+            cx,
+            |this, cx| this.toggle_keep_colours(cx),
         );
+        let mut content = card()
+            .gap(px(2.0))
+            .child(heading)
+            .child(look)
+            .child(keep)
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(QUIET))
+                    .child("Click a layer to work on it. ⌥-click an eye to show only it."),
+            );
         for (group, layers) in layer_groups(&copper) {
             content = content.child(self.layer_group_row(group, &layers, cx));
             if self.layer_groups_folded.contains(&group) {
@@ -302,7 +318,7 @@ impl SheetView {
             .rounded(px(5.0))
             .bg(swatch_color(
                 layer,
-                self.board_from_below,
+                self.copper_look(),
                 self.board_ref().map_or(2, |board| board.layer_count),
             ))
             .tooltip(help_tip(layer_name(layer), layer_help(layer)));
@@ -430,7 +446,7 @@ impl SheetView {
                     .border_color(rgba(palette::BLACK_ALPHA_15))
                     .bg(swatch_color(
                         layer,
-                        self.board_from_below,
+                        self.copper_look(),
                         self.board_ref().map_or(2, |board| board.layer_count),
                     )),
             )
@@ -459,15 +475,41 @@ impl SheetView {
 }
 
 impl SheetView {
-    /// Draw the copper layers opaque or see-through, and remember it.
-    pub(crate) fn set_opaque_layers(&mut self, opaque: bool) {
-        self.opaque_layers = opaque;
-        crate::layer_look::remember(opaque);
+    /// How copper is coloured now: its colours turn over with the board
+    /// unless they're to be kept.
+    pub(crate) fn copper_look(&self) -> CopperLook {
+        CopperLook {
+            flipped: self.board_from_below && !self.layer_look.keep_colours,
+            opaque: self.layer_look.opaque,
+            theme: self.layer_look.theme,
+        }
+    }
+
+    /// Have the copper look as `look` says, and remember it.
+    pub(super) fn set_layer_look(&mut self, look: LayerLook, cx: &mut Context<Self>) {
+        self.layer_look = look;
+        layer_look::remember(look);
+        cx.notify();
     }
 
     /// Switch the copper layers between opaque and see-through.
     pub(crate) fn toggle_opaque_layers(&mut self, cx: &mut Context<Self>) {
-        self.set_opaque_layers(!self.opaque_layers);
-        cx.notify();
+        let look = self.layer_look;
+        let opaque = !look.opaque;
+        self.set_layer_look(LayerLook { opaque, ..look }, cx);
+    }
+
+    /// Switch between each layer keeping its colour when the board is turned
+    /// over and the colours turning over with it.
+    pub(crate) fn toggle_keep_colours(&mut self, cx: &mut Context<Self>) {
+        let look = self.layer_look;
+        let keep_colours = !look.keep_colours;
+        self.set_layer_look(
+            LayerLook {
+                keep_colours,
+                ..look
+            },
+            cx,
+        );
     }
 }

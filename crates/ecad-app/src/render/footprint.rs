@@ -23,73 +23,53 @@ fn landing_layer(placement: &BoardPlacement, layer: FootprintLayer, back: bool) 
 /// The part's reference and value, by part id, for the footprints' text.
 pub(crate) type PartLabels = HashMap<Uuid, (String, String)>;
 
-/// How far-face drawing is faded.
-const FAR: f32 = board_colors::FAR_FACE_ALPHA;
-
-/// The colour of `layer`'s drawing, on the near face or the far one.
-pub(crate) fn graphic_color(layer: FootprintLayer, near: bool) -> Rgba {
-    let (r, g, b) = match layer {
-        FootprintLayer::Silk => board_colors::SILK,
-        FootprintLayer::Fab => board_colors::FAB,
-        FootprintLayer::Courtyard => board_colors::COURTYARD,
-        FootprintLayer::User => board_colors::USER,
-    };
-    Rgba {
-        r,
-        g,
-        b,
-        a: if near { 1.0 } else { FAR },
-    }
-}
-
 /// Whether drawing on a footprint's `back` (or front), placed by
 /// `placement`, is on the face being looked at.
 fn on_near_face(placement: &BoardPlacement, back: bool, from_below: bool) -> bool {
     (placement.is_bottom() != back) == from_below
 }
 
-/// Draw `footprint`'s drawing on the layers `shown`.
+/// Draw `footprint`'s drawing on the layers `shown`: what lands on the face
+/// being looked at when `near_face`, else what lands on the other.
 pub(crate) fn draw_footprint_graphics(
     footprint: &Footprint,
     placement: &BoardPlacement,
     bs: BoardToSheet<'_>,
-    shown: &LayerView,
+    (shown, near_face): (&LayerView, bool),
     view: &View,
     window: &mut Window,
 ) {
-    // The far face's drawing first, so the near face's is over it.
-    let mut graphics: Vec<_> = footprint.graphics.iter().collect();
-    graphics.sort_by_key(|g| on_near_face(placement, g.back, bs.seen_from_below()));
-    for graphic in graphics {
+    for graphic in &footprint.graphics {
+        let near = on_near_face(placement, graphic.back, bs.seen_from_below());
+        if near != near_face {
+            continue;
+        }
         let landed = landing_layer(placement, graphic.layer, graphic.back);
         let Some(alpha) = shown.alpha(landed) else {
             continue;
         };
-        let near = on_near_face(placement, graphic.back, bs.seen_from_below());
-        let color = faded(graphic_color(graphic.layer, near), alpha);
+        let color = faded(bs.drawing(graphic.layer, near), alpha);
         draw_graphic(&graphic.item, color, placement, bs, view, window);
     }
 }
 
-/// Draw `footprint`'s text with the part's reference and value. Returns
-/// whether the reference was drawn on the silkscreen anywhere; if not, the
-/// caller puts it in the middle.
+/// Draw `footprint`'s text on one face, as [`draw_footprint_graphics`] does
+/// its drawing, with the part's reference and value. Returns whether the
+/// reference is on the silkscreen of either face; if not, the caller puts
+/// it in the middle.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_footprint_texts(
     footprint: &Footprint,
     placement: &BoardPlacement,
     labels: Option<&(String, String)>,
     bs: BoardToSheet<'_>,
-    shown: &LayerView,
+    (shown, near_face): (&LayerView, bool),
     view: &View,
     window: &mut Window,
     _cx: &mut App,
 ) -> bool {
     let mut reference_drawn = false;
-    // The far face's text first, so the near face's is over it.
-    let mut texts: Vec<_> = footprint.texts.iter().collect();
-    texts.sort_by_key(|t| on_near_face(placement, t.back, bs.seen_from_below()));
-    for text in texts {
+    for text in &footprint.texts {
         let landed = landing_layer(placement, text.layer, text.back);
         let Some(alpha) = shown.alpha(landed).filter(|_| !text.hidden) else {
             continue;
@@ -101,12 +81,15 @@ pub(crate) fn draw_footprint_texts(
             reference_drawn = true;
         }
         let near = on_near_face(placement, text.back, bs.seen_from_below());
+        if near != near_face {
+            continue;
+        }
         let bottom = placement.is_bottom() != text.back;
         draw_board_text(
             &words,
             placement.world(text.at),
             (text.size, bottom),
-            faded(graphic_color(text.layer, near), alpha),
+            faded(bs.drawing(text.layer, near), alpha),
             bs,
             view,
             window,
@@ -213,13 +196,15 @@ pub(crate) fn draw_graphic(
 }
 
 /// `footprint` drawn on its own to fill `bounds`, as on the board seen from
-/// above: its pads, holes and both faces' silkscreen on solder mask.
+/// above, in `theme`'s colours: its pads, holes and both faces' silkscreen
+/// on solder mask.
 pub(crate) fn paint_footprint_preview(
     footprint: &Footprint,
+    theme: BoardTheme,
     bounds: Bounds<Pixels>,
     window: &mut Window,
 ) {
-    window.paint_quad(fill(bounds, SOLDER_MASK));
+    window.paint_quad(fill(bounds, theme.colours().board));
     let area = footprint.bounds().union(footprint.keep_out()).inset(0.5);
     let w: f32 = bounds.size.width.into();
     let h: f32 = bounds.size.height.into();
@@ -241,7 +226,7 @@ pub(crate) fn paint_footprint_preview(
         origin: Pt::new(0.0, 0.0),
         ..Board::default()
     };
-    let bs = BoardToSheet::new(&board, false);
+    let bs = BoardToSheet::new(&board, false, CopperLook::in_theme(theme));
     draw_footprint_alone(footprint, &in_place(), bs, &view, 1.0, window);
 }
 
@@ -266,7 +251,7 @@ pub(crate) fn draw_footprint_alone(
             continue;
         };
         let near = on_near_face(placement, graphic.back, bs.seen_from_below());
-        let color = faded(graphic_color(graphic.layer, near), seen * alpha);
+        let color = faded(bs.drawing(graphic.layer, near), seen * alpha);
         draw_graphic(&graphic.item, color, placement, bs, view, window);
     }
     let solid = alpha >= 1.0;
@@ -312,7 +297,7 @@ pub(crate) fn draw_board_text(
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in GPUI's own `test` attribute.
-    use super::{graphic_color, on_near_face, shown_text};
+    use super::{on_near_face, shown_text};
     use ecad_core::{
         BoardPlacement, CopperLayer, FootprintLayer, FootprintText, FootprintTextKind, Pt,
     };
@@ -340,8 +325,6 @@ mod tests {
         // On the bottom, the other way round.
         assert!(on_near_face(&placement(true), false, true));
         assert!(on_near_face(&placement(true), true, false));
-        assert!(graphic_color(FootprintLayer::Silk, false).a < 1.0);
-        assert_eq!(graphic_color(FootprintLayer::Silk, true).a, 1.0);
     }
 
     #[test]

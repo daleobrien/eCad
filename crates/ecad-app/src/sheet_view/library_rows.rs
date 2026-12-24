@@ -4,7 +4,8 @@
 
 use super::library_search::lit_name;
 use super::*;
-use crate::render::{paint_footprint_preview, paint_icon, paint_part_thumbnail, SOLDER_MASK};
+use crate::board_theme::BoardTheme;
+use crate::render::{paint_footprint_preview, paint_icon, paint_part_thumbnail};
 
 /// Which list the library sidebar shows.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -116,31 +117,36 @@ pub(crate) fn part_thumb(part: Option<Arc<Part>>) -> Div {
 
 /// A footprint's pads and silkscreen, small, on solder mask as on the board.
 /// An empty frame if it couldn't be read.
-pub(crate) fn footprint_thumb(footprint: Option<Arc<Footprint>>) -> Div {
-    footprint_drawn(thumb_frame().bg(rgb(palette::THUMB_BG)), footprint)
+pub(crate) fn footprint_thumb(footprint: Option<Arc<Footprint>>, theme: BoardTheme) -> Div {
+    footprint_drawn(thumb_frame().bg(rgb(palette::THUMB_BG)), footprint, theme)
 }
 
 /// A footprint drawn `w` by `h` pixels on solder mask, rounded: the Footprint
 /// row's picture. Bare solder mask if it couldn't be read.
-pub(crate) fn footprint_card(footprint: Option<Arc<Footprint>>, w: f32, h: f32) -> Div {
+pub(crate) fn footprint_card(
+    footprint: Option<Arc<Footprint>>,
+    theme: BoardTheme,
+    w: f32,
+    h: f32,
+) -> Div {
     let frame = div()
         .flex_none()
         .w(px(w))
         .h(px(h))
         .rounded(px(5.0))
         .overflow_hidden()
-        .bg(SOLDER_MASK);
-    footprint_drawn(frame, footprint)
+        .bg(theme.colours().board);
+    footprint_drawn(frame, footprint, theme)
 }
 
 /// `frame` with `footprint` drawn to fill it.
-fn footprint_drawn(frame: Div, footprint: Option<Arc<Footprint>>) -> Div {
+fn footprint_drawn(frame: Div, footprint: Option<Arc<Footprint>>, theme: BoardTheme) -> Div {
     match footprint {
         Some(footprint) => frame.child(
             canvas(
                 move |_bounds, _window, _cx| (),
                 move |bounds, _state, window, _cx| {
-                    paint_footprint_preview(&footprint, bounds, window)
+                    paint_footprint_preview(&footprint, theme, bounds, window)
                 },
             )
             .size_full(),
@@ -263,7 +269,10 @@ impl SheetView {
             ]
         });
         library_row(("library-footprint", index), depth)
-            .child(footprint_thumb(self.library.thumbs.footprint(name)))
+            .child(footprint_thumb(
+                self.library.thumbs.footprint(name),
+                self.layer_look.theme,
+            ))
             .child(row_name(name.clone(), self.library_query()))
             .children(behind.into_iter().flatten())
             .children(edit)

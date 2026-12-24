@@ -112,6 +112,7 @@ mod state;
 mod suggesting;
 mod swap_card;
 mod swap_trial;
+mod theme_menu;
 mod tidy_panel;
 mod timeline_card;
 mod tool;
@@ -370,9 +371,11 @@ pub struct SheetView {
     /// selection it made; the mini-toolbar sits by it while that is still
     /// the selection. Selections made other ways have none.
     mini_click: Option<(Pt, Vec<Uuid>)>,
-    /// Copper layers drawn opaque rather than see-through (kept in the
-    /// state folder, see `layer_look`).
-    pub(crate) opaque_layers: bool,
+    /// Whether copper is drawn opaque, and keeps its colours when the board
+    /// is turned over (kept in the state folder).
+    pub(crate) layer_look: crate::layer_look::LayerLook,
+    /// The colour themes' menu, while it's down.
+    pub(crate) theme_menu: Option<theme_menu::ThemeMenu>,
     /// The id of the routing engine chosen in the Options card.
     route_engine: &'static str,
     /// The routing options loosened since the board was last laid again to

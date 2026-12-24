@@ -1,4 +1,4 @@
-//! The track being routed: faint on its layer (red when the next step is
+//! The track being routed: faint on its layer (yellow when the next step is
 //! refused), a cross at the cursor, a dashed guide to the nearest pad of
 //! the net not yet joined, and, when refused, a ring round the copper in
 //! the way with the reason beside the cursor. A step that pushes copper

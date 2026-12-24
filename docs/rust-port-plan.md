@@ -2846,3 +2846,20 @@ history.
 - May change's pins now matters wherever Route stops, as Improve goes by it.
 - The action buttons are 26 px wide, 3 apart, so nine fit in a row.
 - No saved field. Tests: `route_button/tests.rs`.
+
+### 2026-12-25 — Board colours, and keeping them when flipped
+
+- The front copper is red and the back blue, as KiCad, LibrePCB, Eagle and most community themes have them, on a dark slate board (`settings::board`). Gold on the grey-green board had a contrast of 1.06 to 1; every copper colour now has 4 to 1 or better. Inner layers are green, violet, orange, teal, pink and olive, picked to be told apart with red-green colour blindness on boards of up to four layers. Through-hole pads and vias are gold, being on every layer.
+- Red being the front's, keep-outs are pink, and refused steps, crossings and stuck routes yellow. Ghosts, sketches and a pour's outline that were dark blue are pale, to show on the dark board.
+- Pours are filled in a darker shade of their layer's colour (`pour::pour_shade`), so a solid pour on both faces stays dark and the tracks between show.
+- What's painted when is `render::board::coats`: by face rather than by part, as one footprint may have pads on both. The near pour used to go over the near face's pads and silkscreen. The active layer's tracks and pads are lifted over the pours, still under the near face's tracks and parts.
+- Keep colours when flipped, in the Layers card and Cmd-K: the second line of `layer-look.txt` (`layer_look::LayerLook`); `CopperLook::flipped` is whether the colours are turned over, apart from `from_below`, which is where things are.
+- No saved field. Tests: `render/board.rs`, `layer_look.rs`.
+
+### 2026-12-25 — Colour themes for the board
+
+- `board_theme.rs`: `BoardTheme` (eCad, KiCad, Altium, EasyEDA, LibrePCB, Nord) and the `BoardColours` each draws in: board, faces, inner layers, what's plated through, holes and their walls, silkscreen on each face, the other drawing layers, and how dark pours are. The other programs' are from their own defaults. What's the same in every theme (paper, keep-outs, ratsnest, marks) stays in `settings::board`.
+- `CopperLook` carries the theme, so everything painted through `BoardToSheet` follows it; footprints in the library, the picker and the arrange sketch do too.
+- Chosen from the Colours row of the board's settings (`sheet_view/theme_menu.rs`). Its info panel is `render/theme_sample.rs`, a small board filled and painted by the same code as a real one, so it can't differ from what's chosen.
+- eCad's own vias have a dark hole, as a pale one ran into the gold ring. The back's silkscreen has its own colour, turned over with the copper's, and the far face's drawing is half as strong as the near's rather than 0.3, as it was lost under a solid pour.
+- Kept in `layer-look.txt` as a `theme` line. No saved field. Tests: `board_theme.rs`, `layer_look.rs`, `render/board.rs`, `render/theme_sample.rs`.

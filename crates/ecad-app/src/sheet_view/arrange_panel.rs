@@ -15,7 +15,7 @@ use super::caret::{edit_text, FieldSpot};
 use super::segmented::{action_button, chooser, Choice};
 use super::*;
 use crate::focus::Focus;
-use crate::render::{paint_drawn, BoardToSheet, Drawn, Ghost, Look, SOLDER_MASK};
+use crate::render::{paint_drawn, BoardToSheet, CopperLook, Drawn, Ghost, Look};
 use crate::toolbar::format_width;
 use ecad_core::arrange::{arrange, place_cmp, reference_cmp, Fill, Layout, Spacing};
 use ecad_core::follow::Follow;
@@ -470,6 +470,7 @@ impl SheetView {
         let x_of = |x: f64| ROOM_LEFT + (x - extent.x) as f32 * scale;
         let y_of = |y: f64| ROOM_TOP + (extent.max_y() - y) as f32 * scale;
         let height = ROOM_TOP + extent.h as f32 * scale + 4.0;
+        let theme = self.layer_look.theme;
         let mut sketch = div()
             .relative()
             .w(px(SKETCH_W))
@@ -479,7 +480,7 @@ impl SheetView {
             .rounded(px(4.0))
             .overflow_hidden()
             .bg(if board {
-                SOLDER_MASK
+                theme.colours().board
             } else {
                 rgb(palette::WHITE)
             });
@@ -505,7 +506,7 @@ impl SheetView {
                         origin: Pt::ORIGIN,
                         ..ecad_core::Board::default()
                     };
-                    let bs = Some(BoardToSheet::new(&unit, false));
+                    let bs = Some(BoardToSheet::new(&unit, false, CopperLook::in_theme(theme)));
                     for (drawn, to) in &drawn {
                         paint_drawn(drawn, *to, bs, &view, Look::Sketch, window, cx);
                     }

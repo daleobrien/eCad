@@ -128,6 +128,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         Board,
     ),
     cmd(
+        "toggle-keep-colours",
+        "Keep Layer Colours when Flipped",
+        "View",
+        None,
+        Board,
+    ),
+    cmd(
         "switch-focus",
         "Switch Focus (Schematic or Board)",
         "View",

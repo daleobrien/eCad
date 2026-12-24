@@ -3,7 +3,7 @@
 //! them) on a background thread ([`ecad_core::suggest`]) and shows them as
 //! ghosts, each as soon as it's found (the toolbar shows how far it's got,
 //! with Stop). **Return** accepts them all, clicking one accepts it, **Esc**
-//! dismisses them. One it can't route shows a red ring where it got stuck,
+//! dismisses them. One it can't route shows a yellow ring where it got stuck,
 //! and the card says why, with a fix to try (moving a footprint), which
 //! moves it and suggests again.
 //!

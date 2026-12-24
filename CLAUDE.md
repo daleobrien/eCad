@@ -88,3 +88,5 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs`;
   activities and floating palettes are `activity.rs`, `palettes.rs`,
   `sheet_view/activity_bar.rs`, `sheet_view/palette_view.rs`.
+- App: the board's colour themes are `board_theme.rs`, picked in
+  `sheet_view/theme_menu.rs`, shown on `render/theme_sample.rs`.

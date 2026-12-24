@@ -984,9 +984,12 @@ the same control: a grey strip with the chosen option raised in white.
   as seen from underneath: mirrored left to right, with the bottom copper
   nearest. The view moves with it, so the part of the board you were looking
   at stays in the middle. Everything still works the same way; press it again
-  to look from above. It only changes the view, not the board.
+  to look from above. It only changes the view, not the board. The colours
+  turn over with it, so the face you're looking at is always red; tick
+  **Keep colours when flipped** in the Layers card to have each layer keep
+  its own.
 - Each footprint's silkscreen is drawn on the face it lands on: solid on the
-  face you're looking at, faint on the far one. A reversible footprint shows
+  face you're looking at, fainter on the far one. A reversible footprint shows
   its front drawing on one face and its back drawing on the other. The
   reference sits where the footprint puts it (in the middle if it doesn't
   say). Text on the bottom face reads backwards from above, as it's made,
@@ -1004,7 +1007,9 @@ the same control: a grey strip with the chosen option raised in white.
   - Each layer has its colour and an eye. Click a layer to work on it: new
     tracks go on a copper layer, new footprint drawing on a drawing layer
     (the same choice as the toolbar's copper chooser, **L**, and the drawing
-    tools' layer and face). The layer worked on is drawn over the others.
+    tools' layer and face). Its tracks and pads are drawn over the other
+    layers and every pour, though never over the tracks and parts of the face
+    you're looking at.
   - An eye hides or shows its layer; **⌥-click** an eye to show only that
     layer (the Board group stays), and ⌥-click it again to put back what
     showed before.
@@ -1016,12 +1021,32 @@ the same control: a grey strip with the chosen option raised in white.
     unticked (at first), each layer lets the copper under it show. It's a setting of eCad's,
     kept for every drawing (`layer-look.txt` in the state folder); Cmd-K
     has it too.
+  - **Keep colours when flipped**, a check box: ticked, each layer has the
+    same colour from either side, so the back is blue even when you look at
+    it from below; unticked (at first), the colours turn over with the board
+    and the nearest copper is always red. It's kept as Opaque copper is, and
+    is in Cmd-K as *Keep Layer Colours when Flipped*.
   - A pad shows while its copper does (a through-hole pad while any copper
     does), and its hole while Holes does. The drawing remembers what's shown
     and the Others setting.
-- Pads on the face you're looking at are gold: the top's from above, the
-  bottom's from below. Pads on the far face take their layer's colour, and
-  through-hole pads, on both faces, are always gold.
+- **Colours**, in the board's settings (the **Board** card under Layers),
+  names the board's colour theme. Click it for the others; pointing at one
+  shows what it's like, on a small board with pads, tracks and silkscreen on
+  both faces, inner tracks, vias and pours. Click one to use it. The themes
+  are **eCad** (at first), **KiCad**, **Altium**, **EasyEDA**, **LibrePCB**
+  and **Nord**, a soft community theme for KiCad. Footprints in the library
+  and the picker take the theme's colours too. A theme is colours only:
+  Opaque copper, Keep colours when flipped and how pours show stay as you
+  have them. It's a setting of eCad's, kept for every drawing
+  (`layer-look.txt` in the state folder).
+  - In every theme the front copper is red and the back blue. In eCad's own
+    the board is dark; inner layers are, from the front, green, violet,
+    orange, teal, pink and olive, then those again; and what goes through the
+    board, through-hole pads and vias, is gold.
+  - Pads take their layer's colour. Pours lie under their layer's tracks and
+    pads and the silkscreen; eCad's are a darker shade of their layer's
+    colour. The back's silkscreen has a colour of its own in most themes.
+  - Yellow marks a step refused or a crossing, and pink a keep-out area.
 - Click the board's edge to select it: it turns blue and bolder, like a
   selected schematic item, and shows its corner handles; drag one to reshape
   the board. Click anywhere else to put the handles away.
@@ -1150,7 +1175,7 @@ the same control: a grey strip with the chosen option raised in white.
   other vias' holes): if the usual bend comes too close it bends the
   other way, or goes round the copper in the way, and only if neither works
   is the step refused (or, with Push copper aside on, the copper pushed
-  aside: below). Then the preview turns red, a ring marks the copper
+  aside: below). Then the preview turns yellow, a ring marks the copper
   in the way, and the reason shows by the cursor ("Too close to R2 pad 1 on
   +3V3: 0.10 mm, needs 0.20 mm"); clicking there adds nothing. Landing on
   the net's own copper finishes the route. A route started in the open may
@@ -1193,7 +1218,7 @@ the same control: a grey strip with the chosen option raised in white.
   Route tool's tracks too) aren't merged: they keep their record.
 - Pale **ratsnest** lines join the pads still to be connected. Connections between the
   same two footprints are **bundled** into one thick line with a count,
-  fanning out to their pads, and a small red ring marks each place where
+  fanning out to their pads, and a small yellow ring marks each place where
   connections on different nets cross. A track joins a pad when a corner
   of it is on the pad, or when it runs over the pad's centre (as KiCad
   joins them), even with no corner there, unless it's another net's track:
@@ -1253,7 +1278,7 @@ the same control: a grey strip with the chosen option raised in white.
   round a mounting hole, where a connector or heatsink sits. **Edit ▸ Draw
   Keep-out Area** draws one the way the Pour tool draws a pour (click
   its corners, then the first again or double-click; **Esc** stops). It
-  shows hatched in red. A new one is on every layer and keeps everything
+  shows hatched in pink. A new one is on every layer and keeps everything
   out; click inside one (where nothing else is) to pick it, and its
   **Keep-out** card sets its **Name**, its **Layer** (**All**, or one copper
   layer: for parts, the top or bottom layer means parts on that side), and
@@ -1432,7 +1457,7 @@ the same control: a grey strip with the chosen option raised in white.
   **Re-route** do the same. **Return** (or **Accept all**) lays them all as one
   undo, clicking a ghost lays just that one, and **Esc** (or **Dismiss**)
   drops them; changing the board drops them too. One it can't route gets a
-  red ring on the board where it got stuck, and the card says why: for a
+  yellow ring on the board where it got stuck, and the card says why: for a
   gap too narrow, how much a track needs and how much there is ("A track
   needs 0.65 mm between U3 pad 2 and J1 pad 1; there's 0.40 mm"), and,
   when the two are on different footprints, a fix to click ("Move J1

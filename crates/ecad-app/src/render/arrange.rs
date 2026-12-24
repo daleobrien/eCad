@@ -88,8 +88,8 @@ pub(crate) fn paint_drawn(
     }
 }
 
-/// A dashed line from `a` to `b` (sheet millimetres).
-fn dashed_line(a: Pt, b: Pt, view: &View, window: &mut Window) {
+/// A dashed line in `ink` from `a` to `b` (sheet millimetres).
+fn dashed_line(a: Pt, b: Pt, ink: Rgba, view: &View, window: &mut Window) {
     const DASH: f32 = 5.0;
     let length = view.len(((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt());
     if length <= 0.5 {
@@ -103,14 +103,7 @@ fn dashed_line(a: Pt, b: Pt, view: &View, window: &mut Window) {
     for k in (0..steps).step_by(2) {
         let t0 = k as f32 * DASH / length;
         let t1 = (k + 1) as f32 * DASH / length;
-        stroke_poly(
-            &[at(t0), at(t1)],
-            false,
-            1.0,
-            canvas::GHOST_LINE,
-            view,
-            window,
-        );
+        stroke_poly(&[at(t0), at(t1)], false, 1.0, ink, view, window);
     }
 }
 
@@ -144,11 +137,12 @@ pub(crate) fn paint_ghosts(
         }
         let from = ghost.bounds.center();
         let till = Pt::new(from.x + ghost.to.x, from.y + ghost.to.y);
-        let (from, till) = match (&ghost.drawn, bs) {
-            (Drawn::Footprint(..), Some(bs)) => (bs.pt(from), bs.pt(till)),
-            _ => (from, till),
+        // Pale on the dark board, dark on the white sheet.
+        let (from, till, ink) = match (&ghost.drawn, bs) {
+            (Drawn::Footprint(..), Some(bs)) => (bs.pt(from), bs.pt(till), board_colors::RATSNEST),
+            _ => (from, till, canvas::GHOST_LINE),
         };
-        dashed_line(from, till, view, window);
+        dashed_line(from, till, ink, view, window);
         paint_drawn(&ghost.drawn, ghost.to, bs, view, Look::Ghost, window, cx);
     }
 }

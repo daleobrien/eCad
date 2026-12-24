@@ -1,12 +1,12 @@
-//! **Re-route to match**, in the Route activity's Options: once an option
+//! **Re-route to match**, in the Route activity's Actions: once an option
 //! has changed, a button that lays again the routes laid before it that
 //! don't go by it (a via in a pad with vias kept out, a piece at another
 //! angle), or that it may now make shorter
 //! ([`ecad_core::suggest::Rematch`]). It's there only while there are some.
 //! What a loosened option might shorten is offered once each time it's
 //! loosened, as most such routes are as short as they get. While Improve or
-//! Route's list is up it's dimmed and does nothing, rather than gone, so the
-//! cards below stay where they are.
+//! Route's list is up it's dimmed and does nothing, rather than gone, so what's
+//! below stays where it is.
 
 use std::rc::Rc;
 
@@ -67,7 +67,7 @@ impl SheetView {
                     if waits {
                         "Finish with what Route or Improve found first: keep it, or put it away."
                     } else {
-                        "Lay again the routes that don't go by these options, or that they could now make shorter. Tracks drawn by hand stay."
+                        "Lay again the routes that don't go by the options above, or that they could now make shorter. Tracks drawn by hand stay."
                     },
                 )),
             )

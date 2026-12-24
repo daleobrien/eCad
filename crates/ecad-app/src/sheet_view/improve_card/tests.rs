@@ -1,4 +1,4 @@
-//! Improve in the Connections card on GPUI's test platform, as the buttons
+//! Improve in the Actions card on GPUI's test platform, as the buttons
 //! call it: run to its end and kept, stopped and carried on, and dropped by
 //! an edit but not by a save.
 

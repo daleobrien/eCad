@@ -90,6 +90,7 @@ mod pours_panel;
 mod reflow_live;
 mod rematch_row;
 mod replace_panel;
+mod route_actions;
 mod route_button;
 mod route_lay;
 mod route_plan;
@@ -296,7 +297,7 @@ pub struct SheetView {
     show_congestion: bool,
     /// Whether a route in progress shows the new router's ghost.
     show_topo: bool,
-    /// How the Connections card's last Route went.
+    /// How the Actions card's last Route went.
     lay_note: Option<String>,
     /// The new router's routes a footprint drag carries, as ghosts.
     reflow: reflow_live::ReflowState,
@@ -361,7 +362,7 @@ pub struct SheetView {
     /// Copper layers drawn opaque rather than see-through (kept in the
     /// state folder, see `layer_look`).
     pub(crate) opaque_layers: bool,
-    /// The id of the routing engine chosen in the Connections card.
+    /// The id of the routing engine chosen in the Options card.
     route_engine: &'static str,
     /// The routing options loosened since the board was last laid again to
     /// match them (see `rematch_row`).
@@ -371,9 +372,6 @@ pub struct SheetView {
     pub(crate) push_aside: bool,
     /// Where Swap all's run has got to (see `swap_card`).
     swap_stage: Arc<std::sync::Mutex<Option<ecad_core::suggest::SwapStage>>>,
-    /// The drawing Swap all's note is about: while it's this one, the note
-    /// shows by its button.
-    swap_noted: std::sync::Weak<Drawing>,
     /// Whether Route lays the best way when its run ends, rather than
     /// waiting for Lay (kept in the state folder, see `lay_when_done`).
     pub(crate) lay_when_done: bool,

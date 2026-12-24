@@ -451,38 +451,16 @@ impl SheetView {
         }
     }
 
-    /// The Connections card's part for suggestions: Suggest, or, while
-    /// they show, how many, Accept all and Dismiss, and why any couldn't be
+    /// The Actions card's part for suggestions, while they show: how many, Accept all and Dismiss, and why any couldn't be
     /// routed, with fixes to try.
-    pub(crate) fn suggest_section(&self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn suggest_section(&self, cx: &mut Context<Self>) -> Option<Div> {
         // Route's candidates show their own card.
-        let shown = self
+        let s = self
             .suggesting
             .as_ref()
-            .filter(|_| !self.candidates_listed());
-        let Some(s) = shown else {
-            return div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(6.0))
-                .child(action_button(
-                    cx,
-                    "sketch",
-                    "Sketch",
-                    self.sketch.as_ref().is_some_and(|s| s.brush.is_none()),
-                    |this, cx| this.toggle_sketch(cx),
-                ))
-                .child(action_button(
-                    cx,
-                    "paint-layer",
-                    "Paint layer",
-                    self.sketch.as_ref().is_some_and(|s| s.brush.is_some()),
-                    |this, cx| this.toggle_paint(cx),
-                ));
-        };
+            .filter(|_| !self.candidates_listed())?;
         if s.running {
-            return card()
+            let going = card()
                 .child(quiet(format!(
                     "Working out suggestions: {} of {} so far…",
                     s.list.len(),
@@ -498,6 +476,7 @@ impl SheetView {
                         cx.notify();
                     },
                 )));
+            return Some(going);
         }
         let found = s.list.iter().filter(|x| x.result.is_ok()).count();
         let missed = s.list.len() - found;
@@ -559,6 +538,38 @@ impl SheetView {
             }
             section = section.child(row);
         }
-        section
+        Some(section)
+    }
+
+    /// Sketch and Paint layer, but not while suggestions show.
+    pub(crate) fn sketch_buttons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.suggesting.is_some() && !self.candidates_listed() {
+            return Vec::new();
+        }
+        let brush = self.sketch.as_ref().map(|s| s.brush.is_some());
+        let sketch = action_button(cx, "sketch", "Sketch", brush == Some(false), |this, cx| {
+            this.toggle_sketch(cx)
+        });
+        let paint = action_button(
+            cx,
+            "paint-layer",
+            "Paint layer",
+            brush == Some(true),
+            |this, cx| this.toggle_paint(cx),
+        );
+        vec![sketch.into_any_element(), paint.into_any_element()]
+    }
+
+    /// [`Self::sketch_buttons`] in a row, or the suggestions showing: for
+    /// the cards of a pad and of the Route tool.
+    pub(crate) fn suggest_or_sketch(&self, cx: &mut Context<Self>) -> Div {
+        self.suggest_section(cx).unwrap_or_else(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0))
+                .children(self.sketch_buttons(cx))
+        })
     }
 }

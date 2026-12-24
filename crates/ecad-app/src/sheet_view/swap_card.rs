@@ -3,7 +3,8 @@
 //! ratsnest suggests, each checked in the background, see `swap_trial`),
 //! each made with one click as one undo, deleting the tracks a routed
 //! pin's swap would leave on the wrong net (or deleting them and laying
-//! the routes it was checked with), or with **Swap all** made over and
+//! the routes it was checked with), or with **Swap all**, in the Actions
+//! card, made over and
 //! over, routing again what they open, while the board is better for it; a part's **Pin
 //! swaps** card says which of its pins can trade places; and **Swaps to
 //! review** lists the swaps made, whose pins show on the sheet until
@@ -79,15 +80,10 @@ impl SheetView {
         Vec::new()
     }
 
-    /// The Connections card's Swaps, when there are any worth making.
-    pub(crate) fn swaps_section(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let found = self.swap_suggestions();
-        let going = self.job_going(SWAPPING);
-        let note = self.lay_note.clone().filter(|_| self.swap_noted());
-        if found.is_empty() && !going && note.is_none() {
-            return None;
-        }
-        let all = if going {
+    /// **Swap all**, or its **Stop** while it works; `None` with no swap
+    /// suggested.
+    pub(crate) fn swap_all_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let button = if self.job_going(SWAPPING) {
             action_button_at(cx, "swap-all", 0, "\u{25a0} Stop", true, |this, cx| {
                 this.stop_job(cx)
             })
@@ -95,6 +91,8 @@ impl SheetView {
                 "Stop",
                 "Stop swapping. The board stays as it was before Swap all.",
             ))
+        } else if self.swap_suggestions().is_empty() {
+            return None;
         } else {
             action_button_at(cx, "swap-all", 0, "Swap all", false, Self::start_swap_all)
             .tooltip(super::help::help_tip(
@@ -102,35 +100,37 @@ impl SheetView {
                 "Make the best swap, look again, and go on until none is left, as one undo. Tracks swaps delete are routed again, and that's kept only if the whole board is better for it.",
             ))
         };
-        let stage = self.swap_stage.lock().ok().and_then(|s| s.clone());
-        let stage = stage.filter(|_| going);
-        let text = going.then(|| stage_text(stage.as_ref()));
+        Some(button.into_any_element())
+    }
+
+    /// What Swap all is at, while it works.
+    pub(crate) fn swapping_text(&self) -> Option<String> {
+        self.job_going(SWAPPING)
+            .then(|| stage_text(self.swapping_at().as_ref()))
+    }
+
+    fn swapping_at(&self) -> Option<SwapStage> {
+        self.swap_stage.lock().ok().and_then(|s| s.clone())
+    }
+
+    /// The Connections card's Swaps, when there are any worth making.
+    pub(crate) fn swaps_section(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let found = self.swap_suggestions();
+        let going = self.job_going(SWAPPING);
+        if found.is_empty() && !going {
+            return None;
+        }
         let mut out = div().flex().flex_col().gap(px(3.0)).pt(px(4.0)).child(
             div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Swaps"),
-                )
-                .children((going || !found.is_empty()).then_some(all)),
-        );
-        // What it's doing, then what came of it, by the button.
-        out = out.children(
-            text.or(note)
-                .map(|text| div().text_xs().text_color(rgb(palette::INK)).child(text)),
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Swaps"),
         );
         if going {
-            return Some(match &stage {
+            return Some(match self.swapping_at() {
                 Some(stage) => self.swaps_at_work(out, &stage.list, stage.at),
                 None => out,
             });
-        }
-        if found.is_empty() {
-            return Some(out);
         }
         let (worthy, checking) = self.worthy_swaps(&found, cx);
         for (i, worthy) in worthy.iter().enumerate() {
@@ -352,11 +352,6 @@ impl SheetView {
         cx.notify();
     }
 
-    /// Whether the note is Swap all's, about the drawing as it is now.
-    pub(crate) fn swap_noted(&self) -> bool {
-        std::ptr::eq(self.swap_noted.as_ptr(), Arc::as_ptr(&self.drawing))
-    }
-
     /// **Swap all**: make the swaps suggested, best first, until none is
     /// left, routing again what they open while the board is better for it
     /// ([`swap_all`]), away from the screen; as one undo.
@@ -406,7 +401,6 @@ impl SheetView {
                 true
             });
         }
-        self.swap_noted = Arc::downgrade(&self.drawing);
         cx.notify();
     }
 

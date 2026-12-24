@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the **Options** card (rows of icons: Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the Connections card (Route and its rows of icons, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (the buttons: Route, Re-route to match, Select none, Fix faulty, Swap all, Sketch, Paint layer, and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -788,7 +788,7 @@ again, every engine every way, and the whole board must be better for it
 (rules broken, then connections open, then length, vias and bends). One
 that wouldn't be isn't shown. The list fills in as they're checked
 ("Checking 3 of 10…"), starting again when the board changes; when none
-passes it says so. **Swap all** is still there then: several swaps
+passes it says so. **Swap all**, in the **Actions** card, is still there then: several swaps
 together can help where none does on its own.
 
 **Swap all** makes the best swap, works the connections out again, and
@@ -803,7 +803,7 @@ listed when it's done. While it works, the list shows how
 far it's got: the swap it's on is highlighted, and those it's done with
 drop off the top. All are highlighted while it routes a whole round
 together. **Stop** stands where Swap all was, and leaves the board as it
-was. What came of it is said under the heading, also when nothing was
+was. What came of it is said under the buttons, also when nothing was
 better. It's in Cmd-K too.
 
 A pad that's already routed can swap too. Tracks have no net of their
@@ -1324,12 +1324,12 @@ the same control: a grey strip with the chosen option raised in white.
   routes the picked connections (else those of the board's selection,
   else every one still to route; the button says how many, "Route 21")
   with every engine every way, and shows the best as ghosts (see
-  Candidates); the icons above it make it do more or less (see What Route
+  Candidates); the icons in Options make it do more or less (see What Route
   does). **Fix faulty** (shown when there are
   any) lays again the tracks Design Check finds fault with (too close to
   other copper, narrower than the net wants, off the board, in a
   keep-out), whether you drew them or the router laid them, at least as
-  wide as the net wants, as one undo; a line under the list says how it
+  wide as the net wants, as one undo; a line under the buttons says how it
   went. Laying copper again trims what the old copper leaves dead (see
   Trim Dead Copper), in the same undo.
 - **Edit ▸ Trim Dead Copper** takes away copper that connects nothing:
@@ -1525,19 +1525,19 @@ the same control: a grey strip with the chosen option raised in white.
   Lay stands where Stop was, with **×** (or **Esc**) to put them away;
   to route again, put them away and click ▶ **Route**. Routing an
   unchanged board again finds the same ways. Nothing is laid until you choose
-  (but see **Lay when done**); changing the board drops them.
-  Tick **Lay when done**, under the Route button, to have the best laid
+  (but see **When done**); changing the board drops them.
+  Set **When done**, in the **Options** card, to **Lay when done** (the arrow) to have the best laid
   as soon as it finishes, without pressing Lay or Keep: what it routed goes down
-  as one undo, and the card says how many. You can tick it while Route
+  as one undo, and the card says how many. You can change it while Route
   runs. Stopping Route lays nothing, and if the best way breaks a rule it
-  waits for you to choose. It's off to begin with, and is remembered for
+  waits for you to choose. It's **Look first** (the eye) to begin with, and is remembered for
   every drawing on this computer. It's also **Lay Routes When Done On or
   Off** in ⌘K.
   When no way routes anything there is nothing to lay: the card lists
   each engine's reasons instead (a clearance one says which part to
   move, and by how much), and each way that failed is listed on its own.
-- **What Route does.** Three rows of icons above the Route button say what
-  it does; hover one for its name. They're kept for every drawing
+- **What Route does.** Rows of icons in the **Options** card say what the Route button
+  does; hover one for its name. They're kept for every drawing
   (`route-button.txt` in the state folder).
   - **What**: the **open connections**, only what's **selected**, or the
     **whole board**. Picking connections in the list, or selecting parts
@@ -1554,7 +1554,7 @@ the same control: a grey strip with the chosen option raised in white.
     gain.
   - **May change**: **laid routes** (on to begin with), which may be taken
     up and laid again to make room, and **pins** (off to begin with):
-    pins and gates that can swap, as the card's **Swaps** lists, judged by
+    pins and gates that can swap, as **Swaps** lists, judged by
     routing them. One that makes no difference to what's chosen is dimmed:
     with Whole board laid routes always change, and with Selected pins
     never do, as a swap can move other nets.
@@ -1600,7 +1600,7 @@ the same control: a grey strip with the chosen option raised in white.
   drawn or changed by hand stay, and so do routes into a pour and those of
   nets with a pair or a length to keep. It helps most on a board routed in
   stages, where early tracks still go round things since moved.
-- **Sketch a path.** **Sketch** in the Connections card arms a stroke:
+- **Sketch a path.** **Sketch** in the Actions card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the
   side the stroke does, side by side in the order they lie across it. A
@@ -1618,7 +1618,7 @@ the same control: a grey strip with the chosen option raised in white.
   into open board changes nothing once it's pulled tight. A click just
   selects the track; dragging a selected track's corner handle still
   moves that corner by hand, which pins the route.
-- **Paint a layer.** **Paint layer** in the Connections card arms a brush
+- **Paint a layer.** **Paint layer** in the Actions card arms a brush
   on the active copper layer (pick it first, as for routing). Brush over
   routes the new router laid and, on letting go, each that runs through
   the brushed area on another layer is laid again to be on the painted
@@ -1679,10 +1679,10 @@ the same control: a grey strip with the chosen option raised in white.
   through-hole pads included; pads back to back on opposite faces are
   joined by a via beside them. It's for the whole board, saved with the
   drawing, and one undo. Vias already in pads stay (a route to such a pad
-  still uses the one there) until you click **Re-route … to match**, below,
+  still uses the one there) until you click **Re-route … to match** (below),
   and you can put one there by hand. It's also **Vias in Pads On or
   Off** in ⌘K.
-- **Re-route … to match**, at the foot of the options that route, is there
+- **Re-route … to match**, in the **Actions** card, is there
   when routes laid earlier don't go by the options as they are now: a via in
   a pad with vias kept out, or a track at another angle on a net kept to
   0/45/90°. Click it to lay just those again, with the engine chosen, as one
@@ -1692,7 +1692,7 @@ the same control: a grey strip with the chosen option raised in white.
   or a length to keep; a via in a pad moves if no hand-drawn track meets it,
   even one you put there yourself. The card says how many vias must stay in
   pads. A route with no other way stays as it was, and the line under the
-  Connections list says why; nothing that was joined is left open. Changing
+  buttons says why; nothing that was joined is left open. Changing
   the engine or Push aside offers nothing. While Route's list or Improve's
   board is up it's dimmed, until you keep that or put it away. It's also **Re-route to match
   options** in ⌘K.

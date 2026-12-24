@@ -1,7 +1,7 @@
 //! What a selected track or via is part of, and ways to route it, in its
 //! details: the net it's on, whether the new router laid it (drag it to
 //! re-route) or it was drawn by hand, and buttons to lay it again with the
-//! new router (**Re-route**), and the Connections card's Suggest, Sketch
+//! new router (**Re-route**), and the Actions card's Suggest, Sketch
 //! and Paint layer, which with a track selected work on its net's
 //! connections. A picked pad gets the same: its net, its connections left,
 //! **Re-route** for the tracks ending on it, and Suggest, Sketch and Paint
@@ -241,7 +241,7 @@ impl SheetView {
                 },
             )));
         }
-        section = section.child(self.suggest_section(cx));
+        section = section.child(self.suggest_or_sketch(cx));
         if let Some(note) = self.lay_note.clone() {
             section = section.child(quiet(note));
         }
@@ -319,7 +319,7 @@ impl SheetView {
         }
         // Suggest (the new router's ways for its net's connections, to
         // accept), Sketch and Paint layer, or the suggestions showing.
-        section = section.child(buttons).child(self.suggest_section(cx));
+        section = section.child(buttons).child(self.suggest_or_sketch(cx));
         if let Some(note) = self.lay_note.clone() {
             section = section.child(quiet(note));
         }

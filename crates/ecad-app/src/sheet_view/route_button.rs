@@ -1,5 +1,6 @@
-//! The Route button in the Connections card and the choices above it, in
-//! rows of icons as Options has them (kept by [`crate::route_choice`]):
+//! The Route button in the Actions card and its choices in the Options
+//! card, rows of icons (kept by [`crate::route_choice`], the last by
+//! [`crate::lay_when_done`]):
 //!
 //! - **What** it routes: the open connections, what's selected, or the
 //!   whole board. Picking connections in the list, or selecting parts or
@@ -7,6 +8,8 @@
 //! - **Stop after** Route, Improve or Combine.
 //! - **May change** laid routes, and pins. One that doesn't matter for
 //!   what's chosen is dimmed.
+//! - **When done**, lay the best or show it first
+//!   ([`super::candidates_card`]'s `lay_when_done_row`).
 //!
 //! Routing only what's open and stopping there is
 //! [`super::candidates_card`]'s run, with every way found to choose from.
@@ -241,7 +244,7 @@ impl SheetView {
         self.choose_route(choice, cx);
     }
 
-    /// The three rows of choices.
+    /// The rows of choices, in the Options card.
     pub(crate) fn route_rows(&self, cx: &mut Context<Self>) -> Div {
         let what = chooser(
             cx,
@@ -321,26 +324,30 @@ impl SheetView {
             .child(option_row("What", what))
             .child(option_row("Stop after", until))
             .child(option_row("May change", may))
+            .child(self.lay_when_done_row(cx))
     }
 
     /// The button, or what to do when there's nothing for it.
     pub(crate) fn route_go(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(label) = self.route_label() else {
+            if !self.can_improve() {
+                return quiet("Nothing to route.".into()).into_any_element();
+            }
             let why = match self.route_what() {
                 What::Selected => {
                     "Pick connections in the list, or select parts or tracks, to route them."
                 }
-                _ => "Nothing left to route. To better what's laid, stop after Improve or Combine, with Laid routes on.",
+                _ => "To better what's laid, stop after Improve or Combine, with Laid routes on.",
             };
             return quiet(why.into()).into_any_element();
         };
         let tip = match self.route_choice.until {
-            Until::Route => "Route what's chosen above with every engine every way.",
+            Until::Route => "Route what's chosen in Options with every engine every way.",
             Until::Improve => {
-                "Route what's chosen above every way, then change the best a route at a time. Nothing changes until you keep it."
+                "Route what's chosen in Options every way, then change the best a route at a time. Nothing changes until you keep it."
             }
             Until::Combine => {
-                "Route what's chosen above every way, improve the best, then combine it with the others. Nothing changes until you keep it."
+                "Route what's chosen in Options every way, improve the best, then combine it with the others. Nothing changes until you keep it."
             }
         };
         route_button(

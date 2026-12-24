@@ -1,4 +1,4 @@
-//! Route's candidates in the Connections card. The Route button, stopping
+//! Route's candidates in the Actions card. The Route button, stopping
 //! after Route ([`super::route_button`]), routes the
 //! connections picked in the list (else the board's selection, else all)
 //! with every engine every way on a background thread
@@ -21,16 +21,17 @@
 //! ×. Done: **Lay**, with ×. × or Esc puts them away;
 //! changing the board drops them.
 //!
-//! With **Lay when done** ticked ([`crate::lay_when_done`]) a run that gets
+//! With **Lay when done** on ([`crate::lay_when_done`]) a run that gets
 //! to its end lays the best way itself, unless that breaks a rule.
 
 #[cfg(test)]
 mod tests;
 
 use super::cards::{card, fold_heading, small_icon, summary};
+use super::engine_row::option_row;
 use super::rules_panel::quiet;
 use super::run_progress::{run_progress, Going, Stage};
-use super::segmented::action_button_at;
+use super::segmented::{action_button_at, choice_icon, chooser, Choice};
 use super::suggesting::Suggesting;
 use super::*;
 use ecad_core::connections::End;
@@ -280,16 +281,28 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The **Lay when done** box, under the Route button.
-    pub(crate) fn lay_when_done_row(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        super::cards::check_box(
-            "lay-when-done",
-            "Lay when done",
-            self.lay_when_done,
-            "When it finishes, lay the best it found instead of waiting for Lay or Keep, as one undo. Stopping it lays nothing, and a way that breaks a rule waits for you.",
+    /// The Options card's When done row: lay the best when a run ends, or
+    /// show it and wait.
+    pub(crate) fn lay_when_done_row(&self, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::shown(choice_icon(Icon::LayDown), true).tip(
+                "Lay when done: lay the best it found by itself, as one undo. Stopping it lays nothing, and a way that breaks a rule waits for you",
+            ),
+            Choice::shown(choice_icon(Icon::Eye), false)
+                .tip("Look first: show the best it found, and wait for Lay or Keep"),
+        ];
+        let pick = chooser(
             cx,
-            |this, cx| this.toggle_lay_when_done(cx),
-        )
+            "lay-when-done",
+            choices,
+            self.lay_when_done,
+            |this, on, cx| {
+                if on != this.lay_when_done {
+                    this.toggle_lay_when_done(cx);
+                }
+            },
+        );
+        option_row("When done", pick)
     }
 
     /// Lay when done or not, from now on (a run going included), and

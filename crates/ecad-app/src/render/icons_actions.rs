@@ -438,6 +438,14 @@ pub(crate) fn action_shape(
                 false,
             );
         }
+        Icon::LayDown => {
+            // An arrow down onto a level track between two dots.
+            icon_line(stroke, sp, (12.0, 21.0), (12.0, 9.5));
+            let head = [(7.5, 14.0), (12.0, 9.5), (16.5, 14.0)];
+            icon_poly(stroke, sp, &head, false);
+            icon_line(stroke, sp, (4.0, 4.5), (20.0, 4.5));
+            ends(fill, sp, (4.0, 4.5), (20.0, 4.5), 2.2);
+        }
         Icon::ShowBundle => {
             // Three lines gathered into one and parted again.
             let s = sp_scale(sp);

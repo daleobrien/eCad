@@ -1,4 +1,4 @@
-//! The routing engine chosen in the Connections card, remembered for next
+//! The routing engine chosen in the Options card, remembered for next
 //! time in `engine.txt` in the [state folder](crate::paths::state_dir). It's
 //! the user's choice, never saved in a drawing.
 

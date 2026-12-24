@@ -59,6 +59,7 @@ impl SheetView {
                     .flex_col()
                     .gap(px(3.0))
                     .child(self.routing_options_card(cx))
+                    .child(self.route_actions_card(cx))
                     .child(self.connections_card(cx))
                     .children(self.swapped_card(cx))
             }

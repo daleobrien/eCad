@@ -117,7 +117,6 @@ impl SheetView {
             loosened: Default::default(),
             push_aside: crate::push_aside::chosen(),
             swap_stage: Arc::default(),
-            swap_noted: std::sync::Weak::new(),
             lay_when_done: crate::lay_when_done::chosen(),
             route_choice: crate::route_choice::RouteChoice::chosen(),
             mini_toolbar_on: crate::mini_toolbar::chosen(),

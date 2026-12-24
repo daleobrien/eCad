@@ -83,7 +83,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Schematic stage names: blocks and variants (S6), `text_form.rs` (S8),
   `dc.rs` live values (S9), `knowledge.rs` (datasheet facts),
   `interface.rs` (ports).
-- App: the Route button and its choices are `sheet_view/route_button.rs`
+- App: the Route activity's buttons are in `sheet_view/route_actions.rs` (the Actions card); the Route button and its choices are `sheet_view/route_button.rs`
   (kept by `route_choice.rs`); its runs are `candidates_card.rs` and `improve_card.rs`.
 - App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs`;
   activities and floating palettes are `activity.rs`, `palettes.rs`,

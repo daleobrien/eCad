@@ -1,4 +1,4 @@
-//! Sketching a path (P5): **Sketch** in the Connections card arms a stroke;
+//! Sketching a path (P5): **Sketch** in the Actions card arms a stroke;
 //! dragging across the board draws it, and letting go routes the
 //! connections it crosses (or the selected footprints' that it crosses,
 //! when some are selected) along it as a bundle

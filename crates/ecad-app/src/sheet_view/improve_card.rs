@@ -1,4 +1,4 @@
-//! Route's run on a copy of the whole board, in the Connections card: every
+//! Route's run on a copy of the whole board, in the Actions card: every
 //! way, then Improve, then Combine, as far as chosen
 //! ([`super::route_button`]), on a background thread
 //! ([`ecad_core::suggest::job::improve`]), keeping what makes the board
@@ -123,14 +123,9 @@ impl SheetView {
         routed || !self.derived().connections.list.is_empty()
     }
 
-    /// Whether what's running is the Route button's, not Shorten Tracks.
-    pub(crate) fn improve_routes(&self) -> bool {
-        self.improving.as_ref().is_some_and(|i| !i.shortens())
-    }
-
     /// **Shorten Tracks**: lay the selected tracks' routes again (with no
     /// track or via selected, every route) where that's shorter, away from
-    /// the screen, in the Connections card.
+    /// the screen, in the Actions card.
     pub(crate) fn start_shorten(&mut self, cx: &mut Context<Self>) {
         let Some(board) = self.board_ref() else {
             return;

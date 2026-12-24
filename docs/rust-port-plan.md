@@ -2805,3 +2805,10 @@ history.
 - Found by trying it in the app: with the connections picked in the list routed, the button went on to offer the rest of their net, as a pick also lights a pad (`SheetView::selected_pad_net` leaves that pad out); and a board with no tracks had "-0" mm of them.
 - No saved field.
 - Tests: `route_button/tests.rs`, `route_choice.rs`, `improve/tests.rs` (`only_the_connections_and_routes_picked_are_touched`, `a_scopes_steps_count_only_what_it_may_route`, `routed_ends_after_improve_no_better_than_going_on_to_breed`), `tests/swaps.rs` (`pins_told_to_stay_do_and_the_board_is_still_improved`), `improve_card/tests.rs`.
+
+### 2026-12-25 — Options, Actions, Connections
+
+- The Route activity has every choice in **Options**, every button in a new **Actions** card under it (`sheet_view/route_actions.rs`), and the lists in **Connections**. What, Stop after and May change moved up into Options; Route, how a run is going, Re-route to match, Select none, Fix faulty, Swap all, Sketch, Paint layer and the line saying what came of the last one are in Actions. Actions doesn't fold, and a long list of connections no longer pushes the buttons down. A button for one swap, nudge or length stays on its row.
+- **Lay when done** is a row of icons, **When done**: lay it (`Icon::LayDown`) or look first (`Icon::Eye`), still kept in `lay-when-done.txt`.
+- Swap all's note shows with the other notes, so `SheetView::swap_noted` is gone.
+- No saved field.

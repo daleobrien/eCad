@@ -1,24 +1,20 @@
-//! The Route activity's two cards. Options: rows of icon choices (track
-//! angles, the engine, pushing copper aside, vias in pads
-//! ([`super::engine_row`]), a button to lay again the routes that don't match
-//! them ([`super::rematch_row`]), and what's shown: the ratsnest bundled, crowded
-//! areas shaded, the new router's ghost). Connections, below it: how routable
-//! the placement is (connections still to route, how many cross, their
-//! length, and how that changed with the last move), then the bundles and the
-//! connections still to route. Click one to pick it (light its net and look at it),
-//! Shift- or Cmd-click to pick more, double-click to start routing from it
-//! by hand. The Route button and its choices ([`super::route_button`]) route
-//! the open connections, those picked or the whole board, and as far as
-//! chosen: its run is [`super::candidates_card`]'s or
-//! [`super::improve_card`]'s; **Fix faulty** lays again the tracks
-//! Design Check finds fault with. Below, Sketch and Paint layer. See [`ecad_core::connections`].
+//! Two of the Route activity's cards. Options: every choice, as rows of
+//! icons: what the Route button routes, how far, what may change and whether
+//! it's laid when done ([`super::route_button`]); track angles, the engine,
+//! pushing copper aside, vias in pads ([`super::engine_row`]); and what's
+//! shown (the ratsnest bundled, crowded areas shaded, the new router's
+//! ghost). The buttons are in the Actions card between the two
+//! ([`super::route_actions`]). Connections: how routable the placement is
+//! (connections still to route, how many cross, their length, and how that
+//! changed with the last move), then the bundles and the connections still
+//! to route. Click one to pick it (light its net and look at it), Shift- or
+//! Cmd-click to pick more, double-click to start routing from it by hand.
+//! Below, lengths, swaps and nudges. See [`ecad_core::connections`].
 
 use super::cards::{card, fold_heading, summary};
 use super::engine_row::option_row;
 use super::rules_panel::quiet;
-use super::segmented::{
-    action_button, action_button_at, choice_icon, toggles, Choice, SEGMENT_PAD,
-};
+use super::segmented::{choice_icon, toggles, Choice, SEGMENT_PAD};
 use super::*;
 use ecad_core::connections::{Connection, Connections, End, Routability};
 
@@ -57,8 +53,8 @@ impl SheetView {
         self.derived().connections.routability()
     }
 
-    /// The Options card: how routes are laid and what's shown. A card of its
-    /// own, so folding Connections leaves it be.
+    /// The Options card: every choice of the Route activity, and no button
+    /// that does anything (those are [`super::route_actions`]'s).
     pub(crate) fn routing_options_card(&self, cx: &mut Context<Self>) -> Div {
         let open = self.open.routing_options;
         let card = card().child(fold_heading(
@@ -104,11 +100,11 @@ impl SheetView {
                 cx.notify();
             },
         );
-        card.child(self.angles_row(cx))
+        card.child(self.route_rows(cx))
+            .child(self.angles_row(cx))
             .child(self.engine_row(cx))
             .child(self.push_aside_row(cx))
             .child(self.vias_in_pads_row(cx))
-            .children(self.rematch_row(cx))
             .child(option_row("Show", shown))
     }
 
@@ -133,84 +129,22 @@ impl SheetView {
         if !self.open.connections {
             return card;
         }
-        let faulty = self.faulty_routes();
-        let widen = self.faulty_widenings(&faulty).len();
-        let faulty = faulty.len() + widen;
-        // While a run is listed, how that's going stands where the Route
-        // button and its choices do.
-        let progress = self
-            .candidates_progress(cx)
-            .or_else(|| self.improve_progress(cx));
-        let improving = self.improving.is_some();
         let picked = !self.picked_connections.is_empty();
-        let offer = progress.is_none() && self.can_improve();
-        let route = offer.then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.0))
-                .child(self.route_rows(cx))
-                .child(self.route_go(cx))
-        });
-        let others = (picked || (faulty > 0 && !improving)).then(|| {
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(6.0))
-                .children(picked.then(|| {
-                    action_button(cx, "route-pick-none", "Select none", false, |this, cx| {
-                        this.picked_connections.clear();
-                        this.board_pad = None;
-                        cx.notify();
-                    })
-                }))
-                .children((faulty > 0 && !improving).then(|| {
-                    action_button_at(
-                        cx,
-                        "fix-faulty",
-                        0,
-                        format!("Fix {faulty} faulty"),
-                        false,
-                        |this, cx| this.fix_faulty(cx),
-                    )
-                    .tooltip(super::help::help_tip(
-                        "Fix faulty",
-                        "Lay again the tracks Design Check finds fault with, and widen narrow ones.",
-                    ))
-                }))
-        });
-        let shortens = improving && !self.improve_routes();
-        let lay_when_done =
-            ((offer || progress.is_some()) && !shortens).then(|| self.lay_when_done_row(cx));
-        let hint = (offer && !connections.list.is_empty() && !picked)
+        let hint = (!connections.list.is_empty() && !picked)
             .then(|| quiet("Click nets to pick them (Shift or Cmd for more).".into()));
         // What would change the board, and so drop what Improve has found, is
-        // put away until that's kept or put away; but not the Stop of a job
-        // going, or a Sketch or suggestions already there.
+        // put away until that's kept or put away; but not the list of a Swap
+        // all going.
+        let improving = self.improving.is_some();
         let swaps = !improving || self.job_going(super::swap_card::SWAPPING);
-        let suggest = !improving || self.sketch.is_some() || self.suggesting.is_some();
         // Three noughts say no more than "Nothing left to route."
         let strip = (routability.unrouted > 0).then(|| self.routability_strip(routability));
         card.children(strip)
             .child(self.connection_rows(connections, cx))
-            .children(progress)
-            .children(route)
-            .children(others)
-            .children(lay_when_done)
             .children(hint)
-            .children(self.candidates_section(cx))
-            .children(self.improve_section())
-            .children(
-                self.lay_note
-                    .clone()
-                    .filter(|_| !self.swap_noted())
-                    .map(quiet),
-            )
             .children(self.lengths_section(cx))
             .children(swaps.then(|| self.swaps_section(cx)).flatten())
             .children((!improving).then(|| self.nudges_section(cx)).flatten())
-            .children(suggest.then(|| self.suggest_section(cx)))
     }
 
     /// Pick `keys` (a row's connections): on their own, or with `adding`,

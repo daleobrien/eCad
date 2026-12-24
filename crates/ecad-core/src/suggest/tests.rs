@@ -831,3 +831,36 @@ fn rip_up_leaves_pushing_layings_be() {
     let offered = super::rip_up::in_the_way(Pt::new(5.0, 0.0), 0, &nets, &laid);
     assert_eq!(offered, vec![2]);
 }
+
+#[test]
+fn a_route_ending_at_a_taken_up_routes_via_goes_with_it() {
+    // Three routes of one net: the second ends at the first's via, the
+    // third at the second's; and one of another net over the first's via.
+    let laying = |points: &[(f64, f64)], via: Option<(f64, f64)>| {
+        let r = router(&[]);
+        let mut laying =
+            route_with(&r, &setup(5.0), |_| Style::Diagonal, request()).expect("routed");
+        laying.tracks[0].points = points.iter().map(|&(x, y)| Pt::new(x, y)).collect();
+        laying.vias = via
+            .map(|(x, y)| crate::board::Via {
+                id: Uuid::new_v4(),
+                at: Pt::new(x, y),
+                diameter: 0.6,
+                drill: 0.3,
+                span: None,
+                net: None,
+            })
+            .into_iter()
+            .collect();
+        laying
+    };
+    let first = laying(&[(0.0, 0.0), (5.0, 0.0)], Some((5.0, 0.0)));
+    let second = laying(&[(5.0, 0.0), (5.0, 9.0)], Some((5.0, 9.0)));
+    let third = laying(&[(9.0, 9.0), (5.0, 9.0)], None);
+    let other = laying(&[(5.0, 0.0), (9.0, 0.0)], None);
+    let laid = [Some(&first), Some(&second), Some(&third), Some(&other)];
+    let nets = [Some(0), Some(0), Some(0), Some(1)];
+    assert_eq!(rip_up::leaning(&[0], &nets, &laid), vec![1, 2]);
+    assert_eq!(rip_up::leaning(&[1], &nets, &laid), vec![2]);
+    assert!(rip_up::leaning(&[2], &nets, &laid).is_empty());
+}

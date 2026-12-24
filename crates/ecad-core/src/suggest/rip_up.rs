@@ -1,7 +1,8 @@
 //! Rip-up and retry (R11): a second way of routing connections in turn.
 //! A connection that fails takes up the routes laid earlier in the same
 //! run that are in its way, is routed first, and they are laid again
-//! after it. That's kept only when every one of them routes again, so it
+//! after it (and with them any route ending at a via of theirs). That's
+//! kept only when every one of them routes again, so it
 //! never makes the board worse and never loops. Copper already on the
 //! board is never taken up.
 //!
@@ -15,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use super::{end_pads, grow, joined, plan_connection_in, Pours, Request, Suggestion, Why};
+use crate::board::Via;
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
 use crate::engine::neck::may_narrow;
@@ -140,10 +142,15 @@ impl<'a> Pass<'a> {
                 let Some(at) = self.failed[i].as_ref().and_then(|w| w.at) else {
                     break;
                 };
-                let blockers = in_the_way(at, i, &self.nets, &self.laid);
-                if blockers.is_empty() {
+                let mut blockers = in_the_way(at, i, &self.nets, &self.laid);
+                let laid: Vec<_> = self.laid.iter().map(Option::as_ref).collect();
+                let leaning = leaning(&blockers, &self.nets, &laid);
+                // One that pushed copper aside can't be taken up.
+                let stays = |j: &usize| laid[*j].is_some_and(|l| !l.shoved.is_empty());
+                if blockers.is_empty() || leaning.iter().any(stays) {
                     break;
                 }
+                blockers.extend(leaning);
                 // Take them up in the order they were laid.
                 let up: Vec<usize> = self
                     .order
@@ -357,6 +364,42 @@ pub(super) fn in_the_way(
         .take(tuning::current().rip_up.at_once)
         .map(|(_, j)| j)
         .collect()
+}
+
+/// The routes in `laid` that end at a via of one of `up`, or of another
+/// that does (`engine/share.rs`): with that via taken up they'd come loose,
+/// so they go with it.
+pub(super) fn leaning(
+    up: &[usize],
+    nets: &[Option<usize>],
+    laid: &[Option<&Laying>],
+) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    let mut from = up.to_vec();
+    while let Some(j) = from.pop() {
+        let Some(owner) = laid[j] else { continue };
+        for (k, laying) in laid.iter().enumerate() {
+            let Some(laying) = laying else { continue };
+            if k == j || nets[k] != nets[j] || up.contains(&k) || out.contains(&k) {
+                continue;
+            }
+            let ends = |via: &Via| {
+                laying.tracks.iter().any(|t| {
+                    let ends = [t.points.first(), t.points.last()];
+                    via.on(t.layer)
+                        && ends
+                            .into_iter()
+                            .flatten()
+                            .any(|p| p.distance(via.at) <= via.diameter / 2.0)
+                })
+            };
+            if owner.vias.iter().any(ends) {
+                out.push(k);
+                from.push(k);
+            }
+        }
+    }
+    out
 }
 
 /// How far `laying`'s copper comes to `at`, from its edges, millimetres.

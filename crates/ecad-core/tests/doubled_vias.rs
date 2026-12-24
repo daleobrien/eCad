@@ -5,16 +5,22 @@
 //! laid again. Design Check flags two vias of one net too close. A route
 //! that changes layer into a pad uses a via of its net already in the pad,
 //! wherever in it; and Trim Dead Copper merges two vias of one net in one
-//! pad into one in the pad's middle, their stubs gone.
+//! pad into one in the pad's middle, their stubs gone. Two routes to one
+//! pad share a via outside it too, and neither, laid again, leaves the
+//! other loose.
 
 mod common;
 
 use std::collections::HashMap;
 
 use common::{board_of, errors, part, placement, pour_board, pour_footprints, SMD};
+use ecad_core::engine::{RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Size};
-use ecad_core::suggest::{plan_route, put, reroute_each, Request, Reroute};
+use ecad_core::suggest::{
+    plan_route, plan_route_with, put, reroute, reroute_each, Request, Reroute,
+};
+use ecad_core::topo::Steer;
 use ecad_core::trim::trim_dead_copper;
 use ecad_core::{BoardCopper, CopperLayer, Netlist, Pt, Track, Via};
 use uuid::Uuid;
@@ -271,4 +277,118 @@ fn trimming_merges_two_vias_in_a_pad_into_one_in_its_middle() {
         unrouted
     );
     assert!(errors(&drawing, &footprints).is_empty());
+}
+
+/// A board with a bottom pad on each side of the top pad, all on one net,
+/// far enough apart that a track can't reach the top pad without a via, and
+/// vias kept out of pads.
+fn three_pads() -> (Drawing, HashMap<String, Footprint>) {
+    let pads = [(SMD, TOP), (SMD, SWITCH), (SMD, Pt { x: 40.0, y: 32.0 })];
+    let mut drawing = pour_board(&pads, false, Vec::new());
+    let page = drawing.board_page_index().unwrap();
+    let board = drawing.pages[page].board.as_mut().unwrap();
+    board.vias_in_pads = false;
+    for placement in &mut board.placements[1..] {
+        placement.side = Some(CopperLayer::Bottom);
+    }
+    (drawing, pour_footprints())
+}
+
+/// How many connections the board has still to route.
+fn open(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> usize {
+    BoardCopper::new(drawing, footprints).unrouted().len()
+}
+
+/// The three pads joined, each to the top one, by `engine`.
+fn both_to_the_top(engine: &'static dyn RouteEngine) -> (Drawing, HashMap<String, Footprint>) {
+    let (mut drawing, footprints) = three_pads();
+    let netlist = Netlist::new(&drawing);
+    let steer = Steer::default().with_engine(Some(engine));
+    for from in [SWITCH, Pt::new(40.0, 32.0)] {
+        // From the top pad and to it, so both ends are tried.
+        let request = if from == SWITCH {
+            Request { from, ..request() }
+        } else {
+            Request {
+                from: TOP,
+                to: from,
+                ..request()
+            }
+        };
+        let laying =
+            plan_route_with(&drawing, &footprints, &netlist, request, steer).expect("routed");
+        put(&mut drawing, &laying);
+    }
+    (drawing, footprints)
+}
+
+#[test]
+fn two_routes_to_one_pad_share_a_via_outside_it() {
+    for engine in [&TOPOLOGICAL as &dyn RouteEngine, &MAZE] {
+        let (drawing, footprints) = both_to_the_top(engine);
+        let vias = &board_of(&drawing).vias;
+        assert_eq!(vias.len(), 1, "{}: {vias:?}", engine.name());
+        assert_eq!(open(&drawing, &footprints), 0);
+        assert!(errors(&drawing, &footprints).is_empty());
+    }
+}
+
+#[test]
+fn laying_a_route_again_never_leaves_one_at_its_via_loose() {
+    let (drawing, footprints) = both_to_the_top(&TOPOLOGICAL);
+    let board = board_of(&drawing);
+    let copper = BoardCopper::new(&drawing, &footprints);
+    assert_eq!(board.routes.len(), 2);
+    for route in &board.routes {
+        let again = Reroute::of(board, &copper, route.tracks[0]).expect("a route");
+        let list = std::slice::from_ref(&again);
+        let (after, _) =
+            reroute_each(&drawing, &footprints, list, None, &mut || true).expect("laid again");
+        assert_eq!(open(&after, &footprints), 0);
+        assert!(errors(&after, &footprints).is_empty());
+        let after = reroute(&drawing, &footprints, list, &mut || true).expect("laid again");
+        assert_eq!(open(&after, &footprints), 0);
+        assert_eq!(board_of(&after).vias.len(), 1);
+    }
+}
+
+#[test]
+fn a_shared_via_joins_the_right_one_of_two_stacked_pads() {
+    // A pad on each face at one spot, and the switch's on the bottom: the
+    // switch is routed to the top one, by a via; then the bottom one is
+    // joined to that via, not the top one to it again.
+    for engine in [&TOPOLOGICAL as &dyn RouteEngine, &MAZE] {
+        let mut drawing = pour_board(&[(SMD, TOP), (SMD, SWITCH), (SMD, TOP)], false, Vec::new());
+        let footprints = pour_footprints();
+        let page = drawing.board_page_index().unwrap();
+        let board = drawing.pages[page].board.as_mut().unwrap();
+        board.vias_in_pads = false;
+        for placement in &mut board.placements[1..] {
+            placement.side = Some(CopperLayer::Bottom);
+        }
+        let mut laid = drawing.clone();
+        laid.pages[page].board.as_mut().unwrap().placements.pop();
+        let steer = Steer::default().with_engine(Some(engine));
+        let netlist = Netlist::new(&drawing);
+        let first =
+            plan_route_with(&laid, &footprints, &netlist, request(), steer).expect("routed");
+        put(&mut drawing, &first);
+        assert_eq!(board_of(&drawing).vias.len(), 1);
+        if open(&drawing, &footprints) == 0 {
+            // The way to the via ran over the bottom pad.
+            continue;
+        }
+        let stacked = Request {
+            from: TOP,
+            ..request()
+        };
+        let second =
+            plan_route_with(&drawing, &footprints, &netlist, stacked, steer).expect("routed");
+        put(&mut drawing, &second);
+        assert_eq!(open(&drawing, &footprints), 0, "{}", engine.name());
+        // Maze's first via is midway along, farther than a via is worth.
+        let vias = if engine.id() == "maze" { 2 } else { 1 };
+        assert_eq!(board_of(&drawing).vias.len(), vias, "{}", engine.name());
+        assert!(errors(&drawing, &footprints).is_empty());
+    }
 }

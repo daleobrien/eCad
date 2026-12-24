@@ -75,6 +75,9 @@ pub struct Router {
     /// Copper a route may come right up to but never over, as a keep-out
     /// ([`Router::squeezing`]).
     squeezed: Squeezed,
+    /// Tracks and vias, by id, that only hold room for a route to come
+    /// ([`Router::hold`]).
+    held: HashSet<Uuid>,
     /// Free spaces worked out round its copper, for maps to share.
     spaces: SpaceMemo,
     /// The board's outline, which shaped copper keeps inside
@@ -130,6 +133,7 @@ impl Router {
             nets,
             names,
             squeezed: Squeezed::default(),
+            held: HashSet::new(),
             spaces: SpaceMemo::default(),
             outline: Vec::new(),
         }
@@ -184,6 +188,19 @@ impl Router {
     pub(crate) fn add(&mut self, tracks: &[Track], vias: &[Via], pad: usize) {
         let group = self.copper.group[pad];
         self.add_in(tracks, vias, group);
+    }
+
+    /// [`Router::add`], for copper that only holds room for a route to
+    /// come: gone round as any is, but not there for a route to end at.
+    pub(crate) fn hold(&mut self, tracks: &[Track], vias: &[Via], pad: usize) {
+        self.held.extend(tracks.iter().map(|t| t.id));
+        self.held.extend(vias.iter().map(|v| v.id));
+        self.add(tracks, vias, pad);
+    }
+
+    /// Whether the track or via `id` only holds room ([`Router::hold`]).
+    pub(crate) fn holds(&self, id: &Uuid) -> bool {
+        self.held.contains(id)
     }
 
     /// Add `tracks` and `vias` to connected group `group`, as

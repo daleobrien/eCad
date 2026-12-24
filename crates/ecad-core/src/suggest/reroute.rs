@@ -8,7 +8,8 @@
 //! to a pour. The new way is kept only when it costs less than the old
 //! (its length, vias and bends), unless the old copper breaks a rule that
 //! laying it again could put right. Fix faulty ([`reroute_each`]) lays its
-//! routes again whatever they cost.
+//! routes again whatever they cost. Either way a route keeps its old copper
+//! where another ends at a via of its and the new way would leave it loose.
 //!
 //! A run can also go from a pad into a pour of its net and stop there (a
 //! stub, perhaps with a via at its end). Laid again, it joins the pad to a
@@ -21,7 +22,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::cost::bends;
-use super::{joined, plan_connection_along, Pours, Request, Why};
+use super::{end_pads, joined, plan_connection_along, Pours, Request, Why};
 use crate::board::{Board, CopperLayer, Track};
 use crate::board_copper::BoardCopper;
 use crate::checks::{Fix, Issue};
@@ -456,12 +457,63 @@ struct Old<'a> {
     judge: bool,
 }
 
+/// [`lay_again`], except that a via of its old copper another route ends
+/// at must still be joined to it after: if not, `now` is left as it was,
+/// and the old copper is to be kept (`true`), or with no `old` to judge
+/// it by, that's why there's no way.
+fn relay(
+    now: &mut Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    pours: &mut Pours,
+    re: &Reroute,
+    steer: Steer<'_>,
+    old: Option<Old<'_>>,
+) -> Result<bool, Why> {
+    let page = now.board_page_index();
+    let board = page.and_then(|page| now.pages[page].board.as_ref());
+    let shared: Vec<Uuid> = board
+        .into_iter()
+        .flat_map(|board| &board.vias)
+        .filter(|via| re.vias.contains(&via.id))
+        .map(|via| via.id)
+        .collect();
+    if shared.is_empty() {
+        return lay_again(now, footprints, netlist, pours, re, steer, old);
+    }
+    let before = now.clone();
+    if lay_again(now, footprints, netlist, pours, re, steer, old)? {
+        return Ok(true);
+    }
+    let copper = pours.with_copper(now, footprints).1;
+    let first_via = copper.track_base() + copper.tracks.len();
+    let vias = || copper.vias.iter().enumerate();
+    let end = end_pads(copper, re.from, re.to).0.or_else(|| {
+        let at = vias().find(|(_, via)| via.at.distance(re.from) < 1e-6);
+        at.map(|(v, _)| first_via + v)
+    });
+    let joined = end.is_some_and(|end| {
+        vias()
+            .filter(|(_, via)| shared.contains(&via.id))
+            .all(|(v, _)| copper.group[first_via + v] == copper.group[end])
+    });
+    if joined {
+        return Ok(false);
+    }
+    *now = before;
+    pours.changed();
+    match old {
+        Some(_) => Ok(true),
+        None => Err(Why::plain("Another route ends at its via")),
+    }
+}
+
 /// Lay `re` again on `now` (its old copper already taken away): nothing
 /// when the board joins its ends without it, else the cheapest way. A run
 /// into a pour joins its pad to the nearest pad that pour joins, and is
 /// laid only when that costs less than it did: `true` says to keep the old
 /// copper (put it back). So is a run between pads when `old` is given.
-fn relay(
+fn lay_again(
     now: &mut Drawing,
     footprints: &HashMap<String, Footprint>,
     netlist: &Netlist,

@@ -11,7 +11,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use super::candidates::figures_of;
-use super::rip_up::{distance, net_of};
+use super::rip_up::{distance, leaning, net_of};
 use super::{grow, joined, plan_connection_in, put, Pours, Request, Suggestion, Why};
 use crate::connections::End;
 use crate::engine::neck::may_narrow;
@@ -249,11 +249,32 @@ impl<'a> Search<'a> {
             .filter(|(d, _)| *d <= tuning::current().best.mcts_reach)
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let laid: Vec<Option<&Laying>> = was
+            .iter()
+            .map(|w| match w {
+                Was::Laid(laying) => Some(&**laying),
+                _ => None,
+            })
+            .collect();
         for (_, j) in near {
             if knot.len() >= MCTS_KNOT {
                 break;
             }
+            if knot.contains(&j) {
+                continue;
+            }
+            // Those ending at a via of its are laid again with it, or it
+            // stays.
+            let with: Vec<usize> = leaning(&[j], &nets, &laid)
+                .into_iter()
+                .filter(|k| !knot.contains(k))
+                .collect();
+            let stays = |k: &usize| laid[*k].is_some_and(|l| !l.shoved.is_empty());
+            if knot.len() + 1 + with.len() > MCTS_KNOT || with.iter().any(stays) {
+                continue;
+            }
             knot.push(j);
+            knot.extend(with);
         }
         // The base: every route outside the knot put.
         let mut base = drawing.clone();

@@ -40,12 +40,18 @@ pub(crate) fn end_pads(copper: &BoardCopper, a: Pt, b: Pt) -> (Option<usize>, Op
 }
 
 /// The copper layers (a bitmask) of the pads a connection from `a` to `b`
-/// joins (see [`end_pads`]); the top for an end that isn't a pad.
+/// joins (see [`end_pads`]); a via's for an end at one that isn't a pad
+/// (a route laid to another's via), else the top.
 pub(crate) fn end_layers(copper: &BoardCopper, a: Pt, b: Pt) -> (u32, u32) {
     let (x, y) = end_pads(copper, a, b);
-    let layers =
-        |p: Option<usize>| p.map_or(layer_bit(CopperLayer::Top), |p| copper.pads[p].layers);
-    (layers(x), layers(y))
+    let layers = |pad: Option<usize>, at: Pt| match pad {
+        Some(p) => copper.pads[p].layers,
+        None => {
+            let via = copper.vias.iter().find(|via| via.at.distance(at) < 1e-6);
+            via.map_or(layer_bit(CopperLayer::Top), |via| via.layers())
+        }
+    };
+    (layers(x, a), layers(y, b))
 }
 
 /// Where a route ending at pad `pad` ends when a via of the pad's net is

@@ -61,7 +61,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 ## Names that don't say where they live
 
 - Routing: `topo/` (the new router's map), `engine/` (engines: Topological,
-  Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`; `neck.rs` narrow ends at tight pads, `overlap.rs` a via in pads overlapping on opposite faces,
+  Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`; `neck.rs` narrow ends at tight pads, `overlap.rs` a via in pads overlapping on opposite faces, `share.rs` a route ended at its net's via to save one,
   `cost.rs` what a routing costs, `along.rs` a route by a given way),
   `request/` (one connection asked for, and `why.rs`, why it can't be routed), `suggest/`
   (Suggest, Compare's `candidates`, whose ways run at once in `crew.rs`, Sketch, Paint, rip-up, bus, tree search,

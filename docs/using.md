@@ -1622,6 +1622,14 @@ the same control: a grey strip with the chosen option raised in white.
   all), named in its tooltip. The choice is remembered for next time in the app, not
   saved with the drawing. A connection that's cheaper through a copper pour
   still joins through the pour, whichever engine is chosen.
+- **One via for two routes.** Where an earlier route has a via on its way
+  to a pad, a later route to that pad ends at the via when that saves one of
+  its own and is the cheaper way, so a pad doesn't get two vias side by
+  side. The router does this wherever it lays a route (Route, Suggest,
+  Improve, Re-route); Sketch and Nudge keep to the line you drew. To put
+  right two vias left by an older version, select a track of one and
+  **Re-route** it. Delete the route the via belongs to and the other is left
+  open there: the ratsnest shows it.
 - **Vias in pads.** The **Vias in pads** row, in the **Route** activity's
   **Options** card, says whether the router may put a via in a pad: a via in a
   pad (allowed, as it is to begin with), or beside one on a short track.

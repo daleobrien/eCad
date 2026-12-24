@@ -1,7 +1,7 @@
 //! The Route activity's Actions card, between Options and Connections:
 //! every button that does something to the whole board or what's picked.
 //! The Route button ([`super::route_button`]) and after it, in the same row,
-//! an icon for each of the others there's something for: Re-route to match
+//! the others, all icons, those there's something for: Re-route to match
 //! ([`super::rematch_row`]), Swap all, Sketch, Paint layer, Fix faulty and
 //! Select none, with how many it would do on its corner. While a run is
 //! listed how that's going stands in Route's place, with its own buttons
@@ -9,15 +9,13 @@
 //! came of the last one. A button for one swap, nudge or length stays on its
 //! row in Connections. It doesn't fold, so the buttons are always there.
 
-use super::activity_bar::badge_dot;
+use super::activity_bar::count_dot;
 use super::cards::{card, small_icon};
 use super::rules_panel::quiet;
 use super::*;
 
-/// How high the buttons are.
-pub(super) const ACTION_HEIGHT: f32 = 28.0;
-/// How wide those that are only an icon are: five fit beside Route.
-const ICON_WIDTH: f32 = 26.0;
+/// How wide and high the buttons are: all seven fit in a row.
+const ACTION_SIZE: f32 = 28.0;
 
 impl SheetView {
     /// The Actions card.
@@ -154,7 +152,7 @@ pub(super) enum Look {
     Lit,
     /// With how many it would do on its top right corner.
     Count(usize),
-    /// The same in red: how many are wrong.
+    /// The same in pale red: how many are wrong.
     Wrong(usize),
 }
 
@@ -172,8 +170,8 @@ pub(super) fn action_icon(
     let view = cx.entity().downgrade();
     let on = matches!(look, Look::Lit);
     let count = match look {
-        Look::Count(n) => Some(badge_dot(n, false)),
-        Look::Wrong(n) => Some(badge_dot(n, true)),
+        Look::Count(n) => Some(count_dot(n, palette::COUNT_BG, palette::INK)),
+        Look::Wrong(n) => Some(count_dot(n, palette::COUNT_WRONG_BG, palette::COUNT_WRONG)),
         Look::Plain | Look::Lit => None,
     };
     let (edge, ground) = match on {
@@ -192,13 +190,12 @@ pub(super) fn action_icon(
         .border_color(rgb(edge))
         .bg(rgb(ground))
         .hover(|s| s.border_color(rgb(palette::ACCENT)))
-        .child(small_icon(icon, 16.0, rgb(palette::INK)));
+        .child(small_icon(icon, 18.0, rgb(palette::INK)));
     div()
         .id(id)
         .relative()
         .flex_none()
-        .w(px(ICON_WIDTH))
-        .h(px(ACTION_HEIGHT))
+        .size(px(ACTION_SIZE))
         .cursor_pointer()
         // Only an icon shows; say what it is to VoiceOver and the like.
         .role(gpui::Role::Button)

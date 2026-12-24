@@ -2814,3 +2814,9 @@ history.
 - Route's icon is a winding track with a longer way over the top, fainter (`Icon::RouteWays`; `icons_actions::faint_shape` is the first part of an icon in a second strength), in place of `Icon::Play`. The line under the Engine row, that Route tries them all, is gone.
 - The other actions are icons in one row after Route (`route_actions::action_icon`): `Icon::Rematch` and `Icon::Fix` with a count on the corner, `Icon::SwapPins`, `Icon::Pencil`, `Icon::Paint`, `Icon::SelectNone`. A pad's and the Route tool's cards keep Sketch and Paint layer in words.
 - No saved field.
+
+### 2026-12-25 — Route is an icon too
+
+- The Route button is an icon like those after it, with how many connections it would route on its corner; its words ("Route 21", "Route board") are its tooltip's title. `candidates_card::route_button` is gone for `route_actions::action_icon`. With no words all seven actions fit in one row.
+- The counts are grey, and of faulty tracks pale red (`activity_bar::count_dot`), as blue and red together drew the eye off the buttons.
+- No saved field.

@@ -19,9 +19,9 @@
 #[cfg(test)]
 mod tests;
 
-use super::candidates_card::route_button;
 use super::connections_panel::picked;
 use super::engine_row::option_row;
+use super::route_actions::{action_icon, Look};
 use super::segmented::{choice_icon, chooser, toggles, Choice, SEGMENT_PAD};
 use super::*;
 use crate::route_choice::{RouteChoice, Until, What};
@@ -135,7 +135,7 @@ impl SheetView {
         }
     }
 
-    /// What the button says; `None` when there's nothing for it to do.
+    /// What the button does, as its tooltip names it; `None` when there's nothing for it to do.
     pub(crate) fn route_label(&self) -> Option<String> {
         let what = self.route_what();
         let wanted = self.wanted_of(what).len();
@@ -348,12 +348,18 @@ impl SheetView {
                 "Route what's chosen in Options every way, improve the best, then combine it with the others. Nothing changes until you keep it."
             }
         };
-        Ok(route_button(
-            cx,
+        // Its count is of connections; laying routes again has none.
+        let look = match (self.route_what(), self.wanted_of(self.route_what()).len()) {
+            (What::Board, _) | (_, 0) => Look::Plain,
+            (_, n) => Look::Count(n),
+        };
+        let title = (label, tip);
+        Ok(action_icon(
             "route",
             Icon::RouteWays,
-            label,
-            ("Route", tip),
+            look,
+            title,
+            cx,
             |this, cx| this.start_route(cx),
         ))
     }

@@ -66,6 +66,10 @@ pub(crate) mod palette {
     pub(crate) const SUCCESS: u32 = 0x2e8b57;
     pub(crate) const SUCCESS_BG: u32 = 0xe6f4ea;
     pub(crate) const ERROR_BG: u32 = 0xfdeaea;
+    /// A count on a button's corner, and one of what's wrong.
+    pub(crate) const COUNT_BG: u32 = 0xd8d8d8;
+    pub(crate) const COUNT_WRONG_BG: u32 = 0xf9d6d6;
+    pub(crate) const COUNT_WRONG: u32 = 0xa82424;
 
     pub(crate) const BOARD_EDGE_SWATCH: u32 = 0x29384a;
     pub(crate) const BOARD_HOLES_SWATCH: u32 = 0xefece6;

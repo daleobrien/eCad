@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (Route, then an icon for each of Re-route to match, Swap all, Sketch, Paint layer, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Re-route to match, Swap all, Sketch, Paint layer, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -1322,7 +1322,7 @@ the same control: a grey strip with the chosen option raised in white.
   Shift- or Cmd-click to pick more; **Esc** or **Select none** lets them
   go, and double-clicking a row starts routing from it by hand. **Route**
   routes the picked connections (else those of the board's selection,
-  else every one still to route; the button says how many, "Route 21")
+  else every one still to route; the number on the button says how many)
   with every engine every way, and shows the best as ghosts (see
   Candidates); the icons in Options make it do more or less (see What Route
   does). **Fix faulty** (shown when there are
@@ -1559,8 +1559,10 @@ the same control: a grey strip with the chosen option raised in white.
     with Whole board laid routes always change, and with Selected pins
     never do, as a swap can move other nets.
 
-  The button says what it will do: **Route 21**, **Route again** (a
-  selected route), **Route board**, or **Improve** with nothing left open.
+  The number on the button is how many connections it will route. Hover it
+  for what it will do: **Route 21**, **Route again** (a selected route),
+  **Route board**, or **Improve** with nothing left open; the last three
+  have no number.
   With nothing for it to do, the card says why instead. In ⌘K, **Route, as
   chosen in the card** is the button, **Improve routing** is the same but
   goes on to Improve at least, and there's one to change each choice.

@@ -215,6 +215,11 @@ pub(super) fn badge_dot(n: usize, alarming: bool) -> Div {
     } else {
         palette::ACCENT
     };
+    count_dot(n, fill, palette::WHITE)
+}
+
+/// A small count in `ink` on `fill`.
+pub(super) fn count_dot(n: usize, fill: u32, ink: u32) -> Div {
     let text = if n > 99 {
         "99+".to_string()
     } else {
@@ -226,7 +231,7 @@ pub(super) fn badge_dot(n: usize, alarming: bool) -> Div {
         .px(px(3.0))
         .rounded(px(6.0))
         .bg(rgb(fill))
-        .text_color(rgb(palette::WHITE))
+        .text_color(rgb(ink))
         .text_size(px(9.0))
         .flex()
         .items_center()

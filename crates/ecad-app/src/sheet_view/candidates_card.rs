@@ -11,7 +11,7 @@
 //! or press ↑ ↓, to see it instead; **Lay** (or Return) lays every
 //! connection the one shown routed, as one undo.
 //!
-//! The Route button ([`route_button`], [`SheetView::candidate_buttons`])
+//! The Route button ([`super::route_button`], [`SheetView::candidate_buttons`])
 //! goes through four states, and while it runs the board shows the routing
 //! as it goes ([`SheetView::routes_shown`]): the first way growing, then the
 //! best way found so far. Idle: **Route 21**. After that how the run is
@@ -27,9 +27,8 @@
 #[cfg(test)]
 mod tests;
 
-use super::cards::{card, fold_heading, small_icon, summary};
+use super::cards::{card, fold_heading, summary};
 use super::engine_row::option_row;
-use super::route_actions::ACTION_HEIGHT;
 use super::rules_panel::quiet;
 use super::run_progress::{run_progress, Going, Stage};
 use super::segmented::{action_button_at, choice_icon, chooser, Choice};
@@ -646,49 +645,6 @@ impl SheetView {
         );
         Some(out)
     }
-}
-
-/// The least the Route button takes; it has what the icons after it leave.
-const ROUTE_WIDTH: f32 = 112.0;
-
-/// The Route button, with nothing running.
-pub(crate) fn route_button(
-    cx: &Context<SheetView>,
-    id: &'static str,
-    icon: Icon,
-    label: String,
-    (title, tip): (&'static str, &'static str),
-    on: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex()
-        .flex_1()
-        .items_center()
-        .justify_center()
-        .gap(px(4.0))
-        .min_w(px(ROUTE_WIDTH))
-        .h(px(ACTION_HEIGHT))
-        .px(px(4.0))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(rgb(palette::BORDER))
-        .bg(rgb(palette::WHITE))
-        .overflow_hidden()
-        .cursor_pointer()
-        .text_sm()
-        .text_color(rgb(palette::INK))
-        .hover(|s| s.border_color(rgb(palette::ACCENT)))
-        .child(small_icon(icon, 18.0, rgb(palette::INK)))
-        .child(div().truncate().child(label))
-        .tooltip(super::help::help_tip(title, tip))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                on(this, cx);
-                cx.notify();
-            }),
-        )
 }
 
 /// Widths of the table's number columns: routed, mm, vias, score.

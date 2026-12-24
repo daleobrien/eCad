@@ -2753,3 +2753,9 @@ history.
 - A track now also meets a via, pad or track it's joined to where their copper overlaps with no corner there, at the point it comes nearest (`trim::overlaps`, `nearest_place`); a via counts such tracks, and pads its ring is on. Two vias too close aren't merged when that would leave a track loose from one's ring.
 - No saved field.
 - Tests: `tests/trim_overlaps.rs`.
+
+### 2026-12-24 — Improve's effort as icons
+
+- **Quick** and **Thorough** are dials, a quarter and three quarters full (`Icon::EffortQuick`, `Icon::EffortThorough`), named in their tooltips. They stand beside the **Improve** button on a row of its own in the Connections card, under Route's (`SheetView::improve_row`), with no "Improve" label. The button takes the width of an option's name (`engine_row::NAME_W`), so the dials line up with the Options card's icons.
+- No saved field.
+- Tests: none new; how it looks was checked in the app.

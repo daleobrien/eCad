@@ -1532,7 +1532,7 @@ the same control: a grey strip with the chosen option raised in white.
   When no way routes anything there is nothing to lay: the card lists
   each engine's reasons instead (a clearance one says which part to
   move, and by how much), and each way that failed is listed on its own.
-- **Improve.** **Improve**, beside Route, works on the whole board, routed
+- **Improve.** **Improve**, under Route, works on the whole board, routed
   or not. It routes what's open, then swaps pins and lays routes again,
   over and over, and keeps what makes the board as a whole better: fewer
   rules broken first, then fewer connections left to route, then a lower
@@ -1551,8 +1551,9 @@ the same control: a grey strip with the chosen option raised in white.
   back to the board as it was. A small board takes a minute or so and a large one
   many. Changing the drawing drops it; saving doesn't. It's also **Improve
   routing** in ⌘K.
-- **Quick or Thorough**, under Improve, is how hard it tries. **Quick** is
-  the above. **Thorough** does that first, then routes the whole board
+- **Quick or Thorough**, the two dials beside Improve, is how hard it tries.
+  **Quick** (a quarter full) is the above. **Thorough** (three quarters full)
+  does that first, then routes the whole board
   afresh every way Route knows, then combines the best of those boards, a
   few nets at a time, keeping what's better. It's several times the work,
   but uses every core for most of it, so on a computer with many it takes

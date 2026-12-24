@@ -80,6 +80,10 @@ pub enum Icon {
     EngineMaze,
     /// A star: Best of all, every engine tried.
     EngineBest,
+    /// A dial a quarter full: Improve set to Quick.
+    EffortQuick,
+    /// A dial three quarters full: Improve set to Thorough.
+    EffortThorough,
     /// Three lines joined into one and parted again: bundled connections.
     ShowBundle,
     /// Lines crossing over a solid spot: congestion.
@@ -193,6 +197,8 @@ impl Icon {
             Icon::EngineTopo => "Topological engine",
             Icon::EngineMaze => "Maze engine",
             Icon::EngineBest => "Best of all engines",
+            Icon::EffortQuick => "Quick",
+            Icon::EffortThorough => "Thorough",
             Icon::ShowBundle => "Bundle connections",
             Icon::ShowCongestion => "Show congestion",
             Icon::ShowRouter => "Show the new router",
@@ -552,6 +558,8 @@ pub fn paint_icon(
         | Icon::EngineTopo
         | Icon::EngineMaze
         | Icon::EngineBest
+        | Icon::EffortQuick
+        | Icon::EffortThorough
         | Icon::ShowBundle
         | Icon::ShowCongestion
         | Icon::ShowRouter

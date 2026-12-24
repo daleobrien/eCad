@@ -27,9 +27,9 @@ mod tests;
 
 use super::candidates_card::route_button;
 use super::cards::card;
-use super::engine_row::option_row;
+use super::engine_row::NAME_W;
 use super::rules_panel::quiet;
-use super::segmented::{action_button_at, chooser, Choice};
+use super::segmented::{action_button_at, choice_icon, chooser, Choice};
 use super::*;
 use ecad_core::suggest::job::improve::{Asked, ImproveJob};
 use ecad_core::suggest::job::{engine_order, percent};
@@ -94,12 +94,14 @@ impl SheetView {
         self.start_improving(None, cx);
     }
 
-    /// How hard **Improve** tries, under its button.
-    pub(crate) fn improve_effort_row(&self, cx: &mut Context<Self>) -> Div {
+    /// The **Improve** button, and beside it how hard it tries. The button
+    /// takes the room of an option's name, so the icons line up with those
+    /// in the Options card.
+    pub(crate) fn improve_row(&self, cx: &mut Context<Self>) -> Div {
         let choices = vec![
-            Choice::text("Quick", Effort::Quick)
+            Choice::shown(choice_icon(Icon::EffortQuick), Effort::Quick)
                 .tip("Quick: change the board a move at a time, until nothing helps"),
-            Choice::text("Thorough", Effort::Thorough).tip(
+            Choice::shown(choice_icon(Icon::EffortThorough), Effort::Thorough).tip(
                 "Thorough: then route it afresh every way, and combine the best of the boards. Usually routes more, and takes several times the work",
             ),
         ];
@@ -111,7 +113,20 @@ impl SheetView {
             current,
             |this, effort, cx| this.choose_improve_effort(effort, cx),
         );
-        option_row("Improve", pick)
+        let button = action_button_at(cx, "improve", 0, "Improve", false, |this, cx| {
+            this.start_improve(cx)
+        })
+        .min_w(px(NAME_W))
+        .tooltip(super::help::help_tip(
+            "Improve",
+            "Route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better: Quick or Thorough, as chosen beside it. Tracks drawn by hand stay. Nothing changes until you keep it.",
+        ));
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(button)
+            .child(pick)
     }
 
     /// Improve as hard as `effort` from the next run on, and remember it.

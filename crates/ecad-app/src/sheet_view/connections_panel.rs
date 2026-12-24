@@ -145,7 +145,7 @@ impl SheetView {
             .or_else(|| self.improve_buttons(cx));
         let improve = own_buttons.is_none() && self.can_improve();
         let improving = self.improving.is_some();
-        let shown_at_all = wanted > 0 || faulty > 0 || improve || own_buttons.is_some();
+        let shown_at_all = wanted > 0 || faulty > 0 || own_buttons.is_some();
         let route = shown_at_all.then(|| {
             let label = if wanted == connections.list.len() {
                 format!("Route all {wanted}")
@@ -177,15 +177,6 @@ impl SheetView {
                         .into_iter()
                         .collect()
                 }))
-                .children(improve.then(|| {
-                    action_button_at(cx, "improve", 0, "Improve", false, |this, cx| {
-                        this.start_improve(cx)
-                    })
-                    .tooltip(super::help::help_tip(
-                        "Improve",
-                        "Route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better: Quick or Thorough, as chosen below. Tracks drawn by hand stay. Nothing changes until you keep it.",
-                    ))
-                }))
                 .children((!self.picked_connections.is_empty()).then(|| {
                     action_button(cx, "route-pick-none", "Select none", false, |this, cx| {
                         this.picked_connections.clear();
@@ -210,7 +201,7 @@ impl SheetView {
         });
         let lay_when_done =
             (!improving && (comparing || wanted > 0)).then(|| self.lay_when_done_row(cx));
-        let effort = improve.then(|| self.improve_effort_row(cx));
+        let improve = improve.then(|| self.improve_row(cx));
         let hint = (!comparing && !improving && wanted > 0).then(|| {
             let then = if self.lay_when_done { "lays" } else { "shows" };
             quiet(format!(
@@ -221,7 +212,7 @@ impl SheetView {
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
             .children(route)
-            .children(effort)
+            .children(improve)
             .children(lay_when_done)
             .children(hint)
             .children(self.candidates_section(cx))

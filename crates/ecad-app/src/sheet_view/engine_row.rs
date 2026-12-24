@@ -183,7 +183,7 @@ impl SheetView {
 }
 
 /// The room an option's name takes, so every row's icons start in line.
-const NAME_W: f32 = 76.0;
+pub(super) const NAME_W: f32 = 76.0;
 
 /// A row of the Route activity's Options: its name, then its icons.
 pub(super) fn option_row(name: &'static str, pick: impl IntoElement) -> Div {

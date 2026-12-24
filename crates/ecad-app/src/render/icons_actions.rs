@@ -369,6 +369,18 @@ pub(crate) fn action_shape(
                 .collect();
             icon_poly(stroke, sp, &star, true);
         }
+        Icon::EffortQuick | Icon::EffortThorough => {
+            // A dial filled clockwise from the top: a quarter, or three.
+            let quarters = if icon == Icon::EffortQuick { 1.0 } else { 3.0 };
+            icon_arc(stroke, sp, 12.0, 12.0, 9.0, 0.0, pi * 2.0);
+            let steps = 30;
+            let mut wedge = vec![(12.0, 12.0)];
+            wedge.extend((0..=steps).map(|k| {
+                let a = pi / 2.0 * (1.0 - quarters * k as f32 / steps as f32);
+                (12.0 + 9.0 * a.cos(), 12.0 + 9.0 * a.sin())
+            }));
+            icon_poly(fill, sp, &wedge, true);
+        }
         Icon::ShowBundle => {
             // Three lines gathered into one and parted again.
             let s = sp_scale(sp);

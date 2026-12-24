@@ -3,8 +3,9 @@
 
 use std::rc::Rc;
 
-use super::derived::Derived;
+use super::improve_card::better::Better;
 use super::*;
+use ecad_core::derived::Derived;
 use ecad_core::pour::Fill;
 use ecad_core::suggest::Suggestion;
 
@@ -12,7 +13,9 @@ use ecad_core::suggest::Suggestion;
 pub(super) struct CanvasScene {
     drawing: Arc<Drawing>,
     page_index: usize,
-    derived: Rc<Derived>,
+    derived: Rc<super::derived::Derived>,
+    /// Improve's best board so far, drawn instead of the drawing's.
+    better: Option<Arc<Better>>,
     view: View,
     overlay: Overlay,
     /// The board as big as the view, with no sheet round it.
@@ -128,7 +131,8 @@ impl SheetView {
                     .collect()
             })
             .unwrap_or_default();
-        let board = self.board_scene(&drawing, &unfitted, cx);
+        let better = self.better_shown(cx);
+        let board = self.board_scene(&drawing, better.as_deref(), &unfitted, cx);
         // Design Check runs as you work; its marks show while its tab is open.
         let report = self.check_report();
         let checking = self.activity_open(Activity::Check);
@@ -200,6 +204,7 @@ impl SheetView {
             ghosts,
             picked_up,
             derived,
+            better,
             drawing,
         }
     }
@@ -267,6 +272,7 @@ impl SheetView {
     fn board_scene(
         &mut self,
         drawing: &Drawing,
+        better: Option<&Better>,
         unfitted: &HashSet<Uuid>,
         cx: &mut Context<Self>,
     ) -> BoardScene {
@@ -294,6 +300,20 @@ impl SheetView {
         let route = self.route_scene();
         let topo = self.topo_ghost(cx);
         let (fills, updating) = self.pour_fills(cx);
+        let (fills, updating, teardrops, lit) = match better {
+            Some(better) => (
+                better.fills.clone(),
+                false,
+                better.derived.teardrops.clone(),
+                self.net_highlight_in(better.drawing(), &better.derived.footprints),
+            ),
+            None => (
+                fills,
+                updating,
+                self.derived().teardrops.clone(),
+                self.net_highlight(),
+            ),
+        };
         BoardScene {
             labels,
             selection: self.board_selection.clone(),
@@ -308,7 +328,7 @@ impl SheetView {
             bundle_ratsnest: self.bundle_ratsnest,
             show_congestion: self.show_congestion,
             layers: self.shown_layers(),
-            lit: self.net_highlight().unwrap_or_default(),
+            lit: lit.unwrap_or_default(),
             picked_pad: self.board_pad,
             draft_preview: self.draft_preview(),
             draft_layer: self.draft.layer,
@@ -317,7 +337,7 @@ impl SheetView {
             fills,
             pour_strength: self.pour_shade.strength(updating),
             pour_hatched: self.pour_shade == pours::PourShade::Hatched,
-            teardrops: self.derived().teardrops.clone(),
+            teardrops,
             reflowing: self.reflow_ghosts(cx),
             suggested: self.routes_shown(),
             placement_ghost: self.placement_ghost(),
@@ -389,8 +409,12 @@ impl CanvasScene {
                 );
             }
             if let Some(board) = page.board.as_ref() {
+                let better = self.better.as_deref();
+                let (board, derived) = better
+                    .and_then(|better| Some((better.board()?, &better.derived)))
+                    .unwrap_or((board, &self.derived));
                 self.board
-                    .paint(board, &self.derived, endless, &self.view, window, cx);
+                    .paint(board, derived, endless, &self.view, window, cx);
             }
         }
         // Arrange's plan, faint, while its settings are open.

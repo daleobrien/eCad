@@ -80,6 +80,62 @@ fn it_runs_to_its_end_and_keep_is_one_undo_step(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_canvas_shows_the_better_board_until_its_put_away(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let before = view.update(cx, |view, _| view.drawing.clone());
+    let tracks = |view: &Entity<SheetView>, cx: &mut TestAppContext| {
+        view.update(cx, |view, cx| {
+            let better = view.better_shown(cx)?;
+            assert!(better.derived.connections.list.is_empty());
+            Some(better.board()?.tracks.clone())
+        })
+    };
+    assert!(tracks(&view, cx).is_none());
+    let job = start(&view, cx);
+    settle(cx);
+    assert!(tracks(&view, cx).is_none(), "being made ready");
+    settle(cx);
+    let shown = tracks(&view, cx).unwrap();
+    let found = job.found().unwrap();
+    let page = found.drawing.board_page_index().unwrap();
+    assert!(shown == found.drawing.pages[page].board.as_ref().unwrap().tracks);
+    assert!(!shown.is_empty());
+    view.update(cx, |view, cx| {
+        assert!(*view.drawing == *before, "only shown");
+        view.dismiss_improve();
+        assert!(view.better_shown(cx).is_none());
+    });
+}
+
+#[gpui::test]
+fn a_better_board_found_while_one_is_shown_takes_its_place(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let job = start(&view, cx);
+    settle(cx);
+    let found = job.found().unwrap();
+    // As if an earlier find were the one on the canvas.
+    let earlier = Arc::new((*found).clone());
+    view.update(cx, |view, _| {
+        let footprints = job.asked().footprints.clone();
+        let improving = view.improving.as_mut().unwrap();
+        improving.showing = better::Showing::of(earlier.clone(), footprints);
+    });
+    let shown = |view: &Entity<SheetView>, cx: &mut TestAppContext| {
+        view.update(cx, |view, cx| {
+            let better = view.better_shown(cx).unwrap();
+            std::ptr::from_ref(better.drawing())
+        })
+    };
+    assert_eq!(
+        shown(&view, cx),
+        &raw const earlier.drawing,
+        "until it's ready"
+    );
+    settle(cx);
+    assert_eq!(shown(&view, cx), &raw const found.drawing);
+}
+
+#[gpui::test]
 fn stopped_it_can_carry_on(cx: &mut TestAppContext) {
     let view = view(cx);
     let job = start(&view, cx);

@@ -58,11 +58,19 @@ impl SheetView {
         if self.board_pad.is_none() && self.net_pick.is_none() {
             return None;
         }
-        let derived = self.derived();
-        let footprints = &derived.footprints;
+        self.net_highlight_in(&self.drawing, &self.derived().footprints)
+    }
+
+    /// [`Self::net_highlight`] on `drawing`, the editor's or a better one
+    /// being shown.
+    pub(crate) fn net_highlight_in(
+        &self,
+        drawing: &Drawing,
+        footprints: &HashMap<String, Footprint>,
+    ) -> Option<NetHighlight> {
         match (self.board_pad, self.net_pick) {
-            (Some(pad), _) => NetHighlight::of_pad(self.drawing.as_ref(), footprints, pad),
-            (None, Some(item)) => NetHighlight::of_item(self.drawing.as_ref(), footprints, item),
+            (Some(pad), _) => NetHighlight::of_pad(drawing, footprints, pad),
+            (None, Some(item)) => NetHighlight::of_item(drawing, footprints, item),
             (None, None) => None,
         }
     }

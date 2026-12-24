@@ -3,8 +3,9 @@
 //! ([`ecad_core::suggest::job::improve`]), keeping what makes it score
 //! better ([`ecad_core::suggest::improve()`]). The card sets the best board
 //! so far beside the one on the screen: connections open, rules broken,
-//! millimetres, vias and score, and the swaps it made. Nothing changes until
-//! **Keep** (or Return), which takes it as one undo.
+//! millimetres, vias and score, and the swaps it made. The canvas shows that
+//! board as it gets better ([`better`]). Nothing changes until **Keep** (or
+//! Return), which takes it as one undo.
 //!
 //! **Quick** or **Thorough** ([`Effort`], kept by [`crate::improve_effort`])
 //! says how hard it tries: Thorough routes the board afresh too and breeds
@@ -20,6 +21,7 @@
 //! Changing the drawing drops it, but for what saving changes
 //! ([`Asked::still`]), since a run can outlast an autosave.
 
+pub(crate) mod better;
 #[cfg(test)]
 mod tests;
 
@@ -52,6 +54,8 @@ pub(crate) struct Improving {
     running: bool,
     /// Whether it got to its end (else, not running, it can carry on).
     complete: bool,
+    /// Its best board, as the canvas shows it.
+    showing: better::Showing,
 }
 
 impl Improving {
@@ -181,6 +185,7 @@ impl SheetView {
             fits: self.drawing.clone(),
             running: false,
             complete: false,
+            showing: Default::default(),
         });
         self.run_improve(cx);
     }
@@ -338,7 +343,7 @@ impl SheetView {
             })
             .tooltip(super::help::help_tip(
                 "Dismiss (Esc)",
-                "Leave the board as it is.",
+                "Go back to the board as it was.",
             ))
             .into_any_element(),
         );
@@ -352,14 +357,14 @@ impl SheetView {
         let Some(found) = improving.job.found() else {
             let text = if shortens {
                 if improving.running {
-                    "Looking for shorter ways. The board on the screen stays as it is."
+                    "Looking for shorter ways. The board shows them as they're found."
                 } else if improving.complete {
                     "No shorter ways found."
                 } else {
                     "Stopped before it found a shorter way."
                 }
             } else if improving.running {
-                "Looking for a better board. The one on the screen stays as it is."
+                "Looking for a better board. The board shows it as it's found."
             } else if improving.complete {
                 "No better board found."
             } else {
@@ -377,9 +382,9 @@ impl SheetView {
             out = out.child(quiet(swaps_text(&found)));
         }
         let hint = if improving.running {
-            "Still looking: ■ stops it with this one to keep."
+            "The board shows this one. Still looking: ■ stops it with this one to keep."
         } else {
-            "Return keeps it, as one undo · Esc dismisses"
+            "The board shows this one. Return keeps it, as one undo · Esc goes back"
         };
         let doing = improving.running.then(|| improving.doing()).flatten();
         Some(out.children(doing.map(quiet)).child(quiet(hint.into())))

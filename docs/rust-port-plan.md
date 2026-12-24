@@ -2726,3 +2726,11 @@ history.
 - `baseline.json` hasn't been written again.
 - No saved field.
 - Tests: `improve/tests.rs` (`a_thorough_run_stopped_anywhere_carries_on`, `a_board_with_nothing_the_router_may_take_up_comes_back_as_it_was`), `job/improve/tests.rs` (`a_thorough_job_says_what_it_is_at_and_carries_on_from_there`), `improve_card/tests.rs` (`thorough_says_what_it_is_at_and_is_kept_the_same_way`), `improve_effort.rs`, `ecad-api` `tests/routing.rs` (`improving_thoroughly_takes_more_steps_and_routes_it_all`).
+
+### 2026-12-24 — Improve shows its best board as it runs
+
+- While **Improve** or **Shorten Tracks** runs, and until it's kept or put away, the canvas draws the best board so far in place of the drawing's: tracks, vias, pours, teardrops, ratsnest and the picked net (`improve_card/better.rs`, `SheetView::better_shown`, read by `canvas_scene.rs`). Before, only the card's figures changed.
+- Its pours and connections are worked out on a background thread, one board at a time, so boards found faster than that are passed over for the latest.
+- The drawing doesn't change until Keep, and clicks still go by it. While a track is being routed by hand the drawing's own board shows.
+- No saved field.
+- Tests: `improve_card/tests.rs` (`the_canvas_shows_the_better_board_until_its_put_away`, `a_better_board_found_while_one_is_shown_takes_its_place`).

@@ -1539,12 +1539,15 @@ the same control: a grey strip with the chosen option raised in white.
   **Swaps** lists, but judges them by routing them. Tracks drawn or changed
   by hand stay, so do the routes of nets with a pair or a length to keep,
   and parts never move. It works on a copy: the card shows the board now
-  beside the best found so far, and the swaps made. The button fills up as
+  beside the best found so far, and the swaps made. The board itself shows
+  the best so far as it gets better: its tracks, vias, pours and what's left
+  to route. That's only to look at, so clicks still find the tracks you had,
+  and while you route a track by hand your own board shows. The button fills up as
   it goes, and it often ends well before 100%, when nothing helps any more.
   Click it (■) to stop; **Resume** carries on from the best board. **Keep**
   (or **Return**) takes the better board, routes and swaps together, as one
-  undo; its swaps are then under Swaps to review. **×** (or **Esc**) leaves
-  the board as it was. A small board takes a minute or so and a large one
+  undo; its swaps are then under Swaps to review. **×** (or **Esc**) goes
+  back to the board as it was. A small board takes a minute or so and a large one
   many. Changing the drawing drops it; saving doesn't. It's also **Improve
   routing** in ⌘K.
 - **Quick or Thorough**, under Improve, is how hard it tries. **Quick** is

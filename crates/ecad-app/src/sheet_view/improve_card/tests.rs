@@ -12,6 +12,7 @@ use ecad_core::suggest::job::State;
 use gpui::{Entity, TestAppContext};
 
 use super::*;
+use crate::route_choice::{RouteChoice, Until};
 
 /// Longer than the window waits before it looks at the job again.
 const A_TICK: Duration = Duration::from_millis(200);
@@ -26,7 +27,12 @@ fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
     let view = cx.new(|cx| SheetView::new(drawing, "crossed".into(), None, cx));
     view.update(cx, |view, _| {
         view.route_engine = "topo";
-        view.improve_effort = Effort::Quick;
+        view.lay_when_done = false;
+        view.route_choice = RouteChoice {
+            until: Until::Improve,
+            pins: true,
+            ..RouteChoice::default()
+        };
         view.ensure_board_footprints();
     });
     view
@@ -151,20 +157,36 @@ fn stopped_it_can_carry_on(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn thorough_says_what_it_is_at_and_is_kept_the_same_way(cx: &mut TestAppContext) {
+fn combining_says_what_it_is_at_and_is_kept_the_same_way(cx: &mut TestAppContext) {
     let view = view(cx);
-    view.update(cx, |view, _| view.improve_effort = Effort::Thorough);
+    view.update(cx, |view, _| view.route_choice.until = Until::Combine);
     let job = start(&view, cx);
     assert_eq!(job.asked().effort, Effort::Thorough);
     let doing = |view: &Entity<SheetView>, cx: &mut TestAppContext| {
         view.update(cx, |view, _| view.improving.as_ref().unwrap().doing())
     };
-    assert_eq!(doing(&view, cx), None, "not begun");
+    assert_eq!(doing(&view, cx), "Trying every way", "not begun");
     settle(cx);
     assert_eq!(card_state(&view, cx), (false, true, 2), "Keep and \u{d7}");
-    assert!(doing(&view, cx).unwrap().starts_with("3 of 3"));
+    assert_eq!(doing(&view, cx), "Combining the best");
+    let stages = view.update(cx, |view, _| view.improving.as_ref().unwrap().stages());
+    assert_eq!(stages.len(), 3);
+    assert!(stages.iter().all(|stage| stage.over));
     view.update(cx, |view, cx| {
         view.keep_improved(cx);
+        assert!(view.derived().connections.list.is_empty());
+        assert_eq!(view.history.undo.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn with_lay_when_done_the_better_board_is_kept_at_the_end(cx: &mut TestAppContext) {
+    let view = view(cx);
+    view.update(cx, |view, _| view.lay_when_done = true);
+    start(&view, cx);
+    settle(cx);
+    view.update(cx, |view, _| {
+        assert!(view.improving.is_none());
         assert!(view.derived().connections.list.is_empty());
         assert_eq!(view.history.undo.len(), 1);
     });
@@ -198,7 +220,7 @@ fn a_save_leaves_it_running_and_an_edit_drops_it(cx: &mut TestAppContext) {
         assert!(view.routing_job.is_none());
         assert_eq!(
             view.lay_note.as_deref(),
-            Some("The board changed, so Improve was dropped.")
+            Some("The board changed, so Route was dropped.")
         );
     });
     assert_eq!(job.status().state, State::Stopped);
@@ -218,7 +240,7 @@ fn an_edit_that_drops_a_better_board_says_so_after_its_own_note(cx: &mut TestApp
         view.lay_note = Some("Moved.".into());
         view.check_improving();
         assert!(view.improving.is_none());
-        let said = "Moved. The board changed, so the better one Improve found was dropped.";
+        let said = "Moved. The board changed, so the better one Route found was dropped.";
         assert_eq!(view.lay_note.as_deref(), Some(said));
         // Said once.
         view.check_improving();
@@ -265,7 +287,8 @@ fn route_and_improve_take_each_others_place(cx: &mut TestAppContext) {
     let view = view(cx);
     let job = start(&view, cx);
     view.update(cx, |view, cx| {
-        view.start_candidates(cx);
+        view.ensure_board_footprints();
+        view.start_candidates_of(view.wanted_connections(), cx);
         assert!(view.improving.is_none() && view.candidates_listed());
     });
     assert_eq!(job.status().state, State::Stopped);

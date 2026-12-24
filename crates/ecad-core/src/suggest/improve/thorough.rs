@@ -1,16 +1,19 @@
-//! Improve's thorough search ([`Effort::Thorough`]), in three stages:
+//! Route, Improve and Combine as one run ([`thorough`]), in stages:
 //!
-//! 1. **Improve** as the quick search does ([`super::improve()`]), from the
-//!    board given: so the end is never worse than this stage's.
-//! 2. **Route** all the router laid afresh, every engine every way
-//!    ([`candidates_every_from`]), on the best board's pins.
-//! 3. **Breed** the best board and those ways ([`super::population`]).
+//! 1. **Route** every engine every way ([`candidates_every_from`]), with
+//!    what the router laid taken up first unless the [`Scope`] says to go
+//!    round it. The best of the ways and the board given goes on.
+//! 2. **Improve** that board, as [`super::improve()`] does.
+//! 3. **Combine** it with the ways, by breeding ([`super::population`]).
 //!
-//! Every new best board is told as it's found. After each child, each way's
-//! end and each new best of the first stage, [`Progress`] is handed over: a
-//! run stopped anywhere carries on from the last one. In the first stage it
-//! begins again from the best board; in the others it ends as if it hadn't
-//! been stopped.
+//! [`Effort::Route`] ends after the first, [`Effort::Routed`] after the
+//! second.
+//!
+//! The end is never worse than the board given. Every new best board is
+//! told as it's found. After each child, each way's end and each new best of
+//! the second stage, [`Progress`] is handed over: a run stopped anywhere
+//! carries on from the last one. In the second stage it begins again from
+//! the best board; in the others it ends as if it hadn't been stopped.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -18,35 +21,41 @@ use std::sync::Arc;
 
 use super::population::{breed_on, Breed, Population, Start};
 use super::whole::Whole;
-use super::{beats, improve, moves, Improve, Improved};
+use super::{beats, cleared, improve, moves, Improve, Improved, Scope, Try};
 use crate::connections::Connections;
 use crate::engine::{threads, RouteEngine};
 use crate::footprint::Footprint;
 use crate::model::Drawing;
-use crate::suggest::{candidates_every_from, Resume};
+use crate::suggest::{candidates_every_from, Candidate, Resume};
 
 /// How hard Improve tries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Effort {
-    /// One board bettered, move by move ([`super::improve()`]).
+    /// The board given bettered, move by move ([`super::improve()`]).
     #[default]
     Quick,
-    /// That, then a population of boards bred ([`thorough`]).
+    /// Route every way, the best kept if it's better ([`thorough`]).
+    Route,
+    /// Route first, then Improve from the best way ([`thorough`]).
+    Routed,
+    /// Those two, then a population of boards bred ([`thorough`]).
     Thorough,
 }
-
-/// The parts of [`thorough`]'s steps: one for Improve, about one for Route
-/// and the rest for breeding. In all it's about what the breeding plan's G4
-/// judged (Route and three parts), and Improve's part more.
-const PARTS: usize = 5;
 
 impl Effort {
     /// The steps it gets where the quick search gets `quick`
     /// ([`super::improve_steps`]).
     pub fn steps(self, quick: usize) -> usize {
+        quick * self.parts()
+    }
+
+    /// The parts of its steps: about one for Route, one for Improve and,
+    /// when thorough, three for breeding, as the breeding plan's G4 judged.
+    fn parts(self) -> usize {
         match self {
-            Self::Quick => quick,
-            Self::Thorough => quick * PARTS,
+            Self::Quick | Self::Route => 1,
+            Self::Routed => 2,
+            Self::Thorough => 5,
         }
     }
 }
@@ -57,18 +66,22 @@ pub struct Thorough<'a> {
     pub drawing: &'a Drawing,
     pub footprints: &'a HashMap<String, Footprint>,
     pub engines: &'a [&'static dyn RouteEngine],
+    /// Where it ends; [`Effort::Quick`] is as [`Effort::Routed`].
+    pub effort: Effort,
     /// About the most connections routed in all.
     pub budget: usize,
     /// Where an earlier run on the same `drawing` got to; what it routed
     /// counts in `budget`.
     pub from: Option<&'a Progress>,
+    /// What it may do; `None` for the whole board.
+    pub scope: Option<&'a Scope>,
 }
 
 /// The stage a thorough run is at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Doing {
-    Improving,
     Routing,
+    Improving,
     Breeding,
 }
 
@@ -78,25 +91,30 @@ pub struct Progress {
     stage: Stage,
     /// The best board so far, or the one given.
     best: Arc<Improved>,
-    /// Connections routed.
+    /// Connections routed, and those when the stage began.
     routings: usize,
+    began: usize,
     /// Boards tried by the stages finished.
     tries: usize,
+    /// How many parts the steps are in ([`Effort::parts`]).
+    parts: usize,
 }
 
+/// `Resume` and the ways are behind an `Arc` as they're cloned at every step
+/// kept.
 #[derive(Clone)]
 enum Stage {
-    Improving,
-    /// `Resume` is behind an `Arc` as this is cloned at every step kept.
-    Routing(Arc<Improved>, Arc<Resume>),
+    Routing(Arc<Resume>),
+    /// With Route's ways, for breeding.
+    Improving(Arc<Vec<Start>>),
     Breeding(Population),
 }
 
 impl Progress {
     pub fn doing(&self) -> Doing {
         match self.stage {
-            Stage::Improving => Doing::Improving,
-            Stage::Routing(..) => Doing::Routing,
+            Stage::Routing(_) => Doing::Routing,
+            Stage::Improving(_) => Doing::Improving,
             Stage::Breeding(_) => Doing::Breeding,
         }
     }
@@ -104,6 +122,17 @@ impl Progress {
     /// Connections routed so far.
     pub fn routings(&self) -> usize {
         self.routings
+    }
+
+    /// How much of the stage's steps are gone, 0 to 1, with `done` routed
+    /// in all of `budget`.
+    pub fn stage_part(&self, done: usize, budget: usize) -> f32 {
+        let steps = match self.stage {
+            Stage::Routing(_) | Stage::Improving(_) => budget / self.parts,
+            Stage::Breeding(_) => budget.saturating_sub(self.began),
+        };
+        let done = done.saturating_sub(self.began);
+        (done as f32 / steps.max(1) as f32).min(1.0)
     }
 
     /// `found` as the best board, if it is.
@@ -119,6 +148,28 @@ impl Progress {
             ..found.clone()
         });
         true
+    }
+
+    /// At the start: the board given.
+    fn new(ask: &Thorough, whole: &Whole) -> Self {
+        let score = whole.look(ask.drawing).score;
+        Self {
+            stage: Stage::Routing(Arc::default()),
+            best: Arc::new(Improved {
+                drawing: ask.drawing.clone(),
+                swaps: Vec::new(),
+                steps: Vec::new(),
+                before: score,
+                after: score,
+                routings: 0,
+                tries: 0,
+                stopped: false,
+            }),
+            routings: 0,
+            began: 0,
+            tries: 0,
+            parts: ask.effort.parts(),
+        }
     }
 }
 
@@ -142,10 +193,10 @@ pub(super) fn thorough_on(
     found: &mut dyn FnMut(&Improved),
     kept: &mut dyn FnMut(&Progress),
 ) -> Option<Improved> {
-    let whole = Whole::new(ask.drawing, ask.footprints)?;
+    let whole = Whole::scoped(ask.drawing, ask.footprints, ask.scope)?;
     let now = match ask.from {
         Some(from) => from.clone(),
-        None => Progress::new(ask.drawing, &whole),
+        None => Progress::new(&ask, &whole),
     };
     kept(&now);
     let mut run = Run {
@@ -158,41 +209,19 @@ pub(super) fn thorough_on(
         found,
         kept,
     };
-    if matches!(run.now.stage, Stage::Improving) {
-        run.improve();
-    }
-    if !run.stopped && matches!(run.now.stage, Stage::Routing(..)) {
+    if matches!(run.now.stage, Stage::Routing(_)) {
         run.route(&whole);
     }
-    if !run.stopped && matches!(run.now.stage, Stage::Breeding(_)) {
+    if run.goes_on() && matches!(run.now.stage, Stage::Improving(_)) {
+        run.improve(&whole);
+    }
+    if run.goes_on() && matches!(run.now.stage, Stage::Breeding(_)) {
         run.breed();
     }
     let mut best = (*run.now.best).clone();
     best.routings = run.steps;
-    best.stopped = run.stopped || run.steps >= ask.budget;
+    best.stopped = !run.goes_on();
     Some(best)
-}
-
-impl Progress {
-    /// At the start: the board given.
-    fn new(drawing: &Drawing, whole: &Whole) -> Self {
-        let score = whole.look(drawing).score;
-        Self {
-            stage: Stage::Improving,
-            best: Arc::new(Improved {
-                drawing: drawing.clone(),
-                swaps: Vec::new(),
-                steps: Vec::new(),
-                before: score,
-                after: score,
-                routings: 0,
-                tries: 0,
-                stopped: false,
-            }),
-            routings: 0,
-            tries: 0,
-        }
-    }
 }
 
 struct Run<'a, 'b> {
@@ -209,6 +238,11 @@ struct Run<'a, 'b> {
 }
 
 impl Run<'_, '_> {
+    /// Whether there's leave, and steps, for more.
+    fn goes_on(&self) -> bool {
+        !self.stopped && self.steps < self.ask.budget
+    }
+
     /// Count a connection routed; whether to go on.
     fn step(&mut self) -> bool {
         self.steps += 1;
@@ -222,6 +256,13 @@ impl Run<'_, '_> {
         (self.kept)(&self.now);
     }
 
+    /// Begin the next stage.
+    fn begin(&mut self, stage: Stage) {
+        self.now.stage = stage;
+        self.now.began = self.steps;
+        self.keep();
+    }
+
     /// `board` found, `tries` boards tried by then: told if it's the best.
     fn hear(&mut self, board: &Improved, tries: usize) {
         self.now.routings = self.steps;
@@ -230,50 +271,53 @@ impl Run<'_, '_> {
         }
     }
 
-    /// The first stage, from the best board so far.
-    fn improve(&mut self) {
-        let from = self.now.best.clone();
-        let ask = Improve {
-            drawing: self.ask.drawing,
-            footprints: self.ask.footprints,
-            engines: self.ask.engines,
-            budget: (self.ask.budget / PARTS).max(1),
-            finish: false,
-            from: Some(&from),
-            shorten: None,
-            clear: false,
+    /// `way` laid on `bare`, without what breaks a rule the board given
+    /// didn't: told if it's the best.
+    fn way(&mut self, whole: &Whole, bare: &Drawing, way: &Candidate) -> Start {
+        let start = Start::way(bare, &way.suggestions);
+        let steps = vec![format!("Route: {}", way.name)];
+        let had = self.now.best.before.broken;
+        let laid = Try::new(whole, start.drawing, Vec::new(), steps);
+        let laid = cleared(whole, had, laid);
+        self.now.tries += 1;
+        let board = Improved {
+            drawing: laid.drawing,
+            swaps: laid.swaps,
+            steps: laid.steps,
+            before: self.now.best.before,
+            after: laid.score,
+            routings: self.steps,
+            tries: self.now.tries,
+            stopped: false,
         };
-        let run = RefCell::new(&mut *self);
-        let out = improve(ask, &mut || run.borrow_mut().step(), &mut |better| {
-            let mut run = run.borrow_mut();
-            run.hear(better, better.tries);
-            run.keep();
-        });
-        if self.stopped {
-            return;
+        self.hear(&board, self.now.tries);
+        Start {
+            drawing: board.drawing,
+            swaps: board.swaps,
+            steps: board.steps,
         }
-        self.now.tries = out.map_or(0, |out| out.tries);
-        let best = self.now.best.clone();
-        self.now.stage = Stage::Routing(best, Arc::default());
-        self.keep();
     }
 
-    /// The second: every way there is to route the best board afresh, and
-    /// then the population of them.
+    /// The first stage: every way there is to route what's wanted.
     fn route(&mut self, whole: &Whole) {
-        let Stage::Routing(best, from) = self.now.stage.clone() else {
+        let Stage::Routing(from) = self.now.stage.clone() else {
             return;
         };
-        let mut bare = best.drawing.clone();
-        moves::remove(&mut bare, &whole.look(&best.drawing).loose);
+        let mut bare = self.ask.drawing.clone();
+        if self.ask.scope.is_none_or(|scope| scope.afresh) {
+            moves::remove(&mut bare, &whole.look(self.ask.drawing).loose);
+        }
         let wanted = Connections::pairs(&whole.open(&bare));
-        let mut ways = from.found.clone();
+        // `way` counts them again.
+        self.now.tries = 0;
+        let ways = from.found.iter().map(|way| self.way(whole, &bare, way));
+        let ways = RefCell::new(ways.collect::<Vec<Start>>());
         if !wanted.is_empty() {
             let budget = self.ask.budget;
             let (footprints, engines) = (self.ask.footprints, self.ask.engines);
             let run = RefCell::new(&mut *self);
-            let found = RefCell::new(ways);
-            ways = candidates_every_from(
+            let found = RefCell::new(from.found.clone());
+            candidates_every_from(
                 &bare,
                 footprints,
                 &wanted,
@@ -284,12 +328,15 @@ impl Run<'_, '_> {
                     let mut run = run.borrow_mut();
                     run.step() && run.steps < budget
                 },
-                &mut |way| found.borrow_mut().push(way.clone()),
+                &mut |way| {
+                    let laid = run.borrow_mut().way(whole, &bare, way);
+                    ways.borrow_mut().push(laid);
+                    found.borrow_mut().push(way.clone());
+                },
                 &mut |stages| {
-                    let mut run = run.borrow_mut();
                     let found = found.borrow().clone();
-                    let resume = Arc::new(Resume { found, stages });
-                    run.now.stage = Stage::Routing(best.clone(), resume);
+                    let mut run = run.borrow_mut();
+                    run.now.stage = Stage::Routing(Arc::new(Resume { found, stages }));
                     run.keep();
                 },
                 &mut |_| {},
@@ -298,27 +345,60 @@ impl Run<'_, '_> {
         if self.stopped {
             return;
         }
+        if self.ask.effort == Effort::Route {
+            self.keep();
+        } else {
+            self.begin(Stage::Improving(Arc::new(ways.into_inner())));
+        }
+    }
+
+    /// The second, from the best board so far; then the population of it
+    /// and Route's ways.
+    fn improve(&mut self, whole: &Whole) {
+        let Stage::Improving(ways) = self.now.stage.clone() else {
+            return;
+        };
+        let from = Improved {
+            routings: self.steps,
+            tries: self.now.tries,
+            ..(*self.now.best).clone()
+        };
+        let part = (self.ask.budget / self.now.parts).max(1);
+        let ask = Improve {
+            drawing: self.ask.drawing,
+            footprints: self.ask.footprints,
+            engines: self.ask.engines,
+            budget: (self.now.began + part).min(self.ask.budget),
+            finish: false,
+            from: Some(&from),
+            shorten: None,
+            clear: false,
+            scope: self.ask.scope,
+        };
+        let run = RefCell::new(&mut *self);
+        let out = improve(ask, &mut || run.borrow_mut().step(), &mut |better| {
+            let mut run = run.borrow_mut();
+            run.hear(better, better.tries);
+            run.keep();
+        });
+        if self.stopped {
+            return;
+        }
+        self.now.tries = out.map_or(self.now.tries, |out| out.tries);
+        if self.ask.effort != Effort::Thorough {
+            self.keep();
+            return;
+        }
+        let best = &self.now.best;
         let first = Start {
             drawing: best.drawing.clone(),
             swaps: best.swaps.clone(),
             steps: best.steps.clone(),
         };
-        let afresh = ways.iter().map(|way| {
-            let mut steps = best.steps.clone();
-            steps.push(format!("Route all afresh: {}", way.name));
-            Start {
-                swaps: best.swaps.clone(),
-                steps,
-                ..Start::way(&bare, &way.suggestions)
-            }
-        });
-        let starts: Vec<Start> = std::iter::once(first).chain(afresh).collect();
-        self.now.tries += ways.len();
+        let starts: Vec<Start> = std::iter::once(first).chain(ways.iter().cloned()).collect();
         if let Some(population) = Population::new(&starts, self.ask.engines, whole) {
-            self.hear(&population.improved(), self.now.tries);
-            self.now.stage = Stage::Breeding(population);
+            self.begin(Stage::Breeding(population));
         }
-        self.keep();
     }
 
     /// The last: breeding, until nothing helps or the steps run out.
@@ -336,6 +416,7 @@ impl Run<'_, '_> {
             budget: self.ask.budget.saturating_sub(before),
             cross: true,
             from: Some(&from),
+            scope: self.ask.scope,
         };
         let (threads, tries) = (self.threads, self.now.tries);
         let run = RefCell::new(&mut *self);

@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
+use super::scope::{Goal, Scope};
 use super::shorten::Within;
 use crate::board::{Board, Track};
 use crate::board_copper::BoardCopper;
@@ -109,6 +110,10 @@ pub(super) struct Whole<'a> {
     memo: RefCell<FillMemo>,
     /// The only copper a move may take up, if not all of it.
     within: Option<Within>,
+    /// The only connections a move may route, if not all of them.
+    goal: Option<Goal>,
+    /// Whether pins and gates may swap.
+    pub swaps: bool,
 }
 
 impl<'a> Whole<'a> {
@@ -125,7 +130,29 @@ impl<'a> Whole<'a> {
             reference,
             memo: RefCell::default(),
             within: None,
+            goal: None,
+            swaps: true,
         })
+    }
+
+    /// [`Self::new`], held to `scope` on `drawing`.
+    pub fn scoped(
+        drawing: &Drawing,
+        footprints: &'a HashMap<String, Footprint>,
+        scope: Option<&Scope>,
+    ) -> Option<Self> {
+        let mut whole = Self::new(drawing, footprints)?;
+        let Some(scope) = scope else {
+            return Some(whole);
+        };
+        if let Some(only) = &scope.routes {
+            whole.keep_to(drawing, only);
+        }
+        if let Some(wanted) = &scope.wanted {
+            whole.goal = Some(Goal::new(&whole.copper(drawing), wanted));
+        }
+        whole.swaps = scope.swaps;
+        Some(whole)
     }
 
     /// Let moves take up only the routes of `only` on `given`, the board
@@ -143,9 +170,22 @@ impl<'a> Whole<'a> {
     }
 
     /// The connections open on `drawing`'s board that may be routed one at
-    /// a time: all but those of a differential pair.
+    /// a time: all the run is for, but those of a differential pair.
     pub fn open(&self, drawing: &Drawing) -> Vec<Connection> {
-        may_route(drawing, &Netlist::new(drawing), &self.copper(drawing))
+        self.may_route(drawing, &Netlist::new(drawing), &self.copper(drawing))
+    }
+
+    fn may_route(
+        &self,
+        drawing: &Drawing,
+        netlist: &Netlist,
+        copper: &BoardCopper,
+    ) -> Vec<Connection> {
+        let mut list = may_route(drawing, netlist, copper);
+        if let Some(goal) = &self.goal {
+            list.retain(|c| goal.wants(&c.from, &c.to));
+        }
+        list
     }
 
     pub fn look(&self, drawing: &Drawing) -> Seen {
@@ -164,11 +204,14 @@ impl<'a> Whole<'a> {
         if let Some(within) = &self.within {
             loose.retain(|id| within.has(id));
         }
+        // A sum of nothing is -0.0, which shows as "-0"; adding 0.0 drops the sign.
+        let open_length: f64 = unrouted.iter().map(|l| l.from.distance(l.to)).sum();
+        let length: f64 = board.tracks.iter().map(length_of).sum();
         let score = BoardScore {
             broken: breaks.len(),
             open: unrouted.len(),
-            open_length: unrouted.iter().map(|l| l.from.distance(l.to)).sum(),
-            length: board.tracks.iter().map(length_of).sum(),
+            open_length: open_length + 0.0,
+            length: length + 0.0,
             vias: board.vias.len(),
             bends: all,
             sharp,
@@ -177,7 +220,7 @@ impl<'a> Whole<'a> {
         Seen {
             score,
             mark: mark(&copper),
-            open: Connections::pairs(&may_route(drawing, &netlist, &copper)),
+            open: Connections::pairs(&self.may_route(drawing, &netlist, &copper)),
             loose,
             copper: Arc::new(copper),
             breaks,

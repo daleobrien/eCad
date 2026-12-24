@@ -53,8 +53,8 @@ pub enum Router {
     /// Route, then its ways bred, crossed or only changed (G2).
     Breed,
     BreedNone,
-    /// Improve's thorough search, as the app's (G5): `improve`, then Route
-    /// afresh, then breeding. Its budget is five times `improve`'s.
+    /// The app's Route button, stopping after Combine (G5): Route, then
+    /// Improve, then breeding. Its budget is five times `improve`'s.
     Thorough,
 }
 
@@ -325,6 +325,7 @@ fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
         from: None,
         shorten: None,
         clear: router == Router::Clear,
+        scope: None,
     };
     let began = started
         .zip(cpu_seconds())
@@ -344,6 +345,7 @@ fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
             budget: ask.budget,
             cross: router == Router::Breed,
             from: None,
+            scope: None,
         };
         breed(ask, &mut || budget.go_on(), &mut found).map(|bred| {
             variety = Some(rounded(bred.population.variety(), 3));
@@ -354,8 +356,10 @@ fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
             drawing: &drawing,
             footprints,
             engines: engines(),
+            effort: Effort::Thorough,
             budget: ask.budget,
             from: None,
+            scope: None,
         };
         thorough(ask, &mut || budget.go_on(), &mut found, &mut |_| {})
     } else {

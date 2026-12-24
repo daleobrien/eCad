@@ -80,10 +80,20 @@ pub enum Icon {
     EngineMaze,
     /// A star: Best of all, every engine tried.
     EngineBest,
-    /// A dial a quarter full: Improve set to Quick.
-    EffortQuick,
-    /// A dial three quarters full: Improve set to Thorough.
-    EffortThorough,
+    /// A dashed line between two dots: the connections still open.
+    RouteOpen,
+    /// A short track in the corners of a frame: what's selected.
+    RouteSelected,
+    /// A track inside a board's outline: the whole board.
+    RouteBoard,
+    /// A track between two dots: stop after Route.
+    StopRoute,
+    /// A dashed detour over a straight track: stop after Improve.
+    StopImprove,
+    /// Two ways joining in one arrow: stop after Combine.
+    StopCombine,
+    /// An upright track with an arrow each side: laid routes may move.
+    LaidRoutes,
     /// Three lines joined into one and parted again: bundled connections.
     ShowBundle,
     /// Lines crossing over a solid spot: congestion.
@@ -94,8 +104,6 @@ pub enum Icon {
     SwapPins,
     /// A solid triangle pointing right: start, or carry on.
     Play,
-    /// A solid square: stop.
-    Stop,
     /// A solid square: pours shown solid.
     ShadeSolid,
     /// Two squares seen through each other: pours shown see-through.
@@ -197,14 +205,18 @@ impl Icon {
             Icon::EngineTopo => "Topological engine",
             Icon::EngineMaze => "Maze engine",
             Icon::EngineBest => "Best of all engines",
-            Icon::EffortQuick => "Quick",
-            Icon::EffortThorough => "Thorough",
+            Icon::RouteOpen => "Open connections",
+            Icon::RouteSelected => "Selected",
+            Icon::RouteBoard => "Whole board",
+            Icon::StopRoute => "Route",
+            Icon::StopImprove => "Improve",
+            Icon::StopCombine => "Combine",
+            Icon::LaidRoutes => "Laid routes",
             Icon::ShowBundle => "Bundle connections",
             Icon::ShowCongestion => "Show congestion",
             Icon::ShowRouter => "Show the new router",
             Icon::SwapPins => "Swap",
             Icon::Play => "Start",
-            Icon::Stop => "Stop",
             Icon::ShadeSolid => "Solid",
             Icon::ShadeSeeThrough => "See-through",
             Icon::ShadeFaint => "Faint",
@@ -558,14 +570,18 @@ pub fn paint_icon(
         | Icon::EngineTopo
         | Icon::EngineMaze
         | Icon::EngineBest
-        | Icon::EffortQuick
-        | Icon::EffortThorough
+        | Icon::RouteOpen
+        | Icon::RouteSelected
+        | Icon::RouteBoard
+        | Icon::StopRoute
+        | Icon::StopImprove
+        | Icon::StopCombine
+        | Icon::LaidRoutes
         | Icon::ShowBundle
         | Icon::ShowCongestion
         | Icon::ShowRouter
         | Icon::SwapPins
-        | Icon::Play
-        | Icon::Stop => {
+        | Icon::Play => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::ShadeSolid

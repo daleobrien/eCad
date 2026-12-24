@@ -12,8 +12,8 @@ use ecad_core::engine::engines;
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size, Unit};
 use ecad_core::suggest::{
-    breed, improve, lay, suggest, swap_all, Breed, Improve, Improved, Start, SwapDoing, SwapStage,
-    SwapsJudged,
+    breed, improve, lay, suggest, swap_all, thorough, Breed, Effort, Improve, Improved, Scope,
+    Start, SwapDoing, SwapStage, SwapsJudged, Thorough,
 };
 use ecad_core::swaps::{self, Swap};
 use ecad_core::units::group_id;
@@ -551,6 +551,7 @@ fn improved(
         from: None,
         shorten: None,
         clear: false,
+        scope: None,
     };
     let mut go_on = || {
         routed += 1;
@@ -594,6 +595,31 @@ fn improve_swaps_a_resistors_ends_and_routes_both_connections() {
 }
 
 #[test]
+fn pins_told_to_stay_do_and_the_board_is_still_improved() {
+    let (drawing, footprints, _) = crossed(Vec::new());
+    let scope = Scope {
+        swaps: false,
+        ..Scope::default()
+    };
+    let engines = engines();
+    for effort in [Effort::Routed, Effort::Thorough] {
+        let ask = Thorough {
+            drawing: &drawing,
+            footprints: &footprints,
+            engines,
+            effort,
+            budget: 200,
+            from: None,
+            scope: Some(&scope),
+        };
+        let out = thorough(ask, &mut || true, &mut |_| {}, &mut |_| {}).expect("a board");
+        assert!(out.better(), "{effort:?}");
+        assert!(out.swaps.is_empty(), "{:?}", out.steps);
+        assert!(out.drawing.swapped.is_empty());
+    }
+}
+
+#[test]
 fn boards_bred_swap_pins_too_and_say_so() {
     let (drawing, footprints, _) = crossed(Vec::new());
     // The only way: nothing routed.
@@ -605,6 +631,7 @@ fn boards_bred_swap_pins_too_and_say_so() {
         budget: 400,
         cross: true,
         from: None,
+        scope: None,
     };
     let out = breed(ask, &mut || true, &mut |_| {}).expect("a board");
     let out = out.improved;

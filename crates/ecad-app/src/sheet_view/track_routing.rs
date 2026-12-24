@@ -141,6 +141,13 @@ impl SheetView {
         self.picked_pad_site().and_then(|pad| pad.net)
     }
 
+    /// The same, but not of a pad only lit by picking a connection in the
+    /// list: once that's routed, the rest of its net wasn't asked for.
+    pub(crate) fn selected_pad_net(&self) -> Option<usize> {
+        self.picked_pad_net()
+            .filter(|_| self.picked_connections.is_empty())
+    }
+
     /// The copper of the pad picked.
     pub(crate) fn picked_pad_site(&self) -> Option<PadSite> {
         let (placement, index) = self.board_pad?;

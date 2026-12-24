@@ -90,9 +90,11 @@ mod pours_panel;
 mod reflow_live;
 mod rematch_row;
 mod replace_panel;
+mod route_button;
 mod route_lay;
 mod route_plan;
 mod routing_job;
+mod run_progress;
 mod tab_stops;
 pub(crate) use job_notice::on_job_notice_clicked;
 mod rules_classes;
@@ -375,9 +377,9 @@ pub struct SheetView {
     /// Whether Route lays the best way when its run ends, rather than
     /// waiting for Lay (kept in the state folder, see `lay_when_done`).
     pub(crate) lay_when_done: bool,
-    /// How hard Improve tries (kept in the state folder, see
-    /// `improve_effort`).
-    pub(crate) improve_effort: ecad_core::suggest::Effort,
+    /// What the Route button does (kept in the state folder, see
+    /// `route_choice`).
+    pub(crate) route_choice: crate::route_choice::RouteChoice,
     /// The connections picked in the Connections card's list, which Route
     /// routes ahead of the board's selection; empty for none.
     picked_connections: Vec<connections_panel::Picked>,

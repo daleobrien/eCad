@@ -102,7 +102,7 @@ impl SheetView {
             }
         }
         // A picked pad: its net's connections, not its whole footprint's.
-        if let Some(net) = self.picked_pad_net() {
+        if let Some(net) = self.selected_pad_net() {
             return self
                 .derived()
                 .connections

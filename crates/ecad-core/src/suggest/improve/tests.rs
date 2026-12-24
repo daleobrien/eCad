@@ -6,9 +6,10 @@ use std::collections::{HashMap, HashSet};
 
 use super::population::breed_on;
 use super::thorough::thorough_on;
+use super::whole::board_of;
 use super::{
-    beats, breed, improve, moves, shorten_steps, Bred, Breed, Doing, Improve, Improved, Population,
-    Progress, Shorten, Start, Thorough, Try, Whole,
+    beats, breed, improve, moves, shorten_steps, Bred, Breed, Doing, Effort, Improve, Improved,
+    Population, Progress, Scope, Shorten, Start, Thorough, Try, Whole,
 };
 use crate::board::Board;
 use crate::engine::engines;
@@ -49,6 +50,14 @@ fn clashing() -> (Drawing, HashMap<String, Footprint>) {
         }
     }
     (both, footprints)
+}
+
+#[test]
+fn a_board_with_no_tracks_has_a_plain_zero_length() {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let length = look(&whole, bare).score.length;
+    assert_eq!(format!("{length:.0}"), "0");
 }
 
 #[test]
@@ -165,6 +174,7 @@ fn shortened(
         from: None,
         shorten: Some(shorten),
         clear: false,
+        scope: None,
     };
     improve(ask, &mut || true, &mut |_| {}).expect("a board")
 }
@@ -335,6 +345,7 @@ fn bred(threads: usize, cross: bool, most: usize, from: Option<&Population>) -> 
         budget: 60,
         cross,
         from,
+        scope: None,
     };
     let mut left = most;
     let mut go_on = || {
@@ -391,12 +402,26 @@ fn thoroughly(
     (threads, most): (usize, usize),
     from: Option<&Progress>,
 ) -> (Improved, Progress) {
+    let how = (Effort::Thorough, None);
+    scoped(drawing, footprints, (threads, most), from, how)
+}
+
+/// [`thoroughly`], with an effort and held to a scope.
+fn scoped(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    (threads, most): (usize, usize),
+    from: Option<&Progress>,
+    (effort, scope): (Effort, Option<&Scope>),
+) -> (Improved, Progress) {
     let ask = Thorough {
         drawing,
         footprints,
         engines: engines(),
+        effort,
         budget: 200,
         from,
+        scope,
     };
     let mut left = most;
     let mut go_on = || {
@@ -429,7 +454,7 @@ fn a_thorough_run_stopped_anywhere_carries_on() {
     assert_eq!(same(&whole), same(&one));
 
     let mut seen = HashSet::new();
-    for most in (1..whole.routings).step_by(7) {
+    for most in (1..whole.routings).step_by(3) {
         let (part, kept) = thoroughly(&bare, &footprints, (3, most), None);
         assert!(part.stopped);
         assert!(kept.routings() <= part.routings);
@@ -455,4 +480,78 @@ fn a_board_with_nothing_the_router_may_take_up_comes_back_as_it_was() {
     let (again, _) = thoroughly(&done.drawing, &footprints, (3, usize::MAX), None);
     assert!(!again.better(), "{:?}", again.steps);
     assert_eq!(again.drawing, done.drawing);
+}
+
+#[test]
+fn routed_ends_after_improve_no_better_than_going_on_to_breed() {
+    let (bare, footprints) = crossed();
+    let how = (Effort::Routed, None);
+    let (out, end) = scoped(&bare, &footprints, (1, usize::MAX), None, how);
+    assert_eq!(end.doing(), Doing::Improving);
+    assert_eq!((out.after.broken, out.after.open), (0, 0));
+    let (all, _) = thoroughly(&bare, &footprints, (1, usize::MAX), None);
+    assert!(!beats(&out.after, &all.after));
+
+    // Route alone ends sooner still, and what it lays isn't lost.
+    let how = (Effort::Route, None);
+    let (out, end) = scoped(&bare, &footprints, (1, usize::MAX), None, how);
+    assert_eq!(end.doing(), Doing::Routing);
+    assert!(out.better() && !beats(&out.after, &all.after));
+}
+
+#[test]
+fn a_scopes_steps_count_only_what_it_may_route() {
+    let (bare, footprints) = crossed();
+    let steps = |drawing: &Drawing, scope: &Scope| {
+        super::scope_steps(drawing, &footprints, engines(), scope)
+    };
+    let all = Scope::default();
+    let whole = steps(&bare, &all);
+    assert!(whole > 0);
+    let open = Whole::new(&bare, &footprints).unwrap().look(&bare).open;
+    let one = Scope {
+        wanted: Some(vec![open[0].clone()]),
+        ..Scope::default()
+    };
+    assert_eq!(steps(&bare, &one) * 2, whole);
+    // All laid: as many again to take up, or nothing if that isn't allowed.
+    let (done, _) = thoroughly(&bare, &footprints, (1, usize::MAX), None);
+    assert_eq!(steps(&done.drawing, &all), whole);
+    let stay = Scope {
+        routes: Some(HashSet::new()),
+        ..Scope::default()
+    };
+    assert_eq!(steps(&done.drawing, &stay), 0);
+}
+
+#[test]
+fn only_the_connections_and_routes_picked_are_touched() {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let open = whole.look(&bare).open;
+    assert_eq!(open.len(), 2);
+    // One connection picked: the other stays open.
+    let one = Scope {
+        wanted: Some(vec![open[0].clone()]),
+        routes: Some(HashSet::new()),
+        ..Scope::default()
+    };
+    let how = (Effort::Thorough, Some(&one));
+    let (part, _) = scoped(&bare, &footprints, (1, usize::MAX), None, how);
+    assert_eq!((part.after.broken, part.after.open), (0, 1));
+    let left = whole.look(&part.drawing).open;
+    assert_eq!((&left[0].0, &left[0].1), (&open[1].0, &open[1].1));
+
+    // The rest, with none of what's laid to be taken up: it's all there
+    // still, whatever that leaves open.
+    let rest = Scope {
+        wanted: None,
+        ..one
+    };
+    let how = (Effort::Thorough, Some(&rest));
+    let (all, _) = scoped(&part.drawing, &footprints, (1, usize::MAX), None, how);
+    assert!(!beats(&all.before, &all.after));
+    let (was, is) = (part.drawing, all.drawing);
+    let (was, is) = (board_of(&was).unwrap(), board_of(&is).unwrap());
+    assert!(was.routes.iter().all(|r| r.intact(is)));
 }

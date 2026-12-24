@@ -48,7 +48,8 @@ fn settle(cx: &mut TestAppContext) {
 
 fn start(view: &Entity<SheetView>, cx: &mut TestAppContext) -> Job {
     view.update(cx, |view, cx| {
-        view.start_candidates(cx);
+        view.ensure_board_footprints();
+        view.start_candidates_of(view.wanted_connections(), cx);
         view.candidates.as_ref().unwrap().job.clone()
     })
 }

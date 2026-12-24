@@ -69,7 +69,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `job.rs` the jobs the Route and Improve buttons and the server run, `improve/`
   swaps and reroutes tried over and over, kept when the whole board scores
   better; `shorten.rs` in it is Shorten Tracks, without the swaps;
-  `thorough.rs` Improve set to Thorough: Improve, Route afresh, then breeding (`population.rs`);
+  `thorough.rs` the Route button's run: Route, Improve, then breeding (`population.rs`), held to a `scope.rs`;
   `swap_all.rs` Swap all, `worth.rs` which suggested swaps leave the whole board better),
   `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
@@ -83,6 +83,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Schematic stage names: blocks and variants (S6), `text_form.rs` (S8),
   `dc.rs` live values (S9), `knowledge.rs` (datasheet facts),
   `interface.rs` (ports).
+- App: the Route button and its choices are `sheet_view/route_button.rs`
+  (kept by `route_choice.rs`); its runs are `candidates_card.rs` and `improve_card.rs`.
 - App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs`;
   activities and floating palettes are `activity.rs`, `palettes.rs`,
   `sheet_view/activity_bar.rs`, `sheet_view/palette_view.rs`.

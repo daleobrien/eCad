@@ -2784,3 +2784,24 @@ history.
 - Route, Resume and Stop have the same size of text as the buttons beside them (`candidates_card::route_button`).
 - No saved field.
 - Tests: `connections_panel.rs` (`pads_of_one_name_are_told_apart`), `edit_tests.rs` (`routes_are_laid_again_to_match_the_options_as_one_undo`).
+
+### 2026-12-24 — How a run is going
+
+- While **Route**, **Improve** or **Shorten Tracks** runs, and until what it found is kept or put away, the Connections card shows how it's going in place of a button that filled up (`sheet_view/run_progress.rs`): a bar for each stage, ticked once over (Thorough has three); a line stepping down at each new best; what's left to route, or the score once all is routed; and how long since it last got better. Improve's percent said little, as its steps are only the most it may take.
+- A job notes each new best and when, its stops left out (`suggest::job::Course`, `Job::course`). A thorough run's stage says how much of its own steps it has had (`ImproveJob::stage_part`).
+- Its buttons are at the right of its title, **×** first: last, it stood where **Stop** had been, and a double click lost what was found.
+- It's the first step towards one Route button with options (what to route, which stage to stop after, what may change).
+- No saved field.
+- Tests: `run_progress.rs`, `job/improve/tests.rs`, `job/tests.rs`.
+
+### 2026-12-24 — One Route button
+
+- **Route** and **Improve** are one button, with three rows of icons above it (`sheet_view/route_button.rs`): **What** (open connections, selected, whole board), **Stop after** (Route, Improve, Combine) and **May change** (laid routes, pins). They're kept in `route-button.txt` (`route_choice.rs`); `improve-effort.txt` isn't read any more. Quick and Thorough are gone from the app.
+- A thorough run goes Route, Improve, Combine (`improve/thorough.rs`); it was Improve, Route, Combine. `Effort::Route` and `Effort::Routed` end after the first and the second. Level in the eval over two seeds: 37 and 38 of 47 boards whole against 36 and 37, 92 and 93 connections open against 90 and 89 ([`breeding_plan.md`](breeding_plan.md), Route first).
+- A run can be held to some connections and routes, or to pins as they are (`improve/scope.rs`). Connections are kept as the pads they'd join, as moves change which two pads the ratsnest draws between. With Selected, pins stay: a swap can move nets that aren't.
+- Stopping after Route with nothing to take up is still Route's own job, with its ways to choose from, now folded under **Other ways**. The rest run on a copy of the board and are kept as one.
+- **Lay when done** keeps what such a run finds, too.
+- Improve on its own from the board given is still what the server's `improve` does unless told `thorough`.
+- Found by trying it in the app: with the connections picked in the list routed, the button went on to offer the rest of their net, as a pick also lights a pad (`SheetView::selected_pad_net` leaves that pad out); and a board with no tracks had "-0" mm of them.
+- No saved field.
+- Tests: `route_button/tests.rs`, `route_choice.rs`, `improve/tests.rs` (`only_the_connections_and_routes_picked_are_touched`, `a_scopes_steps_count_only_what_it_may_route`, `routed_ends_after_improve_no_better_than_going_on_to_breed`), `tests/swaps.rs` (`pins_told_to_stay_do_and_the_board_is_still_improved`), `improve_card/tests.rs`.

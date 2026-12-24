@@ -24,6 +24,9 @@ pub(crate) struct OpenCards {
     pub(crate) connections: bool,
     /// Whether the Connections card lists every row, not just the first.
     pub(crate) connections_all: bool,
+    /// Whether Route's table of ways is open (folded away at first; not
+    /// saved).
+    pub(crate) other_ways: bool,
     /// Whether part details show manufacturer, description and datasheet.
     pub(crate) details: bool,
     /// Whether part details show where the part is and which way it faces.
@@ -52,6 +55,7 @@ impl Default for OpenCards {
             pours: true,
             connections: true,
             connections_all: false,
+            other_ways: false,
             details: false,
             placement: false,
             interfaces: false,

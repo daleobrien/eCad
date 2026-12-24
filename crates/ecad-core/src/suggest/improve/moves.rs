@@ -77,6 +77,7 @@ pub(super) fn of(now: &Try, whole: &Whole, clear: bool) -> Vec<Move> {
     let mut keys = HashSet::new();
     let singles: Vec<Swap> = [(&bare, &bare_copper), (drawing, &*now.copper)]
         .into_iter()
+        .filter(|_| whole.swaps)
         .flat_map(|(d, copper)| {
             let found = swaps::suggest(d, copper);
             found.into_iter().take(limits.swaps)

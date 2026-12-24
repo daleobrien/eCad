@@ -233,9 +233,9 @@ stopped early can be laid too, or carried on from its best board with
 `job_resume`. It has no ways, so `candidates` refuses it, and so does `lay`
 with a `way`. A large board takes many minutes: `steps` sets about how many
 connections it routes in all, and it often ends sooner, when nothing helps.
-`"effort": "thorough"` does the same first, then routes the board afresh
-every way and combines the best of the boards: it usually routes more, for
-about five times the steps. Stopped, it carries on from where it was.
+`"effort": "thorough"` routes the board afresh every way first, then does
+the same from the best of those, then combines the best of the boards: it
+usually routes more, for about five times the steps. Stopped, it carries on from where it was.
 
 A session has one job at a time. An edit while a job runs is refused with
 `conflict`.

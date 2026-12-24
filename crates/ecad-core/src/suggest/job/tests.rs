@@ -120,6 +120,9 @@ fn a_job_run_through_finds_what_a_direct_call_does() {
     assert_eq!(after.state, State::Done);
     assert_eq!((after.done, after.ways), (after.total, whole.len()));
     assert_eq!(after.percent(), 100);
+    let best = |ways: &[Candidate]| ways[crate::suggest::best_first(ways)[0]].cost();
+    let course = job.course();
+    assert_eq!(course.betters.last().unwrap().cost, best(&job.found()));
 }
 
 /// Stop at step `at` of the first run, then carry on to the end.

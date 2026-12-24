@@ -369,17 +369,74 @@ pub(crate) fn action_shape(
                 .collect();
             icon_poly(stroke, sp, &star, true);
         }
-        Icon::EffortQuick | Icon::EffortThorough => {
-            // A dial filled clockwise from the top: a quarter, or three.
-            let quarters = if icon == Icon::EffortQuick { 1.0 } else { 3.0 };
-            icon_arc(stroke, sp, 12.0, 12.0, 9.0, 0.0, pi * 2.0);
-            let steps = 30;
-            let mut wedge = vec![(12.0, 12.0)];
-            wedge.extend((0..=steps).map(|k| {
-                let a = pi / 2.0 * (1.0 - quarters * k as f32 / steps as f32);
-                (12.0 + 9.0 * a.cos(), 12.0 + 9.0 * a.sin())
-            }));
-            icon_poly(fill, sp, &wedge, true);
+        Icon::RouteOpen => {
+            // A dashed line between two dots.
+            dashed(stroke, sp, (5.0, 5.0), (19.0, 19.0), 2.4);
+            ends(fill, sp, (5.0, 5.0), (19.0, 19.0), 2.6);
+        }
+        Icon::RouteSelected => {
+            // The corners of a frame round a short track.
+            for (x, y) in [(3.0, 3.0), (21.0, 3.0), (21.0, 21.0), (3.0, 21.0)] {
+                let inward = |v: f32| if v < 12.0 { v + 5.0 } else { v - 5.0 };
+                icon_poly(stroke, sp, &[(x, inward(y)), (x, y), (inward(x), y)], false);
+            }
+            icon_line(stroke, sp, (8.5, 8.5), (15.5, 15.5));
+            ends(fill, sp, (8.5, 8.5), (15.5, 15.5), 2.0);
+        }
+        Icon::RouteBoard => {
+            // A board's outline with a track in it.
+            let outline = [(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)];
+            icon_poly(stroke, sp, &outline, true);
+            let track = [(7.5, 8.5), (11.0, 8.5), (16.5, 14.0), (16.5, 15.5)];
+            icon_poly(stroke, sp, &track, false);
+            ends(fill, sp, track[0], track[3], 1.9);
+        }
+        Icon::StopRoute => {
+            // A track, level, 45° and upright, between two dots.
+            let track = [(4.0, 5.0), (10.0, 5.0), (17.0, 12.0), (17.0, 20.0)];
+            icon_poly(stroke, sp, &track, false);
+            ends(fill, sp, track[0], track[3], 2.4);
+        }
+        Icon::StopImprove => {
+            // The long way round, dashed, over the straight one.
+            let round = [(4.0, 6.0), (4.0, 15.0), (8.0, 19.0), (16.0, 19.0)];
+            for w in round.windows(2) {
+                dashed(stroke, sp, w[0], w[1], 2.0);
+            }
+            dashed(stroke, sp, (16.0, 19.0), (20.0, 15.0), 2.0);
+            dashed(stroke, sp, (20.0, 15.0), (20.0, 6.0), 2.0);
+            icon_line(stroke, sp, (4.0, 6.0), (20.0, 6.0));
+            ends(fill, sp, (4.0, 6.0), (20.0, 6.0), 2.4);
+        }
+        Icon::StopCombine => {
+            // Two ways joining in one arrow.
+            icon_poly(
+                stroke,
+                sp,
+                &[(4.0, 19.0), (11.0, 12.0), (20.0, 12.0)],
+                false,
+            );
+            icon_line(stroke, sp, (4.0, 5.0), (11.0, 12.0));
+            icon_poly(
+                stroke,
+                sp,
+                &[(16.0, 16.0), (20.0, 12.0), (16.0, 8.0)],
+                false,
+            );
+            ends(fill, sp, (4.0, 19.0), (4.0, 5.0), 2.2);
+        }
+        Icon::LaidRoutes => {
+            // An upright track, and an arrow away from it each side.
+            icon_line(stroke, sp, (12.0, 3.0), (12.0, 21.0));
+            icon_line(stroke, sp, (8.5, 12.0), (2.5, 12.0));
+            icon_poly(stroke, sp, &[(5.5, 15.0), (2.5, 12.0), (5.5, 9.0)], false);
+            icon_line(stroke, sp, (15.5, 12.0), (21.5, 12.0));
+            icon_poly(
+                stroke,
+                sp,
+                &[(18.5, 15.0), (21.5, 12.0), (18.5, 9.0)],
+                false,
+            );
         }
         Icon::ShowBundle => {
             // Three lines gathered into one and parted again.
@@ -413,15 +470,6 @@ pub(crate) fn action_shape(
         Icon::Play => {
             // A solid triangle, pointing right.
             icon_poly(fill, sp, &[(7.0, 4.0), (20.0, 12.0), (7.0, 20.0)], true);
-        }
-        Icon::Stop => {
-            // A solid square.
-            icon_poly(
-                fill,
-                sp,
-                &[(6.0, 6.0), (18.0, 6.0), (18.0, 18.0), (6.0, 18.0)],
-                true,
-            );
         }
         Icon::SwapPins => {
             // An arrow to the right above one to the left.
@@ -519,6 +567,13 @@ pub(super) fn sp_scale(sp: &IconSpace) -> f32 {
     let a: f32 = sp.pt(0.0, 0.0).x.into();
     let b: f32 = sp.pt(1.0, 0.0).x.into();
     b - a
+}
+
+/// A dot of radius `r` at each end of a track.
+fn ends(fill: &mut PathBuilder, sp: &IconSpace, a: (f32, f32), b: (f32, f32), r: f32) {
+    for (x, y) in [a, b] {
+        icon_dot(fill, sp.pt(x, y), r * sp_scale(sp));
+    }
 }
 
 /// A dashed line from `a` to `b`, with dashes and gaps `dash` units long.

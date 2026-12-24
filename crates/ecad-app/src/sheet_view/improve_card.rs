@@ -1,22 +1,20 @@
-//! Improve in the Connections card. **Improve** swaps pins and lays routes
-//! again on a copy of the whole board, on a background thread
-//! ([`ecad_core::suggest::job::improve`]), keeping what makes it score
-//! better ([`ecad_core::suggest::improve()`]). The card sets the best board
-//! so far beside the one on the screen: connections open, rules broken,
+//! Route's run on a copy of the whole board, in the Connections card: every
+//! way, then Improve, then Combine, as far as chosen
+//! ([`super::route_button`]), on a background thread
+//! ([`ecad_core::suggest::job::improve`]), keeping what makes the board
+//! score better ([`ecad_core::suggest::thorough()`]). The card sets the best
+//! board so far beside the one on the screen: connections open, rules broken,
 //! millimetres, vias and score, and the swaps it made. The canvas shows that
 //! board as it gets better ([`better`]). Nothing changes until **Keep** (or
-//! Return), which takes it as one undo.
-//!
-//! **Quick** or **Thorough** ([`Effort`], kept by [`crate::improve_effort`])
-//! says how hard it tries: Thorough routes the board afresh too and breeds
-//! the boards it has, and the card says which it's at.
+//! Return), which takes it as one undo; with Lay when done it's kept by
+//! itself at the end.
 //!
 //! **Shorten Tracks** (the Edit menu) runs in the same card: only laying
 //! routes again, the selected tracks' or all of them, to save length, vias
 //! and bends ([`ecad_core::suggest::Shorten`]).
 //!
-//! Its buttons stand where Route's do: running, the button fills up and ■
-//! stops it; stopped, ▶ **Resume** carries on from the best board; stopped
+//! How it's going stands where the button did ([`super::run_progress`]), with
+//! its buttons: running, **Stop**; stopped, **Resume** carries on from the best board; stopped
 //! or done with a better board, **Keep**; and × (or Esc) puts it away.
 //! Changing the drawing drops it, and a note says so, but for what saving
 //! changes ([`Asked::still`]), since a run can outlast an autosave. So the
@@ -28,16 +26,15 @@ pub(crate) mod better;
 #[cfg(test)]
 mod tests;
 
-use super::candidates_card::route_button;
 use super::cards::card;
-use super::engine_row::NAME_W;
 use super::rules_panel::quiet;
-use super::segmented::{action_button_at, choice_icon, chooser, Choice};
+use super::run_progress::{run_progress, Going, Stage};
+use super::segmented::action_button_at;
 use super::*;
+use ecad_core::suggest::job::engine_order;
 use ecad_core::suggest::job::improve::{Asked, ImproveJob};
-use ecad_core::suggest::job::{engine_order, percent};
 use ecad_core::suggest::{
-    improve_steps, shorten_steps, BoardScore, Doing, Effort, Improved, Shorten,
+    scope_steps, shorten_steps, BoardScore, Doing, Effort, Improved, Scope, Shorten,
 };
 use ecad_core::swaps;
 
@@ -67,14 +64,48 @@ impl Improving {
         self.job.asked().shorten.is_some()
     }
 
-    /// What a thorough run is at, in words.
-    fn doing(&self) -> Option<String> {
-        let text = match self.job.doing()? {
-            Doing::Improving => "1 of 3: swapping pins and laying routes again.",
-            Doing::Routing => "2 of 3: routing it all afresh, every way.",
-            Doing::Breeding => "3 of 3: combining the best of the boards found.",
+    /// What it's at, in words.
+    fn doing(&self) -> &'static str {
+        match self.job.doing() {
+            _ if self.shortens() => "Shortening",
+            None | Some(Doing::Routing) => "Trying every way",
+            Some(Doing::Improving) => "Improving",
+            Some(Doing::Breeding) => "Combining the best",
+        }
+    }
+
+    /// Its stages, as far as it goes.
+    fn stages(&self) -> Vec<Stage> {
+        let asked = self.job.asked();
+        if self.shortens() {
+            let status = self.job.status();
+            return vec![Stage {
+                name: "Shorten",
+                share: 1.0,
+                part: status.done as f32 / status.total.max(1) as f32,
+                over: self.complete,
+            }];
+        }
+        let order = [
+            ("Route", Doing::Routing, 1.0),
+            ("Improve", Doing::Improving, 1.0),
+            ("Combine", Doing::Breeding, 3.0),
+        ];
+        let stages = match asked.effort {
+            Effort::Route => 1,
+            Effort::Quick | Effort::Routed => 2,
+            Effort::Thorough => 3,
         };
-        Some(text.into())
+        let now = self.job.doing().unwrap_or(Doing::Routing);
+        let at = order.iter().position(|s| s.1 == now).unwrap_or(0);
+        let stage = |(i, (name, _, share)): (usize, (&'static str, Doing, f32))| Stage {
+            name,
+            share,
+            part: if i == at { self.job.stage_part() } else { 0.0 },
+            over: self.complete || i < at,
+        };
+        let order = order.into_iter().take(stages);
+        order.enumerate().map(stage).collect()
     }
 }
 
@@ -92,60 +123,9 @@ impl SheetView {
         routed || !self.derived().connections.list.is_empty()
     }
 
-    /// **Improve**: improve the whole board, away from the screen.
-    pub(crate) fn start_improve(&mut self, cx: &mut Context<Self>) {
-        self.start_improving(None, cx);
-    }
-
-    /// The **Improve** button, and beside it how hard it tries. The button
-    /// takes the room of an option's name, so the icons line up with those
-    /// in the Options card.
-    pub(crate) fn improve_row(&self, cx: &mut Context<Self>) -> Div {
-        let choices = vec![
-            Choice::shown(choice_icon(Icon::EffortQuick), Effort::Quick)
-                .tip("Quick: change the board a move at a time, until nothing helps"),
-            Choice::shown(choice_icon(Icon::EffortThorough), Effort::Thorough).tip(
-                "Thorough: then route it afresh every way, and combine the best of the boards. Usually routes more, and takes several times the work",
-            ),
-        ];
-        let current = self.improve_effort;
-        let pick = chooser(
-            cx,
-            "improve-effort",
-            choices,
-            current,
-            |this, effort, cx| this.choose_improve_effort(effort, cx),
-        );
-        let button = action_button_at(cx, "improve", 0, "Improve", false, |this, cx| {
-            this.start_improve(cx)
-        })
-        .min_w(px(NAME_W))
-        .tooltip(super::help::help_tip(
-            "Improve",
-            "Route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better: Quick or Thorough, as chosen beside it. Tracks drawn by hand stay. Nothing changes until you keep it.",
-        ));
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(button)
-            .child(pick)
-    }
-
-    /// Improve as hard as `effort` from the next run on, and remember it.
-    fn choose_improve_effort(&mut self, effort: Effort, cx: &mut Context<Self>) {
-        self.improve_effort = effort;
-        crate::improve_effort::remember(effort);
-        cx.notify();
-    }
-
-    /// Quick to Thorough or back (Cmd-K).
-    pub(crate) fn toggle_improve_effort(&mut self, cx: &mut Context<Self>) {
-        let effort = match self.improve_effort {
-            Effort::Quick => Effort::Thorough,
-            Effort::Thorough => Effort::Quick,
-        };
-        self.choose_improve_effort(effort, cx);
+    /// Whether what's running is the Route button's, not Shorten Tracks.
+    pub(crate) fn improve_routes(&self) -> bool {
+        self.improving.as_ref().is_some_and(|i| !i.shortens())
     }
 
     /// **Shorten Tracks**: lay the selected tracks' routes again (with no
@@ -162,10 +142,22 @@ impl SheetView {
             .collect();
         let only = (!picked.is_empty()).then_some(picked);
         self.show_activity(Activity::Route, cx);
-        self.start_improving(Some(Shorten { only }), cx);
+        self.start_job(Effort::Quick, None, Some(Shorten { only }), cx);
     }
 
-    fn start_improving(&mut self, shorten: Option<Shorten>, cx: &mut Context<Self>) {
+    /// Route, and as far on as `effort` says, on a copy of the board held to
+    /// `scope` ([`super::route_button`]).
+    pub(crate) fn start_improving(&mut self, effort: Effort, scope: Scope, cx: &mut Context<Self>) {
+        self.start_job(effort, Some(scope), None, cx);
+    }
+
+    fn start_job(
+        &mut self,
+        effort: Effort,
+        scope: Option<Scope>,
+        shorten: Option<Shorten>,
+        cx: &mut Context<Self>,
+    ) {
         self.commit_edit(cx);
         self.settle_now();
         self.ensure_board_footprints();
@@ -173,11 +165,11 @@ impl SheetView {
         self.improving = None;
         let footprints = self.derived().footprints.clone();
         let engines = engine_order(self.route_engine());
+        let usual = scope.clone().unwrap_or_default();
         let (steps, none) = match &shorten {
             None => (
-                self.improve_effort
-                    .steps(improve_steps(&self.drawing, &footprints, &engines)),
-                "Nothing to improve.",
+                effort.steps(scope_steps(&self.drawing, &footprints, &engines, &usual)),
+                "Nothing to route or improve.",
             ),
             Some(shorten) => (
                 shorten_steps(&self.drawing, shorten, &engines),
@@ -196,9 +188,10 @@ impl SheetView {
                 drawing: self.drawing.clone(),
                 footprints,
                 engines,
-                effort: self.improve_effort,
+                effort,
                 steps,
                 shorten,
+                scope,
             }),
             fits: self.drawing.clone(),
             running: false,
@@ -224,7 +217,7 @@ impl SheetView {
                 if improving.shortens() {
                     "Shortening"
                 } else {
-                    "Improving"
+                    "Routing"
                 },
                 improving.job.status().total,
                 true,
@@ -237,10 +230,15 @@ impl SheetView {
         cx.notify();
     }
 
+    /// It got to its end; with Lay when done, a better board is kept.
     fn improve_done(&mut self, cx: &mut Context<Self>) {
         if let Some(improving) = self.improving.as_mut() {
             improving.running = false;
             improving.complete = true;
+        }
+        let shortens = self.improving.as_ref().is_some_and(Improving::shortens);
+        if self.lay_when_done && !shortens && self.improve_ready() {
+            self.keep_improved(cx);
         }
         cx.notify();
     }
@@ -309,30 +307,42 @@ impl SheetView {
         cx.notify();
     }
 
-    /// Its buttons, where Route's stand; `None` when there's nothing
+    /// How it's going, where Route's stands, with [`Self::improve_buttons`].
+    pub(crate) fn improve_progress(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let buttons = self.improve_buttons(cx)?;
+        let improving = self.improving.as_ref()?;
+        let before = improving.job.found().map(|found| found.before);
+        let going = Going {
+            title: match (improving.running, improving.complete) {
+                (true, _) => improving.doing(),
+                (_, true) => "Done",
+                _ => "Stopped",
+            },
+            stages: improving.stages(),
+            course: improving.job.course(),
+            open: match before {
+                Some(before) => before.open,
+                None => self.derived().connections.list.len(),
+            },
+            score: before.map(|before| before.cost().quality),
+            running: improving.running,
+        };
+        Some(run_progress(going, buttons))
+    }
+
+    /// Its buttons; `None` when there's nothing
     /// being improved.
     pub(crate) fn improve_buttons(&self, cx: &mut Context<Self>) -> Option<Vec<AnyElement>> {
         let improving = self.improving.as_ref()?;
-        let status = improving.job.status();
-        let percent = percent(status.done, status.total);
-        let part = status.done as f32 / status.total.max(1) as f32;
         let mut out: Vec<AnyElement> = Vec::new();
         if improving.running {
-            let stop = route_button(
-                cx,
-                "improve-stop",
-                Icon::Stop,
-                match improving.shortens() {
-                    true => format!("Shortening {percent}%"),
-                    false => format!("Improving {percent}%"),
-                },
-                Some((part, true)),
-                (
-                    "Stop",
-                    "Stop here, keeping the best board so far to look at. It can end well before 100%, once nothing helps.",
-                ),
-                |this, _cx| this.stop_routing(),
-            );
+            let stop = action_button_at(cx, "improve-stop", 0, "Stop", false, |this, _cx| {
+                this.stop_routing()
+            })
+            .tooltip(super::help::help_tip(
+                "Stop",
+                "Stop here, keeping the best board so far to look at. It ends by itself once nothing helps, often before its bars are full.",
+            ));
             return Some(vec![stop.into_any_element()]);
         }
         if self.improve_ready() {
@@ -349,17 +359,13 @@ impl SheetView {
         }
         if !improving.complete {
             out.push(
-                route_button(
-                    cx,
-                    "improve-resume",
-                    Icon::Play,
-                    // No percent: stopping goes back to the last board
-                    // kept, which would look like work lost.
-                    "Resume".into(),
-                    None,
-                    ("Carry on", "Carry on from the best board so far."),
-                    |this, cx| this.run_improve(cx),
-                )
+                action_button_at(cx, "improve-resume", 0, "Resume", false, |this, cx| {
+                    this.run_improve(cx)
+                })
+                .tooltip(super::help::help_tip(
+                    "Carry on",
+                    "Carry on from the best board so far.",
+                ))
                 .into_any_element(),
             );
         }
@@ -396,8 +402,7 @@ impl SheetView {
             } else {
                 "Stopped before it found a better board."
             };
-            let doing = improving.running.then(|| improving.doing()).flatten();
-            return Some(card().child(quiet(text.into())).children(doing.map(quiet)));
+            return Some(card().child(quiet(text.into())));
         };
         let then = if shortens { "Shorter" } else { "Improved" };
         let mut out = card().child(line("", "Now".into(), then.into(), None));
@@ -408,12 +413,11 @@ impl SheetView {
             out = out.child(quiet(swaps_text(&found)));
         }
         let hint = if improving.running {
-            "The board shows this one. Still looking: ■ stops it with this one to keep."
+            "The board shows this one. Still looking: Stop ends it with this one to keep."
         } else {
             "The board shows this one. Return keeps it, as one undo · Esc goes back"
         };
-        let doing = improving.running.then(|| improving.doing()).flatten();
-        Some(out.children(doing.map(quiet)).child(quiet(hint.into())))
+        Some(out.child(quiet(hint.into())))
     }
 }
 
@@ -514,11 +518,7 @@ fn shortened_note(found: &Improved) -> String {
 /// What's said when a change to the drawing drops a run, with a better board
 /// `found` or not.
 fn dropped_note(shortens: bool, found: bool) -> String {
-    let name = if shortens {
-        "Shorten Tracks"
-    } else {
-        "Improve"
-    };
+    let name = if shortens { "Shorten Tracks" } else { "Route" };
     if found {
         format!("The board changed, so the better one {name} found was dropped.")
     } else {

@@ -10,7 +10,6 @@
 mod activity;
 mod commands_index;
 mod focus;
-mod improve_effort;
 mod lay_when_done;
 mod layer_look;
 mod library_location;
@@ -21,6 +20,7 @@ mod paths;
 mod push_aside;
 mod recent;
 mod render;
+mod route_choice;
 mod route_engine;
 mod settings;
 mod sheet_view;

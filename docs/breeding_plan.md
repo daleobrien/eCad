@@ -8,7 +8,7 @@ way, so the genetic part never decides a clearance.
 
 **G2 passed (2026-12-23), on a second look, and G3 on a sample of its
 boards. G4, the verdict, passed on `core`, a sample of `train` and
-`held-out` (2026-12-24). G5 is in the app, as Improve's Thorough choice, and
+`held-out` (2026-12-24). G5 is in the app, as the Route button's Combine, and
 wants only a new baseline.** Crossing failed half of G1's gate, and clearing and
 rerouting alone failed G2's, which stopped the plan. It was reopened because of a number looked at only afterwards (G1's best
 children), so G2 was then run as first planned, its gate unchanged. `breed`
@@ -468,7 +468,8 @@ in `crates/ecad-eval/tuning.md`. Runs `g4-held` (Improve), `g4-held-more` and
 ### G5: in the app
 
 **Built 2026-12-24, as a choice in Improve** (Quick or Thorough) and not in
-its place: Quick is as it was, and still ends sooner.
+its place. Since then it's a stage of the Route button, in another order: see
+**Route first** below.
 
 - [x] The Improve button and the server's `improve` run it when set to
   Thorough (`suggest::improve::thorough`). Three parts: Improve as Quick does
@@ -498,6 +499,24 @@ laptop, one thread, one seed):
 - **By the clock it's under twice Quick's time**, as breeding uses every core
   and Improve mostly one. On 12 (`g5-wall`): 14 s to 26, 12 to 19 and 26 to
   43. Memory is 3 to 4 times as much, 130 to 280 MiB on these.
+
+**Route first (later on 2026-12-24).** The app has one Route button now, whose
+stages are Route, Improve, then Combine (breeding), so `thorough` runs in that
+order: Improve starts from Route's best way, and breeding from its end and the
+ways. Set beside the order above on the 47 boards of `core` and `train` that
+Improve takes up to 100 s on, `--steps 5000`, one thread, a laptop, two seeds
+(`order-old`, `order-new`, and `-s2`):
+
+| | Whole | Connections open | CPU |
+|---|---|---|---|
+| Improve first, seeds 1 and 2 | 36, 37 | 90, 89 | 6,525 s, 6,747 s |
+| Route first | 37, 38 | 92, 93 | 6,325 s, 6,905 s |
+
+- No rules broken either way. Open ratio 0.997 and 1.003, quality 0.994 and
+  0.997: level, or a little better in `evals.md`'s order.
+- Not on every board: `analog-toolkit`, `ISM01` and `soleil` ended with 1 to 4
+  more open on both seeds; `tGB-prog` with 1 and 2 fewer.
+- Bigger boards weren't tried, nor stopping after Improve by itself.
 
 ## How long the machine takes
 

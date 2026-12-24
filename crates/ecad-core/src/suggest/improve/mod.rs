@@ -24,7 +24,8 @@
 //!
 //! **Breeding** ([`population`]) keeps many boards rather than one, and
 //! crosses them ([`breed`](mod@breed)). **Thorough** ([`thorough`](mod@thorough))
-//! is all of it in turn: this search, Route afresh, then breeding.
+//! is all of it in turn: Route, this search, then breeding. A [`Scope`]
+//! holds any of them to some connections and routes, or to pins as they are.
 //!
 //! **Shorten** ([`shorten`]) is the same without the swaps: only laying
 //! routes again, to save length, vias and bends.
@@ -34,6 +35,7 @@
 mod breed;
 mod moves;
 mod population;
+mod scope;
 mod shorten;
 mod swap_all;
 #[cfg(test)]
@@ -64,6 +66,7 @@ use whole::Whole;
 
 pub use breed::{CrossOutcome, CrossPair, CrossTrials};
 pub use population::{breed, Bred, Breed, Population, Start};
+pub use scope::Scope;
 pub use shorten::{shorten_steps, Shorten};
 pub use swap_all::{swap_all, SwapDoing, SwapStage, SwappedAll};
 pub use thorough::{thorough, Doing, Effort, Progress, Thorough};
@@ -98,6 +101,9 @@ pub struct Improve<'a> {
     /// Whether to also try taking up the routes round a connection that's
     /// open (G2 of `docs/breeding_plan.md`; only the eval does).
     pub clear: bool,
+    /// What it may do; `None` for the whole board. With `shorten`, whose
+    /// `only` says it, it isn't looked at.
+    pub scope: Option<&'a Scope>,
 }
 
 /// What [`improve`] made of a board.
@@ -151,6 +157,23 @@ pub fn improve_steps(
     connections * ways_tried(board, engines, true)
 }
 
+/// [`improve_steps`] for a run held to `scope`: only what it may take up
+/// and route is counted. 0 when that's nothing.
+pub fn scope_steps(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    engines: &[&'static dyn RouteEngine],
+    scope: &Scope,
+) -> usize {
+    let whole = Whole::scoped(drawing, footprints, Some(scope));
+    let (Some(whole), Some(board)) = (whole, whole::board_of(drawing)) else {
+        return 0;
+    };
+    let mut bare = drawing.clone();
+    moves::remove(&mut bare, &whole.look(drawing).loose);
+    whole.open(&bare).len() * ways_tried(board, engines, true)
+}
+
 /// The board in `ask` improved (see the module notes); `None` without a
 /// board. `go_on` is called after each connection routed and stops the
 /// work when it says no, the best so far kept; `found` hears of each new
@@ -160,7 +183,8 @@ pub fn improve(
     go_on: &mut dyn FnMut() -> bool,
     found: &mut dyn FnMut(&Improved),
 ) -> Option<Improved> {
-    let mut whole = Whole::new(ask.drawing, ask.footprints)?;
+    let scope = ask.scope.filter(|_| ask.shorten.is_none());
+    let mut whole = Whole::scoped(ask.drawing, ask.footprints, scope)?;
     if let Some(only) = ask.shorten.and_then(|s| s.only.as_ref()) {
         whole.keep_to(ask.drawing, only);
     }

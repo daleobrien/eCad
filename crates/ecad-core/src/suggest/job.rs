@@ -11,6 +11,7 @@
 //! told to stop may still be finishing a connection when the next run
 //! starts, and by its number it can change nothing any more.
 
+mod course;
 pub mod improve;
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,9 @@ use crate::engine::{engines, RouteEngine};
 use crate::footprint::Footprint;
 use crate::model::Drawing;
 use crate::shove::Pushable;
+
+use course::Clock;
+pub use course::{Better, Course};
 
 /// What a [`Job`] does, fixed for its life.
 pub trait Work: Send + Sync + Sized + 'static {
@@ -147,6 +151,8 @@ struct Now<W: Work> {
     kept: W::Kept,
     /// Route's first way as it grows ([`Job::laying`]).
     laying: Vec<Suggestion>,
+    /// How long it has run, and when it got better.
+    clock: Clock,
 }
 
 impl<W: Work> Now<W> {
@@ -155,6 +161,7 @@ impl<W: Work> Now<W> {
         self.state = state;
         self.done = self.steps;
         self.laying.clear();
+        self.clock.stop();
     }
 }
 
@@ -174,6 +181,7 @@ impl<W: Work> Job<W> {
                     found: W::Found::default(),
                     kept: W::Kept::default(),
                     laying: Vec::new(),
+                    clock: Clock::default(),
                 }),
                 ended: Condvar::new(),
                 total,
@@ -196,6 +204,7 @@ impl<W: Work> Job<W> {
         now.run += 1;
         now.state = State::Running;
         now.done = now.steps;
+        now.clock.start();
         Some(Run {
             job: self.clone(),
             id: now.run,
@@ -220,6 +229,11 @@ impl<W: Work> Job<W> {
     /// only grow, so a way's place holds for the job's life.
     pub fn found(&self) -> W::Found {
         self.now().found.clone()
+    }
+
+    /// How it has gone so far: how long it has run, and each new best.
+    pub fn course(&self) -> Course {
+        self.now().clock.course()
     }
 
     /// Wait until it isn't running, or for `at_most`.
@@ -361,6 +375,7 @@ impl Work for Asked {
             &mut |way| {
                 run.update(|now| {
                     now.laying.clear();
+                    now.clock.found(way.cost());
                     now.found.push(way.clone());
                 });
             },

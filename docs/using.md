@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the **Options** card (rows of icons: Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the Connections card (Route, Improve, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the **Options** card (rows of icons: Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the Connections card (Route and its rows of icons, Fix faulty, Sketch, Paint layer, Swaps, Nudges, Lengths) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -353,10 +353,10 @@ The window has these parts besides the canvas and the toolbar.
   - **History**: the History card from Edit ▸ History… (Selecting and moving).
 - **Command palette (⌘K):** **View ▸ Command Palette…**, or ⌘K, opens a box
   over the canvas. Type to filter: letters in order are enough (`rta` finds
-  Route all or selected), and the name's start, a word's start and the menu or activity
+  Route, as chosen in the card), and the name's start, a word's start and the menu or activity
   it belongs to all count. **↑ ↓** pick, **Return** runs, **Esc** or a click
   outside closes. It lists every menu action, **Show <activity> palette**
-  for each activity, and the buttons of the ones that matter (Route all or selected,
+  for each activity, and the buttons of the ones that matter (Route, as chosen in the card,
   Suggest routes, Fix faulty routes, Sketch a route, Paint layer, Run Design
   Check, Draw pour outline). Commands that suit the side you're on come
   first; one for the other side says "other side" and switches the focus
@@ -1322,9 +1322,10 @@ the same control: a grey strip with the chosen option raised in white.
   Shift- or Cmd-click to pick more; **Esc** or **Select none** lets them
   go, and double-clicking a row starts routing from it by hand. **Route**
   routes the picked connections (else those of the board's selection,
-  else every one still to route; the button says how many, "Route 2"
-  or "Route all 21") with every engine every way, and shows the
-  best as ghosts (see Candidates). **Fix faulty** (shown when there are
+  else every one still to route; the button says how many, "Route 21")
+  with every engine every way, and shows the best as ghosts (see
+  Candidates); the icons above it make it do more or less (see What Route
+  does). **Fix faulty** (shown when there are
   any) lays again the tracks Design Check finds fault with (too close to
   other copper, narrower than the net wants, off the board, in a
   keep-out), whether you drew them or the router laid them, at least as
@@ -1482,22 +1483,24 @@ the same control: a grey strip with the chosen option raised in white.
   routes in their way laid again in many orders, each by either engine,
   the best kept; it shows as one more way. The ways are worked out at the
   same time, on as many processor cores as there are, all but Tree search,
-  which starts from what the others found. While it runs the Route
-  button fills up and says how far it has got ("■ Routing 38%"). It counts
-  one way after another, so it moves with every connection routed, and
-  jumps ahead at a way that was already done;
-  the ways found come into the table as they're found. The board shows the
+  which starts from what the others found. While it runs, <a id="how-its-going"></a>**how it's going**
+  stands where the button was: a bar that fills with every connection routed
+  (it jumps ahead at a way that was already done), a line that steps down
+  each time a better way is found, how many connections the best way leaves
+  to route, and how long ago it last got better. Once the best way routes
+  everything, the line and the figure are its score instead, lower being
+  better;
+  the ways found are counted beside **Other ways**, which lists them. The board shows the
   routing as it goes, as ghosts: the first way's tracks one by one, then
   the best way found so far, changing when a better one turns up. They're
   only to look at until the run ends or is stopped. You can zoom, pan and
-  save meanwhile; editing the drawing ends the run. Click it (■) to
-  stop: the ways found are kept, the best of them shown, and the button
-  says "▶ Resume 38%".
-  Click it again to carry on where it stopped (a way it was partway
+  save meanwhile; editing the drawing ends the run. Click **Stop** to
+  stop: the ways found are kept, the best of them shown.
+  **Resume** carries on where it stopped (a way it was partway
   through starts again), or **×** (or **Esc**) to put them away. While
   stopped you can click a way to see it, and **Return** lays the one shown. When it
-  ends the best way is shown as ghosts and the top five are listed in a
-  table (**Show all** for the rest): each way's name (Topological is
+  ends the best way is shown as ghosts, and **Other ways** opens a
+  table of the top five (**Show all** for the rest): each way's name (Topological is
   "Topo", PathFinder "Path"; hover for the full name and its figures),
   how many it routed, its length in millimetres, its vias, and a
   **score** bar, longer being better. Each cell is shaded green to red
@@ -1519,12 +1522,12 @@ the same control: a grey strip with the chosen option raised in white.
   **↑**/**↓**, to see it as ghosts instead; **Lay** (or **Return**) lays
   every connection the one shown routed, as one undo; the button says how
   many ("Lay all 12", or "Lay 30 of 40 routed", the rest left to route).
-  Lay stands where Route was, with **×** (or **Esc**) to put them away;
-  to route again, put them away and click ▶ **Route all**. Routing an
+  Lay stands where Stop was, with **×** (or **Esc**) to put them away;
+  to route again, put them away and click ▶ **Route**. Routing an
   unchanged board again finds the same ways. Nothing is laid until you choose
   (but see **Lay when done**); changing the board drops them.
-  Tick **Lay when done**, under the Route button, to have the best way laid
-  as soon as Route finishes, without pressing Lay: what it routed goes down
+  Tick **Lay when done**, under the Route button, to have the best laid
+  as soon as it finishes, without pressing Lay or Keep: what it routed goes down
   as one undo, and the card says how many. You can tick it while Route
   runs. Stopping Route lays nothing, and if the best way breaks a rule it
   waits for you to choose. It's off to begin with, and is remembered for
@@ -1533,50 +1536,67 @@ the same control: a grey strip with the chosen option raised in white.
   When no way routes anything there is nothing to lay: the card lists
   each engine's reasons instead (a clearance one says which part to
   move, and by how much), and each way that failed is listed on its own.
-- **Improve.** **Improve**, under Route, works on the whole board, routed
-  or not. It routes what's open, then swaps pins and lays routes again,
-  over and over, and keeps what makes the board as a whole better: fewer
-  rules broken first, then fewer connections left to route, then a lower
-  score (length, vias and bends). It makes the same swaps the card's
-  **Swaps** lists, but judges them by routing them. Tracks drawn or changed
-  by hand stay, so do the routes of nets with a pair or a length to keep,
-  and parts never move. It works on a copy: the card shows the board now
-  beside the best found so far, and the swaps made. The board itself shows
+- **What Route does.** Three rows of icons above the Route button say what
+  it does; hover one for its name. They're kept for every drawing
+  (`route-button.txt` in the state folder).
+  - **What**: the **open connections**, only what's **selected**, or the
+    **whole board**. Picking connections in the list, or selecting parts
+    or tracks that have some open, moves it from open to selected by
+    itself; clicking the open one lets go of them. Selected takes in the
+    routes of the tracks and parts selected too, to lay them again. Whole
+    board lays again every route the router laid.
+  - **Stop after**: **Route** tries every engine every way. **Improve**
+    then changes the best board a route at a time until nothing helps,
+    for about twice the work. **Combine** then mixes the best of all the
+    boards found, a few nets at a time: about five times the work, and
+    more memory, but on a hard board it often finishes the last few
+    connections. Where Improve already routes everything there's less to
+    gain.
+  - **May change**: **laid routes** (on to begin with), which may be taken
+    up and laid again to make room, and **pins** (off to begin with):
+    pins and gates that can swap, as the card's **Swaps** lists, judged by
+    routing them. One that makes no difference to what's chosen is dimmed:
+    with Whole board laid routes always change, and with Selected pins
+    never do, as a swap can move other nets.
+
+  The button says what it will do: **Route 21**, **Route again** (a
+  selected route), **Route board**, or **Improve** with nothing left open.
+  With nothing for it to do, the card says why instead. In ⌘K, **Route, as
+  chosen in the card** is the button, **Improve routing** is the same but
+  goes on to Improve at least, and there's one to change each choice.
+- **When Route works on a copy.** Stopping after Route with nothing to take
+  up gives the list of ways above. Anything more works on a copy of the
+  board: the card shows the board now beside the best found so far, and
+  the swaps made. The board itself shows
   the best so far as it gets better: its tracks, vias, pours and what's left
   to route. That's only to look at, so clicks still find the tracks you had,
-  and while you route a track by hand your own board shows. The button fills up as
-  it goes, and it often ends well before 100%, when nothing helps any more.
-  Click it (■) to stop; **Resume** carries on from the best board. **Keep**
+  and while you route a track by hand your own board shows. Better means
+  fewer rules broken first, then fewer connections left to route, then a
+  lower score (length, vias and bends); it's never worse than the board
+  you had. Tracks drawn or changed by hand stay, so do the routes of nets
+  with a pair or a length to keep, and parts never move.
+  [How it's going](#how-its-going) shows as above, with a bar for each
+  part, **Route**, **Improve** and **Combine**, ticked once it's over. A
+  bar is the most that part may do: it often ends well before it's full,
+  when nothing helps any more. If the board hasn't got better for a while,
+  it may be time to stop.
+  Click **Stop** to stop; **Resume** carries on where it was. **Keep**
   (or **Return**) takes the better board, routes and swaps together, as one
   undo; its swaps are then under Swaps to review. **×** (or **Esc**) goes
   back to the board as it was. A small board takes a minute or so and a large one
   many. Changing the drawing drops it, and a line in the card says so; saving
   doesn't. So that a stray click can't, Swaps, Nudges, Fix faulty, Sketch,
-  Paint layer and the ticks in Swaps to review are hidden until you keep it or go back. It's also **Improve
-  routing** in ⌘K.
-- **Quick or Thorough**, the two dials beside Improve, is how hard it tries.
-  **Quick** (a quarter full) is the above. **Thorough** (three quarters full)
-  does that first, then routes the whole board
-  afresh every way Route knows, then combines the best of those boards, a
-  few nets at a time, keeping what's better. It's several times the work,
-  but uses every core for most of it, so on a computer with many it takes
-  about twice as long; it also takes more memory. It usually
-  gets a hard board further, most often by finishing the last few
-  connections; where Quick already routes everything there's less to gain.
-  The card says which of the three parts it's at, and shows the best board
-  so far throughout: stop it whenever that will do. **Resume** carries on
-  where it was. The choice is kept for every drawing (`improve-effort.txt`
-  in the state folder); **Improve Quick or Thorough** in ⌘K changes it.
+  Paint layer and the ticks in Swaps to review are hidden until you keep it or go back.
 - **Shorten Tracks** (**Edit ▸ Shorten Tracks**, or ⌘K) lays the router's
   routes again where that saves length, vias or bends, in the same card and
-  with the same buttons as Improve. With tracks or vias selected it does
+  with the same buttons. With tracks or vias selected it does
   only their routes; with none, the whole board, trimming dead copper
   first (so finish a track you've started by hand, or it goes). It takes
   the worst route first, and goes round again as each one gone shorter
   leaves room for the next; then it tries giving the worst the right of
   way over the routes across them. A new way is kept only when the whole
   board scores better, breaks no more rules and has no more left to route.
-  No pins are swapped and nothing open is routed: that's Improve. Tracks
+  No pins are swapped and nothing open is routed: that's Route. Tracks
   drawn or changed by hand stay, and so do routes into a pour and those of
   nets with a pair or a length to keep. It helps most on a board routed in
   stages, where early tracks still go round things since moved.

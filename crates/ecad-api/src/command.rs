@@ -424,8 +424,9 @@ pub struct ImproveArgs {
 pub enum ImproveEffort {
     /// Change one board a move at a time, until nothing helps.
     Quick,
-    /// That, then route it afresh every way, and combine the best of the
-    /// boards. Usually routes more, for several times the work.
+    /// Route it afresh every way, change the best a move at a time, and
+    /// combine the best of the boards. Usually routes more, for several times
+    /// the work.
     Thorough,
 }
 

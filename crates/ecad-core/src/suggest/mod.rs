@@ -33,9 +33,10 @@ pub use candidates::{
     PATHFINDER_SHARE,
 };
 pub use improve::{
-    breed, improve, improve_steps, shorten_steps, swap_all, thorough, BoardScore, Bred, Breed,
-    CrossOutcome, CrossPair, CrossTrials, Doing, Effort, Improve, Improved, Population, Progress,
-    Shorten, Start, SwapDoing, SwapStage, SwappedAll, SwapsJudged, Thorough, Worthy,
+    breed, improve, improve_steps, scope_steps, shorten_steps, swap_all, thorough, BoardScore,
+    Bred, Breed, CrossOutcome, CrossPair, CrossTrials, Doing, Effort, Improve, Improved,
+    Population, Progress, Scope, Shorten, Start, SwapDoing, SwapStage, SwappedAll, SwapsJudged,
+    Thorough, Worthy,
 };
 pub use mcts::{suggest_mcts, Searched, MCTS_KNOT};
 pub use negotiate::{suggest_negotiated, Negotiated};

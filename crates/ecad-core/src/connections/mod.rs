@@ -116,7 +116,7 @@ impl Connections {
     }
 
     /// The ends of each of `list`, as routing takes them.
-    pub(crate) fn pairs(list: &[Connection]) -> Vec<(End, End)> {
+    pub fn pairs(list: &[Connection]) -> Vec<(End, End)> {
         list.iter()
             .map(|c| (c.from.clone(), c.to.clone()))
             .collect()

@@ -36,7 +36,7 @@ use uuid::Uuid;
 use super::breed::{self, Own};
 use super::moves::{self, Move};
 use super::whole::Whole;
-use super::{beats, BoardScore, Improved, Try};
+use super::{beats, BoardScore, Improved, Scope, Try};
 use crate::connections::End;
 use crate::engine::{threads, RouteEngine};
 use crate::fnv::Fnv;
@@ -64,6 +64,8 @@ pub struct Breed<'a> {
     /// The population of an earlier run on the same `drawing`, to carry on
     /// from; what it routed counts in `budget`.
     pub from: Option<&'a Population>,
+    /// What it may do; `None` for the whole board.
+    pub scope: Option<&'a Scope>,
 }
 
 /// A board to begin with.
@@ -242,7 +244,7 @@ pub(super) fn breed_on(
     found: &mut dyn FnMut(&Improved),
     kept: &mut dyn FnMut(&Population),
 ) -> Option<Bred> {
-    let whole = Whole::new(ask.drawing, ask.footprints)?;
+    let whole = Whole::scoped(ask.drawing, ask.footprints, ask.scope)?;
     let mut now = match ask.from {
         Some(from) => from.clone(),
         None => Population::new(ask.starts, ask.engines, &whole)?,
@@ -254,7 +256,7 @@ pub(super) fn breed_on(
     let wholes = Mutex::new(vec![whole]);
     let work = |(child, made): (Child, Made), _: &(dyn Fn() -> bool + Sync), hear: &mut Hear| {
         let idle = lock(&wholes).pop();
-        let whole = idle.or_else(|| Whole::new(ask.drawing, ask.footprints));
+        let whole = idle.or_else(|| Whole::scoped(ask.drawing, ask.footprints, ask.scope));
         let Some(whole) = whole else {
             return false;
         };

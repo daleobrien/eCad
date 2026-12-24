@@ -1,0 +1,143 @@
+//! What the Route button does: what it routes, where it stops and what it
+//! may change. The user's choices, kept in `route-button.txt` in the
+//! [state folder](crate::paths::state_dir) as a line of words ("open route
+//! laid"), never in a drawing.
+
+use std::fs;
+
+use crate::paths;
+
+/// The file in the state folder that keeps them.
+const CHOSEN_FILE: &str = "route-button.txt";
+
+/// What it routes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum What {
+    /// The connections still open.
+    Open,
+    /// What's picked or selected.
+    Selected,
+    /// All of it, laid routes too.
+    Board,
+}
+
+/// The stage it stops after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Until {
+    Route,
+    Improve,
+    Combine,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RouteChoice {
+    pub what: What,
+    pub until: Until,
+    /// Whether routes the router laid may be taken up and laid again.
+    pub laid: bool,
+    /// Whether pins and gates may swap.
+    pub pins: bool,
+}
+
+impl Default for RouteChoice {
+    fn default() -> Self {
+        Self {
+            what: What::Open,
+            until: Until::Route,
+            laid: true,
+            pins: false,
+        }
+    }
+}
+
+impl RouteChoice {
+    /// The choices made last time.
+    pub(crate) fn chosen() -> Self {
+        paths::state_dir()
+            .and_then(|dir| fs::read_to_string(dir.join(CHOSEN_FILE)).ok())
+            .map_or_else(Self::default, |text| Self::read(&text))
+    }
+
+    /// Remember them for next time. Not being able to is no matter: next
+    /// time starts with the usual ones.
+    pub(crate) fn remember(self) {
+        // The tests' choices aren't the user's.
+        if cfg!(test) {
+            return;
+        }
+        if let Some(dir) = paths::state_dir() {
+            if fs::create_dir_all(&dir).is_ok() {
+                let _ = fs::write(dir.join(CHOSEN_FILE), self.text());
+            }
+        }
+    }
+
+    fn text(self) -> String {
+        let what = match self.what {
+            What::Open => "open",
+            What::Selected => "selected",
+            What::Board => "board",
+        };
+        let until = match self.until {
+            Until::Route => "route",
+            Until::Improve => "improve",
+            Until::Combine => "combine",
+        };
+        let laid = if self.laid { "laid" } else { "not-laid" };
+        let pins = if self.pins { "pins" } else { "not-pins" };
+        format!("{what} {until} {laid} {pins}\n")
+    }
+
+    /// What `text`'s first line says; a word missing or not known leaves
+    /// the usual choice.
+    fn read(text: &str) -> Self {
+        let mut out = Self::default();
+        let line = text.lines().next().unwrap_or_default();
+        for word in line.split_whitespace() {
+            match word {
+                "open" => out.what = What::Open,
+                "selected" => out.what = What::Selected,
+                "board" => out.what = What::Board,
+                "route" => out.until = Until::Route,
+                "improve" => out.until = Until::Improve,
+                "combine" => out.until = Until::Combine,
+                "laid" => out.laid = true,
+                "not-laid" => out.laid = false,
+                "pins" => out.pins = true,
+                "not-pins" => out.pins = false,
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_written_reads_back() {
+        for what in [What::Open, What::Selected, What::Board] {
+            for until in [Until::Route, Until::Improve, Until::Combine] {
+                for (laid, pins) in [(true, false), (false, true)] {
+                    let choice = RouteChoice {
+                        what,
+                        until,
+                        laid,
+                        pins,
+                    };
+                    assert_eq!(RouteChoice::read(&choice.text()), choice);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn anything_else_is_the_usual() {
+        assert_eq!(RouteChoice::read(""), RouteChoice::default());
+        assert_eq!(RouteChoice::read("nonsense\nboard"), RouteChoice::default());
+        let pins = RouteChoice::read("pins");
+        assert!(pins.pins && pins.laid && pins.what == What::Open);
+    }
+}

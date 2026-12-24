@@ -7,10 +7,10 @@
 //! length, and how that changed with the last move), then the bundles and the
 //! connections still to route. Click one to pick it (light its net and look at it),
 //! Shift- or Cmd-click to pick more, double-click to start routing from it
-//! by hand. **Route** routes the picked connections (else the board's
-//! selection, else all) with every engine every way and shows the best
-//! ([`super::candidates_card`]); **Improve** makes the whole board better
-//! ([`super::improve_card`]); **Fix faulty** lays again the tracks
+//! by hand. The Route button and its choices ([`super::route_button`]) route
+//! the open connections, those picked or the whole board, and as far as
+//! chosen: its run is [`super::candidates_card`]'s or
+//! [`super::improve_card`]'s; **Fix faulty** lays again the tracks
 //! Design Check finds fault with. Below, Sketch and Paint layer. See [`ecad_core::connections`].
 
 use super::cards::{card, fold_heading, summary};
@@ -136,52 +136,29 @@ impl SheetView {
         let faulty = self.faulty_routes();
         let widen = self.faulty_widenings(&faulty).len();
         let faulty = faulty.len() + widen;
-        let wanted = self.wanted_connections().len();
-        let comparing = self.candidates_listed();
-        // While candidates are listed, or the board improved, their own
-        // buttons stand here.
-        let own_buttons = self
-            .candidate_buttons(cx)
-            .or_else(|| self.improve_buttons(cx));
-        let improve = own_buttons.is_none() && self.can_improve();
+        // While a run is listed, how that's going stands where the Route
+        // button and its choices do.
+        let progress = self
+            .candidates_progress(cx)
+            .or_else(|| self.improve_progress(cx));
         let improving = self.improving.is_some();
-        let shown_at_all = wanted > 0 || faulty > 0 || own_buttons.is_some();
-        let route = shown_at_all.then(|| {
-            // Short enough for the button, whose width is fixed.
-            let (label, tip) = if wanted == connections.list.len() {
-                (
-                    format!("Route all {wanted}"),
-                    "Route the connections with every engine every way, and list the ways found.",
-                )
-            } else {
-                (
-                    format!("Route {wanted}"),
-                    "Route the connections selected with every engine every way, and list the ways found.",
-                )
-            };
+        let picked = !self.picked_connections.is_empty();
+        let offer = progress.is_none() && self.can_improve();
+        let route = offer.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(self.route_rows(cx))
+                .child(self.route_go(cx))
+        });
+        let others = (picked || (faulty > 0 && !improving)).then(|| {
             div()
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap(px(6.0))
-                .children(own_buttons.unwrap_or_else(|| {
-                    (wanted > 0)
-                        .then(|| {
-                            super::candidates_card::route_button(
-                                cx,
-                                "route",
-                                Icon::Play,
-                                label,
-                                None,
-                                ("Route", tip),
-                                |this, cx| this.start_candidates(cx),
-                            )
-                            .into_any_element()
-                        })
-                        .into_iter()
-                        .collect()
-                }))
-                .children((!self.picked_connections.is_empty()).then(|| {
+                .children(picked.then(|| {
                     action_button(cx, "route-pick-none", "Select none", false, |this, cx| {
                         this.picked_connections.clear();
                         this.board_pad = None;
@@ -203,15 +180,11 @@ impl SheetView {
                     ))
                 }))
         });
+        let shortens = improving && !self.improve_routes();
         let lay_when_done =
-            (!improving && (comparing || wanted > 0)).then(|| self.lay_when_done_row(cx));
-        let improve = improve.then(|| self.improve_row(cx));
-        let hint = (!comparing && !improving && wanted > 0).then(|| {
-            let then = if self.lay_when_done { "lays" } else { "shows" };
-            quiet(format!(
-                "Click nets to pick them (Shift or Cmd for more). Route tries every engine every way and {then} the best."
-            ))
-        });
+            ((offer || progress.is_some()) && !shortens).then(|| self.lay_when_done_row(cx));
+        let hint = (offer && !connections.list.is_empty() && !picked)
+            .then(|| quiet("Click nets to pick them (Shift or Cmd for more).".into()));
         // What would change the board, and so drop what Improve has found, is
         // put away until that's kept or put away; but not the Stop of a job
         // going, or a Sketch or suggestions already there.
@@ -221,8 +194,9 @@ impl SheetView {
         let strip = (routability.unrouted > 0).then(|| self.routability_strip(routability));
         card.children(strip)
             .child(self.connection_rows(connections, cx))
+            .children(progress)
             .children(route)
-            .children(improve)
+            .children(others)
             .children(lay_when_done)
             .children(hint)
             .children(self.candidates_section(cx))

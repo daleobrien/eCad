@@ -179,7 +179,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   from one of Route's ways into another, and the routers mend the rest.
   Each step has a gate and stops the work if it fails; G1 only asks whether
   boards can be crossed. (G1 to G3 are done: given twice Improve's CPU,
-  crossing leaves fewer open than the same search without it. G4, the verdict, passed on `core`, a sample of `train` and `held-out`, at three times Improve's CPU. G5 put it in the app as Improve's Thorough choice; a new baseline is left.) The plan is
+  crossing leaves fewer open than the same search without it. G4, the verdict, passed on `core`, a sample of `train` and `held-out`, at three times Improve's CPU. G5 put it in the app, now the Route button's Combine; a new baseline is left.) The plan is
   [`breeding_plan.md`](breeding_plan.md).
 
 ## Later

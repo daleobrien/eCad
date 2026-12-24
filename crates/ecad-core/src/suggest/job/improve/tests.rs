@@ -24,6 +24,7 @@ fn asked() -> Asked {
         engines: engines().to_vec(),
         effort: Effort::Quick,
         shorten: None,
+        scope: None,
     }
 }
 
@@ -40,6 +41,7 @@ fn run_through_it_finds_what_a_direct_call_does() {
         from: None,
         shorten: None,
         clear: false,
+        scope: None,
     };
     let direct = improve(ask, &mut || true, &mut |_| {}).unwrap();
     let job = ImproveJob::new(asked);
@@ -53,6 +55,16 @@ fn run_through_it_finds_what_a_direct_call_does() {
     assert_eq!(found.after, direct.after);
     assert_eq!(found.steps, direct.steps);
     assert_eq!(found.routings, direct.routings);
+    // Each new best is noted, the last of them the one found.
+    let course = job.course();
+    let last = course.betters.last().expect("it got better");
+    assert_eq!(last.cost, found.after.cost());
+    for pair in course.betters.windows(2) {
+        assert!(pair[0].at <= pair[1].at);
+        assert!(pair[1].cost.compare(&pair[0].cost).is_lt());
+    }
+    assert!(last.at <= course.ran);
+    assert_eq!(job.course().ran, course.ran, "it's over");
 }
 
 #[test]
@@ -133,6 +145,7 @@ fn shortening_some_routes_carries_on_with_just_those() {
             effort: Effort::Quick,
             steps,
             shorten: Some(shorten.clone()),
+            scope: None,
         });
         let watch = job.clone();
         job.start().unwrap().go_with(&mut |n| {
@@ -163,9 +176,17 @@ fn asked_thoroughly() -> ImproveJob {
 #[test]
 fn a_thorough_job_says_what_it_is_at_and_carries_on_from_there() {
     let whole = asked_thoroughly();
-    assert_eq!(whole.doing(), None);
-    let mut steps = 0;
-    whole.start().unwrap().go_with(&mut |n| steps = n);
+    assert_eq!((whole.doing(), whole.stage_part()), (None, 0.0));
+    let (mut steps, watch, mut seen) = (0, whole.clone(), Vec::new());
+    whole.start().unwrap().go_with(&mut |n| {
+        steps = n;
+        seen.push((watch.doing().unwrap(), watch.stage_part()));
+    });
+    // Each stage fills from its own start.
+    assert!(seen.iter().all(|(_, part)| (0.0..=1.0).contains(part)));
+    for pair in seen.windows(2) {
+        assert!(pair[0].0 != pair[1].0 || pair[0].1 <= pair[1].1, "{pair:?}");
+    }
     assert_eq!(whole.doing(), Some(Doing::Breeding));
     let best = whole.found().expect("a better board");
     assert_eq!((best.after.broken, best.after.open), (0, 0));

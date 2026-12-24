@@ -1,10 +1,11 @@
-//! Route's candidates in the Connections card. **Route** routes the
+//! Route's candidates in the Connections card. The Route button, stopping
+//! after Route ([`super::route_button`]), routes the
 //! connections picked in the list (else the board's selection, else all)
 //! with every engine every way on a background thread
 //! ([`ecad_core::suggest::job`]), and ranks the ways by cost
 //! ([`ecad_core::suggest::cost`]: rules broken, then left open, then length,
 //! vias, bends and detours). When the run ends the best is shown as ghosts
-//! and the top few are listed in a table, best first: connections routed,
+//! and under **Other ways** the top few are listed in a table, best first: connections routed,
 //! millimetres, vias and a score bar, each cell shaded green to red within
 //! its column. Click a heading to sort by it (best first). Click a row,
 //! or press ↑ ↓, to see it instead; **Lay** (or Return) lays every
@@ -13,10 +14,11 @@
 //! The Route button ([`route_button`], [`SheetView::candidate_buttons`])
 //! goes through four states, and while it runs the board shows the routing
 //! as it goes ([`SheetView::routes_shown`]): the first way growing, then the
-//! best way found so far. Idle: ▶ **Route all**. Running: it fills as
-//! the run goes, ■ stops it, keeping the ways found (the toolbar shows
-//! nothing for this run). Stopped: ▶ **Resume** carries on from the stages
-//! finished, with ×. Done: **Lay**, with ×. × or Esc puts them away;
+//! best way found so far. Idle: ▶ **Route 21**. After that how the run is
+//! going stands in its place ([`super::run_progress`]), with the buttons.
+//! Running: **Stop**, keeping the ways found (the toolbar shows nothing for
+//! this run). Stopped: **Resume** carries on from the stages finished, with
+//! ×. Done: **Lay**, with ×. × or Esc puts them away;
 //! changing the board drops them.
 //!
 //! With **Lay when done** ticked ([`crate::lay_when_done`]) a run that gets
@@ -25,12 +27,14 @@
 #[cfg(test)]
 mod tests;
 
-use super::cards::{card, small_icon};
+use super::cards::{card, fold_heading, small_icon, summary};
 use super::rules_panel::quiet;
+use super::run_progress::{run_progress, Going, Stage};
 use super::segmented::action_button_at;
 use super::suggesting::Suggesting;
 use super::*;
-use ecad_core::suggest::job::{engine_order, percent, Asked, Job};
+use ecad_core::connections::End;
+use ecad_core::suggest::job::{engine_order, Asked, Job};
 use ecad_core::suggest::{best_first, Candidate, Suggestion};
 
 /// Candidates listed before "Show all".
@@ -184,12 +188,11 @@ impl Drop for Candidates {
 }
 
 impl SheetView {
-    /// Route the connections wanted with every engine every way, rank the
-    /// ways, and show the best when done.
-    pub(crate) fn start_candidates(&mut self, cx: &mut Context<Self>) {
+    /// Route `wanted` with every engine every way, rank the ways, and show
+    /// the best when done.
+    pub(crate) fn start_candidates_of(&mut self, wanted: Vec<(End, End)>, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
         self.dismiss_improve();
-        let wanted = self.wanted_connections();
         if wanted.is_empty() {
             self.lay_note = Some("Nothing to route.".into());
             self.candidates = None;
@@ -283,7 +286,7 @@ impl SheetView {
             "lay-when-done",
             "Lay when done",
             self.lay_when_done,
-            "When Route finishes, lay the best way it found instead of waiting for Lay, as one undo. Stopping it lays nothing, and a way that breaks a rule waits for you.",
+            "When it finishes, lay the best it found instead of waiting for Lay or Keep, as one undo. Stopping it lays nothing, and a way that breaks a rule waits for you.",
             cx,
             |this, cx| this.toggle_lay_when_done(cx),
         )
@@ -431,38 +434,26 @@ impl SheetView {
     pub(crate) fn candidates_section(&self, cx: &mut Context<Self>) -> Option<Div> {
         let (c, list) = self.candidates_now()?;
         let mut out = card();
-        // Mid-run the ways come in as they're found; the button shows how
-        // far it's got.
+        // Mid-run the ways come in as they're found.
         if list.is_empty() {
             return c.complete.then(|| out.child(quiet("No way found.".into())));
         }
         let ranked = ordered(&list, c.sort);
-        let listed = if c.all {
-            ranked.len()
-        } else {
-            ranked.len().min(LISTED)
+        let count = match ranked.len() {
+            1 => "1 way".to_string(),
+            n => format!("{n} ways"),
         };
-        out = out.child(candidate_table(c, &list, &ranked[..listed], cx));
-        if ranked.len() > LISTED {
-            let label = if c.all {
-                "Show fewer".to_string()
-            } else {
-                format!("Show all {}", ranked.len())
-            };
-            out = out.child(
-                div()
-                    .id("candidates-all")
-                    .text_xs()
-                    .text_color(rgb(palette::ACCENT))
-                    .cursor_pointer()
-                    .child(label)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(c) = this.candidates.as_mut() {
-                            c.all = !c.all;
-                        }
-                        cx.notify();
-                    })),
-            );
+        out = out.child(fold_heading(
+            "other-ways",
+            self.open.other_ways,
+            "Other ways",
+            Some(summary(count)),
+            None,
+            cx,
+            |this| this.open.other_ways = !this.open.other_ways,
+        ));
+        if self.open.other_ways {
+            out = self.ways_listed(out, (c, &list, &ranked), cx);
         }
         // Why the one shown left any unrouted; when none routed anything,
         // each engine's own reasons, since one may say what to move.
@@ -510,7 +501,7 @@ impl SheetView {
         let hint = if c.complete {
             Some("↑ ↓ switch the ghosts · Return lays · Esc dismisses")
         } else if !c.running {
-            Some("Stopped: click a way to see it · ▶ carries on · Esc dismisses")
+            Some("Stopped: click a way to see it · Resume carries on · Esc dismisses")
         } else {
             None
         };
@@ -518,49 +509,97 @@ impl SheetView {
         Some(out)
     }
 
-    /// The buttons where Route stands while candidates are listed. Running:
-    /// the Route button filling up, ■ to stop (the ways found are kept).
-    /// Stopped: the same button, ▶ to carry on, and ×. Done: **Lay** the
-    /// one shown, and ×. `None` with no candidates.
+    /// The table of ways, the first few unless all are asked for.
+    fn ways_listed(
+        &self,
+        mut out: Div,
+        (c, list, ranked): (&Candidates, &[Candidate], &[usize]),
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let listed = if c.all {
+            ranked.len()
+        } else {
+            ranked.len().min(LISTED)
+        };
+        out = out.child(candidate_table(c, list, &ranked[..listed], cx));
+        if ranked.len() > LISTED {
+            let label = if c.all {
+                "Show fewer".to_string()
+            } else {
+                format!("Show all {}", ranked.len())
+            };
+            out = out.child(
+                div()
+                    .id("candidates-all")
+                    .text_xs()
+                    .text_color(rgb(palette::ACCENT))
+                    .cursor_pointer()
+                    .child(label)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(c) = this.candidates.as_mut() {
+                            c.all = !c.all;
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        out
+    }
+
+    /// How Route's run is going, where its button stood, with
+    /// [`Self::candidate_buttons`].
+    pub(crate) fn candidates_progress(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let buttons = self.candidate_buttons(cx)?;
+        let c = self.candidates.as_ref()?;
+        let status = c.job.status();
+        let going = Going {
+            title: match (c.running, c.complete) {
+                (true, _) => "Trying every way",
+                (_, true) => "Done",
+                _ => "Stopped",
+            },
+            stages: vec![Stage {
+                name: "Route",
+                share: 1.0,
+                part: status.done as f32 / status.total.max(1) as f32,
+                over: c.complete,
+            }],
+            course: c.job.course(),
+            open: self.derived().connections.list.len(),
+            score: None,
+            running: c.running,
+        };
+        Some(run_progress(going, buttons))
+    }
+
+    /// The buttons while candidates are listed. Running: **Stop** (the ways
+    /// found are kept). Stopped: **Resume**, and ×. Done: **Lay** the one
+    /// shown, and ×. `None` with no candidates.
     pub(crate) fn candidate_buttons(&self, cx: &mut Context<Self>) -> Option<Vec<AnyElement>> {
         let (c, list) = self.candidates_now()?;
-        let status = c.job.status();
-        // Never 100% here, even once done: that's when Lay takes over.
-        let percent = percent(status.done, status.total);
-        let part = status.done as f32 / status.total.max(1) as f32;
         let mut out: Vec<AnyElement> = Vec::new();
         if c.running {
             out.push(
-                route_button(
-                    cx,
-                    "route",
-                    Icon::Stop,
-                    format!("Routing {percent}%"),
-                    Some((part, true)),
-                    (
-                        "Stop",
-                        "Stop trying more ways, keeping those found; \u{25b6} carries on.",
-                    ),
-                    |this, cx| this.stop_candidates(cx),
-                )
+                action_button_at(cx, "candidates-stop", 0, "Stop", false, |this, cx| {
+                    this.stop_candidates(cx)
+                })
+                .tooltip(super::help::help_tip(
+                    "Stop",
+                    "Stop trying more ways, keeping those found; Resume carries on.",
+                ))
                 .into_any_element(),
             );
             return Some(out);
         }
         if !c.complete {
             out.push(
-                route_button(
-                    cx,
-                    "route",
-                    Icon::Play,
-                    format!("Resume {percent}%"),
-                    Some((part, false)),
-                    (
-                        "Carry on",
-                        "Carry on trying ways from where it stopped. A way stopped partway is tried again from its start.",
-                    ),
-                    |this, cx| this.resume_candidates(cx),
-                )
+                action_button_at(cx, "candidates-resume", 0, "Resume", false, |this, cx| {
+                    this.resume_candidates(cx)
+                })
+                .tooltip(super::help::help_tip(
+                    "Carry on",
+                    "Carry on trying ways from where it stopped. A way stopped partway is tried again from its start.",
+                ))
                 .into_any_element(),
             );
         } else if let Some(label) = c
@@ -595,24 +634,20 @@ impl SheetView {
     }
 }
 
-/// How wide the Route button is, in every state, so it doesn't jump.
+/// How wide the Route button is, however many it says.
 const ROUTE_WIDTH: f32 = 150.0;
 
-/// The Route button, and Improve's: one place for **Route all**, a run's progress, and
-/// carrying on once stopped. `filled` (0 to 1, and whether it's running)
-/// fills it from the left, blue while running and grey once stopped.
+/// The Route button, with nothing running.
 pub(crate) fn route_button(
     cx: &Context<SheetView>,
     id: &'static str,
     icon: Icon,
     label: String,
-    filled: Option<(f32, bool)>,
     (title, tip): (&'static str, &'static str),
     on: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
 ) -> Stateful<Div> {
-    let mut button = div()
+    div()
         .id(id)
-        .relative()
         .flex()
         .flex_none()
         .items_center()
@@ -628,30 +663,13 @@ pub(crate) fn route_button(
         .cursor_pointer()
         .text_sm()
         .text_color(rgb(palette::INK))
-        .hover(|s| s.border_color(rgb(palette::ACCENT)));
-    if let Some((part, running)) = filled {
-        button = button.child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .h_full()
-                .w(px(ROUTE_WIDTH * part.clamp(0.0, 1.0)))
-                .bg(rgb(if running {
-                    palette::ACTIVE_BG
-                } else {
-                    palette::TRACK_BG
-                })),
-        );
-    }
-    button
+        .hover(|s| s.border_color(rgb(palette::ACCENT)))
         .child(
             div()
-                .relative()
                 .flex_none()
                 .child(small_icon(icon, 12.0, rgb(palette::INK))),
         )
-        .child(div().relative().truncate().child(label))
+        .child(div().truncate().child(label))
         .tooltip(super::help::help_tip(title, tip))
         .on_mouse_down(
             MouseButton::Left,

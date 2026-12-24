@@ -371,6 +371,9 @@ pub struct SheetView {
     /// Whether Route lays the best way when its run ends, rather than
     /// waiting for Lay (kept in the state folder, see `lay_when_done`).
     pub(crate) lay_when_done: bool,
+    /// How hard Improve tries (kept in the state folder, see
+    /// `improve_effort`).
+    pub(crate) improve_effort: ecad_core::suggest::Effort,
     /// The connections picked in the Connections card's list, which Route
     /// routes ahead of the board's selection; empty for none.
     picked_connections: Vec<connections_panel::Picked>,

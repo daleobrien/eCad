@@ -1221,6 +1221,17 @@
               "null"
             ]
           },
+          "effort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImproveEffort"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How hard to try. Default: quick."
+          },
           "engines": {
             "description": "The routing engines to use, by id (\"topo\", \"maze\"): each change is\ntried with the first, and with the others when none helps. Default: all.",
             "items": {
@@ -1235,7 +1246,7 @@
             "type": "string"
           },
           "steps": {
-            "description": "About the most connections to route in all, trying changes. Default:\nas many as `route` takes for the whole board.",
+            "description": "About the most connections to route in all, trying changes. Default:\nas many as `route` takes for the whole board, and five times that when\nthorough.",
             "format": "uint32",
             "minimum": 1,
             "type": [
@@ -1248,6 +1259,21 @@
           "session"
         ],
         "type": "object"
+      },
+      "ImproveEffort": {
+        "description": "How hard `improve` tries.",
+        "oneOf": [
+          {
+            "const": "quick",
+            "description": "Change one board a move at a time, until nothing helps.",
+            "type": "string"
+          },
+          {
+            "const": "thorough",
+            "description": "That, then route it afresh every way, and combine the best of the\nboards. Usually routes more, for several times the work.",
+            "type": "string"
+          }
+        ]
       },
       "ImprovedRow": {
         "description": "The best board an `improve` job has found, beside the one it was given.",
@@ -4862,7 +4888,7 @@
     },
     "/v1/improve": {
       "post": {
-        "description": "Improve the board, as the app's Improve button does: route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better. Only copper the router laid is taken up; parts never move. It runs as a job, as `route` does: follow it with `job_wait` or `job_status`, whose `improved` has the best board so far beside the one it was given, and put that on with `lay`, even from a job stopped early. A large board takes many minutes.",
+        "description": "Improve the board, as the app's Improve button does: route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better. Only copper the router laid is taken up; parts never move. It runs as a job, as `route` does: follow it with `job_wait` or `job_status`, whose `improved` has the best board so far beside the one it was given, and put that on with `lay`, even from a job stopped early. A large board takes many minutes; `effort: \"thorough\"` tries harder, for longer.",
         "operationId": "improve",
         "requestBody": {
           "content": {

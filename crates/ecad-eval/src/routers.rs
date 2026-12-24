@@ -7,7 +7,8 @@ use ecad_core::engine::{engines, Demand, RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::model::Drawing;
 use ecad_core::suggest::{
     best_first, breed, candidates_every, improve, lay, suggest_negotiated, suggest_steered,
-    ways_tried, BoardScore, Breed, Candidate, CrossTrials, Improve, Improved, Suggestion,
+    thorough, ways_tried, BoardScore, Breed, Candidate, CrossTrials, Effort, Improve, Improved,
+    Start, Suggestion, Thorough,
 };
 use ecad_core::topo::Steer;
 use std::time::{Duration, Instant};
@@ -52,6 +53,9 @@ pub enum Router {
     /// Route, then its ways bred, crossed or only changed (G2).
     Breed,
     BreedNone,
+    /// Improve's thorough search, as the app's (G5): `improve`, then Route
+    /// afresh, then breeding. Its budget is five times `improve`'s.
+    Thorough,
 }
 
 /// How many times Route's steps Improve is given after it, so that it
@@ -90,6 +94,7 @@ impl Router {
             Self::Clear => "clear",
             Self::Breed => "breed",
             Self::BreedNone => "breed-none",
+            Self::Thorough => "thorough",
             Self::MazeMap(Source::Perfect, Whose::All) => "maze-perfect",
             Self::MazeMap(Source::Perfect, Whose::Others) => "maze-perfect-others",
             Self::MazeMap(Source::Perfect, Whose::Left) => "maze-perfect-left",
@@ -108,6 +113,7 @@ impl Router {
                 Self::Clear,
                 Self::Breed,
                 Self::BreedNone,
+                Self::Thorough,
             ])
             .find(|r| r.name() == name)
     }
@@ -279,6 +285,8 @@ fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
     let mut ways = Vec::new();
     if router == Router::Improve {
         budget.most = most;
+    } else if router == Router::Thorough {
+        budget.most = Effort::Thorough.steps(most as usize) as u64;
     } else {
         let mut go_on = || budget.go_on();
         let found = candidates_every(
@@ -324,12 +332,15 @@ fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
     let mut variety = None;
     let mut found = |better: &Improved| trace.push(point(&better.after));
     let out = if matches!(router, Router::Breed | Router::BreedNone) {
-        let ways: Vec<&[Suggestion]> = ways.iter().map(|w| &w.suggestions[..]).collect();
+        let starts: Vec<Start> = ways
+            .iter()
+            .map(|w| Start::way(&board.drawing, &w.suggestions))
+            .collect();
         let ask = Breed {
             drawing: &board.drawing,
             footprints,
             engines: engines(),
-            ways: &ways,
+            starts: &starts,
             budget: ask.budget,
             cross: router == Router::Breed,
             from: None,
@@ -338,6 +349,15 @@ fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
             variety = Some(rounded(bred.population.variety(), 3));
             bred.improved
         })
+    } else if router == Router::Thorough {
+        let ask = Thorough {
+            drawing: &drawing,
+            footprints,
+            engines: engines(),
+            budget: ask.budget,
+            from: None,
+        };
+        thorough(ask, &mut || budget.go_on(), &mut found, &mut |_| {})
     } else {
         improve(ask, &mut || budget.go_on(), &mut found)
     };
@@ -378,7 +398,12 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
     let (drawing, footprints, wanted) = (&board.drawing, &board.footprints, &board.wanted[..]);
     if matches!(
         router,
-        Router::Improve | Router::ImproveMore | Router::Clear | Router::Breed | Router::BreedNone
+        Router::Improve
+            | Router::ImproveMore
+            | Router::Clear
+            | Router::Breed
+            | Router::BreedNone
+            | Router::Thorough
     ) {
         return improved(router, board, budget);
     }
@@ -451,7 +476,8 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
         | Router::ImproveMore
         | Router::Clear
         | Router::Breed
-        | Router::BreedNone => {
+        | Router::BreedNone
+        | Router::Thorough => {
             unreachable!("returned above")
         }
     };

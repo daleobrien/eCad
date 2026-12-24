@@ -8,7 +8,8 @@ way, so the genetic part never decides a clearance.
 
 **G2 passed (2026-12-23), on a second look, and G3 on a sample of its
 boards. G4, the verdict, passed on `core`, a sample of `train` and
-`held-out` (2026-12-24); G5, the app, is next.** Crossing failed half of G1's gate, and clearing and
+`held-out` (2026-12-24). G5 is in the app, as Improve's Thorough choice, and
+wants only a new baseline.** Crossing failed half of G1's gate, and clearing and
 rerouting alone failed G2's, which stopped the plan. It was reopened because of a number looked at only afterwards (G1's best
 children), so G2 was then run as first planned, its gate unchanged. `breed`
 passes with all three seeds, but only at twice Improve's CPU, and mostly by
@@ -466,10 +467,37 @@ in `crates/ecad-eval/tuning.md`. Runs `g4-held` (Improve), `g4-held-more` and
 
 ### G5: in the app
 
-- [ ] The Improve button and the server's job run it. No new button.
-- [ ] Improve then takes several boards' memory and all the cores: say in
-  the card what it's doing, and check that Stop answers quickly.
-- [ ] `docs/using.md`, `docs/server.md`, a new baseline. No saved field.
+**Built 2026-12-24, as a choice in Improve** (Quick or Thorough) and not in
+its place: Quick is as it was, and still ends sooner.
+
+- [x] The Improve button and the server's `improve` run it when set to
+  Thorough (`suggest::improve::thorough`). Three parts: Improve as Quick does
+  it, from the board given; Route afresh, every way; then breeding from the
+  best board and those ways. Improve comes first because it still won now and
+  then in G4, so the end is never worse than its. Five times Quick's steps in
+  all: Improve one, Route about one, breeding the rest.
+- [x] The card says which part it's at. Stop answers at once, and Resume
+  carries on where it was: the population is handed over after every child.
+- [x] `docs/using.md`, `docs/server.md`. No saved field.
+- [ ] A new baseline.
+
+**Measured** (`g5-try`: `core`'s 17 boards Improve takes 4 to 67 s on, a
+laptop, one thread, one seed):
+
+| | Connections open | CPU |
+|---|---|---|
+| `improve` (Quick) | 26 | 408 s |
+| `breed`, as judged in G4 | 21 | 2,315 s |
+| `thorough` | 22 | 2,265 s |
+
+- No board has more open than Quick's or breaks more rules, and those whole
+  both ways score 3.8% better by length and vias.
+- Against `breed` it's a wash: one board better (`soleil`, 1 against 2), one
+  worse (`tGB-prog`, 2 against 0). Which of the two is better isn't shown by
+  so few, nor is anything about big boards.
+- **By the clock it's under twice Quick's time**, as breeding uses every core
+  and Improve mostly one. On 12 (`g5-wall`): 14 s to 26, 12 to 19 and 26 to
+  43. Memory is 3 to 4 times as much, 130 to 280 MiB on these.
 
 ## How long the machine takes
 

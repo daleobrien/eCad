@@ -22,6 +22,7 @@ fn asked() -> Asked {
         drawing: Arc::new(drawing),
         footprints,
         engines: engines().to_vec(),
+        effort: Effort::Quick,
         shorten: None,
     }
 }
@@ -129,6 +130,7 @@ fn shortening_some_routes_carries_on_with_just_those() {
             drawing: routed.drawing.clone(),
             footprints: routed.footprints.clone(),
             engines: routed.engines.clone(),
+            effort: Effort::Quick,
             steps,
             shorten: Some(shorten.clone()),
         });
@@ -147,4 +149,44 @@ fn shortening_some_routes_carries_on_with_just_those() {
             assert!(before.routes[1..].iter().all(|r| r.intact(&after)));
         }
     }
+}
+
+/// [`asked`], thoroughly.
+fn asked_thoroughly() -> ImproveJob {
+    ImproveJob::new(Asked {
+        effort: Effort::Thorough,
+        steps: 200,
+        ..asked()
+    })
+}
+
+#[test]
+fn a_thorough_job_says_what_it_is_at_and_carries_on_from_there() {
+    let whole = asked_thoroughly();
+    assert_eq!(whole.doing(), None);
+    let mut steps = 0;
+    whole.start().unwrap().go_with(&mut |n| steps = n);
+    assert_eq!(whole.doing(), Some(Doing::Breeding));
+    let best = whole.found().expect("a better board");
+    assert_eq!((best.after.broken, best.after.open), (0, 0));
+
+    // Stopped in the last stage, then in it again: it ends just the same,
+    // and what was done isn't done again.
+    let job = asked_thoroughly();
+    let mut done = 0;
+    for more in [steps * 3 / 4, 9, usize::MAX] {
+        let watch = job.clone();
+        job.start().unwrap().go_with(&mut |n| {
+            if n == more {
+                watch.stop();
+            }
+        });
+        let status = job.status();
+        assert!(status.done >= done, "it carries on from {done}");
+        done = status.done;
+        assert_eq!(job.doing(), Some(Doing::Breeding));
+    }
+    assert_eq!(job.status().state, State::Done);
+    let found = job.found().unwrap();
+    assert_eq!((found.after, &found.steps), (best.after, &best.steps));
 }

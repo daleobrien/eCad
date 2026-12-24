@@ -181,7 +181,7 @@ impl SheetView {
                     })
                     .tooltip(super::help::help_tip(
                         "Improve",
-                        "Route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better. Tracks drawn by hand stay. Nothing changes until you keep it.",
+                        "Route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better: Quick or Thorough, as chosen below. Tracks drawn by hand stay. Nothing changes until you keep it.",
                     ))
                 }))
                 .children((!self.picked_connections.is_empty()).then(|| {
@@ -208,6 +208,7 @@ impl SheetView {
         });
         let lay_when_done =
             (!improving && (comparing || wanted > 0)).then(|| self.lay_when_done_row(cx));
+        let effort = improve.then(|| self.improve_effort_row(cx));
         let hint = (!comparing && !improving && wanted > 0).then(|| {
             let then = if self.lay_when_done { "lays" } else { "shows" };
             quiet(format!(
@@ -218,6 +219,7 @@ impl SheetView {
             .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
             .children(route)
+            .children(effort)
             .children(lay_when_done)
             .children(hint)
             .children(self.candidates_section(cx))

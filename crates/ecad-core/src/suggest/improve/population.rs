@@ -1,5 +1,6 @@
 //! A population of whole routed boards, bettered by breeding (G2 and G3 of
-//! `docs/breeding_plan.md`). It starts from Route's ways. Each child is
+//! `docs/breeding_plan.md`). It starts from Route's ways, or any boards made
+//! from the one drawing. Each child is
 //! either two boards crossed ([`breed::crossed`]: a net one has open and the
 //! other joins, or one they lay differently) or one board changed (one of
 //! Improve's moves: a swap, a connection given the right of way, or room
@@ -53,8 +54,9 @@ pub struct Breed<'a> {
     pub drawing: &'a Drawing,
     pub footprints: &'a HashMap<String, Footprint>,
     pub engines: &'a [&'static dyn RouteEngine],
-    /// Route's ways on `drawing`; not looked at with `from`.
-    pub ways: &'a [&'a [Suggestion]],
+    /// The boards to begin with, all made from `drawing`; not looked at
+    /// with `from`.
+    pub starts: &'a [Start],
     /// About the most connections routed.
     pub budget: usize,
     /// Whether boards are crossed, or only changed.
@@ -64,9 +66,31 @@ pub struct Breed<'a> {
     pub from: Option<&'a Population>,
 }
 
+/// A board to begin with.
+#[derive(Clone)]
+pub struct Start {
+    pub drawing: Drawing,
+    /// The swaps made on it, and what led to it, as [`Improved`]'s.
+    pub swaps: Vec<Swap>,
+    pub steps: Vec<String>,
+}
+
+impl Start {
+    /// `way` laid on `drawing`.
+    pub fn way(drawing: &Drawing, way: &[Suggestion]) -> Self {
+        let mut drawing = drawing.clone();
+        lay(&mut drawing, way);
+        Self {
+            drawing,
+            swaps: Vec::new(),
+            steps: Vec::new(),
+        }
+    }
+}
+
 /// What [`breed`] made.
 pub struct Bred {
-    /// The best board. [`Improved::before`] is the best way's score.
+    /// The best board. [`Improved::before`] is the best start's score.
     pub improved: Improved,
     /// Every board kept, to carry on from.
     pub population: Population,
@@ -198,8 +222,7 @@ pub struct Population {
     tries: usize,
 }
 
-/// `ask`'s ways bred (see the module notes); `None` without a board or a
-/// way. `go_on` is called after each connection routed and each child, and
+/// `ask`'s boards bred (see the module notes); `None` without one. `go_on` is called after each connection routed and each child, and
 /// stops the work when it says no, the best so far kept; `found` hears of
 /// each new best board.
 pub fn breed(
@@ -207,20 +230,22 @@ pub fn breed(
     go_on: &mut dyn FnMut() -> bool,
     found: &mut dyn FnMut(&Improved),
 ) -> Option<Bred> {
-    breed_on(threads(), ask, go_on, found)
+    breed_on(threads(), ask, go_on, found, &mut |_| {})
 }
 
-/// [`breed`] on at most `threads`.
+/// [`breed`] on at most `threads`; `kept` hears the population after each
+/// child judged, to carry on from.
 pub(super) fn breed_on(
     threads: usize,
     ask: Breed<'_>,
     go_on: &mut dyn FnMut() -> bool,
     found: &mut dyn FnMut(&Improved),
+    kept: &mut dyn FnMut(&Population),
 ) -> Option<Bred> {
     let whole = Whole::new(ask.drawing, ask.footprints)?;
     let mut now = match ask.from {
         Some(from) => from.clone(),
-        None => Population::new(&ask, &whole)?,
+        None => Population::new(ask.starts, ask.engines, &whole)?,
     };
     let limits = &tuning::current().breed;
     let ahead = limits.ahead.max(1);
@@ -285,6 +310,7 @@ pub(super) fn breed_on(
             now.tries += usize::from(child.is_some());
             let taken = child.is_some_and(|child| now.take(child, found));
             now.idle = if taken { 0 } else { now.idle + 1 };
+            kept(&now);
         }
     });
     let mut improved = now.improved();
@@ -300,18 +326,22 @@ fn lock<T>(of: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Population {
-    /// `ask`'s ways, the best and each unlike the others; first of all,
-    /// what the best leaves open is routed by each engine, as Improve does.
-    fn new(ask: &Breed, whole: &Whole) -> Option<Self> {
-        let mut ways: Vec<Try> = ask
-            .ways
-            .iter()
-            .map(|way| {
-                let mut laid = ask.drawing.clone();
-                lay(&mut laid, way);
-                Try::new(whole, laid, Vec::new(), Vec::new())
-            })
-            .collect();
+    /// The best of `starts`, each unlike the others; first of all, what the
+    /// best leaves open is routed by each of `engines`, as Improve does.
+    pub(super) fn new(
+        starts: &[Start],
+        engines: &[&'static dyn RouteEngine],
+        whole: &Whole,
+    ) -> Option<Self> {
+        let board = |s: &Start| {
+            let Start {
+                drawing,
+                swaps,
+                steps,
+            } = s.clone();
+            Try::new(whole, drawing, swaps, steps)
+        };
+        let mut ways: Vec<Try> = starts.iter().map(board).collect();
         ways.sort_by(|a, b| a.score.cost().compare(&b.score.cost()));
         let mut marks = HashSet::new();
         ways.retain(|way| marks.insert(way.mark));
@@ -320,7 +350,7 @@ impl Population {
         let best = boards.first()?.clone();
         let mut random = Random(best.board.mark ^ tuning::current().breed.seed);
         let open = !best.board.open.is_empty();
-        let engines = ask.engines.iter().filter(|_| open);
+        let engines = engines.iter().filter(|_| open);
         let drawn = engines.map(|engine| Child {
             of: best.clone(),
             how: How::Open(*engine),
@@ -403,7 +433,12 @@ impl Population {
         }
     }
 
-    fn improved(&self) -> Improved {
+    /// Connections routed so far.
+    pub(super) fn routings(&self) -> usize {
+        self.routings
+    }
+
+    pub(super) fn improved(&self) -> Improved {
         let best = &self.best.board;
         Improved {
             drawing: best.drawing.clone(),

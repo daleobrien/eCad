@@ -2717,3 +2717,12 @@ history.
 - `core` hasn't been run, nor `baseline.json` written again.
 - No saved field.
 - Tests: `laid/tests.rs` (`a_via_on_an_end_pad_moves_to_its_middle_only_if_the_way_on_stays_clear`).
+
+### 2026-12-24 — Improve, Quick or Thorough
+
+- **Improve** has a choice under its button: **Quick**, as before, or **Thorough**, which breeds boards (G5 of `docs/breeding_plan.md`). Thorough does what Quick does, routes the board afresh every way, then breeds from the best of all those (`suggest::thorough`, `improve/thorough.rs`), so it never ends worse than its first part. The card says which part it's at. Kept in `improve-effort.txt` in the state folder; `toggle-improve-effort` in Cmd-K. The server's `improve` takes `effort`.
+- Stopped, a thorough run carries on where it was: `job::Work` has a `Kept`, what a job needs to carry on beyond what it shows, and for Improve that's `Progress`, handed over after every child. `Breed` takes boards to start from (`Start`) rather than Route's ways.
+- On 17 of `core`'s smaller boards (`thorough` in the eval, `g5-try`): 22 connections open against Quick's 26, none with more; boards whole both ways 3.8% better by length and vias. About 5½ times the CPU, but under twice the time on 12 cores.
+- `baseline.json` hasn't been written again.
+- No saved field.
+- Tests: `improve/tests.rs` (`a_thorough_run_stopped_anywhere_carries_on`, `a_board_with_nothing_the_router_may_take_up_comes_back_as_it_was`), `job/improve/tests.rs` (`a_thorough_job_says_what_it_is_at_and_carries_on_from_there`), `improve_card/tests.rs` (`thorough_says_what_it_is_at_and_is_kept_the_same_way`), `improve_effort.rs`, `ecad-api` `tests/routing.rs` (`improving_thoroughly_takes_more_steps_and_routes_it_all`).

@@ -31,6 +31,9 @@ pub trait Work: Send + Sync + Sized + 'static {
     /// What it has found so far.
     type Found: Clone + Default + Send + 'static;
 
+    /// What else it needs to carry on after a stop.
+    type Kept: Default + Send + 'static;
+
     /// The steps it has, or about the most.
     fn total(&self) -> usize;
 
@@ -111,7 +114,7 @@ pub fn engine_order(first: &'static dyn RouteEngine) -> Vec<&'static dyn RouteEn
 /// A job, routing unless said: a handle to it, cheap to clone.
 pub struct Job<W: Work = Asked> {
     asked: Arc<W>,
-    shared: Arc<Shared<W::Found>>,
+    shared: Arc<Shared<W>>,
 }
 
 impl<W: Work> Clone for Job<W> {
@@ -124,14 +127,14 @@ impl<W: Work> Clone for Job<W> {
 }
 
 /// What the running thread and its watchers share.
-struct Shared<F> {
-    now: Mutex<Now<F>>,
+struct Shared<W: Work> {
+    now: Mutex<Now<W>>,
     /// Told whenever the job stops running.
     ended: Condvar,
     total: usize,
 }
 
-struct Now<F> {
+struct Now<W: Work> {
     /// Which run is the current one; an older one changes nothing.
     run: u64,
     state: State,
@@ -140,12 +143,13 @@ struct Now<F> {
     /// starts.
     stages: usize,
     steps: usize,
-    found: F,
+    found: W::Found,
+    kept: W::Kept,
     /// Route's first way as it grows ([`Job::laying`]).
     laying: Vec<Suggestion>,
 }
 
-impl<F> Now<F> {
+impl<W: Work> Now<W> {
     /// No longer running, back at the last stage finished.
     fn end(&mut self, state: State) {
         self.state = state;
@@ -168,6 +172,7 @@ impl<W: Work> Job<W> {
                     stages: 0,
                     steps: 0,
                     found: W::Found::default(),
+                    kept: W::Kept::default(),
                     laying: Vec::new(),
                 }),
                 ended: Condvar::new(),
@@ -219,7 +224,7 @@ impl<W: Work> Job<W> {
 
     /// Wait until it isn't running, or for `at_most`.
     pub fn wait(&self, at_most: Duration) -> Status {
-        let running = |now: &mut Now<W::Found>| now.state == State::Running;
+        let running = |now: &mut Now<W>| now.state == State::Running;
         let (now, _) = self
             .shared
             .ended
@@ -228,7 +233,7 @@ impl<W: Work> Job<W> {
         self.status_of(&now)
     }
 
-    fn status_of(&self, now: &Now<W::Found>) -> Status {
+    fn status_of(&self, now: &Now<W>) -> Status {
         Status {
             state: now.state,
             done: now.done,
@@ -237,7 +242,7 @@ impl<W: Work> Job<W> {
         }
     }
 
-    fn now(&self) -> MutexGuard<'_, Now<W::Found>> {
+    fn now(&self) -> MutexGuard<'_, Now<W>> {
         self.shared.now.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -277,7 +282,7 @@ impl<W: Work> Run<W> {
 
     /// Change what's shared, if this run is still the one running. Whether
     /// it is.
-    fn update(&self, change: impl FnOnce(&mut Now<W::Found>)) -> bool {
+    fn update(&self, change: impl FnOnce(&mut Now<W>)) -> bool {
         let mut now = self.job.now();
         let current = now.run == self.id && now.state == State::Running;
         if current {
@@ -288,7 +293,7 @@ impl<W: Work> Run<W> {
 
     /// End the job as `state`, if this run is still the one running, and
     /// tell those waiting.
-    fn finish(&self, state: State, change: impl FnOnce(&mut Now<W::Found>)) {
+    fn finish(&self, state: State, change: impl FnOnce(&mut Now<W>)) {
         let ended = self.update(|now| {
             change(now);
             now.end(state);
@@ -307,6 +312,7 @@ impl<W: Work> Drop for Run<W> {
 
 impl Work for Asked {
     type Found = Vec<Candidate>;
+    type Kept = ();
 
     fn total(&self) -> usize {
         let board = self

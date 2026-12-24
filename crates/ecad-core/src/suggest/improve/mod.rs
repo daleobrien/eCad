@@ -23,7 +23,8 @@
 //! exactly.
 //!
 //! **Breeding** ([`population`]) keeps many boards rather than one, and
-//! crosses them ([`breed`](mod@breed)). An experiment, only in the eval.
+//! crosses them ([`breed`](mod@breed)). **Thorough** ([`thorough`](mod@thorough))
+//! is all of it in turn: this search, Route afresh, then breeding.
 //!
 //! **Shorten** ([`shorten`]) is the same without the swaps: only laying
 //! routes again, to save length, vias and bends.
@@ -37,6 +38,7 @@ mod shorten;
 mod swap_all;
 #[cfg(test)]
 mod tests;
+mod thorough;
 mod whole;
 mod worth;
 
@@ -61,9 +63,10 @@ use moves::Move;
 use whole::Whole;
 
 pub use breed::{CrossOutcome, CrossPair, CrossTrials};
-pub use population::{breed, Bred, Breed, Population};
+pub use population::{breed, Bred, Breed, Population, Start};
 pub use shorten::{shorten_steps, Shorten};
 pub use swap_all::{swap_all, SwapDoing, SwapStage, SwappedAll};
+pub use thorough::{thorough, Doing, Effort, Progress, Thorough};
 pub use whole::BoardScore;
 pub use worth::{SwapsJudged, Worthy};
 

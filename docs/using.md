@@ -1547,6 +1547,18 @@ the same control: a grey strip with the chosen option raised in white.
   the board as it was. A small board takes a minute or so and a large one
   many. Changing the drawing drops it; saving doesn't. It's also **Improve
   routing** in ⌘K.
+- **Quick or Thorough**, under Improve, is how hard it tries. **Quick** is
+  the above. **Thorough** does that first, then routes the whole board
+  afresh every way Route knows, then combines the best of those boards, a
+  few nets at a time, keeping what's better. It's several times the work,
+  but uses every core for most of it, so on a computer with many it takes
+  about twice as long; it also takes more memory. It usually
+  gets a hard board further, most often by finishing the last few
+  connections; where Quick already routes everything there's less to gain.
+  The card says which of the three parts it's at, and shows the best board
+  so far throughout: stop it whenever that will do. **Resume** carries on
+  where it was. The choice is kept for every drawing (`improve-effort.txt`
+  in the state folder); **Improve Quick or Thorough** in ⌘K changes it.
 - **Shorten Tracks** (**Edit ▸ Shorten Tracks**, or ⌘K) lays the router's
   routes again where that saves length, vias or bends, in the same card and
   with the same buttons as Improve. With tracks or vias selected it does

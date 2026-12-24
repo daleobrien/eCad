@@ -161,7 +161,8 @@ commands! {
     /// never move. It runs as a job, as `route` does: follow it with `job_wait`
     /// or `job_status`, whose `improved` has the best board so far beside the
     /// one it was given, and put that on with `lay`, even from a job stopped
-    /// early. A large board takes many minutes.
+    /// early. A large board takes many minutes; `effort: "thorough"` tries
+    /// harder, for longer.
     improve => Improve(ImproveArgs) -> JobStatus;
     /// How far a routing job has got.
     job_status => JobStatus(JobArgs) -> JobStatus;
@@ -403,14 +404,29 @@ pub struct ImproveArgs {
     /// tried with the first, and with the others when none helps. Default: all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engines: Option<Vec<String>>,
+    /// How hard to try. Default: quick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<ImproveEffort>,
     /// About the most connections to route in all, trying changes. Default:
-    /// as many as `route` takes for the whole board.
+    /// as many as `route` takes for the whole board, and five times that when
+    /// thorough.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1))]
     pub steps: Option<u32>,
     /// Refused if the drawing has moved on from this revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_revision: Option<u64>,
+}
+
+/// How hard `improve` tries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ImproveEffort {
+    /// Change one board a move at a time, until nothing helps.
+    Quick,
+    /// That, then route it afresh every way, and combine the best of the
+    /// boards. Usually routes more, for several times the work.
+    Thorough,
 }
 
 /// A routing job.

@@ -690,8 +690,8 @@ fn a_trace_is_read_at_a_cpu_time() {
 #[test]
 fn what_carries_on_from_route_ends_no_worse_and_repeats() {
     let board = ready("four_layer.kicad_pcb", None);
-    use routers::Router::{Breed, BreedNone, Clear, ImproveMore};
-    for router in [ImproveMore, Clear, Breed, BreedNone] {
+    use routers::Router::{Breed, BreedNone, Clear, ImproveMore, Thorough};
+    for router in [ImproveMore, Clear, Breed, BreedNone, Thorough] {
         let first = route(router, &board, &steps(500));
         let (start, end) = (first.trace[0], *first.trace.last().unwrap());
         assert!(start.cpu_s <= end.cpu_s);

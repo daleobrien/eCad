@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), G4 passed (G5, the app, next).
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5).
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -38,7 +38,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   boards with known answers (`src/cases/`, E4; drawn in `cases/*.txt`,
   failures known in `cases/known.txt`), no corpus needed; `maps.rs` makes
   the demand maps the `maze-…` routers give Maze (D1); `cross-trials`,
-  `improve-more`, `clear`, `breed` and `breed-none` are the breeding plan's (G1, G2).
+  `improve-more`, `clear`, `breed`, `breed-none` and `thorough` are the breeding plan's (G1, G2, G5).
 - `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
   the replies and the OpenAPI spec (`spec.rs`). After changing a command
@@ -69,6 +69,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `job.rs` the jobs the Route and Improve buttons and the server run, `improve/`
   swaps and reroutes tried over and over, kept when the whole board scores
   better; `shorten.rs` in it is Shorten Tracks, without the swaps;
+  `thorough.rs` Improve set to Thorough: Improve, Route afresh, then breeding (`population.rs`);
   `swap_all.rs` Swap all, `worth.rs` which suggested swaps leave the whole board better),
   `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.

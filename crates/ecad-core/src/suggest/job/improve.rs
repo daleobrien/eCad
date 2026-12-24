@@ -1,7 +1,8 @@
 //! Improve as a [`Job`]: [`suggest::improve`](crate::suggest::improve())
 //! with every try counted and the best board so far to hand. Carried on
-//! after a stop, it starts again from that best board. Shorten runs as one
-//! too ([`Asked::shorten`]).
+//! after a stop, it starts again from that best board; a thorough one
+//! ([`Effort::Thorough`]) from where it had got to ([`Progress`]). Shorten
+//! runs as one too ([`Asked::shorten`]).
 
 #[cfg(test)]
 mod tests;
@@ -13,7 +14,9 @@ use super::{Job, Run, Work};
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::model::Drawing;
-use crate::suggest::{improve, Improve, Improved, Shorten};
+use crate::suggest::{
+    improve, thorough, Doing, Effort, Improve, Improved, Progress, Shorten, Thorough,
+};
 
 /// What to improve: the whole board.
 pub struct Asked {
@@ -21,11 +24,13 @@ pub struct Asked {
     pub footprints: HashMap<String, Footprint>,
     /// Each move is tried with the first; the others when none helps.
     pub engines: Vec<&'static dyn RouteEngine>,
+    pub effort: Effort,
     /// About the most connections routed (see
-    /// [`improve_steps`](crate::suggest::improve_steps), and for Shorten
+    /// [`improve_steps`](crate::suggest::improve_steps) and
+    /// [`Effort::steps`], and for Shorten
     /// [`shorten_steps`](crate::suggest::shorten_steps)).
     pub steps: usize,
-    /// Only shorten routes, these ones.
+    /// Only shorten routes, these ones; `effort` isn't looked at.
     pub shorten: Option<Shorten>,
 }
 
@@ -63,8 +68,52 @@ impl Improved {
     }
 }
 
+impl ImproveJob {
+    /// What a thorough run is at, once it has begun.
+    pub fn doing(&self) -> Option<Doing> {
+        self.now().kept.as_ref().map(Progress::doing)
+    }
+}
+
+impl Asked {
+    /// [`Work::work`], thoroughly.
+    fn work_thoroughly(&self, run: &Run<Self>, step: &mut dyn FnMut(usize)) {
+        let mut from = None;
+        run.update(|now| from = now.kept.clone());
+        let ask = Thorough {
+            drawing: &self.drawing,
+            footprints: &self.footprints,
+            engines: &self.engines,
+            budget: self.steps,
+            from: from.as_ref(),
+        };
+        let mut steps = 0;
+        let mut go_on = || {
+            if !run.update(|now| now.done = (now.done + 1).min(self.steps)) {
+                return false;
+            }
+            steps += 1;
+            step(steps);
+            true
+        };
+        let mut found = |better: &Improved| {
+            let better = Arc::new(better.clone());
+            run.update(|now| now.found = Some(better));
+        };
+        let mut kept = |progress: &Progress| {
+            let progress = progress.clone();
+            run.update(|now| {
+                now.steps = progress.routings().min(self.steps);
+                now.kept = Some(progress);
+            });
+        };
+        thorough(ask, &mut go_on, &mut found, &mut kept);
+    }
+}
+
 impl Work for Asked {
     type Found = Option<Arc<Improved>>;
+    type Kept = Option<Progress>;
 
     fn total(&self) -> usize {
         self.steps
@@ -75,6 +124,9 @@ impl Work for Asked {
     }
 
     fn work(&self, run: &Run<Self>, step: &mut dyn FnMut(usize)) {
+        if self.effort == Effort::Thorough && self.shorten.is_none() {
+            return self.work_thoroughly(run, step);
+        }
         let mut from = None;
         run.update(|now| from = now.found.clone());
         let ask = Improve {

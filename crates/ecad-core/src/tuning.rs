@@ -350,8 +350,8 @@ impl Default for Demand {
 }
 
 /// Crossing two routed boards (`suggest::improve::breed`), and a
-/// population of them (`suggest::improve::population`). Only the
-/// routing eval does.
+/// population of them (`suggest::improve::population`), as Improve does
+/// set to Thorough.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Breed {

@@ -6,6 +6,10 @@
 //! millimetres, vias and score, and the swaps it made. Nothing changes until
 //! **Keep** (or Return), which takes it as one undo.
 //!
+//! **Quick** or **Thorough** ([`Effort`], kept by [`crate::improve_effort`])
+//! says how hard it tries: Thorough routes the board afresh too and breeds
+//! the boards it has, and the card says which it's at.
+//!
 //! **Shorten Tracks** (the Edit menu) runs in the same card: only laying
 //! routes again, the selected tracks' or all of them, to save length, vias
 //! and bends ([`ecad_core::suggest::Shorten`]).
@@ -21,12 +25,15 @@ mod tests;
 
 use super::candidates_card::route_button;
 use super::cards::card;
+use super::engine_row::option_row;
 use super::rules_panel::quiet;
-use super::segmented::action_button_at;
+use super::segmented::{action_button_at, chooser, Choice};
 use super::*;
 use ecad_core::suggest::job::improve::{Asked, ImproveJob};
 use ecad_core::suggest::job::{engine_order, percent};
-use ecad_core::suggest::{improve_steps, shorten_steps, BoardScore, Improved, Shorten};
+use ecad_core::suggest::{
+    improve_steps, shorten_steps, BoardScore, Doing, Effort, Improved, Shorten,
+};
 use ecad_core::swaps;
 
 /// Swaps listed before "and 3 more".
@@ -52,6 +59,16 @@ impl Improving {
     fn shortens(&self) -> bool {
         self.job.asked().shorten.is_some()
     }
+
+    /// What a thorough run is at, in words.
+    fn doing(&self) -> Option<String> {
+        let text = match self.job.doing()? {
+            Doing::Improving => "1 of 3: swapping pins and laying routes again.",
+            Doing::Routing => "2 of 3: routing it all afresh, every way.",
+            Doing::Breeding => "3 of 3: combining the best of the boards found.",
+        };
+        Some(text.into())
+    }
 }
 
 impl Drop for Improving {
@@ -71,6 +88,42 @@ impl SheetView {
     /// **Improve**: improve the whole board, away from the screen.
     pub(crate) fn start_improve(&mut self, cx: &mut Context<Self>) {
         self.start_improving(None, cx);
+    }
+
+    /// How hard **Improve** tries, under its button.
+    pub(crate) fn improve_effort_row(&self, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::text("Quick", Effort::Quick)
+                .tip("Quick: change the board a move at a time, until nothing helps"),
+            Choice::text("Thorough", Effort::Thorough).tip(
+                "Thorough: then route it afresh every way, and combine the best of the boards. Usually routes more, and takes several times the work",
+            ),
+        ];
+        let current = self.improve_effort;
+        let pick = chooser(
+            cx,
+            "improve-effort",
+            choices,
+            current,
+            |this, effort, cx| this.choose_improve_effort(effort, cx),
+        );
+        option_row("Improve", pick)
+    }
+
+    /// Improve as hard as `effort` from the next run on, and remember it.
+    fn choose_improve_effort(&mut self, effort: Effort, cx: &mut Context<Self>) {
+        self.improve_effort = effort;
+        crate::improve_effort::remember(effort);
+        cx.notify();
+    }
+
+    /// Quick to Thorough or back (Cmd-K).
+    pub(crate) fn toggle_improve_effort(&mut self, cx: &mut Context<Self>) {
+        let effort = match self.improve_effort {
+            Effort::Quick => Effort::Thorough,
+            Effort::Thorough => Effort::Quick,
+        };
+        self.choose_improve_effort(effort, cx);
     }
 
     /// **Shorten Tracks**: lay the selected tracks' routes again (with no
@@ -100,7 +153,8 @@ impl SheetView {
         let engines = engine_order(self.route_engine());
         let (steps, none) = match &shorten {
             None => (
-                improve_steps(&self.drawing, &footprints, &engines),
+                self.improve_effort
+                    .steps(improve_steps(&self.drawing, &footprints, &engines)),
                 "Nothing to improve.",
             ),
             Some(shorten) => (
@@ -120,6 +174,7 @@ impl SheetView {
                 drawing: self.drawing.clone(),
                 footprints,
                 engines,
+                effort: self.improve_effort,
                 steps,
                 shorten,
             }),
@@ -310,7 +365,8 @@ impl SheetView {
             } else {
                 "Stopped before it found a better board."
             };
-            return Some(card().child(quiet(text.into())));
+            let doing = improving.running.then(|| improving.doing()).flatten();
+            return Some(card().child(quiet(text.into())).children(doing.map(quiet)));
         };
         let then = if shortens { "Shorter" } else { "Improved" };
         let mut out = card().child(line("", "Now".into(), then.into(), None));
@@ -325,7 +381,8 @@ impl SheetView {
         } else {
             "Return keeps it, as one undo · Esc dismisses"
         };
-        Some(out.child(quiet(hint.into())))
+        let doing = improving.running.then(|| improving.doing()).flatten();
+        Some(out.children(doing.map(quiet)).child(quiet(hint.into())))
     }
 }
 

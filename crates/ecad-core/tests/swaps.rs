@@ -12,7 +12,7 @@ use ecad_core::engine::engines;
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size, Unit};
 use ecad_core::suggest::{
-    breed, improve, lay, suggest, swap_all, Breed, Improve, Improved, SwapDoing, SwapStage,
+    breed, improve, lay, suggest, swap_all, Breed, Improve, Improved, Start, SwapDoing, SwapStage,
     SwapsJudged,
 };
 use ecad_core::swaps::{self, Swap};
@@ -601,7 +601,7 @@ fn boards_bred_swap_pins_too_and_say_so() {
         drawing: &drawing,
         footprints: &footprints,
         engines: engines(),
-        ways: &[&[]],
+        starts: &[Start::way(&drawing, &[])],
         budget: 400,
         cross: true,
         from: None,

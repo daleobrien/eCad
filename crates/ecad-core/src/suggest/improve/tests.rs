@@ -1,13 +1,14 @@
 //! What the whole-board score counts as broken, and which routes are taken
 //! up for it (whole runs are tried in `tests/swaps.rs`); and routes made to
-//! go the long way round, shortened; and two boards crossed.
+//! go the long way round, shortened; two boards crossed; and the thorough search, stopped and carried on.
 
 use std::collections::{HashMap, HashSet};
 
 use super::population::breed_on;
+use super::thorough::thorough_on;
 use super::{
-    beats, breed, improve, moves, shorten_steps, Bred, Breed, Improve, Improved, Population,
-    Shorten, Try, Whole,
+    beats, breed, improve, moves, shorten_steps, Bred, Breed, Doing, Improve, Improved, Population,
+    Progress, Shorten, Start, Thorough, Try, Whole,
 };
 use crate::board::Board;
 use crate::engine::engines;
@@ -325,11 +326,12 @@ fn bred(threads: usize, cross: bool, most: usize, from: Option<&Population>) -> 
     let whole = Whole::new(&bare, &footprints).unwrap();
     let wanted = look(&whole, bare.clone()).open;
     let found = suggest(&bare, &footprints, &wanted);
+    let ways = [&found[..1], &found[1..]].map(|way| Start::way(&bare, way));
     let ask = Breed {
         drawing: &bare,
         footprints: &footprints,
         engines: engines(),
-        ways: &[&found[..1], &found[1..]],
+        starts: &ways,
         budget: 60,
         cross,
         from,
@@ -344,7 +346,7 @@ fn bred(threads: usize, cross: bool, most: usize, from: Option<&Population>) -> 
         assert!(last.is_none_or(|was| beats(&better.after, &was)));
         last = Some(better.after);
     };
-    breed_on(threads, ask, &mut go_on, &mut heard).expect("a board")
+    breed_on(threads, ask, &mut go_on, &mut heard, &mut |_| {}).expect("a board")
 }
 
 /// What must be the same of two runs.
@@ -379,4 +381,78 @@ fn a_population_stopped_and_carried_on_ends_as_if_it_had_not_been() {
         let rest = bred(3, true, usize::MAX, Some(&part.population));
         assert_eq!(figures(&whole), figures(&rest), "stopped at {most}");
     }
+}
+
+/// `drawing` improved thoroughly on `threads`, `most` asks to go on answered
+/// yes; and where it got to.
+fn thoroughly(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    (threads, most): (usize, usize),
+    from: Option<&Progress>,
+) -> (Improved, Progress) {
+    let ask = Thorough {
+        drawing,
+        footprints,
+        engines: engines(),
+        budget: 200,
+        from,
+    };
+    let mut left = most;
+    let mut go_on = || {
+        left = left.saturating_sub(1);
+        left > 0
+    };
+    let mut kept = None;
+    let mut last = None;
+    let mut heard = |better: &Improved| {
+        assert!(better.better(), "told only of better boards");
+        assert!(last.is_none_or(|was| beats(&better.after, &was)));
+        last = Some(better.after);
+    };
+    let out = thorough_on(threads, ask, &mut go_on, &mut heard, &mut |progress| {
+        kept = Some(progress.clone());
+    });
+    let out = out.expect("a board");
+    (out, kept.expect("told at the start"))
+}
+
+#[test]
+fn a_thorough_run_stopped_anywhere_carries_on() {
+    let (bare, footprints) = crossed();
+    let (whole, end) = thoroughly(&bare, &footprints, (3, usize::MAX), None);
+    assert_eq!((whole.before.open, whole.after.open), (2, 0));
+    assert_eq!(whole.after.broken, 0);
+    assert_eq!(end.doing(), Doing::Breeding);
+    let same = |of: &Improved| (of.after, of.routings, of.tries, of.steps.clone());
+    let (one, _) = thoroughly(&bare, &footprints, (1, usize::MAX), None);
+    assert_eq!(same(&whole), same(&one));
+
+    let mut seen = HashSet::new();
+    for most in (1..whole.routings).step_by(7) {
+        let (part, kept) = thoroughly(&bare, &footprints, (3, most), None);
+        assert!(part.stopped);
+        assert!(kept.routings() <= part.routings);
+        let (rest, _) = thoroughly(&bare, &footprints, (3, usize::MAX), Some(&kept));
+        assert!(!beats(&part.after, &rest.after), "stopped at {most}");
+        assert_eq!(rest.before, whole.before);
+        // Improve's own stage begins again from its best board; the others
+        // go on as if they hadn't been stopped.
+        if kept.doing() != Doing::Improving {
+            assert_eq!(same(&whole), same(&rest), "stopped at {most}");
+        }
+        seen.insert(format!("{:?}", kept.doing()));
+    }
+    assert_eq!(seen.len(), 3, "stopped in every stage: {seen:?}");
+}
+
+#[test]
+fn a_board_with_nothing_the_router_may_take_up_comes_back_as_it_was() {
+    let (bare, footprints) = crossed();
+    let (mut done, _) = thoroughly(&bare, &footprints, (3, usize::MAX), None);
+    // Drawn by hand, as far as anyone knows.
+    board(&mut done.drawing).routes.clear();
+    let (again, _) = thoroughly(&done.drawing, &footprints, (3, usize::MAX), None);
+    assert!(!again.better(), "{:?}", again.steps);
+    assert_eq!(again.drawing, done.drawing);
 }

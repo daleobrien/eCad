@@ -242,11 +242,26 @@ fn a_board_is_improved_as_core_would_and_laid_as_one_step() {
 }
 
 #[test]
+fn improving_thoroughly_takes_more_steps_and_routes_it_all() {
+    let mut board = Board::new("improve-thorough", "crossed.kicad_pcb");
+    let mut totals = Vec::new();
+    for effort in ["quick", "thorough"] {
+        let began: JobStatus = board.on("improve", json!({"effort": effort}));
+        let job: JobStatus = board.ok("job_wait", json!({"job": began.job, "timeout_s": 600}));
+        assert_eq!((job.kind, job.state), (JobKind::Improve, JobState::Done));
+        assert_eq!(job.improved.expect("a better board").after.unrouted, 0);
+        totals.push(job.total);
+    }
+    assert_eq!(totals[1], totals[0] * 5);
+}
+
+#[test]
 fn what_cannot_be_improved_is_refused() {
     let mut board = Board::new("improve-bad", "crossed.kicad_pcb");
     let cases = [
         (json!({"engines": ["best"]}), ErrorCode::BadArgument),
         (json!({"steps": 0}), ErrorCode::BadArgument),
+        (json!({"effort": "most"}), ErrorCode::BadArgument),
         (json!({"nets": ["GND"]}), ErrorCode::BadArgument),
         (json!({"base_revision": 99}), ErrorCode::Conflict),
     ];

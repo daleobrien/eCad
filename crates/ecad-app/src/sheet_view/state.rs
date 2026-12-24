@@ -118,6 +118,7 @@ impl SheetView {
             swap_stage: Arc::default(),
             swap_noted: std::sync::Weak::new(),
             lay_when_done: crate::lay_when_done::chosen(),
+            improve_effort: crate::improve_effort::chosen(),
             mini_toolbar_on: crate::mini_toolbar::chosen(),
             mini_click: None,
             opaque_layers: crate::layer_look::chosen(),

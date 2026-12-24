@@ -110,7 +110,9 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
   `improve-more` (Route, then Improve from its best way with four times the
   steps), `clear` (the same, also clearing room for what's open), `breed`
   (Route, then a population of its ways crossed and changed), `breed-none`
-  (the same, never crossed; `breed.seed` in `--settings` picks the run of
+  (the same, never crossed), `thorough` (what the app's Improve does set to
+  Thorough: `improve`, then Route afresh and breeding from the best of all,
+  five times `improve`'s steps in all; `breed.seed` in `--settings` picks the run of
   chance, and `variety` in the line says how unlike the boards ended) and `cross-trials` (Route, its ways then crossed in pairs; the trials are in
   the line's `crossing`).
 - **Traces:** Improve and those that carry on from Route write the best

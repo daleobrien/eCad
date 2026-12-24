@@ -26,6 +26,7 @@ fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
     let view = cx.new(|cx| SheetView::new(drawing, "crossed".into(), None, cx));
     view.update(cx, |view, _| {
         view.route_engine = "topo";
+        view.improve_effort = Effort::Quick;
         view.ensure_board_footprints();
     });
     view
@@ -91,6 +92,26 @@ fn stopped_it_can_carry_on(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(card_state(&view, cx), (false, true, 2));
     assert!(job.found().is_some());
+}
+
+#[gpui::test]
+fn thorough_says_what_it_is_at_and_is_kept_the_same_way(cx: &mut TestAppContext) {
+    let view = view(cx);
+    view.update(cx, |view, _| view.improve_effort = Effort::Thorough);
+    let job = start(&view, cx);
+    assert_eq!(job.asked().effort, Effort::Thorough);
+    let doing = |view: &Entity<SheetView>, cx: &mut TestAppContext| {
+        view.update(cx, |view, _| view.improving.as_ref().unwrap().doing())
+    };
+    assert_eq!(doing(&view, cx), None, "not begun");
+    settle(cx);
+    assert_eq!(card_state(&view, cx), (false, true, 2), "Keep and \u{d7}");
+    assert!(doing(&view, cx).unwrap().starts_with("3 of 3"));
+    view.update(cx, |view, cx| {
+        view.keep_improved(cx);
+        assert!(view.derived().connections.list.is_empty());
+        assert_eq!(view.history.undo.len(), 1);
+    });
 }
 
 #[gpui::test]

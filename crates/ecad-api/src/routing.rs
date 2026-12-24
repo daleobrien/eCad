@@ -18,10 +18,12 @@ use ecad_core::connections::End;
 use ecad_core::engine::{engines, RouteEngine};
 use ecad_core::suggest::job::improve::{Asked as ToImprove, ImproveJob};
 use ecad_core::suggest::job::{Asked, Job, Run, State, Status};
-use ecad_core::suggest::{self, best_first, BoardScore, Candidate, Improved, Suggestion};
+use ecad_core::suggest::{self, best_first, BoardScore, Candidate, Effort, Improved, Suggestion};
 use ecad_core::swaps;
 
-use crate::command::{CandidatesArgs, ImproveArgs, JobArgs, JobWaitArgs, LayArgs, RouteArgs};
+use crate::command::{
+    CandidatesArgs, ImproveArgs, ImproveEffort, JobArgs, JobWaitArgs, LayArgs, RouteArgs,
+};
 use crate::command::{MOST_WAIT_S, WAIT_S};
 use crate::error::{ApiError, ApiResult};
 use crate::reply::{
@@ -227,6 +229,10 @@ impl Api {
         let session = self.session(&args.session)?;
         let engines = ready(session, args.base_revision, args.engines.as_deref())?;
         let footprints = session.found_footprints();
+        let effort = match args.effort {
+            None | Some(ImproveEffort::Quick) => Effort::Quick,
+            Some(ImproveEffort::Thorough) => Effort::Thorough,
+        };
         let usual = suggest::improve_steps(&session.drawing, &footprints, &engines);
         if usual == 0 {
             return Err(ApiError::bad_argument(
@@ -236,13 +242,14 @@ impl Api {
         let steps = match args.steps {
             Some(0) => return Err(ApiError::bad_argument("`steps` must be 1 or more")),
             Some(steps) => steps as usize,
-            None => usual,
+            None => effort.steps(usual),
         };
         let open = session.derived().connections.list.len();
         let job = ImproveJob::new(ToImprove {
             drawing: session.drawing.clone(),
             footprints,
             engines,
+            effort,
             steps,
             shorten: None,
         });

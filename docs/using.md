@@ -774,11 +774,22 @@ it can swap too. Point at a ringed pin and it is lit with a bold ring,
 and with it the pin under it on its twin.
 
 With nothing picked on the board, the Connections card lists under
-**Swaps** each swap that would leave fewer connections crossing, or as
-few but shorter, and by how much, short: "R3 1↔2", "−2 crossings · −4.1
+**Swaps** the swaps that would leave fewer connections crossing, or as
+few but shorter, and the whole board better (see below), up to five of
+them, and by how much, short: "R3 1↔2", "−2 crossings · −4.1
 mm". The ⇄ button makes it: the schematic's pins
 are renumbered (a gate swap trades the two units), the wiring stays where
 it is, and the board's connections follow, as one undo.
+
+Those figures are by straight lines, and once routed again the board can
+come out worse. So before a swap is listed it's tried in the background on
+a copy of the board: where it deletes tracks, what it opens is routed
+again, every engine every way, and the whole board must be better for it
+(rules broken, then connections open, then length, vias and bends). One
+that wouldn't be isn't shown. The list fills in as they're checked
+("Checking 3 of 10…"), starting again when the board changes; when none
+passes it says so. **Swap all** is still there then: several swaps
+together can help where none does on its own.
 
 **Swap all** makes the best swap, works the connections out again, and
 goes on until none is left that helps, as one undo; the card then says how
@@ -786,10 +797,9 @@ many it made and what they did ("Made 9 swaps: 37 crossings to 18, 1387 mm
 to 1376."). Where swaps delete tracks, it routes what they open again,
 every engine every way, and keeps that only if the whole board is better
 for it (rules broken, then connections open, then length, vias and
-bends): all of them together, or else one at a time. So on a routed board
-some may still be listed when it's done: a swap is listed by straight
-lines, and those left don't make the routed board better. Tracks drawn or
-changed by hand stay. While it works, the list shows how
+bends): all of them together, or else one at a time. Tracks drawn or
+changed by hand stay, so a swap that would delete those may still be
+listed when it's done. While it works, the list shows how
 far it's got: the swap it's on is highlighted, and those it's done with
 drop off the top. All are highlighted while it routes a whole round
 together. **Stop** stands where Swap all was, and leaves the board as it
@@ -804,9 +814,9 @@ that reaches no other pad (a stub, the vias joining a twin's pad to the
 pad under it) stays, on the pad's new net; so does a pour, whose fill
 follows the net. Such a swap is scored as though those pins were
 unrouted before it and after. Beside its ⇄ is a Route button: it makes
-the swap, deletes the same copper and then routes the connections of the
-two nets again (a second undo; a connection the router can't lay stays a
-ratsnest line). Swaps are listed by crossings undone first, then by
+the swap, deletes the same copper and lays the routes the swap was
+checked with, all as one undo, so you get the board that was found to be
+better. Swaps are listed by crossings undone first, then by
 what they delete, least first.
 
 Each swap made is marked on the sheet (an orange dot on its pins) and

@@ -569,12 +569,18 @@ pub struct DraftRow {
     pub bounds: [f64; 4],
 }
 
-/// The pin and gate swaps the board suggests.
+/// The pin and gate swaps that leave the whole board better.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SwapList {
     pub revision: u64,
     /// Best first.
     pub swaps: Vec<SwapRow>,
+    /// How many swaps look better by straight lines. Those that leave the
+    /// board worse once routed again aren't in `swaps`.
+    pub suggested: usize,
+    /// How many of those were checked. Fewer than `suggested` when time ran
+    /// out: call again on the same session to check more.
+    pub checked: usize,
 }
 
 /// A swap that leaves fewer connections crossing, or shorter ones.
@@ -698,6 +704,8 @@ pub struct SwapMade {
     pub edit: Edited,
     /// "R3: swap pins 1 and 2".
     pub text: String,
+    /// How many connections it routed again, with `lay`.
+    pub laid: usize,
 }
 
 /// Parts numbered.

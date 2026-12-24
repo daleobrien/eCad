@@ -2798,10 +2798,22 @@
         "type": "object"
       },
       "SwapList": {
-        "description": "The pin and gate swaps the board suggests.",
+        "description": "The pin and gate swaps that leave the whole board better.",
         "properties": {
+          "checked": {
+            "description": "How many of those were checked. Fewer than `suggested` when time ran\nout: call again on the same session to check more.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "revision": {
             "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "suggested": {
+            "description": "How many swaps look better by straight lines. Those that leave the\nboard worse once routed again aren't in `swaps`.",
+            "format": "uint",
             "minimum": 0,
             "type": "integer"
           },
@@ -2815,7 +2827,9 @@
         },
         "required": [
           "revision",
-          "swaps"
+          "swaps",
+          "suggested",
+          "checked"
         ],
         "type": "object"
       },
@@ -2825,6 +2839,12 @@
           "edit": {
             "$ref": "#/components/schemas/Edited"
           },
+          "laid": {
+            "description": "How many connections it routed again, with `lay`.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "text": {
             "description": "\"R3: swap pins 1 and 2\".",
             "type": "string"
@@ -2832,7 +2852,8 @@
         },
         "required": [
           "edit",
-          "text"
+          "text",
+          "laid"
         ],
         "type": "object"
       },
@@ -2852,6 +2873,11 @@
           "key": {
             "description": "The swap's `key`, as `swaps` gives it.",
             "type": "string"
+          },
+          "lay": {
+            "default": false,
+            "description": "Lay the routes the swap was checked with too, in the same undo step,\ngiving the better board `swaps` found. Without it, what the swap opens\nis left to route.",
+            "type": "boolean"
           },
           "session": {
             "type": "string"
@@ -7234,7 +7260,7 @@
     },
     "/v1/swap_pins": {
       "post": {
-        "description": "Make a swap that `swaps` suggests, on the schematic, deleting the copper that goes with it. Refused once the board no longer suggests it.",
+        "description": "Make a swap that `swaps` suggests, on the schematic, deleting the copper that goes with it, and with `lay` putting on the routes it was checked with. Refused once the board no longer suggests it.",
         "operationId": "swap_pins",
         "requestBody": {
           "content": {
@@ -7338,12 +7364,12 @@
             "description": "`failed`: the work itself failed."
           }
         },
-        "summary": "Make a swap that `swaps` suggests, on the schematic, deleting the copper that goes with it"
+        "summary": "Make a swap that `swaps` suggests, on the schematic, deleting the copper that goes with it, and with `lay` putting on the routes it was checked with"
       }
     },
     "/v1/swaps": {
       "post": {
-        "description": "The pin and gate swaps that would leave the board's connections crossing less or shorter, best first, for `swap_pins`.",
+        "description": "The pin and gate swaps that would leave the board's connections crossing less or shorter, and the whole board better once routed again, best first, for `swap_pins`. Each is tried on a copy of the board, so it can take some seconds; `checked` says how many it got through.",
         "operationId": "swaps",
         "requestBody": {
           "content": {
@@ -7447,7 +7473,7 @@
             "description": "`failed`: the work itself failed."
           }
         },
-        "summary": "The pin and gate swaps that would leave the board's connections crossing less or shorter, best first, for `swap_pins`"
+        "summary": "The pin and gate swaps that would leave the board's connections crossing less or shorter, and the whole board better once routed again, best first, for `swap_pins`"
       }
     },
     "/v1/text_form": {

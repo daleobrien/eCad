@@ -234,6 +234,11 @@ pub struct SwapPinsArgs {
     pub session: String,
     /// The swap's `key`, as `swaps` gives it.
     pub key: String,
+    /// Lay the routes the swap was checked with too, in the same undo step,
+    /// giving the better board `swaps` found. Without it, what the swap opens
+    /// is left to route.
+    #[serde(default)]
+    pub lay: bool,
     /// Refused if the drawing has moved on from this revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_revision: Option<u64>,

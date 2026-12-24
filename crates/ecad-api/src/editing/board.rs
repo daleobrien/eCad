@@ -7,13 +7,14 @@ use ecad_core::draw_track::{draw_track, DrawRefused};
 use ecad_core::geometry::polygon_contains;
 use ecad_core::geometry::Pt;
 use ecad_core::laid::settle;
+use ecad_core::suggest::Worthy;
 use ecad_core::trim::{remove_net_copper, trim_dead_copper};
-use ecad_core::{swaps, BoardPlacement, CopperLayer, Drawing};
+use ecad_core::{BoardPlacement, CopperLayer, Drawing};
 use uuid::Uuid;
 
 use super::names::{board_mut, board_of, parts_named, placement_of, reference};
 use super::{length, Done, On};
-use crate::copper::{nets_named, suggested};
+use crate::copper::{nets_named, suggestion, worthy};
 use crate::edit_args::*;
 use crate::error::{ApiError, ApiResult};
 use crate::reply::{AddedTrack, DeletedItems, Edited, RemovedCopper, SwapMade};
@@ -209,21 +210,25 @@ impl Api {
                 "`key` isn't a swap's key: `swaps` gives them",
             ));
         }
-        // Suggested afresh: one made already isn't, so it can't be undone by
-        // asking again.
-        let found = suggested(self.editable(&on)?);
-        let swap = found
-            .into_iter()
-            .find(|swap| swap.key() == args.key)
-            .ok_or_else(|| {
-                ApiError::conflict("the board doesn't suggest that swap now: list `swaps` again")
-            })?;
-        let (edit, _) = self.edit_board(on, |_, drawing| {
-            Ok(swaps::take(drawing, &swap).then(|| Done::new(())))
+        // Looked for among those suggested now: one made already isn't, so
+        // it can't be undone by asking again.
+        let session = self.editable(&on)?;
+        let worthy = if args.lay {
+            worthy(session, &args.key)?
+        } else {
+            let swap = suggestion(session, &args.key)?;
+            Worthy {
+                swap,
+                routes: Vec::new(),
+            }
+        };
+        let (edit, laid) = self.edit_board(on, |_, drawing| {
+            Ok(worthy.make(drawing, args.lay).map(Done::new))
         })?;
         Ok(SwapMade {
             edit,
-            text: swap.text,
+            text: worthy.swap.text,
+            laid: laid.unwrap_or(0),
         })
     }
 }

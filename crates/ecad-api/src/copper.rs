@@ -1,12 +1,15 @@
 //! Two more reading commands, for the edits: `copper`, the board's tracks,
 //! vias and drafts with the ids `delete` takes, and `swaps`, the pin and
-//! gate swaps the board suggests with the keys `swap_pins` takes.
+//! gate swaps that leave the board better with the keys `swap_pins` takes.
 
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use ecad_core::connections::Routability;
 use ecad_core::derived::Derived;
 use ecad_core::draft::{BoardDraft, DraftItem};
+use ecad_core::engine::engines;
+use ecad_core::suggest::{SwapsJudged, Worthy};
 use ecad_core::{swaps, Board, CopperLayer};
 use uuid::Uuid;
 
@@ -117,9 +120,9 @@ fn draft_row(draft: &BoardDraft) -> DraftRow {
     }
 }
 
-/// The swaps the board suggests, best first, as the app's Swaps card has
-/// them.
-pub(crate) fn suggested(session: &mut Session) -> Vec<swaps::Suggestion> {
+/// The swaps the board suggests, best first, by straight lines, whether or
+/// not the board is better once routed again.
+fn suggested(session: &mut Session) -> Vec<swaps::Suggestion> {
     let derived = session.derived();
     let copper = derived.copper.as_ref();
     copper
@@ -127,8 +130,68 @@ pub(crate) fn suggested(session: &mut Session) -> Vec<swaps::Suggestion> {
         .unwrap_or_default()
 }
 
+/// How long one call judges swaps for: every other call waits meanwhile.
+const JUDGING: Duration = Duration::from_secs(20);
+
+/// Those of `found`, the swaps suggested, that leave the whole board better,
+/// and how many were judged: all, or as many as `limit` allows, always one
+/// more than the last call at this revision.
+fn judged(session: &mut Session, found: &[swaps::Suggestion], limit: Duration) -> SwapsJudged {
+    let mut out = session.swaps_judged().clone();
+    let (before, began) = (out.checked, Instant::now());
+    let mut go_on = |checked| checked == before || began.elapsed() < limit;
+    judge(session, &mut out, found, &mut go_on);
+    *session.swaps_judged() = out.clone();
+    out
+}
+
+fn judge(
+    session: &Session,
+    judged: &mut SwapsJudged,
+    list: &[swaps::Suggestion],
+    go_on: &mut dyn FnMut(usize) -> bool,
+) {
+    let footprints = session.found_footprints();
+    let drawing = &session.drawing;
+    let every = usize::MAX;
+    judged.carry_on(
+        drawing,
+        &footprints,
+        engines(),
+        list,
+        every,
+        go_on,
+        &mut |_| {},
+    );
+}
+
+/// The swap with `key`, with the routes to lay after it, if the board
+/// suggests it and is better for it: as `swap_list` found, or judged now.
+/// The error says which it isn't.
+pub(crate) fn worthy(session: &mut Session, key: &str) -> ApiResult<Worthy> {
+    let known = &session.swaps_judged().kept;
+    if let Some(known) = known.iter().find(|w| w.swap.key() == key) {
+        return Ok(known.clone());
+    }
+    let swap = suggestion(session, key)?;
+    let mut judged = SwapsJudged::default();
+    judge(session, &mut judged, &[swap], &mut |_| true);
+    judged.kept.pop().ok_or_else(|| {
+        ApiError::conflict("the board is no better for that swap once it's routed again")
+    })
+}
+
+/// The swap suggested now with `key`.
+pub(crate) fn suggestion(session: &mut Session, key: &str) -> ApiResult<swaps::Suggestion> {
+    let mut found = suggested(session).into_iter();
+    found.find(|swap| swap.key() == key).ok_or_else(|| {
+        ApiError::conflict("the board doesn't suggest that swap now: list `swaps` again")
+    })
+}
+
 pub(crate) fn swap_list(session: &mut Session, _: &Roots) -> ApiResult<SwapList> {
     let found = suggested(session);
+    let judged = judged(session, &found, JUDGING);
     let figures = |r: &Routability| SwapFigures {
         unrouted: r.unrouted,
         crossings: r.crossings,
@@ -147,6 +210,32 @@ pub(crate) fn swap_list(session: &mut Session, _: &Roots) -> ApiResult<SwapList>
     };
     Ok(SwapList {
         revision: session.revision,
-        swaps: found.iter().map(row).collect(),
+        swaps: judged.kept.iter().map(|w| row(&w.swap)).collect(),
+        suggested: found.len(),
+        checked: judged.checked,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn swaps_out_of_time_are_carried_on_with() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../ecad-core/tests/fixtures/kicad/crossed.kicad_pcb"
+        );
+        let imported = ecad_core::kicad::import_board_file(path.as_ref()).unwrap();
+        let mut drawing = imported.drawing;
+        drawing.footprints = imported.footprints.into_iter().collect();
+        let mut session = Session::new("s".into(), drawing, None);
+        let found = suggested(&mut session);
+        assert_eq!(found.len(), 2);
+        // No time: one a call, those before kept.
+        for checked in [1, 2, 2] {
+            let out = judged(&mut session, &found, Duration::ZERO);
+            assert_eq!((out.checked, out.kept.len()), (checked, checked));
+        }
+    }
 }

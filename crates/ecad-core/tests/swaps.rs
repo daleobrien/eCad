@@ -13,6 +13,7 @@ use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size, Unit};
 use ecad_core::suggest::{
     breed, improve, lay, suggest, swap_all, Breed, Improve, Improved, SwapDoing, SwapStage,
+    SwapsJudged,
 };
 use ecad_core::swaps::{self, Swap};
 use ecad_core::units::group_id;
@@ -774,4 +775,100 @@ fn swap_all_swaps_routed_pins_and_routes_them_again() {
         let stopped = swap_all(&drawing, &footprints, engines(), &mut go_on, &mut |_| {});
         assert!(stopped.is_none(), "at {at} of {steps}");
     }
+}
+
+/// R1 and J1 with their pads at the corners of a box, joined and routed up
+/// its sides. With R1's ends swapped the connections would go along its
+/// top and bottom, 4 mm shorter in all.
+fn boxed() -> (Drawing, HashMap<String, Footprint>) {
+    let (mut drawing, mut footprints, _) = crossed(Vec::new());
+    for (name, corners) in [
+        ("DOWN", [Pt::new(-6.0, -7.0), Pt::new(6.0, 7.0)]),
+        ("UP", [Pt::new(-6.0, 7.0), Pt::new(6.0, -7.0)]),
+    ] {
+        let pads = &mut footprints.get_mut(name).unwrap().pads;
+        for (pad, at) in pads.iter_mut().zip(corners) {
+            pad.center = at;
+        }
+    }
+    let board = drawing.pages[1].board.as_mut().unwrap();
+    for placement in &mut board.placements {
+        placement.offset = Pt::new(20.0, 10.0);
+    }
+    let open = Connections::new(&BoardCopper::new(&drawing, &footprints));
+    let ends = |c: &Connection| (c.from.clone(), c.to.clone());
+    let wanted: Vec<_> = open.list.iter().map(ends).collect();
+    let found = suggest(&drawing, &footprints, &wanted);
+    assert_eq!(lay(&mut drawing, &found), 2);
+    (drawing, footprints)
+}
+
+#[test]
+fn a_swap_that_leaves_the_board_worse_isnt_worthy() {
+    let (mut drawing, footprints) = boxed();
+    let suggested = |d: &Drawing| swaps::suggest(d, &BoardCopper::new(d, &footprints));
+    let judged = |d: &Drawing| {
+        let list = suggested(d);
+        assert_eq!(list.len(), 1, "{list:?}");
+        let mut judged = SwapsJudged::default();
+        judged.carry_on(
+            d,
+            &footprints,
+            engines(),
+            &list,
+            5,
+            &mut |_| true,
+            &mut |_| {},
+        );
+        assert_eq!(judged.checked, 1);
+        judged.kept
+    };
+    // Laid as it was judged, all is routed, and shorter.
+    let kept = judged(&drawing);
+    assert_eq!(kept.len(), 1);
+    let length = |d: &Drawing| -> f64 {
+        let tracks = &d.pages[1].board.as_ref().unwrap().tracks;
+        let along = |t: &Track| ecad_core::geometry::path_length(&t.points);
+        tracks.iter().map(along).sum()
+    };
+    let mut made = drawing.clone();
+    assert_eq!(kept[0].make(&mut made, true), Some(2));
+    assert!(BoardCopper::new(&made, &footprints).unrouted().is_empty());
+    assert!(length(&made) < length(&drawing) - 3.0);
+    // A wall down the middle on both faces: still suggested, by straight
+    // lines, but it couldn't be routed again.
+    let board = drawing.pages[1].board.as_mut().unwrap();
+    for layer in [CopperLayer::Top, CopperLayer::Bottom] {
+        let ends = vec![Pt::new(20.0, 0.4), Pt::new(20.0, 19.6)];
+        board.tracks.push(Track::new(layer, 0.25, ends));
+    }
+    assert!(judged(&drawing).is_empty());
+}
+
+#[test]
+fn a_swap_of_pins_not_routed_is_worthy_with_nothing_to_lay() {
+    let (drawing, footprints, _) = crossed(Vec::new());
+    let list = swaps::suggest(&drawing, &BoardCopper::new(&drawing, &footprints));
+    let mut judged = SwapsJudged::default();
+    let mut carry_on = |go: bool| {
+        let mut heard = Vec::new();
+        judged.carry_on(
+            &drawing,
+            &footprints,
+            engines(),
+            &list,
+            5,
+            &mut |_| go,
+            &mut |now| heard.push((now.checked, now.kept.len())),
+        );
+        (judged.checked, heard)
+    };
+    // Stopped, nothing's judged; carried on, it is, and once only.
+    assert_eq!(carry_on(false), (0, vec![]));
+    assert_eq!(carry_on(true), (1, vec![(1, 1)]));
+    assert_eq!(carry_on(true), (1, vec![]));
+    assert!(judged.kept[0].routes.is_empty());
+    let mut made = drawing.clone();
+    assert_eq!(judged.kept[0].make(&mut made, true), Some(0));
+    assert_eq!(crossings(&made, &footprints), 0);
 }

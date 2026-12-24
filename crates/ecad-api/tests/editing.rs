@@ -15,7 +15,7 @@ use ecad_core::connections::Connections;
 use ecad_core::draft::{BoardDraft, DraftItem, PadKind};
 use ecad_core::geometry::Pt;
 use ecad_core::laid::settle;
-use ecad_core::{footprints, swaps, BoardCopper, BoardPlacement, Drawing};
+use ecad_core::{footprints, swaps, BoardCopper, BoardPlacement, CopperLayer, Drawing, Track};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -398,6 +398,66 @@ fn a_suggested_swap_is_made_once() {
     let again = json!({"key": row.key});
     board.no_edit("swap_pins", again, ErrorCode::Conflict);
     board.no_edit("swap_pins", json!({"key": "R1"}), ErrorCode::BadArgument);
+}
+
+/// R1 and R2 turned so their pads are the corners of a box, joined up its
+/// sides: with R1's ends swapped they'd be joined along its shorter top and
+/// bottom, which a wall down the middle stops.
+#[test]
+fn a_swap_that_leaves_the_board_worse_isnt_listed() {
+    let mut drawing = crossed("box-from").saved();
+    for footprint in drawing.footprints.values_mut() {
+        for (pad, x) in footprint.pads.iter_mut().zip([-4.0, 4.0]) {
+            pad.center = Pt::new(x, 0.0);
+        }
+    }
+    let turn = 3.2_f64.atan2(2.4);
+    for (reference, angle) in [("R1", turn), ("R2", std::f64::consts::PI - turn)] {
+        let id = placed(&drawing, reference).id;
+        let placements = &mut board_mut(&mut drawing).placements;
+        let placement = placements.iter_mut().find(|p| p.id == id).unwrap();
+        placement.offset = Pt::new(10.0, 5.0);
+        placement.rotation = angle;
+    }
+    let mut board = Board::of("box", &drawing);
+    let job = board.routed(json!({}));
+    let laid: Laid = board.ok("lay", json!({"job": job.job}));
+    assert_eq!(laid.missed, 0);
+    let list: SwapList = board.on("swaps", json!({}));
+    assert_eq!(
+        (list.suggested, list.checked, list.swaps.len()),
+        (2, 2, 2),
+        "{list:?}"
+    );
+
+    // With `lay`, one step gives the board it was judged by, all routed.
+    let mut walled = board.drawing("routed.ecad");
+    let args = json!({"key": list.swaps[0].key, "lay": true});
+    let made: SwapMade = board.edit("swap_pins", args);
+    let effect = made.edit.board.unwrap();
+    assert_eq!((made.laid, effect.unrouted), (2, 0));
+    let swapped = board.drawing("swapped.ecad");
+    let length = |d: &Drawing| -> f64 {
+        let along = |t: &Track| ecad_core::geometry::path_length(&t.points);
+        board_of(d).tracks.iter().map(along).sum()
+    };
+    assert!(length(&swapped) < length(&walled) - 3.0);
+
+    for layer in [CopperLayer::Top, CopperLayer::Bottom] {
+        let ends = vec![Pt::new(10.0, 0.4), Pt::new(10.0, 9.6)];
+        let wall = Track::new(layer, 0.25, ends);
+        board_mut(&mut walled).tracks.push(wall);
+    }
+    let mut board = Board::of("walled", &walled);
+    let list: SwapList = board.on("swaps", json!({}));
+    assert_eq!((list.suggested, list.checked), (2, 2));
+    assert!(list.swaps.is_empty(), "{list:?}");
+    // Nor laid, asked for by a key it didn't list.
+    let found = footprints::for_board(&walled, None);
+    let ours = swaps::suggest(&walled, &BoardCopper::new(&walled, &found));
+    let args = json!({"key": ours[0].key(), "lay": true});
+    let why = board.no_edit("swap_pins", args, ErrorCode::Conflict);
+    assert!(why.contains("no better"), "{why}");
 }
 
 #[test]

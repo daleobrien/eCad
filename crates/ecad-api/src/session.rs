@@ -18,6 +18,7 @@ use ecad_core::file_mark::{self, FileMark};
 use ecad_core::footprints::{self, Cache};
 use ecad_core::history::History;
 use ecad_core::pour::Fill;
+use ecad_core::suggest::SwapsJudged;
 use ecad_core::{auto_place, Drawing};
 
 use crate::error::{ApiError, ApiResult};
@@ -60,6 +61,9 @@ struct Worked {
     fills: Option<Arc<Vec<Fill>>>,
     derived: Option<Arc<Derived>>,
     report: Option<Arc<Report>>,
+    /// The swaps suggested, judged as far as there was time for
+    /// (`copper::swap_list`).
+    swaps: SwapsJudged,
 }
 
 impl Session {
@@ -227,6 +231,11 @@ impl Session {
         ));
         self.worked.report = Some(report.clone());
         report
+    }
+
+    /// The swaps judged so far at this revision, to add to.
+    pub(crate) fn swaps_judged(&mut self) -> &mut SwapsJudged {
+        &mut self.worked.swaps
     }
 
     /// Refuse to write over a file that isn't as this session last read or

@@ -28,7 +28,7 @@ use crate::connections::{Connections, End, Routability, Score};
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::model::Drawing;
-use crate::suggest::{best_first, candidates_every, lay};
+use crate::suggest::{best_first, candidates_every, lay, Suggestion as Way};
 use crate::swaps::{suggest, take, Suggestion};
 
 /// What Swap All made.
@@ -134,31 +134,39 @@ pub fn swap_all(
                 }
             }
         }
-        let Some(((next, then, routed), made)) = better else {
+        let Some((kept, made)) = better else {
             out.put_back = true;
             break;
         };
-        out.drawing = next;
+        out.drawing = kept.drawing;
         out.made += made;
-        out.routed += routed;
-        now = then;
+        out.routed += kept.routed;
+        now = kept.seen;
     }
     out.after = routability(&now.copper);
     out.scores = Some((given.score, now.score));
     Some(out)
 }
 
+/// A board with swaps made and routed again, better than it was.
+pub(super) struct Again {
+    pub drawing: Drawing,
+    pub seen: Seen,
+    /// The routes laid, as [`lay`] takes them, and how many it laid.
+    pub routes: Vec<Way>,
+    pub routed: usize,
+}
+
 /// `next`, `now`'s board with swaps made, with what they opened (not what
-/// was open already) routed the best way: the board, its look and how many
-/// were routed, if it beats `now`. The outer `None` when `go_on` stopped it.
-#[allow(clippy::type_complexity)]
-fn again(
+/// was open already) routed the best way, if it beats `now`. The outer
+/// `None` when `go_on` stopped it.
+pub(super) fn again(
     whole: &Whole,
     now: &Seen,
     mut next: Drawing,
     engines: &[&'static dyn RouteEngine],
     go_on: &mut dyn FnMut() -> bool,
-) -> Option<Option<(Drawing, Seen, usize)>> {
+) -> Option<Option<Again>> {
     let mut wanted: Vec<(End, End)> = whole.look(&next).open;
     wanted.retain(|pair| !now.open.contains(pair));
     let prints = whole.footprints;
@@ -166,12 +174,18 @@ fn again(
     if !go_on() {
         return None;
     }
-    let routed = match best_first(&found).first() {
-        Some(&best) => lay(&mut next, &found[best].suggestions),
-        None => 0,
+    let routes = match best_first(&found).first() {
+        Some(&best) => found[best].suggestions.clone(),
+        None => Vec::new(),
     };
-    let then = whole.look(&next);
-    Some(beats(&then.score, &now.score).then_some((next, then, routed)))
+    let routed = lay(&mut next, &routes);
+    let seen = whole.look(&next);
+    Some(beats(&seen.score, &now.score).then_some(Again {
+        drawing: next,
+        seen,
+        routes,
+        routed,
+    }))
 }
 
 /// Whether `swap` deletes only copper in `loose`.
@@ -180,7 +194,7 @@ fn only(swap: &Suggestion, loose: &HashSet<Uuid>) -> bool {
     going.all(|id| loose.contains(id))
 }
 
-fn routability(copper: &BoardCopper) -> Routability {
+pub(super) fn routability(copper: &BoardCopper) -> Routability {
     Connections::new(copper).routability()
 }
 

@@ -25,6 +25,9 @@ pub(crate) struct Derived {
     /// The pin and gate swaps the board suggests, worked out when first
     /// asked for (see `swap_card`).
     pub(crate) swaps: RefCell<Option<Rc<Vec<ecad_core::swaps::Suggestion>>>>,
+    /// Which of those leave the whole board better, checked away from the
+    /// screen (see `swap_trial`).
+    pub(crate) swap_trial: RefCell<Option<super::swap_trial::SwapTrial>>,
     /// Parts back to back on the board (see `ecad_core::swaps::twins`),
     /// worked out when first asked for.
     pub(crate) twins: RefCell<Option<Rc<ecad_core::swaps::Twins>>>,
@@ -106,6 +109,7 @@ fn work_out(drawing: &Drawing, cache: &ecad_core::footprints::Cache, fills: &[Fi
     Derived {
         core: ecad_core::derived::Derived::work_out(drawing, footprints, Some(fills)),
         swaps: RefCell::new(None),
+        swap_trial: RefCell::new(None),
         twins: RefCell::new(None),
         nudges: RefCell::new(None),
         dc: RefCell::new(None),

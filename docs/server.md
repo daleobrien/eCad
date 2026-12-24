@@ -158,7 +158,7 @@ the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 | Reading | `net` | One net: its pins, class, limits and track width. |
 | Reading | `connections` | The connections still to route, and how routable the board is. |
 | Reading | `copper` | The tracks, vias and drafts, with ids. |
-| Reading | `swaps` | The pin and gate swaps that would help, with their keys. |
+| Reading | `swaps` | The pin and gate swaps that leave the whole board better, with their keys. |
 | Reading | `text_form` | The drawing in its readable text form. |
 | Reading | `diff` | What changed against an older drawing file. |
 | Checks | `check` | Design Check: every problem, with why and its fix. |
@@ -180,7 +180,7 @@ the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 | Edits | `delete` | Delete tracks, vias and drafts by id. |
 | Edits | `add_track` | Draw a track through points on one layer. |
 | Edits | `remove_copper` | Remove some nets' copper, or trim dead copper. |
-| Edits | `swap_pins` | Make a swap `swaps` suggests, by its key. |
+| Edits | `swap_pins` | Make a swap `swaps` suggests, by its key, and lay its routes too if asked. |
 | Edits | `annotate` | Number the parts. |
 | Edits | `apply_fix` | Apply a check's fix, by its `fix_key`. |
 | History | `undo` | Undo the last change. |
@@ -254,6 +254,15 @@ with more to route than before).
    as a session) `swaps` lists two, each with a `gain` such as "1 fewer
    crossing, 0.3 mm shorter". A key sent again is refused with `conflict`,
    since the board no longer suggests that swap. Read `swaps` again.
+   `swaps` tries each swap on a copy of the board, routing again what it
+   opens, and leaves out those that make the board worse. `suggested` is how
+   many there were to try, and `checked` how many it tried: it stops after
+   about 20 seconds, and called again on the same session it carries on.
+   `swap_pins` with `"lay": true` also lays the routes the swap was checked
+   with, in the same undo step, giving the better board `swaps` found; the
+   reply's `laid` says how many. It's refused with `conflict` if the board
+   would be no better. Without `lay` it deletes the tracks that go with the
+   swap and leaves what that opens to `route`.
 5. `move_part` with `{"session": "<id>", "parts": [{"part": "U1A", "by": [2, 0]}]}`
    moves the part 2 mm in x. `"to": [15, 27]` puts its origin at that place
    instead.

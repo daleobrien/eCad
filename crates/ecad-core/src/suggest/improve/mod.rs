@@ -38,6 +38,7 @@ mod swap_all;
 #[cfg(test)]
 mod tests;
 mod whole;
+mod worth;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -64,6 +65,7 @@ pub use population::{breed, Bred, Breed, Population};
 pub use shorten::{shorten_steps, Shorten};
 pub use swap_all::{swap_all, SwapDoing, SwapStage, SwappedAll};
 pub use whole::BoardScore;
+pub use worth::{SwapsJudged, Worthy};
 
 /// The least a quality must drop to count as better: less is rounding.
 const LEAST_GAIN: f64 = 5e-4;

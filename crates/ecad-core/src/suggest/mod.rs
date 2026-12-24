@@ -34,7 +34,7 @@ pub use candidates::{
 pub use improve::{
     breed, improve, improve_steps, shorten_steps, swap_all, BoardScore, Bred, Breed, CrossOutcome,
     CrossPair, CrossTrials, Improve, Improved, Population, Shorten, SwapDoing, SwapStage,
-    SwappedAll,
+    SwappedAll, SwapsJudged, Worthy,
 };
 pub use mcts::{suggest_mcts, Searched, MCTS_KNOT};
 pub use negotiate::{suggest_negotiated, Negotiated};

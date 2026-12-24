@@ -972,6 +972,41 @@ fn swap_all_is_one_step(cx: &mut TestAppContext) {
     });
 }
 
+/// The Swaps list has only swaps checked against the whole board, a change
+/// starts the check again, and one is made and routed again as one undo.
+#[gpui::test]
+fn swaps_are_checked_then_made_as_one_undo(cx: &mut TestAppContext) {
+    let view = view(routed(), cx);
+    let look = |view: &Entity<SheetView>, cx: &mut TestAppContext| {
+        view.update(cx, |view, cx| {
+            let list = view.swap_suggestions();
+            view.worthy_swaps(&list, cx)
+        })
+    };
+    let (kept, checking) = look(&view, cx);
+    assert_eq!((kept.len(), checking), (0, Some(0)), "not checked yet");
+    let wait = |cx: &mut TestAppContext| {
+        for _ in 0..3 {
+            cx.executor().advance_clock(Duration::from_millis(500));
+            cx.run_until_parked();
+        }
+    };
+    wait(cx);
+    let (kept, checking) = look(&view, cx);
+    // R1's ends, or J1's pins.
+    assert_eq!((kept.len(), checking), (2, None));
+    view.update(cx, |view, cx| {
+        view.make_swap(&kept[0], true, cx);
+        assert_eq!(view.history.undo.len(), 1);
+        assert!(view.derived().connections.list.is_empty());
+        assert!(!view.drawing.swapped.is_empty());
+        view.undo();
+        assert!(view.drawing.swapped.is_empty());
+    });
+    let (kept, checking) = look(&view, cx);
+    assert_eq!((kept.len(), checking), (0, Some(0)), "the board changed");
+}
+
 #[gpui::test]
 fn keeping_vias_out_of_pads_is_one_undo(cx: &mut TestAppContext) {
     let view = view(crossed(), cx);

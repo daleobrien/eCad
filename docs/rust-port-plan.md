@@ -2668,3 +2668,13 @@ history.
 - `held-out` is still to do; the app and server are unchanged.
 - No saved field. No Rust changed.
 - Tests: none new.
+
+### 2026-12-24 — Only swaps that make the whole board better are listed
+
+- The Swaps list went by straight lines, a routed pin scored as though unrouted, so many swaps left the board worse once routed again: on 36Keys 3 of the 6 listed, on a copy with other routes 13 of 20. Now each is first tried on a copy of the board and what it opens routed again every way, and it's listed only if the whole board scores better, as Swap all judges (`improve/worth.rs`). A swap of pins not routed yet must break no more rules, and improve the ratsnest once the pours follow the nets.
+- The app checks them in the background (`sheet_view/swap_trial.rs`), about 0.25 s each on 36Keys, once the board has been still 0.4 s, until five are found; a change stops it. The list fills in as it goes.
+- A row's Route button lays the routes the swap was judged by, with the swap as one undo. Before, it routed again with one engine, which could come out worse.
+- The server's `swaps` lists only those too. It says how many there were (`suggested`) and how many it tried (`checked`): a call holds the whole API, so it stops after 20 s, and the next call on the session carries on (`copper::judged`, kept in the session's `Worked`).
+- The app and the server share it in core: `suggest::SwapsJudged` is how far down the list the judging has got and what it kept, stopped and carried on with; `Worthy::make` makes a swap and lays its routes. The server's `swap_pins` takes `lay` to do that in one undo step, and is refused if the board would be no better.
+- No saved field.
+- Tests: `tests/swaps.rs` (`a_swap_that_leaves_the_board_worse_isnt_worthy`, `a_swap_of_pins_not_routed_is_worthy_with_nothing_to_lay`), `sheet_view/edit_tests.rs` (`swaps_are_checked_then_made_as_one_undo`), `ecad-api` `tests/editing.rs` (`a_swap_that_leaves_the_board_worse_isnt_listed`), `copper.rs` (`swaps_out_of_time_are_carried_on_with`).

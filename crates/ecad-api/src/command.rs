@@ -131,7 +131,9 @@ commands! {
     /// `delete` takes, by id.
     copper => Copper(CopperArgs) -> CopperList;
     /// The pin and gate swaps that would leave the board's connections crossing
-    /// less or shorter, best first, for `swap_pins`.
+    /// less or shorter, and the whole board better once routed again, best
+    /// first, for `swap_pins`. Each is tried on a copy of the board, so it can
+    /// take some seconds; `checked` says how many it got through.
     swaps => Swaps(Target) -> SwapList;
     /// The drawing in its readable text form.
     text_form => TextForm(Target) -> TextForm;
@@ -215,7 +217,8 @@ commands! {
     /// whole board, or both.
     remove_copper => RemoveCopper(RemoveCopperArgs) -> RemovedCopper;
     /// Make a swap that `swaps` suggests, on the schematic, deleting the copper
-    /// that goes with it. Refused once the board no longer suggests it.
+    /// that goes with it, and with `lay` putting on the routes it was checked
+    /// with. Refused once the board no longer suggests it.
     swap_pins => SwapPins(SwapPinsArgs) -> SwapMade;
     /// Number the parts: those with no number, or every part afresh.
     annotate => Annotate(AnnotateArgs) -> Annotated;

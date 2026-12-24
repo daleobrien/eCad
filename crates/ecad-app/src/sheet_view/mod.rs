@@ -105,6 +105,7 @@ mod shove_route;
 mod state;
 mod suggesting;
 mod swap_card;
+mod swap_trial;
 mod tidy_panel;
 mod timeline_card;
 mod tool;

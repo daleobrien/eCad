@@ -1,8 +1,9 @@
 //! Pin and gate swaps (P6) in the panels: the Connections card's **Swaps**
-//! lists the swaps that would leave the board's connections crossing less
-//! (or shorter), each made with one click as one undo, deleting the
-//! tracks a routed pin's swap would leave on the wrong net (or deleting
-//! them and routing those nets again), or with **Swap all** made over and
+//! lists the swaps that would leave the whole board better (those the
+//! ratsnest suggests, each checked in the background, see `swap_trial`),
+//! each made with one click as one undo, deleting the tracks a routed
+//! pin's swap would leave on the wrong net (or deleting them and laying
+//! the routes it was checked with), or with **Swap all** made over and
 //! over, routing again what they open, while the board is better for it; a part's **Pin
 //! swaps** card says which of its pins can trade places; and **Swaps to
 //! review** lists the swaps made, whose pins show on the sheet until
@@ -14,18 +15,18 @@ use super::cards::{card, icon_button};
 use super::rules_panel::quiet;
 use super::segmented::{action_button, action_button_at};
 use super::*;
-use std::collections::HashSet;
 
 use ecad_core::suggest::job::engine_order;
-use ecad_core::suggest::{swap_all, SwapDoing, SwapStage, SwappedAll};
+use ecad_core::suggest::{swap_all, SwapDoing, SwapStage, SwappedAll, Worthy};
 use ecad_core::swaps::{self, Suggestion};
 
-/// Suggestions listed.
-const SHOWN: usize = 5;
+/// Swaps listed.
+pub(super) const SHOWN: usize = 5;
 
 impl SheetView {
-    /// The swaps the board suggests now (worked out once per change).
-    fn swap_suggestions(&self) -> Rc<Vec<Suggestion>> {
+    /// The swaps the ratsnest suggests now (worked out once per change),
+    /// whether or not the whole board is better for them.
+    pub(super) fn swap_suggestions(&self) -> Rc<Vec<Suggestion>> {
         let derived = self.derived();
         let mut cached = derived.swaps.borrow_mut();
         cached
@@ -125,10 +126,15 @@ impl SheetView {
         if going {
             return Some(match &stage {
                 Some(stage) => self.swaps_at_work(out, &stage.list, stage.at),
-                None => self.swaps_at_work(out, &found, Some(usize::MAX)),
+                None => out,
             });
         }
-        for (i, suggestion) in found.iter().take(SHOWN).enumerate() {
+        if found.is_empty() {
+            return Some(out);
+        }
+        let (worthy, checking) = self.worthy_swaps(&found, cx);
+        for (i, worthy) in worthy.iter().enumerate() {
+            let suggestion = &worthy.swap;
             let text = self.swap_text(suggestion);
             // "U1 6↔23 · U2 9↔24", the gain and what it deletes under it,
             // the buttons beside.
@@ -138,7 +144,7 @@ impl SheetView {
             } else {
                 "Make this swap on the schematic"
             };
-            let take = suggestion.clone();
+            let take = worthy.clone();
             row = row.child(icon_button(
                 ("swap", i),
                 Icon::SwapPins,
@@ -147,23 +153,27 @@ impl SheetView {
                 cx,
                 move |this, cx| this.make_swap(&take, false, cx),
             ));
-            if suggestion.rips() {
-                let take = suggestion.clone();
+            if !worthy.routes.is_empty() {
+                let take = worthy.clone();
                 row = row.child(icon_button(
                     ("swap-route", i),
                     Icon::Route,
                     false,
-                    "Make this swap, delete those tracks and route the two nets again",
+                    "Make this swap and route again what it opens",
                     cx,
                     move |this, cx| this.make_swap(&take, true, cx),
                 ));
             }
             out = out.child(row);
         }
-        if found.len() > SHOWN {
-            out = out.child(quiet(format!("{} more", found.len() - SHOWN)));
-        }
-        Some(out)
+        let line = match checking {
+            Some(judged) => Some(format!("Checking {} of {}…", judged + 1, found.len())),
+            None if worthy.is_empty() => {
+                Some("No swap on its own makes the whole board better.".into())
+            }
+            None => None,
+        };
+        Some(out.children(line.map(quiet)))
     }
 
     /// A swap's row: "U1 6↔23 · U2 9↔24", with the gain and what it deletes
@@ -326,40 +336,14 @@ impl SheetView {
         Some(out)
     }
 
-    /// Make `suggestion`'s swap, deleting the copper that goes with it, as
-    /// one undo; with `reroute`, then route the connections of the nets it
-    /// swapped (another undo).
-    fn make_swap(&mut self, suggestion: &Suggestion, reroute: bool, cx: &mut Context<Self>) {
+    /// Make `worthy`'s swap, deleting the copper that goes with it, and
+    /// with `reroute` lay the routes it was checked with, as one undo.
+    pub(super) fn make_swap(&mut self, worthy: &Worthy, reroute: bool, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        if !self.edit(|this| swaps::take(Arc::make_mut(&mut this.drawing), suggestion)) {
-            cx.notify();
-            return;
-        }
-        if reroute {
-            let derived = self.derived();
-            // The swapped pads' nets, as the board has them now.
-            let nets: HashSet<usize> = derived
-                .copper
-                .iter()
-                .flat_map(|copper| copper.pads.iter())
-                .filter(|pad| {
-                    suggestion
-                        .pads
-                        .iter()
-                        .any(|at| at.distance(pad.center) < 1e-6)
-                })
-                .filter_map(|pad| pad.net)
-                .collect();
-            let wanted: Vec<usize> = derived
-                .connections
-                .list
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| nets.contains(&c.net))
-                .map(|(i, _)| i)
-                .collect();
-            self.route_connections(wanted, cx);
-        }
+        self.edit(|this| {
+            let made = worthy.make(Arc::make_mut(&mut this.drawing), reroute);
+            made.is_some()
+        });
         cx.notify();
     }
 
@@ -512,7 +496,7 @@ fn swapped_note(found: &SwappedAll) -> String {
             "Swapped and routed again, but the board was no better for it, so nothing was changed."
                 .into()
         } else {
-            "No swaps to make: those listed need tracks gone that were drawn by hand or have a length to keep.".into()
+            "No swaps to make: any left need tracks gone that were drawn by hand or have a length to keep.".into()
         };
     }
     let swaps = match found.made {

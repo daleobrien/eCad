@@ -1,4 +1,4 @@
-//! Trimming dead copper (Edit ▸ Trim Dead Copper, and after re-routing):
+//! Trimming dead copper (**Trim Dead Copper** in the Actions card, and after re-routing):
 //! tracks that lead nowhere, lone vias and islands (see
 //! [`ecad_core::trim`]); and taking every track and via off the board
 //! (Edit ▸ Delete All Tracks and Vias…), once a dialog confirms it.
@@ -63,7 +63,14 @@ impl SheetView {
         }
     }
 
-    /// Edit ▸ Trim Dead Copper: as one undo.
+    /// Whether the Actions card has Trim Dead Copper: not while Improve's
+    /// board waits to be kept, as a change would drop it.
+    pub(super) fn can_trim(&self) -> bool {
+        let copper = |b: &ecad_core::board::Board| !b.tracks.is_empty() || !b.vias.is_empty();
+        self.improving.is_none() && self.board_ref().is_some_and(copper)
+    }
+
+    /// **Trim Dead Copper**: as one undo.
     pub(crate) fn trim_dead_copper(&mut self, cx: &mut Context<Self>) {
         if self.board_ref().is_none() {
             return;

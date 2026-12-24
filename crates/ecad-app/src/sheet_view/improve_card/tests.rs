@@ -252,6 +252,7 @@ fn an_edit_that_drops_a_better_board_says_so_after_its_own_note(cx: &mut TestApp
 fn shorten_runs_in_the_card_and_leaves_hand_drawn_tracks(cx: &mut TestAppContext) {
     let view = view(cx);
     view.update(cx, |view, cx| {
+        assert!(!view.can_shorten() && !view.can_trim());
         view.start_shorten(cx);
         assert!(view.improving.is_none(), "no routes yet");
         assert!(view.lay_note.as_deref().unwrap().starts_with("Nothing to"));
@@ -262,7 +263,9 @@ fn shorten_runs_in_the_card_and_leaves_hand_drawn_tracks(cx: &mut TestAppContext
     let track = view.update(cx, |view, cx| {
         let track = view.board_ref().unwrap().routes[0].tracks[0];
         view.board_selection = HashSet::from([track]);
+        assert!(view.can_shorten() && view.can_trim());
         view.start_shorten(cx);
+        assert!(!view.can_shorten() && !view.can_trim(), "a run is listed");
         let improving = view.improving.as_ref().unwrap();
         let only = improving.job.asked().shorten.clone().unwrap().only;
         assert_eq!(only, Some(HashSet::from([track])));

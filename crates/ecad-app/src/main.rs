@@ -536,8 +536,6 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("Route Tracks", Route),
                 MenuItem::action("Add Copper Pour", AddPour),
                 MenuItem::action("Draw Keep-out Area", DrawKeepout),
-                MenuItem::action("Trim Dead Copper", TrimDeadCopper),
-                MenuItem::action("Shorten Tracks", ShortenTracks),
                 MenuItem::action("Delete All Tracks and Vias…", DeleteAllTracks),
             ],
         },

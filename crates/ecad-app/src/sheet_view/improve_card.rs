@@ -9,7 +9,7 @@
 //! Return), which takes it as one undo; with Lay when done it's kept by
 //! itself at the end.
 //!
-//! **Shorten Tracks** (the Edit menu) runs in the same card: only laying
+//! **Shorten Tracks**, an icon there, runs in the same card: only laying
 //! routes again, the selected tracks' or all of them, to save length, vias
 //! and bends ([`ecad_core::suggest::Shorten`]).
 //!
@@ -19,7 +19,7 @@
 //! Changing the drawing drops it, and a note says so, but for what saving
 //! changes ([`Asked::still`]), since a run can outlast an autosave. So the
 //! card's own buttons that change the board (Swaps, Nudges, Fix faulty,
-//! Sketch, Paint layer), and the ticks in Swaps to review, are hidden until
+//! Sketch, Paint layer, Trim Dead Copper), and the ticks in Swaps to review, are hidden until
 //! it's kept or put away.
 
 pub(crate) mod better;
@@ -121,6 +121,12 @@ impl SheetView {
     pub(crate) fn can_improve(&self) -> bool {
         let routed = self.board_ref().is_some_and(|b| !b.routes.is_empty());
         routed || !self.derived().connections.list.is_empty()
+    }
+
+    /// Whether the Actions card has Shorten Tracks: with routes to lay again
+    /// and no run listed.
+    pub(super) fn can_shorten(&self) -> bool {
+        self.improving.is_none() && self.board_ref().is_some_and(|b| !b.routes.is_empty())
     }
 
     /// **Shorten Tracks**: lay the selected tracks' routes again (with no

@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Re-route to match, Swap all, Sketch, Paint layer, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Re-route to match, Swap all, Sketch, Paint layer, Trim Dead Copper, Shorten Tracks, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -364,8 +364,9 @@ The window has these parts besides the canvas and the toolbar.
   (kept in `recent-commands.txt` in the state folder). The menus are eCad,
   File (Export and Import are submenus), Edit and View: there is no **Tools** menu. The four KiCad imports moved to **File ▸ Import**, New
   Part from Pin Table… and Upgrade Files… to **File**, and Annotate Parts…
-  and Tidy Sheet…, Route Tracks, Add Copper Pour, Draw Keep-out Area, Trim
-  Dead Copper, Shorten Tracks and Delete All Tracks and Vias… to **Edit**. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
+  and Tidy Sheet…, Route Tracks, Add Copper Pour, Draw Keep-out Area and
+  Delete All Tracks and Vias… to **Edit**. Trim Dead Copper and Shorten
+  Tracks are icons in the Route activity's **Actions** card. All of them are commands too, under the group *Tools*. View has the palette, zoom, the left panel, Properties and the
   mini-toolbar. There is no Help menu yet.
 - **Floating palettes**: any activity can float over the canvas, several
   at once. Click **↑** in the left panel's title row to float its activity
@@ -1332,7 +1333,7 @@ the same control: a grey strip with the chosen option raised in white.
   wide as the net wants, as one undo; a line under the buttons says how it
   went. Laying copper again trims what the old copper leaves dead (see
   Trim Dead Copper), in the same undo.
-- **Edit ▸ Trim Dead Copper** takes away copper that connects nothing:
+- **Trim Dead Copper** (the scissors in the **Actions** card, or ⌘K) takes away copper that connects nothing:
   a track's end that runs past the last pad, via, track or pour it meets
   is cut back to it; a track that meets only one thing, a via that meets
   nothing or a single track, and tracks and vias on no net (reaching no
@@ -1588,8 +1589,10 @@ the same control: a grey strip with the chosen option raised in white.
   back to the board as it was. A small board takes a minute or so and a large one
   many. Changing the drawing drops it, and a line in the card says so; saving
   doesn't. So that a stray click can't, Swaps, Nudges, Fix faulty, Sketch,
-  Paint layer and the ticks in Swaps to review are hidden until you keep it or go back.
-- **Shorten Tracks** (**Edit ▸ Shorten Tracks**, or ⌘K) lays the router's
+  Paint layer, Trim Dead Copper, Shorten Tracks and the ticks in Swaps to
+  review are hidden until you keep it or go back.
+- **Shorten Tracks** (the two arrows closing in, in the **Actions** card,
+  or ⌘K) lays the router's
   routes again where that saves length, vias or bends, in the same card and
   with the same buttons. With tracks or vias selected it does
   only their routes; with none, the whole board, trimming dead copper

@@ -543,6 +543,23 @@ pub(crate) fn action_shape(
             icon_line(stroke, sp, (4.0, 4.0), (12.6, 12.6));
             icon_arc(stroke, sp, 16.0, 16.0, 4.8, 0.5 * pi, 2.0 * pi);
         }
+        Icon::Trim => {
+            // Scissors, their handles at the left and points at the right.
+            for (y, tip) in [(6.0, 18.5), (18.0, 5.5)] {
+                icon_arc(stroke, sp, 6.0, y, 2.8, 0.0, 2.0 * pi);
+                let up = if tip > y { 1.7 } else { -1.7 };
+                icon_line(stroke, sp, (8.3, y + up), (20.5, tip));
+            }
+        }
+        Icon::Shorten => {
+            // An arrow in from the bottom left and one from the top right.
+            for (tail, tip) in [(3.5, 10.0), (20.5, 14.0)] {
+                let back = if tail < tip { -5.5 } else { 5.5 };
+                icon_line(stroke, sp, (tail, tail), (tip, tip));
+                let head = [(tip + back, tip), (tip, tip), (tip, tip + back)];
+                icon_poly(stroke, sp, &head, false);
+            }
+        }
         Icon::SelectNone => {
             // The corners of a frame, with a cross in it.
             for (x, y, dx, dy) in [

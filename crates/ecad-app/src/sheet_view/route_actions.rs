@@ -2,7 +2,8 @@
 //! every button that does something to the whole board or what's picked.
 //! The Route button ([`super::route_button`]) and after it, in the same row,
 //! the others, all icons, those there's something for: Re-route to match
-//! ([`super::rematch_row`]), Swap all, Sketch, Paint layer, Fix faulty and
+//! ([`super::rematch_row`]), Swap all, Sketch, Paint layer, Trim Dead
+//! Copper ([`super::trim_copper`]), Shorten Tracks, Fix faulty and
 //! Select none, with how many it would do on its corner. While a run is
 //! listed how that's going stands in Route's place, with its own buttons
 //! ([`super::candidates_card`], [`super::improve_card`]). Under them, what
@@ -14,7 +15,7 @@ use super::cards::{card, small_icon};
 use super::rules_panel::quiet;
 use super::*;
 
-/// How wide and high the buttons are: all seven fit in a row.
+/// How wide and high the buttons are: eight fit in a row.
 const ACTION_SIZE: f32 = 28.0;
 
 impl SheetView {
@@ -70,6 +71,7 @@ impl SheetView {
         if !improving || self.sketch.is_some() {
             out.extend(self.sketch_icons(cx));
         }
+        out.extend(self.tidy_icons(cx));
         if !improving {
             let routes = self.faulty_routes();
             let faulty = routes.len() + self.faulty_widenings(&routes).len();
@@ -109,6 +111,29 @@ impl SheetView {
             out.push(none.into_any_element());
         }
         out
+    }
+
+    /// **Trim Dead Copper** and **Shorten Tracks**, while there's copper for
+    /// them.
+    fn tidy_icons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let trim = self.can_trim().then(|| {
+            let tip = (
+                "Trim Dead Copper".to_string(),
+                "Take away copper that connects nothing: loose track ends, lone vias and islands.",
+            );
+            let act = |this: &mut Self, cx: &mut Context<Self>| this.trim_dead_copper(cx);
+            action_icon("trim-copper", Icon::Trim, Look::Plain, tip, cx, act).into_any_element()
+        });
+        let shorten = self.can_shorten().then(|| {
+            let tip = (
+                "Shorten Tracks".to_string(),
+                "Lay the selected tracks' routes again where that's shorter, or every route with none selected. Nothing changes until you keep it.",
+            );
+            let act = |this: &mut Self, cx: &mut Context<Self>| this.start_shorten(cx);
+            action_icon("shorten-tracks", Icon::Shorten, Look::Plain, tip, cx, act)
+                .into_any_element()
+        });
+        trim.into_iter().chain(shorten).collect()
     }
 
     /// **Sketch** and **Paint layer**, blue while in hand, but not while

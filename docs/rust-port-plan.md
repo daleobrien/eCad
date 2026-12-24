@@ -2820,3 +2820,9 @@ history.
 - The Route button is an icon like those after it, with how many connections it would route on its corner; its words ("Route 21", "Route board") are its tooltip's title. `candidates_card::route_button` is gone for `route_actions::action_icon`. With no words all seven actions fit in one row.
 - The counts are grey, and of faulty tracks pale red (`activity_bar::count_dot`), as blue and red together drew the eye off the buttons.
 - No saved field.
+
+### 2026-12-25 — Trim and Shorten in the Actions card
+
+- Trim Dead Copper and Shorten Tracks moved from the Edit menu to icons in the Actions card (`route_actions::tidy_icons`, `Icon::Trim`, `Icon::Shorten`), as what came of them already showed there; both are still in Cmd-K. They're there when the board has copper, or routes, for them (`can_trim`, `can_shorten`) and not while a run on a copy of the board is listed. Delete All Tracks and Vias… stays in Edit, away from a stray click.
+- Eight icons fit in a row; the ninth, Select none, goes under.
+- No saved field. Tests: when they're there, in `improve_card/tests.rs`.

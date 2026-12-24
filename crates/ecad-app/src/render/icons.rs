@@ -113,6 +113,10 @@ pub enum Icon {
     Paint,
     /// A spanner: fix what's faulty.
     Fix,
+    /// Open scissors: trim dead copper.
+    Trim,
+    /// Two arrows closing in on each other: shorten tracks.
+    Shorten,
     /// A frame's corners round a cross: select none.
     SelectNone,
     /// A solid square: pours shown solid.
@@ -232,6 +236,8 @@ impl Icon {
             Icon::Rematch => "Re-route to match",
             Icon::Paint => "Paint layer",
             Icon::Fix => "Fix faulty",
+            Icon::Trim => "Trim dead copper",
+            Icon::Shorten => "Shorten tracks",
             Icon::SelectNone => "Select none",
             Icon::ShadeSolid => "Solid",
             Icon::ShadeSeeThrough => "See-through",
@@ -605,6 +611,8 @@ pub fn paint_icon(
         | Icon::Rematch
         | Icon::Paint
         | Icon::Fix
+        | Icon::Trim
+        | Icon::Shorten
         | Icon::SelectNone => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }

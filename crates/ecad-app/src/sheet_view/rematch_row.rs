@@ -71,15 +71,9 @@ impl SheetView {
         self.improving.is_some() || self.candidates.is_some()
     }
 
-    /// How many vias stay in pads whatever the button does, if any.
-    pub(crate) fn rematch_held(&self) -> Option<String> {
-        let held = self.rematch().held;
-        (held > 0 && !self.rematch_waits()).then(|| {
-            format!(
-                "{} in pads stay: joined by hand-drawn tracks, or on a net with a pair or length to keep.",
-                counted(held, "via")
-            )
-        })
+    /// Whether some vias stay in pads whatever the button does.
+    pub(crate) fn rematch_held(&self) -> bool {
+        self.rematch().held > 0
     }
 
     /// Lay those routes again with the engine chosen, away from the

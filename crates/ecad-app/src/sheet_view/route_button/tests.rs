@@ -98,6 +98,7 @@ fn stopping_after_route_lists_the_ways_unless_routes_are_taken_up(cx: &mut TestA
     route_all(&view, cx);
     view.update(cx, |view, cx| {
         assert_eq!(view.route_label(), None, "nothing open");
+        assert!(view.route_why_not().starts_with("To better"));
         view.route_choice.until = Until::Combine;
         assert_eq!(view.route_label().as_deref(), Some("Improve"));
         view.route_choice.laid = false;
@@ -127,4 +128,30 @@ fn a_selected_track_is_laid_again_and_the_others_left(cx: &mut TestAppContext) {
         view.route_choice.laid = false;
         assert_eq!(view.route_label(), None);
     });
+}
+
+#[gpui::test]
+fn a_note_goes_after_a_while_unless_another_came(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let say = |cx: &mut TestAppContext, note: &str| {
+        view.update(cx, |view, cx| {
+            // Anything selected, so the details show it.
+            view.board_selection = HashSet::from([Uuid::new_v4()]);
+            view.lay_note = Some(note.into());
+            view.time_note(cx);
+        });
+    };
+    let wait = |cx: &mut TestAppContext, seconds: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(seconds));
+        cx.run_until_parked();
+        view.update(cx, |view, _| view.lay_note.clone())
+    };
+    say(cx, "Routed 1.");
+    assert_eq!(wait(cx, 3).as_deref(), Some("Routed 1."));
+    say(cx, "Routed 2.");
+    assert_eq!(wait(cx, 3).as_deref(), Some("Routed 2."), "its own time");
+    assert_eq!(wait(cx, 3), None);
+    say(cx, "Routed 2.");
+    assert_eq!(wait(cx, 3).as_deref(), Some("Routed 2."), "said again");
 }

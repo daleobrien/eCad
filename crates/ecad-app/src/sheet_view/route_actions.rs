@@ -7,7 +7,8 @@
 //! Select none, with how many it would do on its corner. While a run is
 //! listed how that's going stands in Route's place, with its own buttons
 //! ([`super::candidates_card`], [`super::improve_card`]). Under them, what
-//! came of the last one. A button for one swap, nudge or length stays on its
+//! came of the last one, for a few seconds ([`super::note_fade`]); hints
+//! are in the tooltips. A button for one swap, nudge or length stays on its
 //! row in Connections. It doesn't fold, so the buttons are always there.
 
 use super::activity_bar::count_dot;
@@ -26,11 +27,9 @@ impl SheetView {
         let progress = self
             .candidates_progress(cx)
             .or_else(|| self.improve_progress(cx));
-        let (route, why) = match (&progress, self.route_go(cx)) {
-            (Some(_), _) => (None, None),
-            (None, Ok(button)) => (Some(button.into_any_element()), None),
-            (None, Err(why)) => (None, Some(why)),
-        };
+        let route = progress
+            .is_none()
+            .then(|| self.route_go(cx).into_any_element());
         let buttons: Vec<AnyElement> = route.into_iter().chain(self.other_actions(cx)).collect();
         let row = (!buttons.is_empty()).then(|| {
             div()
@@ -50,9 +49,7 @@ impl SheetView {
             .children(progress)
             .children(self.candidates_section(cx))
             .children(self.improve_section())
-            .children(why.map(|why| quiet(why.into())))
             .children(row)
-            .children(self.rematch_held().map(quiet))
             .children(self.swapping_text().or(self.lay_note.clone()).map(quiet))
             .children(self.suggest_section(cx))
     }

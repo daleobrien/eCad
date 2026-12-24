@@ -74,12 +74,15 @@ impl SheetView {
     /// The Options card's Vias in pads row: whether the router may put
     /// a via in a pad (a choice the board keeps).
     pub(crate) fn vias_in_pads_row(&self, cx: &mut Context<Self>) -> Div {
+        let beside = if self.rematch_held() {
+            "Keep vias out of pads: the router puts them beside the pad, on a short track. Some here stay in pads: joined by hand-drawn tracks, or on a net with a pair or length to keep"
+        } else {
+            "Keep vias out of pads: the router puts them beside the pad, on a short track"
+        };
         let choices = vec![
             Choice::shown(choice_icon(Icon::ViaInPad), true)
                 .tip("Allow vias in pads: shortest, but the fab should fill and cap them"),
-            Choice::shown(choice_icon(Icon::ViaBesidePad), false).tip(
-                "Keep vias out of pads: the router puts them beside the pad, on a short track",
-            ),
+            Choice::shown(choice_icon(Icon::ViaBesidePad), false).tip(beside),
         ];
         let current = self.board_ref().is_none_or(|board| board.vias_in_pads);
         let pick = chooser(cx, "vias-in-pads", choices, current, |this, on, cx| {

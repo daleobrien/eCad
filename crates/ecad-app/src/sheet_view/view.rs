@@ -9,6 +9,7 @@ impl Render for SheetView {
         self.save_window_state(window);
         self.update_caret_blink(cx);
         self.sync_board();
+        self.time_note(cx);
         let title = format!("eCad — {}", self.display_name);
         if window.window_title() != title {
             window.set_window_title(&title);

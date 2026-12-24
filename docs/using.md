@@ -804,8 +804,8 @@ listed when it's done. While it works, the list shows how
 far it's got: the swap it's on is highlighted, and those it's done with
 drop off the top. All are highlighted while it routes a whole round
 together. **Stop** stands where Swap all was, and leaves the board as it
-was. What came of it is said under the buttons, also when nothing was
-better. It's in Cmd-K too.
+was. What came of it is said under the buttons for a few seconds, also when
+nothing was better. It's in Cmd-K too.
 
 A pad that's already routed can swap too. Tracks have no net of their
 own, so a track left on a pad that moved would join two nets: the swap
@@ -1564,7 +1564,9 @@ the same control: a grey strip with the chosen option raised in white.
   for what it will do: **Route 21**, **Route again** (a selected route),
   **Route board**, or **Improve** with nothing left open; the last three
   have no number.
-  With nothing for it to do, the card says why instead. In ⌘K, **Route, as
+  With nothing for it to do it's dimmed, and its tooltip says why. What came
+  of an action ("Routed 3.", or why it did nothing) shows under the buttons
+  for a few seconds, longer for a long one, then goes. In ⌘K, **Route, as
   chosen in the card** is the button, **Improve routing** is the same but
   goes on to Improve at least, and there's one to change each choice.
 - **When Route works on a copy.** Stopping after Route with nothing to take
@@ -1695,8 +1697,8 @@ the same control: a grey strip with the chosen option raised in white.
   offers the routes that might now be shorter, once, and changes only those
   that come out better. Tracks drawn by hand stay, and so do nets with a pair
   or a length to keep; a via in a pad moves if no hand-drawn track meets it,
-  even one you put there yourself. The card says how many vias must stay in
-  pads. A route with no other way stays as it was, and the line under the
+  even one you put there yourself. When some must stay in pads, the tooltip
+  of Vias in pads' second icon says so. A route with no other way stays as it was, and the line under the
   buttons says why; nothing that was joined is left open. Changing
   the engine or Push aside offers nothing. While Route's list or Improve's
   board is up it's dimmed, until you keep that or put it away. It's also **Re-route to match

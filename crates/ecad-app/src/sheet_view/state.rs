@@ -88,6 +88,8 @@ impl SheetView {
             show_congestion: false,
             show_topo: false,
             lay_note: None,
+            note_timed: None,
+            note_turn: 0,
             reflow: Default::default(),
             suggesting: None,
             candidates: None,

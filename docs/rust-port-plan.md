@@ -2826,3 +2826,9 @@ history.
 - Trim Dead Copper and Shorten Tracks moved from the Edit menu to icons in the Actions card (`route_actions::tidy_icons`, `Icon::Trim`, `Icon::Shorten`), as what came of them already showed there; both are still in Cmd-K. They're there when the board has copper, or routes, for them (`can_trim`, `can_shorten`) and not while a run on a copy of the board is listed. Delete All Tracks and Vias… stays in Edit, away from a stray click.
 - Eight icons fit in a row; the ninth, Select none, goes under.
 - No saved field. Tests: when they're there, in `improve_card/tests.rs`.
+
+### 2026-12-25 — Less text round the Actions buttons
+
+- What came of the last action goes after a few seconds, 4 and a bit more per letter, from when it can first be seen (`note_fade.rs`, `SheetView::time_note`); in the details of a selected track too, which show the same note.
+- With nothing to do Route is dimmed and its tooltip says why (`route_button::route_why_not`), where a line stood in its place. That some vias must stay in pads is in the tooltip of Vias in pads.
+- No saved field. Tests: `route_button/tests.rs`.

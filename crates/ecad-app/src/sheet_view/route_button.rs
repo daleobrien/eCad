@@ -326,18 +326,27 @@ impl SheetView {
             .child(self.lay_when_done_row(cx))
     }
 
-    /// The button, or what to do when there's nothing for it.
-    pub(crate) fn route_go(&self, cx: &mut Context<Self>) -> Result<Stateful<Div>, &'static str> {
-        let Some(label) = self.route_label() else {
-            if !self.can_improve() {
-                return Err("Nothing to route.");
+    /// Why there's nothing for the button to do, and what to do about it.
+    fn route_why_not(&self) -> &'static str {
+        if !self.can_improve() {
+            return "Nothing to route.";
+        }
+        match self.route_what() {
+            What::Selected => {
+                "Pick connections in the list, or select parts or tracks, to route them."
             }
-            return Err(match self.route_what() {
-                What::Selected => {
-                    "Pick connections in the list, or select parts or tracks, to route them."
-                }
-                _ => "To better what's laid, stop after Improve or Combine, with Laid routes on.",
-            });
+            _ => "To better what's laid, stop after Improve or Combine, with Laid routes on.",
+        }
+    }
+
+    /// The button; dimmed, its tooltip saying why, when there's nothing for
+    /// it to do.
+    pub(crate) fn route_go(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(label) = self.route_label() else {
+            let title = ("Nothing for Route to do".into(), self.route_why_not());
+            let none = |_: &mut Self, _: &mut Context<Self>| {};
+            return action_icon("route", Icon::RouteWays, Look::Plain, title, cx, none)
+                .opacity(DIMMED);
         };
         let tip = match self.route_choice.until {
             Until::Route => "Route what's chosen in Options with every engine every way.",
@@ -354,13 +363,8 @@ impl SheetView {
             (_, n) => Look::Count(n),
         };
         let title = (label, tip);
-        Ok(action_icon(
-            "route",
-            Icon::RouteWays,
-            look,
-            title,
-            cx,
-            |this, cx| this.start_route(cx),
-        ))
+        action_icon("route", Icon::RouteWays, look, title, cx, |this, cx| {
+            this.start_route(cx)
+        })
     }
 }

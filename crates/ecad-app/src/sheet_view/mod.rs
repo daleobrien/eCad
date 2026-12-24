@@ -66,6 +66,7 @@ mod net_class_menu;
 mod net_edit;
 mod net_rail;
 mod no_connect;
+mod note_fade;
 mod nudge_card;
 mod nudge_drag;
 mod open_cards;
@@ -297,8 +298,12 @@ pub struct SheetView {
     show_congestion: bool,
     /// Whether a route in progress shows the new router's ghost.
     show_topo: bool,
-    /// How the Actions card's last Route went.
+    /// How the Actions card's last action went, for a few seconds
+    /// (`note_fade.rs`).
     lay_note: Option<String>,
+    /// The note whose time is running, and how many have been timed.
+    note_timed: Option<String>,
+    note_turn: usize,
     /// The new router's routes a footprint drag carries, as ghosts.
     reflow: reflow_live::ReflowState,
     /// Suggested routes, shown as ghosts until accepted or dismissed.

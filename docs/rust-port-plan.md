@@ -2759,3 +2759,18 @@ history.
 - **Quick** and **Thorough** are dials, a quarter and three quarters full (`Icon::EffortQuick`, `Icon::EffortThorough`), named in their tooltips. They stand beside the **Improve** button on a row of its own in the Connections card, under Route's (`SheetView::improve_row`), with no "Improve" label. The button takes the width of an option's name (`engine_row::NAME_W`), so the dials line up with the Options card's icons.
 - No saved field.
 - Tests: none new; how it looks was checked in the app.
+
+### 2026-12-24 — Improve's result is harder to lose
+
+- While **Improve** or **Shorten Tracks** runs, and until its board is kept or put away, the Connections card doesn't show Swaps, Nudges, Fix faulty, Sketch or Paint layer: each changes the board, which drops the result, and they stood just under **Keep**. Swaps to review, the card below, lists its swaps without their ticks for the same reason. A Swap all going keeps its Stop, and a Sketch or suggestions already there stay.
+- Any other change to the drawing still drops it, but the card now says so, after whatever the change itself said (`SheetView::check_improving`, `improve_card::dropped_note`).
+- Stopped, its button says **Resume** with no percent. Stopping goes back to the last board kept, so "Improving 2%" became "Resume 0%", as if work were lost.
+- Route's button says "Route 2" for the connections selected, not "Route 2 selected", which was cut off.
+- No saved field.
+- Tests: `improve_card/tests.rs` (`an_edit_that_drops_a_better_board_says_so_after_its_own_note`, `a_save_leaves_it_running_and_an_edit_drops_it`).
+
+### 2026-12-24 — No cost line in the Connections card
+
+- The Connections card's "To make: ×2.5 · 3–4 days · …" line is gone (`cost_line`): it didn't say what the figures were relative to. The **Cost and lead time** card, in the Cost activity, has them with that explained.
+- No saved field.
+- Tests: none new; the figures' own are in `ecad-core/tests/cost.rs`.

@@ -18,8 +18,11 @@
 //! Its buttons stand where Route's do: running, the button fills up and ■
 //! stops it; stopped, ▶ **Resume** carries on from the best board; stopped
 //! or done with a better board, **Keep**; and × (or Esc) puts it away.
-//! Changing the drawing drops it, but for what saving changes
-//! ([`Asked::still`]), since a run can outlast an autosave.
+//! Changing the drawing drops it, and a note says so, but for what saving
+//! changes ([`Asked::still`]), since a run can outlast an autosave. So the
+//! card's own buttons that change the board (Swaps, Nudges, Fix faulty,
+//! Sketch, Paint layer), and the ticks in Swaps to review, are hidden until
+//! it's kept or put away.
 
 pub(crate) mod better;
 #[cfg(test)]
@@ -258,8 +261,9 @@ impl SheetView {
         self.improving = None;
     }
 
-    /// Put it away once the drawing isn't the one it's for. Called as the
-    /// window is drawn, and before its board is kept.
+    /// Put it away once the drawing isn't the one it's for, saying so after
+    /// whatever the change itself said. Called as the window is drawn, and
+    /// before its board is kept.
     pub(crate) fn check_improving(&mut self) {
         let Some(improving) = self.improving.as_mut() else {
             return;
@@ -269,9 +273,14 @@ impl SheetView {
         }
         if improving.job.asked().still(&self.drawing) {
             improving.fits = self.drawing.clone();
-        } else {
-            self.dismiss_improve();
+            return;
         }
+        let dropped = dropped_note(improving.shortens(), improving.job.found().is_some());
+        self.dismiss_improve();
+        self.lay_note = Some(match self.lay_note.take() {
+            Some(said) => format!("{said} {dropped}"),
+            None => dropped,
+        });
     }
 
     /// Whether Return would keep a better board.
@@ -344,8 +353,10 @@ impl SheetView {
                     cx,
                     "improve-resume",
                     Icon::Play,
-                    format!("Resume {percent}%"),
-                    Some((part, false)),
+                    // No percent: stopping goes back to the last board
+                    // kept, which would look like work lost.
+                    "Resume".into(),
+                    None,
                     ("Carry on", "Carry on from the best board so far."),
                     |this, cx| this.run_improve(cx),
                 )
@@ -498,6 +509,21 @@ fn shortened_note(found: &Improved) -> String {
         return "Shortened.".into();
     }
     format!("Shortened: {}.", parts.join(", "))
+}
+
+/// What's said when a change to the drawing drops a run, with a better board
+/// `found` or not.
+fn dropped_note(shortens: bool, found: bool) -> String {
+    let name = if shortens {
+        "Shorten Tracks"
+    } else {
+        "Improve"
+    };
+    if found {
+        format!("The board changed, so the better one {name} found was dropped.")
+    } else {
+        format!("The board changed, so {name} was dropped.")
+    }
 }
 
 /// What Keep says it did: "Improved: 4 fewer to route, 2 swaps to review."

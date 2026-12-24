@@ -147,10 +147,17 @@ impl SheetView {
         let improving = self.improving.is_some();
         let shown_at_all = wanted > 0 || faulty > 0 || own_buttons.is_some();
         let route = shown_at_all.then(|| {
-            let label = if wanted == connections.list.len() {
-                format!("Route all {wanted}")
+            // Short enough for the button, whose width is fixed.
+            let (label, tip) = if wanted == connections.list.len() {
+                (
+                    format!("Route all {wanted}"),
+                    "Route the connections with every engine every way, and list the ways found.",
+                )
             } else {
-                format!("Route {wanted} selected")
+                (
+                    format!("Route {wanted}"),
+                    "Route the connections selected with every engine every way, and list the ways found.",
+                )
             };
             div()
                 .flex()
@@ -166,10 +173,7 @@ impl SheetView {
                                 Icon::Play,
                                 label,
                                 None,
-                                (
-                                    "Route",
-                                    "Route the connections with every engine every way, and list the ways found.",
-                                ),
+                                ("Route", tip),
                                 |this, cx| this.start_candidates(cx),
                             )
                             .into_any_element()
@@ -184,7 +188,7 @@ impl SheetView {
                         cx.notify();
                     })
                 }))
-                .children((faulty > 0).then(|| {
+                .children((faulty > 0 && !improving).then(|| {
                     action_button_at(
                         cx,
                         "fix-faulty",
@@ -208,8 +212,12 @@ impl SheetView {
                 "Click nets to pick them (Shift or Cmd for more). Route tries every engine every way and {then} the best."
             ))
         });
+        // What would change the board, and so drop what Improve has found, is
+        // put away until that's kept or put away; but not the Stop of a job
+        // going, or a Sketch or suggestions already there.
+        let swaps = !improving || self.job_going(super::swap_card::SWAPPING);
+        let suggest = !improving || self.sketch.is_some() || self.suggesting.is_some();
         card.child(self.routability_strip(routability))
-            .children(self.cost_line())
             .child(self.connection_rows(connections, cx))
             .children(route)
             .children(improve)
@@ -224,9 +232,9 @@ impl SheetView {
                     .map(quiet),
             )
             .children(self.lengths_section(cx))
-            .children(self.swaps_section(cx))
-            .children(self.nudges_section(cx))
-            .child(self.suggest_section(cx))
+            .children(swaps.then(|| self.swaps_section(cx)).flatten())
+            .children((!improving).then(|| self.nudges_section(cx)).flatten())
+            .children(suggest.then(|| self.suggest_section(cx)))
     }
 
     /// Pick `keys` (a row's connections): on their own, or with `adding`,

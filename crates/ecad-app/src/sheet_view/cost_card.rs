@@ -1,7 +1,6 @@
-//! Cost and lead-time hints (P9): the board's **Cost and lead time** card,
-//! and a line in the Connections card, so what adding a layer would mean
-//! is in view while routing ([`ecad_core::cost`]). A rough guide relative
-//! to a basic two-layer board, not a quote.
+//! Cost and lead-time hints (P9): the board's **Cost and lead time** card
+//! ([`ecad_core::cost`]), with what two layers more or fewer would mean. A
+//! rough guide relative to a basic two-layer board, not a quote.
 
 use super::cards::card;
 use super::rules_panel::quiet;
@@ -53,16 +52,5 @@ impl SheetView {
                     .into(),
             )),
         )
-    }
-
-    /// The Connections card's line: now, and with two layers more.
-    pub(crate) fn cost_line(&self) -> Option<Div> {
-        let hints = self.cost_hints()?;
-        Some(quiet(format!(
-            "To make: {} · {} layers {}",
-            hints.now.summary(),
-            hints.more.0,
-            hints.more.1.summary()
-        )))
     }
 }

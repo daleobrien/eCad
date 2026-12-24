@@ -972,9 +972,7 @@ a basic board (two layers, up to 100 × 100 mm, ordinary drills and
 tracks, 1 oz copper: ×1.0, 2–3 days). It lists what raises it (more
 layers, a bigger board, drills under 0.3 mm, tracks under 0.127 mm, blind
 or buried vias, thicker copper), what two layers more would be, and, from
-four layers, two fewer if it still routes. The Connections card repeats
-the line while you route ("To make: ×2.5 · 3–4 days · 6 layers ×4.5 ·
-4–6 days"). It isn't a quote: check the fab's prices before ordering.
+four layers, two fewer if it still routes. It isn't a quote: check the fab's prices before ordering.
 
 Every choice in eCad — the layer chooser, a track's layer, a footprint's
 side, line style, fill, net symbol, a part's labels and pin names and the
@@ -1321,8 +1319,8 @@ the same control: a grey strip with the chosen option raised in white.
   Shift- or Cmd-click to pick more; **Esc** or **Select none** lets them
   go, and double-clicking a row starts routing from it by hand. **Route**
   routes the picked connections (else those of the board's selection,
-  else every one still to route; the button says which, "Route 2
-  selected" or "Route all 21") with every engine every way, and shows the
+  else every one still to route; the button says how many, "Route 2"
+  or "Route all 21") with every engine every way, and shows the
   best as ghosts (see Candidates). **Fix faulty** (shown when there are
   any) lays again the tracks Design Check finds fault with (too close to
   other copper, narrower than the net wants, off the board, in a
@@ -1549,7 +1547,9 @@ the same control: a grey strip with the chosen option raised in white.
   (or **Return**) takes the better board, routes and swaps together, as one
   undo; its swaps are then under Swaps to review. **×** (or **Esc**) goes
   back to the board as it was. A small board takes a minute or so and a large one
-  many. Changing the drawing drops it; saving doesn't. It's also **Improve
+  many. Changing the drawing drops it, and a line in the card says so; saving
+  doesn't. So that a stray click can't, Swaps, Nudges, Fix faulty, Sketch,
+  Paint layer and the ticks in Swaps to review are hidden until you keep it or go back. It's also **Improve
   routing** in ⌘K.
 - **Quick or Thorough**, the two dials beside Improve, is how hard it tries.
   **Quick** (a quarter full) is the above. **Thorough** (three quarters full)

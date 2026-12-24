@@ -282,7 +282,9 @@ impl SheetView {
         )
     }
 
-    /// The Swaps to review card, when any swaps are waiting.
+    /// The Swaps to review card, when any swaps are waiting. Only a list
+    /// while Improve has a board to keep or is looking for one: marking one
+    /// reviewed changes the drawing, which would drop it.
     pub(crate) fn swapped_card(&self, cx: &mut Context<Self>) -> Option<Div> {
         let notes = &self.drawing.swapped;
         if notes.is_empty() {
@@ -298,6 +300,7 @@ impl SheetView {
             .child(quiet(
                 "Their pins are marked on the sheet until reviewed.".into(),
             ));
+        let improving = self.improving.is_some();
         // A linked swap's notes as one row.
         let groups = swaps::review_groups(&self.drawing);
         for (i, group) in groups.iter().enumerate() {
@@ -314,17 +317,19 @@ impl SheetView {
                             .text_sm()
                             .child(notes[group[0]].text.clone()),
                     )
-                    .child(icon_button(
-                        ("swap-reviewed", i),
-                        Icon::Check,
-                        false,
-                        "Reviewed",
-                        cx,
-                        move |this, cx| this.swap_group_reviewed(&group, cx),
-                    )),
+                    .children((!improving).then(|| {
+                        icon_button(
+                            ("swap-reviewed", i),
+                            Icon::Check,
+                            false,
+                            "Reviewed",
+                            cx,
+                            move |this, cx| this.swap_group_reviewed(&group, cx),
+                        )
+                    })),
             );
         }
-        if groups.len() > 1 {
+        if groups.len() > 1 && !improving {
             out = out.child(action_button(
                 cx,
                 "swaps-all-reviewed",
@@ -460,7 +465,7 @@ impl SheetView {
 }
 
 /// Swap all's job, as the toolbar names it.
-const SWAPPING: &str = "Swapping";
+pub(super) const SWAPPING: &str = "Swapping";
 
 /// What Swap all is doing: "Trying each and routing again: 3 of 20, 2 kept."
 fn stage_text(stage: Option<&SwapStage>) -> String {

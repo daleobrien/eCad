@@ -196,8 +196,34 @@ fn a_save_leaves_it_running_and_an_edit_drops_it(cx: &mut TestAppContext) {
         assert!(view.improving.is_none());
         assert!(Arc::ptr_eq(&view.drawing, &edited));
         assert!(view.routing_job.is_none());
+        assert_eq!(
+            view.lay_note.as_deref(),
+            Some("The board changed, so Improve was dropped.")
+        );
     });
     assert_eq!(job.status().state, State::Stopped);
+}
+
+#[gpui::test]
+fn an_edit_that_drops_a_better_board_says_so_after_its_own_note(cx: &mut TestAppContext) {
+    let view = view(cx);
+    start(&view, cx);
+    settle(cx);
+    view.update(cx, |view, _| {
+        assert!(view.improve_ready());
+        let page = view.drawing.board_page_index().unwrap();
+        let drawing = Arc::make_mut(&mut view.drawing);
+        let board = drawing.pages[page].board.as_mut().unwrap();
+        board.placements[0].offset.x += 1.0;
+        view.lay_note = Some("Moved.".into());
+        view.check_improving();
+        assert!(view.improving.is_none());
+        let said = "Moved. The board changed, so the better one Improve found was dropped.";
+        assert_eq!(view.lay_note.as_deref(), Some(said));
+        // Said once.
+        view.check_improving();
+        assert_eq!(view.lay_note.as_deref(), Some(said));
+    });
 }
 
 #[gpui::test]

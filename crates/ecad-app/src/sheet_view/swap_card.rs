@@ -13,8 +13,9 @@
 use std::rc::Rc;
 
 use super::cards::{card, icon_button};
+use super::route_actions::{action_icon, Look};
 use super::rules_panel::quiet;
-use super::segmented::{action_button, action_button_at};
+use super::segmented::action_button;
 use super::*;
 
 use ecad_core::suggest::job::engine_order;
@@ -83,24 +84,37 @@ impl SheetView {
     /// **Swap all**, or its **Stop** while it works; `None` with no swap
     /// suggested.
     pub(crate) fn swap_all_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let button = if self.job_going(SWAPPING) {
-            action_button_at(cx, "swap-all", 0, "\u{25a0} Stop", true, |this, cx| {
-                this.stop_job(cx)
-            })
-            .tooltip(super::help::help_tip(
-                "Stop",
+        if self.job_going(SWAPPING) {
+            let tip = (
+                "Stop".to_string(),
                 "Stop swapping. The board stays as it was before Swap all.",
-            ))
-        } else if self.swap_suggestions().is_empty() {
+            );
+            let stop = action_icon(
+                "swap-all",
+                Icon::ShadeSolid,
+                Look::Lit,
+                tip,
+                cx,
+                |this, cx| this.stop_job(cx),
+            );
+            return Some(stop.into_any_element());
+        }
+        if self.swap_suggestions().is_empty() {
             return None;
-        } else {
-            action_button_at(cx, "swap-all", 0, "Swap all", false, Self::start_swap_all)
-            .tooltip(super::help::help_tip(
-                "Swap all",
-                "Make the best swap, look again, and go on until none is left, as one undo. Tracks swaps delete are routed again, and that's kept only if the whole board is better for it.",
-            ))
-        };
-        Some(button.into_any_element())
+        }
+        let tip = (
+            "Swap all".to_string(),
+            "Make the best swap, look again, and go on until none is left, as one undo. Tracks swaps delete are routed again, and that's kept only if the whole board is better for it.",
+        );
+        let swap = action_icon(
+            "swap-all",
+            Icon::SwapPins,
+            Look::Plain,
+            tip,
+            cx,
+            Self::start_swap_all,
+        );
+        Some(swap.into_any_element())
     }
 
     /// What Swap all is at, while it works.

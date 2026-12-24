@@ -3,6 +3,24 @@
 
 use super::*;
 
+/// Add the part of `icon` drawn fainter, under the rest; whether it has one.
+pub(crate) fn faint_shape(icon: Icon, stroke: &mut PathBuilder, sp: &IconSpace) -> bool {
+    if icon != Icon::RouteWays {
+        return false;
+    }
+    // The longer way: off near the start, over the top and down to the end.
+    // It starts and stops clear of the track, which would show through.
+    let over = [
+        (4.0, 11.0),
+        (4.0, 16.0),
+        (8.0, 20.0),
+        (16.0, 20.0),
+        (18.3, 17.7),
+    ];
+    icon_poly(stroke, sp, &over, false);
+    true
+}
+
 /// Add the outline (`stroke`) and solid parts (`fill`) of an action icon.
 /// Icons that are not action icons add nothing.
 pub(crate) fn action_shape(
@@ -369,6 +387,19 @@ pub(crate) fn action_shape(
                 .collect();
             icon_poly(stroke, sp, &star, true);
         }
+        Icon::RouteWays => {
+            // A winding track between two dots; `faint_shape` has the other.
+            let track = [
+                (4.0, 4.0),
+                (4.0, 10.0),
+                (11.0, 10.0),
+                (15.0, 6.0),
+                (20.0, 6.0),
+                (20.0, 16.0),
+            ];
+            icon_poly(stroke, sp, &track, false);
+            ends(fill, sp, track[0], track[5], 2.4);
+        }
         Icon::RouteOpen => {
             // A dashed line between two dots.
             dashed(stroke, sp, (5.0, 5.0), (19.0, 19.0), 2.4);
@@ -475,9 +506,55 @@ pub(crate) fn action_shape(
             icon_dot(fill, sp.pt(3.0, 5.0), 2.2 * s);
             icon_dot(fill, sp.pt(17.0, 20.0), 2.2 * s);
         }
-        Icon::Play => {
-            // A solid triangle, pointing right.
-            icon_poly(fill, sp, &[(7.0, 4.0), (20.0, 12.0), (7.0, 20.0)], true);
+        Icon::Rematch => {
+            // Two arcs chasing each other round a dot.
+            icon_arc(stroke, sp, 12.0, 12.0, 8.0, 0.1 * pi, 0.85 * pi);
+            icon_arc(stroke, sp, 12.0, 12.0, 8.0, 1.1 * pi, 1.85 * pi);
+            icon_poly(
+                stroke,
+                sp,
+                &[(20.5, 19.5), (19.6, 14.5), (14.8, 15.6)],
+                false,
+            );
+            icon_poly(stroke, sp, &[(3.5, 4.5), (4.4, 9.5), (9.2, 8.4)], false);
+            icon_dot(fill, sp.pt(12.0, 12.0), 2.2 * sp_scale(sp));
+        }
+        Icon::Paint => {
+            // A roller, its frame bent back to the handle.
+            let roller = [(3.5, 14.5), (17.0, 14.5), (17.0, 20.5), (3.5, 20.5)];
+            icon_poly(stroke, sp, &roller, true);
+            let frame = [
+                (17.0, 17.5),
+                (20.5, 17.5),
+                (20.5, 11.0),
+                (11.5, 11.0),
+                (11.5, 8.5),
+            ];
+            icon_poly(stroke, sp, &frame, false);
+            icon_poly(
+                fill,
+                sp,
+                &[(10.0, 2.5), (13.0, 2.5), (13.0, 8.5), (10.0, 8.5)],
+                true,
+            );
+        }
+        Icon::Fix => {
+            // An open spanner, its jaw up and to the right.
+            icon_line(stroke, sp, (4.0, 4.0), (12.6, 12.6));
+            icon_arc(stroke, sp, 16.0, 16.0, 4.8, 0.5 * pi, 2.0 * pi);
+        }
+        Icon::SelectNone => {
+            // The corners of a frame, with a cross in it.
+            for (x, y, dx, dy) in [
+                (3.5, 3.5, 4.0, 4.0),
+                (20.5, 3.5, -4.0, 4.0),
+                (20.5, 20.5, -4.0, -4.0),
+                (3.5, 20.5, 4.0, -4.0),
+            ] {
+                icon_poly(stroke, sp, &[(x + dx, y), (x, y), (x, y + dy)], false);
+            }
+            icon_line(stroke, sp, (8.5, 8.5), (15.5, 15.5));
+            icon_line(stroke, sp, (8.5, 15.5), (15.5, 8.5));
         }
         Icon::SwapPins => {
             // An arrow to the right above one to the left.

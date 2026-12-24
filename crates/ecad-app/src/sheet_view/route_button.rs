@@ -22,7 +22,6 @@ mod tests;
 use super::candidates_card::route_button;
 use super::connections_panel::picked;
 use super::engine_row::option_row;
-use super::rules_panel::quiet;
 use super::segmented::{choice_icon, chooser, toggles, Choice, SEGMENT_PAD};
 use super::*;
 use crate::route_choice::{RouteChoice, Until, What};
@@ -328,18 +327,17 @@ impl SheetView {
     }
 
     /// The button, or what to do when there's nothing for it.
-    pub(crate) fn route_go(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn route_go(&self, cx: &mut Context<Self>) -> Result<Stateful<Div>, &'static str> {
         let Some(label) = self.route_label() else {
             if !self.can_improve() {
-                return quiet("Nothing to route.".into()).into_any_element();
+                return Err("Nothing to route.");
             }
-            let why = match self.route_what() {
+            return Err(match self.route_what() {
                 What::Selected => {
                     "Pick connections in the list, or select parts or tracks, to route them."
                 }
                 _ => "To better what's laid, stop after Improve or Combine, with Laid routes on.",
-            };
-            return quiet(why.into()).into_any_element();
+            });
         };
         let tip = match self.route_choice.until {
             Until::Route => "Route what's chosen in Options with every engine every way.",
@@ -350,14 +348,13 @@ impl SheetView {
                 "Route what's chosen in Options every way, improve the best, then combine it with the others. Nothing changes until you keep it."
             }
         };
-        route_button(
+        Ok(route_button(
             cx,
             "route",
-            Icon::Play,
+            Icon::RouteWays,
             label,
             ("Route", tip),
             |this, cx| this.start_route(cx),
-        )
-        .into_any_element()
+        ))
     }
 }

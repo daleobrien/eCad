@@ -14,7 +14,7 @@
 //! The Route button ([`route_button`], [`SheetView::candidate_buttons`])
 //! goes through four states, and while it runs the board shows the routing
 //! as it goes ([`SheetView::routes_shown`]): the first way growing, then the
-//! best way found so far. Idle: ▶ **Route 21**. After that how the run is
+//! best way found so far. Idle: **Route 21**. After that how the run is
 //! going stands in its place ([`super::run_progress`]), with the buttons.
 //! Running: **Stop**, keeping the ways found (the toolbar shows nothing for
 //! this run). Stopped: **Resume** carries on from the stages finished, with
@@ -29,6 +29,7 @@ mod tests;
 
 use super::cards::{card, fold_heading, small_icon, summary};
 use super::engine_row::option_row;
+use super::route_actions::ACTION_HEIGHT;
 use super::rules_panel::quiet;
 use super::run_progress::{run_progress, Going, Stage};
 use super::segmented::{action_button_at, choice_icon, chooser, Choice};
@@ -647,8 +648,8 @@ impl SheetView {
     }
 }
 
-/// How wide the Route button is, however many it says.
-const ROUTE_WIDTH: f32 = 150.0;
+/// The least the Route button takes; it has what the icons after it leave.
+const ROUTE_WIDTH: f32 = 112.0;
 
 /// The Route button, with nothing running.
 pub(crate) fn route_button(
@@ -662,12 +663,13 @@ pub(crate) fn route_button(
     div()
         .id(id)
         .flex()
-        .flex_none()
+        .flex_1()
         .items_center()
-        .gap(px(6.0))
-        .w(px(ROUTE_WIDTH))
-        .h(px(28.0))
-        .px(px(10.0))
+        .justify_center()
+        .gap(px(4.0))
+        .min_w(px(ROUTE_WIDTH))
+        .h(px(ACTION_HEIGHT))
+        .px(px(4.0))
         .rounded(px(8.0))
         .border_1()
         .border_color(rgb(palette::BORDER))
@@ -677,11 +679,7 @@ pub(crate) fn route_button(
         .text_sm()
         .text_color(rgb(palette::INK))
         .hover(|s| s.border_color(rgb(palette::ACCENT)))
-        .child(
-            div()
-                .flex_none()
-                .child(small_icon(icon, 12.0, rgb(palette::INK))),
-        )
+        .child(small_icon(icon, 18.0, rgb(palette::INK)))
         .child(div().truncate().child(label))
         .tooltip(super::help::help_tip(title, tip))
         .on_mouse_down(

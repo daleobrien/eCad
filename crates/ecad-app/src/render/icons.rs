@@ -80,6 +80,9 @@ pub enum Icon {
     EngineMaze,
     /// A star: Best of all, every engine tried.
     EngineBest,
+    /// A winding track, and fainter a longer way over the top: the Route
+    /// button, which tries every way and keeps the best.
+    RouteWays,
     /// A dashed line between two dots: the connections still open.
     RouteOpen,
     /// A short track in the corners of a frame: what's selected.
@@ -104,8 +107,14 @@ pub enum Icon {
     ShowRouter,
     /// Two arrows, one each way: make a pin swap.
     SwapPins,
-    /// A solid triangle pointing right: start, or carry on.
-    Play,
+    /// Two arrows chasing round a track's via: lay again to match.
+    Rematch,
+    /// A paint roller: paint a layer.
+    Paint,
+    /// A spanner: fix what's faulty.
+    Fix,
+    /// A frame's corners round a cross: select none.
+    SelectNone,
     /// A solid square: pours shown solid.
     ShadeSolid,
     /// Two squares seen through each other: pours shown see-through.
@@ -207,6 +216,7 @@ impl Icon {
             Icon::EngineTopo => "Topological engine",
             Icon::EngineMaze => "Maze engine",
             Icon::EngineBest => "Best of all engines",
+            Icon::RouteWays => "Route",
             Icon::RouteOpen => "Open connections",
             Icon::RouteSelected => "Selected",
             Icon::RouteBoard => "Whole board",
@@ -219,7 +229,10 @@ impl Icon {
             Icon::ShowCongestion => "Show congestion",
             Icon::ShowRouter => "Show the new router",
             Icon::SwapPins => "Swap",
-            Icon::Play => "Start",
+            Icon::Rematch => "Re-route to match",
+            Icon::Paint => "Paint layer",
+            Icon::Fix => "Fix faulty",
+            Icon::SelectNone => "Select none",
             Icon::ShadeSolid => "Solid",
             Icon::ShadeSeeThrough => "See-through",
             Icon::ShadeFaint => "Faint",
@@ -306,6 +319,9 @@ pub(crate) fn icon_dot(fill: &mut PathBuilder, center: Point<Pixels>, r: f32) {
     }
     fill.close();
 }
+
+/// How strong the fainter part of an icon is beside the rest.
+const FAINT: f32 = 0.5;
 
 /// Draw `icon` centred in `bounds`.
 pub fn paint_icon(
@@ -573,6 +589,7 @@ pub fn paint_icon(
         | Icon::EngineTopo
         | Icon::EngineMaze
         | Icon::EngineBest
+        | Icon::RouteWays
         | Icon::RouteOpen
         | Icon::RouteSelected
         | Icon::RouteBoard
@@ -585,7 +602,10 @@ pub fn paint_icon(
         | Icon::ShowCongestion
         | Icon::ShowRouter
         | Icon::SwapPins
-        | Icon::Play => {
+        | Icon::Rematch
+        | Icon::Paint
+        | Icon::Fix
+        | Icon::SelectNone => {
             super::icons_actions::action_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);
         }
         Icon::ShadeSolid
@@ -604,6 +624,14 @@ pub fn paint_icon(
         }
     }
 
+    // What's fainter goes under the rest.
+    let mut faint_pb = PathBuilder::stroke(px(stroke));
+    if super::icons_actions::faint_shape(icon, &mut faint_pb, &sp) {
+        if let Ok(path) = faint_pb.build() {
+            let a = color.a * FAINT;
+            window.paint_path(path, Rgba { a, ..color });
+        }
+    }
     if let Ok(path) = stroke_pb.build() {
         window.paint_path(path, color);
     }

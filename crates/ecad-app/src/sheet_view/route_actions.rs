@@ -1,27 +1,46 @@
 //! The Route activity's Actions card, between Options and Connections:
 //! every button that does something to the whole board or what's picked.
-//! The Route button ([`super::route_button`]), or while a run is listed how
-//! that's going, with its own buttons ([`super::candidates_card`],
-//! [`super::improve_card`]); Re-route to match ([`super::rematch_row`]),
-//! Fix faulty, Swap all, Sketch, Paint layer and Select none; and what came
-//! of the last one. A button for one swap, nudge or length stays on its row
-//! in Connections. It doesn't fold, so the buttons are always there.
+//! The Route button ([`super::route_button`]) and after it, in the same row,
+//! an icon for each of the others there's something for: Re-route to match
+//! ([`super::rematch_row`]), Swap all, Sketch, Paint layer, Fix faulty and
+//! Select none, with how many it would do on its corner. While a run is
+//! listed how that's going stands in Route's place, with its own buttons
+//! ([`super::candidates_card`], [`super::improve_card`]). Under them, what
+//! came of the last one. A button for one swap, nudge or length stays on its
+//! row in Connections. It doesn't fold, so the buttons are always there.
 
-use super::cards::card;
+use super::activity_bar::badge_dot;
+use super::cards::{card, small_icon};
 use super::rules_panel::quiet;
-use super::segmented::{action_button, action_button_at};
 use super::*;
+
+/// How high the buttons are.
+pub(super) const ACTION_HEIGHT: f32 = 28.0;
+/// How wide those that are only an icon are: five fit beside Route.
+const ICON_WIDTH: f32 = 26.0;
 
 impl SheetView {
     /// The Actions card.
     pub(crate) fn route_actions_card(&self, cx: &mut Context<Self>) -> Div {
         // While a run is listed, how that's going stands where the Route
         // button does.
-        let top = self
+        let progress = self
             .candidates_progress(cx)
-            .or_else(|| self.improve_progress(cx))
-            .map(IntoElement::into_any_element)
-            .unwrap_or_else(|| self.route_go(cx));
+            .or_else(|| self.improve_progress(cx));
+        let (route, why) = match (&progress, self.route_go(cx)) {
+            (Some(_), _) => (None, None),
+            (None, Ok(button)) => (Some(button.into_any_element()), None),
+            (None, Err(why)) => (None, Some(why)),
+        };
+        let buttons: Vec<AnyElement> = route.into_iter().chain(self.other_actions(cx)).collect();
+        let row = (!buttons.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.0))
+                .children(buttons)
+        });
         card()
             .child(
                 div()
@@ -29,58 +48,179 @@ impl SheetView {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Actions"),
             )
-            .child(top)
+            .children(progress)
             .children(self.candidates_section(cx))
             .children(self.improve_section())
-            .children(self.rematch_row(cx))
-            .children(self.other_actions(cx))
+            .children(why.map(|why| quiet(why.into())))
+            .children(row)
+            .children(self.rematch_held().map(quiet))
             .children(self.swapping_text().or(self.lay_note.clone()).map(quiet))
             .children(self.suggest_section(cx))
     }
 
-    /// The buttons under Route's, those there's something for.
-    fn other_actions(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// The icons after Route, those there's something for.
+    fn other_actions(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         // What would change the board, and so drop what Improve has found, is
         // put away until that's kept or put away; but not the Stop of a job
         // going, or a Sketch already there.
         let improving = self.improving.is_some();
         let mut out: Vec<AnyElement> = Vec::new();
-        if !self.picked_connections.is_empty() {
-            let none = action_button(cx, "route-pick-none", "Select none", false, |this, cx| {
-                this.picked_connections.clear();
-                this.board_pad = None;
-                cx.notify();
-            });
-            out.push(none.into_any_element());
+        out.extend(self.rematch_button(cx));
+        if !improving || self.job_going(super::swap_card::SWAPPING) {
+            out.extend(self.swap_all_button(cx));
+        }
+        if !improving || self.sketch.is_some() {
+            out.extend(self.sketch_icons(cx));
         }
         if !improving {
             let routes = self.faulty_routes();
             let faulty = routes.len() + self.faulty_widenings(&routes).len();
             if faulty > 0 {
-                let label = format!("Fix {faulty} faulty");
-                let fix = action_button_at(cx, "fix-faulty", 0, label, false, |this, cx| {
-                    this.fix_faulty(cx)
-                })
-                .tooltip(super::help::help_tip(
-                    "Fix faulty",
+                let tip = (
+                    format!("Fix {faulty} faulty"),
                     "Lay again the tracks Design Check finds fault with, and widen narrow ones.",
-                ));
+                );
+                let fix = action_icon(
+                    "fix-faulty",
+                    Icon::Fix,
+                    Look::Wrong(faulty),
+                    tip,
+                    cx,
+                    |this, cx| this.fix_faulty(cx),
+                );
                 out.push(fix.into_any_element());
             }
         }
-        if !improving || self.job_going(super::swap_card::SWAPPING) {
-            out.extend(self.swap_all_button(cx));
+        if !self.picked_connections.is_empty() {
+            let tip = (
+                "Select none".to_string(),
+                "Let go of the connections picked in the list.",
+            );
+            let none = action_icon(
+                "route-pick-none",
+                Icon::SelectNone,
+                Look::Plain,
+                tip,
+                cx,
+                |this, cx| {
+                    this.picked_connections.clear();
+                    this.board_pad = None;
+                    cx.notify();
+                },
+            );
+            out.push(none.into_any_element());
         }
-        if !improving || self.sketch.is_some() {
-            out.extend(self.sketch_buttons(cx));
-        }
-        (!out.is_empty()).then(|| {
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(6.0))
-                .children(out)
-        })
+        out
     }
+
+    /// **Sketch** and **Paint layer**, blue while in hand, but not while
+    /// suggestions show.
+    fn sketch_icons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.suggesting.is_some() && !self.candidates_listed() {
+            return Vec::new();
+        }
+        let brush = self.sketch.as_ref().map(|s| s.brush.is_some());
+        let look = |painting| match brush == Some(painting) {
+            true => Look::Lit,
+            false => Look::Plain,
+        };
+        let tip = (
+            "Sketch".to_string(),
+            "Drag a rough line across connections, and they're routed along it, side by side.",
+        );
+        let sketch = action_icon("sketch", Icon::Pencil, look(false), tip, cx, |this, cx| {
+            this.toggle_sketch(cx)
+        });
+        let tip = (
+            "Paint layer".to_string(),
+            "Brush over laid routes to move them there to the layer in hand.",
+        );
+        let paint = action_icon(
+            "paint-layer",
+            Icon::Paint,
+            look(true),
+            tip,
+            cx,
+            |this, cx| this.toggle_paint(cx),
+        );
+        vec![sketch.into_any_element(), paint.into_any_element()]
+    }
+}
+
+/// How a button that's only an icon looks.
+pub(super) enum Look {
+    Plain,
+    /// Blue: what it starts is going.
+    Lit,
+    /// With how many it would do on its top right corner.
+    Count(usize),
+    /// The same in red: how many are wrong.
+    Wrong(usize),
+}
+
+/// A button of the Actions card that's only an icon, named by `tip` (its
+/// title, and what it does).
+pub(super) fn action_icon(
+    id: &'static str,
+    icon: Icon,
+    look: Look,
+    (title, help): (String, &'static str),
+    cx: &Context<SheetView>,
+    act: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    let act = std::rc::Rc::new(act);
+    let view = cx.entity().downgrade();
+    let on = matches!(look, Look::Lit);
+    let count = match look {
+        Look::Count(n) => Some(badge_dot(n, false)),
+        Look::Wrong(n) => Some(badge_dot(n, true)),
+        Look::Plain | Look::Lit => None,
+    };
+    let (edge, ground) = match on {
+        true => (palette::ACCENT, palette::ACTIVE_BG_ALT),
+        false => (palette::BORDER, palette::WHITE),
+    };
+    // The border is on a box inside: it's painted after what's in it, so
+    // it would run across the count.
+    let face = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size_full()
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(rgb(edge))
+        .bg(rgb(ground))
+        .hover(|s| s.border_color(rgb(palette::ACCENT)))
+        .child(small_icon(icon, 16.0, rgb(palette::INK)));
+    div()
+        .id(id)
+        .relative()
+        .flex_none()
+        .w(px(ICON_WIDTH))
+        .h(px(ACTION_HEIGHT))
+        .cursor_pointer()
+        // Only an icon shows; say what it is to VoiceOver and the like.
+        .role(gpui::Role::Button)
+        .aria_label(title.clone())
+        .aria_selected(on)
+        .tooltip(super::help::help_tip(title, help))
+        .child(face)
+        .children(count.map(|n| div().absolute().top(px(-5.0)).right(px(-4.0)).child(n)))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener({
+                let act = act.clone();
+                move |this, _ev: &MouseDownEvent, _window, cx| {
+                    act(this, cx);
+                    cx.notify();
+                }
+            }),
+        )
+        .on_a11y_action(gpui::AccessibleAction::Click, move |_, _window, cx| {
+            let _ = view.update(cx, |this, cx| {
+                act(this, cx);
+                cx.notify();
+            });
+        })
 }

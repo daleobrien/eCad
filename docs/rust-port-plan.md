@@ -2811,4 +2811,6 @@ history.
 - The Route activity has every choice in **Options**, every button in a new **Actions** card under it (`sheet_view/route_actions.rs`), and the lists in **Connections**. What, Stop after and May change moved up into Options; Route, how a run is going, Re-route to match, Select none, Fix faulty, Swap all, Sketch, Paint layer and the line saying what came of the last one are in Actions. Actions doesn't fold, and a long list of connections no longer pushes the buttons down. A button for one swap, nudge or length stays on its row.
 - **Lay when done** is a row of icons, **When done**: lay it (`Icon::LayDown`) or look first (`Icon::Eye`), still kept in `lay-when-done.txt`.
 - Swap all's note shows with the other notes, so `SheetView::swap_noted` is gone.
+- Route's icon is a winding track with a longer way over the top, fainter (`Icon::RouteWays`; `icons_actions::faint_shape` is the first part of an icon in a second strength), in place of `Icon::Play`. The line under the Engine row, that Route tries them all, is gone.
+- The other actions are icons in one row after Route (`route_actions::action_icon`): `Icon::Rematch` and `Icon::Fix` with a count on the corner, `Icon::SwapPins`, `Icon::Pencil`, `Icon::Paint`, `Icon::SelectNone`. A pad's and the Route tool's cards keep Sketch and Paint layer in words.
 - No saved field.

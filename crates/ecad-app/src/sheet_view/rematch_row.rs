@@ -10,8 +10,7 @@
 
 use std::rc::Rc;
 
-use super::rules_panel::quiet;
-use super::segmented::action_button_at;
+use super::route_actions::{action_icon, Look};
 use super::trim_copper::counted;
 use super::*;
 use ecad_core::suggest::{Loosened, Rematch, Rematched};
@@ -37,56 +36,50 @@ impl SheetView {
         found
     }
 
-    /// The button, how many vias stay in pads whatever it does, or nothing
-    /// when every route matches.
-    pub(crate) fn rematch_row(&self, cx: &mut Context<Self>) -> Option<Div> {
-        // Improve and Route's list are about the board as it was, so it
-        // waits for them.
-        let waits = self.improving.is_some() || self.candidates.is_some();
+    /// The button, or nothing when every route matches.
+    pub(crate) fn rematch_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let waits = self.rematch_waits();
         let found = self.rematch();
         let count = found.against() + found.shorter();
-        if count == 0 && found.held == 0 {
+        if count == 0 {
             return None;
         }
-        let button = (count > 0).then(|| {
-            div().flex().child(
-                action_button_at(
-                    cx,
-                    "reroute-to-match",
-                    0,
-                    format!("Re-route {count} to match"),
-                    false,
-                    move |this, cx| {
-                        if !waits {
-                            this.reroute_to_match(cx);
-                        }
-                    },
-                )
-                .tooltip(super::help::help_tip(
-                    "Re-route to match",
-                    if waits {
-                        "Finish with what Route or Improve found first: keep it, or put it away."
-                    } else {
-                        "Lay again the routes that don't go by the options above, or that they could now make shorter. Tracks drawn by hand stay."
-                    },
-                )),
-            )
-        });
-        let held = (found.held > 0).then(|| {
-            quiet(format!(
+        let help = if waits {
+            "Finish with what Route or Improve found first: keep it, or put it away."
+        } else {
+            "Lay again the routes that don't go by the options above, or that they could now make shorter. Tracks drawn by hand stay."
+        };
+        let title = format!("Re-route {count} to match");
+        let button = action_icon(
+            "reroute-to-match",
+            Icon::Rematch,
+            Look::Count(count),
+            (title, help),
+            cx,
+            move |this, cx| {
+                if !waits {
+                    this.reroute_to_match(cx);
+                }
+            },
+        );
+        Some(button.when(waits, |d| d.opacity(0.45)).into_any_element())
+    }
+
+    /// Improve and Route's list are about the board as it was, so
+    /// re-routing waits for them.
+    fn rematch_waits(&self) -> bool {
+        self.improving.is_some() || self.candidates.is_some()
+    }
+
+    /// How many vias stay in pads whatever the button does, if any.
+    pub(crate) fn rematch_held(&self) -> Option<String> {
+        let held = self.rematch().held;
+        (held > 0 && !self.rematch_waits()).then(|| {
+            format!(
                 "{} in pads stay: joined by hand-drawn tracks, or on a net with a pair or length to keep.",
-                counted(found.held, "via")
-            ))
-        });
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .when(waits, |d| d.opacity(0.45))
-                .children(button)
-                .children(held),
-        )
+                counted(held, "via")
+            )
+        })
     }
 
     /// Lay those routes again with the engine chosen, away from the

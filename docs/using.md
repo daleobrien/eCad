@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (the buttons: Route, Re-route to match, Select none, Fix faulty, Swap all, Sketch, Paint layer, and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (Route, then an icon for each of Re-route to match, Swap all, Sketch, Paint layer, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -1523,7 +1523,7 @@ the same control: a grey strip with the chosen option raised in white.
   every connection the one shown routed, as one undo; the button says how
   many ("Lay all 12", or "Lay 30 of 40 routed", the rest left to route).
   Lay stands where Stop was, with **×** (or **Esc**) to put them away;
-  to route again, put them away and click ▶ **Route**. Routing an
+  to route again, put them away and click **Route**. Routing an
   unchanged board again finds the same ways. Nothing is laid until you choose
   (but see **When done**); changing the board drops them.
   Set **When done**, in the **Options** card, to **Lay when done** (the arrow) to have the best laid
@@ -1647,7 +1647,7 @@ the same control: a grey strip with the chosen option raised in white.
   **Options** card, chooses how the router finds its way for the tools
   that route one way (Tab, Fix faulty, Suggest, Sketch, Paint, Re-route,
   Nudge, the mini-toolbar); Route tries every engine, the chosen one
-  first, so it wins a tie (a line under the row says so). **Topological** (the default) finds a way
+  first, so it wins a tie. **Topological** (the default) finds a way
   through the free space between copper and pulls it tight; it can follow a
   sketch and use vias. **Maze** searches a fine grid (0.1 mm) round the
   two ends on every layer, taking a via where one fits, and searches the

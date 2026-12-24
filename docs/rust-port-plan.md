@@ -2679,6 +2679,15 @@ history.
 - No saved field.
 - Tests: `tests/swaps.rs` (`a_swap_that_leaves_the_board_worse_isnt_worthy`, `a_swap_of_pins_not_routed_is_worthy_with_nothing_to_lay`), `sheet_view/edit_tests.rs` (`swaps_are_checked_then_made_as_one_undo`), `ecad-api` `tests/editing.rs` (`a_swap_that_leaves_the_board_worse_isnt_listed`), `copper.rs` (`swaps_out_of_time_are_carried_on_with`).
 
+### 2026-12-24 — Breeding: G4 passes on `held-out`
+
+- The one look at `held-out` (look 5 in `crates/ecad-eval/tuning.md`): `breed` against `improve-more` at 3 × Improve's CPU has an open ratio of 0.839, 0.828 and 0.831 with the three seeds (0.95 asked), 33, 34 and 34 boards clean against 28, quality ratio 0.991 to 0.996, none failed or breaking a rule. So G4 passes, and G5, the app, is next.
+- On 50 of the 59 boards: Improve didn't finish the other nine in 25 minutes. At Improve's own time breeding is no better.
+- For G5: plain Improve routed one board whole (`southerly_ca3258`) that breeding didn't with any seed, so the app should start from the board it's given and never hand back a worse one.
+- Run at `a26527e`, before "List only swaps that make the whole board better". The app and server are unchanged.
+- No saved field. No Rust changed.
+- Tests: none new.
+
 ### 2026-12-24 — One via for two routes to a pad
 
 - Two routes to one pad each put a via beside it: a via was reused only when it was in the pad. Now a route that has vias is also tried to a via already joined to either end pad, and kept there when it has fewer vias and costs less (`engine/share.rs`, called by `route_along`, so by every tool but those following a guide; PathFinder's ways through `engine::share_vias`).

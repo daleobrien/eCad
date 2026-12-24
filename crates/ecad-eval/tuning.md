@@ -31,3 +31,10 @@ Every run on E3b's held-out split, in order (`docs/evals.md`, E3c). After ten, a
 - Run backwards, as look 3. Off → on: clean 14 → 14, open ratio 0.922, time 1.02.
 - Train (as look 3; 170 finished both times): clean 25 → 28, breaking rules 3 → 3, connections open 6650 → 5928, open ratio 0.815, CPU 1.02.
 - Kept: narrow ends pass for PathFinder: 15 boards have fewer connections open and none more (2912 → 2782 in all). PathFinder already tried them last.
+
+## 5. `breed` against `improve-more`, 2026-12-24T06:22:46Z
+
+- At `a26527e`, on held-out's 59 boards; the breeding plan's G4, not a knob. Both read at 3 × the CPU `improve` takes, on the 50 boards it finished in 25 minutes. `improve-more` → `breed`, seeds 1, 2, 3: clean 28 → 33, 34, 34; breaking rules 0 → 0; open 22 → 17, 16, 16; failed 0 → 0; ratios open 0.839, 0.828, 0.831, quality 0.991, 0.995, 0.996.
+- Held-out test: **passes with every seed** (G4's limits: open ratio at most 0.95, quality ratio at most 1, no more failed or breaking rules, no fewer clean).
+- Train (`g4-sample`, 30 boards drawn at random, seed 1, 27 finished): clean 13 → 15, open ratio 0.891, quality ratio 0.988. Core, three seeds: open ratio 0.892, 0.867, 0.882.
+- Kept: yes, on to G5. The nine boards left out are ones Improve takes over 25 minutes on, so it isn't shown for those. Runs: `g4-held`, `g4-held-more`, `g4-held-s1` to `-s3`.

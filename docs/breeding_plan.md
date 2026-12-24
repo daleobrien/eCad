@@ -7,8 +7,8 @@ other, and the routers mend what no longer fits. The routers still find every
 way, so the genetic part never decides a clearance.
 
 **G2 passed (2026-12-23), on a second look, and G3 on a sample of its
-boards. In G4, `core` and a sample of
-`train` passed (2026-12-24); `held-out` is next.** Crossing failed half of G1's gate, and clearing and
+boards. G4, the verdict, passed on `core`, a sample of `train` and
+`held-out` (2026-12-24); G5, the app, is next.** Crossing failed half of G1's gate, and clearing and
 rerouting alone failed G2's, which stopped the plan. It was reopened because of a number looked at only afterwards (G1's best
 children), so G2 was then run as first planned, its gate unchanged. `breed`
 passes with all three seeds, but only at twice Improve's CPU, and mostly by
@@ -432,6 +432,37 @@ are left out for both; say which. `scripts/aws/breeding_g4.sh` is the run.
   the whole breeding is well ahead of it (0.845 here, 0.79 to 0.81 on
   `core`), but in the app it should start from, or never return worse than,
   the board it's given.
+
+**`held-out`: passed with all three seeds (2026-12-24), so G4 passes.** Look 5
+in `crates/ecad-eval/tuning.md`. Runs `g4-held` (Improve), `g4-held-more` and
+`g4-held-s1` to `-s3`, on one on-demand `c8g.8xlarge`, at 3 × Improve's CPU:
+
+| Seed | Open ratio | Clean (of 50) | Quality ratio | Open (of 6,513) | Boards with more open |
+|---|---|---|---|---|---|
+| `improve-more` | | 28 | | 828 | |
+| 1 | 0.839 | 33 | 0.991 | 786 | 2 |
+| 2 | 0.828 | 34 | 0.995 | 779 | 2 |
+| 3 | 0.831 | 34 | 0.996 | 773 | 2 |
+
+- No board failed or broke a rule in any run.
+- 344 of the 828 open are one board, the other `southerly`, where no run joined
+  anything.
+- **It needs the time**, as on `core`. Open ratio at 1 ×: 0.992, 1.012, 0.995,
+  with one fewer clean; at 2 ×: 0.905, 0.866, 0.871.
+- **Not just Improve stopping early:** 0.839, 0.778 and 0.812 on the 16 boards
+  where `improve-more` used all its time.
+- **The worse boards**, their pictures looked at: `rp-micro` with every seed (8
+  open against 9, 10, 9), `68k-SMT` with two (25 against 27 and 26, and 22 with
+  the other), `pmw3610_pcb` with one (1 against 2). Whole but over 2% worse in
+  quality: `yuiop29re` with one seed (3%), and `scart_12v_mega2` with two (18%
+  and 22%: 34 and 35 vias against 17, on a small board). Nothing looks broken.
+- **Plain Improve still wins now and then.** It routed `southerly_ca3258` whole, where
+  breeding left 3, 6 and 5 open and `improve-more` 8. With one seed it also
+  left fewer on `pinci` and `pmw3610_pcb`.
+- **Left out: nine of the 59**, which Improve didn't finish in 25 minutes, so
+  this says nothing about boards that slow: `mackerel-10-v1`, `framework16v1`,
+  `kharon386_top`, `AutoPilotPi`, `video`, `8Ch-Sensor-Hub`, `k30-SBC`,
+  `Junco` and `ULK_4ead33`.
 
 ### G5: in the app
 

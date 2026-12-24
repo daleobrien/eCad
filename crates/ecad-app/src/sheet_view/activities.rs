@@ -59,7 +59,7 @@ impl SheetView {
                     .child(self.connections_card(cx))
                     .children(self.swapped_card(cx))
             }
-            Activity::Pours => self.pours_card(board?, cx),
+            Activity::Pours => self.pours_cards(board?, cx),
             // Annotate's preview, while open, else Tidy Sheet's.
             Activity::Tidy => self.annotate_card(cx).or_else(|| self.tidy_card(cx))?,
             Activity::Variants => self.variants_card(cx),

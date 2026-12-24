@@ -84,6 +84,7 @@ mod pin_table_panel;
 mod pin_wire;
 mod pins;
 mod placing;
+mod pour_card;
 mod pour_stitch;
 mod pour_tool;
 mod pours;
@@ -289,7 +290,7 @@ pub struct SheetView {
     /// The spacing for stitching vias, millimetres.
     stitch_pitch: f64,
     /// Stitching vias suggested for a pour, not yet added.
-    stitch_preview: Option<(Uuid, Vec<Pt>)>,
+    stitch_preview: Option<pour_stitch::Suggested>,
     /// The placement whose suggested nudge shows as a ghost.
     nudge_shown: Option<Uuid>,
     /// The Connections card's bundles opened to list their connections, by

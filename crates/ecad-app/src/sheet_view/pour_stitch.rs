@@ -1,8 +1,9 @@
 //! Stitching and fencing vias for a picked pour, as suggestions
-//! ([`ecad_core::pour::stitch`]): pick a spacing, Suggest shows where vias
-//! would go as faint rings on the board, and Add puts them all in as one
-//! undo.
+//! ([`ecad_core::pour::stitch`]): pick a spacing on the pour's card,
+//! the Actions card's Suggest shows where vias would go as faint rings on
+//! the board, and Add them puts them all in as one undo.
 
+use super::cards::option_row;
 use super::rules_panel::quiet;
 use super::segmented::{action_button, chooser, Choice};
 use super::*;
@@ -14,15 +15,35 @@ const PITCHES: [f64; 3] = [2.5, 5.0, 10.0];
 const VIA: f64 = 0.6;
 const DRILL: f64 = 0.3;
 
+/// Stitching vias suggested for a pour.
+pub(crate) struct Suggested {
+    zone: Uuid,
+    points: Vec<Pt>,
+    /// The fills they were worked out from ([`SheetView::fills_made`]): once
+    /// the pours have refilled, the suggestion no longer holds.
+    fills: usize,
+}
+
 impl SheetView {
-    /// The stitching section of the picked pour `zone`'s details.
-    pub(crate) fn stitch_section(&self, zone: Uuid, cx: &mut Context<Self>) -> Div {
+    /// The suggestion for pour `zone`, while it holds.
+    fn suggested(&self, zone: Uuid) -> Option<&Suggested> {
+        let fills = self.fills_made();
+        let holds = |s: &&Suggested| s.zone == zone && s.fills == fills && !self.pours_updating();
+        self.stitch_preview.as_ref().filter(holds)
+    }
+
+    /// How far apart stitching vias are suggested, for the picked pour's
+    /// card.
+    pub(super) fn stitch_row(&self, cx: &mut Context<Self>) -> Div {
         let pitch = chooser(
             cx,
             "stitch-pitch",
             PITCHES
                 .into_iter()
-                .map(|p| Choice::text(format!("{p} mm"), (p * 10.0) as i64))
+                .map(|p| {
+                    Choice::text(p.to_string(), (p * 10.0) as i64)
+                        .tip("How far apart stitching vias are suggested")
+                })
                 .collect(),
             (self.stitch_pitch * 10.0) as i64,
             |this, tenths, cx| {
@@ -31,70 +52,48 @@ impl SheetView {
                 cx.notify();
             },
         );
-        let mut section = div()
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .mt(px(4.0))
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::BOLD)
-                    .child("Stitching vias"),
-            )
-            .child(pitch);
-        let suggested = self
-            .stitch_preview
-            .as_ref()
-            .filter(|(z, _)| *z == zone)
-            .map(|(_, points)| points.len());
-        match suggested {
-            Some(0) => {
-                section = section.child(quiet(
-                    "Nowhere to put one: stitching needs a pour of the same net on \
-                     another layer, with room for a via in both."
-                        .into(),
-                ));
-            }
-            Some(n) => {
-                section = section
-                    .child(quiet(format!(
-                        "{n} suggested, shown as rings on the board."
-                    )))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(6.0))
-                            .child(action_button(
-                                cx,
-                                "stitch-add",
-                                "Add them",
-                                true,
-                                |this, cx| this.add_stitching(cx),
-                            ))
-                            .child(action_button(
-                                cx,
-                                "stitch-clear",
-                                "Clear",
-                                false,
-                                |this, cx| {
-                                    this.stitch_preview = None;
-                                    cx.notify();
-                                },
-                            )),
-                    );
-            }
-            None => {
-                section = section.child(action_button(
-                    cx,
-                    "stitch-suggest",
-                    "Suggest",
-                    false,
-                    move |this, cx| this.suggest_stitching(zone, cx),
-                ));
-            }
+        option_row("Stitch every", pitch).child(quiet("mm".into()))
+    }
+
+    /// What was suggested for pour `zone`, if it's been asked: how many
+    /// vias, with buttons to add them or not, or that there's no room.
+    pub(super) fn stitch_suggested(&self, zone: Uuid, cx: &mut Context<Self>) -> Option<Div> {
+        let points = &self.suggested(zone)?.points;
+        if points.is_empty() {
+            return Some(quiet(
+                "Nowhere to put a via: stitching needs a pour of the same net on another \
+                 layer, with room for one in both."
+                    .into(),
+            ));
         }
-        section
+        let vias = match points.len() {
+            1 => "1 via".to_string(),
+            n => format!("{n} vias"),
+        };
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(quiet(vias).flex_1())
+                .child(action_button(
+                    cx,
+                    "stitch-add",
+                    "Add them",
+                    true,
+                    |this, cx| this.add_stitching(cx),
+                ))
+                .child(action_button(
+                    cx,
+                    "stitch-clear",
+                    "Clear",
+                    false,
+                    |this, cx| {
+                        this.stitch_preview = None;
+                        cx.notify();
+                    },
+                )),
+        )
     }
 
     /// The via size suggestions use: the fab's least, if bigger than ours.
@@ -107,7 +106,8 @@ impl SheetView {
     }
 
     /// Work out where vias would stitch pour `zone`.
-    fn suggest_stitching(&mut self, zone: Uuid, cx: &mut Context<Self>) {
+    pub(super) fn suggest_stitching(&mut self, zone: Uuid, cx: &mut Context<Self>) {
+        self.commit_edit(cx);
         let Some(board) = self.board_ref() else {
             return;
         };
@@ -133,13 +133,19 @@ impl SheetView {
         if let Some(copper) = derived.copper.as_ref() {
             points.retain(|&at| !copper.bars_via(at, diameter / 2.0));
         }
-        self.stitch_preview = Some((zone, points));
+        self.stitch_preview = Some(Suggested {
+            zone,
+            points,
+            fills: self.fills_made(),
+        });
+        // What came of it is on the pour's card.
+        self.open.pour = true;
         cx.notify();
     }
 
     /// Put in the suggested vias, as one undo.
     fn add_stitching(&mut self, cx: &mut Context<Self>) {
-        let Some((zone, points)) = self.stitch_preview.take() else {
+        let Some(Suggested { zone, points, .. }) = self.stitch_preview.take() else {
             return;
         };
         if points.is_empty() {
@@ -171,7 +177,7 @@ impl SheetView {
     /// The suggested vias to show, with their size, when the pour they're
     /// for is picked.
     pub(crate) fn stitch_shown(&self) -> Option<(Vec<Pt>, f64)> {
-        let (zone, points) = self.stitch_preview.as_ref()?;
-        (self.picked_pour == Some(*zone)).then(|| (points.clone(), self.stitch_via().0))
+        let suggested = self.suggested(self.picked_pour?)?;
+        Some((suggested.points.clone(), self.stitch_via().0))
     }
 }

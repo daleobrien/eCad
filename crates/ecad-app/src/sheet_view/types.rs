@@ -390,7 +390,7 @@ pub(crate) enum EditTarget {
         copy: Uuid,
         setting: usize,
     },
-    /// A value of pour `zone`, in the Pours card.
+    /// A value of pour `zone`, in its card in the Pours activity.
     Pour {
         zone: Uuid,
         field: PourField,
@@ -414,7 +414,7 @@ pub(crate) enum ClassField {
     Gap,
 }
 
-/// A pour's values, typed into the Pours card.
+/// A pour's values, typed into its card in the Pours activity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PourField {
     Net,
@@ -431,6 +431,27 @@ impl PourField {
             Self::Priority => "pour-priority",
             Self::Gap => "pour-gap",
             Self::Spoke => "pour-spoke",
+        }
+    }
+
+    /// Its name and what it is, for its tooltip.
+    pub(crate) fn help(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Net => ("Net", "The net this pour joins."),
+            Self::Priority => (
+                "Priority",
+                "Where pours overlap, the higher fills first. Empty goes by the net's kind: \
+                 signals, then power, then ground.",
+            ),
+            Self::Gap => (
+                "Gap",
+                "Room kept to other copper. Empty follows the nets' rules; a number only \
+                 ever widens it.",
+            ),
+            Self::Spoke => (
+                "Spokes",
+                "How wide the four thermal spokes are that join its net's pads to it.",
+            ),
         }
     }
 }

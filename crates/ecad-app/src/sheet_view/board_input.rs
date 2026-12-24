@@ -392,12 +392,13 @@ impl SheetView {
         // there, picks the pour.
         if let BoardDrag::Band { origin, current } = self.board_drag {
             if origin.distance(current) < 1e-6 && self.board_selection.is_empty() {
-                self.picked_pour = self.pour_at(origin);
-                if self.picked_pour.is_none() {
+                if let Some(pour) = self.pour_at(origin) {
+                    self.show_pour(pour);
+                } else {
                     self.picked_keepout = self.keepout_at(origin);
-                }
-                if self.picked_pour.is_some() || self.picked_keepout.is_some() {
-                    self.show_properties();
+                    if self.picked_keepout.is_some() {
+                        self.show_properties();
+                    }
                 }
             }
         }

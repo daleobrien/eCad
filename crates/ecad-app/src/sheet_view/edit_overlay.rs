@@ -58,7 +58,7 @@ impl SheetView {
             EditTarget::Supply { .. }
             | EditTarget::PartField { .. }
             | EditTarget::PinCurrent { .. } => None,
-            // Typed into the Check tab, and the Pours card.
+            // Typed into the Check tab, and the picked pour's card.
             EditTarget::Waiver | EditTarget::Pour { .. } | EditTarget::KeepoutName(_) => None,
             // Typed into the Block card.
             EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. } => None,

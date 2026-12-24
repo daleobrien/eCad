@@ -8,7 +8,7 @@ use ecad_core::Zone;
 
 impl SheetView {
     /// Add a pour over the whole board on the active copper layer, on the
-    /// ground net if there is one.
+    /// ground net if there is one, and pick it.
     pub(crate) fn add_pour(&mut self, cx: &mut Context<Self>) {
         if self.board_ref().is_none() {
             return;
@@ -16,12 +16,14 @@ impl SheetView {
         self.commit_edit(cx);
         let net = self.likely_pour_net();
         let layer = self.route_layer;
+        let zone = Zone::new(&net, layer);
+        let id = zone.id;
         self.push_undo();
         if let Some(board) = self.board_mut() {
-            board.zones.push(Zone::new(&net, layer));
+            board.zones.push(zone);
         }
-        self.open_activity(Activity::Pours);
         self.board_selection.clear();
+        self.show_pour(id);
         self.open.pours = true;
         cx.notify();
     }
@@ -50,6 +52,7 @@ impl SheetView {
                 board.zones.len() != before
             })
         });
+        self.picked_pour = self.picked_pour.filter(|picked| *picked != id);
         cx.notify();
     }
 

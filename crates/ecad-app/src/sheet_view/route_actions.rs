@@ -21,6 +21,8 @@ use super::*;
 const ACTION_WIDTH: f32 = 26.0;
 const ACTION_HEIGHT: f32 = 28.0;
 const ACTION_GAP: f32 = 3.0;
+/// How strongly a button with nothing to do shows.
+const OFF: f32 = 0.35;
 
 impl SheetView {
     /// The Actions card.
@@ -176,6 +178,8 @@ pub(super) enum Look {
     Plain,
     /// Blue: what it starts is going.
     Lit,
+    /// Faint: there's nothing for it to do now (its tooltip says why).
+    Off,
     /// With how many it would do on its top right corner.
     Count(usize),
     /// The same in pale red: how many are wrong.
@@ -195,10 +199,11 @@ pub(super) fn action_icon(
     let act = std::rc::Rc::new(act);
     let view = cx.entity().downgrade();
     let on = matches!(look, Look::Lit);
+    let off = matches!(look, Look::Off);
     let count = match look {
         Look::Count(n) => Some(count_dot(n, palette::COUNT_BG, palette::INK)),
         Look::Wrong(n) => Some(count_dot(n, palette::COUNT_WRONG_BG, palette::COUNT_WRONG)),
-        Look::Plain | Look::Lit => None,
+        Look::Plain | Look::Lit | Look::Off => None,
     };
     let (edge, ground) = match on {
         true => (palette::ACCENT, palette::ACTIVE_BG_ALT),
@@ -215,22 +220,29 @@ pub(super) fn action_icon(
         .border_1()
         .border_color(rgb(edge))
         .bg(rgb(ground))
-        .hover(|s| s.border_color(rgb(palette::ACCENT)))
         .child(small_icon(icon, 18.0, rgb(palette::INK)));
-    div()
+    let face = match off {
+        true => face.opacity(OFF),
+        false => face.hover(|s| s.border_color(rgb(palette::ACCENT))),
+    };
+    let button = div()
         .id(id)
         .relative()
         .flex_none()
         .w(px(ACTION_WIDTH))
         .h(px(ACTION_HEIGHT))
-        .cursor_pointer()
         // Only an icon shows; say what it is to VoiceOver and the like.
         .role(gpui::Role::Button)
         .aria_label(title.clone())
         .aria_selected(on)
         .tooltip(super::help::help_tip(title, help))
         .child(face)
-        .children(count.map(|n| div().absolute().top(px(-5.0)).right(px(-4.0)).child(n)))
+        .children(count.map(|n| div().absolute().top(px(-5.0)).right(px(-4.0)).child(n)));
+    if off {
+        return button;
+    }
+    button
+        .cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
             cx.listener({

@@ -36,7 +36,7 @@ pub(crate) fn card() -> Div {
 pub(crate) fn fold_heading(
     id: &'static str,
     open: bool,
-    title: &'static str,
+    title: impl std::fmt::Display,
     summary: Option<AnyElement>,
     trailing: Option<AnyElement>,
     cx: &Context<SheetView>,
@@ -57,8 +57,10 @@ pub(crate) fn fold_heading(
                 .gap(px(6.0))
                 .cursor_pointer()
                 .child(
+                    // A long name (a net's, say) is cut short.
                     div()
-                        .flex_none()
+                        .min_w(px(0.0))
+                        .truncate()
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(format!("{marker} {title}")),

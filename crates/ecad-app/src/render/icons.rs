@@ -127,12 +127,12 @@ pub enum Icon {
     ShadeFaint,
     /// A square lined across: pours shown hatched.
     ShadeHatched,
-    /// Three layers, the top one solid: a pour's priority.
-    PourPriority,
-    /// Two walls with arrows between: a pour's gap to other copper.
-    PourGap,
-    /// A pad held by four spokes: a pour's thermal spoke width.
-    PourSpokes,
+    /// A slanted outline with a handle on each corner: shape a pour.
+    PourShape,
+    /// A board filled to its edge: a pour over all of it.
+    PourWhole,
+    /// Five vias spread out: stitch a pour.
+    PourStitch,
     /// A cut-off piece crossed out: a pour's islands removed.
     IslandsRemove,
     /// A cut-off piece kept: a pour's islands kept.
@@ -243,9 +243,9 @@ impl Icon {
             Icon::ShadeSeeThrough => "See-through",
             Icon::ShadeFaint => "Faint",
             Icon::ShadeHatched => "Hatched",
-            Icon::PourPriority => "Priority",
-            Icon::PourGap => "Gap",
-            Icon::PourSpokes => "Spokes",
+            Icon::PourShape => "Shape it",
+            Icon::PourWhole => "Fill the whole board",
+            Icon::PourStitch => "Stitching vias",
             Icon::IslandsRemove => "Remove islands",
             Icon::IslandsKeep => "Keep islands",
             Icon::PinType(ty) => ty.title(),
@@ -620,9 +620,9 @@ pub fn paint_icon(
         | Icon::ShadeSeeThrough
         | Icon::ShadeFaint
         | Icon::ShadeHatched
-        | Icon::PourPriority
-        | Icon::PourGap
-        | Icon::PourSpokes
+        | Icon::PourShape
+        | Icon::PourWhole
+        | Icon::PourStitch
         | Icon::IslandsRemove
         | Icon::IslandsKeep => {
             super::icons_pour::pour_shape(icon, &mut stroke_pb, &mut fill_pb, &sp);

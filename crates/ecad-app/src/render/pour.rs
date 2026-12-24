@@ -1,5 +1,5 @@
 //! Copper pours as filled: each piece an outline with its holes, on its
-//! layer's colour, darkened, at the strength the Pours card's Show setting
+//! layer's colour, darkened, at the strength the Pours activity's Show
 //! gives (fainter while a refill is under way), with a thin edge so a faint
 //! pour still reads. Hatched, a pour is barely filled and lined across instead,
 //! so what's beneath it shows.

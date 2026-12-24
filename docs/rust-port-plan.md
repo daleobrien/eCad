@@ -2878,3 +2878,11 @@ history.
 - Layers has three cards. View (`view_card.rs`): Others, Copper, From below and Colours, where a switch in the Layers heading, two check boxes and a row of the board's settings were; Others and From below are drawn as two layers, one over the other, in the theme's colours. Layers (`layers_panel.rs`): rows 22 px high as Connections', and an eye's tooltip says what ⌥-click does, for the line that stood above. Board (`board_card.rs`, from `panels.rs`): width and height on one row, and what can't be set here two quiet lines at the foot.
 - `option_row` is in `cards.rs` for every panel; `segmented::drop_down` is new; `check_box` had no other use and is gone.
 - No saved field: whether View and Board are open isn't kept.
+
+### 2026-12-25 — The Pours activity laid out by the panel guide
+
+- Four cards for one long one (`pours_panel.rs`): View, Actions, Pours (a line each) and the picked pour's settings (`pour_card.rs`), which were in the list for every pour and again in the details on the right. The details no longer have them; clicking a pour's copper opens the activity.
+- Actions are icons as Route's: `Look::Off` is a faint one that can't be used, its tooltip saying why. New icons Shape it, Fill the whole board and Stitching vias; the small pictures that stood for Priority, Gap and Spokes are gone, now they have names.
+- Past four layers the pour's Layer is a stepper (`segmented::stepped`): there's no room for more beside its name.
+- A stitching suggestion holds only for the fills it was worked out from. It used to stay up, rings and all, after the pour's net or layer changed.
+- No saved field.

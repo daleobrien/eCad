@@ -345,7 +345,7 @@ The window has these parts besides the canvas and the toolbar.
     settings (The PCB).
   - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Improve, Re-route to match, Swap all, Sketch, Paint layer, Trim Dead Copper, Shorten Tracks, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
-  - **Pours**: the Pours card (The PCB).
+  - **Pours**: the copper pours and the picked one's settings (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
   - **Variants**: the Variants card and the BOM (Variants).
   - **Cost**: the Cost and lead time card (The PCB).
@@ -1240,48 +1240,53 @@ the same control: a grey strip with the chosen option raised in white.
   touches on its own net, and two pours of one net whose fills meet are
   joined.
 - **Copper pours** are always right: there's no Refill. **Edit ▸ Add
-  Copper Pour**, or **+** on the board's **Pours** card, adds a pour over
-  the whole board on the active copper layer, on the ground net if there is
-  one. Each pour fills its area on the board, less a strip along the edge
-  (the fab's edge margin), less every other net's copper grown by the gap
-  between the nets, and less room round pours of higher priority. Its own
+  Copper Pour**, or **+** in the **Pours** activity (**Po** in the activity
+  bar), adds a pour over the whole board on the active copper layer, on the
+  ground net if there is one, and picks it. Each pour fills its area on the
+  board, less a strip along the edge (the fab's edge margin), less every
+  other net's copper grown by the gap between the nets, and less room round
+  pours of higher priority. Its own
   net's pads join it by four **thermal spokes**, and pieces of fill that
   reach none of its net (**islands**) are taken out. Pours refill by
   themselves in the background whenever the board changes; until the new
   fill is ready the last one shows, fainter, and the card says *updating…*.
-  The Pours card sets each pour's **Net**, **Layer**, **Priority** (empty
-  follows the net's kind: signal fills first, then power, then ground, which
-  fills round the others), **Gap** (empty follows the nets' rules; a value
-  only ever widens it), **Spokes** width, and whether **Islands** are
-  removed or kept; it shows the area filled and islands removed. Each
-  setting is shown by a small picture (hover one for its name): the net
-  tag, the layers with their colours, stacked layers for Priority, two
-  walls for Gap, a pad on four spokes for Spokes, and a cut-off piece
-  crossed out or kept for Islands. The bin takes a pour away. The **Pour** tool in the PCB toolbar draws a pour of
-  its own shape: click its corners (on the 0.5 mm grid, or 0.1 mm with
-  Option), then click the first corner again or double-click to close it;
-  **Backspace** takes the last corner back and **Esc** drops them or stops.
-  Clicking a pour's copper (where nothing else is) picks it: its settings
-  show in the board's details, and a pour with its own outline shows
-  handles on its corners to drag. **Shape it** gives a whole-board pour an
-  outline of its own (a copy of the board's) to drag; **Fill the whole
-  board** goes back. A pour counts as copper: pads, tracks and vias its
-  fill reaches are joined, so connections made through a pour drop out of
-  the ratsnest and Design Check. Until a refill lands the last fill counts
-  (a new pour, or one whose net or layer changed, joins its net's pads
-  inside its outline). A picked pour's details also offer
-  **Stitching vias**: pick a spacing (2.5, 5 or 10 mm) and **Suggest**
-  shows rings where vias would join it to its net's pours on other layers,
-  on a grid across it and closer together along the board's edge, each
-  wholly in the copper of both pours and clear of pads and vias already
-  there; **Add them** puts them in as one undo, on the pour's net (so the
-  pour fills round them as its own and joins them), **Clear** drops the
-  suggestion. **Show** at the top of the card sets how strongly
-  pours are filled on screen, each a picture: **Solid** (a full square),
-  **See-through** (the default; two squares over each other), **Faint**
-  (dotted) or **Hatched** (lined) (barely filled and lined across, falling to
-  the right so it isn't taken for a keep-out, and what's beneath shows
-  through); each fill also has a thin edge, so even a faint pour reads.
+  Until a refill lands the last fill counts (a new pour, or one whose net or
+  layer changed, joins its net's pads inside its outline). A pour counts as
+  copper: pads, tracks and vias its fill reaches are joined, so connections
+  made through a pour drop out of the ratsnest and Design Check.
+- The **Pours** activity has these cards:
+  - **View**: **Show** sets how strongly pours are filled on screen:
+    **Solid**, **See-through** (at first), **Faint** or **Hatched** (barely
+    filled and lined across, falling to the right so it isn't taken for a
+    keep-out, and what's beneath shows through). Each fill also has a thin
+    edge, so even a faint pour reads.
+  - **Actions**: **+** adds a pour over the whole board. The hatched outline
+    draws one of its own shape, as the **Pour** tool in the PCB toolbar
+    does: click its corners (on the 0.5 mm grid, or 0.1 mm with Option),
+    then click the first corner again or double-click to close it;
+    **Backspace** takes the last corner back and **Esc** drops them or
+    stops. The rest are for the picked pour, and faint until there is one.
+    **Shape it** gives a whole-board pour an outline of its own (a copy of
+    the board's), with handles on its corners to drag; for a pour with its
+    own outline it's **Fill the whole board**, which goes back. **Suggest
+    stitching vias** is below, and the bin takes the pour away.
+  - **Pours**: each pour on a line, with its colour, net, layer and the area
+    it fills. Click one to pick it, or click its copper on the board (where
+    nothing else is), which opens this activity.
+  - The picked pour's own card, named for it (*GND on Top*): its **Net**;
+    its **Layer**; **Priority** (empty follows the net's kind: signal fills
+    first, then power, then ground, which fills round the others); **Gap**
+    (empty follows the nets' rules; a value only ever widens it); the
+    **Spokes**' width; whether **Islands** are removed or kept; and **Stitch
+    every**, how far apart stitching vias go. At its foot are the pour's
+    shape, the area it fills and the islands removed.
+- **Stitching vias** join a pour to its net's pours on other layers.
+  **Suggest stitching vias** shows rings where they would go, on a grid
+  across the pour and closer together along the board's edge, each wholly in
+  the copper of both pours and clear of pads and vias already there. The
+  pour's card says how many: **Add them** puts them in as one undo, on the
+  pour's net (so the pour fills round them as its own and joins them), and
+  **Clear** drops the suggestion, as does any change that refills the pours.
 - **Keep-out areas** mark where things must not go: under an antenna,
   round a mounting hole, where a connector or heatsink sits. **Edit ▸ Draw
   Keep-out Area** draws one the way the Pour tool draws a pour (click
@@ -1321,7 +1326,7 @@ the same control: a grey strip with the chosen option raised in white.
   **Congestion** (lines crossing on a spot) shades the squares many
   connections pass through, darker the more; **New router** (a dashed
   route) shows its ghost. These, the New router ghost
-  and the Pours card's Show are saved with the drawing, as are which cards
+  and Pours' Show are saved with the drawing, as are which cards
   are open, the layer worked on, viewing from below and the stitching
   spacing, so it reopens the same way.
 - **Lengths.** When a net has a longest **Length**, a **Shortest** or

@@ -17,6 +17,8 @@ can match it. Names in `code` are the pieces to build with, in
 - A card's heading is its name, small and bold, with a ▾ that folds it away
   (`cards::fold_heading`). A folded card says in a few quiet words what it
   holds. A card of actions doesn't fold.
+- Settings for one thing in a list go in a card of their own under it, named
+  for the thing picked, not in every row. Pours is laid out this way.
 - No control goes in a heading. It may hold a short quiet fact at the right.
 
 ## Rows of choices
@@ -47,7 +49,8 @@ can match it. Names in `code` are the pieces to build with, in
 
 - No standing hints. How something works goes in its tooltip, as a name and
   what it does: "Dim: the other layers faded".
-- A control that can't be used is faint, and its tooltip says why.
+- A control that can't be used is faint, and its tooltip says why
+  (`Look::Off` for an action).
 - What came of an action shows for a few seconds, then goes (`note_fade`).
 - Facts that can't be changed here are a quiet line at the foot of the card.
   In rows they look like settings.

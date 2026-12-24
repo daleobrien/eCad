@@ -1,7 +1,8 @@
 //! Drawing and shaping pours on the board. The Pour tool (in the PCB
 //! toolbar) draws a pour's outline: click its corners, then click the first
 //! corner again or double-click to close it, and the pour fills it on the
-//! active layer. Clicking a pour's copper picks it, showing its settings;
+//! active layer. Clicking a pour's copper picks it, showing its settings
+//! in the Pours activity;
 //! a picked pour with its own outline shows handles on its corners to
 //! drag.
 
@@ -101,9 +102,21 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.zones.push(zone);
         }
-        self.picked_pour = Some(id);
-        self.show_properties();
+        self.show_pour(id);
         cx.notify();
+    }
+
+    /// Pick pour `id`, its card unfolded.
+    pub(crate) fn pick_pour(&mut self, id: Uuid) {
+        self.picked_pour = Some(id);
+        self.picked_keepout = None;
+        self.open.pour = true;
+    }
+
+    /// Pick pour `id` and open the Pours activity, where its settings are.
+    pub(crate) fn show_pour(&mut self, id: Uuid) {
+        self.pick_pour(id);
+        self.open_activity(Activity::Pours);
     }
 
     /// The pour whose copper is at `bp`: on the active layer first.

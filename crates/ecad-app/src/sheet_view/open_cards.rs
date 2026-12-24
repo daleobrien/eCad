@@ -18,8 +18,11 @@ pub(crate) struct OpenCards {
     pub(crate) rules_all_nets: bool,
     /// Whether the Check tab shows the waived problems.
     pub(crate) check_waived: bool,
-    /// Whether the board's details show the Pours card open.
+    /// Whether the Pours activity's list of pours is open, and its View and
+    /// picked pour's cards (these two not saved).
     pub(crate) pours: bool,
+    pub(crate) pours_view: bool,
+    pub(crate) pour: bool,
     /// Whether the board's details show the Connections card open.
     pub(crate) connections: bool,
     /// Whether Route's table of ways is open (folded away at first; not
@@ -55,6 +58,8 @@ impl Default for OpenCards {
             rules_all_nets: false,
             check_waived: false,
             pours: true,
+            pours_view: true,
+            pour: true,
             connections: true,
             other_ways: false,
             details: false,

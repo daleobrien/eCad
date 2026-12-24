@@ -44,11 +44,6 @@ impl<T> Choice<T> {
         }
     }
 
-    /// What the choice shows, to wrap in more (a swatch beside it, say).
-    pub(crate) fn into_content(self) -> AnyElement {
-        self.content
-    }
-
     /// Name the choice in a tooltip.
     pub(crate) fn tip(mut self, tip: &'static str) -> Self {
         self.tip = Some(tip);
@@ -81,6 +76,18 @@ pub(crate) fn chooser<T: Copy + PartialEq + 'static>(
     } else {
         segmented(cx, name, choices, current, on)
     }
+}
+
+/// [`chooser`], always as a stepper: for where there isn't room for the
+/// choices side by side.
+pub(crate) fn stepped<T: Copy + PartialEq + 'static>(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    choices: Vec<Choice<T>>,
+    current: T,
+    on: impl Fn(&mut SheetView, T, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    stepper(cx, name, choices, current, Rc::new(on))
 }
 
 /// Every choice side by side.

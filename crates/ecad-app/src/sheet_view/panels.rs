@@ -198,15 +198,13 @@ impl SheetView {
         {
             content = content.child(self.routability_strip(self.routability()));
         }
-        let pour = (picked == 0)
-            .then(|| {
-                self.picked_keepout_details(board, cx)
-                    .or_else(|| self.picked_pour_details(board, cx))
-            })
+        let keepout = (picked == 0)
+            .then(|| self.picked_keepout_details(board, cx))
             .flatten();
-        if let Some(pour) = pour {
-            // A pour or keep-out picked on the board shows its settings.
-            content = content.child(pour);
+        if let Some(keepout) = keepout {
+            // A keep-out picked on the board shows its settings (a pour's
+            // are in the Pours activity).
+            content = content.child(keepout);
         } else if picked == 0 {
             // A footprint being edited has no board settings to change.
             content = match self.footprint_edit_details() {
@@ -215,8 +213,8 @@ impl SheetView {
                     .child(div().font_weight(FontWeight::BOLD).child("Board"))
                     .child(self.selection_summary())
                     .child(quiet(
-                        "Select a footprint, track, via or pour to change it. \
-                         The board's settings are in Layers."
+                        "Select a footprint, track or via to change it. \
+                         Pours are in Pours, and the board's settings in Layers."
                             .to_string(),
                     )),
             };

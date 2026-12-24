@@ -161,7 +161,7 @@ impl SheetView {
     }
 }
 
-/// How strongly pours are filled on screen: the Pours card's Show.
+/// How strongly pours are filled on screen: the Pours activity's Show.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum PourShade {
     Solid,
@@ -209,6 +209,16 @@ impl PourShade {
             Self::SeeThrough => Icon::ShadeSeeThrough,
             Self::Faint => Icon::ShadeFaint,
             Self::Hatched => Icon::ShadeHatched,
+        }
+    }
+
+    /// The shade's name.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Solid => "Solid",
+            Self::SeeThrough => "See-through",
+            Self::Faint => "Faint",
+            Self::Hatched => "Hatched",
         }
     }
 

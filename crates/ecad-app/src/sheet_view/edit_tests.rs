@@ -973,6 +973,55 @@ fn a_refill_leaves_pads_joined_through_a_pour(cx: &mut TestAppContext) {
     });
 }
 
+/// A pour added is picked with the Pours activity open, vias suggested for it
+/// go when the pours change, and taking it away lets go of it.
+#[gpui::test]
+fn a_new_pour_is_picked_and_its_suggestion_goes_with_its_fill(cx: &mut TestAppContext) {
+    let view = view(crossed(), cx);
+    let refill = |cx: &mut TestAppContext| {
+        view.update(cx, |view, cx| view.pour_fills(cx));
+        cx.run_until_parked();
+    };
+    let id = view.update(cx, |view, cx| {
+        view.add_pour(cx);
+        let id = view.board_ref().unwrap().zones[0].id;
+        assert_eq!(view.picked_pour, Some(id));
+        assert!(view.activity == crate::activity::Activity::Pours && view.show_left);
+        id
+    });
+    refill(cx);
+    view.update(cx, |view, cx| {
+        view.suggest_stitching(id, cx);
+        assert!(view.stitch_shown().is_some());
+        view.set_pour_islands(id, true, cx);
+    });
+    refill(cx);
+    // A click on its copper picks it, whatever activity is open.
+    view.update(cx, |view, cx| {
+        let fills = view.pour_fills_shown();
+        let board = view.board_ref().unwrap().outline_bounds();
+        let steps = |from: f64, size: f64| (1..20).map(move |i| from + size * i as f64 / 20.0);
+        let at = steps(board.x, board.w)
+            .flat_map(|x| steps(board.y, board.h).map(move |y| Pt { x, y }))
+            .find(|&at| fills[0].contains(at))
+            .expect("some copper");
+        view.picked_pour = None;
+        view.open_activity(crate::activity::Activity::Layers);
+        view.board_drag = BoardDrag::Band {
+            origin: at,
+            current: at,
+        };
+        view.board_mouse_up(cx);
+        assert_eq!(view.picked_pour, Some(id));
+        assert!(view.activity == crate::activity::Activity::Pours);
+    });
+    view.update(cx, |view, cx| {
+        assert!(view.stitch_shown().is_none(), "from the last fill");
+        view.remove_pour(id, cx);
+        assert_eq!(view.picked_pour, None);
+    });
+}
+
 /// Swap all makes its swaps as one undo step.
 #[gpui::test]
 fn swap_all_is_one_step(cx: &mut TestAppContext) {

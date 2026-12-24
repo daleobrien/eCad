@@ -88,6 +88,7 @@ mod pours;
 mod pours_edit;
 mod pours_panel;
 mod reflow_live;
+mod rematch_row;
 mod replace_panel;
 mod route_lay;
 mod route_plan;
@@ -360,6 +361,9 @@ pub struct SheetView {
     pub(crate) opaque_layers: bool,
     /// The id of the routing engine chosen in the Connections card.
     route_engine: &'static str,
+    /// The routing options loosened since the board was last laid again to
+    /// match them (see `rematch_row`).
+    loosened: ecad_core::suggest::Loosened,
     /// Whether a blocked Route tool step pushes laid copper aside (kept in
     /// the state folder, see `push_aside`).
     pub(crate) push_aside: bool,

@@ -89,7 +89,7 @@ impl SheetView {
     }
 
     /// Let the router put vias in pads, or not, from now on (undoable).
-    /// Those already there stay. Suggestions worked out before are put away.
+    /// Those already there stay until routed again (`rematch_row`). Suggestions worked out before are put away.
     pub(crate) fn set_vias_in_pads(&mut self, on: bool, cx: &mut Context<Self>) {
         if self
             .board_ref()
@@ -101,6 +101,7 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.vias_in_pads = on;
         }
+        self.loosened.vias = on;
         self.forget_routing_found();
         cx.notify();
     }
@@ -147,7 +148,7 @@ impl SheetView {
 
     /// Draw every class's new tracks in `style` from now on (undoable).
     /// Suggestions worked out in the old style are put away.
-    fn choose_board_style(&mut self, style: Style, cx: &mut Context<Self>) {
+    pub(crate) fn choose_board_style(&mut self, style: Style, cx: &mut Context<Self>) {
         let mut next = (*self.drawing).clone();
         if !ecad_core::rules::set_board_style(&mut next, style) {
             return;
@@ -155,6 +156,7 @@ impl SheetView {
         self.push_undo();
         self.drawing = Arc::new(next);
         self.dirty = true;
+        self.loosened.angles = style == Style::AnyAngle;
         self.forget_routing_found();
         cx.notify();
     }

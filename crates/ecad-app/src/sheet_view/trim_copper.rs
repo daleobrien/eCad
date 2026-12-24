@@ -8,7 +8,7 @@ use ecad_core::trim::{clear_tracks_and_vias, trim_dead_copper, Trimmed};
 use gpui::PromptLevel;
 
 /// "1 track", "3 vias".
-fn counted(n: usize, what: &str) -> String {
+pub(super) fn counted(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
@@ -31,7 +31,7 @@ impl SheetView {
 
     /// Put `drawing` in place of the one shown after its tracks and vias
     /// changed, dropping any that went from the selection.
-    fn replace_board_copper(&mut self, drawing: Drawing) {
+    pub(super) fn replace_board_copper(&mut self, drawing: Drawing) {
         let kept: HashSet<Uuid> = drawing
             .board_page_index()
             .and_then(|i| drawing.pages[i].board.as_ref())

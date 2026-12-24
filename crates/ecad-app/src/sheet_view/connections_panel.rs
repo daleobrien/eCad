@@ -1,6 +1,7 @@
 //! The Route activity's two cards. Options: rows of icon choices (track
 //! angles, the engine, pushing copper aside, vias in pads
-//! ([`super::engine_row`]), and what's shown: the ratsnest bundled, crowded
+//! ([`super::engine_row`]), a button to lay again the routes that don't match
+//! them ([`super::rematch_row`]), and what's shown: the ratsnest bundled, crowded
 //! areas shaded, the new router's ghost). Connections, below it: how routable
 //! the placement is (connections still to route, how many cross, their
 //! length, and how that changed with the last move), then the bundles and the
@@ -107,6 +108,7 @@ impl SheetView {
             .child(self.engine_row(cx))
             .child(self.push_aside_row(cx))
             .child(self.vias_in_pads_row(cx))
+            .children(self.rematch_row(cx))
             .child(option_row("Show", shown))
     }
 

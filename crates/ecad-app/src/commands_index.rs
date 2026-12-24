@@ -240,6 +240,13 @@ pub(crate) const COMMANDS: &[Command] = &[
     cmd("swap-all", "Swap all pins that help", "Route", None, Board),
     cmd("suggest", "Suggest routes", "Route", None, Board),
     cmd("fix-faulty", "Fix faulty routes", "Route", None, Board),
+    cmd(
+        "reroute-to-match",
+        "Re-route to match options",
+        "Route",
+        None,
+        Board,
+    ),
     cmd("sketch", "Sketch a route", "Route", None, Board),
     cmd("paint", "Paint layer", "Route", None, Board),
     cmd(

@@ -1091,8 +1091,9 @@ the same control: a grey strip with the chosen option raised in white.
   a net with a pour can be a via by the pad off the pour rather than
   tracks across. The old way stays when the new one costs no less (length,
   vias and bends counted together), and the note says so; copper that runs
-  too close to something, off the board or into a keep-out is laid again
-  even if the new way is longer. A stub from a pad into a pour (a track, perhaps with a
+  too close to something, off the board or into a keep-out, or that goes
+  against the routing options (a via in a pad with vias kept out, say), is
+  laid again even if the new way is longer. A stub from a pad into a pour (a track, perhaps with a
   via at its end) can be re-routed too: it's laid again only when there's
   a cheaper way into the pour (a shorter stub, a via beside the pad or in
   it), and taken away when the pour now reaches the pad itself; when it's
@@ -1654,9 +1655,22 @@ the same control: a grey strip with the chosen option raised in white.
   through-hole pads included; pads back to back on opposite faces are
   joined by a via beside them. It's for the whole board, saved with the
   drawing, and one undo. Vias already in pads stay (a route to such a pad
-  still uses the one there), and you can put one there by hand. To move
-  those laid before, route them again. It's also **Vias in Pads On or
+  still uses the one there) until you click **Re-route … to match**, below,
+  and you can put one there by hand. It's also **Vias in Pads On or
   Off** in ⌘K.
+- **Re-route … to match**, at the foot of the options that route, is there
+  when routes laid earlier don't go by the options as they are now: a via in
+  a pad with vias kept out, or a track at another angle on a net kept to
+  0/45/90°. Click it to lay just those again, with the engine chosen, as one
+  undo. When you loosen an option (vias allowed in pads, or any angle) it
+  offers the routes that might now be shorter, once, and changes only those
+  that come out better. Tracks drawn by hand stay, and so do nets with a pair
+  or a length to keep; a via in a pad moves if no hand-drawn track meets it,
+  even one you put there yourself. The card says how many vias must stay in
+  pads. A route with no other way stays as it was, and the line under the
+  Connections list says why; nothing that was joined is left open. Changing
+  the engine or Push aside offers nothing. It's also **Re-route to match
+  options** in ⌘K.
 - The panel you had open (Route, say) and which of its cards and folds
   were open, Options included, come back when you open the drawing again:
   they're saved with it.

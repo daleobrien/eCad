@@ -114,6 +114,7 @@ impl SheetView {
             tool: Tool::Select,
             route_layer: CopperLayer::Top,
             route_engine: crate::route_engine::chosen(),
+            loosened: Default::default(),
             push_aside: crate::push_aside::chosen(),
             swap_stage: Arc::default(),
             swap_noted: std::sync::Weak::new(),

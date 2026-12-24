@@ -2734,3 +2734,22 @@ history.
 - The drawing doesn't change until Keep, and clicks still go by it. While a track is being routed by hand the drawing's own board shows.
 - No saved field.
 - Tests: `improve_card/tests.rs` (`the_canvas_shows_the_better_board_until_its_put_away`, `a_better_board_found_while_one_is_shown_takes_its_place`).
+
+### 2026-12-24 — Re-route to match the options
+
+- The Options card has **Re-route … to match** when routes laid earlier don't go by the options now: a via in a pad with vias kept out, or a piece off 0/45/90° on a net kept to those. It lays just those again, as one undo (`suggest::Rematch`, `suggest/rematch.rs`; `sheet_view/rematch_row.rs`; `reroute-to-match` in Cmd-K). An option loosened (`Loosened`, kept in the view, not saved) offers the routes it might shorten, once; only a better way is kept, a via beside a pad counting 0.5 mm worse than one in it.
+- Routes meeting at a via move together. What a group taken up leaves open is routed pad to pad, and the group goes back if that fails or leaves more open on the whole board, pours filled as they really are. Groups are looked for afresh after each, as one may be laid to a via the next is to move.
+- Vias joining pads with no track (back to back, or a pad over a pour) have no route record, so one in a pad counts as the router's unless a hand-drawn track meets it.
+- **Re-route** on one track kept a cheaper old way even when it went against the options, so it never moved a via out of a pad. It does now (`rematch::breaks_options`).
+- On copies of 36Keys, turning vias in pads off: 15 in pads → 3 (two met by hand-drawn tracks, one with no other way), and 34 → 0 on the partial one; none left open, no rule broken, 1 to 3 s.
+- It doesn't trim dead copper after, as Re-route does: whole routes are taken up, so none leaves a dead end.
+- The eval wasn't run: Route, Improve and the engines are unchanged.
+- No saved field.
+- Tests: `tests/rematch.rs`, `edit_tests.rs` (`routes_are_laid_again_to_match_the_options_as_one_undo`).
+
+### 2026-12-24 — Trim keeps copper joined by overlap
+
+- **Trim Dead Copper** (and Re-route and Fix faulty, which trim after) could take away copper in use. The board joins copper that overlaps, but Trim only saw a track meet something at a corner. On 36Keys the via by U2.19 is on the middle of the inner track from SW9.2, 0.11 mm off its line, so Trim took the track for a dead end and left the connection open.
+- A track now also meets a via, pad or track it's joined to where their copper overlaps with no corner there, at the point it comes nearest (`trim::overlaps`, `nearest_place`); a via counts such tracks, and pads its ring is on. Two vias too close aren't merged when that would leave a track loose from one's ring.
+- No saved field.
+- Tests: `tests/trim_overlaps.rs`.

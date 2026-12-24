@@ -1025,6 +1025,50 @@ fn keeping_vias_out_of_pads_is_one_undo(cx: &mut TestAppContext) {
     });
 }
 
+/// Routes laid at any angle are offered to lay again once only 45° will do,
+/// and done as one undo; those an option loosened might shorten are offered
+/// once.
+#[gpui::test]
+fn routes_are_laid_again_to_match_the_options_as_one_undo(cx: &mut TestAppContext) {
+    use ecad_core::band::Style;
+    let view = view(routed(), cx);
+    let counts = |view: &SheetView| {
+        let found = view.rematch();
+        (found.against(), found.shorter())
+    };
+    let run = |cx: &mut TestAppContext| {
+        view.update(cx, |view, cx| view.reroute_to_match(cx));
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.run_until_parked();
+    };
+    view.update(cx, |view, cx| {
+        assert_eq!(counts(view), (0, 0));
+        assert!(view.rematch_row(cx).is_none());
+        view.choose_board_style(Style::AnyAngle, cx);
+        assert!(counts(view).1 > 0);
+        assert!(view.rematch_row(cx).is_some());
+    });
+    run(cx);
+    let any = view.update(cx, |view, cx| {
+        assert!(view.lay_note.as_deref().unwrap().starts_with("Re-routed "));
+        assert_eq!(counts(view), (0, 0), "offered once");
+        view.choose_board_style(Style::Diagonal, cx);
+        assert!(counts(view).0 > 0);
+        view.drawing.clone()
+    });
+    let before = steps(&view, cx);
+    run(cx);
+    assert_eq!(steps(&view, cx), before + 1);
+    view.update(cx, |view, _| {
+        assert_eq!(counts(view), (0, 0));
+        assert!(view.derived().connections.list.is_empty());
+        view.undo();
+        assert!(*view.drawing == *any);
+        assert!(counts(view).0 > 0);
+    });
+}
+
 #[gpui::test]
 fn the_route_panel_opens_as_it_was_left(cx: &mut TestAppContext) {
     let first = view(crossed(), cx);

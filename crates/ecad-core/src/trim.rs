@@ -24,14 +24,15 @@
 //! Each removal can leave more dead copper, so it's done again until
 //! nothing changes. What it meets follows the board's connection rules
 //! ([`BoardCopper`]): a track meets a pad, via or track with a corner in
-//! it, or with another track's corner on it.
+//! it, or with another track's corner on it, or where their copper overlaps
+//! with no corner there (a via on the middle of a track).
 
 use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
 use crate::board::{Board, CopperLayer, Track, Via};
-use crate::board_copper::{BoardCopper, PadSite};
+use crate::board_copper::{tracks_overlap, BoardCopper, PadSite};
 use crate::footprint::Footprint;
 use crate::geometry::polygon_contains;
 use crate::geometry::{Geometry, Pt};
@@ -310,7 +311,10 @@ fn merge_vias(board: &mut Board, copper: &BoardCopper) -> Merged {
                 && pad.net == net_of.get(&via.id).copied()
         })
     };
-    for _ in 0..board.vias.len() {
+    // Pairs left be: either gone would leave loose a track it's joined to
+    // only by its ring.
+    let mut left: HashSet<(Uuid, Uuid)> = HashSet::new();
+    for _ in 0..board.vias.len().pow(2) {
         let vias = &board.vias;
         let pair = (0..vias.len()).find_map(|i| {
             ((i + 1)..vias.len())
@@ -319,6 +323,7 @@ fn merge_vias(board: &mut Board, copper: &BoardCopper) -> Merged {
                     let net = net_of.get(&a.id);
                     net.is_some()
                         && net == net_of.get(&b.id)
+                        && !left.contains(&(a.id, b.id))
                         && a.span == b.span
                         && a.at.distance(b.at) - (a.diameter + b.diameter) / 2.0 < gap - 1e-6
                 })
@@ -329,11 +334,26 @@ fn merge_vias(board: &mut Board, copper: &BoardCopper) -> Merged {
         };
         let met = |via: &Via| board.tracks.iter().filter(|t| meets_via(t, via)).count();
         let rank = |via: &Via| (centred(via), met(via));
-        let (keep, drop) = if rank(&vias[j]) > rank(&vias[i]) {
+        let (mut keep, mut drop) = if rank(&vias[j]) > rank(&vias[i]) {
             (j, i)
         } else {
             (i, j)
         };
+        let loosens = |drop: usize, keep: usize| {
+            board.tracks.iter().any(|t| {
+                !meets_via(t, &vias[drop])
+                    && ring_place(t, &vias[drop]).is_some()
+                    && !meets_via(t, &vias[keep])
+                    && ring_place(t, &vias[keep]).is_none()
+            })
+        };
+        if loosens(drop, keep) {
+            (keep, drop) = (drop, keep);
+            if loosens(drop, keep) {
+                left.insert((vias[i].id, vias[j].id));
+                continue;
+            }
+        }
         let to = vias[keep].at;
         let gone = vias[drop].clone();
         for track in &mut board.tracks {
@@ -655,7 +675,8 @@ fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
         }
     }
 
-    // Vias: kept where they meet a pad or a pour, or two tracks or more.
+    // Vias: kept where they're in a pad or a pour, or meet two things or
+    // more, tracks or the edges of pads.
     for (v, via) in vias.iter().enumerate() {
         if pass.vias.contains(&via.id) || stitching.contains(&via.id) {
             continue;
@@ -667,9 +688,25 @@ fn dead_copper(board: &Board, copper: &BoardCopper) -> Pass {
         let pour = in_pour(&pours, via_net(v), |layer| via.on(layer), via.at);
         let tracks_met = tracks
             .iter()
-            .filter(|track| !pass.tracks.contains(&track.id) && meets_via(track, via))
+            .enumerate()
+            .filter(|(t, track)| {
+                let joined = copper.group[track_base + t] == copper.group[via_base + v];
+                !pass.tracks.contains(&track.id)
+                    && (meets_via(track, via) || (joined && ring_place(track, via).is_some()))
+            })
             .count();
-        if !pad && !pour && tracks_met < 2 {
+        let pads_met = copper
+            .pads
+            .iter()
+            .enumerate()
+            .filter(|(p, pad)| {
+                copper.group[*p] == copper.group[via_base + v]
+                    && !pad.unplated
+                    && pad.layers & via.layers() != 0
+                    && pad.distance_to_segment(via.at, via.at) <= via.diameter / 2.0
+            })
+            .count();
+        if !pad && !pour && tracks_met + pads_met < 2 {
             pass.vias.insert(via.id);
         }
     }
@@ -685,8 +722,9 @@ fn meets_via(track: &Track, via: &Via) -> bool {
 }
 
 /// Where along track `t` (as a corner index plus the way to the next) it
-/// meets something: a pad, via, pour or track at one of its corners, or
-/// another track's corner on it.
+/// meets something: a pad, via, pour or track at one of its corners,
+/// another track's corner on it, or copper it's joined to that overlaps its
+/// own with no corner there (where it comes nearest).
 fn meeting_places(
     t: usize,
     tracks: &[Track],
@@ -724,7 +762,95 @@ fn meeting_places(
             }
         }
     }
+    places.extend(overlaps(t, tracks, vias, copper));
     places
+}
+
+/// Where along track `t` its copper overlaps a pad, via or track it's
+/// joined to with no corner of either on the other, as the board joins them
+/// ([`BoardCopper`]).
+fn overlaps(t: usize, tracks: &[Track], vias: &[Via], copper: &BoardCopper) -> Vec<f64> {
+    let track = &tracks[t];
+    let half = track.width / 2.0;
+    let track_base = copper.track_base();
+    let via_base = track_base + tracks.len();
+    let own = copper.group[track_base + t];
+    let mut places = Vec::new();
+    for (p, pad) in copper.pads.iter().enumerate() {
+        if copper.group[p] != own
+            || pad.unplated
+            || !pad.has_layer(track.layer)
+            || track.points.iter().any(|q| pad.contains(*q))
+        {
+            continue;
+        }
+        let to = |q: Pt| pad.distance_to_segment(q, q);
+        places.extend(nearest_place(&track.points, half, to));
+    }
+    for (v, via) in vias.iter().enumerate() {
+        if copper.group[via_base + v] == own && !meets_via(track, via) {
+            places.extend(ring_place(track, via));
+        }
+    }
+    for (u, other) in tracks.iter().enumerate() {
+        let corner_on =
+            |a: &Track, b: &Track| a.points.iter().any(|q| Netlist::is_on(*q, &b.points));
+        if u == t
+            || other.layer != track.layer
+            || copper.group[track_base + u] != own
+            || corner_on(track, other)
+            || corner_on(other, track)
+            || !tracks_overlap(track, other)
+        {
+            continue;
+        }
+        let to = |q: Pt| {
+            let pieces = other.points.windows(2);
+            pieces
+                .map(|w| Geometry::distance_to_segment(q, w[0], w[1]))
+                .fold(f64::INFINITY, f64::min)
+        };
+        places.extend(nearest_place(&track.points, half + other.width / 2.0, to));
+    }
+    places
+}
+
+/// Where along `track` `via`'s ring overlaps its copper, nearest the via's
+/// middle; `None` where it doesn't.
+fn ring_place(track: &Track, via: &Via) -> Option<f64> {
+    if !via.on(track.layer) {
+        return None;
+    }
+    let reach = (via.diameter + track.width) / 2.0;
+    nearest_place(&track.points, reach, |q| q.distance(via.at))
+}
+
+/// Where along `path` it comes nearest something `to` away (by the way from
+/// a point to it), as a corner index plus the fraction of the way to the
+/// next; `None` when that's farther than `reach`.
+fn nearest_place(path: &[Pt], reach: f64, to: impl Fn(Pt) -> f64) -> Option<f64> {
+    /// Enough to find it within a nanometre on any board.
+    const HALVINGS: usize = 60;
+    let nearest = path.windows(2).enumerate().map(|(i, w)| {
+        let point = |f: f64| w[0] + (w[1] - w[0]) * f;
+        let (mut lo, mut hi) = (0.0, 1.0);
+        // The distance to a pad, a via's middle or a piece of track only
+        // falls then rises along a piece, so close in on its least.
+        for _ in 0..HALVINGS {
+            let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+            if to(point(a)) <= to(point(b)) {
+                hi = b;
+            } else {
+                lo = a;
+            }
+        }
+        let f = (lo + hi) / 2.0;
+        (i as f64 + f, to(point(f)))
+    });
+    nearest
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .filter(|(_, away)| *away <= reach + 1e-9)
+        .map(|(place, _)| place)
 }
 
 /// Where `p` lies on `path`, as a corner index plus the fraction of the

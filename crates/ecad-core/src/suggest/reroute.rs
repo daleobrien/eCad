@@ -7,7 +7,8 @@
 //! way [`plan_connection`] finds: a track across, or short stubs and vias
 //! to a pour. The new way is kept only when it costs less than the old
 //! (its length, vias and bends), unless the old copper breaks a rule that
-//! laying it again could put right. Fix faulty ([`reroute_each`]) lays its
+//! laying it again could put right, or goes against the routing options
+//! ([`super::rematch`]) where the new way doesn't. Fix faulty ([`reroute_each`]) lays its
 //! routes again whatever they cost. Either way a route keeps its old copper
 //! where another ends at a via of its and the new way would leave it loose.
 //!
@@ -22,6 +23,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::cost::bends;
+use super::rematch::breaks_options;
 use super::{end_pads, joined, plan_connection_along, Pours, Request, Why};
 use crate::board::{Board, CopperLayer, Track};
 use crate::board_copper::BoardCopper;
@@ -551,7 +553,15 @@ fn lay_again(
             // Judged beside what's been laid since, which may be in its way.
             let mut back = now.clone();
             re.put_back(old.drawing, &mut back, old.page);
-            if !faulty(&back, footprints, re) {
+            // Nor may it stay for being cheaper when it goes against the
+            // routing options, and the new way doesn't.
+            let vias: Vec<Uuid> = laying.vias.iter().map(|v| v.id).collect();
+            let tracks: Vec<Uuid> = laying.tracks.iter().map(|t| t.id).collect();
+            let mut new = now.clone();
+            super::put(&mut new, &laying);
+            let against = breaks_options(&back, footprints, &re.tracks, &re.vias)
+                && !breaks_options(&new, footprints, &tracks, &vias);
+            if !against && !faulty(&back, footprints, re) {
                 return Ok(true);
             }
         }
@@ -563,7 +573,7 @@ fn lay_again(
 /// What a way between two pads costs, millimetres: its length, its vias
 /// as the router charges them, and its bends as Best of all does (so a
 /// staircase loses to one bend, though it's no longer).
-fn way_cost(tracks: &[Track], vias: usize) -> f64 {
+pub(super) fn way_cost(tracks: &[Track], vias: usize) -> f64 {
     let length: f64 = tracks
         .iter()
         .flat_map(|t| t.points.windows(2))

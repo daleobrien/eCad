@@ -204,18 +204,25 @@ fn may_route(drawing: &Drawing, netlist: &Netlist, copper: &BoardCopper) -> Vec<
     list
 }
 
+/// The nets with a pair or a length to keep, whose routes stay.
+pub(in crate::suggest) fn kept_nets(
+    drawing: &Drawing,
+    netlist: &Netlist,
+    copper: &BoardCopper,
+) -> HashSet<usize> {
+    let lengths = lengths(drawing, netlist, copper);
+    lengths.iter().map(|l| l.net).collect()
+}
+
 /// The copper a move may take up: the routes just as the router laid
 /// them, but for nets with a pair or a length to keep.
-fn loose(
+pub(in crate::suggest) fn loose(
     drawing: &Drawing,
     netlist: &Netlist,
     copper: &BoardCopper,
     board: &Board,
 ) -> HashSet<Uuid> {
-    let kept: HashSet<usize> = lengths(drawing, netlist, copper)
-        .iter()
-        .map(|l| l.net)
-        .collect();
+    let kept = kept_nets(drawing, netlist, copper);
     let of_group = copper.net_of_group();
     let ids = copper.tracks.iter().map(|t| t.id);
     let ids = ids.chain(copper.vias.iter().map(|v| v.id));

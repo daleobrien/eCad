@@ -17,6 +17,7 @@ mod paint;
 pub mod pair;
 mod pour_link;
 mod push;
+mod rematch;
 mod reroute;
 mod rip_up;
 mod sketch;
@@ -42,6 +43,7 @@ pub use nudge::{nudge, nudge_using, nudge_with};
 pub use paint::{paint_layer, paint_layer_using, paint_with, Painted};
 pub use pour_link::{cost, plan_connection, plan_connection_along, plan_connection_in, Pours};
 pub use push::plan_pushing;
+pub use rematch::{Loosened, Rematch, Rematched};
 pub use reroute::{
     for_issues, reroute, reroute_each, reroute_using, widen_where_clear, widenings, PourEnd,
     Reroute,

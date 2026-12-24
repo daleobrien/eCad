@@ -65,7 +65,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `cost.rs` what a routing costs, `along.rs` a route by a given way),
   `request/` (one connection asked for, and `why.rs`, why it can't be routed), `suggest/`
   (Suggest, Compare's `candidates`, whose ways run at once in `crew.rs`, Sketch, Paint, rip-up, bus, tree search,
-  push fallback,
+  push fallback, `rematch.rs` routes laid again to match changed options,
   `job.rs` the jobs the Route and Improve buttons and the server run, `improve/`
   swaps and reroutes tried over and over, kept when the whole board scores
   better; `shorten.rs` in it is Shorten Tracks, without the swaps;

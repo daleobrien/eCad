@@ -330,11 +330,14 @@ impl BoardCopper {
     /// Whether a new via `radius` round at `at` would touch a pad where vias
     /// aren't to go in pads ([`BoardCopper::vias_in_pads`]).
     pub fn bars_via(&self, at: Pt, radius: f64) -> bool {
-        !self.vias_in_pads
-            && self
-                .pads
-                .iter()
-                .any(|pad| !pad.unplated && pad.distance_to_segment(at, at) < radius - 1e-6)
+        !self.vias_in_pads && self.via_in_pad(at, radius)
+    }
+
+    /// Whether a via `radius` round at `at` touches a pad.
+    pub fn via_in_pad(&self, at: Pt, radius: f64) -> bool {
+        self.pads
+            .iter()
+            .any(|pad| !pad.unplated && pad.distance_to_segment(at, at) < radius - 1e-6)
     }
 
     pub fn track_base(&self) -> usize {
@@ -933,7 +936,7 @@ fn via_box(via: &Via) -> Bounds {
 
 /// Whether two tracks' copper overlaps: a segment of one within the two
 /// half-widths of a segment of the other.
-fn tracks_overlap(a: &Track, b: &Track) -> bool {
+pub(crate) fn tracks_overlap(a: &Track, b: &Track) -> bool {
     let reach = (a.width + b.width) / 2.0;
     a.points.windows(2).any(|s| {
         b.points

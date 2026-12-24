@@ -68,6 +68,7 @@ pub use shorten::{shorten_steps, Shorten};
 pub use swap_all::{swap_all, SwapDoing, SwapStage, SwappedAll};
 pub use thorough::{thorough, Doing, Effort, Progress, Thorough};
 pub use whole::BoardScore;
+pub(super) use whole::{kept_nets, loose};
 pub use worth::{SwapsJudged, Worthy};
 
 /// The least a quality must drop to count as better: less is rounding.

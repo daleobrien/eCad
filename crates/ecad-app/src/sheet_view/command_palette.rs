@@ -96,6 +96,7 @@ fn run_for(id: &str) -> Option<Run> {
         "toggle-improve-effort" => Some(Run::Method(SheetView::toggle_improve_effort)),
         "swap-all" => Some(Run::Method(SheetView::start_swap_all)),
         "suggest" => Some(Run::Method(SheetView::start_suggest)),
+        "reroute-to-match" => Some(Run::Method(SheetView::reroute_to_match)),
         "fix-faulty" => Some(Run::Method(SheetView::fix_faulty)),
         "sketch" => Some(Run::Method(SheetView::toggle_sketch)),
         "paint" => Some(Run::Method(SheetView::toggle_paint)),

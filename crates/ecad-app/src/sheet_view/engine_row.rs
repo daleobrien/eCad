@@ -11,7 +11,7 @@
 //! steered, and say so. The choice is remembered for next time
 //! ([`crate::route_engine`]), never saved in the drawing.
 
-use super::rules_panel::quiet;
+use super::cards::option_row;
 use super::segmented::{choice_icon, chooser, Choice};
 use super::*;
 use ecad_core::band::Style;
@@ -183,19 +183,6 @@ impl SheetView {
         );
         option_row("Engine", pick)
     }
-}
-
-/// The room an option's name takes, so every row's icons start in line.
-pub(super) const NAME_W: f32 = 76.0;
-
-/// A row of the Route activity's Options: its name, then its icons.
-pub(super) fn option_row(name: &'static str, pick: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(6.0))
-        .child(quiet(name.into()).flex_none().w(px(NAME_W)))
-        .child(pick)
 }
 
 /// The icon and tooltip for the Engine row's choice `id`.

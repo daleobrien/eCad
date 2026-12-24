@@ -1,27 +1,28 @@
-//! The Layers card, pinned at the top of the PCB panel (the toolbar's Layers
-//! button opens it). Folded, it names the layer being worked on and shows a
-//! dot for each layer that shows; a click on a dot works on that layer. Open,
-//! the board's layers in groups — its front, inner copper, back, and
-//! the board itself — each group folding away and with one eye for all of
-//! it. Clicking a layer makes it the one worked on (new tracks go on a copper
-//! layer, new footprint drawing on a drawing layer); its eye hides or shows
-//! it, and ⌥-clicking an eye shows that layer alone until ⌥-clicked again.
-//! A switch above says how the other layers look: as they are, dimmed, in grey, or
-//! hidden; check boxes under it, whether copper is opaque and whether it
-//! keeps its colours when the board is flipped.
+//! The Layers activity's Layers card (the toolbar's Layers button opens it),
+//! between View ([`super::view_card`]) and Board ([`super::board_card`]).
+//! Folded, it names the layer being worked on and shows a dot for each layer
+//! that shows; a click on a dot works on that layer. Open, the board's layers
+//! in groups — its front, inner copper, back, and the board itself — each
+//! group folding away and with one eye for all of it. Clicking a layer makes
+//! it the one worked on (new tracks go on a copper layer, new footprint
+//! drawing on a drawing layer); its eye hides or shows it, and ⌥-clicking an
+//! eye shows that layer alone until ⌥-clicked again. Also how copper is
+//! coloured now ([`SheetView::copper_look`]).
 
-use super::cards::{card, check_box};
+use super::cards::card;
 use super::draft::DraftTool;
 use super::help::help_tip;
-use super::segmented::{chooser, Choice};
 use super::*;
 use crate::layer_look::{self, LayerLook};
 use crate::render::{paint_icon, CopperLook};
 use ecad_core::layer_view::layer_groups;
-use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerGroup, LayerMode, LayerView};
+use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerGroup, LayerView};
 
 /// The groups folded away at first.
 pub(crate) const FOLDED_AT_FIRST: [LayerGroup; 1] = [LayerGroup::Board];
+
+/// How high a row is, as the Connections card's.
+const ROW_H: f32 = 22.0;
 
 const QUIET: u32 = palette::TEXT_MUTED;
 const ACTIVE_BG: u32 = palette::ACTIVE_BG_ALT;
@@ -201,10 +202,9 @@ impl SheetView {
         }
     }
 
-    /// The Layers card pinned at the top of the PCB panel; `None` with no
-    /// PCB. Folded, its heading names the layer being worked on and has a
-    /// dot for each layer that shows, a click on one working on it. Open, a
-    /// switch for how the other layers look, and the layers in groups.
+    /// The Layers card; `None` with no PCB. Folded, its heading names the
+    /// layer being worked on and has a dot for each layer that shows, a click
+    /// on one working on it. Open, the layers in groups.
     pub(crate) fn layers_card(&self, cx: &mut Context<Self>) -> Option<Div> {
         let copper = self.board_ref()?.layers();
         let active = self.active_layer();
@@ -240,7 +240,7 @@ impl SheetView {
                     cx.notify();
                 }),
             );
-        let mut heading = div().flex().items_center().gap(px(6.0)).child(title);
+        let heading = div().flex().items_center().gap(px(6.0)).child(title);
         if !open {
             let shown = layer_groups(&copper)
                 .into_iter()
@@ -251,49 +251,7 @@ impl SheetView {
             });
             return Some(card().child(heading.child(dots)));
         }
-        let modes = vec![
-            Choice::text("Show", LayerMode::Show).tip("The other layers as they are"),
-            Choice::text("Dim", LayerMode::Dim).tip("The other layers faded"),
-            Choice::text("Grey", LayerMode::Grey)
-                .tip("The other layers in grey, only the one you're working on in colour"),
-            Choice::text("Hide", LayerMode::Hide).tip("Only the layer you're working on"),
-        ];
-        heading = heading.child(chooser(
-            cx,
-            "layer-mode",
-            modes,
-            self.layers.mode,
-            |this, mode, _| {
-                this.layers.mode = mode;
-            },
-        ));
-        let look = check_box(
-            "layer-opaque",
-            "Opaque copper",
-            self.layer_look.opaque,
-            "The nearest copper hides what's under it; unticked, copper lets the layers under it show",
-            cx,
-            |this, cx| this.toggle_opaque_layers(cx),
-        );
-        let keep = check_box(
-            "layer-keep-colours",
-            "Keep colours when flipped",
-            self.layer_look.keep_colours,
-            "Each layer has the same colour from either side; unticked, the face you're looking at is always red",
-            cx,
-            |this, cx| this.toggle_keep_colours(cx),
-        );
-        let mut content = card()
-            .gap(px(2.0))
-            .child(heading)
-            .child(look)
-            .child(keep)
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(QUIET))
-                    .child("Click a layer to work on it. ⌥-click an eye to show only it."),
-            );
+        let mut content = card().gap(px(1.0)).child(heading);
         for (group, layers) in layer_groups(&copper) {
             content = content.child(self.layer_group_row(group, &layers, cx));
             if self.layer_groups_folded.contains(&group) {
@@ -304,6 +262,12 @@ impl SheetView {
             }
         }
         Some(content)
+    }
+
+    /// The colour of `layer`'s swatch now.
+    pub(super) fn swatch(&self, layer: BoardLayer) -> Rgba {
+        let count = self.board_ref().map_or(2, |board| board.layer_count);
+        swatch_color(layer, self.copper_look(), count)
     }
 
     /// A shown layer's dot on the folded Layers card: its colour, ringed when
@@ -318,11 +282,7 @@ impl SheetView {
             .w(px(10.0))
             .h(px(10.0))
             .rounded(px(5.0))
-            .bg(swatch_color(
-                layer,
-                self.copper_look(),
-                self.board_ref().map_or(2, |board| board.layer_count),
-            ))
+            .bg(self.swatch(layer))
             .tooltip(help_tip(layer_name(layer), layer_help(layer)));
         dot = if active {
             dot.border_2().border_color(rgb(palette::ACCENT))
@@ -362,7 +322,13 @@ impl SheetView {
             .p(px(2.0))
             .rounded(px(4.0))
             .hover(|style| style.bg(rgb(HOVER_BG)))
-            .child(eye(any_shown, 16.0))
+            .child(eye(any_shown, 14.0))
+            // The row's tooltip isn't for the eye.
+            .block_mouse_except_scroll()
+            .tooltip(help_tip(
+                if any_shown { "Hide all" } else { "Show all" },
+                "All the layers of this group at once.",
+            ))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
@@ -377,11 +343,10 @@ impl SheetView {
             .flex()
             .items_center()
             .gap(px(6.0))
-            .mt(px(4.0))
+            .h(px(ROW_H))
             .px(px(4.0))
-            .py(px(2.0))
             .rounded(px(4.0))
-            .text_sm()
+            .text_xs()
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
             .hover(|style| style.bg(rgb(HOVER_BG)))
@@ -416,7 +381,16 @@ impl SheetView {
             .p(px(2.0))
             .rounded(px(4.0))
             .hover(|style| style.bg(rgb(HOVER_BG)))
-            .child(eye(shown, 16.0))
+            .child(eye(shown, 14.0))
+            .block_mouse_except_scroll()
+            .tooltip(help_tip(
+                if shown { "Hide" } else { "Show" },
+                if solo {
+                    "⌥-click to put back what showed before."
+                } else {
+                    "⌥-click to show only this layer."
+                },
+            ))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
@@ -435,9 +409,9 @@ impl SheetView {
             .gap(px(8.0))
             .pl(px(20.0))
             .pr(px(4.0))
-            .py(px(2.0))
+            .h(px(ROW_H))
             .rounded(px(4.0))
-            .text_sm()
+            .text_xs()
             .child(
                 div()
                     .flex_none()
@@ -446,11 +420,7 @@ impl SheetView {
                     .rounded(px(3.0))
                     .border_1()
                     .border_color(rgba(palette::BLACK_ALPHA_15))
-                    .bg(swatch_color(
-                        layer,
-                        self.copper_look(),
-                        self.board_ref().map_or(2, |board| board.layer_count),
-                    )),
+                    .bg(self.swatch(layer)),
             )
             .child(div().flex_1().child(layer.title()))
             .child(layer_eye)

@@ -5,6 +5,7 @@
 
 use std::sync::Weak;
 
+use super::cards::option_row;
 use super::segmented::{choice_icon, chooser, Choice};
 use super::*;
 use ecad_core::{auto_place, Board};
@@ -62,18 +63,14 @@ impl SheetView {
             Choice::shown(choice_icon(Icon::PlaceByHand), false)
                 .tip("By hand: the board changes only when you change it"),
         ];
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().w(px(90.0)).text_sm().child("Placing"))
-            .child(chooser(
-                cx,
-                "auto-place",
-                choices,
-                board.auto_place,
-                |this, on, cx| this.set_auto_place(on, cx),
-            ))
+        let pick = chooser(
+            cx,
+            "auto-place",
+            choices,
+            board.auto_place,
+            |this, on, cx| this.set_auto_place(on, cx),
+        );
+        option_row("Placing", pick)
     }
 
     /// The "Teardrops" row of the PCB's details: on or off.
@@ -84,18 +81,10 @@ impl SheetView {
             Choice::shown(choice_icon(Icon::TeardropOff), false)
                 .tip("Off: tracks meet pads and vias squarely"),
         ];
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().w(px(90.0)).text_sm().child("Teardrops"))
-            .child(chooser(
-                cx,
-                "teardrops",
-                choices,
-                board.teardrops,
-                |this, on, cx| this.set_teardrops(on, cx),
-            ))
+        let pick = chooser(cx, "teardrops", choices, board.teardrops, |this, on, cx| {
+            this.set_teardrops(on, cx)
+        });
+        option_row("Teardrops", pick)
     }
 
     fn set_teardrops(&mut self, on: bool, cx: &mut Context<Self>) {

@@ -341,7 +341,8 @@ The window has these parts besides the canvas and the toolbar.
   (`:: ROUTE  [–][↑]`). Each activity has its own body; the list below says what each holds. The toolbar's left-panel button, or the title row's **–**, hides it.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
-  - **Layers**: the board's settings and the Layers card (The PCB).
+  - **Layers**: how the board's layers look, which show, and the board's
+    settings (The PCB).
   - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Improve, Re-route to match, Swap all, Sketch, Paint layer, Trim Dead Copper, Shorten Tracks, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
@@ -985,9 +986,8 @@ the same control: a grey strip with the chosen option raised in white.
   nearest. The view moves with it, so the part of the board you were looking
   at stays in the middle. Everything still works the same way; press it again
   to look from above. It only changes the view, not the board. The colours
-  turn over with it, so the face you're looking at is always red; tick
-  **Keep colours when flipped** in the Layers card to have each layer keep
-  its own.
+  turn over with it, so the face you're looking at is always red;
+  **From below** in the View card has each layer keep its own instead.
 - Each footprint's silkscreen is drawn on the face it lands on: solid on the
   face you're looking at, fainter on the far one. A reversible footprint shows
   its front drawing on one face and its back drawing on the other. The
@@ -996,7 +996,13 @@ the same control: a grey strip with the chosen option raised in white.
   and the right way round when you look from below. Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
   layers) are off until you show them in the Layers card (below).
 - **Layers** is an activity (its **La** button in the activity bar); the **Layers**
-  button beside PCB Settings in the PCB toolbar opens it in the left panel, unfolded (or folds it again). Folded, it names the layer you're working on
+  button beside PCB Settings in the PCB toolbar opens it in the left panel,
+  its Layers card unfolded (or folds that again). It has three cards, and
+  each folds away with a click on its name: **View**, how the layers are
+  drawn; **Layers**, which show and which you're working on; and **Board**,
+  what's set once for the board. Rest the pointer on a picture to see what
+  it does.
+- The **Layers** card, folded, names the layer you're working on
   and has a coloured dot for each layer that shows (a hidden layer has none);
   click a dot to work on that layer. Unfolded it lists
   the board's layers in four groups — **Front** (top copper, then the front's
@@ -1013,35 +1019,34 @@ the same control: a grey strip with the chosen option raised in white.
   - An eye hides or shows its layer; **⌥-click** an eye to show only that
     layer (the Board group stays), and ⌥-click it again to put back what
     showed before.
+  - A pad shows while its copper does (a through-hole pad while any copper
+    does), and its hole while Holes does. The drawing remembers what's shown
+    and the Others setting.
+- The **View** card has a row for each choice, in the board's own colours.
+  None of it changes the board.
   - **Others** sets how the layers you aren't working on look: **Show** (as
     they are), **Dim** (faded), **Grey** or **Hide**. In Grey the layer
     you're working on is the only one in colour, and the others are easier
     to follow than dimmed; vias and through-hole pads keep their colour, as
     they're on your layer too. An eCad from before Grey shows it as Dim.
     The Board group is never changed that way.
-  - **Opaque copper**, a check box, sets how the copper layers are drawn:
-    ticked, the nearest copper hides what's under it, as on a real board;
-    unticked (at first), each layer lets the copper under it show. It's a setting of eCad's,
-    kept for every drawing (`layer-look.txt` in the state folder); Cmd-K
-    has it too.
-  - **Keep colours when flipped**, a check box: ticked, each layer has the
-    same colour from either side, so the back is blue even when you look at
-    it from below; unticked (at first), the colours turn over with the board
-    and the nearest copper is always red. It's kept as Opaque copper is, and
-    is in Cmd-K as *Keep Layer Colours when Flipped*.
-  - A pad shows while its copper does (a through-hole pad while any copper
-    does), and its hole while Holes does. The drawing remembers what's shown
-    and the Others setting.
-- **Colours**, in the board's settings (the **Board** card under Layers),
-  names the board's colour theme. Click it for the others; pointing at one
-  shows what it's like, on a small board with pads, tracks and silkscreen on
+  - **Copper** is see-through (at first), each layer letting the copper
+    under it show, or opaque, the nearest copper hiding what's under it, as
+    on a real board. It's a setting of eCad's, kept for every drawing
+    (`layer-look.txt` in the state folder); Cmd-K has it too.
+  - **From below** sets the colours when you look from below: they turn over
+    with the board (at first), so the nearest copper is always red, or each
+    layer keeps its own, so the back is blue from either side. It's kept as
+    Copper is, and is in Cmd-K as *Keep Layer Colours when Flipped*.
+- **Colours**, in the View card, names the board's colour theme. Click it
+  for the others; pointing at one shows what it's like, on a small board with pads, tracks and silkscreen on
   both faces, inner tracks, vias and pours. Click one to use it. The themes
   are **eCad** (at first), **KiCad**, **Altium**, **EasyEDA**, **LibrePCB**
   and **Nord**, a soft community theme for KiCad. Footprints in the library
   and the picker take the theme's colours too. A theme is colours only:
-  Opaque copper, Keep colours when flipped and how pours show stay as you
-  have them. It's a setting of eCad's, kept for every drawing
-  (`layer-look.txt` in the state folder).
+  the View card's other choices and how pours show stay as you have them.
+  It's a setting of eCad's, kept for every drawing (`layer-look.txt` in the
+  state folder).
   - In every theme the front copper is red and the back blue. In eCad's own
     the board is dark; inner layers are, from the front, green, violet,
     orange, teal, pink and olive, then those again; and what goes through the
@@ -1061,7 +1066,7 @@ the same control: a grey strip with the chosen option raised in white.
   others' courtyards (the area KiCad footprints keep free round a part).
   Changing a part's footprint keeps its place on the board, and deleting the
   part, or clearing its footprint, takes it off. One ⌘Z undoes the change and the board's response together.
-  **Placing** in the PCB's details turns this off: its two pictures are
+  **Placing** in the Board card (under Layers) turns this off: its two pictures are
   automatic (a part with a spark) and by hand (a part with a pointer).
 - Selecting a part on the schematic shows its footprint selected on the PCB,
   and selecting a footprint shows its part selected on the schematic.
@@ -1136,7 +1141,7 @@ the same control: a grey strip with the chosen option raised in white.
   pads, track corners and vias, and anywhere along a track. A route started
   on a track that comes back onto the same track finishes there, and
   replaces the stretch of the old track between its ends (re-routing).
-- **Teardrops.** **Teardrops** in the PCB's details (on: a track flaring
+- **Teardrops.** **Teardrops** in the Board card, under Layers (on: a track flaring
   into a via; off: a track meeting it squarely) adds a wedge of
   copper where each track meets a pad or via of its net, widening from the
   track into the pad, so the joint is stronger and a slightly off drill

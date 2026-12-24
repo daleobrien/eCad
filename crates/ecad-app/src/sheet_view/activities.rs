@@ -24,12 +24,7 @@ impl SheetView {
             }
             _ => {}
         }
-        let mut body = div().flex().flex_col().gap(px(3.0));
-        // The Layers card is pinned above the Board tab today; the activity
-        // holds it with the board's settings.
-        if a == Activity::Layers {
-            body = body.children(self.layers_card(cx));
-        }
+        let body = div().flex().flex_col().gap(px(3.0));
         match self.activity_card(a, cx) {
             Some(card) => body.child(card),
             None => body.child(quiet(activity_empty(a).to_string())),
@@ -49,8 +44,9 @@ impl SheetView {
                 .flex()
                 .flex_col()
                 .gap(px(3.0))
-                .child(div().font_weight(FontWeight::BOLD).child("Board"))
-                .child(self.board_settings(board?, cx)),
+                .children(self.view_card(cx))
+                .children(self.layers_card(cx))
+                .child(self.board_card(board?, cx)),
             Activity::Cost => self.cost_card()?,
             Activity::Route => {
                 board?;

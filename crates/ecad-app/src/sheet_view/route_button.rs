@@ -19,8 +19,8 @@
 #[cfg(test)]
 mod tests;
 
+use super::cards::option_row;
 use super::connections_panel::picked;
-use super::engine_row::option_row;
 use super::route_actions::{action_icon, Look};
 use super::segmented::{choice_icon, chooser, toggles, Choice, SEGMENT_PAD};
 use super::*;

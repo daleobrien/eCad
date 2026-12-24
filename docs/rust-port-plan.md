@@ -2871,3 +2871,10 @@ history.
 - Drawing revision 3 (version 3): the view's `layer_grey`, beside `layer_mode` as `"dim"`, as an app from before can't open a drawing with a mode it doesn't know. Fixture `drawing-v3-r3.json`; tests in `tests/format.rs`, `layer_view.rs`, `board_theme.rs` and `render/board.rs`.
 - A drawing opens on the layer it was left on: `apply_view_state` set the active layer but not the tools', which is what `active_layer` goes by, so it opened on the top and greyed the wrong ones. Test in `edit_tests.rs`.
 - The Colours menu opens beside its button. Under it, near the window's foot it moved up over the button, and a double click picked the theme it landed on; the names now pass over the second press too.
+
+### 2026-12-25 — The Layers activity laid out as Route's, and a guide to panels
+
+- `docs/panel-design.md`: what makes the Route panel work, as rules for the others: cards that each answer one question, a quiet name then a control on one line, strips of pictures, and hints in tooltips.
+- Layers has three cards. View (`view_card.rs`): Others, Copper, From below and Colours, where a switch in the Layers heading, two check boxes and a row of the board's settings were; Others and From below are drawn as two layers, one over the other, in the theme's colours. Layers (`layers_panel.rs`): rows 22 px high as Connections', and an eye's tooltip says what ⌥-click does, for the line that stood above. Board (`board_card.rs`, from `panels.rs`): width and height on one row, and what can't be set here two quiet lines at the foot.
+- `option_row` is in `cards.rs` for every panel; `segmented::drop_down` is new; `check_box` had no other use and is gone.
+- No saved field: whether View and Board are open isn't kept.

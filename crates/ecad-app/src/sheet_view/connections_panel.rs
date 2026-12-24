@@ -12,8 +12,7 @@
 //! Cmd-click to pick more, double-click to start routing from it by hand.
 //! See [`ecad_core::connections`].
 
-use super::cards::{card, fold_heading, summary};
-use super::engine_row::option_row;
+use super::cards::{card, fold_heading, option_row, summary};
 use super::rules_panel::quiet;
 use super::scroll_box::{scroll_box, BAR_ROOM};
 use super::segmented::{choice_icon, toggles, Choice, SEGMENT_PAD};

@@ -8,6 +8,7 @@ mod arrange_panel;
 mod auto_place;
 mod block_card;
 mod board;
+mod board_card;
 mod board_input;
 mod board_layers;
 mod board_multi;
@@ -126,6 +127,7 @@ mod types;
 mod variant_card;
 mod via_tool;
 mod view;
+mod view_card;
 mod viewport;
 
 use self::caret::{clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT, FIELD_RADIUS};

@@ -38,6 +38,10 @@ pub(crate) struct OpenCards {
     pub(crate) routing_options: bool,
     /// Whether the Layers card at the top of the PCB panel is open.
     pub(crate) layers: bool,
+    /// Whether the Layers activity's View and Board cards are open (not
+    /// saved).
+    pub(crate) view: bool,
+    pub(crate) board: bool,
 }
 
 impl Default for OpenCards {
@@ -59,6 +63,8 @@ impl Default for OpenCards {
             knows: false,
             routing_options: true,
             layers: false,
+            view: true,
+            board: true,
         }
     }
 }

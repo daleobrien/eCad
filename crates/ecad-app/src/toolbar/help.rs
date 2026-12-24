@@ -55,7 +55,7 @@ impl ToolbarItem {
                 "Which layers show, which one you're working on, and how the others look."
             }
             ToolbarItem::ViewFromBelow => {
-                "Look at the board from underneath: mirrored, with the bottom copper nearest. Layers has Keep colours when flipped."
+                "Look at the board from underneath: mirrored, with the bottom copper nearest. From below, in Layers, sets its colours."
             }
             ToolbarItem::Check => {
                 "Check the design: open pins, clashing outputs, unpowered parts, and on the \

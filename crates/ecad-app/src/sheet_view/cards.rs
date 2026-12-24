@@ -1,7 +1,7 @@
 //! The inspector's shared building blocks: white rounded cards, folding
 //! headings, eyes that show or hide something on the sheet, small icon
-//! buttons, and the quiet summary text on a folded card's heading. Used by
-//! part details, the pin table and the Layers card.
+//! buttons, rows of choices, and the quiet summary text on a folded card's
+//! heading. How to use them: `docs/panel-design.md`.
 
 use super::help::help_tip;
 use super::*;
@@ -170,55 +170,22 @@ pub(crate) fn icon_button(
         })
 }
 
-/// A check box with `label` beside it: ticked and blue when `checked`.
-/// Clicking the box or its label does `act`.
-pub(crate) fn check_box(
-    id: impl Into<ElementId>,
-    label: &'static str,
-    checked: bool,
-    tip: &'static str,
-    cx: &Context<SheetView>,
-    act: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
-) -> Stateful<Div> {
-    let tick = div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .w(px(14.0))
-        .h(px(14.0))
-        .rounded(px(3.0))
-        .border_1()
-        .border_color(if checked { rgb(ACCENT) } else { rgb(BOX_EDGE) })
-        .bg(if checked {
-            rgb(ACCENT)
-        } else {
-            rgb(palette::WHITE)
-        })
-        .text_color(rgb(palette::WHITE))
-        .text_size(px(10.0))
-        .children(checked.then_some("✓"));
+/// The room an option's name takes, so every row's control starts in line.
+const NAME_W: f32 = 76.0;
+
+/// A row of a card of choices: its name, then its control. The pattern for
+/// every panel (`docs/panel-design.md`).
+pub(crate) fn option_row(name: &'static str, pick: impl IntoElement) -> Div {
     div()
-        .id(id)
         .flex()
         .items_center()
         .gap(px(6.0))
-        .px(px(2.0))
-        .rounded(px(4.0))
-        .text_sm()
-        .hover(|style| style.bg(rgb(HOVER_BG)))
-        .tooltip(help_tip(label, tip))
-        .child(tick)
-        .child(label)
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                cx.stop_propagation();
-                this.commit_edit(cx);
-                act(this, cx);
-                cx.notify();
-            }),
+        .child(
+            super::rules_panel::quiet(name.into())
+                .flex_none()
+                .w(px(NAME_W)),
         )
+        .child(pick)
 }
 
 /// An icon drawn `size` pixels square in `color`.

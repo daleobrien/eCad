@@ -11,6 +11,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
 - A new saved field: update `docs/file-formats.md`, bump the format revision,
   add a fixture in `crates/ecad-core/tests/fixtures` and a test in `tests/format.rs`.
+- Panels follow `docs/panel-design.md`.
 - User-facing changes go in `docs/using.md` (parts library: `docs/library.md`).
 - Every module starts with a `//!` doc saying what it holds; keep it accurate
   and write one for new files. That is the source map, not this file.
@@ -89,4 +90,5 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   activities and floating palettes are `activity.rs`, `palettes.rs`,
   `sheet_view/activity_bar.rs`, `sheet_view/palette_view.rs`.
 - App: the board's colour themes are `board_theme.rs`, picked in
-  `sheet_view/theme_menu.rs`, shown on `render/theme_sample.rs`.
+  `sheet_view/theme_menu.rs`, shown on `render/theme_sample.rs`. The Layers
+  activity's cards are `view_card.rs`, `layers_panel.rs` and `board_card.rs`.

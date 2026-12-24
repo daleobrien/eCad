@@ -233,6 +233,17 @@ impl BoardField {
             BoardField::Height => "Height",
         }
     }
+
+    /// What it is, for its tooltip.
+    pub(super) fn help(self) -> &'static str {
+        match self {
+            BoardField::Scale => {
+                "How many times its real size the board is drawn on the sheet. It's made the same size."
+            }
+            BoardField::Width => "How wide the board is, in millimetres.",
+            BoardField::Height => "How high the board is, in millimetres.",
+        }
+    }
 }
 
 /// An editable placement setting.

@@ -27,8 +27,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::cards::{card, fold_heading, summary};
-use super::engine_row::option_row;
+use super::cards::{card, fold_heading, option_row, summary};
 use super::rules_panel::quiet;
 use super::run_progress::{run_progress, Going, Stage};
 use super::segmented::{action_button_at, choice_icon, chooser, Choice};

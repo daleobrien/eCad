@@ -2,6 +2,8 @@
 //! [`LAYER_COUNTS`] (1, 2, 4 … 32). Which layers show is the Layers card's
 //! business (`layers_panel`).
 
+use super::cards::option_row;
+use super::help::help_tip;
 use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::board::LAYER_COUNTS;
@@ -20,29 +22,19 @@ impl SheetView {
             .into_iter()
             .map(|count| Choice::text(count.to_string(), count))
             .collect();
-        let mut column = div().flex().flex_col().gap(px(2.0)).child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .child(div().w(px(90.0)).text_sm().child("Layers"))
-                .child(chooser(
-                    cx,
-                    "layer-count",
-                    choices,
-                    board.layer_count,
-                    |this, count, cx| this.set_layer_count(count, cx),
-                )),
+        let help = if blocked {
+            "How many copper layers the board has. Fewer than those offered would leave copper with no layer."
+        } else {
+            "How many copper layers the board has."
+        };
+        let pick = chooser(
+            cx,
+            "layer-count",
+            choices,
+            board.layer_count,
+            |this, count, cx| this.set_layer_count(count, cx),
         );
-        if blocked {
-            column = column.child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(palette::TEXT_MUTED))
-                    .child("Fewer layers would leave copper with no layer."),
-            );
-        }
-        column
+        option_row("Layers", pick.tooltip(help_tip("Layers", help)))
     }
 
     /// Give the board `count` copper layers, if no copper would be lost.

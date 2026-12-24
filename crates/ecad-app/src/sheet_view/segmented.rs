@@ -291,6 +291,25 @@ pub(crate) fn action_button_at(
         )
 }
 
+/// A drop-down in the same style: one raised segment naming what's chosen,
+/// with a ▾. The caller puts its menu up when it's pressed.
+pub(crate) fn drop_down(name: &'static str, chosen: &'static str) -> Stateful<Div> {
+    strip(name).cursor_pointer().child(
+        segment(name, 0)
+            .px(px(SEGMENT_PAD))
+            .gap(px(6.0))
+            .bg(rgb(palette::WHITE))
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .child(chosen)
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(palette::TEXT_QUIET))
+                    .child("▾"),
+            ),
+    )
+}
+
 /// The control's rounded grey strip.
 fn strip(name: &'static str) -> Stateful<Div> {
     div()

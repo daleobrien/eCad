@@ -1,7 +1,10 @@
-//! The Colours row of the board's settings: a button naming the board's
+//! The Colours row of the Layers activity's View card: a button naming the board's
 //! colour theme, which drops down the themes with, beside them, an info
 //! panel on the one pointed at: what it's like and a small board drawn in it.
 
+use super::cards::option_row;
+use super::help::help_tip;
+use super::segmented::drop_down;
 use super::*;
 use crate::board_theme::BoardTheme;
 use crate::layer_look::LayerLook;
@@ -24,26 +27,11 @@ impl SheetView {
     pub(crate) fn theme_row(&self, cx: &mut Context<Self>) -> Div {
         let current = self.layer_look.theme;
         let open = self.theme_menu.is_some();
-        let button = div()
-            .id("board-theme")
-            .flex()
-            .items_center()
-            .gap(px(4.0))
-            .px(px(6.0))
-            .py(px(1.0))
-            .rounded(px(FIELD_RADIUS))
-            .border_1()
-            .border_color(rgb(palette::BORDER_LIGHT))
-            .bg(rgb(palette::WHITE))
-            .hover(|style| style.bg(rgb(palette::HOVER_BG)))
-            .text_sm()
-            .child(current.name())
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(palette::TEXT_QUIET))
-                    .child("▾"),
-            )
+        let button = drop_down("board-theme", current.name())
+            .tooltip(help_tip(
+                "Colours",
+                "The board's colour theme, for every drawing. Point at one in the list to see it.",
+            ))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
@@ -55,23 +43,16 @@ impl SheetView {
                 }),
             );
         let menu = self.theme_menu.map(|menu| self.theme_list(menu, cx));
-        div()
+        // Beside the button rather than under it: near the window's foot the
+        // menu moves up, and would cover the button. In a box of its own, as
+        // what floats takes no place in a row.
+        let pick = div()
             .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().w(px(90.0)).text_sm().child("Colours"))
-            // Beside the button rather than under it: near the window's foot
-            // the menu moves up, and would cover the button.
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(4.0))
-                    .child(button)
-                    // In a box of its own, as what floats takes no place in
-                    // a row.
-                    .child(div().children(menu)),
-            )
+            .items_start()
+            .gap(px(4.0))
+            .child(button)
+            .child(div().children(menu));
+        option_row("Colours", pick)
     }
 
     /// The themes to pick from, with the info panel beside them.

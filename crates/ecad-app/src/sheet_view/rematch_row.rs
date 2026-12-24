@@ -4,7 +4,9 @@
 //! angle), or that it may now make shorter
 //! ([`ecad_core::suggest::Rematch`]). It's there only while there are some.
 //! What a loosened option might shorten is offered once each time it's
-//! loosened, as most such routes are as short as they get.
+//! loosened, as most such routes are as short as they get. While Improve or
+//! Route's list is up it's dimmed and does nothing, rather than gone, so the
+//! cards below stay where they are.
 
 use std::rc::Rc;
 
@@ -38,10 +40,9 @@ impl SheetView {
     /// The button, how many vias stay in pads whatever it does, or nothing
     /// when every route matches.
     pub(crate) fn rematch_row(&self, cx: &mut Context<Self>) -> Option<Div> {
-        // Improve and Route's list are about the board as it was.
-        if self.improving.is_some() || self.candidates.is_some() {
-            return None;
-        }
+        // Improve and Route's list are about the board as it was, so it
+        // waits for them.
+        let waits = self.improving.is_some() || self.candidates.is_some();
         let found = self.rematch();
         let count = found.against() + found.shorter();
         if count == 0 && found.held == 0 {
@@ -55,11 +56,19 @@ impl SheetView {
                     0,
                     format!("Re-route {count} to match"),
                     false,
-                    |this, cx| this.reroute_to_match(cx),
+                    move |this, cx| {
+                        if !waits {
+                            this.reroute_to_match(cx);
+                        }
+                    },
                 )
                 .tooltip(super::help::help_tip(
                     "Re-route to match",
-                    "Lay again the routes that don't go by these options, or that they could now make shorter. Tracks drawn by hand stay.",
+                    if waits {
+                        "Finish with what Route or Improve found first: keep it, or put it away."
+                    } else {
+                        "Lay again the routes that don't go by these options, or that they could now make shorter. Tracks drawn by hand stay."
+                    },
                 )),
             )
         });
@@ -74,6 +83,7 @@ impl SheetView {
                 .flex()
                 .flex_col()
                 .gap(px(4.0))
+                .when(waits, |d| d.opacity(0.45))
                 .children(button)
                 .children(held),
         )

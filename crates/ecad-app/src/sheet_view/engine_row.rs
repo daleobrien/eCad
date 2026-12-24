@@ -162,7 +162,8 @@ impl SheetView {
     }
 
     /// The Options card's Engine row: one icon per engine and one for
-    /// Best of all, each named in its tooltip.
+    /// Best of all, each named in its tooltip, and under them that Route
+    /// doesn't go by it.
     pub(crate) fn engine_row(&self, cx: &mut Context<Self>) -> Div {
         let choices = engine::choices()
             .iter()
@@ -178,7 +179,12 @@ impl SheetView {
             self.route_engine,
             |this, id, cx| this.choose_route_engine(id, cx),
         );
-        option_row("Engine", pick)
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(option_row("Engine", pick))
+            .child(quiet("Route tries them all; other tools use this.".into()))
     }
 }
 

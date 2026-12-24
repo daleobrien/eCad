@@ -217,7 +217,9 @@ impl SheetView {
         // going, or a Sketch or suggestions already there.
         let swaps = !improving || self.job_going(super::swap_card::SWAPPING);
         let suggest = !improving || self.sketch.is_some() || self.suggesting.is_some();
-        card.child(self.routability_strip(routability))
+        // Three noughts say no more than "Nothing left to route."
+        let strip = (routability.unrouted > 0).then(|| self.routability_strip(routability));
+        card.children(strip)
             .child(self.connection_rows(connections, cx))
             .children(route)
             .children(improve)
@@ -418,10 +420,10 @@ impl SheetView {
             .min_w(px(0.0))
             .gap(px(4.0))
             .child(div().truncate().child(self.net_name(connection.net)))
-            .child(quiet(format!(
-                "{} → {}",
-                connection.from.label(),
-                connection.to.label()
+            .child(quiet(ends_text(
+                connection,
+                self.faces(connection),
+                self.board_from_below,
             )));
         let right = format!("{:.1} mm", connection.length());
         self.pick_row(
@@ -434,6 +436,19 @@ impl SheetView {
             inner,
             cx,
         )
+    }
+
+    /// The faces `c`'s two pads are on (`true` for the bottom), if each is
+    /// on one only.
+    fn faces(&self, c: &Connection) -> Option<(bool, bool)> {
+        let derived = self.derived();
+        let copper = derived.copper.as_ref()?;
+        let face = |end: &End| {
+            let mut pads = copper.pads.iter();
+            let pad = pads.find(|p| p.placement == end.placement && p.index == end.pad)?;
+            pad.drill.is_none().then_some(pad.bottom)
+        };
+        Some((face(&c.from)?, face(&c.to)?))
     }
 
     /// A row that picks `members` (indices into the list) when clicked
@@ -538,6 +553,31 @@ impl SheetView {
     }
 }
 
+/// `c`'s two pads: "U1.4 → R2.1". Two with the same name, as a reversible
+/// footprint's are, are told apart by their `faces`, else by where they are
+/// as the board is seen: "SW6.2 top → bottom", "SW6.2 left → right".
+fn ends_text(c: &Connection, faces: Option<(bool, bool)>, from_below: bool) -> String {
+    let (from, to) = (c.from.label(), c.to.label());
+    if from != to {
+        return format!("{from} → {to}");
+    }
+    let face = |bottom| if bottom { "bottom" } else { "top" };
+    let (x, y) = (c.to.at.x - c.from.at.x, c.to.at.y - c.from.at.y);
+    let (a, b) = match faces {
+        Some((a, b)) if a != b => (face(a), face(b)),
+        _ if x.abs() >= y.abs() => {
+            if (x > 0.0) != from_below {
+                ("left", "right")
+            } else {
+                ("right", "left")
+            }
+        }
+        _ if y > 0.0 => ("lower", "upper"),
+        _ => ("upper", "lower"),
+    };
+    format!("{from} {a} → {b}")
+}
+
 /// One of the routability numbers, with how it changed: green when it went
 /// down, red when up.
 fn tile(label: &'static str, value: String, change: Option<f64>) -> Div {
@@ -575,4 +615,47 @@ fn tile(label: &'static str, value: String, change: Option<f64>) -> Div {
                 .child(value)
                 .children(change),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    // `gpui::test` writes `#[test]`, which `super::*` would make itself.
+    use std::prelude::v1::test;
+
+    use super::*;
+
+    fn connection(to: &str, x: f64, y: f64) -> Connection {
+        let end = |reference: &str, at| End {
+            placement: Uuid::from_u128(1),
+            pad: 0,
+            reference: reference.into(),
+            number: 2,
+            at,
+        };
+        Connection {
+            net: 0,
+            from: end("SW6", Pt::new(0.0, 0.0)),
+            to: end(to, Pt::new(x, y)),
+        }
+    }
+
+    #[test]
+    fn pads_of_one_name_are_told_apart() {
+        let other = connection("U1", 5.0, 0.0);
+        assert_eq!(
+            ends_text(&other, Some((false, true)), false),
+            "SW6.2 → U1.2"
+        );
+        let across = connection("SW6", 5.0, 1.0);
+        let two_faces = ends_text(&across, Some((false, true)), false);
+        assert_eq!(two_faces, "SW6.2 top → bottom");
+        assert_eq!(
+            ends_text(&across, Some((true, true)), false),
+            "SW6.2 left → right"
+        );
+        assert_eq!(ends_text(&across, None, true), "SW6.2 right → left");
+        let up = connection("SW6", 1.0, 5.0);
+        assert_eq!(ends_text(&up, None, false), "SW6.2 lower → upper");
+        assert_eq!(ends_text(&up, None, true), "SW6.2 lower → upper");
+    }
 }

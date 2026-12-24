@@ -1270,8 +1270,11 @@ the same control: a grey strip with the chosen option raised in white.
   **crossings**, and their total straight-line **length** in millimetres.
   After moving a footprint each shows what the move changed (green ▼ better,
   red ▲ worse); while footprints are selected the numbers show above their
-  details, so they change as you drag. Below are the bundles, then the
-  connections in none, each with its net and pads. "To route" counts
+  details, so they change as you drag. With nothing left to route the card
+  leaves them out. Below are the bundles, then the
+  connections in none, each with its net and pads. Two pads of one name (a
+  reversible footprint has them) are told apart by side or place: "SW6.2
+  top → bottom", "SW6.2 left → right". "To route" counts
   connections, so a bundle row stands for several: it says how many
   ("U1 ⇄ U2 5 connections") and its ▸ opens it to list each one, set in
   beneath it (▾ closes it). Click one to light its net and look at it;
@@ -1624,7 +1627,7 @@ the same control: a grey strip with the chosen option raised in white.
   **Options** card, chooses how the router finds its way for the tools
   that route one way (Tab, Fix faulty, Suggest, Sketch, Paint, Re-route,
   Nudge, the mini-toolbar); Route tries every engine, the chosen one
-  first, so it wins a tie. **Topological** (the default) finds a way
+  first, so it wins a tie (a line under the row says so). **Topological** (the default) finds a way
   through the free space between copper and pulls it tight; it can follow a
   sketch and use vias. **Maze** searches a fine grid (0.1 mm) round the
   two ends on every layer, taking a via where one fits, and searches the
@@ -1670,7 +1673,8 @@ the same control: a grey strip with the chosen option raised in white.
   even one you put there yourself. The card says how many vias must stay in
   pads. A route with no other way stays as it was, and the line under the
   Connections list says why; nothing that was joined is left open. Changing
-  the engine or Push aside offers nothing. It's also **Re-route to match
+  the engine or Push aside offers nothing. While Route's list or Improve's
+  board is up it's dimmed, until you keep that or put it away. It's also **Re-route to match
   options** in ⌘K.
 - The panel you had open (Route, say) and which of its cards and folds
   were open, Options included, come back when you open the drawing again:

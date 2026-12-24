@@ -1048,6 +1048,10 @@ fn routes_are_laid_again_to_match_the_options_as_one_undo(cx: &mut TestAppContex
         view.choose_board_style(Style::AnyAngle, cx);
         assert!(counts(view).1 > 0);
         assert!(view.rematch_row(cx).is_some());
+        view.start_improve(cx);
+        assert!(view.improving.is_some());
+        assert!(view.rematch_row(cx).is_some(), "still there, dimmed");
+        view.dismiss_improve();
     });
     run(cx);
     let any = view.update(cx, |view, cx| {

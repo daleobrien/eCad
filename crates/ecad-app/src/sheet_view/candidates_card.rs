@@ -626,6 +626,7 @@ pub(crate) fn route_button(
         .bg(rgb(palette::WHITE))
         .overflow_hidden()
         .cursor_pointer()
+        .text_sm()
         .text_color(rgb(palette::INK))
         .hover(|s| s.border_color(rgb(palette::ACCENT)));
     if let Some((part, running)) = filled {

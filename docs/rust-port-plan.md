@@ -2774,3 +2774,13 @@ history.
 - The Connections card's "To make: ×2.5 · 3–4 days · …" line is gone (`cost_line`): it didn't say what the figures were relative to. The **Cost and lead time** card, in the Cost activity, has them with that explained.
 - No saved field.
 - Tests: none new; the figures' own are in `ecad-core/tests/cost.rs`.
+
+### 2026-12-24 — The Route panel, tidied
+
+- **Re-route … to match** is dimmed, and does nothing, while Improve or Route's list is up; it was hidden, so everything below jumped (`rematch_row`).
+- A line under the **Engine** row says Route tries every engine and the other tools use the one chosen.
+- A connection between two pads of one name says which is which, by face, else by place as the board is seen: "SW6.2 top → bottom" (`connections_panel::ends_text`).
+- With nothing left to route the Connections card leaves out To route, Crossings and Length, all 0.
+- Route, Resume and Stop have the same size of text as the buttons beside them (`candidates_card::route_button`).
+- No saved field.
+- Tests: `connections_panel.rs` (`pads_of_one_name_are_told_apart`), `edit_tests.rs` (`routes_are_laid_again_to_match_the_options_as_one_undo`).

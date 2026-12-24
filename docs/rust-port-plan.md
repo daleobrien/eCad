@@ -2697,3 +2697,13 @@ history.
 - The cases are the same for all four. `quick` on the laptop was still running when this was committed. On the 8 or 9 boards both sides had finished, none breaking a rule, before → after: Topological open 439 → 417 (ratio 0.940), vias 862 → 799; Maze 322 → 320 (0.992), 964 → 900; PathFinder 215 → 225 (1.068), 990 → 927; Route 180 → 181 (1.117), 1391 → 1107. CPU time is the same. PathFinder's and Route's worse boards (`moco-rd501`, `ESP-Hiro`, `sc14cvmdect-devboard`) are not looked at yet, and `core` hasn't been run.
 - No saved field.
 - Tests: `tests/doubled_vias.rs` (`two_routes_to_one_pad_share_a_via_outside_it`, `laying_a_route_again_never_leaves_one_at_its_via_loose`, `a_shared_via_joins_the_right_one_of_two_stacked_pads`), `suggest/tests.rs` (`a_route_ending_at_a_taken_up_routes_via_goes_with_it`).
+
+### 2026-12-24 — PathFinder keeps its own ways
+
+- The full `quick` run (26 boards; `zx-sizif-128` is killed before and after) showed PathFinder worse for ending its routes at shared vias: open 390 → 415, 12 boards worse and 3 better. Its ways are settled together, and one laid elsewhere takes room the others were settled round. So they're left as they are, and `engine::share_vias` is gone; only a connection PathFinder hands to Maze may still end at a shared via.
+- `quick` against the commit before vias were shared, before → after. PathFinder: open 390 → 385, 1,714 → 1,707 vias. Topological: 670 → 639 (ratio 0.922), 1,918 → 1,754. Maze: 523 → 517 (1.015), 1,925 → 1,839. Route: 346 → 347 (1.003), 2,628 → 2,323 vias and 42,808 → 41,751 mm; 6 boards better and 5 worse. CPU time no higher for any.
+- Rules broken: none, but for one by Maze on `Z280-SBC` (copper too close), which it didn't break before. Route, which tries Maze too, breaks none there.
+- 36Keys: PathFinder is back to 93 vias; Route is 67 as before.
+- `core` hasn't been run, nor `baseline.json` written again.
+- No saved field.
+- Tests: none new.

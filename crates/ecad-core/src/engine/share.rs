@@ -7,6 +7,10 @@
 //! cost less, is it found again to that via; kept when it has fewer vias
 //! and does cost less. A via inside the end pad is the end already
 //! ([`crate::request::pad_via`]).
+//!
+//! PathFinder's own ways are left as its rounds settled them: one ended at a
+//! via instead takes room the others were settled round, and more are left
+//! open (`quick`: 415, against 385).
 
 use super::{Job, RouteEngine};
 use crate::board::Via;

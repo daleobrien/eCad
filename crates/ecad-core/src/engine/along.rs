@@ -50,23 +50,3 @@ pub fn route_along(
     };
     Ok(share::fewer_vias(&job, engine, request, steer, laying))
 }
-
-/// `laying`, a way for `request` found some other way than by
-/// [`route_along`], ended at a via of its net beside an end pad where that
-/// saves one, as `route_along` does.
-pub(crate) fn share_vias(
-    router: &Router,
-    setup: &Setup,
-    style_of: impl Fn(usize) -> Style + Sync,
-    request: Request,
-    steer: Steer<'_>,
-    laying: Laying,
-) -> Laying {
-    let job = Job {
-        router,
-        setup,
-        style_of: &style_of,
-    };
-    let engine = steer.engine.unwrap_or_else(default_engine);
-    share::fewer_vias(&job, engine, request, steer, laying)
-}

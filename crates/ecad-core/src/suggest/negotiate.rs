@@ -18,7 +18,7 @@ use crate::board::{Track, Via};
 use crate::connections::End;
 use crate::copper_index::Item;
 use crate::engine::neck::may_narrow;
-use crate::engine::{self, board_pitch, share_vias, Ask, Going, Job, Run, Settled, MAZE};
+use crate::engine::{self, board_pitch, Ask, Going, Job, Run, Settled, MAZE};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::laid::Laying;
@@ -191,11 +191,7 @@ pub(super) fn negotiated_while(
                     &mut pours,
                     request,
                     runs,
-                )
-                .map(|laying| {
-                    let style = style_of(&drawing, &netlist);
-                    share_vias(laid, &board_setup, style, request, maze, laying)
-                });
+                );
                 let found = plan_connection_with(
                     laid, &drawing, footprints, &netlist, &mut pours, request, direct, None,
                 );

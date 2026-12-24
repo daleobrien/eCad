@@ -20,7 +20,6 @@ mod tests;
 mod thread;
 mod topo;
 
-pub(crate) use along::share_vias;
 pub use along::{route_along, route_with};
 pub use best::{laying_cost, Best, BEST};
 pub use demand::{Demand, DemandMap};

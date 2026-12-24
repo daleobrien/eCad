@@ -106,7 +106,8 @@ impl SheetView {
             (May::Laid, What::Board) => false,
             // A swap can move nets that aren't selected.
             (May::Pins, What::Selected) => false,
-            (May::Pins, _) => more,
+            // Improve swaps them, wherever Route stops.
+            (May::Pins, _) => true,
         }
     }
 
@@ -158,13 +159,42 @@ impl SheetView {
         self.start_route_until(self.route_choice.until, cx);
     }
 
-    /// **Improve routing** (⌘K): the same, but no stopping after Route.
+    /// **Improve**, the button and ⌘K: better the board as it is, a route
+    /// at a time, whatever Stop after says; only the routes selected, if
+    /// any are.
     pub(crate) fn start_improve(&mut self, cx: &mut Context<Self>) {
-        let until = match self.route_choice.until {
-            Until::Route => Until::Improve,
-            further => further,
+        let scope = self.improve_scope();
+        self.start_improving(Effort::Quick, scope, cx);
+    }
+
+    /// What Improve may do: take up the routes selected and no others, else
+    /// all of them, with pins swapped if they may be.
+    fn improve_scope(&self) -> Scope {
+        let selected = self.selected_routes();
+        let all = selected.is_empty();
+        Scope {
+            wanted: (!all).then(Vec::new),
+            routes: (!all).then_some(selected),
+            afresh: false,
+            swaps: all && self.route_choice.pins,
+        }
+    }
+
+    /// The Improve button, with routes to improve and no run listed.
+    pub(super) fn improve_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let act = |this: &mut Self, cx: &mut Context<Self>| this.start_improve(cx);
+        let title = if self.selected_routes().is_empty() {
+            "Improve"
+        } else {
+            "Improve selected"
         };
-        self.start_route_until(until, cx);
+        let tip = (
+            title.to_string(),
+            "Better the board as it is: route what's open, then change a route at a time until nothing helps. With tracks or parts selected, only their routes. Nothing changes until you keep it.",
+        );
+        self.can_better().then(|| {
+            action_icon("improve", Icon::StopImprove, Look::Plain, tip, cx, act).into_any_element()
+        })
     }
 
     fn start_route_until(&mut self, until: Until, cx: &mut Context<Self>) {
@@ -298,9 +328,9 @@ impl SheetView {
             (false, _) => "Laid routes: they stay when it stops after Route",
         };
         let pins = match (self.may_matters(May::Pins), self.route_what()) {
+            (true, _) if self.route_choice.until == Until::Route => "Pins: Improve may swap pins and gates that can, where that routes better; Route alone doesn't. The swaps go on the schematic, to review",
             (true, _) => "Pins: swap pins and gates that can, where that routes better. The swaps go on the schematic, to review",
-            (false, What::Selected) => "Pins: they stay with Selected, as a swap can move other nets",
-            (false, _) => "Pins: they stay when it stops after Route",
+            (false, _) => "Pins: they stay with Selected, as a swap can move other nets",
         };
         let may = toggles(
             cx,

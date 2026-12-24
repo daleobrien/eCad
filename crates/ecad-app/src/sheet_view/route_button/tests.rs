@@ -116,7 +116,23 @@ fn stopping_after_route_lists_the_ways_unless_routes_are_taken_up(cx: &mut TestA
 #[gpui::test]
 fn a_selected_track_is_laid_again_and_the_others_left(cx: &mut TestAppContext) {
     let view = view(cx);
+    view.update(cx, |view, cx| {
+        assert!(view.improve_button(cx).is_none(), "no routes yet");
+    });
     route_all(&view, cx);
+    view.update(cx, |view, cx| {
+        // Improve is there though Route stops after Route.
+        assert_eq!(view.route_label(), None);
+        assert!(view.improve_button(cx).is_some());
+        view.route_choice.pins = true;
+        assert_eq!(view.improve_scope().routes, None);
+        assert!(view.improve_scope().swaps);
+        view.start_improve(cx);
+        assert!(view.improving.as_ref().unwrap().only_improves());
+        assert!(view.improve_button(cx).is_none(), "a run is listed");
+        view.dismiss_improve();
+        view.route_choice.pins = false;
+    });
     view.update(cx, |view, _| {
         let route = view.board_ref().unwrap().routes[0].clone();
         view.board_selection = HashSet::from([route.tracks[0]]);
@@ -124,7 +140,9 @@ fn a_selected_track_is_laid_again_and_the_others_left(cx: &mut TestAppContext) {
         view.route_choice.what = What::Selected;
         assert_eq!(view.route_label().as_deref(), Some("Route again"));
         let own: HashSet<Uuid> = route.tracks.iter().chain(&route.vias).copied().collect();
-        assert_eq!(view.route_scope().routes, Some(own));
+        assert_eq!(view.route_scope().routes, Some(own.clone()));
+        let improve = view.improve_scope();
+        assert_eq!((improve.routes, improve.swaps), (Some(own), false));
         view.route_choice.laid = false;
         assert_eq!(view.route_label(), None);
     });

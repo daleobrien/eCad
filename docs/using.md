@@ -342,7 +342,7 @@ The window has these parts besides the canvas and the toolbar.
 - **Activities.** Each activity's body holds these cards; the section named is where its features are described:
   - **Library**: the parts and footprints list (The library).
   - **Layers**: the board's settings and the Layers card (The PCB).
-  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Re-route to match, Swap all, Sketch, Paint layer, Trim Dead Copper, Shorten Tracks, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Improve, Re-route to match, Swap all, Sketch, Paint layer, Trim Dead Copper, Shorten Tracks, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the Pours card (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -777,8 +777,8 @@ and with it the pin under it on its twin.
 With nothing picked on the board, the Connections card lists under
 **Swaps** the swaps that would leave fewer connections crossing, or as
 few but shorter, and the whole board better (see below), up to five of
-them, and by how much, short: "R3 1↔2", "−2 crossings · −4.1
-mm". The ⇄ button makes it: the schematic's pins
+them on a line each: "R3 1↔2", with what it gains most in green ("−2
+crossings"), and an amber **!** if it deletes tracks; hover it for all of it. The ⇄ button makes it: the schematic's pins
 are renumbered (a gate swap trades the two units), the wiring stays where
 it is, and the board's connections follow, as one undo.
 
@@ -788,7 +788,7 @@ a copy of the board: where it deletes tracks, what it opens is routed
 again, every engine every way, and the whole board must be better for it
 (rules broken, then connections open, then length, vias and bends). One
 that wouldn't be isn't shown. The list fills in as they're checked
-("Checking 3 of 10…"), starting again when the board changes; when none
+("Checking 3 of 10…", and "…" on the tab), starting again when the board changes; when none
 passes it says so. **Swap all**, in the **Actions** card, is still there then: several swaps
 together can help where none does on its own.
 
@@ -800,7 +800,7 @@ every engine every way, and keeps that only if the whole board is better
 for it (rules broken, then connections open, then length, vias and
 bends): all of them together, or else one at a time. Tracks drawn or
 changed by hand stay, so a swap that would delete those may still be
-listed when it's done. While it works, the list shows how
+listed when it's done. While it works, the Swaps tab opens and shows how
 far it's got: the swap it's on is highlighted, and those it's done with
 drop off the top. All are highlighted while it routes a whole round
 together. **Stop** stands where Swap all was, and leaves the board as it
@@ -1268,14 +1268,17 @@ the same control: a grey strip with the chosen option raised in white.
   caught.
 - The **Connections** card in the **Route** activity (click the board itself) shows how
   routable the placement is: connections still **to route**, how many
-  **crossings**, and their total straight-line **length** in millimetres.
-  After moving a footprint each shows what the move changed (green ▼ better,
-  red ▲ worse); while footprints are selected the numbers show above their
-  details, so they change as you drag. With nothing left to route the card
-  leaves them out. Below are the bundles, then the
-  connections in none, each with its net and pads. Two pads of one name (a
+  are **crossed**, and their total straight-line length in millimetres, at the
+  right of its heading. After moving a footprint each shows what the move
+  changed (green ▼ better, red ▲ worse); while footprints are selected the
+  numbers show above their details, so they change as you drag. Under the
+  heading are tabs, each with how many it lists: **Open** (what's still to
+  route), **Lengths** (when a net has one to keep to), **Swaps** and
+  **Nudges**. A list too long for the card scrolls inside it, with a bar at
+  its right; at its end the wheel goes on scrolling the panel. **Open** has
+  the bundles, then the connections in none, each with its net and pads. Two pads of one name (a
   reversible footprint has them) are told apart by side or place: "SW6.2
-  top → bottom", "SW6.2 left → right". "To route" counts
+  T → B" (top to bottom), "SW6.2 left → right". The tab counts
   connections, so a bundle row stands for several: it says how many
   ("U1 ⇄ U2 5 connections") and its ▸ opens it to list each one, set in
   beneath it (▾ closes it). Click one to light its net and look at it;
@@ -1290,7 +1293,7 @@ the same control: a grey strip with the chosen option raised in white.
   spacing, so it reopens the same way.
 - **Lengths.** When a net has a longest **Length**, a **Shortest** or
   **Pairs with** another (set in its net card on the schematic), the
-  Connections card lists it under **Lengths**: a bar filling towards the
+  Connections card has a **Lengths** tab with it: a bar filling towards the
   limit (blue while routing, green when the net is done, red past its
   longest, amber short of its shortest, which is marked on the bar) with
   the routed and limit lengths, and for each differential pair both nets' routed
@@ -1460,7 +1463,7 @@ the same control: a grey strip with the chosen option raised in white.
   is, and moved 1 or 2 mm each way, staying on the board, clear of other
   parts' courtyards on its face, and clear of other nets' tracks and vias.
   Click a nudge to see it as a ghost (the part's pads where they'd go, and
-  their connections); **Move** makes it, as one undo. Pin and gate swaps
+  their connections); its tick (✓) makes it, as one undo. Pin and gate swaps
   are listed the same way under **Swaps** (see Pin and gate swaps).
 - **Candidates.** **Route** routes the connections with every engine, each
   in every order that suits it: **Shortest first** (short hops take the
@@ -1554,8 +1557,8 @@ the same control: a grey strip with the chosen option raised in white.
     connections. Where Improve already routes everything there's less to
     gain.
   - **May change**: **laid routes** (on to begin with), which may be taken
-    up and laid again to make room, and **pins** (off to begin with):
-    pins and gates that can swap, as **Swaps** lists, judged by
+    up and laid again to make room, and **pins** (off to begin with;
+    Route alone never swaps them): pins and gates that can swap, as **Swaps** lists, judged by
     routing them. One that makes no difference to what's chosen is dimmed:
     with Whole board laid routes always change, and with Selected pins
     never do, as a swap can move other nets.
@@ -1567,8 +1570,16 @@ the same control: a grey strip with the chosen option raised in white.
   With nothing for it to do it's dimmed, and its tooltip says why. What came
   of an action ("Routed 3.", or why it did nothing) shows under the buttons
   for a few seconds, longer for a long one, then goes. In ⌘K, **Route, as
-  chosen in the card** is the button, **Improve routing** is the same but
-  goes on to Improve at least, and there's one to change each choice.
+  chosen in the card** is the button, **Improve routing** is the Improve
+  button, and there's one to change each choice.
+- **Improve.** The icon after Route (a dashed way round over a straight one,
+  as in Stop after) betters the board as it is, wherever **Stop after** is
+  set: it routes what's open, then changes a route at a time until nothing
+  helps. With tracks, vias or parts selected it changes only their routes and
+  swaps no pins. Laid routes always may change; pins swap if they're on in
+  **May change**. It's there once there are routes, and runs in the card as
+  below. Route's own Improve and Combine differ: they first try every engine
+  every way, for a better board to start from.
 - **When Route works on a copy.** Stopping after Route with nothing to take
   up gives the list of ways above. Anything more works on a copy of the
   board: the card shows the board now beside the best found so far, and
@@ -1654,7 +1665,7 @@ the same control: a grey strip with the chosen option raised in white.
   **Options** card, chooses how the router finds its way for the tools
   that route one way (Tab, Fix faulty, Suggest, Sketch, Paint, Re-route,
   Nudge, the mini-toolbar); Route tries every engine, the chosen one
-  first, so it wins a tie. **Topological** (the default) finds a way
+  first, so it wins a tie. **Best of all** is the default. **Topological** finds a way
   through the free space between copper and pulls it tight; it can follow a
   sketch and use vias. **Maze** searches a fine grid (0.1 mm) round the
   two ends on every layer, taking a via where one fits, and searches the
@@ -1664,9 +1675,8 @@ the same control: a grey strip with the chosen option raised in white.
   cheapest (shortest, fewest vias and bends, least pushed aside, as
   Route's Compare reckons it), so it takes about as long as both together;
   a sketch or painted layer is followed by Topological alone. The row
-  shows a picture for each (a triangle cut into triangles for
-  Topological, a path over a grid of dots for Maze, a star for Best of
-  all), named in its tooltip. The choice is remembered for next time in the app, not
+  shows a picture for each (a star for Best of all, a triangle cut into
+  triangles for Topological, a path over a grid of dots for Maze), named in its tooltip. The choice is remembered for next time in the app, not
   saved with the drawing. A connection that's cheaper through a copper pour
   still joins through the pour, whichever engine is chosen.
 - **One via for two routes.** Where an earlier route has a via on its way

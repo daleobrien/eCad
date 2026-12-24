@@ -2832,3 +2832,17 @@ history.
 - What came of the last action goes after a few seconds, 4 and a bit more per letter, from when it can first be seen (`note_fade.rs`, `SheetView::time_note`); in the details of a selected track too, which show the same note.
 - With nothing to do Route is dimmed and its tooltip says why (`route_button::route_why_not`), where a line stood in its place. That some vias must stay in pads is in the tooltip of Vias in pads.
 - No saved field. Tests: `route_button/tests.rs`.
+
+### 2026-12-25 — Connections in tabs, Best of all first
+
+- The Connections card has a tab each for Open, Lengths (when there are any), Swaps and Nudges (`connections_panel::Tab`, `segmented::tabs`), with counts; the three number boxes are a line in its heading (`routability_line`; the boxes stay above a selected footprint's details). Swap all opens the Swaps tab. A swap is one line (`swap_card::swap_text`), the rest in its tooltip.
+- A long list scrolls in the card with a bar (`scroll_box.rs`), in place of "Show all". The connections are a `uniform_list`, so only the rows seen are made. The bar can't be dragged.
+- Best of all is first in the Engine row (`engine::choices`) and the app's default (`route_engine::chosen`). The core's own default, for the server, the eval and tools that steer, is still Topological.
+- No new saved field; `connections_all` is no longer used and written `false`. Tests: `scroll_box.rs`, `edit_tests.rs`, `route_engine.rs`.
+
+### 2026-12-25 — Improve has its own button
+
+- Improve is an icon after Route (`route_button::improve_button`, with Stop after's own `Icon::StopImprove`), and ⌘K's Improve routing is the same: `Effort::Quick`, the search from the board as it is with no Route before it, whatever Stop after says. It keeps to the routes selected, if any (`improve_scope`). Its run is one stage, named Improve.
+- May change's pins now matters wherever Route stops, as Improve goes by it.
+- The action buttons are 26 px wide, 3 apart, so nine fit in a row.
+- No saved field. Tests: `route_button/tests.rs`.

@@ -22,8 +22,6 @@ pub(crate) struct OpenCards {
     pub(crate) pours: bool,
     /// Whether the board's details show the Connections card open.
     pub(crate) connections: bool,
-    /// Whether the Connections card lists every row, not just the first.
-    pub(crate) connections_all: bool,
     /// Whether Route's table of ways is open (folded away at first; not
     /// saved).
     pub(crate) other_ways: bool,
@@ -54,7 +52,6 @@ impl Default for OpenCards {
             check_waived: false,
             pours: true,
             connections: true,
-            connections_all: false,
             other_ways: false,
             details: false,
             placement: false,

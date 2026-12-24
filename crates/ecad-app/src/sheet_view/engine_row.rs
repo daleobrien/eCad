@@ -164,8 +164,8 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The Options card's Engine row: one icon per engine and one for
-    /// Best of all, each named in its tooltip. Route tries them all.
+    /// The Options card's Engine row: one icon for Best of all, then
+    /// one per engine, each named in its tooltip. Route tries them all.
     pub(crate) fn engine_row(&self, cx: &mut Context<Self>) -> Div {
         let choices = engine::choices()
             .iter()

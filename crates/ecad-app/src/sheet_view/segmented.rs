@@ -126,6 +126,25 @@ pub(crate) fn toggles<T: Copy + 'static>(
     control
 }
 
+/// Tabs: every choice side by side, sharing the whole width, with `current`
+/// raised. `on` is called with the one picked.
+pub(crate) fn tabs<T: Copy + PartialEq + 'static>(
+    cx: &Context<SheetView>,
+    name: &'static str,
+    choices: Vec<Choice<T>>,
+    current: T,
+    on: impl Fn(&mut SheetView, T, &mut Context<SheetView>) + 'static,
+) -> Stateful<Div> {
+    let on: Choose<T> = Rc::new(on);
+    let mut control = strip(name);
+    for (index, choice) in choices.into_iter().enumerate() {
+        let raised = choice.value == current;
+        let part = choice_segment(cx, name, index, choice, raised, 2.0, &on);
+        control = control.child(part.flex_grow(1.0).justify_center());
+    }
+    control
+}
+
 /// The segment for one choice: raised in white, or lit under the pointer,
 /// with its tooltip if it has one. `pad` is the room either side of it.
 fn choice_segment<T: Copy + 'static>(

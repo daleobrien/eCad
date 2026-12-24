@@ -89,6 +89,9 @@ impl SheetView {
             show_topo: false,
             lay_note: None,
             note_timed: None,
+            connections_tab: Default::default(),
+            connections_scroll: Default::default(),
+            connections_list: gpui::UniformListScrollHandle::new(),
             note_turn: 0,
             reflow: Default::default(),
             suggesting: None,
@@ -390,7 +393,7 @@ impl SheetView {
             waived: self.open.check_waived,
             pours: self.open.pours,
             connections: self.open.connections,
-            connections_all: self.open.connections_all,
+            connections_all: false,
             routing_options: self.open.routing_options,
         }
     }
@@ -414,7 +417,6 @@ impl SheetView {
         self.open.check_waived = cards.waived;
         self.open.pours = cards.pours;
         self.open.connections = cards.connections;
-        self.open.connections_all = cards.connections_all;
         self.open.routing_options = cards.routing_options;
     }
 

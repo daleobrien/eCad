@@ -1,13 +1,13 @@
 //! Placement nudges (P6) in the Connections card: **Nudges** lists small
 //! moves or turns of parts that leave the connections crossing less, or
 //! shorter. Click one to see it as a ghost on the board (the footprint
-//! where it would go, and its connections); **Move** makes it, as one
+//! where it would go, and its connections); its tick makes it, as one
 //! undo. See [`ecad_core::nudges`].
 
 use std::rc::Rc;
 
+use super::cards::icon_button;
 use super::rules_panel::quiet;
-use super::segmented::action_button_at;
 use super::*;
 use ecad_core::nudges::{self, Nudge};
 
@@ -15,12 +15,9 @@ use ecad_core::nudges::{self, Nudge};
 /// connections from there.
 pub(crate) type PlacementGhost = (ecad_core::BoardPlacement, Footprint, Vec<(Pt, Pt)>);
 
-/// Nudges listed.
-const SHOWN: usize = 5;
-
 impl SheetView {
     /// The nudges the board suggests now (worked out once per change).
-    fn nudge_suggestions(&self) -> Rc<Vec<Nudge>> {
+    pub(super) fn nudge_suggestions(&self) -> Rc<Vec<Nudge>> {
         let derived = self.derived();
         let mut cached = derived.nudges.borrow_mut();
         cached
@@ -53,25 +50,14 @@ impl SheetView {
         Some((nudge.placement.clone(), footprint, nudge.lines.clone()))
     }
 
-    /// The Connections card's Nudges, when there are any worth making.
-    pub(crate) fn nudges_section(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// The Connections card's Nudges: those worth making.
+    pub(crate) fn nudges_list(&self, cx: &mut Context<Self>) -> Div {
         let found = self.nudge_suggestions();
+        let mut out = div().flex().flex_col().gap(px(3.0));
         if found.is_empty() {
-            return None;
+            return out.child(quiet("No small move would help.".into()));
         }
-        let mut out = div()
-            .flex()
-            .flex_col()
-            .gap(px(3.0))
-            .pt(px(4.0))
-            .child(
-                div()
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Nudges"),
-            )
-            .child(quiet("Click one to see it on the board.".into()));
-        for (i, nudge) in found.iter().take(SHOWN).enumerate() {
+        for (i, nudge) in found.iter().enumerate() {
             let id = nudge.placement.id;
             let shown = self.nudge_shown == Some(id);
             let what = nudge.clone();
@@ -80,12 +66,13 @@ impl SheetView {
                 .flex()
                 .flex_col()
                 .flex_1()
+                .min_w(px(0.0))
                 .px(px(4.0))
                 .rounded(px(3.0))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(palette::HOVER_BG_PALE)))
                 .child(div().text_sm().child(nudge.text.clone()))
-                .child(quiet(nudge.gain()))
+                .child(quiet(nudge.gain()).truncate())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.nudge_shown = (this.nudge_shown != Some(id)).then_some(id);
                     cx.notify();
@@ -93,16 +80,24 @@ impl SheetView {
             if shown {
                 row = row.bg(rgb(palette::ACTIVE_BG));
             }
-            out = out.child(div().flex().items_center().gap(px(6.0)).child(row).child(
-                action_button_at(cx, "nudge", i, "Move", false, move |this, cx| {
-                    this.make_nudge(&what, cx)
-                }),
-            ));
+            let make = icon_button(
+                ("nudge", i),
+                Icon::Check,
+                false,
+                "Make this move",
+                cx,
+                move |this, cx| this.make_nudge(&what, cx),
+            );
+            out = out.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(row)
+                    .child(make),
+            );
         }
-        if found.len() > SHOWN {
-            out = out.child(quiet(format!("{} more", found.len() - SHOWN)));
-        }
-        Some(out)
+        out
     }
 
     fn make_nudge(&mut self, nudge: &Nudge, cx: &mut Context<Self>) {

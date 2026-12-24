@@ -4,15 +4,15 @@
 
 use std::fs;
 
-use ecad_core::engine::{self, RouteEngine};
+use ecad_core::engine::{self, RouteEngine, BEST};
 
 use crate::paths;
 
 /// The file in the state folder that names the engine chosen.
 const CHOSEN_FILE: &str = "engine.txt";
 
-/// The id of the engine chosen last time; the default engine's if none
-/// was, or it's no longer known.
+/// The id of the engine chosen last time; Best of all's if none was, or
+/// it's no longer known.
 pub(crate) fn chosen() -> &'static str {
     let text = paths::state_dir()
         .and_then(|dir| fs::read_to_string(dir.join(CHOSEN_FILE)).ok())
@@ -34,7 +34,9 @@ pub(crate) fn remember(id: &str) {
 /// known engine's id. Grid, which Maze replaced, reads as Maze.
 fn id_in(text: &str) -> &'static str {
     let id = text.lines().next().unwrap_or_default().trim();
-    engine::by_id(if id == "grid" { "maze" } else { id }).id()
+    let id = if id == "grid" { "maze" } else { id };
+    let known = engine::choices().iter().find(|e| e.id() == id);
+    known.map_or(BEST.id(), |e| e.id())
 }
 
 /// What `tool` (one that steers its routes: Sketch, Paint, Nudge, pairs)
@@ -51,13 +53,13 @@ mod tests {
     use ecad_core::engine::{MAZE, TOPOLOGICAL};
 
     #[test]
-    fn the_file_names_a_known_engine_or_the_default() {
+    fn the_file_names_a_known_engine_or_best_of_all() {
         assert_eq!(id_in("grid\n"), "maze");
         assert_eq!(id_in("maze\n"), "maze");
         assert_eq!(id_in("best\n"), "best");
         assert_eq!(id_in("  topo  \nmore"), "topo");
-        assert_eq!(id_in("no-such-engine\n"), "topo");
-        assert_eq!(id_in(""), "topo");
+        assert_eq!(id_in("no-such-engine\n"), "best");
+        assert_eq!(id_in(""), "best");
     }
 
     #[test]

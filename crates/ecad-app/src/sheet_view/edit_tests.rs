@@ -1079,14 +1079,29 @@ fn the_route_panel_opens_as_it_was_left(cx: &mut TestAppContext) {
     let saved = first.update(cx, |view, _| {
         assert!(view.open.routing_options, "open to begin with");
         view.open.routing_options = false;
-        view.open.connections_all = true;
         view.activity = crate::activity::Activity::Route;
         (*view.drawing_to_save()).clone()
     });
     let again = view(saved, cx);
     again.update(cx, |view, _| {
         assert!(!view.open.routing_options);
-        assert!(view.open.connections_all);
         assert_eq!(view.activity, crate::activity::Activity::Route);
+    });
+}
+
+#[gpui::test]
+fn swap_all_shows_its_list_and_a_tab_change_drops_the_nudge(cx: &mut TestAppContext) {
+    use super::connections_panel::Tab;
+    let view = view(crossed(), cx);
+    view.update(cx, |view, cx| {
+        assert_eq!(view.connections_tab, Tab::Open);
+        view.nudge_shown = Some(Uuid::new_v4());
+        view.show_connections_tab(Tab::Open, cx);
+        assert!(view.nudge_shown.is_some(), "the same tab");
+        view.start_swap_all(cx);
+        assert_eq!(view.connections_tab, Tab::Swaps);
+        assert_eq!(view.swaps_count(cx), "…");
+        assert!(view.nudge_shown.is_none());
+        view.stop_routing();
     });
 }

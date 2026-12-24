@@ -204,8 +204,9 @@ pub struct Cards {
     pub waived: bool,
     /// The board's Pours card.
     pub pours: bool,
-    /// The board's Connections card, and whether it lists every row.
+    /// The board's Connections card.
     pub connections: bool,
+    /// No longer used: the card's list scrolls. Always written `false`.
     pub connections_all: bool,
     /// The Route activity's Options card (track angles, engine and so on).
     pub routing_options: bool,

@@ -25,6 +25,18 @@ use ecad_core::swaps::{self, Suggestion};
 /// Swaps listed.
 pub(super) const SHOWN: usize = 5;
 
+/// What a swap or a nudge gains, in green.
+pub(super) fn gain_pill(gain: String) -> Div {
+    div()
+        .flex_none()
+        .px(px(5.0))
+        .rounded(px(8.0))
+        .text_xs()
+        .text_color(rgb(palette::SUCCESS))
+        .bg(rgb(palette::SUCCESS_BG))
+        .child(gain)
+}
+
 impl SheetView {
     /// The swaps the ratsnest suggests now (worked out once per change),
     /// whether or not the whole board is better for them.
@@ -127,31 +139,40 @@ impl SheetView {
         self.swap_stage.lock().ok().and_then(|s| s.clone())
     }
 
-    /// The Connections card's Swaps, when there are any worth making.
-    pub(crate) fn swaps_section(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let found = self.swap_suggestions();
-        let going = self.job_going(SWAPPING);
-        if found.is_empty() && !going {
-            return None;
+    /// How many swaps are worth making, for the Swaps tab: "2…" while
+    /// there are more to check.
+    pub(crate) fn swaps_count(&self, cx: &mut Context<Self>) -> String {
+        if self.job_going(SWAPPING) {
+            return "…".into();
         }
-        let mut out = div().flex().flex_col().gap(px(3.0)).pt(px(4.0)).child(
-            div()
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child("Swaps"),
-        );
-        if going {
-            return Some(match self.swapping_at() {
+        let found = self.swap_suggestions();
+        if found.is_empty() {
+            return "0".into();
+        }
+        match self.worthy_swaps(&found, cx) {
+            (worthy, Some(_)) if worthy.is_empty() => "…".into(),
+            (worthy, Some(_)) => format!("{}…", worthy.len()),
+            (worthy, None) => worthy.len().to_string(),
+        }
+    }
+
+    /// The Connections card's Swaps: those worth making.
+    pub(crate) fn swaps_list(&self, cx: &mut Context<Self>) -> Div {
+        let mut out = div().flex().flex_col().gap(px(3.0));
+        if self.job_going(SWAPPING) {
+            return match self.swapping_at() {
                 Some(stage) => self.swaps_at_work(out, &stage.list, stage.at),
                 None => out,
-            });
+            };
+        }
+        let found = self.swap_suggestions();
+        if found.is_empty() {
+            return out.child(quiet("No swap would help.".into()));
         }
         let (worthy, checking) = self.worthy_swaps(&found, cx);
         for (i, worthy) in worthy.iter().enumerate() {
             let suggestion = &worthy.swap;
-            let text = self.swap_text(suggestion);
-            // "U1 6↔23 · U2 9↔24", the gain and what it deletes under it,
-            // the buttons beside.
+            let text = self.swap_text(i, suggestion);
             let mut row = div().flex().items_center().gap(px(6.0)).child(text);
             let tip = if suggestion.rips() {
                 "Make this swap on the schematic, deleting the tracks it would leave on the wrong net"
@@ -187,25 +208,37 @@ impl SheetView {
             }
             None => None,
         };
-        Some(out.children(line.map(quiet)))
+        out.children(line.map(quiet))
     }
 
-    /// A swap's row: "U1 6↔23 · U2 9↔24", with the gain and what it deletes
-    /// under it.
-    fn swap_text(&self, suggestion: &Suggestion) -> Div {
+    /// Swap `index`'s row: "U1 6↔23 · U2 9↔24", a mark if it deletes
+    /// tracks, and what it gains; all of it in the tooltip.
+    fn swap_text(&self, index: usize, suggestion: &Suggestion) -> Stateful<Div> {
+        let short = swaps::short(&self.drawing, &suggestion.swap);
         let ripped = suggestion.rip_short();
+        let gain = suggestion.gain_short();
+        let said = [short.clone(), gain.clone(), ripped.clone()];
+        let said: Vec<String> = said.into_iter().filter(|s| !s.is_empty()).collect();
+        // The first of "−2 crossings · −4.1 mm" is the one that counts.
+        let first = gain.split(" · ").next().unwrap_or_default().to_string();
         div()
+            .id(("swap-text", index))
             .flex()
-            .flex_col()
+            .items_center()
+            .gap(px(4.0))
             .flex_1()
             .min_w(px(0.0))
-            .child(
+            .text_xs()
+            .tooltip(super::help::help_tip(said.join(", "), ""))
+            .child(div().flex_1().min_w(px(0.0)).truncate().child(short))
+            .children((!ripped.is_empty()).then(|| {
                 div()
-                    .text_sm()
-                    .child(swaps::short(&self.drawing, &suggestion.swap)),
-            )
-            .child(quiet(suggestion.gain_short()))
-            .children((!ripped.is_empty()).then(|| quiet(ripped)))
+                    .flex_none()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(palette::WARNING))
+                    .child("!")
+            }))
+            .children((!first.is_empty()).then(|| gain_pill(first)))
     }
 
     /// The list while Swap all works down it: the swap it's on (all, when
@@ -216,7 +249,7 @@ impl SheetView {
         for (i, suggestion) in list.iter().enumerate().skip(from).take(SHOWN) {
             let on = at.is_none_or(|at| at == i);
             out = out.child(
-                self.swap_text(suggestion)
+                self.swap_text(i, suggestion)
                     .flex_none()
                     .px(px(6.0))
                     .py(px(2.0))
@@ -377,6 +410,8 @@ impl SheetView {
         // As the first save would, which would leave the swaps behind.
         self.keep_footprints();
         self.lay_note = None;
+        // Where it shows how far it's got.
+        self.show_connections_tab(super::connections_panel::Tab::Swaps, cx);
         let drawing = self.drawing.clone();
         let footprints = self.derived().footprints.clone();
         let engines = engine_order(self.route_engine());

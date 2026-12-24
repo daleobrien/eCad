@@ -89,11 +89,11 @@ pub fn engines() -> &'static [&'static dyn RouteEngine] {
     &ENGINES
 }
 
-/// What the Engine row offers: every engine, then Best of all (each
-/// connection routed by every engine, the cheapest kept).
-static CHOICES: [&dyn RouteEngine; 3] = [&TOPOLOGICAL, &MAZE, &BEST];
+/// What the Engine row offers: Best of all (each connection routed by every
+/// engine, the cheapest kept), then every engine.
+static CHOICES: [&dyn RouteEngine; 3] = [&BEST, &TOPOLOGICAL, &MAZE];
 
-/// What the Engine row offers, in order: every engine, then Best of all.
+/// What the Engine row offers, in order: Best of all, then every engine.
 pub fn choices() -> &'static [&'static dyn RouteEngine] {
     &CHOICES
 }

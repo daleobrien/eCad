@@ -1,7 +1,7 @@
 //! The Route activity's Actions card, between Options and Connections:
 //! every button that does something to the whole board or what's picked.
 //! The Route button ([`super::route_button`]) and after it, in the same row,
-//! the others, all icons, those there's something for: Re-route to match
+//! the others, all icons, those there's something for: Improve, Re-route to match
 //! ([`super::rematch_row`]), Swap all, Sketch, Paint layer, Trim Dead
 //! Copper ([`super::trim_copper`]), Shorten Tracks, Fix faulty and
 //! Select none, with how many it would do on its corner. While a run is
@@ -16,8 +16,11 @@ use super::cards::{card, small_icon};
 use super::rules_panel::quiet;
 use super::*;
 
-/// How wide and high the buttons are: eight fit in a row.
-const ACTION_SIZE: f32 = 28.0;
+/// How wide and high the buttons are, and the room between: nine fit in a
+/// row.
+const ACTION_WIDTH: f32 = 26.0;
+const ACTION_HEIGHT: f32 = 28.0;
+const ACTION_GAP: f32 = 3.0;
 
 impl SheetView {
     /// The Actions card.
@@ -36,7 +39,7 @@ impl SheetView {
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap(px(4.0))
+                .gap(px(ACTION_GAP))
                 .children(buttons)
         });
         card()
@@ -61,6 +64,7 @@ impl SheetView {
         // going, or a Sketch already there.
         let improving = self.improving.is_some();
         let mut out: Vec<AnyElement> = Vec::new();
+        out.extend(self.improve_button(cx));
         out.extend(self.rematch_button(cx));
         if !improving || self.job_going(super::swap_card::SWAPPING) {
             out.extend(self.swap_all_button(cx));
@@ -121,7 +125,7 @@ impl SheetView {
             let act = |this: &mut Self, cx: &mut Context<Self>| this.trim_dead_copper(cx);
             action_icon("trim-copper", Icon::Trim, Look::Plain, tip, cx, act).into_any_element()
         });
-        let shorten = self.can_shorten().then(|| {
+        let shorten = self.can_better().then(|| {
             let tip = (
                 "Shorten Tracks".to_string(),
                 "Lay the selected tracks' routes again where that's shorter, or every route with none selected. Nothing changes until you keep it.",
@@ -217,7 +221,8 @@ pub(super) fn action_icon(
         .id(id)
         .relative()
         .flex_none()
-        .size(px(ACTION_SIZE))
+        .w(px(ACTION_WIDTH))
+        .h(px(ACTION_HEIGHT))
         .cursor_pointer()
         // Only an icon shows; say what it is to VoiceOver and the like.
         .role(gpui::Role::Button)

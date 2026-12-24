@@ -24,12 +24,7 @@ impl SheetView {
         if found.is_empty() {
             return None;
         }
-        let mut section = div().flex().flex_col().gap(px(3.0)).child(
-            div()
-                .text_sm()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child("Lengths"),
-        );
+        let mut section = div().flex().flex_col().gap(px(3.0));
         for net in found
             .iter()
             .filter(|n| n.limit.is_some() || n.min.is_some())

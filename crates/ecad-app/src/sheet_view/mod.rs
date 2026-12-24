@@ -97,6 +97,7 @@ mod route_lay;
 mod route_plan;
 mod routing_job;
 mod run_progress;
+mod scroll_box;
 mod tab_stops;
 pub(crate) use job_notice::on_job_notice_clicked;
 mod rules_classes;
@@ -301,6 +302,11 @@ pub struct SheetView {
     /// How the Actions card's last action went, for a few seconds
     /// (`note_fade.rs`).
     lay_note: Option<String>,
+    /// Which of the Connections card's lists shows, and how far they're
+    /// scrolled: its connections, and the others.
+    connections_tab: connections_panel::Tab,
+    connections_list: gpui::UniformListScrollHandle,
+    connections_scroll: gpui::ScrollHandle,
     /// The note whose time is running, and how many have been timed.
     note_timed: Option<String>,
     note_turn: usize,

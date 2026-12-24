@@ -68,19 +68,36 @@ impl Improving {
     fn doing(&self) -> &'static str {
         match self.job.doing() {
             _ if self.shortens() => "Shortening",
+            _ if self.only_improves() => "Improving",
             None | Some(Doing::Routing) => "Trying every way",
             Some(Doing::Improving) => "Improving",
             Some(Doing::Breeding) => "Combining the best",
         }
     }
 
+    /// Whether it's Improve by itself, with no Route before it.
+    pub(super) fn only_improves(&self) -> bool {
+        self.job.asked().effort == Effort::Quick && !self.shortens()
+    }
+
+    /// What it was started as.
+    fn name(&self) -> &'static str {
+        if self.shortens() {
+            "Shorten Tracks"
+        } else if self.only_improves() {
+            "Improve"
+        } else {
+            "Route"
+        }
+    }
+
     /// Its stages, as far as it goes.
     fn stages(&self) -> Vec<Stage> {
         let asked = self.job.asked();
-        if self.shortens() {
+        if self.shortens() || self.only_improves() {
             let status = self.job.status();
             return vec![Stage {
-                name: "Shorten",
+                name: self.name(),
                 share: 1.0,
                 part: status.done as f32 / status.total.max(1) as f32,
                 over: self.complete,
@@ -93,6 +110,7 @@ impl Improving {
         ];
         let stages = match asked.effort {
             Effort::Route => 1,
+            // Quick is one stage, above.
             Effort::Quick | Effort::Routed => 2,
             Effort::Thorough => 3,
         };
@@ -123,9 +141,9 @@ impl SheetView {
         routed || !self.derived().connections.list.is_empty()
     }
 
-    /// Whether the Actions card has Shorten Tracks: with routes to lay again
+    /// Whether the Actions card has Improve and Shorten Tracks: with routes to lay again
     /// and no run listed.
-    pub(super) fn can_shorten(&self) -> bool {
+    pub(super) fn can_better(&self) -> bool {
         self.improving.is_none() && self.board_ref().is_some_and(|b| !b.routes.is_empty())
     }
 
@@ -217,6 +235,8 @@ impl SheetView {
             self.run_routing_at(
                 if improving.shortens() {
                     "Shortening"
+                } else if improving.only_improves() {
+                    "Improving"
                 } else {
                     "Routing"
                 },
@@ -274,7 +294,7 @@ impl SheetView {
             improving.fits = self.drawing.clone();
             return;
         }
-        let dropped = dropped_note(improving.shortens(), improving.job.found().is_some());
+        let dropped = dropped_note(improving.name(), improving.job.found().is_some());
         self.dismiss_improve();
         self.lay_note = Some(match self.lay_note.take() {
             Some(said) => format!("{said} {dropped}"),
@@ -518,8 +538,7 @@ fn shortened_note(found: &Improved) -> String {
 
 /// What's said when a change to the drawing drops a run, with a better board
 /// `found` or not.
-fn dropped_note(shortens: bool, found: bool) -> String {
-    let name = if shortens { "Shorten Tracks" } else { "Route" };
+fn dropped_note(name: &str, found: bool) -> String {
     if found {
         format!("The board changed, so the better one {name} found was dropped.")
     } else {

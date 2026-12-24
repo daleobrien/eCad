@@ -32,11 +32,9 @@ impl SheetView {
             .board_ref()
             .and_then(|board| board.placements.iter().find(|p| p.id == id))
             .map(|placement| match field {
-                PlacementField::Rotation => {
-                    format!("{:.1}", placement.rotation.to_degrees().rem_euclid(360.0))
-                }
-                PlacementField::X => format!("{:.3}", placement.offset.x),
-                PlacementField::Y => format!("{:.3}", placement.offset.y),
+                PlacementField::Rotation => super::board_multi::degrees(placement.rotation),
+                PlacementField::X => super::net_edit::number(placement.offset.x),
+                PlacementField::Y => super::net_edit::number(placement.offset.y),
             })
             .unwrap_or_default();
         self.drag = Drag::Idle;

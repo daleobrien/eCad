@@ -2886,3 +2886,11 @@ history.
 - Past four layers the pour's Layer is a stepper (`segmented::stepped`): there's no room for more beside its name.
 - A stitching suggestion holds only for the fills it was worked out from. It used to stay up, rings and all, after the pour's net or layer changed.
 - No saved field.
+
+### 2026-12-25 — The PCB's details laid out by the panel guide
+
+- `details_card.rs` has the pieces: a card that folds (which are shut is `OpenCards::details_shut`, not saved), a row with a narrower name as this panel is 280 px wide, X and Y on one row, a layer picked, and the Actions card. The guide has a section on it.
+- A footprint's details are in `footprint_details.rs`, from `panels.rs`: its own card, the pad picked, Actions, and last the whole board's routability, which was above them. Free or Locked is Moving, as Position is now X and Y. Numbers have no trailing zeros.
+- Tracks and vias (`copper_panel.rs`): the net is in the heading, what can't be changed is at the foot, and a track's corners are a row each. Re-route, Sketch, Paint layer and a piece's Split here and Delete are icons; Re-route is faint, saying why, where the button used to go. New icons `Reroute` and `SplitTrack`.
+- The same for several footprints, Arrange (on the schematic too), keep-outs, the footprint drawing tools and what they drew, and pads near holes. The drawing tools' hints are in their buttons' tooltips, so the pad tools, with nothing to set, have no card.
+- No saved field.

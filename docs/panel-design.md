@@ -38,6 +38,19 @@ can match it. Names in `code` are the pieces to build with, in
 - Too many to show at once: a drop-down (`segmented::drop_down`), or a
   stepper for numbers, which `chooser` makes by itself.
 
+## The details on the right
+
+The details of what's selected follow the same rules, 280 px wide, so names
+take 66 px (`details_card::detail_row`):
+
+- The first card is named for the thing (**U2**, **Track**, **Via**), with its
+  net at the right of the heading. A part of it picked (a pad, a piece of the
+  track) has the next card, then Actions, then lists (corners), and what's
+  about the whole board last.
+- A place is one row, X then Y with a comma between, and a size one row with ×
+  (`details_card::pair_row`). A number's unit is quiet, after its box.
+- More than four layers beside a name are a stepper (`details_card::layer_pick`).
+
 ## Lists
 
 - Rows are small text, 22 px high, the whole row clickable.

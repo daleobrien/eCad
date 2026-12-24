@@ -305,7 +305,7 @@ move the whole part. Typing "R12" or "R?" on a reference sets its prefix and num
 a pin's number or name to edit that one.
 
 In the panels' cards (a part's details, Placement, the Board settings, a
-track's, via's or pad's numbers, Arrange, the title block and the rest),
+footprint's, track's, via's or pad's numbers, Arrange, the title block and the rest),
 **Tab** keeps what you typed and moves to the next field down, with its text
 selected so typing replaces it; **⇧Tab** goes back up. From the last field it
 wraps round to the first. (While routing on the board, **Tab** still lays the
@@ -466,16 +466,17 @@ Properties:
     on the schematic it moves by whole grid steps and its wires stretch to
     follow. One ⌘Z puts them back.
 - **Several footprints** — select more than one on the PCB to see them
-  together ("4 footprints · SW1–SW4"): their **Side** (neither raised when
-  they differ; pick one for all), their **Rotation** (or *Mixed*; type a
-  number of degrees for all), their **Footprint**, chosen for all in the
-  Library activity, and **Arrange**, as above, which starts at a 19.05 mm
+  together ("4 footprints · SW1–SW4"): their **Footprint**, chosen for all in the
+  Library activity, their **Side** (neither raised when they differ; pick one
+  for all), their **Rotation** (or *Mixed*; type a number of degrees for all),
+  whether they're locked (**Moving**), and **Arrange**, as above, which starts at a 19.05 mm
   pitch for key switches. Tracks don't follow footprints that move.
 - **PCB** — shown when you click on the board. Clicking the board itself shows
-  the same counts, then its settings (scale, width, height, layers); clicking a footprint, track or
-  via shows only that item's details (a footprint's side, rotation and
-  position, or the via or track below). A footprint's **Position** is
-  **Free** or **Locked**: a locked one stays where it is when dragged,
+  the same counts (its settings are in the Layers activity); clicking a
+  footprint, track or via shows cards for that item. A footprint's is named by
+  its reference (**U2**) and has its footprint, **Side**, **Position** (X, then
+  Y, in millimetres), **Rotation** and **Moving**. Click a card's heading to
+  fold it away. **Moving** is **Free** or **Locked**: a locked one stays where it is when dragged,
   turned or moved with the arrow keys (with others selected, they move
   and it stays), placement nudges never suggest moving it, and a
   suggested fix won't move it. Typing its X, Y or rotation still moves
@@ -1087,14 +1088,14 @@ the same control: a grey strip with the chosen option raised in white.
 - Clicking on a pad also picks the pad. Its net lights up: a cyan ring round
   every pad on the net (bolder on the one picked) and a glow along the tracks
   and vias joined to them on the board, and the net's wires, labels and pins
-  in orange on the schematic, on every sheet. The PCB's details show the pad's
-  number, pin, the copper layers it's on (Top, Bottom, or for a
-  through-hole pad all of them, with its hole), net and how many other pads
-  it's joined to, and its routing:
-  how many of its net's connections are left (and how many from this pad),
-  **Re-route its track(s)** to lay the tracks ending on it again with the
-  new router (one undo), and **Suggest**, **Sketch** and **Paint layer**
-  for its net's connections (not the whole footprint's). Clicking a wire, net
+  in orange on the schematic, on every sheet. The PCB's details show a card for
+  the pad, named by its number and pin, with its net: the copper layers it's on
+  (for a through-hole pad all of them, with its hole) and how many other pads
+  it's joined to. Its **Actions** card says how many of its net's connections
+  are left (and how many from this pad), and has icons for **Re-route**, to lay
+  the tracks ending on it again with the new router (one undo; faint when there
+  are none), and **Sketch** and **Paint layer**. **Suggest routes** in ⌘K works
+  on its net's connections too (not the whole footprint's). Clicking a wire, net
   label or pin on the schematic picks its net the same way, lighting its pads
   and copper on the board. Clicking elsewhere, or **Esc**, puts it away.
 - Click a track or via to select it (**shift/⌘** toggles) — it gets a blue halo
@@ -1108,14 +1109,15 @@ the same control: a grey strip with the chosen option raised in white.
   let go. It moves in steps of 0.5 mm from where it was (0.1 mm with
   **Option**); one undo puts it all back. A via in a pad is dragged with
   the footprint instead.
-- With one track or via selected, the PCB details show it: a via's X, Y, pad
-  diameter and drill, or a track's length, layer (the same chooser as the
-  toolbar's), width
-  and each corner's X and Y, all editable in place (clicking a track or via
+- With one track or via selected, the PCB details show it: a via's position,
+  pad diameter and drill, or a track's layer (the same chooser as the
+  toolbar's) and width, and in a **Corners** card where each corner is, all
+  editable in place (clicking a track or via
   opens the details). A drill must be smaller than its pad.
-- The details also say which **net** it's on, whether the new router laid
-  it (drag it to re-route) or it was drawn by hand, and how many of its
-  net's connections are left to route. **Re-route** lays a laid route, or
+- The card's heading says which **net** it's on, and its foot how long a track
+  is and whether the new router laid it (drag it to re-route) or it was drawn
+  by hand. **Actions** says how many of its net's connections are left to
+  route. **Re-route** there (faint when it can't) lays a laid route, or
   a hand-drawn run of tracks and vias from one pad to another (no
   branches), again with the new router (one undo). It takes the old copper
   away first: if the pads are then joined anyway (by a pour round them),
@@ -1129,8 +1131,9 @@ the same control: a grey strip with the chosen option raised in white.
   via at its end) can be re-routed too: it's laid again only when there's
   a cheaper way into the pour (a shorter stub, a via beside the pad or in
   it), and taken away when the pour now reaches the pad itself; when it's
-  already the cheapest way the note says nothing changed. **Suggest**, **Sketch** and **Paint layer** are there too, and with
-  a track or via selected they work on its net's connections. Suggest also
+  already the cheapest way the note says nothing changed. **Sketch** and **Paint layer** are
+  there too, and with a track or via selected they, and **Suggest routes** in
+  ⌘K, work on its net's connections. Suggest also
   lays the selected tracks' routes again: it works them out as if the old
   tracks weren't there, and accepting the new way takes the old track away.
 - **Route** in the PCB toolbar (or **Route Tracks** in ⌘K) starts the
@@ -1159,8 +1162,8 @@ the same control: a grey strip with the chosen option raised in white.
   allow (0.6 mm with a 0.3 mm hole, or their least if bigger). **Esc** or
   **Via** again puts the tool away; each via is its own undo.
 - **Blind and buried vias.** On a board of four or more layers, a selected
-  via's details show what kind it is and the layers it goes **From** and
-  **To**. Set one end to an inner layer for a blind via (from a face to an
+  via's card has the layers it goes **From** and **To**, and says at its foot
+  what kind it is. Set one end to an inner layer for a blind via (from a face to an
   inner layer) or both for a buried one (between inner layers only); set
   them back to the top and bottom for a through via. It joins only the
   layers it spans, so other copper may pass over or under it on the rest,
@@ -1215,9 +1218,10 @@ the same control: a grey strip with the chosen option raised in white.
   handles. Drag a handle to move that corner, or press a piece of the track
   and drag to slide that piece across (its neighbours stretch; the track's
   ends keep their place with a short leg). Pressing a piece also picks it:
-  its details offer its own **Piece width** (it becomes a track of its own),
-  **Delete** (or the Delete key) to take just that piece out, and **Split
-  here** to cut the track in two where you clicked.
+  its own card has its **Width** (it becomes a track of its own),
+  and **Actions** has **Split here**, to cut the track in two where you
+  clicked, and **Delete the piece** (or the Delete key), to take just that
+  piece out.
 - Tracks tidy themselves the same way as wires, after routing and after
   editing a track's corners or width: on each layer, tracks of the same width
   that duplicate, overlap or meet end to end become one (not where a pad, via
@@ -1297,7 +1301,7 @@ the same control: a grey strip with the chosen option raised in white.
   layer: for parts, the top or bottom layer means parts on that side), and
   for each of **Tracks**, **Vias**, **Pours** and **Parts** whether it
   **Keeps out** or **Allows** them; drag its corners to reshape it, and the
-  bin takes it away. The routers (Route, Suggest, Re-route, Sketch) go
+  bin in its **Actions** takes it away. The routers (Route, Suggest, Re-route, Sketch) go
   round one that keeps tracks out and put no via in one that keeps vias
   out; pours fill round one that keeps pours out; placement nudges don't
   move a part into one that keeps parts out. Anything inside one that it
@@ -1309,7 +1313,8 @@ the same control: a grey strip with the chosen option raised in white.
   are **crossed**, and their total straight-line length in millimetres, at the
   right of its heading. After moving a footprint each shows what the move
   changed (green ▼ better, red ▲ worse); while footprints are selected the
-  numbers show above their details, so they change as you drag. Under the
+  numbers show in a **Whole board** card under their details, so they change as
+  you drag. Under the
   heading are tabs, each with how many it lists: **Open** (what's still to
   route), **Lengths** (when a net has one to keep to), **Swaps** and
   **Nudges**. A list too long for the card scrolls inside it, with a bar at
@@ -1757,10 +1762,11 @@ the same control: a grey strip with the chosen option raised in white.
 - Sketch, Paint, Nudge and pair routing need an engine that can follow a
   sketch. With Maze chosen they use Topological instead, and their status
   line says so ("Sketch uses the Topological engine").
-- Properties edits the selected footprint's side (Top/Bottom),
-  rotation, and X/Y.
+- Properties edits the selected footprint's side (Top/Bottom), position and
+  rotation.
 - **Pads clear of holes.** When a footprint's bare holes come within one
-  of its copper pads (a reversible hot-swap socket's do), Properties says so, with **Notch pads clear of holes**: each such pad gets a
+  of its copper pads (a reversible hot-swap socket's do), Properties
+  says so in a **Pads near holes** card, with **Notch pads clear of holes**: each such pad gets a
   round notch cut out round the hole, the hole's radius plus the fab's
   least gap from a hole to copper (**Hole to track**, 0.28 mm by default).
   The footprint is saved to the library, so every placement of it is

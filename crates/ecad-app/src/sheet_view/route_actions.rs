@@ -141,7 +141,7 @@ impl SheetView {
 
     /// **Sketch** and **Paint layer**, blue while in hand, but not while
     /// suggestions show.
-    fn sketch_icons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn sketch_icons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if self.suggesting.is_some() && !self.candidates_listed() {
             return Vec::new();
         }

@@ -178,6 +178,11 @@ const NAME_W: f32 = 76.0;
 /// A row of a card of choices: its name, then its control. The pattern for
 /// every panel (`docs/panel-design.md`).
 pub(crate) fn option_row(name: &'static str, pick: impl IntoElement) -> Div {
+    named_row(name, NAME_W, pick)
+}
+
+/// [`option_row`] with `width` of room for its name.
+pub(super) fn named_row(name: impl Into<String>, width: f32, pick: impl IntoElement) -> Div {
     div()
         .flex()
         .items_center()
@@ -185,7 +190,7 @@ pub(crate) fn option_row(name: &'static str, pick: impl IntoElement) -> Div {
         .child(
             super::rules_panel::quiet(name.into())
                 .flex_none()
-                .w(px(NAME_W)),
+                .w(px(width)),
         )
         .child(pick)
 }

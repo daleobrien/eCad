@@ -1,13 +1,11 @@
 //! What a selected track or via is part of, and ways to route it, in its
-//! details: the net it's on, whether the new router laid it (drag it to
-//! re-route) or it was drawn by hand, and buttons to lay it again with the
-//! new router (**Re-route**), and the Actions card's Suggest, Sketch
-//! and Paint layer, which with a track selected work on its net's
-//! connections. A picked pad gets the same: its net, its connections left,
-//! **Re-route** for the tracks ending on it, and Suggest, Sketch and Paint
-//! layer for its net.
+//! details: whether the router laid it or it was put there by hand, and its
+//! Actions card: **Re-route** lays it again, and Sketch and Paint layer, as
+//! in the Route activity, work on its net's connections; with a piece of a
+//! track picked, Split here and Delete too. A picked pad has the same, with
+//! **Re-route** for the tracks ending on it.
 
-use super::segmented::action_button;
+use super::route_actions::{action_icon, Look};
 use super::*;
 use ecad_core::suggest::{reroute_using, Reroute};
 use ecad_core::{Board, PadSite};
@@ -181,11 +179,9 @@ impl SheetView {
         out
     }
 
-    /// The routing part of the picked pad's details: its net's
-    /// connections left, the ones from the pad, **Re-route** for the
-    /// tracks ending on it, and Suggest, Sketch and Paint layer for its
-    /// net.
-    pub(crate) fn pad_routing(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// The picked pad's Actions card, if it's on a net: Re-route for the
+    /// tracks ending on it, and Sketch and Paint layer for its net.
+    pub(crate) fn pad_actions(&self, cx: &mut Context<Self>) -> Option<Div> {
         let pad = self.picked_pad_site()?;
         let net = pad.net?;
         let derived = self.derived();
@@ -202,50 +198,32 @@ impl SheetView {
                     || (c.to.placement == pad.placement && c.to.pad == pad.index)
             })
             .count();
-        let quiet = |text: String| {
-            div()
-                .text_sm()
-                .text_color(rgb(palette::TEXT_QUIET))
-                .child(text)
+        let left = match (on_net.len(), from_pad) {
+            (0, _) => "Nothing left to route on this net.".into(),
+            (n, 0) => format!("{n} left to route on this net, none from this pad."),
+            (n, m) => format!("{n} left to route on this net, {m} from this pad."),
         };
-        let mut section = div()
-            .flex()
-            .flex_col()
-            .gap(px(3.0))
-            .mt(px(4.0))
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::BOLD)
-                    .child("Routing"),
-            )
-            .child(quiet(match (on_net.len(), from_pad) {
-                (0, _) => "Nothing left to route on this net.".into(),
-                (n, 0) => format!("{n} left to route on this net, none from this pad."),
-                (n, m) => format!("{n} left to route on this net, {m} from this pad."),
-            }));
-        let reroutes = self.pad_reroutes();
-        if !reroutes.is_empty() {
-            let label = match reroutes.len() {
-                1 => "Re-route its track",
-                _ => "Re-route its tracks",
-            };
-            section = section.child(div().flex().gap(px(6.0)).mt(px(2.0)).child(action_button(
-                cx,
-                "pad-reroute",
-                label,
-                false,
-                move |this, cx| {
-                    let list = this.pad_reroutes();
-                    this.reroute_all(list, cx);
-                },
-            )));
-        }
-        section = section.child(self.suggest_or_sketch(cx));
-        if let Some(note) = self.lay_note.clone() {
-            section = section.child(quiet(note));
-        }
-        Some(section)
+        let reroute = match self.pad_reroutes().is_empty() {
+            true => (
+                Look::Off,
+                "No routes that can be laid again end on this pad.",
+            ),
+            false => (Look::Plain, "Lay the tracks ending on this pad again."),
+        };
+        let reroute = action_icon(
+            "pad-reroute",
+            Icon::Reroute,
+            reroute.0,
+            ("Re-route".to_string(), reroute.1),
+            cx,
+            |this, cx| {
+                let list = this.pad_reroutes();
+                this.reroute_all(list, cx);
+            },
+        );
+        let mut buttons = vec![reroute.into_any_element()];
+        buttons.extend(self.sketch_icons(cx));
+        Some(self.details_actions(buttons, Some(left), cx))
     }
 
     /// The routes of the tracks selected, to lay again (each once).
@@ -265,65 +243,88 @@ impl SheetView {
         out
     }
 
-    /// The routing part of a lone selected track's or via's details.
-    pub(crate) fn copper_routing(&self, board: &Board, id: Uuid, cx: &mut Context<Self>) -> Div {
-        let derived = self.derived();
-        let net = self.copper_net(id);
-        let left = net.map_or(0, |n| {
-            derived
-                .connections
-                .list
-                .iter()
-                .filter(|c| c.net == n)
-                .count()
-        });
+    /// Whether the router laid track or via `id`, or it was put there by hand.
+    pub(super) fn copper_laid(&self, board: &Board, id: Uuid) -> &'static str {
         let laid = board
             .routes
             .iter()
             .any(|r| (r.tracks.contains(&id) || r.vias.contains(&id)) && r.intact(board));
-        let is_track = board.tracks.iter().any(|t| t.id == id);
-        let status = if laid {
-            "Laid by the router: drag it to re-route."
-        } else if is_track {
-            "Drawn by hand."
+        if laid {
+            "laid by the router"
+        } else if board.tracks.iter().any(|t| t.id == id) {
+            "drawn by hand"
         } else {
-            "Placed by hand."
-        };
-        let mut buttons = div().flex().flex_wrap().gap(px(6.0)).mt(px(2.0));
-        if is_track && self.reroutable(board, id).is_some() {
-            buttons = buttons.child(action_button(
-                cx,
+            "placed by hand"
+        }
+    }
+
+    /// The Actions card of a lone selected track or via: Re-route for a
+    /// track, Sketch and Paint layer for its net, then what can be done to
+    /// the track's `piece`, if one is picked.
+    pub(super) fn copper_actions(
+        &self,
+        board: &Board,
+        id: Uuid,
+        piece: Option<TrackPiece>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let derived = self.derived();
+        let left = self.copper_net(id).map(|n| {
+            let list = &derived.connections.list;
+            match list.iter().filter(|c| c.net == n).count() {
+                0 => "Nothing left to route on this net.".to_string(),
+                n => format!("{n} left to route on this net."),
+            }
+        });
+        let mut buttons = Vec::new();
+        if board.tracks.iter().any(|t| t.id == id) {
+            let (look, help) = match self.reroutable(board, id) {
+                Some(_) => (Look::Plain, "Lay this track's route again."),
+                None => (
+                    Look::Off,
+                    "Only for tracks that run from one pad to another, with no branches.",
+                ),
+            };
+            let reroute = action_icon(
                 "track-reroute",
-                "Re-route",
-                false,
+                Icon::Reroute,
+                look,
+                ("Re-route".to_string(), help),
+                cx,
                 move |this, cx| this.reroute_track(id, cx),
-            ));
+            );
+            buttons.push(reroute.into_any_element());
         }
-        let quiet = |text: String| {
-            div()
-                .text_sm()
-                .text_color(rgb(palette::TEXT_QUIET))
-                .child(text)
-        };
-        let mut section = div()
-            .flex()
-            .flex_col()
-            .gap(px(3.0))
-            .child(quiet(status.into()));
-        if net.is_some() {
-            section = section.child(quiet(match left {
-                0 => "Nothing left to route on this net.".into(),
-                1 => "1 connection left to route on this net.".into(),
-                n => format!("{n} connections left to route on this net."),
-            }));
+        buttons.extend(self.sketch_icons(cx));
+        if piece.is_some() {
+            let split = action_icon(
+                "piece-split",
+                Icon::SplitTrack,
+                Look::Plain,
+                (
+                    "Split here".to_string(),
+                    "Make two tracks of it, parted where you clicked.",
+                ),
+                cx,
+                |this, cx| this.split_at_piece(cx),
+            );
+            let delete = action_icon(
+                "piece-delete",
+                Icon::Trash,
+                Look::Plain,
+                (
+                    "Delete the piece".to_string(),
+                    "Takes out the picked piece; the rest of the track stays.",
+                ),
+                cx,
+                |this, cx| {
+                    this.delete_track_piece();
+                    cx.notify();
+                },
+            );
+            buttons.extend([split.into_any_element(), delete.into_any_element()]);
         }
-        // Suggest (the new router's ways for its net's connections, to
-        // accept), Sketch and Paint layer, or the suggestions showing.
-        section = section.child(buttons).child(self.suggest_or_sketch(cx));
-        if let Some(note) = self.lay_note.clone() {
-            section = section.child(quiet(note));
-        }
-        section
+        self.details_actions(buttons, left, cx)
     }
 }
 

@@ -5,6 +5,7 @@
 //! fab's least gap from a hole to copper, and the footprint is saved to the
 //! library, so every placement of it (on any board) is cleared.
 
+use super::rules_panel::quiet;
 use super::segmented::action_button;
 use super::*;
 
@@ -17,7 +18,7 @@ impl SheetView {
             .unwrap_or(0.3)
     }
 
-    /// The line in a placement's details for footprint `name` when its
+    /// The card in a placement's details for footprint `name` when its
     /// holes come within its pads: how many, and the button to notch them.
     pub(crate) fn notch_row(&self, name: &str, cx: &mut Context<Self>) -> Option<Div> {
         let Some(Some(footprint)) = self.footprint_cache.get(name) else {
@@ -35,13 +36,10 @@ impl SheetView {
         if pads.is_empty() && note.is_none() {
             return None;
         }
-        let quiet = |text: String| {
-            div()
-                .text_sm()
-                .text_color(rgb(palette::TEXT_QUIET))
-                .child(text)
-        };
-        let mut row = div().flex().flex_col().gap(px(3.0)).mt(px(4.0));
+        let (mut row, open) = self.details_card("notch-card", "Pads near holes", None, None, cx);
+        if !open {
+            return Some(row);
+        }
         if !pads.is_empty() {
             let text = match pads.len() {
                 1 => format!("A pad comes within {clearance:.2} mm of a hole."),

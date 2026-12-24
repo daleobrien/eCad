@@ -1,4 +1,4 @@
-//! Arrange, folded away at the foot of several parts' details on the
+//! The Arrange card, folded away at the foot of several parts' details on the
 //! schematic, or several footprints' on the PCB: lay them out in a row, a
 //! column or a grid so many across (filling rows or columns first), in
 //! reference order (R1, R2 … R10) or the order they stand in now, from where
@@ -11,7 +11,9 @@
 //! puts it all back. While Arrange is open, the drawing shows each part
 //! faintly where it would go, with a dashed line from where it is now.
 
+use super::cards::{card, fold_heading};
 use super::caret::{edit_text, FieldSpot};
+use super::details_card::detail_row;
 use super::segmented::{action_button, chooser, Choice};
 use super::*;
 use crate::focus::Focus;
@@ -185,16 +187,6 @@ const ROOM_TOP: f32 = 24.0;
 const ROOM_LEFT: f32 = 40.0;
 const ACCENT: u32 = palette::ACCENT;
 
-/// A labelled row of the section.
-fn setting(label: &'static str, control: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(6.0))
-        .child(super::panels::field_label(label))
-        .child(control)
-}
-
 /// The distinct values of `values`, in order, within a hair of each other.
 fn distinct(mut values: Vec<f64>) -> Vec<f64> {
     values.sort_by(f64::total_cmp);
@@ -304,28 +296,24 @@ impl SheetView {
         items
     }
 
-    /// The Arrange heading, and when unfolded its settings, the sketch and
+    /// The Arrange card: when unfolded its settings, the sketch and
     /// the button: for the selected parts, or footprints (`board`).
     pub(crate) fn arrange_section(&self, board: bool, cx: &mut Context<Self>) -> Div {
         let settings = self.arrange_settings(board);
-        let marker = if settings.open { "▾" } else { "▸" };
-        let heading = div()
-            .id("arrange-heading")
-            .mt(px(6.0))
-            .text_sm()
-            .font_weight(FontWeight::BOLD)
-            .cursor_pointer()
-            .child(format!("{marker} Arrange"))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                    let settings = this.arrange_settings_mut(board);
-                    settings.open = !settings.open;
-                    cx.notify();
-                }),
-            );
-        let mut section = div().flex().flex_col().gap(px(4.0)).child(heading);
-        if !settings.open {
+        let open = settings.open;
+        let mut section = card().gap(px(6.0)).child(fold_heading(
+            "arrange-heading",
+            open,
+            "Arrange",
+            None,
+            None,
+            cx,
+            move |this| {
+                let settings = this.arrange_settings_mut(board);
+                settings.open = !settings.open;
+            },
+        ));
+        if !open {
             return section;
         }
         let shapes = vec![
@@ -342,13 +330,13 @@ impl SheetView {
                 this.arrange_settings_mut(board).shape = s;
             },
         );
-        section = section.child(setting("Layout", shape));
+        section = section.child(detail_row("Layout", shape));
         if settings.shape == ArrangeShape::Grid {
             let across = self.arrange_number(board, ArrangeValue::Across, cx);
-            section = section.child(setting("Across", across));
+            section = section.child(detail_row("Across", across));
         }
         let by = vec![Choice::text("Gap", false), Choice::text("Pitch", true)];
-        section = section.child(setting(
+        section = section.child(detail_row(
             "Spacing",
             chooser(
                 cx,
@@ -365,7 +353,7 @@ impl SheetView {
                 Choice::text("Across", Fill::Across),
                 Choice::text("Down", Fill::Down),
             ];
-            section = section.child(setting(
+            section = section.child(detail_row(
                 "Fill",
                 chooser(
                     cx,
@@ -382,7 +370,7 @@ impl SheetView {
             Choice::text("Reference", ArrangeOrder::Reference),
             Choice::text("Place", ArrangeOrder::Place),
         ];
-        section = section.child(setting(
+        section = section.child(detail_row(
             "Order",
             chooser(
                 cx,

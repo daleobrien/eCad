@@ -519,6 +519,19 @@ pub(crate) fn action_shape(
             icon_poly(stroke, sp, &[(3.5, 4.5), (4.4, 9.5), (9.2, 8.4)], false);
             icon_dot(fill, sp.pt(12.0, 12.0), 2.2 * sp_scale(sp));
         }
+        Icon::Reroute => {
+            // A track rising to the right, under an arrow curling to it.
+            let track = [(3.5, 5.5), (9.5, 5.5), (15.5, 14.5), (20.5, 14.5)];
+            icon_poly(stroke, sp, &track, false);
+            icon_arc(stroke, sp, 10.0, 13.5, 6.0, 0.5 * pi, pi);
+            icon_poly(stroke, sp, &[(7.5, 22.0), (10.5, 19.5), (7.5, 17.0)], false);
+        }
+        Icon::SplitTrack => {
+            // A level track with a gap, and a cut through the gap.
+            icon_line(stroke, sp, (3.0, 12.0), (8.5, 12.0));
+            icon_line(stroke, sp, (15.5, 12.0), (21.0, 12.0));
+            icon_line(stroke, sp, (12.0, 4.0), (12.0, 20.0));
+        }
         Icon::Paint => {
             // A roller, its frame bent back to the handle.
             let roller = [(3.5, 14.5), (17.0, 14.5), (17.0, 20.5), (3.5, 20.5)];

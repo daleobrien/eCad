@@ -5,9 +5,9 @@
 //! which layers it's on and what it keeps out, its corners can be dragged,
 //! and it can be named or taken away.
 
-use super::cards::{card, icon_button};
-use super::rules_panel::quiet;
-use super::segmented::{chooser, Choice};
+use super::details_card::{actions_card, detail_row};
+use super::route_actions::{action_icon, Look};
+use super::segmented::{chooser, stepped, Choice};
 use super::*;
 use ecad_core::{Board, CopperLayer, Keepout};
 
@@ -162,7 +162,7 @@ impl SheetView {
         changed
     }
 
-    /// The picked keep-out's card.
+    /// The picked keep-out's cards: its settings, and Actions.
     pub(crate) fn picked_keepout_details(
         &self,
         board: &Board,
@@ -170,13 +170,8 @@ impl SheetView {
     ) -> Option<Div> {
         let id = self.picked_keepout?;
         let keepout = board.keepouts.iter().find(|k| k.id == id)?;
-        let quiet_label = |text: &'static str| {
-            div()
-                .w(px(52.0))
-                .text_xs()
-                .text_color(rgb(palette::TEXT_QUIET))
-                .child(text)
-        };
+        let kept = format!("Keeps out {}", keepout.keeps_out());
+        let (mut card, open) = self.details_card("keepout-card", "Keep-out", None, Some(kept), cx);
         let name = self.edit_box(
             "keepout-name",
             EditTarget::KeepoutName(id),
@@ -184,11 +179,11 @@ impl SheetView {
             cx,
             move |this, cx| this.start_keepout_name_edit(id, cx),
         );
-        let remove = icon_button(
+        let remove = action_icon(
             "keepout-remove",
             Icon::Trash,
-            false,
-            "Take this keep-out away",
+            Look::Plain,
+            ("Delete".to_string(), "Takes this keep-out away."),
             cx,
             move |this, cx| this.remove_keepout(id, cx),
         );
@@ -200,54 +195,39 @@ impl SheetView {
                 .into_iter()
                 .map(|layer| Choice::text(layer.title(), Some(layer))),
         );
-        let layer = chooser(
-            cx,
-            "keepout-layer",
-            layers,
-            keepout.layer,
-            move |this, l, cx| this.change_keepout(id, cx, |k| k.layer = l),
-        );
-        let mut out = card()
-            .child(div().font_weight(FontWeight::BOLD).child("Keep-out"))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(quiet_label("Name"))
-                    .child(div().flex_1().min_w(px(0.0)).child(name))
-                    .child(remove),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(quiet_label("Layer"))
-                    .child(layer),
-            );
-        for what in KeepoutWhat::ALL {
-            let mut k = keepout.clone();
-            let on = *what.of(&mut k);
-            let row = chooser(
-                cx,
-                what.id(),
-                vec![Choice::text("Keep out", true), Choice::text("Allow", false)],
-                on,
-                move |this, on, cx| this.change_keepout(id, cx, |k| *what.of(k) = on),
-            );
-            out = out.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(quiet_label(what.label()))
-                    .child(row),
-            );
+        let set = move |this: &mut Self, l, cx: &mut Context<Self>| {
+            this.change_keepout(id, cx, |k| k.layer = l)
+        };
+        // All, and four layers after it, don't fit side by side.
+        let layer = if layers.len() <= 3 {
+            chooser(cx, "keepout-layer", layers, keepout.layer, set)
+        } else {
+            stepped(cx, "keepout-layer", layers, keepout.layer, set)
+        };
+        if open {
+            card = card
+                .child(detail_row("Name", name.flex_1()))
+                .child(detail_row("Layer", layer));
+            for what in KeepoutWhat::ALL {
+                let mut k = keepout.clone();
+                let on = *what.of(&mut k);
+                let row = chooser(
+                    cx,
+                    what.id(),
+                    vec![Choice::text("Keep out", true), Choice::text("Allow", false)],
+                    on,
+                    move |this, on, cx| this.change_keepout(id, cx, |k| *what.of(k) = on),
+                );
+                card = card.child(detail_row(what.label(), row));
+            }
         }
-        Some(out.child(quiet(format!(
-            "Keeps out {}. Drag its corners to reshape it.",
-            keepout.keeps_out()
-        ))))
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(3.0))
+                .child(card)
+                .child(actions_card(vec![remove.into_any_element()])),
+        )
     }
 }

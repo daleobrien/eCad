@@ -1,10 +1,14 @@
-//! The PCB details for one selected via or track: its numbers, each editable
-//! in place, and for a track the copper layer it is on.
+//! The PCB details for one selected via or track, laid out by
+//! `docs/panel-design.md`: a card of its numbers and layers, one for a
+//! track's picked piece, Actions ([`super::track_routing`]), and a track's
+//! corners.
 
-use super::segmented::{action_button, chooser, layer_choices};
+use super::details_card::{detail_row, layer_pick, pair_row, NUMBER_W};
+use super::help::help_tip;
+use super::rules_panel::quiet;
 use super::*;
 use ecad_core::copper_edit::CopperField;
-use ecad_core::Board;
+use ecad_core::{Board, Track, Via};
 
 impl SheetView {
     /// The via or track selected on its own, if one is.
@@ -19,184 +23,161 @@ impl SheetView {
         known.then_some(id)
     }
 
-    /// The section for a lone selected via or track, if there is one.
+    /// The cards for a lone selected via or track, if there is one: what it
+    /// is, a track's picked piece, Actions, then a track's corners.
     pub(crate) fn copper_details(&self, board: &Board, cx: &mut Context<Self>) -> Option<Div> {
         let id = self.lone_copper(board)?;
-        let mut content = div().flex().flex_col().gap(px(3.0)).mt(px(6.0));
-        let fields = match board.tracks.iter().find(|t| t.id == id) {
-            Some(track) => {
-                let length: f64 = track.segments().iter().map(|(a, b)| a.distance(*b)).sum();
-                content = content
-                    .child(heading("Track"))
-                    .child(self.net_row(id))
-                    .child(div().text_sm().child(format!("{length:.2} mm long")));
-                let layers = chooser(
-                    cx,
-                    "track-layer",
-                    layer_choices(&board.layers()),
-                    track.layer,
-                    move |this, layer, cx| this.set_track_layer(id, layer, cx),
-                );
-                content = content.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .child(div().w(px(90.0)).text_sm().child("Layer"))
-                        .child(layers),
-                );
-                CopperField::for_track(track)
-            }
-            None => {
-                content = content.child(heading("Via")).child(self.net_row(id));
-                // Blind and buried vias, on a board with inner layers.
-                let via = board.vias.iter().find(|v| v.id == id);
-                if let Some(via) = via.filter(|_| board.layer_count >= 4) {
-                    let (top, bottom) = via.ends(board.layer_count);
-                    content = content.child(
-                        div()
-                            .text_sm()
-                            .text_color(rgb(palette::TEXT_QUIET))
-                            .child(via.kind().name()),
-                    );
-                    for (end, key, label, at) in
-                        [(0, "via-from", "From", top), (1, "via-to", "To", bottom)]
-                    {
-                        let layers = chooser(
-                            cx,
-                            key,
-                            layer_choices(&board.layers()),
-                            at,
-                            move |this, layer, cx| this.set_via_end(id, end, layer, cx),
-                        );
-                        content = content.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.0))
-                                .child(div().w(px(90.0)).text_sm().child(label))
-                                .child(layers),
-                        );
-                    }
-                }
-                CopperField::VIA.to_vec()
-            }
+        let cards = div().flex().flex_col().gap(px(3.0));
+        let Some(track) = board.tracks.iter().find(|t| t.id == id) else {
+            let via = board.vias.iter().find(|v| v.id == id)?;
+            return Some(
+                cards
+                    .child(self.via_card(board, via, cx))
+                    .child(self.copper_actions(board, id, None, cx)),
+            );
         };
-        for field in fields {
-            content = content.child(self.copper_row(board, id, field, cx));
-        }
-        if let Some(piece) = self.picked_piece().filter(|piece| piece.id == id) {
-            content = content.child(self.piece_details(board, piece, cx));
-        }
-        content = content
-            .child(div().mt(px(6.0)).child(heading("Routing")))
-            .child(self.copper_routing(board, id, cx));
-        Some(content)
+        let piece = self.picked_piece().filter(|piece| piece.id == id);
+        Some(
+            cards
+                .child(self.track_card(board, track, cx))
+                .children(piece.map(|piece| self.piece_card(board, track, piece, cx)))
+                .child(self.copper_actions(board, id, piece, cx))
+                .child(self.corners_card(board, track, cx)),
+        )
     }
 
-    /// The picked piece of a track: which it is, a width of its own, and
-    /// buttons to take it out or split the track where it was picked.
-    fn piece_details(&self, board: &Board, piece: TrackPiece, cx: &mut Context<Self>) -> Div {
-        let pieces = board
-            .tracks
-            .iter()
-            .find(|t| t.id == piece.id)
-            .map_or(0, |t| t.points.len().saturating_sub(1));
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(3.0))
-            .mt(px(6.0))
-            .child(heading("Piece"))
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(rgb(palette::TEXT_QUIET))
-                    .child(format!("{} of {pieces}", piece.index + 1)),
-            )
-            .child(self.copper_row(board, piece.id, CopperField::PieceWidth(piece.index), cx))
-            .child(
-                div()
-                    .flex()
-                    .gap(px(6.0))
-                    .mt(px(2.0))
-                    .child(action_button(
-                        cx,
-                        "piece-delete",
-                        "Delete",
-                        false,
-                        |this, cx| {
-                            this.delete_track_piece();
-                            cx.notify();
-                        },
-                    ))
-                    .child(action_button(
-                        cx,
-                        "piece-split",
-                        "Split here",
-                        false,
-                        |this, cx| this.split_at_piece(cx),
-                    )),
-            )
+    /// A track's card: its layer and width, and at the foot how long it is.
+    fn track_card(&self, board: &Board, track: &Track, cx: &mut Context<Self>) -> Div {
+        let id = track.id;
+        let (card, open) =
+            self.details_card("track-card", "Track", Some(self.net_name_of(id)), None, cx);
+        if !open {
+            return card;
+        }
+        let length: f64 = track.segments().iter().map(|(a, b)| a.distance(*b)).sum();
+        let layers = layer_pick(
+            cx,
+            "track-layer",
+            &board.layers(),
+            track.layer,
+            move |this, layer, cx| this.set_track_layer(id, layer, cx),
+        );
+        let width = self.copper_number(board, id, CopperField::Width, cx);
+        card.child(detail_row("Layer", layers))
+            .child(detail_row("Width", width).child(quiet("mm".into())))
+            .child(quiet(format!(
+                "{length:.2} mm long · {}",
+                self.copper_laid(board, id)
+            )))
     }
 
-    /// One editable number of via or track `id`.
-    fn copper_row(
+    /// The card of a track's picked piece: a width of its own.
+    fn piece_card(
+        &self,
+        board: &Board,
+        track: &Track,
+        piece: TrackPiece,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let pieces = track.points.len().saturating_sub(1);
+        let title = format!("Piece {} of {pieces}", piece.index + 1);
+        let (card, open) = self.details_card("piece-card", title, None, None, cx);
+        if !open {
+            return card;
+        }
+        let width = self.copper_number(board, piece.id, CopperField::PieceWidth(piece.index), cx);
+        card.child(detail_row("Width", width).child(quiet("mm".into())))
+    }
+
+    /// Where each of a track's corners is, a row each.
+    fn corners_card(&self, board: &Board, track: &Track, cx: &mut Context<Self>) -> Div {
+        let count = track.points.len();
+        let (mut card, open) =
+            self.details_card("corners-card", "Corners", None, Some(count.to_string()), cx);
+        if !open {
+            return card;
+        }
+        for n in 0..count {
+            let x = self.copper_box(board, track.id, CopperField::CornerX(n), cx);
+            let y = self.copper_box(board, track.id, CopperField::CornerY(n), cx);
+            card = card.child(pair_row((n + 1).to_string(), x, ",", y));
+        }
+        card
+    }
+
+    /// A via's card: where it is, its size, and on a board with inner layers
+    /// the two it goes between.
+    fn via_card(&self, board: &Board, via: &Via, cx: &mut Context<Self>) -> Div {
+        let id = via.id;
+        let (mut card, open) =
+            self.details_card("via-card", "Via", Some(self.net_name_of(id)), None, cx);
+        if !open {
+            return card;
+        }
+        let x = self.copper_box(board, id, CopperField::X, cx);
+        let y = self.copper_box(board, id, CopperField::Y, cx);
+        card = card.child(pair_row("Position", x, ",", y));
+        for (name, field) in [
+            ("Diameter", CopperField::Diameter),
+            ("Drill", CopperField::Drill),
+        ] {
+            let number = self.copper_number(board, id, field, cx);
+            card = card.child(detail_row(name, number).child(quiet("mm".into())));
+        }
+        let laid = self.copper_laid(board, id);
+        // Blind and buried vias need inner layers.
+        if board.layer_count < 4 {
+            return card.child(quiet(sentence(laid)));
+        }
+        let (top, bottom) = via.ends(board.layer_count);
+        for (end, key, name, at) in [(0, "via-from", "From", top), (1, "via-to", "To", bottom)] {
+            let layers = layer_pick(cx, key, &board.layers(), at, move |this, layer, cx| {
+                this.set_via_end(id, end, layer, cx)
+            });
+            card = card.child(detail_row(name, layers));
+        }
+        card.child(quiet(format!("{} · {laid}", via.kind().name())))
+    }
+
+    /// The box `field` of via or track `id` is typed in.
+    fn copper_box(
         &self,
         board: &Board,
         id: Uuid,
         field: CopperField,
         cx: &mut Context<Self>,
-    ) -> Div {
-        let target = EditTarget::CopperField { id, field };
-        self.tab_stop(target, move |this, cx| {
-            this.start_copper_edit(id, field, cx)
-        });
-        let editing = match &self.editing {
-            Some(EditState { target: t, buffer }) if *t == target => Some(buffer.clone()),
-            _ => None,
+    ) -> Stateful<Div> {
+        let key: ElementId = match field {
+            CopperField::X => "copper-x".into(),
+            CopperField::Y => "copper-y".into(),
+            CopperField::Diameter => "copper-diameter".into(),
+            CopperField::Drill => "copper-drill".into(),
+            CopperField::Width => "copper-width".into(),
+            CopperField::CornerX(n) => ("copper-corner-x", n).into(),
+            CopperField::CornerY(n) => ("copper-corner-y", n).into(),
+            CopperField::PieceWidth(_) => "copper-piece-width".into(),
         };
-        let bg = if editing.is_some() {
-            rgb(palette::EDITING_BG)
-        } else {
-            rgb(palette::WHITE)
-        };
-        let value = field.value(board, id).unwrap_or_default();
-        let spot = FieldSpot::default();
-        let shown = edit_text(editing.as_ref(), value, self.caret_on, &spot);
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().w(px(90.0)).text_sm().child(field.label()))
-            .child(
-                div()
-                    .flex_1()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .border_1()
-                    .border_color(rgb(palette::BORDER))
-                    .rounded(px(FIELD_RADIUS))
-                    .bg(bg)
-                    .relative()
-                    .text_size(px(FIELD_FONT))
-                    .child(shown)
-                    .child(spot.tracker()),
-            )
-            .on_mouse_move({
-                let spot = spot.clone();
-                cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
-                    this.drag_field(target, &spot, ev, window, cx)
-                })
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    this.click_field(target, &spot, ev, window, cx, |this, cx| {
-                        this.start_copper_edit(id, field, cx)
-                    })
-                }),
-            )
+        self.edit_box(
+            key,
+            EditTarget::CopperField { id, field },
+            field.value(board, id).unwrap_or_default(),
+            cx,
+            move |this, cx| this.start_copper_edit(id, field, cx),
+        )
+        .tooltip(help_tip(field.label(), "In millimetres."))
+    }
+
+    /// [`Self::copper_box`], as wide as a number needs.
+    fn copper_number(
+        &self,
+        board: &Board,
+        id: Uuid,
+        field: CopperField,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        self.copper_box(board, id, field, cx)
+            .flex_none()
+            .w(px(NUMBER_W))
     }
 
     /// Start typing a new value for `field` of via or track `id`.
@@ -217,7 +198,6 @@ impl SheetView {
         cx.notify();
     }
 
-    /// Move track `id` to copper `layer`.
     /// Move via `id`'s top end (`end` 0) or bottom end (1) to `layer`.
     fn set_via_end(&mut self, id: Uuid, end: usize, layer: CopperLayer, cx: &mut Context<Self>) {
         let Some(board) = self.board_ref() else {
@@ -241,6 +221,7 @@ impl SheetView {
         cx.notify();
     }
 
+    /// Move track `id` to copper `layer`.
     pub(crate) fn set_track_layer(&mut self, id: Uuid, layer: CopperLayer, cx: &mut Context<Self>) {
         let unchanged = self
             .board_ref()
@@ -261,22 +242,20 @@ impl SheetView {
 }
 
 impl SheetView {
-    /// Which net track or via `id` is on.
-    fn net_row(&self, id: Uuid) -> Div {
+    /// The name of the net track or via `id` is on.
+    fn net_name_of(&self, id: Uuid) -> String {
         let derived = self.derived();
-        let name = self
-            .copper_net(id)
+        self.copper_net(id)
             .and_then(|n| derived.netlist.nets.get(n))
-            .map_or_else(|| "No net".to_string(), |n| n.name.clone());
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().w(px(90.0)).text_sm().child("Net"))
-            .child(div().text_sm().font_weight(FontWeight::BOLD).child(name))
+            .map_or_else(|| "No net".to_string(), |n| n.name.clone())
     }
 }
 
-fn heading(title: &'static str) -> Div {
-    div().text_sm().font_weight(FontWeight::BOLD).child(title)
+/// `text` with a capital first.
+fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
 }

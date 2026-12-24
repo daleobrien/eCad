@@ -2,8 +2,10 @@
 //! hand (the layer and face to draw on, or the grid of pads to drop), and
 //! for one selected draft its shape, face and numbers, each editable.
 
+use super::details_card::{detail_row, pair_row, NUMBER_W};
 use super::draft::DraftTool;
-use super::segmented::{chooser, Choice};
+use super::rules_panel::quiet;
+use super::segmented::{chooser, stepped, Choice};
 use super::*;
 use ecad_core::draft::{DraftItem, PadKind};
 use ecad_core::draft_edit::DraftField;
@@ -13,30 +15,6 @@ use ecad_core::{Board, FootprintLayer, PadShape};
 const PITCHES: [f64; 12] = [
     0.4, 0.5, 0.65, 0.8, 1.0, 1.27, 2.0, 2.54, 3.5, 3.81, 5.0, 5.08,
 ];
-
-fn heading(title: &'static str) -> Div {
-    div()
-        .mt(px(6.0))
-        .text_sm()
-        .font_weight(FontWeight::BOLD)
-        .child(title)
-}
-
-fn labelled(label: &'static str, control: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(6.0))
-        .child(div().w(px(90.0)).text_sm().child(label))
-        .child(control)
-}
-
-fn hint(text: &'static str) -> Div {
-    div()
-        .text_xs()
-        .text_color(rgb(palette::TEXT_MUTED))
-        .child(text)
-}
 
 fn layer_choices() -> Vec<Choice<FootprintLayer>> {
     vec![
@@ -64,13 +42,18 @@ impl SheetView {
     /// The settings of the footprint tool in hand, if one is.
     pub(crate) fn draft_tool_details(&self, cx: &mut Context<Self>) -> Option<Div> {
         let tool = self.tool.draft()?;
-        let mut content = div().flex().flex_col().gap(px(3.0));
+        let title = match tool {
+            // Nothing to set: each click drops one.
+            DraftTool::Pad(_) => return None,
+            DraftTool::Grid => "Pad grid",
+            DraftTool::Shape(_) => "Draw on",
+        };
+        let (mut content, open) = self.details_card("draft-tool-card", title, None, None, cx);
+        if !open {
+            return Some(content);
+        }
         match tool {
-            DraftTool::Pad(_) => {
-                content = content.child(heading("New footprint")).child(hint(
-                    "Click the board to drop a pad; each is numbered on from the last.",
-                ));
-            }
+            DraftTool::Pad(_) => {}
             DraftTool::Grid => {
                 let columns = (1..=40).map(|n| Choice::text(n.to_string(), n)).collect();
                 let rows = (1..=20).map(|n| Choice::text(n.to_string(), n)).collect();
@@ -80,10 +63,9 @@ impl SheetView {
                     .collect();
                 let grid = self.draft.grid;
                 content = content
-                    .child(heading("Pad grid"))
-                    .child(labelled(
+                    .child(detail_row(
                         "Pads",
-                        chooser(
+                        stepped(
                             cx,
                             "grid-kind",
                             kind_choices(),
@@ -94,34 +76,31 @@ impl SheetView {
                             },
                         ),
                     ))
-                    .child(labelled(
+                    .child(detail_row(
                         "Across",
                         chooser(cx, "grid-columns", columns, grid.columns, |this, n, cx| {
                             this.draft.grid.columns = n;
                             cx.notify();
                         }),
                     ))
-                    .child(labelled(
+                    .child(detail_row(
                         "Down",
                         chooser(cx, "grid-rows", rows, grid.rows, |this, n, cx| {
                             this.draft.grid.rows = n;
                             cx.notify();
                         }),
                     ))
-                    .child(labelled(
+                    .child(detail_row(
                         "Pitch",
                         chooser(cx, "grid-pitch", pitches, grid.pitch, |this, p, cx| {
                             this.draft.grid.pitch = p;
                             cx.notify();
                         }),
-                    ))
-                    .child(hint(
-                        "Click where the first pad goes; they're numbered along each row.",
                     ));
             }
             DraftTool::Shape(_) => {
                 // The same layer as the Layers card's active drawing layer.
-                let layer = chooser(
+                let layer = stepped(
                     cx,
                     "draft-layer",
                     layer_choices(),
@@ -144,12 +123,8 @@ impl SheetView {
                     },
                 );
                 content = content
-                    .child(heading("Draw on"))
-                    .child(labelled("Layer", layer))
-                    .child(labelled("Face", face))
-                    .child(hint(
-                        "Click to start and click to finish (an arc takes three clicks); Esc stops.",
-                    ));
+                    .child(detail_row("Layer", layer))
+                    .child(detail_row("Face", face));
             }
         }
         Some(content)
@@ -159,10 +134,17 @@ impl SheetView {
     pub(crate) fn draft_details(&self, board: &Board, cx: &mut Context<Self>) -> Option<Div> {
         let draft = self.lone_draft()?;
         let id = draft.id;
-        let mut content = div().flex().flex_col().gap(px(3.0));
+        let title = match &draft.item {
+            DraftItem::Pad(pad) if pad.unplated => "Hole".to_string(),
+            DraftItem::Pad(pad) => format!("Pad {}", pad.number),
+            DraftItem::Graphic(_) => "Drawing".to_string(),
+        };
+        let (mut content, open) = self.details_card("draft-card", title, None, None, cx);
+        if !open {
+            return Some(content);
+        }
         match &draft.item {
             DraftItem::Pad(pad) => {
-                content = content.child(heading("Footprint pad"));
                 if !pad.unplated {
                     let shapes = vec![
                         Choice::text("Rect", PadShape::Rect),
@@ -170,9 +152,9 @@ impl SheetView {
                         Choice::text("Round", PadShape::Circle),
                         Choice::text("Oval", PadShape::Oval),
                     ];
-                    content = content.child(labelled(
+                    content = content.child(detail_row(
                         "Shape",
-                        chooser(
+                        stepped(
                             cx,
                             "draft-pad-shape",
                             shapes,
@@ -192,7 +174,7 @@ impl SheetView {
                     ));
                 }
                 if PadKind::of(pad) == PadKind::Smd {
-                    content = content.child(labelled(
+                    content = content.child(detail_row(
                         "Face",
                         chooser(
                             cx,
@@ -216,10 +198,9 @@ impl SheetView {
             }
             DraftItem::Graphic(graphic) => {
                 content = content
-                    .child(heading("Footprint drawing"))
-                    .child(labelled(
+                    .child(detail_row(
                         "Layer",
-                        chooser(
+                        stepped(
                             cx,
                             "draft-item-layer",
                             layer_choices(),
@@ -237,7 +218,7 @@ impl SheetView {
                             },
                         ),
                     ))
-                    .child(labelled(
+                    .child(detail_row(
                         "Face",
                         chooser(
                             cx,
@@ -260,67 +241,57 @@ impl SheetView {
             }
         }
         for field in DraftField::for_draft(draft) {
-            content = content.child(self.draft_row(board, id, field, cx));
+            let mut number = || self.draft_box(board, id, field, cx);
+            let row = match field {
+                // On the row of the one before.
+                DraftField::Y | DraftField::Height => continue,
+                DraftField::X => {
+                    let x = number();
+                    pair_row(
+                        "Position",
+                        x,
+                        ",",
+                        self.draft_box(board, id, DraftField::Y, cx),
+                    )
+                }
+                DraftField::Width => {
+                    let width = number();
+                    let height = self.draft_box(board, id, DraftField::Height, cx);
+                    pair_row("Size", width, "×", height)
+                }
+                DraftField::Number => {
+                    detail_row(field.label(), number().flex_none().w(px(NUMBER_W)))
+                }
+                DraftField::Drill | DraftField::LineWidth | DraftField::Rotation => {
+                    let unit = if field == DraftField::Rotation {
+                        "°"
+                    } else {
+                        "mm"
+                    };
+                    detail_row(field.label(), number().flex_none().w(px(NUMBER_W)))
+                        .child(quiet(unit.into()))
+                }
+            };
+            content = content.child(row);
         }
         Some(content)
     }
 
-    /// A line under a selection holding drafts, saying how to keep them.
-    pub(crate) fn drafts_hint(&self) -> Option<Div> {
-        (self.selected_drafts() > 0).then(|| {
-            hint("Save Footprint… in the toolbar saves the selected pads and drawing to the library.")
-        })
-    }
-
-    /// One editable value of draft `id`.
-    fn draft_row(&self, board: &Board, id: Uuid, field: DraftField, cx: &mut Context<Self>) -> Div {
-        let target = EditTarget::DraftField { id, field };
-        self.tab_stop(target, move |this, cx| this.start_draft_edit(id, field, cx));
-        let editing = match &self.editing {
-            Some(EditState { target: t, buffer }) if *t == target => Some(buffer.clone()),
-            _ => None,
-        };
-        let bg = if editing.is_some() {
-            rgb(palette::EDITING_BG)
-        } else {
-            rgb(palette::WHITE)
-        };
-        let value = field.value(board, id).unwrap_or_default();
-        let spot = FieldSpot::default();
-        let shown = edit_text(editing.as_ref(), value, self.caret_on, &spot);
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().w(px(90.0)).text_sm().child(field.label()))
-            .child(
-                div()
-                    .flex_1()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .border_1()
-                    .border_color(rgb(palette::BORDER))
-                    .rounded(px(FIELD_RADIUS))
-                    .bg(bg)
-                    .relative()
-                    .text_size(px(FIELD_FONT))
-                    .child(shown)
-                    .child(spot.tracker()),
-            )
-            .on_mouse_move({
-                let spot = spot.clone();
-                cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
-                    this.drag_field(target, &spot, ev, window, cx)
-                })
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    this.click_field(target, &spot, ev, window, cx, |this, cx| {
-                        this.start_draft_edit(id, field, cx)
-                    })
-                }),
-            )
+    /// The box `field` of draft `id` is typed in.
+    fn draft_box(
+        &self,
+        board: &Board,
+        id: Uuid,
+        field: DraftField,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        self.edit_box(
+            field.label(),
+            EditTarget::DraftField { id, field },
+            field.value(board, id).unwrap_or_default(),
+            cx,
+            move |this, cx| this.start_draft_edit(id, field, cx),
+        )
     }
 
     /// Start typing a new value for `field` of draft `id`.

@@ -422,7 +422,7 @@ impl SheetView {
             .is_some_and(|p| p.locked);
         if locked {
             self.lay_note =
-                Some("That footprint is locked: free it in its Placement to move it.".into());
+                Some("That footprint is locked: free it in its details to move it.".into());
             cx.notify();
             return;
         }
@@ -539,37 +539,5 @@ impl SheetView {
             section = section.child(row);
         }
         Some(section)
-    }
-
-    /// Sketch and Paint layer, but not while suggestions show.
-    pub(crate) fn sketch_buttons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        if self.suggesting.is_some() && !self.candidates_listed() {
-            return Vec::new();
-        }
-        let brush = self.sketch.as_ref().map(|s| s.brush.is_some());
-        let sketch = action_button(cx, "sketch", "Sketch", brush == Some(false), |this, cx| {
-            this.toggle_sketch(cx)
-        });
-        let paint = action_button(
-            cx,
-            "paint-layer",
-            "Paint layer",
-            brush == Some(true),
-            |this, cx| this.toggle_paint(cx),
-        );
-        vec![sketch.into_any_element(), paint.into_any_element()]
-    }
-
-    /// [`Self::sketch_buttons`] in a row, or the suggestions showing: for
-    /// the cards of a pad and of the Route tool.
-    pub(crate) fn suggest_or_sketch(&self, cx: &mut Context<Self>) -> Div {
-        self.suggest_section(cx).unwrap_or_else(|| {
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(6.0))
-                .children(self.sketch_buttons(cx))
-        })
     }
 }

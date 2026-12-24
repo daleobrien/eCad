@@ -5,6 +5,7 @@
 //! schematic (its wires, labels and pins). The PCB's details show a picked
 //! pad.
 
+use super::rules_panel::quiet;
 use super::*;
 use ecad_core::net_highlight::{NetHighlight, PadRef};
 use ecad_core::{CopperLayer, ItemRef, PadSite};
@@ -75,9 +76,13 @@ impl SheetView {
         }
     }
 
-    /// The selected pad's details: its number, its pin's name, the layers
-    /// it's on and its net.
-    pub(crate) fn pad_details(&self, lit: Option<&NetHighlight>) -> Option<Div> {
+    /// The picked pad's card, named by its number and its pin's name, with
+    /// its net: the layers it's on and how many pads it's joined to.
+    pub(crate) fn pad_details(
+        &self,
+        lit: Option<&NetHighlight>,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
         let (placement, index) = self.board_pad?;
         let board = self.board_ref()?;
         let placement = board.placements.iter().find(|p| p.id == placement)?;
@@ -107,51 +112,34 @@ impl SheetView {
             _ => "Not connected".to_string(),
         };
         let others = lit.map_or(0, |lit| lit.pads.len().saturating_sub(1));
-        let row = |label: &'static str, value: String| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .child(div().w(px(90.0)).text_sm().child(label))
-                .child(div().flex_1().text_sm().child(value))
-        };
         let layers = self
             .picked_pad_site()
             .map(|site| pad_layers(&site, &board.layers()));
-        let number = if pad.number == 0 {
-            "Mechanical".to_string()
-        } else {
-            pad.number.to_string()
+        let title = match (pad.number, pin_name.as_str()) {
+            (0, _) => "Mechanical pad".to_string(),
+            (n, "") => format!("Pad {n}"),
+            (n, pin) => format!("Pad {n}, {pin}"),
         };
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(3.0))
-                .mt(px(6.0))
-                .child(div().text_sm().font_weight(FontWeight::BOLD).child("Pad"))
-                .child(row("Number", number))
-                .child(row("Pin", pin_name))
-                .when_some(layers, |card, layers| card.child(row("Layer", layers)))
-                .child(row("Net", net))
-                .child(row(
-                    "Joined",
-                    match others {
-                        0 => "No other pads".to_string(),
-                        1 => "1 other pad".to_string(),
-                        n => format!("{n} other pads"),
-                    },
-                )),
-        )
+        let joined = match others {
+            0 => "joined to no other pads".to_string(),
+            1 => "joined to 1 other pad".to_string(),
+            n => format!("joined to {n} other pads"),
+        };
+        let line = match layers {
+            Some(layers) => format!("{layers}, {joined}."),
+            None => format!("Is {joined}."),
+        };
+        let (card, open) = self.details_card("pad-card", title, Some(net), None, cx);
+        Some(card.children(open.then(|| quiet(line))))
     }
 }
 
-/// The copper layers `pad` is on, in words: "Top", "Bottom", "All 4, Top
-/// to Bottom (1.00 mm hole)", or for a bare hole, none.
+/// The copper layers `pad` is on, in words: "On Bottom", "On all 4 layers
+/// (1.00 mm hole)", or for a bare hole, none.
 fn pad_layers(pad: &PadSite, stack: &[CopperLayer]) -> String {
     if pad.unplated {
         let across = pad.drill.unwrap_or(pad.size.0.min(pad.size.1));
-        return format!("None: a bare hole, {across:.2} mm");
+        return format!("A bare hole, {across:.2} mm");
     }
     let on: Vec<CopperLayer> = stack
         .iter()
@@ -159,12 +147,10 @@ fn pad_layers(pad: &PadSite, stack: &[CopperLayer]) -> String {
         .filter(|layer| pad.has_layer(*layer))
         .collect();
     let names = if on.len() == stack.len() && on.len() > 2 {
-        format!("All {}, Top to Bottom", on.len())
+        format!("On all {} layers", on.len())
     } else {
-        on.iter()
-            .map(|layer| layer.title())
-            .collect::<Vec<_>>()
-            .join(", ")
+        let names: Vec<_> = on.iter().map(|layer| layer.title()).collect();
+        format!("On {}", names.join(" and "))
     };
     match pad.drill {
         Some(drill) => format!("{names} ({drill:.2} mm hole)"),

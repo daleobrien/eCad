@@ -2,7 +2,6 @@
 //! board's settings, and the frame the inspector cards sit in.
 
 use super::rules_panel::quiet;
-use super::segmented::{chooser, Choice};
 use super::*;
 use crate::focus::Focus;
 
@@ -58,12 +57,10 @@ impl SheetView {
             Focus::Schematic => self.schematic_properties(cx),
             Focus::Board => match self.board_ref().cloned() {
                 Some(board) => self.board_properties(&board, cx),
-                None => div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.0))
-                    .child(div().font_weight(FontWeight::BOLD).child("Board"))
-                    .child(div().text_sm().child("No PCB on this page.")),
+                None => {
+                    let (card, open) = self.details_card("board-summary", "Board", None, None, cx);
+                    card.children(open.then(|| quiet("No PCB on this page.".into())))
+                }
             },
         }
         .into_any_element()
@@ -100,6 +97,18 @@ impl SheetView {
         out
     }
 
+    /// The board's counts, with nothing on it picked.
+    fn board_summary_card(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (card, open) = self.details_card("board-summary", "Board", None, None, cx);
+        card.children(open.then(|| self.selection_summary()))
+            .id("board-summary-card")
+            .tooltip(super::help::help_tip(
+                "Board",
+                "Select a footprint, track or via to change it. \
+                 Pours are in Pours, and the board's settings in Layers.",
+            ))
+    }
+
     /// The schematic selection's cards.
     fn schematic_properties(&mut self, cx: &mut Context<Self>) -> Div {
         let mut content = div().flex().flex_col().gap(px(3.0));
@@ -114,7 +123,7 @@ impl SheetView {
             selected.extend(self.edited_part());
         }
         let footprint = if selected.is_empty() {
-            self.footprint_edit_details()
+            self.footprint_edit_details(cx)
         } else {
             None
         };
@@ -190,14 +199,6 @@ impl SheetView {
         if let Some(tool) = self.draft_tool_details(cx) {
             content = content.child(tool);
         }
-        // Moving footprints shows how routable the board is as it changes.
-        if board
-            .placements
-            .iter()
-            .any(|p| self.board_selection.contains(&p.id))
-        {
-            content = content.child(self.routability_strip(self.routability()));
-        }
         let keepout = (picked == 0)
             .then(|| self.picked_keepout_details(board, cx))
             .flatten();
@@ -207,187 +208,42 @@ impl SheetView {
             content = content.child(keepout);
         } else if picked == 0 {
             // A footprint being edited has no board settings to change.
-            content = match self.footprint_edit_details() {
+            content = match self.footprint_edit_details(cx) {
                 Some(footprint) => content.child(footprint),
-                None => content
-                    .child(div().font_weight(FontWeight::BOLD).child("Board"))
-                    .child(self.selection_summary())
-                    .child(quiet(
-                        "Select a footprint, track or via to change it. \
-                         Pours are in Pours, and the board's settings in Layers."
-                            .to_string(),
-                    )),
+                None => content.child(self.board_summary_card(cx)),
             };
         } else if picked > 1 {
             // Several footprints get details of their own; tracks and vias
             // just a count.
             content = match self.placements_details(cx) {
                 Some(details) => content.child(details),
-                None => content.child(div().text_sm().child(format!("{picked} selected"))),
+                None if self.selected_footprints().is_empty() => {
+                    // Nothing to fold: it's only how many.
+                    content.child(
+                        super::cards::card().child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(format!("{picked} selected")),
+                        ),
+                    )
+                }
+                None => content,
             };
         }
 
-        let selected: Vec<Uuid> = self
-            .board_selection
-            .iter()
-            .copied()
-            .filter(|id| board.placements.iter().any(|p| p.id == *id))
-            .collect();
-        if selected.len() == 1 {
-            let id = selected[0];
-            if let Some(placement) = board.placements.iter().find(|p| p.id == id) {
-                let reference = self
-                    .drawing
-                    .placement_part(placement)
-                    .and_then(|part| part.info.as_ref().map(|info| info.reference()))
-                    .unwrap_or_default();
-                content = content.child(
-                    div()
-                        .mt(px(6.0))
-                        .text_sm()
-                        .font_weight(FontWeight::BOLD)
-                        .child(format!("Placement {reference}")),
-                );
-                let bottom = placement.is_bottom();
-                let sides = vec![Choice::text("Top", false), Choice::text("Bottom", true)];
-                let side = chooser(
-                    cx,
-                    "placement-side",
-                    sides,
-                    bottom,
-                    move |this, bottom, cx| this.set_placement_side(id, bottom, cx),
-                );
-                content = content.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .child(div().w(px(90.0)).text_sm().child("Side"))
-                        .child(side),
-                );
-                let lock = chooser(
-                    cx,
-                    "placement-lock",
-                    vec![
-                        Choice::text("Free", false),
-                        Choice::text("Locked", true)
-                            .tip("Kept where it is: not dragged, turned or nudged"),
-                    ],
-                    placement.locked,
-                    move |this, locked, cx| this.set_placements_locked(&[id], locked, cx),
-                );
-                content = content.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .child(div().w(px(90.0)).text_sm().child("Position"))
-                        .child(lock),
-                );
-                content =
-                    content.child(self.footprint_row(placement.part, &placement.footprint, cx));
-                if let Some(row) = self.notch_row(&placement.footprint, cx) {
-                    content = content.child(row);
-                }
-                let lit = self.net_highlight();
-                if let Some(pad) = self.pad_details(lit.as_ref()) {
-                    content = content.child(pad);
-                    if let Some(routing) = self.pad_routing(cx) {
-                        content = content.child(routing);
-                    }
-                }
-
-                let pfields = [
-                    (
-                        PlacementField::Rotation,
-                        format!("{:.1}", placement.rotation.to_degrees().rem_euclid(360.0)),
-                    ),
-                    (PlacementField::X, format!("{:.3}", placement.offset.x)),
-                    (PlacementField::Y, format!("{:.3}", placement.offset.y)),
-                ];
-                for (field, value) in pfields {
-                    let editing_buffer = match &self.editing {
-                        Some(state) => match &state.target {
-                            EditTarget::PlacementField { id: fid, field: f }
-                                if *fid == id && *f == field =>
-                            {
-                                Some(state.buffer.clone())
-                            }
-                            _ => None,
-                        },
-                        None => None,
-                    };
-                    let editing = editing_buffer.is_some();
-                    let spot = FieldSpot::default();
-                    let shown = edit_text(editing_buffer.as_ref(), value, self.caret_on, &spot);
-                    let bg = if editing {
-                        rgb(palette::EDITING_BG)
-                    } else {
-                        rgb(palette::WHITE)
-                    };
-                    self.tab_stop(EditTarget::PlacementField { id, field }, move |this, cx| {
-                        this.start_placement_field_edit(id, field, cx)
-                    });
-                    content = content.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(div().w(px(90.0)).text_sm().child(field.label()))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.0))
-                                    .overflow_hidden()
-                                    .px(px(4.0))
-                                    .py(px(2.0))
-                                    .border_1()
-                                    .border_color(rgb(palette::BORDER))
-                                    .rounded(px(FIELD_RADIUS))
-                                    .bg(bg)
-                                    .relative()
-                                    .text_size(px(FIELD_FONT))
-                                    .child(shown)
-                                    .child(spot.tracker()),
-                            )
-                            .on_mouse_move({
-                                let spot = spot.clone();
-                                cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
-                                    this.drag_field(
-                                        EditTarget::PlacementField { id, field },
-                                        &spot,
-                                        ev,
-                                        window,
-                                        cx,
-                                    )
-                                })
-                            })
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                                    this.click_field(
-                                        EditTarget::PlacementField { id, field },
-                                        &spot,
-                                        ev,
-                                        window,
-                                        cx,
-                                        |this, cx| this.start_placement_field_edit(id, field, cx),
-                                    )
-                                }),
-                            ),
-                    );
-                }
-            }
+        if let Some(section) = self.footprint_details(board, cx) {
+            content = content.child(section);
         }
-
         if let Some(section) = self.copper_details(board, cx) {
             content = content.child(section);
         }
         if let Some(section) = self.draft_details(board, cx) {
             content = content.child(section);
         }
-        if let Some(line) = self.drafts_hint() {
-            content = content.child(line);
+        // Last, so nothing above it moves as its numbers change.
+        if let Some(section) = self.whole_board_card(board, cx) {
+            content = content.child(section);
         }
         content
     }

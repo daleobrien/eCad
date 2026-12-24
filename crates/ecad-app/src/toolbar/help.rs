@@ -62,18 +62,24 @@ impl ToolbarItem {
                  board, spacing, unrouted nets and overlapping parts."
             }
             ToolbarItem::DraftPad(PadKind::Smd) => {
-                "Drop surface-mount pads, for a new footprint: copper on one face, no hole."
+                "Drop surface-mount pads, for a new footprint: copper on one face, no \
+                 hole. Each click drops one, numbered on from the last."
             }
             ToolbarItem::DraftPad(PadKind::ThroughHole) => {
-                "Drop through-hole pads, for a new footprint: plated copper round a hole."
+                "Drop through-hole pads, for a new footprint: plated copper round \
+                 a hole. Each click drops one, numbered on from the last."
             }
             ToolbarItem::DraftPad(PadKind::Hole) => {
                 "Drop bare holes, for mounting screws or pegs: drilled, with no copper."
             }
-            ToolbarItem::DraftGrid => "Drop a row or grid of pads at once, like a header's.",
+            ToolbarItem::DraftGrid => {
+                "Drop a row or grid of pads at once, like a header's: click where the first goes. \
+                 They're numbered along each row."
+            },
             ToolbarItem::DraftShape(_) => {
                 "Draw on a footprint layer (silkscreen, courtyard, fab or notes), picked in the \
-                 Layers panel or the details."
+                 Layers panel or the details. Click to start and to finish; an arc takes three \
+                 clicks, and Esc stops."
             }
             ToolbarItem::SaveFootprint => {
                 "Save the selected pads and drawing as a footprint in the library."

@@ -109,6 +109,10 @@ pub enum Icon {
     SwapPins,
     /// Two arrows chasing round a track's via: lay again to match.
     Rematch,
+    /// A track with an arrow curling over it: lay it again.
+    Reroute,
+    /// A track cut across: split it.
+    SplitTrack,
     /// A paint roller: paint a layer.
     Paint,
     /// A spanner: fix what's faulty.
@@ -234,6 +238,8 @@ impl Icon {
             Icon::ShowRouter => "Show the new router",
             Icon::SwapPins => "Swap",
             Icon::Rematch => "Re-route to match",
+            Icon::Reroute => "Re-route",
+            Icon::SplitTrack => "Split the track",
             Icon::Paint => "Paint layer",
             Icon::Fix => "Fix faulty",
             Icon::Trim => "Trim dead copper",
@@ -609,6 +615,8 @@ pub fn paint_icon(
         | Icon::ShowRouter
         | Icon::SwapPins
         | Icon::Rematch
+        | Icon::Reroute
+        | Icon::SplitTrack
         | Icon::Paint
         | Icon::Fix
         | Icon::Trim

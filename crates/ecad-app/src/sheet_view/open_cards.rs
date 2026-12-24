@@ -1,6 +1,8 @@
 //! Which cards and folds in the panels are open. Not saved, but for those
 //! `state.rs` puts in the drawing's view.
 
+use super::*;
+
 /// Which cards and folds are open.
 pub(crate) struct OpenCards {
     /// Whether part details show the pin table (folded away at first).
@@ -45,6 +47,8 @@ pub(crate) struct OpenCards {
     /// saved).
     pub(crate) view: bool,
     pub(crate) board: bool,
+    /// The right-hand details' cards folded away, by their ids (not saved).
+    pub(crate) details_shut: HashSet<&'static str>,
 }
 
 impl Default for OpenCards {
@@ -70,6 +74,7 @@ impl Default for OpenCards {
             layers: false,
             view: true,
             board: true,
+            details_shut: HashSet::new(),
         }
     }
 }

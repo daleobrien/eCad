@@ -197,7 +197,7 @@ impl SheetView {
 
     /// What the panels show for a footprint being edited when nothing on it
     /// is picked, in place of the sheet's or the board's settings.
-    pub(crate) fn footprint_edit_details(&self) -> Option<Div> {
+    pub(crate) fn footprint_edit_details(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let Some(EditKind::Footprint { original, .. }) =
             self.library_edit.as_ref().map(|e| &e.kind)
         else {
@@ -210,20 +210,15 @@ impl SheetView {
                 .filter(|draft| matches!(draft.item, DraftItem::Pad(_)))
                 .count()
         });
+        let name = original.name.clone();
+        let (card, open) = self.details_card("edited-footprint", name, None, None, cx);
         Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(3.0))
-                .child(div().font_weight(FontWeight::BOLD).child("Footprint"))
-                .child(div().text_sm().child(original.name.clone()))
-                .child(div().text_sm().child(format!("{pads} pads")))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(rgb(palette::TEXT_MUTED))
-                        .child("Pick pads or drawing to change them."),
-                ),
+            card.children(open.then(|| super::rules_panel::quiet(format!("{pads} pads"))))
+                .id("edited-footprint-card")
+                .tooltip(super::help::help_tip(
+                    "Footprint",
+                    "Pick pads or drawing to change them.",
+                )),
         )
     }
 

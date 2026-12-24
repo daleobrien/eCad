@@ -249,7 +249,7 @@ impl SheetView {
     /// `start`.
     pub(crate) fn edit_box(
         &self,
-        id: &'static str,
+        id: impl Into<ElementId>,
         target: EditTarget,
         text: String,
         cx: &mut Context<Self>,

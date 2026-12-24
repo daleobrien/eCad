@@ -2,8 +2,8 @@ use super::*;
 use crate::board_copper::layer_bit;
 use crate::route::Router;
 use crate::rules::{FabLimits, NetLimits};
-use crate::test_copper::{copper, pad};
-use crate::topo::Map;
+use crate::test_copper::{copper, pad, track};
+use crate::topo::{Leg, Map, Plan};
 
 const TOP: CopperLayer = CopperLayer::Top;
 const HALF: f64 = 0.1;
@@ -320,4 +320,62 @@ fn a_fingerprint_is_the_number_it_always_was() {
         net: None,
     };
     assert_eq!(fingerprint([&track], [&via]), 0x3a0f_e57b_7d80_5aa6);
+}
+
+/// Where the vias go, laying a way from R1, 3 mm across on the top, by a via
+/// at (0, 1.3) on it to R3 on the bottom; or (`back`) the same way from R3.
+/// With `between`, a +3V3 track on the bottom runs between that via and R1's
+/// middle. And whether the bottom track is clear of it.
+fn via_on_r1(between: bool, back: bool) -> (Vec<Pt>, bool) {
+    let bottom = CopperLayer::Bottom;
+    let (r1, r3, via) = (Pt::ORIGIN, Pt::new(20.0, 3.0), Pt::new(0.0, 1.3));
+    let mut pads = vec![pad("R1", r1.x, r1.y, 0), pad("R3", r3.x, r3.y, 0)];
+    pads[0].radius = 1.5;
+    pads[1].layers = layer_bit(bottom);
+    pads.push(pad("U1", -4.0, 0.7, 1));
+    pads[2].layers = layer_bit(bottom);
+    let mut wall = track(&[(-4.0, 0.7), (10.0, 0.7)]);
+    wall.layer = bottom;
+    let tracks = between.then_some((wall, Some(2))).into_iter().collect();
+    let r = Router::from_parts(
+        copper(pads, tracks, Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let leg = |layer, from, to| Leg {
+        layer,
+        from,
+        to,
+        portals: Vec::new(),
+    };
+    let (from, to, legs, start) = if back {
+        let legs = vec![leg(bottom, r3, via), leg(TOP, via, r1)];
+        (r3, r1, legs, r.start_at(r3, bottom))
+    } else {
+        let legs = vec![leg(TOP, r1, via), leg(bottom, via, r3)];
+        (r1, r3, legs, r.start_at(r1, TOP))
+    };
+    let m = Map::new(&r, start, HALF, 0.6, &outline(), &[TOP, bottom]);
+    let ends = Ends {
+        from,
+        from_pad: Some(pad_ref(&r, from.x)),
+        to,
+        to_pad: Some(pad_ref(&r, to.x)),
+    };
+    let style = (Style::AnyAngle, 0.2);
+    let laying = lay(&r, &m, &Plan { legs }, style, ends, (0.6, 0.3));
+    let clear = laying.tracks.iter().all(|t| {
+        r.in_the_way(start, t.layer, HALF, t.points[0], &t.points, to)
+            .is_none()
+    });
+    (laying.vias.iter().map(|v| v.at).collect(), clear)
+}
+
+#[test]
+fn a_via_on_an_end_pad_moves_to_its_middle_only_if_the_way_on_stays_clear() {
+    for back in [false, true] {
+        assert_eq!(via_on_r1(false, back), (vec![Pt::ORIGIN], true));
+        // Moved, the bottom track would cross the +3V3 one.
+        assert_eq!(via_on_r1(true, back), (vec![Pt::new(0.0, 1.3)], true));
+    }
 }

@@ -1415,7 +1415,7 @@ the same control: a grey strip with the chosen option raised in white.
   via is on, at the via, so the route reuses it rather than adding a
   second beside it with a stub of track to the pad's middle. A route
   that needs a via of its own at a pad puts it in the pad's middle where
-  one fits there. Two pads of one net that overlap on opposite faces
+  one fits there and the track on from it stays clear. Two pads of one net that overlap on opposite faces
   (footprints on both sides, at one spot or a little apart) are joined by
   one via lying all inside both, with no track, whether or not either is
   routed elsewhere already: as near halfway between their middles as it

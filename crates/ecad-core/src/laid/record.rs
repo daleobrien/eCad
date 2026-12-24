@@ -13,7 +13,7 @@ use crate::geometry::{Pt, Rect};
 use crate::request::pads_at;
 use crate::route::{Router, Start};
 use crate::shove::Shoved;
-use crate::topo::{Map, Plan};
+use crate::topo::{Leg, Map, Plan};
 
 /// How near a bend must be to the room an obstacle needs to count as
 /// wrapping it, millimetres.
@@ -308,7 +308,8 @@ pub fn lay(
 }
 
 /// `plan` with a via that lands on the pad at either end (`ends`) moved to
-/// the pad's middle, where it fits: the search puts a via in the middle of
+/// the pad's middle, where it fits and the leg on its other layer still has
+/// a clear way from there: the search puts a via in the middle of
 /// a triangle of free space, which near a pad can be anywhere on it, with
 /// a stub of track from the pad's middle out to it. A via on a one-sided
 /// pad, `via` across, goes in its middle with no track.
@@ -341,19 +342,38 @@ fn vias_to_pads(router: &Router, map: &Map, plan: &Plan, ends: &Ends, via: f64) 
             && map.via_fits(router, mid))
         .then_some(mid)
     };
+    // The leg on the via's far side starts (or ends) somewhere it wasn't
+    // found from: its way there must still be clear, as other copper can
+    // run between the two spots.
+    let clear = |leg: &Leg| {
+        let tight = pull(leg);
+        let half = map.half();
+        router
+            .in_the_way(map.start(), leg.layer, half, leg.from, &tight, leg.to)
+            .is_none()
+            && router.clear_of_edge(half, leg.from, &tight)
+    };
     if let Some(mid) = snap(&plan, 0, 0, pad_of(ends.from_pad)) {
-        let first = &mut plan.legs[0];
-        first.to = mid;
-        first.from = mid;
-        first.portals.clear();
-        plan.legs[1].from = mid;
+        let mut next = plan.legs[1].clone();
+        next.from = mid;
+        if clear(&next) {
+            plan.legs[1] = next;
+            let first = &mut plan.legs[0];
+            first.to = mid;
+            first.from = mid;
+            first.portals.clear();
+        }
     }
     if let Some(mid) = snap(&plan, n - 2, n - 1, pad_of(ends.to_pad)) {
-        plan.legs[n - 2].to = mid;
-        let last = &mut plan.legs[n - 1];
-        last.from = mid;
-        last.to = mid;
-        last.portals.clear();
+        let mut before = plan.legs[n - 2].clone();
+        before.to = mid;
+        if clear(&before) {
+            plan.legs[n - 2] = before;
+            let last = &mut plan.legs[n - 1];
+            last.from = mid;
+            last.to = mid;
+            last.portals.clear();
+        }
     }
     plan
 }

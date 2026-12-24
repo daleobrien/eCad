@@ -328,7 +328,5 @@ price and cost for `--hours` and asks before launching.
   `flypie__Ace-2019__acez180` with `topo.via_cost=2.0`, and with the usual
   settings on `kit-dev-coldfire-xilinx_5213`, part way through improving it
   (`clear`). Improve in the app could meet it too.
-- **Maze crossing two tracks** of different nets, on `fanpico`,
-  `BLDCM-Power` and the planted `planted40.dense-1`: not looked into yet.
 - **`baseline.json`** is from before PathFinder's ways shared vias; write it
   again from the next full run of `core`.

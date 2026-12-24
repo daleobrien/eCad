@@ -2707,3 +2707,13 @@ history.
 - `core` hasn't been run, nor `baseline.json` written again.
 - No saved field.
 - Tests: none new.
+
+### 2026-12-24 — A via moves to its pad's middle only if the way on is clear
+
+- `laid::vias_to_pads` moves a via that lands off-centre on an end pad to the pad's middle. It checked that the via fits there, but not that the leg on the via's other layer still had a clear way from its new start: with another net's track between the two spots, that leg crossed it. Now the via stays where the search put it unless the moved leg is clear of copper and the board's edge.
+- This was Maze's broken rule on `Z280-SBC`, and also its known crossings on `fanpico`, `BLDCM-Power` and `planted40.dense-1`: all four now break none, with as many connections routed. The item is off `docs/evals.md`'s list.
+- `quick` (26 boards, four routers): the copper is the same but on `Z280-SBC`, where Maze goes from 1 broken rule to 0 (56 open both ways) and Route from 46 open to 41. No router breaks a rule on any board. Route in all: 347 → 342 open, 2,323 → 2,326 vias.
+- `cases`: `planted40.dense-1` by Maze is now clean; no other result changes.
+- `core` hasn't been run, nor `baseline.json` written again.
+- No saved field.
+- Tests: `laid/tests.rs` (`a_via_on_an_end_pad_moves_to_its_middle_only_if_the_way_on_stays_clear`).

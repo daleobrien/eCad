@@ -166,6 +166,10 @@ pub struct ViewState {
     pub hidden_layers: Option<Vec<crate::layer_view::BoardLayer>>,
     /// How the PCB layers other than the active one are drawn.
     pub layer_mode: crate::layer_view::LayerMode,
+    /// Whether they're in grey, whatever `layer_mode` says (see
+    /// [`crate::layer_view::LayerMode::to_saved`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub layer_grey: bool,
     /// How connections and pours are drawn on the PCB.
     pub board: BoardShow,
     /// Which cards in the side panel were open.
@@ -301,6 +305,7 @@ impl ViewState {
             && self.board_layers == other.board_layers
             && self.hidden_layers == other.hidden_layers
             && self.layer_mode == other.layer_mode
+            && self.layer_grey == other.layer_grey
             && self.board == other.board
             && self.cards == other.cards
             && self.shown().similar(&other.shown())
@@ -535,6 +540,7 @@ mod tests {
             board_layers: vec![crate::footprint::FootprintLayer::Fab],
             hidden_layers: None,
             layer_mode: crate::layer_view::LayerMode::Show,
+            layer_grey: false,
             board: BoardShow::default(),
             cards: Cards::default(),
         }

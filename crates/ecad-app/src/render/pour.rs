@@ -16,34 +16,33 @@ const HATCH: f64 = 0.8;
 /// How strong a hatched pour's lines are, against its layer's colour.
 const HATCH_LINE: f32 = 0.6;
 
-/// The shade a pour in `copper` is filled with: that colour gone as far to
-/// the board's as the theme has it, so tracks and pads on and under a big
-/// pour stand out.
-fn pour_shade(copper: Rgba, colours: &BoardColours) -> Rgba {
-    let mix = |board: f32, copper: f32| board + (copper - board) * colours.pour_shade;
-    Rgba {
-        r: mix(colours.board.r, copper.r),
-        g: mix(colours.board.g, copper.g),
-        b: mix(colours.board.b, copper.b),
-        a: 1.0,
-    }
-}
+/// How far a grey layer's pour is from the board's colour to its grey.
+const GREY_SHADE: f32 = 0.5;
 
-/// The fills on `layer`, at layer strength `alpha`, filled at `strength`,
+/// The fills on `layer`, at layer strength `alpha` and in grey if `shown`
+/// has it so, filled at `strength`,
 /// and lined across when `hatched`.
 pub(crate) fn paint_fills(
     view: &View,
     bs: BoardToSheet<'_>,
     fills: &[Fill],
-    (layer, alpha): (CopperLayer, f32),
+    (layer, alpha, shown): (CopperLayer, f32, &LayerView),
     (strength, hatched): (f32, bool),
     window: &mut Window,
 ) {
-    let mut fill_colour = pour_shade(bs.copper(layer), bs.colours());
+    // Gone towards the board's colour, so tracks and pads on and under a big
+    // pour stand out.
+    let copper = bs.layer_copper(layer, shown);
+    let shade = if shown.greys(BoardLayer::Copper(layer)) {
+        GREY_SHADE
+    } else {
+        bs.colours().pour_shade
+    };
+    let mut fill_colour = bs.colours().off_board(copper, shade);
     fill_colour.a = alpha * strength;
-    let mut edge_colour = bs.copper(layer);
+    let mut edge_colour = copper;
     edge_colour.a = alpha * EDGE;
-    let mut line_colour = bs.copper(layer);
+    let mut line_colour = copper;
     line_colour.a = alpha * HATCH_LINE;
     for fill in fills.iter().filter(|fill| fill.layer == layer) {
         for shape in &fill.shapes {

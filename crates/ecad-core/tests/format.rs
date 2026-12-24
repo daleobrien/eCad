@@ -568,6 +568,35 @@ fn revision_two_of_version_three_keeps_vias_out_of_pads() {
 }
 
 #[test]
+fn revision_three_of_version_three_keeps_the_other_layers_in_grey() {
+    use ecad_core::LayerMode;
+    let mode = |drawing: &ecad_core::Drawing| {
+        let view = drawing.view.clone().unwrap_or_default();
+        LayerMode::from_saved(view.layer_mode, view.layer_grey)
+    };
+    let drawing = round_trips("drawing-v3-r3.json");
+    assert_eq!(mode(&drawing), LayerMode::Grey);
+    // Saved as dimmed too: an app from before knows no other word for it.
+    let saved = saved_json(&write_drawing(&drawing).unwrap());
+    assert_eq!(saved["body"]["view"]["layer_mode"], json!("dim"));
+    assert_eq!(saved["body"]["view"]["layer_grey"], json!(true));
+    // Each mode comes back as it was, and only grey says so.
+    for kept in [
+        LayerMode::Show,
+        LayerMode::Dim,
+        LayerMode::Grey,
+        LayerMode::Hide,
+    ] {
+        let (mode, grey) = kept.to_saved();
+        assert_eq!(LayerMode::from_saved(mode, grey), kept);
+        assert_eq!(grey, kept == LayerMode::Grey);
+        assert_ne!(mode, LayerMode::Grey);
+    }
+    let older = read_drawing(&fixture("drawing-v3-r2.json")).unwrap();
+    assert_eq!(mode(&older), LayerMode::Show);
+}
+
+#[test]
 fn a_view_from_before_the_routing_options_has_them_open() {
     use ecad_core::model::Cards;
     let cards: Cards = serde_json::from_str(r#"{"connections": false}"#).unwrap();

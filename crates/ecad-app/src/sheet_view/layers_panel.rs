@@ -6,7 +6,7 @@
 //! it. Clicking a layer makes it the one worked on (new tracks go on a copper
 //! layer, new footprint drawing on a drawing layer); its eye hides or shows
 //! it, and ⌥-clicking an eye shows that layer alone until ⌥-clicked again.
-//! A switch above says how the other layers look: as they are, dimmed, or
+//! A switch above says how the other layers look: as they are, dimmed, in grey, or
 //! hidden; check boxes under it, whether copper is opaque and whether it
 //! keeps its colours when the board is flipped.
 
@@ -254,6 +254,8 @@ impl SheetView {
         let modes = vec![
             Choice::text("Show", LayerMode::Show).tip("The other layers as they are"),
             Choice::text("Dim", LayerMode::Dim).tip("The other layers faded"),
+            Choice::text("Grey", LayerMode::Grey)
+                .tip("The other layers in grey, only the one you're working on in colour"),
             Choice::text("Hide", LayerMode::Hide).tip("Only the layer you're working on"),
         ];
         heading = heading.child(chooser(

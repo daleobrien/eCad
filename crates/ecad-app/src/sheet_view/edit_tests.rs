@@ -197,6 +197,29 @@ fn a_nudge_of_only_locked_parts_still_takes_a_step(cx: &mut TestAppContext) {
     );
 }
 
+#[gpui::test]
+fn a_view_comes_back_on_its_layer_with_the_others_in_grey(cx: &mut TestAppContext) {
+    use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerMode};
+    let (drawing, _) = locked_and_draft();
+    let view = view(drawing, cx);
+    view.update(cx, |view, _cx| {
+        view.layers.mode = LayerMode::Grey;
+        for layer in [
+            BoardLayer::Copper(CopperLayer::Bottom),
+            BoardLayer::Back(FootprintLayer::Silk),
+        ] {
+            view.set_active_layer(layer);
+            let saved = view.capture_view();
+            view.layers.mode = LayerMode::Show;
+            view.set_active_layer(BoardLayer::Front(FootprintLayer::Fab));
+            view.set_active_layer(BoardLayer::Copper(CopperLayer::Top));
+            view.apply_view_state(&saved);
+            assert_eq!(view.active_layer(), layer);
+            assert_eq!(view.layers.mode, LayerMode::Grey);
+        }
+    });
+}
+
 /// The board point `bp` on the sheet.
 fn on_sheet(view: &SheetView, bp: Pt) -> Pt {
     let board = view.board_ref().unwrap();

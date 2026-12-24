@@ -360,7 +360,8 @@ impl SheetView {
             selection,
             board_layers: Vec::new(),
             hidden_layers: Some(hidden_layers),
-            layer_mode: self.layers.mode,
+            layer_mode: self.layers.mode.to_saved().0,
+            layer_grey: self.layers.mode.to_saved().1,
             board: ecad_core::model::BoardShow {
                 bundle: self.bundle_ratsnest,
                 congestion: self.show_congestion,
@@ -494,7 +495,7 @@ impl SheetView {
                 hidden
             }
         };
-        self.layers.mode = state.layer_mode;
+        self.layers.mode = ecad_core::LayerMode::from_saved(state.layer_mode, state.layer_grey);
         self.bundle_ratsnest = state.board.bundle;
         self.show_congestion = state.board.congestion;
         self.show_topo = state.board.router_ghost;
@@ -503,6 +504,8 @@ impl SheetView {
         self.board_from_below = state.board.from_below;
         if let Some(active) = state.board.active_layer {
             self.layers.active = active;
+            // The tools too, for copper or drawing.
+            self.set_active_layer(active);
         }
         if state.board.stitch_pitch > 0.0 {
             self.stitch_pitch = state.board.stitch_pitch;

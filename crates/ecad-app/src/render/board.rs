@@ -265,6 +265,54 @@ impl BoardToSheet<'_> {
         }
     }
 
+    /// `color`, or a quiet grey if `shown` has `layer` in grey.
+    fn toned(&self, color: Rgba, layer: BoardLayer, shown: &LayerView) -> Rgba {
+        if shown.greys(layer) {
+            self.colours().quiet(color)
+        } else {
+            color
+        }
+    }
+
+    /// `layer`'s copper as `shown`: in its colour ([`Self::copper`]) or grey.
+    pub(crate) fn layer_copper(&self, layer: CopperLayer, shown: &LayerView) -> Rgba {
+        self.toned(self.copper(layer), BoardLayer::Copper(layer), shown)
+    }
+
+    /// Drawing as `shown`: in its colour ([`Self::drawing`]) or grey.
+    pub(crate) fn layer_drawing(
+        &self,
+        layer: FootprintLayer,
+        near: bool,
+        shown: &LayerView,
+    ) -> Rgba {
+        let landed = BoardLayer::of_drawing(layer, near == self.from_below);
+        self.toned(self.drawing(layer, near), landed, shown)
+    }
+
+    /// What goes through the board, as `shown`: always in colour, as it's on
+    /// the layer worked on too. With the others in grey, a theme with no
+    /// colour for it takes the copper's of that layer.
+    pub(crate) fn layer_plated(&self, shown: &LayerView) -> Rgba {
+        match (self.colours().plated, shown.active) {
+            (None, BoardLayer::Copper(active)) if shown.mode == LayerMode::Grey => {
+                self.look.layer_color(active, self.board.layer_count)
+            }
+            _ => self.plated(),
+        }
+    }
+
+    /// A pad's colour ([`Self::pad_copper`]) as `shown`, in colour or grey.
+    pub(crate) fn layer_pad(&self, on_bottom: bool, through_hole: bool, shown: &LayerView) -> Rgba {
+        if through_hole {
+            self.strength(self.layer_plated(shown))
+        } else if on_bottom {
+            self.layer_copper(CopperLayer::Bottom, shown)
+        } else {
+            self.layer_copper(CopperLayer::Top, shown)
+        }
+    }
+
     /// `color`, solid or see-through.
     fn strength(&self, color: Rgba) -> Rgba {
         if self.look.opaque {
@@ -288,7 +336,7 @@ fn draw_layer_pours(
             view,
             bs,
             overlay.pours,
-            (layer, alpha),
+            (layer, alpha, overlay.shown),
             (overlay.pour_strength, overlay.pour_hatched),
             window,
         );
@@ -440,7 +488,7 @@ pub fn paint_board(
             r,
             Rgba {
                 a: alpha,
-                ..bs.plated()
+                ..bs.layer_plated(overlay.shown)
             },
             window,
         );
@@ -452,14 +500,14 @@ pub fn paint_board(
                 view.sp(center),
                 r - ring / 2.0,
                 ring,
-                faded(bs.copper(top), alpha),
+                faded(bs.layer_copper(top, overlay.shown), alpha),
                 window,
             );
             stroke_circle(
                 view.sp(center),
                 r - ring * 1.5,
                 ring,
-                faded(bs.copper(bottom), alpha),
+                faded(bs.layer_copper(bottom, overlay.shown), alpha),
                 window,
             );
         }
@@ -576,7 +624,7 @@ fn draw_parts(
             };
             let alpha = if unfitted { alpha * 0.25 } else { alpha };
             let color = faded(
-                bs.pad_copper(pad.on_bottom(placement), pad.drill.is_some()),
+                bs.layer_pad(pad.on_bottom(placement), pad.drill.is_some(), overlay.shown),
                 alpha,
             );
             let on_board = |p: Pt| bs.pt(placement.world(p));
@@ -622,7 +670,10 @@ fn draw_parts(
         ) {
             let center = world.center();
             let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
-            let ink = faded(bs.drawing(FootprintLayer::Silk, near), alpha);
+            let ink = faded(
+                bs.layer_drawing(FootprintLayer::Silk, near, overlay.shown),
+                alpha,
+            );
             let face = (size_mm, placement.is_bottom());
             draw_board_text(reference, center, face, ink, bs, view, window);
         }
@@ -640,7 +691,7 @@ pub(crate) fn draw_board_tracks(
     let Some(alpha) = overlay.shown.alpha(BoardLayer::Copper(layer)) else {
         return;
     };
-    let color = faded(bs.copper(layer), alpha);
+    let color = faded(bs.layer_copper(layer, overlay.shown), alpha);
     let selection = overlay.selection;
     for drop in overlay.teardrops.iter().filter(|d| d.layer == layer) {
         let pts: Vec<Pt> = drop.outline.iter().map(|p| bs.pt(*p)).collect();
@@ -758,7 +809,7 @@ mod tests {
     use crate::board_theme::BoardTheme;
     use crate::settings::board as board_colors;
     use ecad_core::Board;
-    use ecad_core::{CopperLayer, FootprintLayer};
+    use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerMode, LayerView};
     use gpui::Rgba;
 
     /// eCad's own colours, turned over or not.
@@ -854,6 +905,40 @@ mod tests {
                 theme: BoardTheme::Kicad,
             };
             assert_eq!(BoardToSheet::new(&board, from_below, look).plated(), plated);
+        }
+    }
+
+    #[test]
+    fn in_grey_only_the_layer_worked_on_is_in_colour() {
+        let board = Board::default();
+        let shown = LayerView {
+            active: BoardLayer::Copper(CopperLayer::Bottom),
+            mode: LayerMode::Grey,
+            ..LayerView::default()
+        };
+        for theme in BoardTheme::ALL {
+            let look = CopperLook {
+                theme,
+                ..look(false)
+            };
+            let bs = BoardToSheet::new(&board, false, look);
+            let [front, back] = theme.colours().faces;
+            assert_eq!(bs.layer_copper(CopperLayer::Bottom, &shown), back);
+            assert_eq!(bs.layer_pad(true, false, &shown), back);
+            let grey = theme.colours().quiet(front);
+            assert_eq!(bs.layer_copper(CopperLayer::Top, &shown), grey);
+            assert_eq!(bs.layer_pad(false, false, &shown), grey);
+            // What's on every layer keeps its colour, or has the layer's.
+            let plated = theme.colours().plated.unwrap_or(back);
+            assert_eq!(bs.layer_plated(&shown), plated);
+            // Both faces' silkscreen is grey.
+            for near in [false, true] {
+                let silk = bs.drawing(FootprintLayer::Silk, near);
+                assert_eq!(
+                    bs.layer_drawing(FootprintLayer::Silk, near, &shown),
+                    theme.colours().quiet(silk)
+                );
+            }
         }
     }
 

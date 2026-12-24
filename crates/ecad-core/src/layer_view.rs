@@ -6,8 +6,8 @@
 //! **back**, and the **board** itself (its edge, the drilled holes and the
 //! ratsnest). Each layer can be hidden. The active layer is where new tracks
 //! or footprint drawing go and is drawn at full strength; the others are
-//! drawn as they are, dimmed, or not at all, as [`LayerMode`] says. The board
-//! group is never dimmed or hidden that way, only by its own eyes.
+//! drawn as they are, dimmed, in grey, or not at all, as [`LayerMode`] says.
+//! The board group is never changed that way, only by its own eyes.
 
 use std::collections::HashSet;
 
@@ -184,8 +184,33 @@ pub enum LayerMode {
     Show,
     /// Faded, so the active layer stands out.
     Dim,
+    /// In grey, so the active layer is the only one in colour. Saved as
+    /// [`LayerMode::to_saved`] gives it: an app from before can't open a
+    /// drawing with a mode it doesn't know.
+    Grey,
     /// Not at all: only the active layer (and the board's own) shows.
     Hide,
+}
+
+impl LayerMode {
+    /// The mode a saved view gives: its `layer_mode`, unless its
+    /// `layer_grey` says grey.
+    pub fn from_saved(mode: LayerMode, grey: bool) -> LayerMode {
+        if grey {
+            LayerMode::Grey
+        } else {
+            mode
+        }
+    }
+
+    /// The mode as saved: `layer_mode` and `layer_grey`. Grey saves as
+    /// dimmed too, which an app from before shows instead.
+    pub fn to_saved(self) -> (LayerMode, bool) {
+        match self {
+            LayerMode::Grey => (LayerMode::Dim, true),
+            mode => (mode, false),
+        }
+    }
 }
 
 /// The layers hidden at first: the footprints' fab, courtyard and notes, on
@@ -232,10 +257,15 @@ impl LayerView {
             return Some(1.0);
         }
         match self.mode {
-            LayerMode::Show => Some(1.0),
+            LayerMode::Show | LayerMode::Grey => Some(1.0),
             LayerMode::Dim => Some(DIMMED),
             LayerMode::Hide => None,
         }
+    }
+
+    /// Whether `layer` is drawn in grey rather than its own colour.
+    pub fn greys(&self, layer: BoardLayer) -> bool {
+        self.mode == LayerMode::Grey && layer != self.active && layer.group() != LayerGroup::Board
     }
 
     /// Whether `layer` is drawn at all.
@@ -331,6 +361,11 @@ mod tests {
         view.mode = LayerMode::Dim;
         assert_eq!(view.alpha(top), Some(1.0));
         assert_eq!(view.alpha(bottom), Some(DIMMED));
+        assert!(!view.greys(bottom));
+        view.mode = LayerMode::Grey;
+        assert_eq!(view.alpha(bottom), Some(1.0));
+        assert!(view.greys(bottom) && !view.greys(top));
+        assert!(!view.greys(BoardLayer::Edge));
         view.mode = LayerMode::Hide;
         assert_eq!(view.alpha(bottom), None);
         // The board's own layers ignore the mode.

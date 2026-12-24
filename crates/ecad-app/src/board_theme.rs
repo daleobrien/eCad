@@ -285,7 +285,55 @@ impl BoardTheme {
     }
 }
 
+/// The darkest and lightest grey a colour is taken for, before it's quietened:
+/// a pure blue is nearly black, and would be lost on a dark board.
+const GREYS: (f32, f32) = (130.0 / 255.0, 215.0 / 255.0);
+
+/// How far a grey layer is from the board's colour to its grey.
+const GREY_STRENGTH: f32 = 0.55;
+
+/// How light `color` looks, as the grey as light.
+fn lightness(color: Rgba) -> f32 {
+    let linear = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let y = 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    if y <= 0.003_130_8 {
+        y * 12.92
+    } else {
+        1.055 * y.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 impl BoardColours {
+    /// `color` gone `far` of the way from the board's colour.
+    pub(crate) fn off_board(&self, color: Rgba, far: f32) -> Rgba {
+        let mix = |board: f32, c: f32| board + (c - board) * far;
+        Rgba {
+            r: mix(self.board.r, color.r),
+            g: mix(self.board.g, color.g),
+            b: mix(self.board.b, color.b),
+            a: color.a,
+        }
+    }
+
+    /// `color` as a layer not worked on has it when those are in grey: a
+    /// quiet grey, lighter for a lighter colour, as see-through as it was.
+    pub(crate) fn quiet(&self, color: Rgba) -> Rgba {
+        let v = lightness(color).clamp(GREYS.0, GREYS.1);
+        let grey = Rgba {
+            r: v,
+            g: v,
+            b: v,
+            a: color.a,
+        };
+        self.off_board(grey, GREY_STRENGTH)
+    }
+
     /// The colour of drawing on `layer`: the back's when `back`.
     pub(crate) fn drawing(&self, layer: FootprintLayer, back: bool) -> Rgba {
         match layer {
@@ -309,6 +357,26 @@ mod tests {
         }
         assert_eq!(BoardTheme::from_word(" KiCad\n"), Some(BoardTheme::Kicad));
         assert_eq!(BoardTheme::from_word("neon"), None);
+    }
+
+    #[test]
+    fn grey_layers_show_on_every_themes_board() {
+        for theme in BoardTheme::ALL {
+            let colours = theme.colours();
+            let board = lightness(colours.board);
+            for color in colours.faces.into_iter().chain(colours.inner) {
+                let grey = colours.quiet(color);
+                assert!(lightness(grey) > board + 0.15, "{theme:?} {color:?}");
+                // No hue but the board's own.
+                let own = colours.board.b - colours.board.r;
+                assert!((grey.b - grey.r).abs() <= own.abs() * 0.5);
+                assert_eq!(grey.a, color.a);
+            }
+        }
+        // Lighter colours are lighter greys.
+        let ecad = BoardTheme::Ecad.colours();
+        let [front, _] = ecad.faces;
+        assert!(lightness(ecad.quiet(ecad.inner[0])) > lightness(ecad.quiet(front)));
     }
 
     #[test]

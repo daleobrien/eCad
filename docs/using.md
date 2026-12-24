@@ -1014,8 +1014,11 @@ the same control: a grey strip with the chosen option raised in white.
     layer (the Board group stays), and ⌥-click it again to put back what
     showed before.
   - **Others** sets how the layers you aren't working on look: **Show** (as
-    they are), **Dim** (faded) or **Hide**. The Board group is never dimmed
-    or hidden that way.
+    they are), **Dim** (faded), **Grey** or **Hide**. In Grey the layer
+    you're working on is the only one in colour, and the others are easier
+    to follow than dimmed; vias and through-hole pads keep their colour, as
+    they're on your layer too. An eCad from before Grey shows it as Dim.
+    The Board group is never changed that way.
   - **Opaque copper**, a check box, sets how the copper layers are drawn:
     ticked, the nearest copper hides what's under it, as on a real board;
     unticked (at first), each layer lets the copper under it show. It's a setting of eCad's,

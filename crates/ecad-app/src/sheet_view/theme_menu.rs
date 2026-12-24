@@ -60,13 +60,17 @@ impl SheetView {
             .items_center()
             .gap(px(6.0))
             .child(div().w(px(90.0)).text_sm().child("Colours"))
+            // Beside the button rather than under it: near the window's foot
+            // the menu moves up, and would cover the button.
             .child(
                 div()
                     .flex()
-                    .flex_col()
                     .items_start()
+                    .gap(px(4.0))
                     .child(button)
-                    .children(menu),
+                    // In a box of its own, as what floats takes no place in
+                    // a row.
+                    .child(div().children(menu)),
             )
     }
 
@@ -90,8 +94,13 @@ impl SheetView {
                 }))
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
                         cx.stop_propagation();
+                        // The rest of a double click on the button isn't a
+                        // choice, should the menu have come up under it.
+                        if ev.click_count > 1 {
+                            return;
+                        }
                         this.theme_menu = None;
                         let look = this.layer_look;
                         this.set_layer_look(LayerLook { theme, ..look }, cx);

@@ -57,7 +57,7 @@ use ecad_core::{
     Board, BoardPlacement, CopperLayer, Footprint, FootprintLayer, ItemRef, Pad, PadShape, Page,
     Primitive, PrimitiveKind, Pt, Rect, Size, TitleBlock, RGBA,
 };
-use ecad_core::{BoardLayer, LayerView};
+use ecad_core::{BoardLayer, LayerMode, LayerView};
 use gpui::*;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;

@@ -48,7 +48,7 @@ pub(crate) fn draw_footprint_graphics(
         let Some(alpha) = shown.alpha(landed) else {
             continue;
         };
-        let color = faded(bs.drawing(graphic.layer, near), alpha);
+        let color = faded(bs.layer_drawing(graphic.layer, near, shown), alpha);
         draw_graphic(&graphic.item, color, placement, bs, view, window);
     }
 }
@@ -89,7 +89,7 @@ pub(crate) fn draw_footprint_texts(
             &words,
             placement.world(text.at),
             (text.size, bottom),
-            faded(bs.drawing(text.layer, near), alpha),
+            faded(bs.layer_drawing(text.layer, near, shown), alpha),
             bs,
             view,
             window,

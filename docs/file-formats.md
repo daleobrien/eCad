@@ -83,6 +83,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 0 | Revisions count again from 0 with version 3; revisions 1–22 above are of version 2. |
 | Drawing (version 3) | 1 | `narrow_ends` on nets, `class_rules` and `net_classes`. An app from before keeps it, but doesn't narrow tracks. |
 | Drawing (version 3) | 2 | Boards' `vias_in_pads`, and in the view `activity` and `routing_options` (in `cards`). An app from before keeps `vias_in_pads`, but its router still puts vias in pads. |
+| Drawing (version 3) | 3 | In the view, `layer_grey`. An app from before shows the other layers dimmed, and saves the drawing without it. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -306,8 +307,9 @@ the library folders folded away (`library_collapsed`), the parts selected
 (`hidden_layers`: each `{"copper": "top"}` and the like, `{"front": "fab"}` or
 `{"back": "silk"}` for a face's drawing layer, or `"edge"`, `"holes"` or
 `"ratsnest"`), and how the layers not being worked on look (`layer_mode`:
-`"show"`, `"dim"` or `"hide"`), and how connections and pours are drawn on
-the PCB (`board`: `bundle`, connections between two footprints as one line,
+`"show"`, `"dim"` or `"hide"`; `layer_grey`, `true` when they're in grey, with
+`layer_mode` then `"dim"`, which an app from before shows instead), and how
+connections and pours are drawn on the PCB (`board`: `bundle`, connections between two footprints as one line,
 on unless `false`; `congestion`, shading where many pass; `router_ghost`, the
 new router's ghost while routing; `pour_shade`, `"solid"`,
 `"see_through"` or `"faint"`; `pour_hatched`, `true` when pours are

@@ -2863,3 +2863,11 @@ history.
 - Chosen from the Colours row of the board's settings (`sheet_view/theme_menu.rs`). Its info panel is `render/theme_sample.rs`, a small board filled and painted by the same code as a real one, so it can't differ from what's chosen.
 - eCad's own vias have a dark hole, as a pale one ran into the gold ring. The back's silkscreen has its own colour, turned over with the copper's, and the far face's drawing is half as strong as the near's rather than 0.3, as it was lost under a solid pour.
 - Kept in `layer-look.txt` as a `theme` line. No saved field. Tests: `board_theme.rs`, `layer_look.rs`, `render/board.rs`, `render/theme_sample.rs`.
+
+### 2026-12-25 — The other layers in grey
+
+- `LayerMode::Grey`, a fourth choice beside Show, Dim and Hide: the active layer is the only copper in colour. Dimmed copper had a contrast on the board of 1.1 to 1.8; grey has 1.7 to 3.2, in every theme.
+- `BoardColours::quiet` gives the grey: as light as the colour is, held within a middle range, as a pure blue would be nearly black. `BoardToSheet`'s `layer_…` methods draw a layer in its colour or grey as `LayerView::greys` says; routes and suggestions being shown keep their colours. What goes through the board keeps its colour, or in a theme with none for it has the active layer's.
+- Drawing revision 3 (version 3): the view's `layer_grey`, beside `layer_mode` as `"dim"`, as an app from before can't open a drawing with a mode it doesn't know. Fixture `drawing-v3-r3.json`; tests in `tests/format.rs`, `layer_view.rs`, `board_theme.rs` and `render/board.rs`.
+- A drawing opens on the layer it was left on: `apply_view_state` set the active layer but not the tools', which is what `active_layer` goes by, so it opened on the top and greyed the wrong ones. Test in `edit_tests.rs`.
+- The Colours menu opens beside its button. Under it, near the window's foot it moved up over the button, and a double click picked the theme it landed on; the names now pass over the second press too.

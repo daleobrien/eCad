@@ -56,7 +56,10 @@ pub(crate) fn draw_drafts(
                 let Some(alpha) = pad_alpha(pad, pad.back, &copper, overlay.shown) else {
                     continue;
                 };
-                let color = faded(bs.pad_copper(pad.back, pad.drill.is_some()), alpha);
+                let color = faded(
+                    bs.layer_pad(pad.back, pad.drill.is_some(), overlay.shown),
+                    alpha,
+                );
                 let on_board = |p: Pt| bs.pt(p);
                 fill_pad(pad, &on_board, board.scale, color, view, window);
                 if holes {
@@ -69,7 +72,7 @@ pub(crate) fn draw_drafts(
                     continue;
                 };
                 let near = graphic.back == from_below;
-                let color = faded(bs.drawing(graphic.layer, near), alpha);
+                let color = faded(bs.layer_drawing(graphic.layer, near, overlay.shown), alpha);
                 draw_graphic(&graphic.item, color, &here, bs, view, window);
             }
         }

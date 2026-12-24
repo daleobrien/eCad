@@ -2658,3 +2658,13 @@ history.
 - Folding **Connections** in the Route activity hid **Options** too, as they were inside it. Options is now a card of its own above Connections (`SheetView::routing_options_card`), and each folds by itself.
 - No saved field: `Cards::routing_options` still says whether it's open.
 - Tests: none new.
+
+### 2026-12-24 — Breeding: G4 passes on `core` and a sample of `train`
+
+- `breed` against `improve-more`, both read at 3 × Improve's CPU, pin swaps on: open ratio 0.892, 0.867 and 0.882 with the three seeds (0.95 asked), 29, 31 and 29 boards clean against 25, quality ratio 0.952 to 0.958, none failed or breaking a rule. 46 boards; the numbers and the worse boards are in `docs/breeding_plan.md`, G4.
+- In connections it's 16 to 22 of the 261 open, mostly boards that were nearly done; at Improve's own time it's no better.
+- Run on EC2 by `scripts/aws/breeding_g4.sh`. Spot lost three boxes, so `eval_ec2.sh --script` can now be resumed and sets up detached from the ssh, and an on-demand box finished it.
+- `train` was sampled, not run whole: 30 boards drawn by a fixed seed before the run, one seed of breeding, on the laptop. Open ratio 0.891 on 27 of them, 15 clean against 13, quality ratio 0.988, no board with more open. `breeding_g4.sh` takes `ONLY`, `SEEDS`, `JOBS` and `LIMIT` for it.
+- `held-out` is still to do; the app and server are unchanged.
+- No saved field. No Rust changed.
+- Tests: none new.

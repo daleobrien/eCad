@@ -6,7 +6,7 @@ evals (K, E), the part store (L), the server (A), the demand map (D) and
 breeding boards (G).
 Stages 1 to 13 are done and their plans deleted (they are in git history, up
 to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) (stopped at D1)
-and [`breeding_plan.md`](breeding_plan.md) (G4 is next) are open, and what's left over is under [Later](#later). What each step
+and [`breeding_plan.md`](breeding_plan.md) (G4 under way) are open, and what's left over is under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
 other, so this order followed the dependencies and reached a usable board
@@ -179,7 +179,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   from one of Route's ways into another, and the routers mend the rest.
   Each step has a gate and stops the work if it fails; G1 only asks whether
   boards can be crossed. (G1 to G3 are done: given twice Improve's CPU,
-  crossing leaves fewer open than the same search without it. G4, the verdict, is next.) The plan is
+  crossing leaves fewer open than the same search without it. G4, the verdict, has passed on `core` and a sample of `train`; `held-out` is next.) The plan is
   [`breeding_plan.md`](breeding_plan.md).
 
 ## Later

@@ -7,7 +7,8 @@ other, and the routers mend what no longer fits. The routers still find every
 way, so the genetic part never decides a clearance.
 
 **G2 passed (2026-12-23), on a second look, and G3 on a sample of its
-boards; G4 is next.** Crossing failed half of G1's gate, and clearing and
+boards. In G4, `core` and a sample of
+`train` passed (2026-12-24); `held-out` is next.** Crossing failed half of G1's gate, and clearing and
 rerouting alone failed G2's, which stopped the plan. It was reopened because of a number looked at only afterwards (G1's best
 children), so G2 was then run as first planned, its gate unchanged. `breed`
 passes with all three seeds, but only at twice Improve's CPU, and mostly by
@@ -310,7 +311,7 @@ With pin swaps on and the clean boards back in. `breed` against
 1. **`core`:** with each of three seeds, open ratio at most 0.95, no more
    boards failed or breaking rules, no fewer clean, quality ratio at most 1.
    Look at every worse board's picture.
-2. **`train`** on EC2, the same. Ask first: it costs money.
+2. **`train`**, the same, on a sample (below).
 3. **`held-out`**, once, logged in `tuning.md`, under the rule there.
 
 If it fails, take the code out and note the numbers in the progress log.
@@ -325,6 +326,112 @@ limits are as they were. 1 × and 2 × are reported too, but don't decide.
 
 Boards `improve` doesn't finish in 25 minutes have no CPU time to go by, and
 are left out for both; say which. `scripts/aws/breeding_g4.sh` is the run.
+
+**`core`: passed with all three seeds (2026-12-24).** Runs `g4-core` (Improve),
+`g4-core-more` and `g4-core-s1` to `-s3`, at 3 × Improve's CPU:
+
+| Seed | Open ratio | Clean (of 46) | Quality ratio | Open (of 5,762) | Boards with more open |
+|---|---|---|---|---|---|
+| `improve-more` | | 25 | | 261 | |
+| 1 | 0.892 | 29 | 0.952 | 245 | 2 |
+| 2 | 0.867 | 31 | 0.952 | 245 | 2 |
+| 3 | 0.882 | 29 | 0.958 | 239 | 2 |
+
+- No board failed or broke a rule in any run.
+- **It needs the time.** Open ratio at 1 ×: 1.039, 1.006, 0.992; at 2 ×:
+  0.901, 0.925, 0.919.
+- **The gain in connections is small**: 16 to 22 of the 261 open. Most of the
+  ratio is boards with one to three open being finished.
+- **Not just Improve stopping early.** `improve-more` ran out of moves before
+  3 × on 33 of the 46. On the 13 where it used all its time the ratios are
+  0.870, 0.807 and 0.834.
+- **The worse boards**, their pictures looked at beside `improve-more`'s:
+  `zx-multisound` with every seed (62 open against 71, 69, 67; the most open of
+  any, still far from done), `ErgoSNM_right` with two (3 against 4 and 5, and
+  2 with the other), `coldfire` with one (16 against 19). Clean but 3–6%
+  worse in quality: `Cyclometer` and `reflow-hot-plate` with every seed,
+  `ESP-Hiro` and `sc14cvmdect-devboard` with one. Nothing looks broken: they
+  are other ways round, a little longer. The rest of what `compare` lists as
+  worse is only slower.
+- **More vias where it routes more, once:** `murexrobotics carrier` went from
+  17 open to 9, 8 and 3, with 215 vias turned to 433, 228 and 400.
+- **Left out:** `Z280-SBC`, `zx-sizif-128`, `Mitayi-Pico-RP2040-r0.4` and
+  `ghoul`, which Improve didn't finish in 25 minutes; and
+  `ESC_Carrier` and `pressure_XGZP6897A`, which `compare` couldn't read at 3 ×
+  but every router routed whole.
+- **Two sizes of box.** Spot took three `c8g.24xlarge` back or lost them, so
+  an on-demand `c8g.8xlarge` finished it: the same processor, one job a core.
+  Without the three boards whose rivals ran on different sizes: 0.885, 0.858,
+  0.874.
+
+**`train`: a sample (set 2026-12-24, before the run).** Three seeds on all
+176 boards would take about 110 CPU hours and $7–9, and 52 of them are
+`core`'s, already run. So 30 of the other 124 are run instead, with one seed:
+
+- **The test** is `core`'s with seed 1: open ratio at most 0.95, no more
+  failed or breaking rules, no fewer clean, quality ratio at most 1, at
+  3 × Improve's CPU, and the worse boards' pictures looked at.
+- **Boards** that `improve` doesn't finish in 10 minutes are left out, not
+  replaced, so it says little about the biggest.
+- **How sure:** drawing boards from `core`'s results, 30 like them pass about
+  nine times in ten, and land between 0.80 and 0.96. If it misses, stop: no
+  adding boards until it passes.
+- **Where:** a laptop (M3 Pro), 6 jobs: all of its runs are on the one machine.
+- **Drawn** by Python's `random.Random(20261224).sample` from the 124 sorted:
+  `10-X-eng__KiChad__complex_hierarchy`,
+  `CRImier__MyKiCad__protoesp`,
+  `DIYSynthMNL__Eurorack-Multi-Saturation-Module__Multi_saturation_module_board_a`,
+  `FyraLabs__suzyqboard__suzyqboard`,
+  `Jana-Marie__analog-toolkit__analog-toolkit`,
+  `JordanAceto__micro-pico__micro_pico`,
+  `Kampi__BeeLight__BeeLight`,
+  `Ottercast__OtterCastAudioV2__OtterCastAudioV2`,
+  `Pakequis__Bad-Thing-of-the-Edge-keyboard__Bad_Thing_of_the_Edge_Keyboard`,
+  `Pakequis__ProtoConn__ProtoConn`,
+  `PatrickBaus__SCAN2000__SCAN2000`,
+  `UzixLS__pc-ega-composite-daughterboard__ega-composite-daughterboard`,
+  `badjeff__pmw3610-pcb__pmw3610_pcb`,
+  `bbogush__nand_programmer__nand_programmator`,
+  `beekeeb__piantor__keyboard_pcb_eaa4ba`,
+  `c0de111__tinta__inki`,
+  `duckyb__eternal-keypad__eternal-keypad`,
+  `duckyb__urchin__main`,
+  `fxkuehl__mantis__mantis`,
+  `kkckrnz__treble__treble`,
+  `lambdakb__trackball-lt6c__lt6c-pcb`,
+  `maxlab-io__tokay-lite-pcb__ai-camera-rev2`,
+  `mlab-modules__ISM01__ISM01`,
+  `mzuelch__CATs-Eurosynth__Rectifier_Main`,
+  `rhaamo__kicad-amiga2000__amiga2000`,
+  `siderakb__calcite__Calcite52`,
+  `stack-chan__stack-chan__m5-pantilt`,
+  `tjko__fanpico__fanpico_31b08e`,
+  `waterloo-rocketry__canhw__altimeter`,
+  `zhiayang__mikoto__mikoto-flashbed`.
+
+**The sample passed (2026-12-24).** Runs `g4-sample`, `g4-sample-more` and
+`g4-sample-s1`, on 27 boards:
+
+| At | Open ratio | Clean, `improve-more` → `breed` | Quality ratio |
+|---|---|---|---|
+| 1 × | 0.947 | 1 more | 1.012 |
+| 2 × | 0.926 | 1 more | 0.998 |
+| 3 × | **0.891** | 13 → 15 | 0.988 |
+
+- At 3 ×, 22 of the 216 connections `improve-more` left open were joined.
+  Nine boards have fewer open and none has more; none failed or broke a rule,
+  and `compare` found none worse in quality, so there was no worse board's
+  picture to look at.
+- By the spread between boards, the ratio is likely between 0.83 and 0.96.
+- Left out: `kicad-amiga2000` and `protoesp`, which Improve didn't finish in
+  10 minutes, and `mikoto-flashbed`, which `compare` couldn't read at 3 × but
+  every router routed whole.
+- **For G5: plain Improve still wins now and then.** `improve` isn't the start
+  of either long run, but another search. `fanpico_31b08e` is whole after it,
+  and has 1 open bred and 2 with `improve-more`, at three times the CPU. On
+  the whole breeding is well ahead of it (0.845 here, 0.79 to 0.81 on
+  `core`), but in the app it should start from, or never return worse than,
+  the board it's given.
 
 ### G5: in the app
 

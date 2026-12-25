@@ -2,6 +2,7 @@
 //! by the same core calls, written into a folder under the roots or given
 //! back in the reply (a PDF as base64).
 
+use ecad_core::fsutil::write_atomic;
 use ecad_core::{gerber, Bom, Netlist, Pdf, Svg};
 
 use crate::command::{ExportArgs, ExportKind};
@@ -40,7 +41,10 @@ pub(crate) fn export(
             "`files` is for a manufacturing export",
         ));
     }
-    let name = args.name.clone().unwrap_or_else(|| session.name.clone());
+    let name = match &args.name {
+        Some(name) => plain_name(name)?.to_string(),
+        None => session.name.clone(),
+    };
     let drawing = session.drawing.clone();
     let mut notes = Vec::new();
     let files: Vec<(String, Content)> = match args.kind {
@@ -86,6 +90,22 @@ pub(crate) fn export(
             vec![(format!("{name}.net"), Content::Text(text))]
         }
     };
+    // Where each goes, all looked at before any is written. Each is checked
+    // to be under a root itself: it may be a link out of the folder.
+    let mut places = Vec::new();
+    if let Some(folder) = &folder {
+        for (file, _) in &files {
+            let place = roots.resolve(&folder.join(file).display().to_string(), false)?;
+            if !args.overwrite && place.exists() {
+                return Err(ApiError::conflict(format!(
+                    "there's a file at {} already: pass `overwrite` to replace it",
+                    roots.show(&place)
+                )));
+            }
+            places.push(place);
+        }
+    }
+    let mut places = places.into_iter();
     let mut out = Vec::new();
     for (file, content) in files {
         let bytes = match &content {
@@ -99,14 +119,13 @@ pub(crate) fn export(
             text: None,
             base64: None,
         };
-        match &folder {
-            Some(folder) => {
-                let path = folder.join(&file);
+        match places.next() {
+            Some(path) => {
                 let data: &[u8] = match &content {
                     Content::Text(text) => text.as_bytes(),
                     Content::Bytes(bytes) => bytes,
                 };
-                std::fs::write(&path, data)
+                write_atomic(&path, data)
                     .map_err(|e| ApiError::failed(format!("could not write {file}: {e}")))?;
                 row.written = Some(roots.show(&path));
             }
@@ -118,6 +137,18 @@ pub(crate) fn export(
         out.push(row);
     }
     Ok(Exported { files: out, notes })
+}
+
+/// `name` if it can start a file's name: one with a folder in it could put
+/// the files outside the one asked for.
+fn plain_name(name: &str) -> ApiResult<&str> {
+    let bad = |c: char| matches!(c, '/' | '\\') || c.is_control();
+    if name.trim().is_empty() || name.contains(bad) {
+        return Err(ApiError::bad_argument(
+            "`name` is what the files are named after, with no folder in it: use `to` for that",
+        ));
+    }
+    Ok(name)
 }
 
 fn join(names: &[&String]) -> String {

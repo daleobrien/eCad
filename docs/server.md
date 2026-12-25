@@ -285,7 +285,9 @@ The other edits work the same way. Their arguments are in
 `export` takes a `kind`: `manufacturing`, `pdf`, `svg` (with `page`), `bom`
 or `netlist`. Give `to` to write the files under a root folder. Without
 `to`, the files come back in the reply, each with `name`, `bytes` and
-`text` or `base64`.
+`text` or `base64`. `name` is what the files are named after, and can't have
+a folder in it. A file that's there already is a `conflict`, and nothing is
+written, unless you send `overwrite: true`.
 
 `manufacturing` makes the Gerbers, drill files, positions and BOM CSVs, and
 the fabrication notes. `files` picks some by name.

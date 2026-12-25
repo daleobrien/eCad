@@ -1013,11 +1013,15 @@
             "$ref": "#/components/schemas/ExportKind"
           },
           "name": {
-            "description": "What the files are named after. Default: the drawing's name.",
+            "description": "What the files are named after: a plain name, with no folder.\nDefault: the drawing's name.",
             "type": [
               "string",
               "null"
             ]
+          },
+          "overwrite": {
+            "description": "With `to`: replace files that are there already. Without it, one\nthat's there is a `conflict`, and nothing is written.",
+            "type": "boolean"
           },
           "page": {
             "description": "For `svg`: the page, counting from 0. Default 0.",

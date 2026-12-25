@@ -207,6 +207,49 @@ fn paths_outside_the_roots_are_refused() {
 }
 
 #[test]
+fn an_export_stays_in_its_folder_and_replaces_nothing_unasked() {
+    let (root, mut api, id) = imported_board("export-name");
+    std::fs::create_dir_all(root.join("out")).unwrap();
+    let outside = root.with_extension("outside");
+    let export = |more: serde_json::Value| {
+        let mut args = json!({"command": "export", "session": id, "kind": "bom", "to": "out"});
+        args.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        args
+    };
+    for name in ["../up", "a/b", "a\\b", "", outside.to_str().unwrap()] {
+        let error = refused(&mut api, export(json!({"name": name})));
+        assert_eq!(error.code, ErrorCode::BadArgument, "{name}");
+    }
+    assert!(!root.join("up.csv").exists());
+    assert!(!outside.with_extension("csv").exists());
+
+    call(&mut api, export(json!({"name": "rev. 2"})));
+    let file = root.join("out/rev. 2.csv");
+    std::fs::write(&file, "mine").unwrap();
+    let error = refused(&mut api, export(json!({"name": "rev. 2"})));
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
+    call(
+        &mut api,
+        export(json!({"name": "rev. 2", "overwrite": true})),
+    );
+    assert_ne!(std::fs::read_to_string(&file).unwrap(), "mine");
+
+    // A link out of the folder isn't followed.
+    #[cfg(unix)]
+    {
+        std::fs::write(&outside, "theirs").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("out/link.csv")).unwrap();
+        let error = refused(&mut api, export(json!({"name": "link", "overwrite": true})));
+        assert_eq!(error.code, ErrorCode::OutsideRoot);
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "theirs");
+        std::fs::remove_file(&outside).unwrap();
+    }
+}
+
+#[test]
 fn a_stale_revision_and_unsaved_changes_are_conflicts() {
     let (_, mut api, id) = imported_board("conflict");
     let sessions: SessionList = reply(call(&mut api, json!({"command": "sessions"})));

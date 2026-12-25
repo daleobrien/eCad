@@ -342,9 +342,14 @@ pub struct ExportArgs {
     /// it the files come back in the reply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
-    /// What the files are named after. Default: the drawing's name.
+    /// What the files are named after: a plain name, with no folder.
+    /// Default: the drawing's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// With `to`: replace files that are there already. Without it, one
+    /// that's there is a `conflict`, and nothing is written.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overwrite: bool,
     /// For `svg`: the page, counting from 0. Default 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<usize>,

@@ -2976,3 +2976,9 @@ history.
 - A problem's offered fix now shows before Tidy's ghosts, which would otherwise hide it.
 - **History** shows the steps at once, or says there are none yet (`timeline_card`). Saved versions are listed when the card is first drawn, and afresh each time the activity is opened (`list_versions`). Done is gone.
 - No saved field. Tests in `edit_tests.rs`: `the_tidy_activity_shows_its_changes_only_while_open`, `the_history_activity_has_a_card_without_the_menu`.
+
+### 2026-12-25 — The server's exports stay in their folder
+
+- `export`'s `name` went into the path as given, so `../x` or a full path wrote outside the server's folders. It must now be a plain name (`export::plain_name`), and each file's place is checked by `Roots::resolve`, links followed.
+- **Changed:** a file that's there already is a `conflict` unless `overwrite` is sent, as with `save_as`. Nothing is written if any is refused. Over MCP, `ecad-exports/` is still written over.
+- No saved field. Test in `ecad-api/tests/api.rs`: `an_export_stays_in_its_folder_and_replaces_nothing_unasked`.

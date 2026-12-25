@@ -60,6 +60,8 @@ impl Caller {
         }
         large::folder(&self.first_root)?;
         args.to = Some(FOLDER.into());
+        // The server's own folder: asking again writes the same files again.
+        args.overwrite = true;
         to_json(api.call(Command::Export(args))?)
     }
 }
@@ -125,6 +127,8 @@ mod tests {
             inline_limit: 100,
             ..Caller::new(root.clone())
         };
+        tight.call(&mut api, "export", args.clone()).unwrap();
+        // The same again writes over them.
         let written = tight.call(&mut api, "export", args).unwrap();
         for file in written["files"].as_array().unwrap() {
             let path = file["written"].as_str().unwrap();

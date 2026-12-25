@@ -1,0 +1,219 @@
+# Web plan (W1–W6)
+
+eCad in a browser, compiled to WebAssembly and published as
+[maze.do.id.au](https://maze.do.id.au) is: static files on Cloudflare, no
+server. It's the same app, not a second front end: GPUI 0.3 has a web
+backend, and a trial on 2026-12-25 ran eCad on it.
+
+## What the trial showed
+
+A throwaway copy, opened in the desktop app's built-in browser (WebGPU):
+
+| Question | Answer |
+|---|---|
+| Does it compile? | Yes, core and app, on stable Rust, after two feature flags: `uuid`'s `js`, and `gpui_platform` without its default `multithreaded` |
+| Does it run? | Yes, once given fonts and a clock. A KiCad board (52 × 29 mm, 33 nets) was imported, drawn, selected, and its Route panel worked |
+| Does Route work? | It routed 66 of 74 connections, but on the page's only thread: **the page froze for 27 s** (built without LTO, so a release may be a little quicker) |
+| How big is it? | 21.6 MB, 5.4 MB with brotli, before fonts and the library. Cloudflare takes files up to 25 MiB |
+
+The trial didn't try Safari, Firefox, WebGL2 (GPUI's fallback), threads,
+touch, text entry, or the speed of a large board. W1 did the first and text
+entry.
+
+## What a browser lacks
+
+| Missing | What eCad does about it | Step |
+|---|---|---|
+| Fonts: GPUI panics with none | Bundle Inter and JetBrains Mono ([`adding-fonts.md`](adding-fonts.md)) | W1 |
+| `std::time::Instant`: panics | `web-time`, which is `std`'s own elsewhere | W1 |
+| `std::thread`: can't spawn; the page's thread can't wait on a lock | One thread first, then web workers | W1, W4 |
+| Files and folders | A disk in memory, kept in the browser's IndexedDB | W2 |
+| Open and Save dialogs: GPUI's return an error | The browser's file picker, and a download | W2 |
+| The menu bar: `set_menus` does nothing | A menu button in the window | W3 |
+| Reading the clipboard at once: returns nothing | GPUI's `read_from_clipboard_async`, in two places | W3 |
+| A second window | New and Open replace the drawing, asking first | W3 |
+
+## Shape
+
+- **One app, few `cfg`s.** What differs sits behind three small modules, and
+  the rest of eCad doesn't know where it's running:
+  - `ecad-core/src/disk.rs`: `read`, `write`, `read_dir`, `is_file` and the
+    rest of what we use of `std::fs`. It *is* `std::fs` on a desktop. On the
+    web it's a map from path to bytes. About 25 files call `std::fs` or ask
+    a `Path` whether it exists; they call this instead, and so the library,
+    footprints, imports, history, recent files and the `*.txt` choices all
+    work as they are.
+  - `ecad-app/src/file_dialogs.rs`: the open and save dialogs. On the web,
+    open puts the picked file on the disk and gives back its path; save
+    writes to the disk and downloads the file.
+  - `ecad-core/src/threads.rs`: `Team`, helpers that share a piece of work,
+    and `lock`, for a lock the page's thread takes too.
+- **Autosave goes to the browser**, so closing the tab loses nothing. The
+  user's own copy is what they download; the page must say so plainly, as
+  clearing site data clears the drawings.
+- **The library and fonts are files beside the wasm**, not in it. They're
+  cached apart, and the wasm stays under Cloudflare's limit.
+- **`web/` in this repository**, not a website repository as maze has. Maze
+  joins three projects on one page; this is one app, and one checkout keeps
+  the site and app in step.
+
+## Steps
+
+| Step | What | Carry on if | Model, effort |
+|---|---|---|---|
+| W1 | It runs: `make web`, `make serve-web` | A sample drawing opens and edits in Chrome, Safari and Firefox | Opus, medium |
+| W2 | Files: the disk, open, save, autosave | A drawing survives a reload, and a download opens in the Mac app | Opus, medium |
+| W3 | Menus, keys, clipboard, one window | Every menu action can be reached or is hidden | Sonnet, medium |
+| W4 | Routing off the page's thread | The page stays live while Route runs | Opus, high |
+| W5 | Size, loading, crashes | Under 20 MB, first load under 10 s at 20 Mbit/s | Sonnet, medium |
+| W6 | Publishing | The live site passes its check | Sonnet, medium |
+
+W4 is the risky one. It needs only W1, so it can come second if knowing early
+matters more than having files early.
+
+### W1: it runs
+
+- [x] The two feature flags; `web-time` for `std::time` in core and app.
+- [x] Inter and JetBrains Mono built in, on every platform
+  ([`adding-fonts.md`](adding-fonts.md)). Turned text asks GPUI's SVG renderer
+  for fonts by its own names, which `fonts.rs` answers.
+- [x] `topo/mod.rs` works on one thread on the web. That took one `cfg!`, so
+  `threads.rs` waits for W4, which knows what it has to do.
+- [x] `main.rs`: `web_init`, no file watching, and a small sample drawing (an
+  LED flasher, `assets/sample.ecad`) to open, until W2 has files.
+- [x] `prompt.rs`: GPUI's own stand-in for a system dialog uses the system's
+  font, so a browser stopped at the first question. Linux gets it too.
+- [x] `web/index.html`; `make web` and `make serve-web`. `wasm-bindgen` must
+  match `Cargo.lock`, and the Makefile says so if it doesn't.
+- [x] CI builds the wasm on every pull request, on Linux (written, not run yet).
+- **Gate**, 2026-12-25, on a Mac:
+
+| Browser | Opens and draws | Edits |
+|---|---|---|
+| Desktop app's built-in one (Chromium, WebGPU) | Yes | Yes: moved parts, undid it, typed, routed all 16 connections and laid them, Cmd-K, the Delete All question |
+| Chrome | Yes | **Not tried by hand** |
+| Safari | Yes | **Not tried by hand** |
+| Firefox | **Not tried**, not installed | |
+| LibreWolf (Firefox's engine) | **No**: it has WebGPU and WebGL off as it comes, and the page says so | |
+
+  Routing the sample held the page for 0.2 s. The wasm is 23.3 MB (5.9 MB with brotli) with the fonts;
+  the library isn't in it.
+- Left for W3: text that arrives with no key press, as from an emoji picker,
+  isn't put in our text fields.
+
+### W2: files
+
+- [ ] `disk.rs`, and everything that touches files moved to it. The desktop
+  behaves as before: this lands on its own first.
+- [ ] The web's disk, loaded from IndexedDB before the window opens and
+  written back as it changes.
+- [ ] `file_dialogs.rs`: ten places ask GPUI for a path. Manufacturing files
+  go to a folder, which a browser hasn't got: download a zip.
+- [ ] The starter library as one file, unpacked onto the disk at first load.
+  A newer one adds and updates parts but never undoes the user's changes.
+- [ ] Two tabs open on one drawing: the second says so rather than
+  overwriting the first.
+
+### W3: menus, keys, clipboard
+
+- [ ] A menu button drawn from the same `menus()`, so there's one list.
+  Linux and Windows could use it too.
+- [ ] Keys the browser keeps (Cmd-N, Cmd-W, Cmd-Q) aren't offered; Cmd-S, O,
+  P, F and K are ours. Print downloads the PDF.
+- [ ] Paste in text fields and the pin table reads the clipboard async.
+- [ ] Hidden: Choose Library Folder, Show Library Folder, Quit, New Window.
+
+### W4: routing off the page's thread
+
+Two ways. Try the first for no more than a day or two, then judge.
+
+1. **Shared-memory threads**, GPUI's own `multithreaded` feature. Its
+   background work, and so ours, moves to web workers, with live progress and
+   Stop as now. Every core gets used. It costs a nightly build of `std`
+   (`-Zbuild-std`, atomics on) and two headers on the site (COOP and COEP).
+   The trap: the page's thread may not wait on a lock, so a contended
+   `Mutex::lock` there panics. `routing_job.rs` and `Progress` need
+   `try_lock` or atomics on the page's side.
+2. **One worker with messages.** A second copy of the wasm takes the drawing
+   as bytes and runs `ecad-api`'s route jobs, which already need no window.
+   Stable Rust, no headers, and it can't hang the page, but it's one core
+   (unless several workers each take a way), and live progress has to be sent
+   across.
+
+- [x] Way 1 on Route, then Improve, Combine, re-flow, nudges and pours. Way 2
+  wasn't needed.
+  - GPUI runs our jobs on its workers. The work inside a job is shared out to
+    up to 12 more, started with the page (`workers.rs`), which a `Team`
+    claims: starting one takes too long, and a thread that waits for one
+    never gets it.
+  - The page's thread takes a lock with `threads::lock`, which tries until it
+    gets it. Such a lock is only ever held for a moment.
+  - `allocator.rs`: `std`'s has one lock for every thread, and they queued for
+    it. Each thread now has its own stock.
+  - `hypot.rs`: `std`'s rounds perfectly, with multiply-adds done in software,
+    and took three quarters of the time.
+- [x] Four KiCad boards with the Route button's quick search, on an M-series
+  Mac with 12 cores, in the built-in browser. Each left as many connections
+  open as the Mac's did.
+
+| Board | Connections | Mac | Browser | Browser, before the last two |
+|---|---|---|---|---|
+| pi5 | 53 | 1.2 s | 1.5 s | |
+| iot | 133 | 2.6 s | 3.3 s | |
+| trellis | 122 | 5.4 s | 7.0 s | 22 s |
+| keys | 182 | 10.3 s | 13.8 s | |
+
+- [x] The site must send `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp`, as `web/serve.py` does. Without
+  them the page says so. In a browser without `Atomics.waitAsync` GPUI has one
+  thread, so the page warns that a run will hold it (pi5 took 5.9 s).
+- **Gate:** 20 minutes of use and ten Route runs in each browser with no
+  panic and no frozen page. If way 1 fails, do way 2; if a browser lacks
+  threads, it falls back to one, with a warning before a long run.
+  - Built-in browser: passed, 2026-12-25. Twenty runs of trellis in 20 minutes,
+    most of them Route, Improve and Combine (about 93 s each, from 128 open to
+    1), with five pauses over 50 ms, the longest 138 ms.
+  - **Chrome, Safari and Firefox: not tried.**
+
+### W5: size, loading, crashes
+
+- [ ] `wasm-opt` and `opt-level = "s"` for everything but `ecad-core`,
+  measured one at a time; routing mustn't slow by more than a tenth.
+- [ ] A progress bar while it loads, and a plain message with no WebGPU or
+  WebGL2.
+- [ ] A Rust panic kills the page for good: catch it, say so, and offer a
+  reload that opens the autosaved drawing. One in a worker stops only that
+  worker, and the job it was in never ends: catch that too.
+- [ ] A phone gets a page saying it needs a larger screen.
+
+### W6: publishing
+
+Maze's way, with its scripts copied:
+
+- [ ] `tools/fingerprint.py` names files by their contents; `web/public/_headers`
+  caches those for a year, and sets COOP and COEP, which W4 needs.
+- [ ] `web/wrangler.jsonc`: a Worker that only serves `dist/`, at
+  `ecad.do.id.au` (**to confirm**).
+- [ ] `.github/workflows/web.yml`: check, build, deploy, then ask the live
+  site for its wasm. Deployed by hand from the Actions tab at first, not on
+  every push to `main`.
+- [ ] By you: the secret `CLOUDFLARE_API_TOKEN` and the variable
+  `CLOUDFLARE_ACCOUNT_ID` in this repository, as in maze's.
+- [ ] A section in `using.md`: what the web version does and doesn't do, and
+  where drawings are kept.
+
+The repository can stay private: the site serves only what's built. But the
+wasm, starter library and fonts become public.
+
+## Conventions for every step
+
+- `make check` passes with no warnings, and from W1 `make web` builds.
+- The Mac app doesn't change unless the step says so.
+- Don't commit unless asked. Never push. Nothing is deployed before W6.
+- At the end of a step: tick it here with its numbers, add an entry to the
+  progress log, and keep `CLAUDE.md`'s map right.
+
+## Not in this plan
+
+Accounts, drawings kept on a server, sharing by link, working together on a
+drawing, and phones. The server's HTTP API (A7) isn't needed for any of W1–W6.

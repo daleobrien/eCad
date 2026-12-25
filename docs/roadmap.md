@@ -2,8 +2,8 @@
 
 One order for the work: the schematic (S), the board (P), the routing
 engines and algorithms (R), the window (U), the KiCad import and routing
-evals (K, E), the part store (L), the server (A), the demand map (D) and
-breeding boards (G).
+evals (K, E), the part store (L), the server (A), the demand map (D),
+breeding boards (G) and the web (W).
 Stages 1 to 13 are done and their plans deleted (they are in git history, up
 to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) (stopped at D1)
 and [`breeding_plan.md`](breeding_plan.md) (G5: a new baseline) are open, and what's left over is under [Later](#later). What each step
@@ -181,6 +181,13 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   boards can be crossed. (G1 to G3 are done: given twice Improve's CPU,
   crossing leaves fewer open than the same search without it. G4, the verdict, passed on `core`, a sample of `train` and `held-out`, at three times Improve's CPU. G5 put it in the app, now the Route button's Combine; a new baseline is left.) The plan is
   [`breeding_plan.md`](breeding_plan.md).
+
+## Stage 16: eCad on the web
+
+- [ ] **W1–W6** (W1 and W4 done)**:** the same app in a browser, as WebAssembly on GPUI's web
+  backend, published as a static site. It runs, and routes on web workers;
+  files, menus and publishing are what's to do. The plan is
+  [`web_plan.md`](web_plan.md).
 
 ## Later
 

@@ -14,6 +14,7 @@ use std::sync::Mutex;
 
 use super::Suggestion;
 use crate::engine::Needed;
+use crate::threads::{lock, Team};
 
 /// What a stage tells as it goes.
 pub(super) enum Event {
@@ -103,30 +104,29 @@ pub(super) fn with_crew<S: Send, R>(
     work: &Work<S>,
     lead: impl FnOnce(Crew<S>) -> R,
 ) -> R {
-    if threads <= 1 {
+    let team = Team::gather(if threads <= 1 { 0 } else { threads });
+    if team.is_empty() {
         return lead(Crew { work, line: None });
     }
     let (line, stages) = channel::<(S, Sender<Told>)>();
     let stages = Mutex::new(stages);
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(|| loop {
-                let next = stages.lock().unwrap_or_else(|e| e.into_inner()).recv();
-                // The crew is gone, and with it the line.
-                let Ok((stage, tell)) = next else {
-                    break;
-                };
-                let needed = || tell.send(Told::Asking).is_ok();
-                if !needed() {
-                    continue;
-                }
-                if work(stage, &needed, &mut |event| {
-                    tell.send(Told::Event(event)).is_ok()
-                }) {
-                    let _ = tell.send(Told::Ended);
-                }
-            });
+    let take_stages = || loop {
+        let next = lock(&stages).recv();
+        // The crew is gone, and with it the line.
+        let Ok((stage, tell)) = next else {
+            break;
+        };
+        let needed = || tell.send(Told::Asking).is_ok();
+        if !needed() {
+            continue;
         }
+        if work(stage, &needed, &mut |event| {
+            tell.send(Told::Event(event)).is_ok()
+        }) {
+            let _ = tell.send(Told::Ended);
+        }
+    };
+    team.run(&take_stages, || {
         lead(Crew {
             work,
             line: Some(line),

@@ -18,6 +18,7 @@ pub(crate) struct HelpTip {
 impl Render for HelpTip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let mut tip = div()
+            .font_family(crate::fonts::SANS)
             .flex()
             .flex_col()
             .gap(px(2.0))

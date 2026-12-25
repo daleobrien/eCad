@@ -2,7 +2,7 @@
 # Run `make` (or `make help`) for the list of tasks.
 
 .DEFAULT_GOAL := help
-.PHONY: help build release run test check app open cover clean
+.PHONY: help build release run test check app open cover clean web serve-web
 
 LIBRARY ?= Library
 APP     := eCad.app
@@ -77,6 +77,40 @@ eval-ec2: ## Run the routing eval on EC2 spot (NAME= ARGS= HOURS= TYPE= RESUME=1
 
 eval-ec2-sweep: ## Delete security groups earlier EC2 runs left to delete later
 	./scripts/aws/eval_ec2.sh --sweep-only
+
+# eCad in a browser (docs/web_plan.md), into build/web. The wasm-bindgen CLI
+# must be the version Cargo.lock has of the crate; both it and the wasm32
+# target are installed if they're missing. `rustup run` rather than plain
+# `cargo`, which can be Homebrew's, with no wasm32 to build for.
+WEB          := build/web
+WEB_PORT     ?= 8000
+WASM_TARGET  := wasm32-unknown-unknown
+WASM_BINDGEN := $(shell awk '/^name = "wasm-bindgen"$$/ {getline; gsub(/"/, "", $$3); print $$3}' Cargo.lock)
+RUSTUP_CARGO := rustup run nightly cargo
+# Threads: memory the workers share (at most 4 GiB, so all wasm can address),
+# and what wasm-bindgen needs to give each a stack and thread locals. The `std`
+# rustup has is built without atomics, so ours is built from source.
+WASM_FLAGS   := -C target-feature=+atomics,+bulk-memory,+mutable-globals \
+	-C link-arg=--shared-memory -C link-arg=--import-memory -C link-arg=--max-memory=4294967296 \
+	-C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_size \
+	-C link-arg=--export=__tls_align -C link-arg=--export=__tls_base
+
+web: ## Build eCad for the browser into build/web
+	rustup target add --toolchain nightly $(WASM_TARGET)
+	rustup component add --toolchain nightly rust-src
+	@wasm-bindgen --version 2>/dev/null | grep -qF " $(WASM_BINDGEN)" || \
+		$(RUSTUP_CARGO) install wasm-bindgen-cli --version $(WASM_BINDGEN) --locked
+	RUSTFLAGS="$(WASM_FLAGS)" $(RUSTUP_CARGO) build --release -p ecad-app -Z build-std=std,panic_abort \
+		--target $(WASM_TARGET) --target-dir target/web
+	rm -rf $(WEB)
+	wasm-bindgen --target web --no-typescript --out-dir $(WEB) \
+		--remove-name-section --remove-producers-section \
+		target/web/$(WASM_TARGET)/release/ecad.wasm
+	cp web/index.html $(WEB)/
+	@echo "Built $(WEB). Serve it (make serve-web) and open it in a browser."
+
+serve-web: web ## Build eCad for the browser and serve it at localhost:8000 (WEB_PORT=)
+	python3 web/serve.py $(WEB) $(WEB_PORT)
 
 clean: ## Remove the OSX APP and build files but keeps the cargo cache
 	rm -rf "$(APP)" build

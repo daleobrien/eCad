@@ -8,6 +8,9 @@ eCad reopens the drawing you used last (or the file named on the command line).
 A drawing opened from Finder, the Dock or `open -a eCad.app file.ecad` opens
 instead; while eCad is running, each one opens in a window of its own.
 
+The window and the drawing are set in Inter, and pins in JetBrains Mono, both
+built into the app.
+
 ## The toolbar
 
 One row along the top, as in the Swift app. There are two layouts: the
@@ -1323,7 +1326,7 @@ the same control: a grey strip with the chosen option raised in white.
   reversible footprint has them) are told apart by side or place: "SW6.2
   T → B" (top to bottom), "SW6.2 left → right". The tab counts
   connections, so a bundle row stands for several: it says how many
-  ("U1 ⇄ U2 5 connections") and its ▸ opens it to list each one, set in
+  ("U1 ↔ U2 5 connections") and its ▸ opens it to list each one, set in
   beneath it (▾ closes it). Click one to light its net and look at it;
   double-click to start routing from its first pad.
   **Show** has a picture for each switch, named in its tooltip:

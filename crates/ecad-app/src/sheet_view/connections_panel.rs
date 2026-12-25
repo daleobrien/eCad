@@ -389,7 +389,7 @@ impl SheetView {
             .gap(px(4.0))
             .child(arrow)
             .child(format!(
-                "{} ⇄ {}",
+                "{} ↔ {}",
                 bundle.references[0], bundle.references[1]
             ))
             .child(quiet(count));

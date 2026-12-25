@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="description" content="eCad: a schematic and PCB editor, in your browser.">
+  <title>eCad</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+    #loading {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font: 15px system-ui, sans-serif; color: #555; text-align: center; white-space: pre-line;
+    }
+    #slow {
+      position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 12px;
+      align-items: center; max-width: 90%; padding: 10px 14px; border: 1px solid #e0c97f; border-radius: 8px;
+      background: #fff8e1; font: 13px system-ui, sans-serif; color: #444;
+    }
+    #slow[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div id="loading" role="status">Loading eCad…</div>
+  <div id="slow" role="note" hidden>
+    <span>This browser can't route in the background. The page will stop until each run ends, which can take minutes on a large board, and Stop won't work.</span>
+    <button type="button">OK</button>
+  </div>
+  <script type="module">
+    // eCad makes its own canvas once graphics are ready; the words go when
+    // it does. With no graphics GPUI writes its error on the page instead,
+    // which is put in plainer words, the error itself left in the console.
+    const loading = document.getElementById("loading");
+    const drawn = new MutationObserver(() => {
+      if (document.querySelector("canvas")) {
+        drawn.disconnect();
+        loading.remove();
+        return;
+      }
+      for (const node of [...document.body.childNodes]) {
+        if (node === loading || !node.textContent.includes("browser graphics")) continue;
+        if (node.nodeName === "SCRIPT") continue;
+        console.error(node.textContent);
+        node.remove();
+        loading.textContent = "eCad needs WebGPU or WebGL 2, and this browser has neither turned on.";
+      }
+    });
+    drawn.observe(document.body, { childList: true, subtree: true });
+    // GPUI runs everything on the page's own thread in a browser without this,
+    // so a run holds the page.
+    const slow = document.getElementById("slow");
+    slow.querySelector("button").onclick = () => { slow.hidden = true; };
+    slow.hidden = typeof Atomics.waitAsync === "function";
+    try {
+      // Only a page sent with the headers in web/serve.py gets shared memory.
+      if (!window.crossOriginIsolated) {
+        throw new Error("The site has to send two headers, Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy.");
+      }
+      const { default: init } = await import("./ecad.js");
+      await init();
+    } catch (error) {
+      console.error(error);
+      if (loading.isConnected) loading.textContent = "eCad couldn't start in this browser.\n" + error;
+    }
+  </script>
+</body>
+</html>

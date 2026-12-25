@@ -359,8 +359,8 @@ fn escape_kicad(text: &str) -> String {
 
 /// Today's date as `YYYY-MM-DD` in UTC.
 fn today_iso() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let secs = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let (year, month, day) = civil_from_days((secs / 86_400) as i64);

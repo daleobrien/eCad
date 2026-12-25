@@ -2894,3 +2894,22 @@ history.
 - Tracks and vias (`copper_panel.rs`): the net is in the heading, what can't be changed is at the foot, and a track's corners are a row each. Re-route, Sketch, Paint layer and a piece's Split here and Delete are icons; Re-route is faint, saying why, where the button used to go. New icons `Reroute` and `SplitTrack`.
 - The same for several footprints, Arrange (on the schematic too), keep-outs, the footprint drawing tools and what they drew, and pads near holes. The drawing tools' hints are in their buttons' tooltips, so the pad tools, with nothing to set, have no card.
 - No saved field.
+
+### 2026-12-25 — eCad runs in a browser, and has its own fonts (W1)
+
+- `make web` builds the app as WebAssembly into `build/web`, and `make serve-web` serves it. It opens a sample drawing; there are no files, menus or threads yet (W2 to W4). What each browser did is in `docs/web_plan.md`.
+- Inter and JetBrains Mono are built in on every platform (`fonts.rs`), so the Mac app's text is no longer SF Pro and Menlo. Turned text uses them too, and SVG exports name them first.
+- `prompt.rs` asks the app's questions in its window where there's no system dialog: the web and Linux.
+- `web_time::Instant` for `std`'s, which panics in a browser, and `topo` works on one thread there.
+- Found by using it: the caret read its text style while painting, when a popup's style is gone, so Cmd-K stopped the web version. It's read a step earlier now.
+- CI builds the web version on Linux.
+- No saved field. Tests: turned text finds every weight, and only GPUI's two font names are answered with fonts.
+
+### 2026-12-25 — Routing runs on web workers in a browser (W4)
+
+- The web version is built with shared memory, so GPUI runs our jobs on web workers and the page stays live, with progress and Stop as on the Mac. The site has to send two headers for it; `web/serve.py`, which `make serve-web` now uses, does.
+- `ecad-core/src/threads.rs`: a `Team` shares out the work inside a job, where `std::thread::scope` was used. On a desktop that's what it still is. In a browser it claims workers started with the page (`threads/pool.rs`, `workers.rs`) and never waits for more, so work inside work can't get stuck. `threads::lock` is for locks the screen takes too, as a page's thread may not wait.
+- Two things in the web's `std` made it slow, found with the browser's profiler: one lock round all memory (`allocator.rs` gives each thread its own stock), and a perfectly rounded `hypot` done in software (`hypot.rs`). A 122-connection board went from 22 s to 7 s; the Mac takes 5.4 s. The numbers are in `docs/web_plan.md`.
+- The page says so if the headers are missing, and warns if the browser can only route on the page's own thread.
+- The Connections list has ↔ between two parts for ⇄, which Inter hasn't got and a browser drew as a box.
+- Routing on the Mac is unchanged. No saved field. Tests: `threads.rs`, `threads/pool.rs`, `allocator.rs`, `hypot.rs`.

@@ -21,6 +21,7 @@ use super::*;
 use ecad_core::suggest::job::engine_order;
 use ecad_core::suggest::{swap_all, SwapDoing, SwapStage, SwappedAll, Worthy};
 use ecad_core::swaps::{self, Suggestion};
+use ecad_core::threads::lock;
 
 /// Swaps listed.
 pub(super) const SHOWN: usize = 5;
@@ -136,7 +137,7 @@ impl SheetView {
     }
 
     fn swapping_at(&self) -> Option<SwapStage> {
-        self.swap_stage.lock().ok().and_then(|s| s.clone())
+        lock(&self.swap_stage).clone()
     }
 
     /// How many swaps are worth making, for the Swaps tab: "2…" while
@@ -422,9 +423,7 @@ impl SheetView {
             0,
             move |progress| {
                 let mut tell = |at: SwapStage| {
-                    if let Ok(mut stage) = stage.lock() {
-                        *stage = Some(at);
-                    }
+                    *lock(&stage) = Some(at);
                 };
                 let mut go_on = || !progress.stopped();
                 swap_all(&drawing, &footprints, &engines, &mut go_on, &mut tell)

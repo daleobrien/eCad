@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Weak;
-use std::time::Instant;
+use web_time::Instant;
 
 use super::cards::card;
 use super::rules_panel::quiet;
@@ -367,7 +367,7 @@ mod tests {
     use super::{Branch, Branches, BRANCHES};
     use ecad_core::Drawing;
     use std::sync::Arc;
-    use std::time::Instant;
+    use web_time::Instant;
 
     fn branch(from: usize) -> Branch {
         Branch {

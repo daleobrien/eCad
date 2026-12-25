@@ -1,7 +1,9 @@
 //! How a job has gone: how long it has run, not counting the time it stood
 //! stopped, and each time the best it had got better, for the app to draw.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use crate::suggest::cost::Cost;
 

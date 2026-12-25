@@ -115,7 +115,9 @@ impl SheetView {
         let name = match current {
             None => div().italic().child("Mixed"),
             Some("") => div().child("None"),
-            Some(name) => div().font_family("Menlo").child(name.to_string()),
+            Some(name) => div()
+                .font_family(crate::fonts::MONO)
+                .child(name.to_string()),
         };
         let drawing = current
             .filter(|name| !name.is_empty())

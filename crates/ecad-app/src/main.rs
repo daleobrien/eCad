@@ -6,11 +6,19 @@
 //! ```sh
 //! cargo run -p ecad-app -- drawing.ecad
 //! ```
+//!
+//! It runs in a browser too (`make serve-web`, `docs/web_plan.md`), where
+//! there are no files yet: it opens on a sample drawing.
 
 mod activity;
+#[cfg(any(target_family = "wasm", test))]
+mod allocator;
 mod board_theme;
 mod commands_index;
 mod focus;
+mod fonts;
+#[cfg(any(target_family = "wasm", test))]
+mod hypot;
 mod lay_when_done;
 mod layer_look;
 mod library_location;
@@ -18,6 +26,7 @@ mod mini_toolbar;
 mod open_files;
 mod palettes;
 mod paths;
+mod prompt;
 mod push_aside;
 mod recent;
 mod render;
@@ -27,6 +36,8 @@ mod settings;
 mod sheet_view;
 mod text_edit;
 mod toolbar;
+#[cfg(target_family = "wasm")]
+mod workers;
 mod workspace;
 
 use std::path::PathBuf;
@@ -92,7 +103,16 @@ pub(crate) struct OpenRecentFile {
     pub(crate) path: PathBuf,
 }
 
+#[cfg(target_family = "wasm")]
+#[global_allocator]
+static ALLOCATOR: allocator::Stocked = allocator::Stocked;
+
 fn main() {
+    #[cfg(target_family = "wasm")]
+    {
+        gpui_platform::web_init();
+        workers::start();
+    }
     // Turned text is drawn as SVG served by `TextAssets` (GPUI can't rotate
     // shaped text).
     let app = gpui_platform::application().with_assets(render::TextAssets);
@@ -105,6 +125,8 @@ fn main() {
         }
     });
     app.run(move |cx: &mut App| {
+        fonts::load(cx);
+        prompt::set_up(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_action(|_: &NewWindow, cx| {
             open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
@@ -354,6 +376,11 @@ fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
             Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
         }
     }
+    #[cfg(target_family = "wasm")]
+    match ecad_core::document::read_drawing(include_bytes!("../assets/sample.ecad")) {
+        Ok(drawing) => return (drawing, "Sample".to_string(), None),
+        Err(error) => eprintln!("could not open the sample: {error:#}"),
+    }
     (Drawing::new_drawing(), "Untitled".to_string(), None)
 }
 
@@ -399,7 +426,10 @@ fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBu
     let opening = cx.open_window(options, move |_window, cx| {
         cx.new(move |cx| {
             let mut view = SheetView::new(drawing, name, path, cx);
-            view.watch_file(cx);
+            // A browser has no files for anything else to change.
+            if !cfg!(target_family = "wasm") {
+                view.watch_file(cx);
+            }
             view
         })
     });

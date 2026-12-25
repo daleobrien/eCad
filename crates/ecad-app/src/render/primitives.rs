@@ -518,16 +518,15 @@ pub(crate) fn text_run(text: &str, color: Hsla) -> TextRun {
     face_run(text, color, Face::Sans)
 }
 
-/// The font GPUI sets `face` in: the system font, semibold for `Bold`, and
-/// Menlo (on every Mac) for `Mono`.
+/// The font GPUI sets `face` in ([`crate::fonts`]): semibold for `Bold`.
 fn face_font(face: Face) -> Font {
     match face {
-        Face::Sans => gpui::font(".SystemUIFont"),
+        Face::Sans => gpui::font(fonts::SANS),
         Face::Bold => Font {
             weight: FontWeight::SEMIBOLD,
-            ..gpui::font(".SystemUIFont")
+            ..gpui::font(fonts::SANS)
         },
-        Face::Mono => gpui::font("Menlo"),
+        Face::Mono => gpui::font(fonts::MONO),
     }
 }
 

@@ -37,7 +37,7 @@ impl SheetView {
                 from: self.history.undo.len(),
                 steps: self.history.redo.len(),
                 tip: Arc::new(tip.clone()),
-                when: std::time::Instant::now(),
+                when: web_time::Instant::now(),
             });
         }
         self.history.push(before);

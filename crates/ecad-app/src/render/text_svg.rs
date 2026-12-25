@@ -1,7 +1,7 @@
 //! Turned text as SVG. GPUI 0.2.2 cannot rotate shaped text (`paint_glyph`
 //! always draws upright), but `Window::paint_svg` takes a
-//! `TransformationMatrix` and its SVG renderer draws `<text>` with the system
-//! fonts. So a run of turned text is named by an asset path that carries all
+//! `TransformationMatrix` and its SVG renderer draws `<text>` with the app's
+//! own fonts ([`crate::fonts`]). So a run of turned text is named by an asset path that carries all
 //! it needs (font size, measured box, text), and the app's asset source writes
 //! the SVG from the path alone.
 
@@ -10,10 +10,10 @@ use std::fmt::Write;
 /// Asset paths for turned text start with this.
 pub const PREFIX: &str = "ecad-text/";
 
-/// Fonts tried in order by the SVG renderer (the system UI font has no family
-/// name it can look up).
-const SANS_FAMILY: &str = "'Helvetica Neue', Helvetica, Arial, sans-serif";
-const MONO_FAMILY: &str = "Menlo, Monaco, monospace";
+/// Fonts tried in order by the SVG renderer: the app's own, then what the
+/// system has.
+const SANS_FAMILY: &str = "Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif";
+const MONO_FAMILY: &str = "'JetBrains Mono', Menlo, Monaco, monospace";
 
 /// How drawing text is set: plain, bold (a part's reference), or monospaced
 /// (pin names and numbers).
@@ -212,7 +212,7 @@ mod tests {
             ..sample("VIN")
         }
         .svg();
-        assert!(mono.contains("Menlo"));
+        assert!(mono.contains("JetBrains Mono"));
         assert!(mono.contains("font-weight=\"400\""));
     }
 }

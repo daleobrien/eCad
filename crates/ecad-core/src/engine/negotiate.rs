@@ -482,28 +482,26 @@ fn in_parallel<T: Send, R: Send>(
     needed: Needed,
     f: impl Fn(&mut T) -> R + Sync,
 ) -> Option<Vec<R>> {
+    use crate::threads::{lock, Team};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
-    let threads = threads().min(items.len());
-    if threads <= 1 {
+    // This thread takes items too.
+    let team = Team::gather(threads().min(items.len()).saturating_sub(1));
+    if team.is_empty() {
         return items.iter_mut().map(|t| needed().then(|| f(t))).collect();
     }
     let items: Vec<Mutex<&mut T>> = items.iter_mut().map(Mutex::new).collect();
     let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
     let next = AtomicUsize::new(0);
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(|| loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(item) = items.get(i).filter(|_| needed()) else {
-                    break;
-                };
-                let mut item = item.lock().expect("an item");
-                let result = f(&mut item);
-                *results[i].lock().expect("a result") = Some(result);
-            });
-        }
-    });
+    let take_items = || loop {
+        let i = next.fetch_add(1, Ordering::Relaxed);
+        let Some(item) = items.get(i).filter(|_| needed()) else {
+            break;
+        };
+        let result = f(&mut lock(item));
+        *lock(&results[i]) = Some(result);
+    };
+    team.run(&take_items, take_items);
     results
         .into_iter()
         .map(|r| r.into_inner().expect("a result"))
@@ -520,7 +518,7 @@ pub fn threads() -> usize {
         .ok()
         .and_then(|n| n.trim().parse::<usize>().ok())
         .filter(|&n| n > 0)
-        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+        .unwrap_or_else(crate::threads::available)
 }
 
 /// One connection in the rounds.

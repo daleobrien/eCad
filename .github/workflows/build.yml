@@ -30,3 +30,32 @@ jobs:
 
       - name: Bundle the app
         run: make app
+
+  # The app for the browser (docs/web_plan.md), so a change that only builds
+  # on a Mac shows up. On Linux, whose minutes cost less.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nightly toolchain with the WebAssembly target
+        run: rustup toolchain install nightly --profile minimal --target wasm32-unknown-unknown --component rust-src
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target/web"
+
+      # Ready-built, at the version of the crate in Cargo.lock, as the
+      # Makefile checks.
+      - name: Which wasm-bindgen
+        id: bindgen
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/"/, "", $3); print $3}' Cargo.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+
+      - name: Build the web app
+        run: make web

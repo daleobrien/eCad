@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5).
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 and W4 done.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -27,7 +27,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   menus and keys; `sheet_view/` is the editor (one `SheetView`, split by
   feature; `tool.rs` is the tool in hand, `history.rs` has `edit`, the way to
   make a change as one undo step, `canvas_scene.rs` gathers what's drawn); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`
-  files at the top keep UI choices in the state folder (`*.txt`).
+  files at the top keep UI choices in the state folder (`*.txt`). `fonts.rs`
+  has the fonts built in (`docs/adding-fonts.md`), `prompt.rs` the questions
+  asked in the window where the system has no dialog.
 - `crates/ecad-eval/` — the routing eval (binary `ecad-eval`): KiCad corpus
   boards routed by each router and judged, a JSON line each (a file per
   command in `src/commands/`); `compare`
@@ -53,6 +55,12 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `large.rs` replies too big to send); `http` (`http/`, axum: `guard.rs` checks,
   `handler.rs` routes); `call` (`cli.rs`, for CI). `options.rs` takes
   `--root` and `--library`; `run.rs` runs a command by name for all three.
+- `web/` — the page eCad runs in as WebAssembly; `make web` builds it into
+  `build/web`, `make serve-web` serves it (`docs/web_plan.md`). There, use
+  `web_time::Instant`, not `std`'s; share work out with `threads::Team`
+  (`ecad-core`), never `std::thread`, and take a lock the page's thread also
+  takes with `threads::lock`. `serve.py` sends the headers threads need. In
+  `ecad-app`, `workers.rs`, `allocator.rs` and `hypot.rs` are only for the web.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`.

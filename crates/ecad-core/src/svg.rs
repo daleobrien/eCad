@@ -195,9 +195,9 @@ impl Plotter for SvgWriter {
             return;
         }
         let (family, weight) = match text.font.face {
-            Face::Sans => ("Helvetica, Arial, sans-serif", 400),
-            Face::Bold => ("Helvetica, Arial, sans-serif", 600),
-            Face::Mono => ("Menlo, Monaco, monospace", 400),
+            Face::Sans => ("Inter, Helvetica, Arial, sans-serif", 400),
+            Face::Bold => ("Inter, Helvetica, Arial, sans-serif", 600),
+            Face::Mono => ("'JetBrains Mono', Menlo, Monaco, monospace", 400),
         };
         let anchor = match text.anchor {
             Anchor::Start => "start",

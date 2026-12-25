@@ -88,6 +88,7 @@ pub mod teardrop;
 mod test_copper;
 pub mod text_form;
 pub mod text_layout;
+pub mod threads;
 pub mod tidy_sheet;
 pub mod topo;
 pub mod track_edit;

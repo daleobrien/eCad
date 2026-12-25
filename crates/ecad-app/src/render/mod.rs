@@ -49,6 +49,7 @@ pub(crate) use self::topo::*;
 use ecad_core::Extent;
 
 use crate::board_theme::{BoardColours, BoardTheme};
+use crate::fonts;
 use crate::settings::{board as board_colors, canvas, palette, ui};
 use ecad_core::line_style::{bezier_points, dash};
 use ecad_core::primitive::{Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};

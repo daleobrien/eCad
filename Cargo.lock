@@ -1215,6 +1215,8 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "uuid",
+ "wasm_thread",
+ "web-time",
 ]
 
 [[package]]
@@ -1228,6 +1230,7 @@ dependencies = [
  "serde_json",
  "spade",
  "uuid",
+ "web-time",
 ]
 
 [[package]]

@@ -26,6 +26,7 @@ use crate::engine::{engines, RouteEngine};
 use crate::footprint::Footprint;
 use crate::model::Drawing;
 use crate::shove::Pushable;
+use crate::threads::lock;
 
 use course::Clock;
 pub use course::{Better, Course};
@@ -257,7 +258,7 @@ impl<W: Work> Job<W> {
     }
 
     fn now(&self) -> MutexGuard<'_, Now<W>> {
-        self.shared.now.lock().unwrap_or_else(|e| e.into_inner())
+        lock(&self.shared.now)
     }
 }
 

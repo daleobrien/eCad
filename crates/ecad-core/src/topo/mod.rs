@@ -18,12 +18,14 @@ pub(crate) use search::{via_fits, OUTER};
 pub(crate) use space::SpaceMemo;
 pub use space::{Face, FreeSpace};
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::geometry::Pt;
 use crate::route::{Router, Start};
+use crate::threads::Team;
 
 /// One route's map of the board: each layer's free space, for a route
 /// that started on `start`, `half` its width either side. A layer's is
@@ -99,22 +101,20 @@ impl Map {
     }
 
     /// Works out the free space of those of `layers` (a bitmask) that
-    /// aren't yet, each on a thread of its own.
+    /// aren't yet, each on a thread of its own if there are the threads.
     pub(crate) fn work_out(&self, router: &Router, layers: u32) {
-        let mut left: Vec<_> = self
+        let left: Vec<_> = self
             .layers
             .iter()
             .filter(|(layer, space)| layers & layer_bit(*layer) != 0 && space.get().is_none())
             .collect();
-        let last = left.pop();
-        std::thread::scope(|scope| {
-            for (layer, space) in left {
-                scope.spawn(move || space.get_or_init(|| self.space(router, *layer)));
-            }
-            if let Some((layer, space)) = last {
+        let next = AtomicUsize::new(0);
+        let take_layers = || {
+            while let Some((layer, space)) = left.get(next.fetch_add(1, Ordering::Relaxed)) {
                 space.get_or_init(|| self.space(router, *layer));
             }
-        });
+        };
+        Team::gather(left.len().saturating_sub(1)).run(&take_layers, take_layers);
     }
 
     fn space(&self, router: &Router, layer: CopperLayer) -> FreeSpace {

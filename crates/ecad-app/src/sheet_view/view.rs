@@ -100,6 +100,7 @@ impl Render for SheetView {
             .relative()
             .bg(rgb(palette::WHITE))
             .id("ecad-sheet")
+            .font_family(crate::fonts::SANS)
             .track_focus(&self.focus)
             .on_key_down(
                 cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)),

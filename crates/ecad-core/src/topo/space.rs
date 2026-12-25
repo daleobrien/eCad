@@ -23,6 +23,7 @@ use crate::pour::outlines::{
     capsule, circle, edge_strips, grown_rectangle, polygon, shape_contains, Contour,
 };
 use crate::route::{Router, Start};
+use crate::threads::lock;
 
 pub(crate) type Cdt = ConstrainedDelaunayTriangulation<Point2<f64>>;
 
@@ -348,7 +349,7 @@ pub(crate) struct SpaceMemo(
 impl SpaceMemo {
     /// The free space made from `key`, if it's kept.
     fn get(&self, key: &SpaceKey) -> Option<FreeSpace> {
-        let kept = self.0.lock().ok()?;
+        let kept = lock(&self.0);
         kept.iter()
             .find(|(k, _)| k == key)
             .map(|(_, space)| space.clone())
@@ -356,12 +357,12 @@ impl SpaceMemo {
 
     /// Keep `space`, made from `key`, in place of the oldest.
     fn put(&self, key: SpaceKey, space: &FreeSpace) {
-        if let Ok(mut kept) = self.0.lock() {
-            if kept.len() >= SPACES_KEPT {
-                kept.pop_front();
-            }
-            kept.push_back((key, space.clone()));
+        let space = space.clone();
+        let mut kept = lock(&self.0);
+        if kept.len() >= SPACES_KEPT {
+            kept.pop_front();
         }
+        kept.push_back((key, space));
     }
 }
 

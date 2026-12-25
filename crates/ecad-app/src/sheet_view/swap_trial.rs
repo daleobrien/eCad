@@ -16,6 +16,7 @@ use super::*;
 use ecad_core::suggest::job::engine_order;
 use ecad_core::suggest::{SwapsJudged, Worthy};
 use ecad_core::swaps::Suggestion;
+use ecad_core::threads::lock;
 
 /// How long the board is still before its swaps are checked.
 const STILL: Duration = Duration::from_millis(400);
@@ -53,8 +54,8 @@ impl SheetView {
         if trial.is_none() && !busy {
             *trial = Some(self.start_swap_trial(Arc::new(list.to_vec()), cx));
         }
-        let found = trial.as_ref().and_then(|t| t.found.lock().ok());
-        let found = found.map(|f| f.clone()).unwrap_or_default();
+        let found = trial.as_ref().map(|t| lock(&t.found).clone());
+        let found = found.unwrap_or_default();
         let checking = (!found.done(list, SHOWN)).then_some(found.checked);
         (found.kept, checking)
     }
@@ -80,9 +81,8 @@ impl SheetView {
                 .spawn(async move {
                     let mut go_on = |_| !halt.load(Ordering::Relaxed);
                     let mut tell = |judged: &SwapsJudged| {
-                        if let Ok(mut found) = work.lock() {
-                            *found = judged.clone();
-                        }
+                        let judged = judged.clone();
+                        *lock(&work) = judged;
                     };
                     SwapsJudged::default().carry_on(
                         &drawing,
@@ -101,9 +101,10 @@ impl SheetView {
                 if stop.load(Ordering::Relaxed) {
                     return;
                 }
-                let (judged, done) = found
-                    .lock()
-                    .map_or((0, true), |f| (f.checked, f.done(&list, SHOWN)));
+                let (judged, done) = {
+                    let found = lock(&found);
+                    (found.checked, found.done(&list, SHOWN))
+                };
                 if judged != shown || done {
                     shown = judged;
                     let told = cx.update(|app| this.update(app, |_, cx| cx.notify()).is_ok());

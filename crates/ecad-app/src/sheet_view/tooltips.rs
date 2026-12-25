@@ -14,6 +14,7 @@ pub(crate) struct TextTooltip {
 impl Render for TextTooltip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .font_family(crate::fonts::SANS)
             .px(px(6.0))
             .py(px(3.0))
             .rounded(px(4.0))
@@ -27,6 +28,7 @@ impl Render for TextTooltip {
 impl Render for IconTooltip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .font_family(crate::fonts::SANS)
             .px(px(6.0))
             .py(px(3.0))
             .rounded(px(4.0))

@@ -11,7 +11,10 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use ecad_core::threads::lock;
+use web_time::Instant;
 
 use super::segmented::action_button;
 use super::*;
@@ -104,9 +107,7 @@ impl SheetView {
             cx.background_executor()
                 .spawn(async move {
                     let out = work(&progress);
-                    if let Ok(mut slot) = result.lock() {
-                        *slot = Some(out);
-                    }
+                    *lock(&result) = Some(out);
                     finished.store(true, Ordering::Release);
                 })
                 .detach();
@@ -121,7 +122,7 @@ impl SheetView {
                     if done && ours {
                         let job = view.routing_job.take();
                         let note_before = view.lay_note.clone();
-                        let out = result.lock().ok().and_then(|mut slot| slot.take());
+                        let out = lock(&result).take();
                         let current = made_from
                             .upgrade()
                             .is_some_and(|d| Arc::ptr_eq(&d, &view.drawing));

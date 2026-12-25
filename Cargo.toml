@@ -21,8 +21,12 @@ ecad-api = { path = "crates/ecad-api" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-uuid = { version = "1", features = ["v4", "serde"] }
+# `js` is where the web build gets its random bytes; nothing elsewhere.
+uuid = { version = "1", features = ["v4", "serde", "js"] }
 flate2 = "1"
+# `std::time` with a clock that works in a browser, where `std`'s panics; it is
+# `std::time` itself everywhere else. Already in the build through GPUI.
+web-time = "1"
 # JSON Schema for the server's commands (ecad-api); already in the build
 # through GPUI.
 schemars = "1"
@@ -46,7 +50,11 @@ gpui = "=0.3.0"
 # `font-kit` is the macOS text system: without it no text is drawn.
 # `runtime_shaders` has macOS compile the shaders at launch: compiling them in
 # the build needs Xcode's Metal toolchain, which the Command Line Tools lack.
+# Its default `multithreaded` is only the web backend's: it needs a `std`
+# built with atomics, as `make web` builds it.
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+# Threads in a browser, as GPUI's web backend starts them.
+wasm_thread = { version = "0.3.3", features = ["es_modules"] }
 
 [profile.release]
 lto = "thin"

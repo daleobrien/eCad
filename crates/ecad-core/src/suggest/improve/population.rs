@@ -46,6 +46,7 @@ use crate::random::Random;
 use crate::suggest::crew::{with_crew, Event, Hear};
 use crate::suggest::{lay, Suggestion};
 use crate::swaps::{self, Swap};
+use crate::threads::lock;
 use crate::tuning;
 
 /// What to breed, and how hard to try.
@@ -321,10 +322,6 @@ pub(super) fn breed_on(
         improved,
         population: now,
     })
-}
-
-fn lock<T>(of: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    of.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Population {

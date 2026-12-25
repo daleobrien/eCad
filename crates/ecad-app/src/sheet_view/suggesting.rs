@@ -21,6 +21,7 @@ use ecad_core::connections::{Connections, End};
 use ecad_core::shove::Pushable;
 use ecad_core::suggest::Reroute;
 use ecad_core::suggest::{lay, sketch_using, suggest_steered, MoveFix, Suggestion};
+use ecad_core::threads::lock;
 use ecad_core::topo::Steer;
 use ecad_core::BoardCopper;
 
@@ -65,10 +66,9 @@ impl Suggesting {
         if !self.running {
             return;
         }
-        if let Ok(found) = self.found.lock() {
-            if found.len() != self.list.len() {
-                self.list = Arc::new(found.clone());
-            }
+        let found = lock(&self.found);
+        if found.len() != self.list.len() {
+            self.list = Arc::new(found.clone());
         }
     }
 
@@ -233,9 +233,7 @@ impl SheetView {
             total,
             move |progress| {
                 let mut each = |s: Suggestion| {
-                    if let Ok(mut found) = sink.lock() {
-                        found.push(s);
-                    }
+                    lock(&sink).push(s);
                     progress.step();
                     !progress.stopped()
                 };

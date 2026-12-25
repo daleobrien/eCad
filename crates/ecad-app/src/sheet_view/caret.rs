@@ -49,11 +49,12 @@ fn field_text(edit: &TextEdit, caret_on: bool, spot: &FieldSpot) -> AnyElement {
         .child(div().text_color(rgba(palette::CLEAR)).child(sizer))
         .child(
             canvas(
-                |_bounds, _window, _cx| (),
-                move |bounds, _state, window, cx| {
-                    let style = window.text_style();
+                // Read here and not while painting: in a popup GPUI has
+                // forgotten the style by then, and the default's font isn't
+                // there in a browser.
+                |_bounds, window, _cx| (window.text_style(), window.line_height()),
+                move |bounds, (style, height), window, cx| {
                     let size = style.font_size.to_pixels(window.rem_size());
-                    let height = window.line_height();
                     let run = style.to_run(text.len());
                     let line = window.text_system().shape_line(
                         SharedString::from(text),

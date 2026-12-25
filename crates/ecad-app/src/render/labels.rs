@@ -25,11 +25,14 @@ const NET_DOT: f64 = canvas::NET_DOT;
 const MEASURE_SCALE: f32 = canvas::MEASURE_SCALE;
 
 /// The app's asset source: writes the SVG for each run of turned text from its
-/// asset path. Install it with `Application::new().with_assets(TextAssets)`.
+/// asset path, and gives the SVG renderer the app's fonts. Install it with `Application::new().with_assets(TextAssets)`.
 pub(crate) struct TextAssets;
 
 impl AssetSource for TextAssets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
+        if let Some(font) = fonts::for_svg(path) {
+            return Ok(Some(font));
+        }
         Ok(SvgText::from_path(path).map(|t| Cow::Owned(t.svg().into_bytes())))
     }
 

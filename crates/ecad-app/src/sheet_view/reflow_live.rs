@@ -10,7 +10,7 @@
 //! notification (`job_notice.rs`).
 
 use std::sync::Weak;
-use std::time::Instant;
+use web_time::Instant;
 
 use super::*;
 use ecad_core::laid::{reflow_routes, Reflowed};

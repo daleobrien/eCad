@@ -245,10 +245,12 @@ fn main() {
             with_sheet(cx, |view, window, cx| view.start_replace(window, cx));
         });
         cx.on_action(|_: &ImportKicadFootprint, cx| {
-            with_sheet(cx, |view, _window, cx| view.import_kicad_footprint(cx));
+            with_sheet(cx, |view, window, cx| {
+                view.import_kicad_footprint(window, cx)
+            });
         });
         cx.on_action(|_: &ImportKicadSymbols, cx| {
-            with_sheet(cx, |view, _window, cx| view.import_kicad_symbols(cx));
+            with_sheet(cx, |view, window, cx| view.import_kicad_symbols(window, cx));
         });
         cx.on_action(|_: &ImportKicadSchematic, cx| {
             with_sheet(cx, |view, window, cx| {

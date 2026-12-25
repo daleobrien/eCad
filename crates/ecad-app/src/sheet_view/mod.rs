@@ -58,6 +58,7 @@ mod library;
 mod library_behind;
 mod library_edit;
 mod library_folder;
+mod library_import;
 mod library_rows;
 mod library_search;
 mod library_state;

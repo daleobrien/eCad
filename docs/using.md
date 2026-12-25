@@ -1852,6 +1852,9 @@ drawing leaves the edit without saving.
 
 Under **File ▸ Import** (or ⌘K):
 
+Importing footprints or symbols asks before it replaces a different file of the
+same name in the library: **Replace**, **Keep What's There** or **Cancel**.
+
 - **Import KiCad Footprint…** — adds `.kicad_mod` files to `Library/Footprints`.
   Pads with no copper (the paste windows KiCad draws over an exposed pad)
   are left out. A pad whose copper KiCad moves off its hole (a drill offset)

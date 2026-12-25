@@ -1294,3 +1294,22 @@ fn the_history_activity_has_a_card_without_the_menu(cx: &mut TestAppContext) {
         assert!(view.activity_card(Activity::History, cx).is_some());
     });
 }
+
+#[gpui::test]
+fn an_import_leaves_nothing_of_the_drawing_before_it(cx: &mut TestAppContext) {
+    let view = view(crossed(), cx);
+    view.update(cx, |view, cx| {
+        view.save_text = true;
+        view.file_changed = true;
+        view.tool = Tool::Via { cursor: None };
+        view.push_undo();
+        view.undo();
+        view.push_undo();
+        assert!(!view.branches.0.is_empty());
+        view.show_unsaved(crossed(), "imported".into(), cx);
+        assert!(view.branches.0.is_empty());
+        assert!(!view.save_text && !view.file_changed && view.dirty);
+        assert!(view.history.undo.is_empty() && matches!(view.tool, Tool::Select));
+        assert_eq!(view.display_name, "imported");
+    });
+}

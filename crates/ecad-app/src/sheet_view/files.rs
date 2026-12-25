@@ -166,15 +166,21 @@ impl SheetView {
 
     /// Show a new, empty drawing in place of this one.
     pub(crate) fn new_drawing(&mut self, cx: &mut Context<Self>) {
+        self.show_unsaved(Drawing::new_drawing(), "Untitled".to_string(), cx);
+        self.dirty = false;
+    }
+
+    /// Show `drawing`, which has no file yet, in place of this one.
+    pub(super) fn show_unsaved(&mut self, drawing: Drawing, name: String, cx: &mut Context<Self>) {
         self.put_away(cx);
-        self.drawing = Arc::new(Drawing::new_drawing());
+        self.drawing = Arc::new(drawing);
         self.path = None;
         self.file_mark = None;
         self.file_changed = false;
         self.save_text = false;
-        self.display_name = "Untitled".to_string();
+        self.display_name = name;
         self.history.clear();
-        self.dirty = false;
+        self.dirty = true;
         self.clear_for_drawing();
         self.viewport.fits = true;
         self.fold_library_categories();
@@ -211,27 +217,7 @@ impl SheetView {
                             for note in &imported.notes {
                                 eprintln!("{note}");
                             }
-                            view.put_away(cx);
-                            view.drawing = Arc::new(imported.drawing);
-                            view.path = None;
-                            view.display_name = name;
-                            view.page_index = 0;
-                            view.selection.clear();
-                            view.board_selection.clear();
-                            view.board_hover = None;
-                            view.board_drag = BoardDrag::Idle;
-                            view.editing = None;
-                            view.drag = Drag::Idle;
-                            view.history.clear();
-                            view.dirty = true;
-                            view.autosave_scheduled = false;
-                            view.viewport.fits = true;
-                            view.viewport.fitted = None;
-                            view.viewport.restore_centre = None;
-                            view.page_views.clear();
-                            view.view_synced = None;
-                            view.view_saved = None;
-                            view.fold_library_categories();
+                            view.show_unsaved(imported.drawing, name, cx);
                         }
                         Err(error) => {
                             eprintln!("could not import {}: {error:#}", path.display())
@@ -282,16 +268,10 @@ impl SheetView {
                                     let dir = root.join("Footprints");
                                     let _ = disk::create_dir_all(&dir);
                                     for (footprint_name, footprint) in &imported.footprints {
-                                        let saved = ecad_core::document::write_footprint(footprint)
-                                            .ok()
-                                            .and_then(|bytes| {
-                                                disk::write(
-                                                    dir.join(format!("{footprint_name}.ecadfoot")),
-                                                    bytes,
-                                                )
-                                                .ok()
-                                            });
-                                        if saved.is_some() {
+                                        let file = dir.join(format!("{footprint_name}.ecadfoot"));
+                                        let saved =
+                                            ecad_core::document::save_footprint(footprint, file);
+                                        if saved.is_ok() {
                                             written += 1;
                                         } else {
                                             failed += 1;
@@ -312,153 +292,12 @@ impl SheetView {
                             // so it opens whole without the library.
                             let mut drawing = imported.drawing;
                             drawing.footprints = imported.footprints.into_iter().collect();
-                            view.put_away(cx);
-                            view.drawing = Arc::new(drawing);
-                            view.path = None;
-                            view.display_name = name;
-                            view.history.clear();
-                            view.dirty = true;
-                            view.clear_for_drawing();
-                            view.viewport.fits = true;
-                            view.fold_library_categories();
+                            view.show_unsaved(drawing, name, cx);
                         }
                         Err(error) => {
                             eprintln!("could not import {}: {error:#}", path.display())
                         }
                     }
-                    cx.notify();
-                })
-                .ok();
-            });
-        })
-        .detach();
-    }
-
-    pub(crate) fn import_kicad_symbols(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = crate::library_location::library_root() else {
-            eprintln!("no library folder found");
-            return;
-        };
-        let picked = file_dialogs::pick(
-            Pick {
-                prompt: "Import KiCad symbol libraries (.kicad_sym)",
-                kinds: ".kicad_sym",
-                many: true,
-            },
-            cx,
-        );
-        cx.spawn(async move |this, cx| {
-            let paths = picked.await;
-            if paths.is_empty() {
-                return;
-            }
-            let dir = root.join("Imported");
-            let _ = disk::create_dir_all(&dir);
-            let mut written = 0usize;
-            let mut failed = 0usize;
-            for path in paths {
-                let Ok(text) = disk::read_to_string(&path) else {
-                    failed += 1;
-                    continue;
-                };
-                match ecad_core::kicad::import_symbols(&text) {
-                    Ok(parts) => {
-                        for imported in parts {
-                            let safe = imported.filename.replace(['/', '\\'], "-");
-                            let out = dir.join(format!("{safe}.ecadpart"));
-                            let saved = ecad_core::document::write_part(&imported.part)
-                                .ok()
-                                .and_then(|bytes| disk::write(&out, bytes).ok());
-                            if saved.is_some() {
-                                written += 1;
-                            } else {
-                                failed += 1;
-                            }
-                        }
-                    }
-                    Err(error) => {
-                        eprintln!("{}: {error:#}", path.display());
-                        failed += 1;
-                    }
-                }
-            }
-            eprintln!("KiCad symbols: {written} imported, {failed} failed");
-            cx.update(|app| {
-                this.update(app, |view, cx| {
-                    view.library.entries = None;
-                    view.footprint_cache.clear();
-                    cx.notify();
-                })
-                .ok();
-            });
-        })
-        .detach();
-    }
-
-    pub(crate) fn import_kicad_footprint(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = crate::library_location::library_root() else {
-            eprintln!("no library folder found");
-            return;
-        };
-        let picked = file_dialogs::pick(
-            Pick {
-                prompt: "Import KiCad footprints (.kicad_mod)",
-                kinds: ".kicad_mod",
-                many: true,
-            },
-            cx,
-        );
-        cx.spawn(async move |this, cx| {
-            let paths = picked.await;
-            if paths.is_empty() {
-                return;
-            }
-            let dir = root.join("Footprints");
-            let _ = disk::create_dir_all(&dir);
-            let mut written = 0usize;
-            let mut failed = 0usize;
-            let mut imported = Vec::new();
-            for path in paths {
-                let Ok(text) = disk::read_to_string(&path) else {
-                    failed += 1;
-                    continue;
-                };
-                match ecad_core::kicad::import_footprint(&text) {
-                    Ok(footprint) => {
-                        let safe = footprint.name.replace(['/', ':'], "-");
-                        let saved = ecad_core::document::write_footprint(&footprint)
-                            .ok()
-                            .and_then(|bytes| {
-                                disk::write(dir.join(format!("{safe}.ecadfoot")), bytes).ok()
-                            });
-                        if saved.is_some() {
-                            written += 1;
-                            imported.push(footprint);
-                        } else {
-                            failed += 1;
-                        }
-                    }
-                    Err(error) => {
-                        eprintln!("{}: {error:#}", path.display());
-                        failed += 1;
-                    }
-                }
-            }
-            eprintln!("KiCad footprints: {written} imported, {failed} failed");
-            cx.update(|app| {
-                this.update(app, |view, cx| {
-                    // What was imported takes the place of the drawing's
-                    // own copies of it.
-                    for footprint in &imported {
-                        if ecad_core::footprints::keeps(&view.drawing, &footprint.name) {
-                            ecad_core::footprints::replace(
-                                Arc::make_mut(&mut view.drawing),
-                                footprint,
-                            );
-                        }
-                    }
-                    view.footprint_cache.clear();
-                    view.library.entries = None;
                     cx.notify();
                 })
                 .ok();

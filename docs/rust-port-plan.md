@@ -3000,3 +3000,9 @@ history.
 - A KiCad file with lists hundreds of thousands deep ran out of stack, which ends the app or the server with no way to catch it. `kicad::parse` now stops at 200 deep.
 - `gzip::decompress` stops at 256 MB, so a small file can't unpack until the memory runs out.
 - No saved field. Tests in `sexpr.rs` and `gzip.rs`.
+
+### 2026-12-25 — KiCad imports start clean and replace nothing unasked
+
+- A schematic import kept the last drawing's routing job, history branches, tool and text form, as it reset fields by hand. New and both drawing imports now go through `SheetView::show_unsaved`, which uses `clear_for_drawing`.
+- Symbols and footprints go in the library through `sheet_view/library_import.rs`: each is written in one step (`fsutil::write_atomic`), and one that would replace a different file asks first (`put_in_library`). A board's footprints are written in one step too; they're named after the board, so aren't asked about.
+- No saved field. Tests: `library_import/tests.rs`, and `an_import_leaves_nothing_of_the_drawing_before_it` in `edit_tests.rs`.

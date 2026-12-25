@@ -290,16 +290,26 @@ pub fn write_drawing_text(drawing: &Drawing) -> Result<Vec<u8>> {
     Ok(crate::text_form::to_text(&envelope).into_bytes())
 }
 
-/// Save the drawing, as text ([`write_drawing_text`]) or compressed. What
-/// the file now holds, to tell later whether something else changed it.
-pub fn save_drawing_as(drawing: &Drawing, path: impl AsRef<Path>, text: bool) -> Result<FileMark> {
-    let bytes = if text {
-        write_drawing_text(drawing)?
+/// The drawing as a file has it: as text ([`write_drawing_text`]) or
+/// compressed.
+pub fn drawing_bytes(drawing: &Drawing, text: bool) -> Result<Vec<u8>> {
+    if text {
+        write_drawing_text(drawing)
     } else {
-        write_drawing(drawing)?
-    };
-    fsutil::write_atomic(path, &bytes)?;
-    Ok(FileMark::of(&bytes))
+        write_drawing(drawing)
+    }
+}
+
+/// Save the drawing, as text or compressed ([`drawing_bytes`]). What the
+/// file now holds, to tell later whether something else changed it.
+pub fn save_drawing_as(drawing: &Drawing, path: impl AsRef<Path>, text: bool) -> Result<FileMark> {
+    save_bytes(&drawing_bytes(drawing, text)?, path)
+}
+
+/// [`save_drawing_as`], with the file's bytes ready.
+pub fn save_bytes(bytes: &[u8], path: impl AsRef<Path>) -> Result<FileMark> {
+    fsutil::write_atomic(path, bytes)?;
+    Ok(FileMark::of(bytes))
 }
 
 /// Whether the file at `path` is in the text form (not compressed).

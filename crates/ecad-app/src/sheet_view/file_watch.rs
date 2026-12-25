@@ -94,6 +94,7 @@ impl SheetView {
         self.board_selection.clear();
         self.save_text = ecad_core::document::is_text_file(&path);
         self.file_mark = mark;
+        self.save_turn += 1;
         self.file_changed = false;
         self.dirty = false;
         cx.notify();

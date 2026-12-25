@@ -28,6 +28,7 @@ impl SheetView {
             dirty: false,
             save_text,
             autosave_scheduled: false,
+            save_turn: 0,
             asked_to_leave: false,
             message: None,
             message_timed: false,

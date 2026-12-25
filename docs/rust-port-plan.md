@@ -1061,3 +1061,9 @@ Entries up to 2026-12-19 are in
 - Each step is a whole drawing: 355 KB for 36Keys, but 12.6 MB for the corpus's largest board, or 2.5 GB for 200 steps. `history::steps_kept` now keeps as many as fit in about 512 MB (256 in a browser), at least 20 and at most 200. The largest keeps 40; 36Keys still keeps 200.
 - `history::size_of` counts what there's much of. It was within 4% on three corpus boards, and 15% on 36Keys.
 - No saved field. Test in `history.rs`.
+
+### 2026-12-25 — Autosave doesn't hold up the window
+
+- Putting a drawing in its file's form took 6 ms for 36Keys, but 75 to 150 ms for the corpus's largest boards, on the window's thread a second after each edit. `SheetView::autosave_aside` does it on another thread, and only writes the file (about 5 ms) on the window's.
+- `save_turn` tells an autosave that something else was saved or shown while it was got ready, and it's then dropped. A change made meanwhile leaves the drawing unsaved, so it's saved again.
+- Save, leaving a drawing and the web version save as before. No saved field. Test in `file_watch/tests.rs`: `an_autosave_got_ready_aside_never_loses_a_later_change`.

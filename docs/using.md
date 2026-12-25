@@ -162,7 +162,7 @@ footprint and one line in the BOM.
   copies of it. To change the library's part, edit it from the Library activity (see below): saving that redraws its copies.
 - **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
   **⌘Z** / **⇧⌘Z** undo and redo.
-- The **History** activity (**Hi** in the activity bar, or **Edit ▸ History…**) shows the changes you've made: a scrubber with a mark per step of the undo history (up to 200),
+- The **History** activity (**Hi** in the activity bar, or **Edit ▸ History…**) shows the changes you've made: a scrubber with a mark per step of the undo history (up to 200, or fewer for a very large board),
   oldest at the left. Click a mark, or **Oldest**, **Earlier**, **Later**
   and **Latest**, to see the design as it was then; what that step changed
   is described underneath ("R1: moved"). Editing from an earlier step

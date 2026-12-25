@@ -15,6 +15,7 @@ impl SheetView {
         if self.would_lose_changes(&path) {
             return;
         }
+        self.save_turn += 1;
         self.keep_footprints();
         let drawing = self.drawing_to_save();
         match ecad_core::document::save_drawing_as(&drawing, &path, self.save_text) {
@@ -26,6 +27,63 @@ impl SheetView {
             }
             Err(error) => self.not_saved(&path, &error),
         }
+    }
+
+    /// [`Self::autosave`] without holding up the window: a large board takes
+    /// a tenth of a second or more to put in its file's form, which is done
+    /// on another thread. The file itself is written on this one, so no two
+    /// saves are ever at it at once.
+    pub(super) fn autosave_aside(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        if self.would_lose_changes(&path) {
+            return;
+        }
+        self.save_turn += 1;
+        self.keep_footprints();
+        let (drawing, text) = (self.drawing_to_save(), self.save_text);
+        let (turn, was) = (self.save_turn, self.drawing.clone());
+        self.autosave_scheduled = true;
+        let ready = cx.background_executor().spawn(async move {
+            let bytes = ecad_core::document::drawing_bytes(&drawing, text);
+            (bytes, drawing.view.clone())
+        });
+        cx.spawn(async move |this, cx| {
+            let (bytes, view) = ready.await;
+            this.update(cx, |this, cx| {
+                this.autosave_scheduled = false;
+                // Saved another way, or another drawing shown, meanwhile; or
+                // the file was changed outside, which the bar asks about.
+                if this.save_turn != turn || this.would_lose_changes(&path) {
+                    cx.notify();
+                    return;
+                }
+                let said = this.message.clone();
+                let saved = bytes.and_then(|b| ecad_core::document::save_bytes(&b, &path));
+                let saved_now = saved.is_ok();
+                match saved {
+                    Ok(mark) => {
+                        this.file_mark = Some(mark);
+                        // Changed since, or looked at elsewhere: saved again
+                        // soon.
+                        let now = this.capture_view();
+                        let moved = !view.as_ref().is_some_and(|v| v.similar(&now));
+                        this.dirty = moved || !Arc::ptr_eq(&this.drawing, &was);
+                        this.view_saved = view;
+                        this.now_saved();
+                    }
+                    Err(error) => this.not_saved(&path, &error),
+                }
+                // Drawing again is what starts the next autosave. One that
+                // fails as before waits for something else to change.
+                if this.message != said || (saved_now && this.dirty) {
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// [`Self::autosave`], if there's anything to save. In a browser a
@@ -62,9 +120,17 @@ impl SheetView {
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     view.autosave_scheduled = false;
-                    let said = view.message.clone();
-                    view.autosave_changes(cx);
-                    if view.file_changed || view.message != said {
+                    // A browser saves when it can: the page may be closed.
+                    if cfg!(target_family = "wasm") {
+                        let said = view.message.clone();
+                        view.autosave_changes(cx);
+                        if view.message != said {
+                            cx.notify();
+                        }
+                    } else if view.dirty {
+                        view.autosave_aside(cx);
+                    }
+                    if view.file_changed {
                         cx.notify();
                     }
                 })
@@ -86,6 +152,7 @@ impl SheetView {
     pub(crate) fn write_over(&mut self, path: &Path) -> bool {
         // Routes still settling after a move go in first.
         self.settle_now();
+        self.save_turn += 1;
         self.keep_footprints();
         let drawing = self.drawing_to_save();
         match ecad_core::document::save_drawing_as(&drawing, path, self.save_text) {
@@ -513,6 +580,7 @@ impl SheetView {
         self.board_drag = BoardDrag::Idle;
         self.tool = Tool::Select;
         self.autosave_scheduled = false;
+        self.save_turn += 1;
         self.viewport.restore_centre = None;
         self.view_synced = None;
         self.view_saved = None;

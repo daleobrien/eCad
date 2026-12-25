@@ -194,6 +194,9 @@ pub struct SheetView {
     /// control) rather than compressed.
     save_text: bool,
     autosave_scheduled: bool,
+    /// Moves on when the file is written or another drawing is shown, so an
+    /// autosave got ready before then isn't written after it.
+    save_turn: u64,
     /// Whether the user is being asked about changes not saved (`leaving.rs`).
     asked_to_leave: bool,
     /// What the bar along the bottom says, and whether its time has begun

@@ -161,3 +161,58 @@ fn a_file_in_the_text_form_is_saved_as_text_again(cx: &mut TestAppContext) {
         assert_eq!(ecad_core::document::is_text_file(&path), text);
     }
 }
+
+#[gpui::test]
+fn an_autosave_got_ready_aside_never_loses_a_later_change(cx: &mut TestAppContext) {
+    let (path, view) = open("aside", cx);
+    let aside = |cx: &mut TestAppContext, to: f64| {
+        view.update(cx, |view, cx| {
+            change_here(view, to);
+            view.autosave_aside(cx);
+        })
+    };
+    aside(cx, 500.0);
+    cx.run_until_parked();
+    assert_eq!(width(&path), 500.0);
+    view.update(cx, |view, _| {
+        assert!(!view.dirty && !view.autosave_scheduled)
+    });
+
+    // Changed while it was got ready: there's more to save.
+    aside(cx, 501.0);
+    view.update(cx, |view, _| change_here(view, 502.0));
+    cx.run_until_parked();
+    assert_eq!(width(&path), 501.0);
+    view.update(cx, |view, _| {
+        assert!(view.dirty && !view.autosave_scheduled)
+    });
+
+    // Saved outright meanwhile, which is what's kept.
+    aside(cx, 503.0);
+    view.update(cx, |view, _| {
+        change_here(view, 504.0);
+        assert!(view.write_to(&path));
+    });
+    cx.run_until_parked();
+    assert_eq!(width(&path), 504.0);
+    view.update(cx, |view, _| {
+        assert!(!view.dirty && !view.autosave_scheduled)
+    });
+
+    // Another drawing shown meanwhile: this one was saved as it was left.
+    aside(cx, 505.0);
+    view.update(cx, |view, cx| view.new_drawing(cx));
+    cx.run_until_parked();
+    assert_eq!(width(&path), 505.0);
+
+    // And nor does it write over what something else saved.
+    let (path, view) = open("aside_outside", cx);
+    view.update(cx, |view, cx| {
+        change_here(view, 500.0);
+        view.autosave_aside(cx);
+    });
+    change_outside(&path, 700.0);
+    cx.run_until_parked();
+    assert_eq!(width(&path), 700.0);
+    view.update(cx, |view, _| assert!(view.dirty && view.file_changed));
+}

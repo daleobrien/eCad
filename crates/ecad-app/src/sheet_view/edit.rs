@@ -194,7 +194,8 @@ impl SheetView {
         let definition = match ecad_core::document::load_part(&drag.path) {
             Ok(part) => part,
             Err(error) => {
-                eprintln!("could not load {}: {error:#}", drag.path.display());
+                self.problem(format!("Could not open {}: {error:#}", drag.path.display()));
+                cx.notify();
                 return;
             }
         };

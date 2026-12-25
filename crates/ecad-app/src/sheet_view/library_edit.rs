@@ -59,7 +59,8 @@ impl SheetView {
         let part = match ecad_core::document::load_part(&file) {
             Ok(part) => part,
             Err(error) => {
-                eprintln!("could not open {}: {error:#}", file.display());
+                self.problem(format!("Could not open {}: {error:#}", file.display()));
+                cx.notify();
                 return;
             }
         };
@@ -93,13 +94,15 @@ impl SheetView {
         let Some(file) = crate::library_location::library_root()
             .and_then(|root| ecad_core::footprints::path_of(&root, name))
         else {
-            eprintln!("there's no footprint {name:?} in the library");
+            self.problem(format!("There's no footprint {name} in the library"));
+            cx.notify();
             return;
         };
         let original = match ecad_core::document::load_footprint(&file) {
             Ok(footprint) => footprint,
             Err(error) => {
-                eprintln!("could not open {}: {error:#}", file.display());
+                self.problem(format!("Could not open {}: {error:#}", file.display()));
+                cx.notify();
                 return;
             }
         };
@@ -274,12 +277,15 @@ impl SheetView {
                 } else {
                     merge_parts(&parts).map(|merged| library_definition(&merged, GRID_PITCH).0)
                 }) else {
-                    eprintln!("nothing to save: no part on the sheet has details");
+                    self.problem("Nothing to save: no part on the sheet has details");
+                    cx.notify();
                     return;
                 };
                 definition.link = None;
                 if let Err(error) = ecad_core::document::save_part(&definition, &*file) {
-                    eprintln!("could not save {}: {error:#}", file.display());
+                    let text = format!("Could not save {}: {error:#}", file.display());
+                    self.problem(text);
+                    cx.notify();
                     return;
                 }
                 // Redraw the copies in your drawing, as one undo step there.
@@ -315,7 +321,9 @@ impl SheetView {
                 };
                 let saved = board.footprint_at(*at, original);
                 if let Err(error) = ecad_core::document::save_footprint(&saved, &*file) {
-                    eprintln!("could not save {}: {error:#}", file.display());
+                    let text = format!("Could not save {}: {error:#}", file.display());
+                    self.problem(text);
+                    cx.notify();
                     return;
                 }
                 // The drawing being edited from takes the saved footprint

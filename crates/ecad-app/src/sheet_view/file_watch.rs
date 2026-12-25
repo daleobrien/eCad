@@ -79,7 +79,8 @@ impl SheetView {
         let drawing = match ecad_core::document::load_drawing(&path) {
             Ok(drawing) => drawing,
             Err(error) => {
-                eprintln!("could not open {}: {error:#}", path.display());
+                self.problem(format!("Could not open {}: {error:#}", path.display()));
+                cx.notify();
                 return;
             }
         };

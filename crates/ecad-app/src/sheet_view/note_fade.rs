@@ -7,7 +7,7 @@ use std::time::Duration;
 use super::*;
 
 /// How long `note` stays: long enough to read it.
-fn stays_for(note: &str) -> Duration {
+pub(super) fn stays_for(note: &str) -> Duration {
     Duration::from_millis(4000 + 60 * note.chars().count() as u64)
 }
 

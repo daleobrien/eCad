@@ -78,10 +78,10 @@ fn find_library() -> Option<PathBuf> {
         if dir.is_dir() {
             return Some(dir);
         }
-        eprintln!(
-            "{LIBRARY_ENV}={} is not a folder; ignoring it",
+        crate::problems::tell(format!(
+            "{LIBRARY_ENV}={} is not a folder, so it's not used",
             dir.display()
-        );
+        ));
     }
     if let Some(dir) = chosen_library() {
         return Some(dir);
@@ -103,10 +103,10 @@ fn find_library() -> Option<PathBuf> {
             .find(|dir| dir.is_dir());
         if let Some(bundled) = bundled {
             if let Err(error) = copy_dir(&bundled, &user) {
-                eprintln!(
-                    "could not copy the starter library to {}: {error}",
+                crate::problems::tell(format!(
+                    "Could not copy the starter library to {}: {error}",
                     user.display()
-                );
+                ));
             }
         }
     }

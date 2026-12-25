@@ -61,7 +61,10 @@ impl SheetView {
                 return;
             };
             if let Err(error) = crate::library_location::choose_library(&dir) {
-                eprintln!("could not remember the library {}: {error}", dir.display());
+                crate::problems::tell(format!(
+                    "Could not remember the library {}: {error}",
+                    dir.display()
+                ));
             }
             cx.update(|app| {
                 this.update(app, |view, cx| {

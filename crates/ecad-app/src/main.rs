@@ -28,6 +28,7 @@ mod mini_toolbar;
 mod open_files;
 mod palettes;
 mod paths;
+mod problems;
 mod prompt;
 mod push_aside;
 mod recent;
@@ -417,7 +418,7 @@ fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
     for path in candidates {
         match load_file(&path) {
             Ok((drawing, name)) => return (drawing, name, Some(path)),
-            Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
+            Err(error) => problems::tell(format!("Could not open {}: {error:#}", path.display())),
         }
     }
     #[cfg(target_family = "wasm")]
@@ -445,7 +446,7 @@ pub(crate) fn autosave_all(cx: &mut App) {
 fn load_file(path: &std::path::Path) -> anyhow::Result<(Drawing, String)> {
     let (drawing, note) = ecad_core::document::load_drawing_noted(path)?;
     if let Some(note) = note {
-        eprintln!("{}: {note}", path.display());
+        problems::tell(format!("{}: {note}", path.display()));
     }
     let name = path
         .file_stem()
@@ -463,7 +464,10 @@ fn open_file_window(cx: &mut App, path: &std::path::Path) {
             open_window(cx, drawing, name, Some(path.to_path_buf()));
             refresh_menus(cx);
         }
-        Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
+        Err(error) => {
+            problems::tell(format!("Could not open {}: {error:#}", path.display()));
+            cx.refresh_windows();
+        }
     }
 }
 

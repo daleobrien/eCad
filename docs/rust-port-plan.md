@@ -3006,3 +3006,10 @@ history.
 - A schematic import kept the last drawing's routing job, history branches, tool and text form, as it reset fields by hand. New and both drawing imports now go through `SheetView::show_unsaved`, which uses `clear_for_drawing`.
 - Symbols and footprints go in the library through `sheet_view/library_import.rs`: each is written in one step (`fsutil::write_atomic`), and one that would replace a different file asks first (`put_in_library`). A board's footprints are written in one step too; they're named after the board, so aren't asked about.
 - No saved field. Tests: `library_import/tests.rs`, and `an_import_leaves_nothing_of_the_drawing_before_it` in `edit_tests.rs`.
+
+### 2026-12-25 — What goes wrong is said in the window
+
+- Failed saves, opens, exports and imports were only logged, which nobody sees from Finder. `sheet_view/messages.rs` has a bar along the bottom for them: `problem` stays until OK, `not_saved` until a save works, and `notice` (how an import went) for a few seconds.
+- `problems::tell` is for where there's no window yet: starting up, a file from Finder, an export being written. The window in use shows it when it next draws.
+- Exports are written in one step (`fsutil::write_atomic`).
+- No saved field. Tests: `messages.rs`.

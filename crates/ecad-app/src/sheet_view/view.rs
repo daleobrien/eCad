@@ -10,6 +10,7 @@ impl Render for SheetView {
         self.update_caret_blink(cx);
         self.sync_board();
         self.time_note(cx);
+        self.time_message(window, cx);
         let title = format!("eCad — {}", self.display_name);
         if window.window_title() != title {
             window.set_window_title(&title);
@@ -42,6 +43,7 @@ impl Render for SheetView {
         let toolbar = self.toolbar(cx);
         let tab_bar = self.sheet_tabs(cx);
         let file_changed_bar = self.file_changed_bar(cx);
+        let message_bar = self.message_bar(file_changed_bar.is_some(), cx);
 
         let canvas_area = div()
             .absolute()
@@ -120,6 +122,7 @@ impl Render for SheetView {
             .child(right_panel)
             .child(tab_bar)
             .children(file_changed_bar)
+            .children(message_bar)
             .child(palettes)
             .children(mini_toolbar)
             .children(command_palette)

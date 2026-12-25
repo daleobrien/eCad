@@ -28,7 +28,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   feature; `tool.rs` is the tool in hand, `history.rs` has `edit`, the way to
   make a change as one undo step, `leaving.rs` saves or asks before a drawing is left, `canvas_scene.rs` gathers what's drawn); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`
   files at the top keep UI choices in the state folder (`*.txt`). `fonts.rs`
-  has the fonts built in (`docs/adding-fonts.md`), `prompt.rs` the questions
+  has the fonts built in (`docs/adding-fonts.md`), `problems.rs` what went wrong with no window to say so (`sheet_view/messages.rs` has the bar), `prompt.rs` the questions
   asked in the window where the system has no dialog.
 - `crates/ecad-eval/` — the routing eval (binary `ecad-eval`): KiCad corpus
   boards routed by each router and judged, a JSON line each (a file per

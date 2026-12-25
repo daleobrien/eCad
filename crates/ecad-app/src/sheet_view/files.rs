@@ -2,6 +2,7 @@
 //! (BOM, netlist, SVG, PDF, manufacturing files), printing, and upgrading
 //! library files.
 
+use super::messages::{counted, with_notes};
 use super::*;
 use crate::file_dialogs::{self, Pick};
 use ecad_core::disk;
@@ -21,8 +22,9 @@ impl SheetView {
                 self.file_mark = Some(mark);
                 self.view_saved = drawing.view.clone();
                 self.dirty = false;
+                self.now_saved();
             }
-            Err(error) => eprintln!("autosave failed: {error:#}"),
+            Err(error) => self.not_saved(&path, &error),
         }
     }
 
@@ -60,8 +62,9 @@ impl SheetView {
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     view.autosave_scheduled = false;
+                    let said = view.message.clone();
                     view.autosave_changes(cx);
-                    if view.file_changed {
+                    if view.file_changed || view.message != said {
                         cx.notify();
                     }
                 })
@@ -98,11 +101,12 @@ impl SheetView {
                     .to_string();
                 self.dirty = false;
                 self.autosave_scheduled = false;
+                self.now_saved();
                 crate::recent::add(path);
                 true
             }
             Err(error) => {
-                eprintln!("could not save {}: {error:#}", path.display());
+                self.not_saved(path, &error);
                 false
             }
         }
@@ -206,21 +210,19 @@ impl SheetView {
                 .and_then(|s| s.to_str())
                 .unwrap_or("Imported")
                 .to_string();
-            let Ok(text) = disk::read_to_string(&path) else {
-                return;
-            };
-            let result = ecad_core::kicad::import_schematic(&text, &name);
+            let result = disk::read_to_string(&path)
+                .map_err(Into::into)
+                .and_then(|text| ecad_core::kicad::import_schematic(&text, &name));
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     match result {
                         Ok(imported) => {
-                            for note in &imported.notes {
-                                eprintln!("{note}");
-                            }
+                            let said = with_notes(format!("{name} imported"), &imported.notes);
                             view.show_unsaved(imported.drawing, name, cx);
+                            view.notice(said);
                         }
                         Err(error) => {
-                            eprintln!("could not import {}: {error:#}", path.display())
+                            view.problem(format!("Could not import {}: {error:#}", path.display()))
                         }
                     }
                     cx.notify();
@@ -262,7 +264,7 @@ impl SheetView {
                 this.update(app, |view, cx| {
                     match result {
                         Ok(imported) => {
-                            let (mut written, mut failed) = (0usize, 0usize);
+                            let mut failed = 0usize;
                             match root.as_ref() {
                                 Some(root) => {
                                     let dir = root.join("Footprints");
@@ -271,21 +273,19 @@ impl SheetView {
                                         let file = dir.join(format!("{footprint_name}.ecadfoot"));
                                         let saved =
                                             ecad_core::document::save_footprint(footprint, file);
-                                        if saved.is_ok() {
-                                            written += 1;
-                                        } else {
-                                            failed += 1;
-                                        }
+                                        failed += usize::from(saved.is_err());
                                     }
                                 }
-                                None => eprintln!("no library folder found"),
+                                None => failed = imported.footprints.len(),
                             }
-                            eprintln!(
-                                "KiCad board {name}: {written} footprints saved, {failed} failed"
+                            let mut said = format!(
+                                "{name} imported, with {}",
+                                counted(imported.footprints.len(), "footprint")
                             );
-                            for note in &imported.notes {
-                                eprintln!("{note}");
+                            if failed > 0 {
+                                said += &format!(", {failed} not saved in the library");
                             }
+                            let said = with_notes(said, &imported.notes);
                             view.library.entries = None;
                             view.footprint_cache.clear();
                             // The board's footprints go in the drawing too,
@@ -293,9 +293,14 @@ impl SheetView {
                             let mut drawing = imported.drawing;
                             drawing.footprints = imported.footprints.into_iter().collect();
                             view.show_unsaved(drawing, name, cx);
+                            if failed > 0 {
+                                view.problem(said);
+                            } else {
+                                view.notice(said);
+                            }
                         }
                         Err(error) => {
-                            eprintln!("could not import {}: {error:#}", path.display())
+                            view.problem(format!("Could not import {}: {error:#}", path.display()))
                         }
                     }
                     cx.notify();
@@ -341,7 +346,8 @@ impl SheetView {
         let pdf = ecad_core::Pdf::drawing(self.drawing.as_ref());
         let path = std::env::temp_dir().join(format!("{} (print).pdf", self.display_name));
         if let Err(error) = std::fs::write(&path, pdf) {
-            eprintln!("could not write {}: {error:#}", path.display());
+            self.problem(format!("Could not write {}: {error}", path.display()));
+            cx.notify();
             return;
         }
         let opener = if cfg!(target_os = "macos") {
@@ -350,7 +356,8 @@ impl SheetView {
             "xdg-open"
         };
         if let Err(error) = std::process::Command::new(opener).arg(&path).spawn() {
-            eprintln!("could not open {}: {error:#}", path.display());
+            self.problem(format!("Could not open {}: {error}", path.display()));
+            cx.notify();
         }
     }
 
@@ -364,8 +371,12 @@ impl SheetView {
         ) else {
             return;
         };
-        for note in &output.notes {
-            eprintln!("{note}");
+        if !output.notes.is_empty() {
+            self.notice(with_notes(
+                "About the manufacturing files".into(),
+                &output.notes,
+            ));
+            cx.notify();
         }
         let files = output.files.into_iter();
         file_dialogs::export_all(
@@ -383,7 +394,7 @@ impl SheetView {
         let mut footprints = 0;
         let mut drawings = 0;
         let mut changed = 0;
-        let mut failed = 0;
+        let mut problems: Vec<String> = Vec::new();
         if let Some(root) = crate::library_location::library_root() {
             match ecad_core::document::upgrade_library(&root) {
                 Ok(report) => {
@@ -391,17 +402,16 @@ impl SheetView {
                     footprints = report.footprints;
                     drawings = report.drawings;
                     changed = report.changed;
-                    failed = report.failed.len();
-                    for (path, error) in &report.failed {
-                        eprintln!("  {}: {error}", path.display());
+                    for (path, error) in report.failed {
+                        problems.push(format!("{}: {error}", path.display()));
                     }
                     self.library.entries = None;
                     self.footprint_cache.clear();
                 }
-                Err(error) => eprintln!("could not re-save the library: {error:#}"),
+                Err(error) => problems.push(format!("Could not re-save the library: {error:#}")),
             }
         } else {
-            eprintln!("no library folder found");
+            problems.push("There's no library folder".into());
         }
 
         // The drawing that is open, if its file isn't already current.
@@ -422,10 +432,17 @@ impl SheetView {
             }
         }
 
-        eprintln!(
-            "upgrade: {drawings} drawings, {footprints} footprints, {parts} parts re-saved; \
-             {changed} bytes changed; {failed} failed"
+        let said = format!(
+            "{}, {} and {} saved again; {changed} changed",
+            counted(drawings, "drawing"),
+            counted(footprints, "footprint"),
+            counted(parts, "part")
         );
+        if problems.is_empty() {
+            self.notice(said);
+        } else {
+            self.problem(with_notes(said, &problems));
+        }
         cx.notify();
     }
 
@@ -451,7 +468,7 @@ impl SheetView {
                 self.file_mark = mark;
                 self.file_changed = false;
                 if let Some(note) = note {
-                    eprintln!("{}: {note}", path.display());
+                    self.notice(format!("{}: {note}", path.display()));
                 }
                 self.drawing = Arc::new(drawing);
                 // Saved again the way it was.
@@ -475,7 +492,7 @@ impl SheetView {
                 crate::recent::add(path);
                 crate::refresh_menus(cx);
             }
-            Err(error) => eprintln!("could not open {}: {error:#}", path.display()),
+            Err(error) => self.problem(format!("Could not open {}: {error:#}", path.display())),
         }
         cx.notify();
     }

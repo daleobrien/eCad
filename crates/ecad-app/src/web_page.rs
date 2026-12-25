@@ -65,7 +65,7 @@ pub(crate) fn start() {
         }
     }
     if let Err(error) = bring_library() {
-        eprintln!("could not bring in the starter library: {error:#}");
+        crate::problems::tell(format!("Could not bring in the starter library: {error:#}"));
     }
 }
 

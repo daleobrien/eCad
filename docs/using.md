@@ -894,6 +894,11 @@ and Quit first save a drawing that has a file. For anything they can't save (a
 drawing with no file yet, a library part you're editing, a file something else
 has changed) they ask: **Save**, **Don't Save** or **Cancel**.
 
+If a drawing can't be saved or a file can't be opened, written or imported, a
+red bar along the bottom says why. **OK** puts it away; one about saving goes by
+itself once the drawing is saved, which is tried again after each change. How an
+import went shows there too, for a few seconds.
+
 The recent list is remembered between launches (in `recent.txt` in
 `~/Library/Application Support/eCad` on macOS, or `~/.local/state/ecad` on
 Linux), alongside the saved window position.
@@ -1846,7 +1851,7 @@ it back to the library: a part's copies in your drawing are redrawn from it
 placements show its new pads and drawing. **Close** puts your drawing back as
 it was, asking first if there are changes not saved. Your drawing is saved
 before an edit starts, and left alone while it's put aside; opening another
-drawing leaves the edit without saving.
+drawing asks whether to save the edit first.
 
 ## Importing from KiCad
 

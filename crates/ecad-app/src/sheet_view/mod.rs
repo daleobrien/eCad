@@ -65,6 +65,7 @@ mod library_state;
 mod live_check;
 mod live_values;
 mod menu_button;
+mod messages;
 mod mini_toolbar_view;
 mod multi_details;
 mod net_card;
@@ -195,6 +196,10 @@ pub struct SheetView {
     autosave_scheduled: bool,
     /// Whether the user is being asked about changes not saved (`leaving.rs`).
     asked_to_leave: bool,
+    /// What the bar along the bottom says, and whether its time has begun
+    /// (`messages.rs`).
+    message: Option<messages::Message>,
+    message_timed: bool,
     /// The file as this window last read or wrote it, and whether something
     /// else has changed it since (`file_watch.rs`).
     file_mark: Option<ecad_core::file_mark::FileMark>,

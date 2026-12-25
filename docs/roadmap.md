@@ -204,8 +204,7 @@ Left over from the finished plans, each to be planned when wanted:
   never ticked: every activity opens and works, tear off and route from a
   floating palette, parking when focus changes, Cmd-K's actions, the
   Properties table's buttons. From the port: a toolbar you can customise
-  (reorder, add, remove), and errors shown in the window where they only go
-  to the log now (a failed autosave, say).
+  (reorder, add, remove).
 - **Server:** routing a file in one `call` (`route` with a `path` and a file
   to write); the app as a client of a running server (two windows, or
   another machine); live updates pushed to clients when a drawing changes

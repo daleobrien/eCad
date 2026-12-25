@@ -21,6 +21,8 @@ pub(crate) struct Pick {
 #[cfg(not(target_family = "wasm"))]
 mod shown {
     use super::*;
+    use crate::problems;
+    use ecad_core::fsutil::write_atomic;
     use gpui::PathPromptOptions;
 
     fn paths(options: PathPromptOptions, cx: &App) -> impl Future<Output = Vec<PathBuf>> {
@@ -90,12 +92,13 @@ mod shown {
     /// Ask where to save an export called `name`, and write it there.
     pub(crate) fn export(folder: &Path, name: &str, bytes: Vec<u8>, cx: &App) {
         let answer = save_as(folder, name, cx);
-        cx.spawn(async move |_| {
+        cx.spawn(async move |cx| {
             let Some(path) = answer.await else {
                 return;
             };
-            if let Err(error) = std::fs::write(&path, &bytes) {
-                eprintln!("could not write {}: {error:#}", path.display());
+            if let Err(error) = write_atomic(&path, &bytes) {
+                problems::tell(format!("Could not write {}: {error}", path.display()));
+                cx.update(|cx| cx.refresh_windows());
             }
         })
         .detach();
@@ -110,13 +113,14 @@ mod shown {
         cx: &App,
     ) {
         let folder = pick_folder(prompt, cx);
-        cx.spawn(async move |_| {
+        cx.spawn(async move |cx| {
             let Some(folder) = folder.await else {
                 return;
             };
             for (name, bytes) in &files {
-                if let Err(error) = std::fs::write(folder.join(name), bytes) {
-                    eprintln!("could not write {name}: {error:#}");
+                if let Err(error) = write_atomic(folder.join(name), bytes) {
+                    problems::tell(format!("Could not write {name}: {error}"));
+                    cx.update(|cx| cx.refresh_windows());
                 }
             }
         })

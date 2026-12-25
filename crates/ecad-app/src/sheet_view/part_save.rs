@@ -103,7 +103,11 @@ impl SheetView {
                 path.with_extension("ecadpart")
             };
             if let Err(error) = ecad_core::document::save_part(&definition, &path) {
-                eprintln!("could not save {}: {error:#}", path.display());
+                this.update(cx, |view, cx| {
+                    view.problem(format!("Could not save {}: {error:#}", path.display()));
+                    cx.notify();
+                })
+                .ok();
                 return;
             }
             let rel = root

@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod tests;
 
+use super::messages::{counted, with_notes};
 use super::*;
 use crate::file_dialogs::{self, Pick};
 use ecad_core::disk;
@@ -30,7 +31,8 @@ fn plain(name: &str) -> String {
 impl SheetView {
     pub(crate) fn import_kicad_symbols(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = crate::library_location::library_root() else {
-            eprintln!("no library folder found");
+            self.problem("There's no library folder to import into");
+            cx.notify();
             return;
         };
         let picked = file_dialogs::pick(
@@ -43,7 +45,7 @@ impl SheetView {
         );
         cx.spawn_in(window, async move |this, cx| {
             let dir = root.join("Imported");
-            let (mut files, mut failed) = (Vec::new(), 0usize);
+            let (mut files, mut failed) = (Vec::new(), Vec::new());
             for path in picked.await {
                 let parts = disk::read_to_string(&path)
                     .map_err(Into::into)
@@ -51,8 +53,7 @@ impl SheetView {
                 let parts = match parts {
                     Ok(parts) => parts,
                     Err(error) => {
-                        eprintln!("{}: {error:#}", path.display());
-                        failed += 1;
+                        failed.push(format!("{}: {error:#}", path.display()));
                         continue;
                     }
                 };
@@ -62,17 +63,17 @@ impl SheetView {
                             path: dir.join(format!("{}.ecadpart", plain(&imported.filename))),
                             bytes,
                         }),
-                        Err(_) => failed += 1,
+                        Err(error) => failed.push(format!("{}: {error:#}", imported.filename)),
                     }
                 }
             }
             let Some(written) = put_in_library(&dir, &files, cx).await else {
                 return;
             };
-            failed += written.iter().filter(|w| **w == Put::Failed).count();
-            let written = written.iter().filter(|w| **w == Put::Written).count();
-            eprintln!("KiCad symbols: {written} imported, {failed} failed");
+            failed.extend(written.iter().filter_map(Put::error));
+            let done = written.iter().filter(|w| **w == Put::Written).count();
             this.update(cx, |view, cx| {
+                view.say_imported(done, "symbol", &failed);
                 view.library.entries = None;
                 view.footprint_cache.clear();
                 cx.notify();
@@ -84,7 +85,8 @@ impl SheetView {
 
     pub(crate) fn import_kicad_footprint(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = crate::library_location::library_root() else {
-            eprintln!("no library folder found");
+            self.problem("There's no library folder to import into");
+            cx.notify();
             return;
         };
         let picked = file_dialogs::pick(
@@ -97,7 +99,7 @@ impl SheetView {
         );
         cx.spawn_in(window, async move |this, cx| {
             let dir = root.join("Footprints");
-            let (mut files, mut footprints, mut failed) = (Vec::new(), Vec::new(), 0usize);
+            let (mut files, mut footprints, mut failed) = (Vec::new(), Vec::new(), Vec::new());
             for path in picked.await {
                 let read = disk::read_to_string(&path)
                     .map_err(Into::into)
@@ -112,22 +114,18 @@ impl SheetView {
                         footprints.push(footprint);
                     }
                     Err(error) => {
-                        eprintln!("{}: {error:#}", path.display());
-                        failed += 1;
+                        failed.push(format!("{}: {error:#}", path.display()));
                     }
                 }
             }
             let Some(written) = put_in_library(&dir, &files, cx).await else {
                 return;
             };
-            failed += written.iter().filter(|w| **w == Put::Failed).count();
+            failed.extend(written.iter().filter_map(Put::error));
             let mut written = written.into_iter();
             footprints.retain(|_| written.next() == Some(Put::Written));
-            eprintln!(
-                "KiCad footprints: {} imported, {failed} failed",
-                footprints.len()
-            );
             this.update(cx, |view, cx| {
+                view.say_imported(footprints.len(), "footprint", &failed);
                 // What was imported takes the place of the drawing's own
                 // copies of it.
                 for footprint in &footprints {
@@ -143,15 +141,38 @@ impl SheetView {
         })
         .detach();
     }
+
+    /// Say how many were imported, and what `failed`.
+    fn say_imported(&mut self, done: usize, thing: &str, failed: &[String]) {
+        let said = format!("{} imported", counted(done, thing));
+        if !failed.is_empty() {
+            self.problem(with_notes(
+                format!("{said}, {} failed", failed.len()),
+                failed,
+            ));
+        } else if done > 0 {
+            self.notice(said);
+        }
+    }
 }
 
 /// What became of a [`NewFile`].
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Put {
     Written,
     /// There already, and to be kept.
     Kept,
-    Failed,
+    /// It couldn't be written, and why.
+    Failed(String),
+}
+
+impl Put {
+    fn error(&self) -> Option<String> {
+        match self {
+            Put::Failed(error) => Some(error.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// Write `files` in `dir`, asking first about any that would replace
@@ -208,10 +229,7 @@ async fn put_in_library(
         }
         match write_atomic(&file.path, &file.bytes) {
             Ok(()) => Put::Written,
-            Err(error) => {
-                eprintln!("could not write {}: {error}", file.path.display());
-                Put::Failed
-            }
+            Err(error) => Put::Failed(format!("{}: {error}", file.path.display())),
         }
     };
     Some(files.iter().zip(&there).map(put).collect())

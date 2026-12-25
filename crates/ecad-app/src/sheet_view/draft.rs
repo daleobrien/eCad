@@ -277,7 +277,11 @@ impl SheetView {
                 ..footprint
             };
             if let Err(error) = ecad_core::document::save_footprint(&footprint, &path) {
-                eprintln!("could not save {}: {error:#}", path.display());
+                this.update(cx, |view, cx| {
+                    view.problem(format!("Could not save {}: {error:#}", path.display()));
+                    cx.notify();
+                })
+                .ok();
                 return;
             }
             cx.update(|app| {

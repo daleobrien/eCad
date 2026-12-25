@@ -2905,6 +2905,14 @@ history.
 - CI builds the web version on Linux.
 - No saved field. Tests: turned text finds every weight, and only GPUI's two font names are answered with fonts.
 
+### 2026-12-25 — A drag no longer joins two nets
+
+- Wires that follow a dragged part bend one at a time, so two could end up along the same column: dragging the sample's J1 made +3V and GND one net. When the drag ends, `follow/apart.rs` works out which net each following wire should be in, and lays any that touches another net a different way. If there's no other way, the drag goes back to where it began.
+- A pin, label or wire dropped on a connection still joins it: only the wires that follow are laid again, not what was moved.
+- The wire router keeps to the grid and the sample's labels are off it, so ways with up to two corners are tried beside the router's. The one picked is short, with few corners, clear of parts, and leaves its own net in one piece.
+- Arrange, tidying the sheet and moving a part by its details get this too, as they use `Follow`. While the drag is going on the wires can still lie over each other.
+- No saved field. Tests in `follow/apart/tests.rs`: J1's case, J1 dropped all round, and a pin that should join.
+
 ### 2026-12-25 — Routing runs on web workers in a browser (W4)
 
 - The web version is built with shared memory, so GPUI runs our jobs on web workers and the page stays live, with progress and Stop as on the Mac. The site has to send two headers for it; `web/serve.py`, which `make serve-web` now uses, does.

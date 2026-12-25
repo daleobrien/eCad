@@ -13,7 +13,10 @@
 //!
 //! [`Follow::move_by`] moves the selection and stretches the wiring, and
 //! [`Follow::finish`] pulls a pin that was dropped just short of a connection
-//! onto it, then tidies the wires.
+//! onto it, lays again any wire that would join another net where it now lies
+//! (`apart.rs`), then tidies the wires.
+
+mod apart;
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,7 +24,7 @@ use uuid::Uuid;
 
 use crate::geometry::{Geometry, Pt};
 use crate::model::{Page, Part, Primitive, PrimitiveKind, RGBA};
-use crate::netlist::{Netlist, TOLERANCE};
+use crate::netlist::{ItemRef, Netlist, TOLERANCE};
 use crate::primitive::Transform;
 
 /// A moving pin or label that touched a fixed one when the drag began.
@@ -44,6 +47,8 @@ pub struct Follow {
     /// Wire ends that move with the selection: (wire part, corner index).
     pub ends: Vec<(Uuid, usize)>,
     pub contacts: Vec<Contact>,
+    /// The page's parts as the drag began, if any wiring follows it.
+    before: Vec<Part>,
 }
 
 fn connects(kind: PrimitiveKind) -> bool {
@@ -107,6 +112,10 @@ impl Follow {
             }
         }
 
+        follow.contacts = contacts(page, selection, &held);
+        if !attach.is_empty() || !follow.contacts.is_empty() {
+            follow.before = page.parts.clone();
+        }
         for (id, first, last) in attach {
             let Some(part) = page.parts.iter_mut().find(|p| p.id == id) else {
                 continue;
@@ -127,7 +136,6 @@ impl Follow {
                 follow.ends.push((id, points.len() - 1));
             }
         }
-        follow.contacts = contacts(page, selection, &held);
         follow
     }
 
@@ -240,9 +248,30 @@ impl Follow {
         }
     }
 
+    /// Lay again the following wires that would join another net where they
+    /// are now. If one has no other way, everything goes back to where the
+    /// drag began.
+    fn keep_nets_apart(&self, page: &mut Page) {
+        let laid: Vec<(Uuid, ItemRef)> = self
+            .contacts
+            .iter()
+            .filter_map(|c| {
+                let (part, item) = (c.part, c.item);
+                Some((c.wire?, ItemRef { part, item }))
+            })
+            .collect();
+        let mut followers: Vec<Uuid> = self.ends.iter().map(|(id, _)| *id).collect();
+        followers.dedup();
+        followers.extend(laid.iter().map(|(wire, _)| *wire));
+        if !followers.is_empty() && !apart::keep_apart(page, &self.before, &followers, &laid) {
+            page.parts.clone_from(&self.before);
+        }
+    }
+
     /// End the drag: a moved pin that landed within `snap` of a fixed pin,
     /// label or wire corner is pulled onto it (taking the selection along),
-    /// then the dragged wires are simplified and the page's wiring tidied.
+    /// then wires that followed onto another net are laid clear of it, the
+    /// dragged wires are simplified and the page's wiring tidied.
     /// Returns the ids of wires merged away and what they became, as
     /// [`Page::tidy_wires`] does.
     pub fn finish(
@@ -272,6 +301,7 @@ impl Follow {
         }
 
         self.relay(page, selection);
+        self.keep_nets_apart(page);
 
         let dragged: HashSet<Uuid> = self.moving(&HashSet::new());
         for part in &mut page.parts {

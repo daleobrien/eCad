@@ -30,7 +30,7 @@ with the active layer, or `(Schematic)`. Click it to switch by hand; going back
 to the schematic puts away routing, the pour, via and footprint tools and the
 board selection. It is hidden when the drawing has no board.
 
-Focus is **Board** while you route, draw a pour, place a via, use a footprint tool, have a board item selected or have last clicked the board; otherwise it is **Schematic**. You switch it by clicking the chip, by choosing an activity that suits the other side (one that doesn't suit is greyed in the activity bar), or by running a Cmd-K command for the other side. Activities and palettes follow the focus (see Panels and activities below).
+Focus is **Board** while you route, draw a pour, place a via, use a footprint tool, have a board item selected or have last clicked the board; otherwise it is **Schematic**. You switch it by clicking the chip, by choosing an activity that suits the other side (its tooltip in the activity bar names the side), or by running a Cmd-K command for the other side. Activities and palettes follow the focus (see Panels and activities below).
 
 Buttons grey out when they don't apply. Rest the pointer on a button for its
 name and a line on what it does; the same goes for the layers in the Layers activity, the pin types and the fields of a part's details. VoiceOver reads
@@ -339,8 +339,8 @@ The window has these parts besides the canvas and the toolbar.
   **Ro**ute, **Ck** (Check), **Po**urs, **Ti**dy, **Va**riants, **Co**st,
   **Ch**anges, **Ca**lculators and **Hi**story. The chosen one is lit;
   click it again to hide or show the left panel. Activities that don't suit
-  what you're working on (Route on the schematic, Tidy on the board) are
-  greyed: choosing one hands the focus over to that side. With no board in
+  what you're working on (Route on the schematic, Tidy on the board) say
+  which side they're on when you hover: choosing one hands the focus over to that side. With no board in
   the drawing, the board's activities open to say "No PCB on this page."
   Check shows its error count on its button and Route the connections still
   to route.

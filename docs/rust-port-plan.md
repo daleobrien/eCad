@@ -2955,3 +2955,8 @@ history.
 - Fit, with nothing picked, now shows what's drawn on the sheet and not its border and title block (`content_area`); an empty sheet shows whole. The area is worked out when the fit begins, so editing doesn't move the view.
 - Closing a library edit still goes back to the zoom you had (`apply_view_state`), and each sheet keeps its zoom while the drawing is open.
 - No saved field: the zoom and pan are still saved, but not used on opening. Tests in `edit_tests.rs`: `a_drawing_opens_fitted_to_the_window`, `fitting_shows_whats_drawn_not_the_title_block`.
+
+### 2026-12-25 — The activity bar greys nothing out
+
+- Greyed labels looked disabled, though a click on one works and switches sides. `SheetView::activity_bar` now draws every label alike, apart from the chosen and floating ones; the tooltip still says which side one is on ("Route (on the board)").
+- No saved field. No new tests: only the ink changed.

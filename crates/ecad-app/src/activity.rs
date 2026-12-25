@@ -122,7 +122,7 @@ impl Activity {
         }
     }
 
-    /// Whether it's live for `focus`; the rest are greyed out.
+    /// Whether it suits `focus`; choosing one that doesn't switches sides.
     pub(crate) fn suits(self, focus: Focus) -> bool {
         match self {
             Activity::Layers | Activity::Route | Activity::Pours | Activity::Cost => {

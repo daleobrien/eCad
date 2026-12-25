@@ -1,8 +1,8 @@
 //! The activity bar down the window's left edge, and the left panel beside
 //! it: one button per activity (see [`crate::activity`]), the chosen one lit,
 //! and its body under a title row. Clicking the chosen one again hides or
-//! shows the panel. Activities that don't suit the focus are greyed; choosing
-//! one hands the focus over.
+//! shows the panel. Activities that don't suit the focus look like the rest;
+//! the tooltip names their side, and choosing one hands the focus over.
 
 use super::*;
 use crate::activity::{bar_click, switch_for, Activity, BarClick, ALL};
@@ -97,10 +97,8 @@ impl SheetView {
             };
             let ink = if lit || floating {
                 palette::ACCENT
-            } else if live {
-                palette::TEXT_QUIET
             } else {
-                palette::BORDER
+                palette::TEXT_QUIET
             };
             let tip = if live {
                 a.name().to_string()

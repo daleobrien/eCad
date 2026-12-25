@@ -190,13 +190,20 @@ Two ways. Try the first for no more than a day or two, then judge.
 
 Maze's way, with its scripts copied:
 
-- [ ] `tools/fingerprint.py` names files by their contents; `web/public/_headers`
-  caches those for a year, and sets COOP and COEP, which W4 needs.
-- [ ] `web/wrangler.jsonc`: a Worker that only serves `dist/`, at
-  `ecad.do.id.au` (**to confirm**).
-- [ ] `.github/workflows/web.yml`: check, build, deploy, then ask the live
-  site for its wasm. Deployed by hand from the Actions tab at first, not on
-  every push to `main`.
+- [x] `web/fingerprint.py` makes `build/site` from `build/web`: everything but
+  the page goes in `assets/`, named by its contents. `web/_headers` caches those
+  for a year, and sets COOP and COEP, which W4 needs.
+- [x] `web/wrangler.jsonc`: a Worker that only serves `build/site`, at
+  `ecad.do.id.au`. No `www` or `workers.dev` address, as maze has: a browser
+  would keep separate drawings for each.
+- [x] `make deploy-web` publishes from this computer, then `web/check_site.sh`
+  asks the live site for its page, script and wasm and checks their headers.
+  `.github/workflows/web.yml` does the same by hand from the Actions tab
+  (written, not run yet).
+- [x] Tried on this computer with `wrangler dev`: the sample opens, with shared
+  memory and its workers.
+- [x] The first publish, by hand on 2026-12-25, of a build made while W2 was
+  under way. The live site passes `web/check_site.sh`.
 - [ ] By you: the secret `CLOUDFLARE_API_TOKEN` and the variable
   `CLOUDFLARE_ACCOUNT_ID` in this repository, as in maze's.
 - [ ] A section in `using.md`: what the web version does and doesn't do, and

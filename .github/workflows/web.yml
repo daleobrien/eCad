@@ -1,0 +1,46 @@
+# Builds the web version and publishes it at ecad.do.id.au (docs/web_plan.md,
+# W6). Only by hand, from the Actions tab.
+#
+# Set once in the repository's Settings → Secrets and variables → Actions: the
+# secret CLOUDFLARE_API_TOKEN (Workers Scripts: Edit, and Zone → Workers
+# Routes: Edit for do.id.au) and the variable CLOUDFLARE_ACCOUNT_ID.
+name: Publish web
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: publish-web
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nightly toolchain with the WebAssembly target
+        run: rustup toolchain install nightly --profile minimal --target wasm32-unknown-unknown --component rust-src
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target/web"
+
+      # As in build.yml: ready-built, at the version Cargo.lock has.
+      - name: Which wasm-bindgen
+        id: bindgen
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/"/, "", $3); print $3}' Cargo.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+
+      - name: Build, publish and check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: make deploy-web

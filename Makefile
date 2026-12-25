@@ -2,7 +2,7 @@
 # Run `make` (or `make help`) for the list of tasks.
 
 .DEFAULT_GOAL := help
-.PHONY: help build release run test check app open cover clean web serve-web
+.PHONY: help build release run test check app open cover clean web serve-web site deploy-web
 
 LIBRARY ?= Library
 APP     := eCad.app
@@ -113,4 +113,13 @@ serve-web: web ## Build eCad for the browser and serve it at localhost:8000 (WEB
 	python3 web/serve.py $(WEB) $(WEB_PORT)
 
 clean: ## Remove the OSX APP and build files but keeps the cargo cache
+# What Cloudflare serves: build/web with files named after their contents.
+site: web ## Build the website into build/site
+	python3 web/fingerprint.py $(WEB) build/site
+
+# Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+deploy-web: site ## Build the website and publish it at ecad.do.id.au
+	npx --yes wrangler@4 deploy --config web/wrangler.jsonc
+	web/check_site.sh https://ecad.do.id.au
+
 	rm -rf "$(APP)" build

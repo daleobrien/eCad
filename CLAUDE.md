@@ -59,7 +59,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `build/web`, `make serve-web` serves it (`docs/web_plan.md`). There, use
   `web_time::Instant`, not `std`'s; share work out with `threads::Team`
   (`ecad-core`), never `std::thread`, and take a lock the page's thread also
-  takes with `threads::lock`. `serve.py` sends the headers threads need. In
+  takes with `threads::lock`. `serve.py` sends the headers threads need, and `_headers` does on
+  Cloudflare; `make deploy-web` publishes `build/site` (`wrangler.jsonc`, W6). In
   `ecad-app`, `workers.rs`, `allocator.rs` and `hypot.rs` are only for the web.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.

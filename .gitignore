@@ -22,3 +22,6 @@ build/
 
 # Python bytecode (docs/cover.py)
 __pycache__/
+
+# Wrangler, publishing the web version
+.wrangler/

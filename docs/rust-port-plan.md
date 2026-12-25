@@ -2913,3 +2913,9 @@ history.
 - The page says so if the headers are missing, and warns if the browser can only route on the page's own thread.
 - The Connections list has ↔ between two parts for ⇄, which Inter hasn't got and a browser drew as a box.
 - Routing on the Mac is unchanged. No saved field. Tests: `threads.rs`, `threads/pool.rs`, `allocator.rs`, `hypot.rs`.
+
+### 2026-12-25 — The web version can be published on Cloudflare (W6, in part)
+
+- `make site` makes `build/site` from the web build, with files named after their contents so browsers can keep them, and `make deploy-web` publishes it at `ecad.do.id.au` and checks it. It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The settings are `web/wrangler.jsonc` and `web/_headers`.
+- `.github/workflows/web.yml` does the same from GitHub's Actions tab, by hand.
+- First published by hand the same day, from a build made while W2 was under way. No saved field.

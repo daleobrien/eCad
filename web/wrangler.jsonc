@@ -1,0 +1,13 @@
+// ecad.do.id.au: a Cloudflare Worker that only serves build/site (`make site`).
+// Cloudflare compresses the .js and .wasm itself, and _headers has the headers.
+// Deployed by `make deploy-web` or .github/workflows/web.yml.
+{
+  "name": "ecad",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "../build/site" },
+  // Cloudflare makes the DNS record and certificate. There's one address, with
+  // no www or workers.dev: a browser keeps drawings apart for each.
+  "routes": [{ "pattern": "ecad.do.id.au", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

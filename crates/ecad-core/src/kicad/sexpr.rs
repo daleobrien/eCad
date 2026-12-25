@@ -51,11 +51,15 @@ impl SExpr {
     }
 }
 
+/// How deep lists may go in lists. KiCad's own go about ten deep; past some
+/// thousands, reading or dropping them would run out of stack.
+const MAX_DEPTH: usize = 200;
+
 /// Parse a KiCad file's text into one [`SExpr`] tree.
 pub fn parse(text: &str) -> Result<SExpr> {
     let bytes = text.as_bytes();
     let mut i = 0usize;
-    let value = parse_value(bytes, &mut i)?;
+    let value = parse_value(bytes, &mut i, 0)?;
     Ok(value)
 }
 
@@ -69,13 +73,16 @@ pub(crate) fn skip_space(bytes: &[u8], i: &mut usize) {
     }
 }
 
-pub(crate) fn parse_value(bytes: &[u8], i: &mut usize) -> Result<SExpr> {
+pub(crate) fn parse_value(bytes: &[u8], i: &mut usize, depth: usize) -> Result<SExpr> {
     skip_space(bytes, i);
     if *i >= bytes.len() {
         bail!("unexpected end of file");
     }
     match bytes[*i] {
         b'(' => {
+            if depth >= MAX_DEPTH {
+                bail!("lists go more than {MAX_DEPTH} deep");
+            }
             *i += 1;
             let mut items = Vec::new();
             loop {
@@ -87,7 +94,7 @@ pub(crate) fn parse_value(bytes: &[u8], i: &mut usize) -> Result<SExpr> {
                     *i += 1;
                     break;
                 }
-                items.push(parse_value(bytes, i)?);
+                items.push(parse_value(bytes, i, depth + 1)?);
             }
             Ok(SExpr::List(items))
         }
@@ -128,6 +135,24 @@ pub(crate) fn parse_value(bytes: &[u8], i: &mut usize) -> Result<SExpr> {
             Ok(SExpr::Atom(
                 String::from_utf8_lossy(&bytes[start..*i]).into_owned(),
             ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn nested(depth: usize) -> String {
+        format!("{}{}", "(".repeat(depth), ")".repeat(depth))
+    }
+
+    #[test]
+    fn lists_too_deep_are_refused_not_a_crash() {
+        assert!(parse(&nested(MAX_DEPTH)).is_ok());
+        for depth in [MAX_DEPTH + 1, 200_000] {
+            let error = parse(&nested(depth)).unwrap_err().to_string();
+            assert!(error.contains("deep"), "{error}");
         }
     }
 }

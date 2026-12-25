@@ -2994,3 +2994,9 @@ history.
 
 - One opened at launch, from Finder or on the command line was compressed by its first autosave: only `load_path` looked at the form. `SheetView::new` does now.
 - No saved field. Test in `file_watch/tests.rs`: `a_file_in_the_text_form_is_saved_as_text_again`.
+
+### 2026-12-25 — Files made to use up the stack or memory are refused
+
+- A KiCad file with lists hundreds of thousands deep ran out of stack, which ends the app or the server with no way to catch it. `kicad::parse` now stops at 200 deep.
+- `gzip::decompress` stops at 256 MB, so a small file can't unpack until the memory runs out.
+- No saved field. Tests in `sexpr.rs` and `gzip.rs`.

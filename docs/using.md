@@ -1882,6 +1882,26 @@ Under **File ▸ Import** (or ⌘K):
 | = / − / 0 | Zoom in / out / fit |
 | Esc | Cancel |
 
+## In a browser
+
+The web version is the same editor with its files kept in the browser.
+
+- Drawings are saved as you work, a new one included, and are there when you
+  come back. They're kept in that browser on that computer only, and
+  **clearing the site's data clears them**: the copy that's yours for good is
+  the one **Save** (**⌘S**) downloads. It opens in the Mac app, and the other
+  way round.
+- **Open…** (**⌘O**) lists the drawings kept in the browser, each with a
+  **Delete** button, and **Open a File…** brings one in from your computer.
+- Exports, and **Print…**, download. The manufacturing files come as one zip.
+- The library is the browser's own copy. When the site brings a newer starter
+  library, parts you've changed or deleted stay as you left them.
+- To import a KiCad board with its project's rules, pick its `.kicad_pcb` and
+  `.kicad_pro` together.
+- With one drawing open in two tabs, a save in one shows in the other with the
+  same **Reload** and **Keep Mine** as a file changed by something else.
+- Comparing with commits needs the Mac app; comparing with another file works.
+
 ## Running eCad without a window
 
 `ecad-server` runs the same checks, routing, edits and exports as the app,

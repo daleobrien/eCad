@@ -3,9 +3,8 @@
 //! unless `push-aside.txt` in the [state folder](crate::paths::state_dir)
 //! says "off", never in a drawing.
 
-use std::fs;
-
 use crate::paths;
+use ecad_core::disk;
 
 /// The file in the state folder that says whether copper is pushed aside.
 const CHOSEN_FILE: &str = "push-aside.txt";
@@ -13,7 +12,7 @@ const CHOSEN_FILE: &str = "push-aside.txt";
 /// Whether copper is pushed aside: on unless the file says "off".
 pub(crate) fn chosen() -> bool {
     let text = paths::state_dir()
-        .and_then(|dir| fs::read_to_string(dir.join(CHOSEN_FILE)).ok())
+        .and_then(|dir| disk::read_to_string(dir.join(CHOSEN_FILE)).ok())
         .unwrap_or_default();
     on_in(&text)
 }
@@ -22,9 +21,9 @@ pub(crate) fn chosen() -> bool {
 /// time starts on.
 pub(crate) fn remember(on: bool) {
     if let Some(dir) = paths::state_dir() {
-        if fs::create_dir_all(&dir).is_ok() {
+        if disk::create_dir_all(&dir).is_ok() {
             let text = if on { "on\n" } else { "off\n" };
-            let _ = fs::write(dir.join(CHOSEN_FILE), text);
+            let _ = disk::write(dir.join(CHOSEN_FILE), text);
         }
     }
 }

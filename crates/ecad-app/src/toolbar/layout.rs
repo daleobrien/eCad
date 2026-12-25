@@ -47,7 +47,7 @@ impl Layout {
     pub(crate) fn load(context: ToolbarContext) -> Layout {
         crate::paths::state_dir()
             .map(|dir| dir.join(format!("toolbar-{}.txt", context.name())))
-            .and_then(|file| std::fs::read_to_string(file).ok())
+            .and_then(|file| ecad_core::disk::read_to_string(file).ok())
             .map(|text| Layout::parse(&text, context))
             .unwrap_or_else(|| Layout::default_for(context))
     }

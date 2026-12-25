@@ -4,10 +4,9 @@
 //! below; and the board's colour theme. The user's choices, kept in `layer-look.txt` in the
 //! [state folder](crate::paths::state_dir), a line each, never in a drawing.
 
-use std::fs;
-
 use crate::board_theme::BoardTheme;
 use crate::paths;
+use ecad_core::disk;
 
 /// The file in the state folder that says how the layers look.
 const CHOSEN_FILE: &str = "layer-look.txt";
@@ -34,7 +33,7 @@ pub(crate) struct LayerLook {
 /// unless the file says otherwise.
 pub(crate) fn chosen() -> LayerLook {
     let text = paths::state_dir()
-        .and_then(|dir| fs::read_to_string(dir.join(CHOSEN_FILE)).ok())
+        .and_then(|dir| disk::read_to_string(dir.join(CHOSEN_FILE)).ok())
         .unwrap_or_default();
     parse(&text)
 }
@@ -43,8 +42,8 @@ pub(crate) fn chosen() -> LayerLook {
 /// time starts as it was.
 pub(crate) fn remember(look: LayerLook) {
     if let Some(dir) = paths::state_dir() {
-        if fs::create_dir_all(&dir).is_ok() {
-            let _ = fs::write(dir.join(CHOSEN_FILE), written(look));
+        if disk::create_dir_all(&dir).is_ok() {
+            let _ = disk::write(dir.join(CHOSEN_FILE), written(look));
         }
     }
 }

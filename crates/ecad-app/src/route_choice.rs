@@ -3,9 +3,8 @@
 //! [state folder](crate::paths::state_dir) as a line of words ("open route
 //! laid"), never in a drawing.
 
-use std::fs;
-
 use crate::paths;
+use ecad_core::disk;
 
 /// The file in the state folder that keeps them.
 const CHOSEN_FILE: &str = "route-button.txt";
@@ -54,7 +53,7 @@ impl RouteChoice {
     /// The choices made last time.
     pub(crate) fn chosen() -> Self {
         paths::state_dir()
-            .and_then(|dir| fs::read_to_string(dir.join(CHOSEN_FILE)).ok())
+            .and_then(|dir| disk::read_to_string(dir.join(CHOSEN_FILE)).ok())
             .map_or_else(Self::default, |text| Self::read(&text))
     }
 
@@ -66,8 +65,8 @@ impl RouteChoice {
             return;
         }
         if let Some(dir) = paths::state_dir() {
-            if fs::create_dir_all(&dir).is_ok() {
-                let _ = fs::write(dir.join(CHOSEN_FILE), self.text());
+            if disk::create_dir_all(&dir).is_ok() {
+                let _ = disk::write(dir.join(CHOSEN_FILE), self.text());
             }
         }
     }

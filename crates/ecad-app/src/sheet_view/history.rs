@@ -98,8 +98,8 @@ impl SheetView {
         }
         self.last_bounds = Some(state);
         if let Some(dir) = crate::paths::state_dir() {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(
+            let _ = ecad_core::disk::create_dir_all(&dir);
+            let _ = ecad_core::disk::write(
                 dir.join("window_state.txt"),
                 format!("{} {} {} {}", state.0, state.1, state.2, state.3),
             );

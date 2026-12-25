@@ -1214,7 +1214,10 @@ dependencies = [
  "ecad-core",
  "gpui",
  "gpui_platform",
+ "js-sys",
  "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
  "wasm_thread",
  "web-time",
 ]

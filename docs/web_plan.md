@@ -103,16 +103,25 @@ matters more than having files early.
 
 ### W2: files
 
-- [ ] `disk.rs`, and everything that touches files moved to it. The desktop
-  behaves as before: this lands on its own first.
-- [ ] The web's disk, loaded from IndexedDB before the window opens and
-  written back as it changes.
-- [ ] `file_dialogs.rs`: ten places ask GPUI for a path. Manufacturing files
-  go to a folder, which a browser hasn't got: download a zip.
-- [ ] The starter library as one file, unpacked onto the disk at first load.
-  A newer one adds and updates parts but never undoes the user's changes.
-- [ ] Two tabs open on one drawing: the second says so rather than
-  overwriting the first.
+- [x] `disk.rs`, and everything that touches files moved to it; the desktop
+  is `std::fs` as before.
+- [x] The web's disk (`disk/memory.rs`), loaded from IndexedDB before the
+  window opens and written back three times a second as it changes
+  (`web_page.rs`, and `web/files.js` on the page's side). A new drawing gets
+  a file in the browser at its first autosave, and the drawing is saved when
+  the page is hidden or closed.
+- [x] `file_dialogs.rs`. Open lists the drawings kept in the browser, with
+  **Open a File…** beside them; Save keeps the drawing and downloads a copy;
+  exports download, the manufacturing files as a zip (`zip.rs`). The dialogs
+  are the page's own, and say that clearing the site's data clears them.
+- [x] The starter library as one file (`web/pack_library.py`, 49 KB), brought
+  up to date by `starter_library.rs`.
+- [x] Two tabs on one drawing: a save in one shows in the other as a change
+  made outside it, with the Mac's Reload and Keep Mine bar.
+- **Gate**, 2026-12-25, in the built-in browser: passed. A moved part, its
+  view and the open panel survived a reload, and the bytes Save gives to
+  download opened with the Mac build. **Chrome, Safari and Firefox: not
+  tried**, nor a real download or file picker, which were stood in for.
 
 ### W3: menus, keys, clipboard
 

@@ -30,6 +30,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
 use crate::board::Footprint;
+use crate::disk;
 use crate::file_mark::FileMark;
 use crate::fsutil;
 use crate::gzip;
@@ -259,12 +260,12 @@ pub fn write_drawing(drawing: &Drawing) -> Result<Vec<u8>> {
 }
 
 pub fn load_drawing(path: impl AsRef<Path>) -> Result<Drawing> {
-    read_drawing(&std::fs::read(path)?)
+    read_drawing(&disk::read(path)?)
 }
 
 /// [`load_drawing`], with a note when the file is from a newer eCad.
 pub fn load_drawing_noted(path: impl AsRef<Path>) -> Result<(Drawing, Option<String>)> {
-    let bytes = std::fs::read(path)?;
+    let bytes = disk::read(path)?;
     let drawing = read_drawing(&bytes)?;
     Ok((
         drawing,
@@ -303,11 +304,7 @@ pub fn save_drawing_as(drawing: &Drawing, path: impl AsRef<Path>, text: bool) ->
 
 /// Whether the file at `path` is in the text form (not compressed).
 pub fn is_text_file(path: impl AsRef<Path>) -> bool {
-    use std::io::Read;
-    let mut head = [0u8; 2];
-    std::fs::File::open(path)
-        .and_then(|mut f| f.read_exact(&mut head))
-        .is_ok_and(|()| !gzip::is_gzip(&head))
+    disk::read(path).is_ok_and(|bytes| bytes.len() >= 2 && !gzip::is_gzip(&bytes))
 }
 
 // MARK: - Parts
@@ -333,7 +330,7 @@ pub fn write_part(part: &Part) -> Result<Vec<u8>> {
 }
 
 pub fn load_part(path: impl AsRef<Path>) -> Result<Part> {
-    read_part(&std::fs::read(path)?)
+    read_part(&disk::read(path)?)
 }
 
 pub fn save_part(part: &Part, path: impl AsRef<Path>) -> Result<()> {
@@ -357,7 +354,7 @@ pub fn write_footprint(footprint: &Footprint) -> Result<Vec<u8>> {
 }
 
 pub fn load_footprint(path: impl AsRef<Path>) -> Result<Footprint> {
-    read_footprint(&std::fs::read(path)?)
+    read_footprint(&disk::read(path)?)
 }
 
 pub fn save_footprint(footprint: &Footprint, path: impl AsRef<Path>) -> Result<()> {
@@ -389,7 +386,7 @@ impl UpgradeReport {
 /// current format and version. Files already on the current version are
 /// rewritten unchanged; older or bare files are migrated as they are read.
 pub fn upgrade_library(root: &Path) -> Result<UpgradeReport> {
-    if !root.is_dir() {
+    if !disk::is_dir(root) {
         bail!("{} is not a folder", root.display());
     }
     let mut report = UpgradeReport::default();
@@ -404,12 +401,11 @@ enum Kind {
 }
 
 fn upgrade_dir(dir: &Path, report: &mut UpgradeReport) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(paths) = disk::list(dir) else {
         return;
     };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
+    for path in paths {
+        if disk::is_dir(&path) {
             upgrade_dir(&path, report);
             continue;
         }
@@ -423,7 +419,7 @@ fn upgrade_dir(dir: &Path, report: &mut UpgradeReport) {
 }
 
 fn re_save(path: &Path, kind: Kind, report: &mut UpgradeReport) {
-    let bytes = match std::fs::read(path) {
+    let bytes = match disk::read(path) {
         Ok(bytes) => bytes,
         Err(error) => {
             report.failed.push((path.to_path_buf(), error.to_string()));

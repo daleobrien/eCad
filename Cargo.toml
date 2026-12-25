@@ -54,6 +54,9 @@ gpui = "=0.3.0"
 # built with atomics, as `make web` builds it.
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 # Threads in a browser, as GPUI's web backend starts them.
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 wasm_thread = { version = "0.3.3", features = ["es_modules"] }
 
 [profile.release]

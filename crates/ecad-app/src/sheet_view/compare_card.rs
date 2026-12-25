@@ -127,18 +127,9 @@ impl SheetView {
     }
 
     fn compare_with_file(&mut self, cx: &mut Context<Self>) {
-        let options = PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Compare with a drawing".into()),
-        };
-        let receiver = cx.prompt_for_paths(options);
+        let picked = crate::file_dialogs::pick_drawing("Compare with a drawing", cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
+            let Some(path) = picked.await else {
                 return;
             };
             let name = path

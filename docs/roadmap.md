@@ -184,7 +184,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 16: eCad on the web
 
-- [ ] **W1–W6** (W1 and W4 done)**:** the same app in a browser, as WebAssembly on GPUI's web
+- [ ] **W1–W6** (W1, W2 and W4 done)**:** the same app in a browser, as WebAssembly on GPUI's web
   backend, published as a static site. It runs, and routes on web workers;
   files, menus and publishing are what's to do. The plan is
   [`web_plan.md`](web_plan.md).

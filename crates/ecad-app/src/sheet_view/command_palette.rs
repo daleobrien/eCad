@@ -6,12 +6,11 @@
 //! suit the focus hands the focus over first. The last few run are kept in
 //! the state folder, and head the list while the box is empty.
 
-use std::fs;
-
 use super::caret::{click_text, clipboard_key, edit_text, key_mods, FieldSpot};
 use super::*;
 use crate::commands_index::{self as index, Command};
 use crate::toolbar::ToolbarItem;
+use ecad_core::disk;
 
 /// How many matches show.
 const ROWS: usize = 12;
@@ -115,7 +114,7 @@ fn run_for(id: &str) -> Option<Run> {
 /// The ids of the commands run last, latest first.
 pub(crate) fn load_recent() -> Vec<String> {
     crate::paths::state_dir()
-        .and_then(|dir| fs::read_to_string(dir.join(RECENT_FILE)).ok())
+        .and_then(|dir| disk::read_to_string(dir.join(RECENT_FILE)).ok())
         .map(|text| index::recent_from_text(&text, RECENT))
         .unwrap_or_default()
 }
@@ -123,8 +122,8 @@ pub(crate) fn load_recent() -> Vec<String> {
 /// Keep the list for next time. Not being able to is no matter.
 fn save_recent(recent: &[String]) {
     if let Some(dir) = crate::paths::state_dir() {
-        if fs::create_dir_all(&dir).is_ok() {
-            let _ = fs::write(dir.join(RECENT_FILE), index::recent_to_text(recent));
+        if disk::create_dir_all(&dir).is_ok() {
+            let _ = disk::write(dir.join(RECENT_FILE), index::recent_to_text(recent));
         }
     }
 }

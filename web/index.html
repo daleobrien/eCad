@@ -11,12 +11,28 @@
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       font: 15px system-ui, sans-serif; color: #555; text-align: center; white-space: pre-line;
     }
-    #slow {
+    #slow, #unkept {
       position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 12px;
       align-items: center; max-width: 90%; padding: 10px 14px; border: 1px solid #e0c97f; border-radius: 8px;
       background: #fff8e1; font: 13px system-ui, sans-serif; color: #444;
     }
-    #slow[hidden] { display: none; }
+    #slow[hidden], #unkept[hidden] { display: none; }
+    dialog {
+      border: 0; border-radius: 10px; padding: 16px; width: min(440px, 90vw); box-sizing: border-box;
+      font: 14px system-ui, sans-serif; color: #333; box-shadow: 0 12px 40px #0005;
+    }
+    dialog::backdrop { background: #0004; }
+    dialog h1 { font-size: 16px; margin: 0 0 8px; }
+    dialog p { margin: 8px 0; color: #666; }
+    dialog ul { list-style: none; margin: 8px 0; padding: 0; max-height: 45vh; overflow: auto; }
+    dialog li { display: flex; gap: 6px; margin: 2px 0; }
+    dialog button { font: inherit; padding: 4px 12px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+    dialog button:hover { background: #f2f2f2; }
+    dialog .drawing { flex: 1; min-width: 0; display: flex; gap: 8px; justify-content: space-between; border-color: #eee; }
+    dialog .drawing span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    dialog small { color: #888; white-space: nowrap; }
+    dialog input { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; }
+    dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0 0; }
   </style>
 </head>
 <body>
@@ -25,7 +41,12 @@
     <span>This browser can't route in the background. The page will stop until each run ends, which can take minutes on a large board, and Stop won't work.</span>
     <button type="button">OK</button>
   </div>
+  <div id="unkept" role="alert" hidden>
+    <span>This browser isn't keeping your drawings. Use File ▸ Save to download a copy before you close the page.</span>
+    <button type="button">OK</button>
+  </div>
   <script type="module">
+    import "./files.js";
     // eCad makes its own canvas once graphics are ready; the words go when
     // it does. With no graphics GPUI writes its error on the page instead,
     // which is put in plainer words, the error itself left in the console.
@@ -48,6 +69,8 @@
     // GPUI runs everything on the page's own thread in a browser without this,
     // so a run holds the page.
     const slow = document.getElementById("slow");
+    const unkept = document.getElementById("unkept");
+    unkept.querySelector("button").onclick = () => { unkept.hidden = true; };
     slow.querySelector("button").onclick = () => { slow.hidden = true; };
     slow.hidden = typeof Atomics.waitAsync === "function";
     try {
@@ -55,7 +78,7 @@
       if (!window.crossOriginIsolated) {
         throw new Error("The site has to send two headers, Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy.");
       }
-      const { default: init } = await import("./ecad.js");
+      const [{ default: init }] = await Promise.all([import("./ecad.js"), ecadPage.load()]);
       await init();
     } catch (error) {
       console.error(error);

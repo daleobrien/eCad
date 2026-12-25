@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::board::Footprint;
+use crate::disk;
 use crate::document;
 use crate::model::Drawing;
 
@@ -28,12 +29,11 @@ pub const EXTENSION: &str = "ecadfoot";
 /// The names of the footprints in `<library_root>/Footprints`, sorted
 /// ignoring case: the choices offered for a part's footprint.
 pub fn names(library_root: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(library_root.join("Footprints")) else {
+    let Ok(paths) = disk::list(library_root.join("Footprints")) else {
         return Vec::new();
     };
-    let mut names: Vec<String> = entries
-        .flatten()
-        .map(|entry| entry.path())
+    let mut names: Vec<String> = paths
+        .iter()
         .filter(|path| {
             path.extension()
                 .and_then(|e| e.to_str())
@@ -217,24 +217,20 @@ pub fn path_of(library_root: &Path, name: &str) -> Option<PathBuf> {
     }
     let dir = library_root.join("Footprints");
     let exact = dir.join(format!("{base}.{EXTENSION}"));
-    if exact.is_file() {
+    if disk::is_file(&exact) {
         return Some(exact);
     }
-    std::fs::read_dir(&dir)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .find(|path| {
-            let is_footprint = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION));
-            is_footprint
-                && path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .is_some_and(|stem| stem.eq_ignore_ascii_case(base))
-        })
+    disk::list(&dir).ok()?.into_iter().find(|path| {
+        let is_footprint = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION));
+        is_footprint
+            && path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(|stem| stem.eq_ignore_ascii_case(base))
+    })
 }
 
 #[cfg(test)]

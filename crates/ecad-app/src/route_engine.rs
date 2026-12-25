@@ -2,8 +2,7 @@
 //! time in `engine.txt` in the [state folder](crate::paths::state_dir). It's
 //! the user's choice, never saved in a drawing.
 
-use std::fs;
-
+use ecad_core::disk;
 use ecad_core::engine::{self, RouteEngine, BEST};
 
 use crate::paths;
@@ -15,7 +14,7 @@ const CHOSEN_FILE: &str = "engine.txt";
 /// it's no longer known.
 pub(crate) fn chosen() -> &'static str {
     let text = paths::state_dir()
-        .and_then(|dir| fs::read_to_string(dir.join(CHOSEN_FILE)).ok())
+        .and_then(|dir| disk::read_to_string(dir.join(CHOSEN_FILE)).ok())
         .unwrap_or_default();
     id_in(&text)
 }
@@ -24,8 +23,8 @@ pub(crate) fn chosen() -> &'static str {
 /// next time starts with the default.
 pub(crate) fn remember(id: &str) {
     if let Some(dir) = paths::state_dir() {
-        if fs::create_dir_all(&dir).is_ok() {
-            let _ = fs::write(dir.join(CHOSEN_FILE), format!("{id}\n"));
+        if disk::create_dir_all(&dir).is_ok() {
+            let _ = disk::write(dir.join(CHOSEN_FILE), format!("{id}\n"));
         }
     }
 }

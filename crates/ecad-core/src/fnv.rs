@@ -27,6 +27,10 @@ impl Fnv {
         self.eat((value * 1e6).round() as i64 as u64);
     }
 
+    pub(crate) fn eat_bytes(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.byte(*b));
+    }
+
     /// Text, and where it ends.
     pub(crate) fn eat_text(&mut self, text: &str) {
         text.bytes().for_each(|b| self.byte(b));

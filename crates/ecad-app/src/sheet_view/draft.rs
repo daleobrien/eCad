@@ -254,14 +254,13 @@ impl SheetView {
         let directory = root
             .as_ref()
             .map(|root| root.join("Footprints"))
-            .filter(|dir| dir.is_dir())
+            .filter(|dir| ecad_core::disk::is_dir(dir))
             .or_else(|| root.clone())
-            .or_else(|| std::env::current_dir().ok())
-            .unwrap_or_else(|| PathBuf::from("."));
+            .unwrap_or_else(|| crate::file_dialogs::folder_of(None));
         let suggested = format!("Footprint.{}", ecad_core::footprints::EXTENSION);
-        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
+        let receiver = crate::file_dialogs::save_as(&directory, &suggested, cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(path))) = receiver.await else {
+            let Some(path) = receiver.await else {
                 return;
             };
             let path = if path.extension().is_some() {

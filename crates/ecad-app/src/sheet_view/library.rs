@@ -465,12 +465,11 @@ fn scan_library(root: Option<PathBuf>) -> Vec<LibraryEntry> {
 }
 
 fn collect_parts(root: &Path, dir: &Path, out: &mut Vec<LibraryEntry>) {
-    let Ok(read) = std::fs::read_dir(dir) else {
+    let Ok(paths) = ecad_core::disk::list(dir) else {
         return;
     };
-    for entry in read.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
+    for path in paths {
+        if ecad_core::disk::is_dir(&path) {
             if path.file_name().and_then(|n| n.to_str()) == Some("Footprints") {
                 continue;
             }

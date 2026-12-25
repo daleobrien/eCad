@@ -42,28 +42,22 @@ impl SheetView {
             .text_xs()
             .text_color(rgb(QUIET))
             .child(label)
-            .child(edit_pencil(
-                "library-folder",
-                "Change Library Folder…",
-                cx,
-                |this, cx| this.choose_library_folder(cx),
-            ))
+            // In a browser there's no other folder to have.
+            .children((!cfg!(target_family = "wasm")).then(|| {
+                edit_pencil(
+                    "library-folder",
+                    "Change Library Folder…",
+                    cx,
+                    |this, cx| this.choose_library_folder(cx),
+                )
+            }))
     }
 
     /// Ask for a folder to use as the library, then show what's in it.
     pub(crate) fn choose_library_folder(&mut self, cx: &mut Context<Self>) {
-        let options = PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Use as Library".into()),
-        };
-        let receiver = cx.prompt_for_paths(options);
+        let picked = crate::file_dialogs::pick_folder("Use as Library", cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                return;
-            };
-            let Some(dir) = paths.into_iter().next() else {
+            let Some(dir) = picked.await else {
                 return;
             };
             if let Err(error) = crate::library_location::choose_library(&dir) {

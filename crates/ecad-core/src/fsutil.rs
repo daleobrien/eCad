@@ -15,6 +15,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// The original file's permissions are kept. If `path` is a symbolic link, the
 /// file it points to is replaced and the link is left alone.
 pub fn write_atomic(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+    // A browser's disk is a map: there's no writing half a file.
+    if cfg!(target_family = "wasm") {
+        return crate::disk::write(path, bytes);
+    }
     let target = resolve_link(path.as_ref());
     let temp = temp_path(&target);
     let result = write_then_rename(&target, &temp, bytes.as_ref());

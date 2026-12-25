@@ -2919,3 +2919,11 @@ history.
 - `make site` makes `build/site` from the web build, with files named after their contents so browsers can keep them, and `make deploy-web` publishes it at `ecad.do.id.au` and checks it. It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The settings are `web/wrangler.jsonc` and `web/_headers`.
 - `.github/workflows/web.yml` does the same from GitHub's Actions tab, by hand.
 - First published by hand the same day, from a build made while W2 was under way. No saved field.
+
+### 2026-12-25 — The web version keeps and opens files (W2)
+
+- `ecad_core::disk` is `std::fs` on a desktop, and on the web a map of files (`disk/memory.rs`) that `web_page.rs` and `web/files.js` load from the browser's IndexedDB and write back. Everything the app reads or writes goes through it. A new drawing gets a file at its first autosave.
+- `file_dialogs.rs` asks for every file and place to save. On the web, Open lists the drawings kept in the browser or takes a file, Save downloads a copy too, and exports download, several as a zip (`zip::archive`).
+- `starter_library::update` brings the starter library in, and later a newer one, without undoing what the user has changed or deleted.
+- A drawing open in two tabs shows the changed-outside bar in the second.
+- The Mac app does as before. No saved field. Tests: `disk/memory.rs`, `zip.rs`, `starter_library.rs`.

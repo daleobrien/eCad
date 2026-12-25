@@ -6,6 +6,7 @@
 //! | Linux and Unix | `$XDG_DATA_HOME/ecad`                | `$XDG_STATE_HOME/ecad`       |
 //! |                | (default `~/.local/share/ecad`)      | (default `~/.local/state/ecad`) |
 //! | Windows        | `%APPDATA%\eCad`                     | the same folder              |
+//! | A browser      | `/`, on its own disk (`disk.rs`)     | `/State`                     |
 //!
 //! The rules live in [`dir_for`], which takes the environment as a function so
 //! every platform can be tested on any machine.
@@ -45,11 +46,17 @@ pub(crate) enum Kind {
 
 /// eCad's data folder, holding the user's own parts library.
 pub(crate) fn data_dir() -> Option<PathBuf> {
+    if cfg!(target_family = "wasm") {
+        return Some(PathBuf::from("/"));
+    }
     dir_for(Platform::current(), Kind::Data, &env)
 }
 
 /// eCad's state folder, for the recent-files list and the window position.
 pub(crate) fn state_dir() -> Option<PathBuf> {
+    if cfg!(target_family = "wasm") {
+        return Some(PathBuf::from("/State"));
+    }
     dir_for(Platform::current(), Kind::State, &env)
 }
 

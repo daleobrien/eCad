@@ -90,12 +90,11 @@ impl SheetView {
         let root = crate::library_location::library_root();
         let directory = root
             .clone()
-            .or_else(|| std::env::current_dir().ok())
-            .unwrap_or_else(|| PathBuf::from("."));
+            .unwrap_or_else(|| crate::file_dialogs::folder_of(None));
         let suggested = format!("{}.ecadpart", file_name(&part));
-        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
+        let receiver = crate::file_dialogs::save_as(&directory, &suggested, cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(path))) = receiver.await else {
+            let Some(path) = receiver.await else {
                 return;
             };
             let path = if path.extension().is_some() {

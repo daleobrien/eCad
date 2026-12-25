@@ -27,7 +27,7 @@ impl FileMark {
 
     /// The file at `path` as it is, or `None` when there's none.
     pub fn read(path: impl AsRef<Path>) -> io::Result<Option<FileMark>> {
-        match std::fs::read(path) {
+        match crate::disk::read(path) {
             Ok(bytes) => Ok(Some(FileMark::of(&bytes))),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),

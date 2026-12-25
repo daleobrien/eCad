@@ -21,6 +21,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
+use ecad_core::disk;
+
 use crate::paths::{self, Platform};
 
 /// The environment variable that overrides the library location.
@@ -50,8 +52,8 @@ pub(crate) fn library_root() -> Option<PathBuf> {
 /// Use `dir` as the library from now on, and remember it for next time.
 pub(crate) fn choose_library(dir: &Path) -> io::Result<()> {
     if let Some(state) = paths::state_dir() {
-        fs::create_dir_all(&state)?;
-        fs::write(state.join(CHOSEN_FILE), format!("{}\n", dir.display()))?;
+        disk::create_dir_all(&state)?;
+        disk::write(state.join(CHOSEN_FILE), format!("{}\n", dir.display()))?;
     }
     if let Ok(mut root) = ROOT.write() {
         *root = Some(Some(dir.to_path_buf()));
@@ -61,8 +63,8 @@ pub(crate) fn choose_library(dir: &Path) -> io::Result<()> {
 
 /// The library chosen in the app, if it is still there.
 fn chosen_library() -> Option<PathBuf> {
-    let text = fs::read_to_string(paths::state_dir()?.join(CHOSEN_FILE)).ok()?;
-    chosen_in(&text).filter(|dir| dir.is_dir())
+    let text = disk::read_to_string(paths::state_dir()?.join(CHOSEN_FILE)).ok()?;
+    chosen_in(&text).filter(|dir| disk::is_dir(dir))
 }
 
 /// The folder named in the text of `library.txt`: its first line.
@@ -92,7 +94,7 @@ fn find_library() -> Option<PathBuf> {
         return Some(dir);
     }
     let user = paths::data_dir()?.join("Library");
-    if !user.is_dir() {
+    if !disk::is_dir(&user) {
         let bundled = exe
             .as_deref()
             .map(|exe| bundled_candidates(exe, Platform::current()))
@@ -108,7 +110,7 @@ fn find_library() -> Option<PathBuf> {
             }
         }
     }
-    user.is_dir().then_some(user)
+    disk::is_dir(&user).then_some(user)
 }
 
 /// Whether `dir` is the root of an eCad source checkout.

@@ -15,6 +15,7 @@ mod activity;
 mod allocator;
 mod board_theme;
 mod commands_index;
+mod file_dialogs;
 mod focus;
 mod fonts;
 #[cfg(any(target_family = "wasm", test))]
@@ -36,6 +37,8 @@ mod settings;
 mod sheet_view;
 mod text_edit;
 mod toolbar;
+#[cfg(target_family = "wasm")]
+mod web_page;
 #[cfg(target_family = "wasm")]
 mod workers;
 mod workspace;
@@ -112,6 +115,7 @@ fn main() {
     {
         gpui_platform::web_init();
         workers::start();
+        web_page::start();
     }
     // Turned text is drawn as SVG served by `TextAssets` (GPUI can't rotate
     // shaped text).
@@ -302,6 +306,8 @@ fn main() {
         // After the initial drawing is loaded, so it heads the recent list.
         cx.set_menus(menus());
         sheet_view::on_job_notice_clicked(cx);
+        #[cfg(target_family = "wasm")]
+        web_page::keep_files(cx);
 
         cx.activate(true);
     });
@@ -369,7 +375,11 @@ fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
     let candidates = opened
         .or_else(|| std::env::args().nth(1).map(PathBuf::from))
         .into_iter()
-        .chain(recent::files().into_iter().filter(|path| path.is_file()));
+        .chain(
+            recent::files()
+                .into_iter()
+                .filter(|path| ecad_core::disk::is_file(path)),
+        );
     for path in candidates {
         match load_file(&path) {
             Ok((drawing, name)) => return (drawing, name, Some(path)),
@@ -382,6 +392,19 @@ fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
         Err(error) => eprintln!("could not open the sample: {error:#}"),
     }
     (Drawing::new_drawing(), "Untitled".to_string(), None)
+}
+
+/// Save every drawing that has changed: the page is being left.
+#[cfg(target_family = "wasm")]
+pub(crate) fn autosave_all(cx: &mut App) {
+    for window in cx.windows() {
+        if let Some(window) = window.downcast::<SheetView>() {
+            let saved = window.update(cx, |view, _, cx| view.autosave_changes(cx));
+            if let Err(error) = saved {
+                eprintln!("could not save before leaving: {error:#}");
+            }
+        }
+    }
 }
 
 /// Load a drawing for a window and put it at the head of the recent list.
@@ -426,10 +449,7 @@ fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBu
     let opening = cx.open_window(options, move |_window, cx| {
         cx.new(move |cx| {
             let mut view = SheetView::new(drawing, name, path, cx);
-            // A browser has no files for anything else to change.
-            if !cfg!(target_family = "wasm") {
-                view.watch_file(cx);
-            }
+            view.watch_file(cx);
             view
         })
     });
@@ -451,7 +471,7 @@ pub(crate) fn refresh_menus(cx: &mut App) {
 fn open_recent_menu() -> MenuItem {
     let files: Vec<PathBuf> = recent::files()
         .into_iter()
-        .filter(|path| path.is_file())
+        .filter(|path| ecad_core::disk::is_file(path))
         .collect();
     if files.is_empty() {
         return MenuItem::submenu(Menu {
@@ -478,7 +498,7 @@ fn open_recent_menu() -> MenuItem {
 /// The window's saved size and position, or a sensible default.
 fn load_window_bounds(cx: &App) -> Bounds<Pixels> {
     if let Some(dir) = paths::state_dir() {
-        if let Ok(text) = std::fs::read_to_string(dir.join("window_state.txt")) {
+        if let Ok(text) = ecad_core::disk::read_to_string(dir.join("window_state.txt")) {
             let nums: Vec<f32> = text
                 .split_whitespace()
                 .filter_map(|s| s.parse().ok())

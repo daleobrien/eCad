@@ -3,6 +3,8 @@
 //! library files.
 
 use super::*;
+use crate::file_dialogs::{self, Pick};
+use ecad_core::disk;
 
 impl SheetView {
     pub(crate) fn autosave(&mut self) {
@@ -24,11 +26,30 @@ impl SheetView {
         }
     }
 
-    /// Save the window's size and position so the next launch restores it.
+    /// [`Self::autosave`], if there's anything to save. In a browser a
+    /// drawing with no file gets one, so closing the page loses nothing.
+    pub(crate) fn autosave_changes(&mut self, cx: &mut Context<Self>) {
+        if !self.dirty {
+            return;
+        }
+        #[cfg(target_family = "wasm")]
+        if self.path.is_none() && self.library_edit.is_none() {
+            let path = crate::web_page::place_for(&self.display_name, None);
+            self.write_over(&path);
+            crate::refresh_menus(cx);
+        }
+        #[cfg(not(target_family = "wasm"))]
+        let _ = cx;
+        self.autosave();
+    }
+
+    /// Save the drawing a moment after it changes.
     pub(crate) fn maybe_schedule_autosave(&mut self, cx: &mut Context<Self>) {
         // Changed outside, it waits until it's said which to keep.
         let waits = self.file_changed || self.autosave_scheduled;
-        if self.path.is_none() || !self.dirty || waits {
+        // In a browser a new drawing is given a file when it's saved.
+        let has_place = self.path.is_some() || cfg!(target_family = "wasm");
+        if !has_place || !self.dirty || waits {
             return;
         }
         self.autosave_scheduled = true;
@@ -39,9 +60,7 @@ impl SheetView {
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     view.autosave_scheduled = false;
-                    if view.dirty {
-                        view.autosave();
-                    }
+                    view.autosave_changes(cx);
                     if view.file_changed {
                         cx.notify();
                     }
@@ -97,6 +116,7 @@ impl SheetView {
         }
         if let Some(path) = self.path.clone() {
             if self.write_to(&path) {
+                give_copy(&path);
                 crate::refresh_menus(cx);
             }
             window.set_window_title(&format!("eCad — {}", self.display_name));
@@ -112,7 +132,9 @@ impl SheetView {
         self.save_text = text;
         match self.path.clone() {
             Some(path) => {
-                self.write_to(&path);
+                if self.write_to(&path) {
+                    give_copy(&path);
+                }
                 cx.notify();
             }
             None => self.save_as(cx),
@@ -120,23 +142,18 @@ impl SheetView {
     }
 
     pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
-        let directory = self
-            .path
-            .as_ref()
-            .and_then(|p| p.parent())
-            .map(Path::to_path_buf)
-            .or_else(|| std::env::current_dir().ok())
-            .unwrap_or_else(|| PathBuf::from("."));
+        let folder = file_dialogs::folder_of(self.path.as_deref());
         let suggested = format!("{}.ecad", self.display_name);
-        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
+        let receiver = file_dialogs::save_as(&folder, &suggested, cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(path))) = receiver.await else {
+            let Some(path) = receiver.await else {
                 return;
             };
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     // The dialog has asked about replacing a file.
                     if view.write_over(&path) {
+                        give_copy(&path);
                         crate::refresh_menus(cx);
                     }
                     cx.notify();
@@ -148,18 +165,16 @@ impl SheetView {
     }
 
     pub(crate) fn import_kicad_schematic(&mut self, cx: &mut Context<Self>) {
-        let options = PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Import a KiCad schematic (.kicad_sch)".into()),
-        };
-        let receiver = cx.prompt_for_paths(options);
+        let picked = file_dialogs::pick(
+            Pick {
+                prompt: "Import a KiCad schematic (.kicad_sch)",
+                kinds: ".kicad_sch",
+                many: false,
+            },
+            cx,
+        );
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
+            let Some(path) = picked.await.into_iter().next() else {
                 return;
             };
             let name = path
@@ -167,7 +182,7 @@ impl SheetView {
                 .and_then(|s| s.to_str())
                 .unwrap_or("Imported")
                 .to_string();
-            let Ok(text) = std::fs::read_to_string(&path) else {
+            let Ok(text) = disk::read_to_string(&path) else {
                 return;
             };
             let result = ecad_core::kicad::import_schematic(&text, &name);
@@ -215,17 +230,19 @@ impl SheetView {
     /// into the library's `Footprints`, named after the board.
     pub(crate) fn import_kicad_board(&mut self, cx: &mut Context<Self>) {
         let root = crate::library_location::library_root();
-        let options = PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Import a KiCad board (.kicad_pcb)".into()),
-        };
-        let receiver = cx.prompt_for_paths(options);
+        // A browser gives only the files picked: the project's rules come
+        // from its file if that's picked too.
+        let picked = file_dialogs::pick(
+            Pick {
+                prompt: "Import a KiCad board (.kicad_pcb)",
+                kinds: ".kicad_pcb,.kicad_pro",
+                many: cfg!(target_family = "wasm"),
+            },
+            cx,
+        );
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                return;
-            };
+            let mut paths = picked.await;
+            paths.sort_by_key(|path| path.extension().is_some_and(|e| e == "kicad_pro"));
             let Some(path) = paths.into_iter().next() else {
                 return;
             };
@@ -243,12 +260,12 @@ impl SheetView {
                             match root.as_ref() {
                                 Some(root) => {
                                     let dir = root.join("Footprints");
-                                    let _ = std::fs::create_dir_all(&dir);
+                                    let _ = disk::create_dir_all(&dir);
                                     for (footprint_name, footprint) in &imported.footprints {
                                         let saved = ecad_core::document::write_footprint(footprint)
                                             .ok()
                                             .and_then(|bytes| {
-                                                std::fs::write(
+                                                disk::write(
                                                     dir.join(format!("{footprint_name}.ecadfoot")),
                                                     bytes,
                                                 )
@@ -301,23 +318,25 @@ impl SheetView {
             eprintln!("no library folder found");
             return;
         };
-        let options = PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some("Import KiCad symbol libraries (.kicad_sym)".into()),
-        };
-        let receiver = cx.prompt_for_paths(options);
+        let picked = file_dialogs::pick(
+            Pick {
+                prompt: "Import KiCad symbol libraries (.kicad_sym)",
+                kinds: ".kicad_sym",
+                many: true,
+            },
+            cx,
+        );
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
+            let paths = picked.await;
+            if paths.is_empty() {
                 return;
-            };
+            }
             let dir = root.join("Imported");
-            let _ = std::fs::create_dir_all(&dir);
+            let _ = disk::create_dir_all(&dir);
             let mut written = 0usize;
             let mut failed = 0usize;
             for path in paths {
-                let Ok(text) = std::fs::read_to_string(&path) else {
+                let Ok(text) = disk::read_to_string(&path) else {
                     failed += 1;
                     continue;
                 };
@@ -328,7 +347,7 @@ impl SheetView {
                             let out = dir.join(format!("{safe}.ecadpart"));
                             let saved = ecad_core::document::write_part(&imported.part)
                                 .ok()
-                                .and_then(|bytes| std::fs::write(&out, bytes).ok());
+                                .and_then(|bytes| disk::write(&out, bytes).ok());
                             if saved.is_some() {
                                 written += 1;
                             } else {
@@ -360,24 +379,26 @@ impl SheetView {
             eprintln!("no library folder found");
             return;
         };
-        let options = PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some("Import KiCad footprints (.kicad_mod)".into()),
-        };
-        let receiver = cx.prompt_for_paths(options);
+        let picked = file_dialogs::pick(
+            Pick {
+                prompt: "Import KiCad footprints (.kicad_mod)",
+                kinds: ".kicad_mod",
+                many: true,
+            },
+            cx,
+        );
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
+            let paths = picked.await;
+            if paths.is_empty() {
                 return;
-            };
+            }
             let dir = root.join("Footprints");
-            let _ = std::fs::create_dir_all(&dir);
+            let _ = disk::create_dir_all(&dir);
             let mut written = 0usize;
             let mut failed = 0usize;
             let mut imported = Vec::new();
             for path in paths {
-                let Ok(text) = std::fs::read_to_string(&path) else {
+                let Ok(text) = disk::read_to_string(&path) else {
                     failed += 1;
                     continue;
                 };
@@ -387,7 +408,7 @@ impl SheetView {
                         let saved = ecad_core::document::write_footprint(&footprint)
                             .ok()
                             .and_then(|bytes| {
-                                std::fs::write(dir.join(format!("{safe}.ecadfoot")), bytes).ok()
+                                disk::write(dir.join(format!("{safe}.ecadfoot")), bytes).ok()
                             });
                         if saved.is_some() {
                             written += 1;
@@ -451,8 +472,12 @@ impl SheetView {
 
     /// Print the drawing: write it as a PDF beside the system's temporary
     /// files and open it in the PDF viewer (Preview on macOS), whose Print
-    /// command takes it from there.
-    pub(crate) fn print(&mut self, _cx: &mut Context<Self>) {
+    /// command takes it from there. A browser downloads it.
+    pub(crate) fn print(&mut self, cx: &mut Context<Self>) {
+        if cfg!(target_family = "wasm") {
+            self.export_pdf(cx);
+            return;
+        }
         let pdf = ecad_core::Pdf::drawing(self.drawing.as_ref());
         let path = std::env::temp_dir().join(format!("{} (print).pdf", self.display_name));
         if let Err(error) = std::fs::write(&path, pdf) {
@@ -479,30 +504,18 @@ impl SheetView {
         ) else {
             return;
         };
-        let options = PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Choose a folder for the manufacturing files".into()),
-        };
-        let receiver = cx.prompt_for_paths(options);
-        cx.spawn(async move |_this, _cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                return;
-            };
-            let Some(dir) = paths.into_iter().next() else {
-                return;
-            };
-            for (name, content) in &output.files {
-                if let Err(error) = std::fs::write(dir.join(name), content.as_bytes()) {
-                    eprintln!("could not write {name}: {error:#}");
-                }
-            }
-            for note in &output.notes {
-                eprintln!("{note}");
-            }
-        })
-        .detach();
+        for note in &output.notes {
+            eprintln!("{note}");
+        }
+        let files = output.files.into_iter();
+        file_dialogs::export_all(
+            "Choose a folder for the manufacturing files",
+            &format!("{} manufacturing", self.display_name),
+            files
+                .map(|(name, text)| (name, text.into_bytes()))
+                .collect(),
+            cx,
+        );
     }
 
     pub(crate) fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {
@@ -533,7 +546,7 @@ impl SheetView {
 
         // The drawing that is open, if its file isn't already current.
         if let Some(path) = self.path.clone() {
-            let needs_upgrade = match std::fs::read(&path) {
+            let needs_upgrade = match disk::read(&path) {
                 Ok(bytes) => match ecad_core::document::inspect(&bytes) {
                     Ok(info) => {
                         info.format.as_deref() != Some(ecad_core::document::FORMAT_DRAWING)
@@ -564,27 +577,9 @@ impl SheetView {
     /// Ask where to save `content`, a file with extension `ext`, and write
     /// it there.
     pub(crate) fn export_bytes(&mut self, ext: &str, content: Vec<u8>, cx: &mut Context<Self>) {
-        let directory = self
-            .path
-            .as_ref()
-            .and_then(|p| p.parent())
-            .map(Path::to_path_buf)
-            .or_else(|| std::env::current_dir().ok())
-            .unwrap_or_else(|| PathBuf::from("."));
-        let suggested = format!("{}.{}", self.display_name, ext);
-        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(path))) = receiver.await else {
-                return;
-            };
-            if let Err(error) = std::fs::write(&path, &content) {
-                eprintln!("could not write {}: {error:#}", path.display());
-            }
-            cx.update(|app| {
-                this.update(app, |_view, cx| cx.notify()).ok();
-            });
-        })
-        .detach();
+        let folder = file_dialogs::folder_of(self.path.as_deref());
+        let name = format!("{}.{}", self.display_name, ext);
+        file_dialogs::export(&folder, &name, content, cx);
     }
 
     pub(crate) fn load_path(&mut self, path: &Path, cx: &mut Context<Self>) {
@@ -663,18 +658,13 @@ impl SheetView {
     }
 
     pub(crate) fn open(&mut self, cx: &mut Context<Self>) {
-        let options = PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Open an eCad drawing".into()),
-        };
-        let receiver = cx.prompt_for_paths(options);
+        let picked = file_dialogs::pick_drawing("Open an eCad drawing", cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
+            let Some(path) = picked.await else {
                 return;
             };
-            let Some(path) = paths.into_iter().next() else {
+            #[cfg(target_family = "wasm")]
+            let Ok(path) = kept_here(path) else {
                 return;
             };
             cx.update(|app| {
@@ -687,4 +677,32 @@ impl SheetView {
     // MARK: - Event handlers
 
     // MARK: - PCB
+}
+
+/// A picked file put with the drawings kept in the browser, so that it's
+/// saved there; one of those stays as it is.
+#[cfg(target_family = "wasm")]
+fn kept_here(path: PathBuf) -> std::io::Result<PathBuf> {
+    if path.starts_with(crate::web_page::DRAWINGS) {
+        return Ok(path);
+    }
+    let bytes = disk::read(&path)?;
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    let place = crate::web_page::place_for(&name, Some(&bytes));
+    if !disk::is_file(&place) {
+        disk::write(&place, bytes)?;
+    }
+    Ok(place)
+}
+
+/// In a browser, download a drawing just saved, so that the user has a copy
+/// of their own. On a desktop the file is theirs already.
+fn give_copy(path: &Path) {
+    #[cfg(target_family = "wasm")]
+    if let Ok(bytes) = disk::read(path) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        crate::web_page::give(&name, &bytes);
+    }
+    #[cfg(not(target_family = "wasm"))]
+    let _ = path;
 }

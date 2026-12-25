@@ -106,7 +106,8 @@ web: ## Build eCad for the browser into build/web
 	wasm-bindgen --target web --no-typescript --out-dir $(WEB) \
 		--remove-name-section --remove-producers-section \
 		target/web/$(WASM_TARGET)/release/ecad.wasm
-	cp web/index.html $(WEB)/
+	cp web/index.html web/files.js $(WEB)/
+	python3 web/pack_library.py $(LIBRARY) $(WEB)/library.pack
 	@echo "Built $(WEB). Serve it (make serve-web) and open it in a browser."
 
 serve-web: web ## Build eCad for the browser and serve it at localhost:8000 (WEB_PORT=)

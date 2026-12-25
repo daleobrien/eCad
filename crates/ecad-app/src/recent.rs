@@ -19,7 +19,7 @@ fn store() -> &'static Mutex<Vec<PathBuf>> {
     RECENT.get_or_init(|| {
         let mut list = Vec::new();
         if let Some(file) = list_path() {
-            if let Ok(text) = std::fs::read_to_string(file) {
+            if let Ok(text) = ecad_core::disk::read_to_string(file) {
                 for line in text.lines() {
                     let line = line.trim();
                     if !line.is_empty() {
@@ -74,7 +74,7 @@ fn write(list: &[PathBuf]) {
         return;
     };
     if let Some(dir) = file.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        let _ = ecad_core::disk::create_dir_all(dir);
     }
     let text = list
         .iter()

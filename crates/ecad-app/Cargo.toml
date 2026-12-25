@@ -22,6 +22,10 @@ web-time.workspace = true
 [target.'cfg(target_family = "wasm")'.dependencies]
 # Web workers that share the page's memory (`workers`).
 wasm_thread.workspace = true
+# The page's files, picker and dialogs (`web_page`).
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 
 [dev-dependencies]
 # GPUI's test platform, for app-level tests without a screen. Turning it on

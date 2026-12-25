@@ -60,11 +60,11 @@ pub fn import_board_file(path: &std::path::Path) -> Result<BoardImport> {
         .and_then(|s| s.to_str())
         .unwrap_or("Imported")
         .to_string();
-    let text = std::fs::read_to_string(path)
+    let text = crate::disk::read_to_string(path)
         .map_err(|error| anyhow::anyhow!("could not read {}: {error}", path.display()))?;
     let mut imported = import_board(&text, &name)?;
-    let project = std::fs::read_to_string(path.with_extension("kicad_pro")).ok();
-    let custom = std::fs::read_to_string(path.with_extension("kicad_dru")).ok();
+    let project = crate::disk::read_to_string(path.with_extension("kicad_pro")).ok();
+    let custom = crate::disk::read_to_string(path.with_extension("kicad_dru")).ok();
     if let Some(project) = project {
         if let Err(error) = imported.add_rules(&project, custom.as_deref()) {
             imported

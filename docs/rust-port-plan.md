@@ -2989,3 +2989,8 @@ history.
 - Logging out or quitting from the Dock can't be asked about, so `autosave_all` runs then: a drawing with no file is still lost.
 - Tests have a state folder of their own (`paths::state_dir`), so they never touch the user's recent list.
 - No saved field. Tests: `sheet_view/leaving/tests.rs`.
+
+### 2026-12-25 — A text-form drawing stays text however it's opened
+
+- One opened at launch, from Finder or on the command line was compressed by its first autosave: only `load_path` looked at the form. `SheetView::new` does now.
+- No saved field. Test in `file_watch/tests.rs`: `a_file_in_the_text_form_is_saved_as_text_again`.

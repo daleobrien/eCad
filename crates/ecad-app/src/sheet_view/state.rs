@@ -18,13 +18,15 @@ impl SheetView {
         let file_mark = path
             .as_ref()
             .and_then(|path| ecad_core::file_mark::FileMark::read(path).unwrap_or_default());
+        // Saved again the way it was.
+        let save_text = path.as_ref().is_some_and(ecad_core::document::is_text_file);
         let mut this = Self {
             drawing: Arc::new(drawing),
             page_index: 0,
             display_name,
             path,
             dirty: false,
-            save_text: false,
+            save_text,
             autosave_scheduled: false,
             asked_to_leave: false,
             file_mark,

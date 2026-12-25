@@ -143,3 +143,21 @@ fn a_look_from_before_a_save_is_not_a_change(cx: &mut TestAppContext) {
         assert!(!view.file_changed);
     });
 }
+
+#[gpui::test]
+fn a_file_in_the_text_form_is_saved_as_text_again(cx: &mut TestAppContext) {
+    for text in [true, false] {
+        let (path, _) = open("text", cx);
+        let drawing = Drawing::new_drawing();
+        save_drawing_as(&drawing, &path, text).unwrap();
+        // As a window opens at launch, or from Finder.
+        let opened = path.clone();
+        let view = cx.new(|cx| SheetView::new(drawing, "board".into(), Some(opened), cx));
+        view.update(cx, |view, _| {
+            change_here(view, 500.0);
+            view.autosave();
+        });
+        assert_eq!(width(&path), 500.0);
+        assert_eq!(ecad_core::document::is_text_file(&path), text);
+    }
+}

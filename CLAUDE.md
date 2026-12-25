@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1, W2 and W4 done.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W4 done.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -23,8 +23,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (`document.rs`; shapes copies share, saved once, in `part_store.rs`;
   `file_mark.rs` tells a file changed by something else),
   netlist, board and copper, routing, checks, exports. Tested.
-- `crates/ecad-app/` — the GPUI app (binary `ecad`). `main.rs` has actions,
-  menus and keys; `sheet_view/` is the editor (one `SheetView`, split by
+- `crates/ecad-app/` — the GPUI app (binary `ecad`). `main.rs` has actions
+  and keys; `sheet_view/` is the editor (one `SheetView`, split by
   feature; `tool.rs` is the tool in hand, `history.rs` has `edit`, the way to
   make a change as one undo step, `canvas_scene.rs` gathers what's drawn); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`
   files at the top keep UI choices in the state folder (`*.txt`). `fonts.rs`
@@ -98,6 +98,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `interface.rs` (ports).
 - App: the Route activity's buttons are in `sheet_view/route_actions.rs` (the Actions card); the Route button and its choices are `sheet_view/route_button.rs`
   (kept by `route_choice.rs`); its runs are `candidates_card.rs` and `improve_card.rs`.
+- App: the menus are `menus.rs`, and `sheet_view/menu_button.rs` where there's no menu
+  bar; text a browser sends is `sheet_view/text_input.rs`.
 - App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs`;
   activities and floating palettes are `activity.rs`, `palettes.rs`,
   `sheet_view/activity_bar.rs`, `sheet_view/palette_view.rs`.

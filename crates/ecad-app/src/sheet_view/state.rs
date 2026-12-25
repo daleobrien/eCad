@@ -48,6 +48,8 @@ impl SheetView {
             workspace_kept: crate::palettes::Palettes::default(),
             palette_drag: None,
             library: LibraryPanel::new(saved.is_none()),
+            open_menu: None,
+            composed: None,
             command_palette: None,
             recent_commands: command_palette::load_recent(),
             footprint_cache: HashMap::new(),

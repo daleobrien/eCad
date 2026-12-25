@@ -125,12 +125,24 @@ matters more than having files early.
 
 ### W3: menus, keys, clipboard
 
-- [ ] A menu button drawn from the same `menus()`, so there's one list.
-  Linux and Windows could use it too.
-- [ ] Keys the browser keeps (Cmd-N, Cmd-W, Cmd-Q) aren't offered; Cmd-S, O,
-  P, F and K are ours. Print downloads the PDF.
-- [ ] Paste in text fields and the pin table reads the clipboard async.
-- [ ] Hidden: Choose Library Folder, Show Library Folder, Quit, New Window.
+- [x] A menu button at the left of the toolbar (`sheet_view/menu_button.rs`),
+  drawn from the same list as the Mac's menus (`menus.rs`). Linux and Windows
+  get it too, where GPUI draws no menu bar.
+- [x] Cmd-N, W and Q are left to the browser; Cmd-S, O, P, F and K are ours.
+  Print downloads the PDF. Shortcuts say Ctrl where there's no ⌘. Keys the app
+  uses are kept from the browser, for which Tab leaves the page.
+- [x] Text comes from the browser as text, not key presses
+  (`text_input.rs`), so pasting, accents, an emoji picker and composed
+  Chinese or Japanese reach our text fields, with nothing asked. The pin table
+  reads the clipboard async, which may ask.
+- [x] Hidden, in the menus and Cmd-K: New Window, Quit, Library Folder and Show
+  Library Folder. **New Drawing** is there instead. New, Open and the KiCad
+  imports save the drawing first, so they ask only if it couldn't be saved.
+- **Gate**, 2026-12-25, in the built-in browser: passed. Every menu item is
+  shown or hidden on purpose (tested in `menus.rs`), and New, Open Recent,
+  Export, Import and Print were used from the page. That browser can't
+  press a real Cmd-V, so a paste was sent as an event. **Chrome, Safari and
+  Firefox: not tried**, nor composing Chinese or Japanese.
 
 ### W4: routing off the page's thread
 

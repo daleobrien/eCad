@@ -62,6 +62,7 @@ mod library_search;
 mod library_state;
 mod live_check;
 mod live_values;
+mod menu_button;
 mod mini_toolbar_view;
 mod multi_details;
 mod net_card;
@@ -103,6 +104,8 @@ mod routing_job;
 mod run_progress;
 mod scroll_box;
 mod tab_stops;
+#[cfg(any(target_family = "wasm", test))]
+mod text_input;
 pub(crate) use job_notice::on_job_notice_clicked;
 mod rules_classes;
 mod rules_edit;
@@ -222,6 +225,12 @@ pub struct SheetView {
     palette_drag: Option<PaletteDrag>,
     /// The library sidebar.
     library: LibraryPanel,
+    /// The menu button's menu, while it's down: which row is open in each
+    /// of its columns.
+    open_menu: Option<Vec<usize>>,
+    /// Text a browser is still composing, in the box being typed into.
+    #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+    composed: Option<std::ops::Range<usize>>,
     /// The command palette (Cmd-K), while it's open.
     command_palette: Option<command_palette::CommandPalette>,
     /// The ids of the commands run last, latest first.

@@ -503,6 +503,15 @@ impl SheetView {
         let modifiers = &ev.keystroke.modifiers;
         let command = modifiers.secondary(cx);
 
+        #[cfg(target_family = "wasm")]
+        if self.browser_brings(ev, cx) {
+            return;
+        }
+        if key == "escape" && self.open_menu.take().is_some() {
+            cx.notify();
+            return;
+        }
+
         // While the command palette is open, keys go to it.
         if self.command_palette.is_some() {
             self.command_palette_key(ev, window, cx);

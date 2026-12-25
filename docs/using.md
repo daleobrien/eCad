@@ -1884,7 +1884,8 @@ Under **File ▸ Import** (or ⌘K):
 
 ## In a browser
 
-The web version is the same editor with its files kept in the browser.
+The web version is the same editor with its files kept in the browser. The
+menus are under the button at the left of the toolbar (on Linux too).
 
 - Drawings are saved as you work, a new one included, and are there when you
   come back. They're kept in that browser on that computer only, and
@@ -1894,6 +1895,12 @@ The web version is the same editor with its files kept in the browser.
 - **Open…** (**⌘O**) lists the drawings kept in the browser, each with a
   **Delete** button, and **Open a File…** brings one in from your computer.
 - Exports, and **Print…**, download. The manufacturing files come as one zip.
+- There's one drawing at a time: **File ▸ New Drawing** takes this one's place,
+  which stays in the Open list.
+- Shortcuts are the same, but for those a browser keeps, such as **⌘N** and
+  **⌘W**.
+- **New Part from Pin Table** may make the browser ask whether eCad can read the
+  clipboard.
 - The library is the browser's own copy. When the site brings a newer starter
   library, parts you've changed or deleted stay as you left them.
 - To import a KiCad board with its project's rules, pick its `.kicad_pcb` and

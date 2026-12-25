@@ -21,9 +21,11 @@ impl SheetView {
         self.commit_edit(cx);
         self.annotating = None;
         self.replacing = None;
-        self.pin_table = Some(clipboard_table(cx));
-        self.show_properties();
-        cx.notify();
+        with_clipboard_table(cx, |this, found, cx| {
+            this.pin_table = Some(found);
+            this.show_properties();
+            cx.notify();
+        });
     }
 
     /// Put the new part in the middle of the view, numbered and selected.
@@ -70,7 +72,10 @@ impl SheetView {
     /// Rename and retype part `id`'s pins from the table on the clipboard:
     /// on every unit, for a multi-unit part.
     pub(crate) fn paste_pin_table(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        let found = clipboard_table(cx);
+        with_clipboard_table(cx, move |this, found, cx| this.paste_pins(id, found, cx));
+    }
+
+    fn paste_pins(&mut self, id: Uuid, found: PinTable, cx: &mut Context<Self>) {
         let Some(group) = group_of(&self.drawing, id) else {
             return;
         };
@@ -165,9 +170,11 @@ impl SheetView {
                 "pin-table-paste",
                 "Paste",
                 false,
-                |this, cx| {
-                    this.pin_table = Some(clipboard_table(cx));
-                    cx.notify();
+                |_this, cx| {
+                    with_clipboard_table(cx, |this, found, cx| {
+                        this.pin_table = Some(found);
+                        cx.notify();
+                    });
                 },
             ))
             .child(action_button(
@@ -200,10 +207,18 @@ impl SheetView {
     }
 }
 
-/// The pin table on the clipboard (empty if there's no text there).
-fn clipboard_table(cx: &mut Context<SheetView>) -> PinTable {
-    cx.read_from_clipboard()
-        .and_then(|item| item.text())
-        .map(|text| parse(&text))
-        .unwrap_or_default()
+/// Give `f` the pin table on the clipboard (empty if there's no text there).
+/// A browser answers a little later, and may ask the user first.
+fn with_clipboard_table(
+    cx: &mut Context<SheetView>,
+    f: impl FnOnce(&mut SheetView, PinTable, &mut Context<SheetView>) + 'static,
+) {
+    let text = cx.read_from_clipboard_async();
+    cx.spawn(async move |this, cx| {
+        let item = text.await.ok().flatten();
+        let found = item.and_then(|item| item.text());
+        let found = found.map(|text| parse(&text)).unwrap_or_default();
+        this.update(cx, |view, cx| f(view, found, cx)).ok();
+    })
+    .detach();
 }

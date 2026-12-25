@@ -164,6 +164,60 @@ impl SheetView {
         .detach();
     }
 
+    /// Do `next`, which shows another drawing here. In a browser this one is
+    /// saved first, and if it can't be, the user is asked. Elsewhere `next`
+    /// is all there is to it.
+    pub(crate) fn once_saved(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        next: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        if !cfg!(target_family = "wasm") {
+            return next(self, cx);
+        }
+        self.commit_edit(cx);
+        if self.library_edit.is_none() {
+            self.autosave_changes(cx);
+        }
+        if !self.dirty {
+            return next(self, cx);
+        }
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            "Leave these changes behind?",
+            Some("What you've changed here isn't saved."),
+            &["Leave Them", "Cancel"],
+            cx,
+        );
+        cx.spawn(async move |this, cx| {
+            if answer.await == Ok(0) {
+                this.update(cx, next).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Show a new, empty drawing in place of this one.
+    pub(crate) fn new_drawing(&mut self, cx: &mut Context<Self>) {
+        if self.library_edit.is_some() {
+            self.end_library_edit(cx);
+        }
+        self.drawing = Arc::new(Drawing::new_drawing());
+        self.path = None;
+        self.file_mark = None;
+        self.file_changed = false;
+        self.save_text = false;
+        self.display_name = "Untitled".to_string();
+        self.history.clear();
+        self.dirty = false;
+        self.clear_for_drawing();
+        self.viewport.fits = true;
+        self.fold_library_categories();
+        crate::refresh_menus(cx);
+        cx.notify();
+    }
+
     pub(crate) fn import_kicad_schematic(&mut self, cx: &mut Context<Self>) {
         let picked = file_dialogs::pick(
             Pick {

@@ -106,6 +106,7 @@ impl SheetView {
             .flex()
             .items_center()
             .gap(px(8.0));
+        row = row.children(self.menu_button(cx));
         for segment in segments {
             tools = match segment {
                 Segment::Group(items) => tools.child(self.toolbar_group(&items, cx)),

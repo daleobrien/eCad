@@ -62,6 +62,7 @@ use Suits::{Board, Both, Schematic};
 pub(crate) const COMMANDS: &[Command] = &[
     // File
     cmd("new-window", "New Window", "File", Some("⌘N"), Both),
+    cmd("new-drawing", "New Drawing", "File", None, Both),
     cmd("open", "Open…", "File", Some("⌘O"), Both),
     cmd("save", "Save", "File", Some("⌘S"), Both),
     cmd("save-as", "Save As…", "File", Some("⇧⌘S"), Both),
@@ -301,9 +302,41 @@ pub(crate) const COMMANDS: &[Command] = &[
     cmd("draw-pour", "Draw pour outline", "Pours", None, Board),
 ];
 
-/// The command with this id.
+/// The command with this id, if it's offered here.
 pub(crate) fn find(id: &str) -> Option<&'static Command> {
-    COMMANDS.iter().find(|c| c.id == id)
+    offered().find(|c| c.id == id)
+}
+
+/// The commands that can be done here: as with the menus, a browser's page
+/// has one window and no folders.
+fn offered() -> impl Iterator<Item = &'static Command> {
+    let not_here: &[&str] = if cfg!(target_family = "wasm") {
+        &[
+            "new-window",
+            "quit",
+            "library-folder",
+            "show-library-folder",
+        ]
+    } else {
+        &["new-drawing"]
+    };
+    COMMANDS.iter().filter(|c| !not_here.contains(&c.id))
+}
+
+/// A shortcut as this computer's keys have it: "⇧⌘S", or "Ctrl+Shift+S"
+/// where there's no ⌘.
+pub(crate) fn keys_shown(shortcut: &str, mac: bool) -> String {
+    if mac {
+        return shortcut.to_string();
+    }
+    let held = [('⌘', "Ctrl+"), ('⌥', "Alt+"), ('⇧', "Shift+")];
+    let mut shown: String = held
+        .iter()
+        .filter(|(sign, _)| shortcut.contains(*sign))
+        .map(|(_, word)| *word)
+        .collect();
+    shown.push_str(shortcut.trim_start_matches(['⌘', '⌥', '⇧']));
+    shown
 }
 
 /// The id of the command that shows `activity`.
@@ -379,17 +412,14 @@ pub(crate) fn matches(query: &str, focus: Focus, recent: &[&str]) -> Vec<&'stati
             }
         }
         let first = list.len();
-        let mut rest: Vec<&'static Command> = COMMANDS
-            .iter()
-            .filter(|c| !list[..first].contains(c))
-            .collect();
+        let mut rest: Vec<&'static Command> =
+            offered().filter(|c| !list[..first].contains(c)).collect();
         // Stable: the registry's order holds within each half.
         rest.sort_by_key(|c| !c.suits.fits(focus));
         list.extend(rest);
         return list;
     }
-    let mut found: Vec<(Rank, bool, &'static Command)> = COMMANDS
-        .iter()
+    let mut found: Vec<(Rank, bool, &'static Command)> = offered()
         .filter_map(|c| rank(&query, c).map(|r| (r, !c.suits.fits(focus), c)))
         .collect();
     found.sort_by(|a, b| (a.0, a.1, a.2.name).cmp(&(b.0, b.1, b.2.name)));
@@ -505,7 +535,7 @@ mod tests {
         );
         assert_eq!(list[0].id, "undo");
         assert_eq!(list[1].id, "save");
-        assert_eq!(list.len(), COMMANDS.len());
+        assert_eq!(list.len(), offered().count());
         assert_eq!(list.iter().filter(|c| c.id == "undo").count(), 1);
     }
 
@@ -533,5 +563,12 @@ mod tests {
             recent_from_text("save\ngone\nsave\nundo\nredo\n", 2),
             ["save", "undo"]
         );
+    }
+
+    #[test]
+    fn shortcuts_are_named_by_the_computers_keys() {
+        assert_eq!(keys_shown("⇧⌘S", true), "⇧⌘S");
+        assert_eq!(keys_shown("⇧⌘S", false), "Ctrl+Shift+S");
+        assert_eq!(keys_shown("0", false), "0");
     }
 }

@@ -45,8 +45,9 @@ function warn(error) {
 }
 
 function put(path, bytes) {
-  if (!store) return;
   const when = Date.now();
+  bytes ? changed.set(path, when) : changed.delete(path);
+  if (!store) return;
   waiting += 1;
   const settle = (error) => {
     waiting -= 1;
@@ -62,7 +63,6 @@ function put(path, bytes) {
   } catch (error) {
     settle(error);
   }
-  bytes ? changed.set(path, when) : changed.delete(path);
 }
 
 // Ask the browser not to clear the drawings by itself, once there's one.

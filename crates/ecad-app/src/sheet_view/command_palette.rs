@@ -47,6 +47,7 @@ fn run_for(id: &str) -> Option<Run> {
     }
     let action = |a: Box<dyn Action>| Some(Run::Action(a));
     match id {
+        "new-drawing" => action(Box::new(crate::NewDrawing)),
         "new-window" => action(Box::new(crate::NewWindow)),
         "open" => action(Box::new(crate::Open)),
         "save" => action(Box::new(crate::Save)),
@@ -237,6 +238,7 @@ impl SheetView {
     /// closes it when clicked, and the panel on it.
     pub(crate) fn command_palette_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let selected = self.command_palette.as_ref()?.selected;
+        let mac = cx.platform_info().is_mac();
         let focus = self.focus();
         let list = self.palette_matches();
         let palette = self.command_palette.as_ref()?;
@@ -317,10 +319,10 @@ impl SheetView {
                 .children(command.shortcut.map(|keys| {
                     div()
                         .flex_none()
-                        .w(px(36.0))
+                        .min_w(px(36.0))
                         .text_size(px(12.0))
                         .text_color(rgb(palette::TEXT_QUIET))
-                        .child(keys)
+                        .child(index::keys_shown(keys, mac))
                 }))
                 .on_mouse_down(
                     MouseButton::Left,

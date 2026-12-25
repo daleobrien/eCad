@@ -2927,3 +2927,11 @@ history.
 - `starter_library::update` brings the starter library in, and later a newer one, without undoing what the user has changed or deleted.
 - A drawing open in two tabs shows the changed-outside bar in the second.
 - The Mac app does as before. No saved field. Tests: `disk/memory.rs`, `zip.rs`, `starter_library.rs`.
+
+### 2026-12-25 — The web version has menus, and takes text as a browser gives it (W3)
+
+- `menus.rs` holds the menus, and `in_a_page` what a browser can do of them: no New Window, Quit or library folder, and New Drawing instead. `sheet_view/menu_button.rs` drops them down from the toolbar where there's no menu bar (web, Linux, Windows). Cmd-K leaves out the same commands and says Ctrl where that's the key.
+- `sheet_view/text_input.rs`: on the web a text field gets its text from the browser, so pasting, accents and emoji work. Keys the app uses don't reach the browser too.
+- `SheetView::once_saved` saves the drawing before another takes its place, and asks only if it can't.
+- The pin table reads the clipboard async on every platform.
+- The Mac app's menus are as before. No saved field. Tests: `menus.rs`, `text_input.rs`, `commands_index.rs`.

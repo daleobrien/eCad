@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W4 done.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done, but for `wasm-opt`.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -62,7 +62,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   takes with `threads::lock`. `serve.py` sends the headers threads need, and `_headers` does on
   Cloudflare; `make deploy-web` publishes `build/site` (`wrangler.jsonc`, W6). In
   `ecad-app`, `workers.rs`, `allocator.rs`, `hypot.rs` and `web_page.rs` (the page's
-  files and dialogs, with `web/files.js`) are only for the web. Read and write files
+  files, dialogs and crashes, with `web/files.js`) are only for the web. Read and write files
   with `ecad_core::disk`, and ask for them with `file_dialogs.rs`, never `std::fs`
   or GPUI's prompts: a browser has neither.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box

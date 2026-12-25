@@ -62,3 +62,36 @@ wasm_thread = { version = "0.3.3", features = ["es_modules"] }
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# `make web`: small, but for routing. Built for size, everything else takes a
+# fifth off the wasm and routing is as fast.
+[profile.web]
+inherits = "release"
+
+[profile.web.package."*"]
+opt-level = "s"
+
+[profile.web.package.ecad-app]
+opt-level = "s"
+
+# What `ecad-core` does its geometry with.
+[profile.web.package.i_overlay]
+opt-level = 3
+
+[profile.web.package.i_shape]
+opt-level = 3
+
+[profile.web.package.i_float]
+opt-level = 3
+
+[profile.web.package.i_tree]
+opt-level = 3
+
+[profile.web.package.i_key_sort]
+opt-level = 3
+
+[profile.web.package.spade]
+opt-level = 3
+
+[profile.web.package.robust]
+opt-level = 3

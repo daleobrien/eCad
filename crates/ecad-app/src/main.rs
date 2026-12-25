@@ -117,6 +117,7 @@ fn main() {
     {
         gpui_platform::web_init();
         workers::start();
+        web_page::tell_of_crashes();
         web_page::start();
     }
     // Turned text is drawn as SVG served by `TextAssets` (GPUI can't rotate
@@ -392,6 +393,10 @@ fn with_sheet(
 /// the one named on the command line, else the most recently used drawing
 /// that still opens, else a new one.
 fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
+    #[cfg(target_family = "wasm")]
+    if web_page::wants_new() {
+        return (Drawing::new_drawing(), "Untitled".to_string(), None);
+    }
     let candidates = opened
         .or_else(|| std::env::args().nth(1).map(PathBuf::from))
         .into_iter()

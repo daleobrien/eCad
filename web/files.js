@@ -1,6 +1,6 @@
 // The web version's files: kept in the browser's IndexedDB, picked from the
-// user's computer, and downloaded to it. `web_page.rs` calls what's in
-// `ecadPage`.
+// user's computer, and downloaded to it; and what the page says when eCad
+// crashes. `web_page.rs` calls what's in `ecadPage`.
 
 const DRAWINGS = "/Drawings/";
 let store; // the database, or nothing if the browser won't give one
@@ -10,6 +10,7 @@ let early = []; // what other tabs said before eCad was listening
 let arrived;
 let flush = () => {};
 let waiting = 0; // files being stored
+let latest; // [path, bytes] of the drawing last changed
 const changed = new Map(); // when each drawing was last stored, by path
 
 const others = new BroadcastChannel("ecad files");
@@ -31,6 +32,8 @@ async function readStore() {
   const [paths, values] = await Promise.all([done(files.getAllKeys()), done(files.getAll())]);
   kept = paths.map((path, i) => [path, values[i].bytes]);
   paths.forEach((path, i) => changed.set(path, values[i].when));
+  const drawings = kept.filter(([path]) => path.startsWith(DRAWINGS));
+  latest = drawings.sort((a, b) => changed.get(b[0]) - changed.get(a[0]))[0];
 }
 
 async function readLibrary() {
@@ -126,7 +129,75 @@ function buttons(...nodes) {
   return row;
 }
 
+// eCad has crashed, in the page or in a worker: what it was doing never ends.
+// Save what can be saved, say so, and offer to load again.
+let over = false;
+function crashed(message, inWorker = false) {
+  if (over) return;
+  over = true;
+  // Once the crash has left eCad, which can't be called from inside it.
+  setTimeout(() => {
+    // With a worker lost, eCad can still save the drawing. With the page's own
+    // thread lost the drawing may be half changed, so only what was already
+    // saved is stored. Either way that's the last that's asked of it.
+    try { flush(inWorker); } catch (error) { console.error(error); }
+    flush = () => {};
+    ask("eCad has crashed", (form, close) => {
+      form.append(make("p", store
+        ? "Sorry. Your drawing is kept as it was a moment ago: reload the page to go on with it."
+        : "Sorry. This browser isn't keeping your drawings: download a copy before you reload the page."));
+      form.append(make("pre", message));
+      const nodes = [];
+      if (latest) {
+        const [path, bytes] = latest;
+        const name = path.slice(DRAWINGS.length);
+        nodes.push(make("button", `Download ${name}`, { type: "button", onclick: () => ecadPage.download(name, bytes) }));
+      }
+      const fresh = make("button", "Start a New Drawing", { type: "button" });
+      fresh.onclick = () => { sessionStorage.setItem("ecad new", "1"); reload(); };
+      nodes.push(fresh, make("button", "Reload", { type: "button", onclick: reload, autofocus: true }));
+      form.append(buttons(...nodes));
+      // There's nothing to go back to.
+      queueMicrotask(() => { form.parentNode.oncancel = (event) => event.preventDefault(); });
+    });
+  }, 0);
+}
+
+async function reload() {
+  // Give what's being stored its moment.
+  for (let i = 0; waiting && i < 20; i++) await new Promise((next) => setTimeout(next, 100));
+  location.reload();
+}
+
+// Some crashes are the browser's to report: no memory left, or no stack.
+function crashOf(error) {
+  if (error instanceof WebAssembly.RuntimeError) return true;
+  return error instanceof RangeError && /wasm/.test(error.stack);
+}
+addEventListener("error", (event) => { if (crashOf(event.error)) crashed(String(event.error)); });
+addEventListener("unhandledrejection", (event) => { if (crashOf(event.reason)) crashed(String(event.reason)); });
+
+// Every worker's crash is heard here, before whoever started it hears it.
+globalThis.Worker = class extends Worker {
+  constructor(...how) {
+    super(...how);
+    this.addEventListener("message", (event) => {
+      if (event.data?.crashed === undefined) return;
+      event.stopImmediatePropagation();
+      crashed(event.data.crashed, true);
+    });
+    this.addEventListener("error", (event) => crashed(event.message ?? "A worker stopped", true));
+  }
+};
+
 globalThis.ecadPage = {
+  crashed: (message) => crashed(message),
+  // Whether a new drawing was asked for after a crash, this once.
+  startNew() {
+    const asked = sessionStorage.getItem("ecad new") !== null;
+    sessionStorage.removeItem("ecad new");
+    return asked;
+  },
   // Everything eCad needs before it starts.
   async load() {
     const [store] = await Promise.allSettled([readStore(), readLibrary()]);
@@ -156,7 +227,9 @@ globalThis.ecadPage = {
   },
   keep(path, bytes) {
     put(path, bytes);
-    if (path.startsWith(DRAWINGS)) askToKeep();
+    if (!path.startsWith(DRAWINGS)) return;
+    if (bytes) latest = [path, bytes];
+    askToKeep();
   },
   pick: pickFiles,
   pickDrawing(title) {

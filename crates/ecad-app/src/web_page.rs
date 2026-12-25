@@ -5,11 +5,15 @@
 //! Files are read from the store before the window opens ([`start`]) and
 //! live in memory ([`ecad_core::disk`]). What changes is handed to the page
 //! a few times a second, which stores it and tells any other tab.
+//!
+//! A panic is told to the page too ([`tell_of_crashes`]), which says so and
+//! offers to load again.
 
 use std::path::{Path, PathBuf};
 
 use ecad_core::disk::{self, memory::TEMPORARY};
 use ecad_core::starter_library;
+use ecad_core::threads;
 use gpui::App;
 use wasm_bindgen::prelude::*;
 
@@ -42,6 +46,13 @@ extern "C" {
     ) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = ecadPage)]
     fn download(name: &str, bytes: js_sys::Uint8Array);
+    #[wasm_bindgen(js_namespace = ecadPage)]
+    fn crashed(message: &str);
+    #[wasm_bindgen(js_namespace = ecadPage, js_name = startNew)]
+    fn start_new() -> bool;
+    /// In a worker, to the page that started it.
+    #[wasm_bindgen(js_name = postMessage)]
+    fn post_message(message: &JsValue);
 }
 
 /// Put the browser's files on the disk, and the starter library with them.
@@ -56,6 +67,32 @@ pub(crate) fn start() {
     if let Err(error) = bring_library() {
         eprintln!("could not bring in the starter library: {error:#}");
     }
+}
+
+/// Have the page say so when anything panics, on its thread or a worker's.
+/// Nothing unwinds in wasm, so the thread is gone, and any job it was in
+/// never ends.
+pub(crate) fn tell_of_crashes() {
+    let logs = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        logs(info);
+        let message = info.to_string();
+        if threads::on_page() {
+            crashed(&message);
+        } else {
+            threads::worker_lost();
+            // `files.js` listens for this on every worker.
+            let told = js_sys::Object::new();
+            let _ = js_sys::Reflect::set(&told, &"crashed".into(), &message.into());
+            post_message(&told);
+        }
+    }));
+}
+
+/// Whether to start with a new drawing, not the last: asked for after a crash,
+/// in case it's the drawing that crashes.
+pub(crate) fn wants_new() -> bool {
+    start_new()
 }
 
 fn arrived(path: String, bytes: JsValue) {

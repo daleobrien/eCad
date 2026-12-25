@@ -8,9 +8,12 @@
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
     #loading {
-      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center;
+      justify-content: center; padding: 24px;
       font: 15px system-ui, sans-serif; color: #555; text-align: center; white-space: pre-line;
     }
+    #loading progress { width: 220px; }
+    #loading button { font: inherit; padding: 6px 14px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
     #slow, #unkept {
       position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 12px;
       align-items: center; max-width: 90%; padding: 10px 14px; border: 1px solid #e0c97f; border-radius: 8px;
@@ -24,6 +27,7 @@
     dialog::backdrop { background: #0004; }
     dialog h1 { font-size: 16px; margin: 0 0 8px; }
     dialog p { margin: 8px 0; color: #666; }
+    dialog pre { margin: 8px 0; max-height: 20vh; overflow: auto; font-size: 11px; white-space: pre-wrap; color: #888; }
     dialog ul { list-style: none; margin: 8px 0; padding: 0; max-height: 45vh; overflow: auto; }
     dialog li { display: flex; gap: 6px; margin: 2px 0; }
     dialog button { font: inherit; padding: 4px 12px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
@@ -36,7 +40,7 @@
   </style>
 </head>
 <body>
-  <div id="loading" role="status">Loading eCad…</div>
+  <div id="loading" role="status"><span>Loading eCad…</span><progress aria-label="Loading" max="1" value="0"></progress></div>
   <div id="slow" role="note" hidden>
     <span>This browser can't route in the background. The page will stop until each run ends, which can take minutes on a large board, and Stop won't work.</span>
     <button type="button">OK</button>
@@ -51,6 +55,7 @@
     // it does. With no graphics GPUI writes its error on the page instead,
     // which is put in plainer words, the error itself left in the console.
     const loading = document.getElementById("loading");
+    const bar = loading.querySelector("progress");
     const drawn = new MutationObserver(() => {
       if (document.querySelector("canvas")) {
         drawn.disconnect();
@@ -66,6 +71,36 @@
       }
     });
     drawn.observe(document.body, { childList: true, subtree: true });
+
+    // Nearly all there is to load is eCad's wasm, which ecad.js fetches. Fetch
+    // it for it, moving the bar on. How much is come is counted unpacked, and a
+    // site that packs it doesn't say how long that is, so `make web` puts it here.
+    const LENGTH = 0;
+    const plain = globalThis.fetch;
+    globalThis.fetch = async (what, how) => {
+      const answer = await plain(what, how);
+      if (!/\.wasm$/.test(what?.url ?? what) || !answer.ok || !LENGTH) return answer;
+      let come = 0;
+      const count = new TransformStream({
+        transform(part, on) {
+          come += part.length;
+          bar.value = come / LENGTH;
+          on.enqueue(part);
+        },
+      });
+      return new Response(answer.body.pipeThrough(count), { headers: answer.headers });
+    };
+
+    // A phone has no room for the panels, so it isn't sent all that unasked.
+    async function roomEnough() {
+      if (!matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) >= 600) return;
+      loading.textContent = "eCad needs a larger screen: a computer, or a tablet.";
+      const anyway = document.createElement("button");
+      anyway.textContent = "Open It Anyway";
+      loading.append(anyway);
+      await new Promise((go) => { anyway.onclick = go; });
+      loading.replaceChildren("Loading eCad…", bar);
+    }
     // GPUI runs everything on the page's own thread in a browser without this,
     // so a run holds the page.
     const slow = document.getElementById("slow");
@@ -78,6 +113,7 @@
       if (!window.crossOriginIsolated) {
         throw new Error("The site has to send two headers, Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy.");
       }
+      await roomEnough();
       const [{ default: init }] = await Promise.all([import("./ecad.js"), ecadPage.load()]);
       await init();
     } catch (error) {

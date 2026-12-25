@@ -100,13 +100,14 @@ web: ## Build eCad for the browser into build/web
 	rustup component add --toolchain nightly rust-src
 	@wasm-bindgen --version 2>/dev/null | grep -qF " $(WASM_BINDGEN)" || \
 		$(RUSTUP_CARGO) install wasm-bindgen-cli --version $(WASM_BINDGEN) --locked
-	RUSTFLAGS="$(WASM_FLAGS)" $(RUSTUP_CARGO) build --release -p ecad-app -Z build-std=std,panic_abort \
+	RUSTFLAGS="$(WASM_FLAGS)" $(RUSTUP_CARGO) build --profile web -p ecad-app -Z build-std=std,panic_abort \
 		--target $(WASM_TARGET) --target-dir target/web
 	rm -rf $(WEB)
 	wasm-bindgen --target web --no-typescript --out-dir $(WEB) \
 		--remove-name-section --remove-producers-section \
-		target/web/$(WASM_TARGET)/release/ecad.wasm
-	cp web/index.html web/files.js $(WEB)/
+		target/web/$(WASM_TARGET)/web/ecad.wasm
+	sed "s/const LENGTH = 0;/const LENGTH = $$(wc -c < $(WEB)/ecad_bg.wasm | tr -d ' ');/" web/index.html > $(WEB)/index.html
+	cp web/files.js $(WEB)/
 	python3 web/pack_library.py $(LIBRARY) $(WEB)/library.pack
 	@echo "Built $(WEB). Serve it (make serve-web) and open it in a browser."
 

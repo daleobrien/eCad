@@ -2935,3 +2935,11 @@ history.
 - `SheetView::once_saved` saves the drawing before another takes its place, and asks only if it can't.
 - The pin table reads the clipboard async on every platform.
 - The Mac app's menus are as before. No saved field. Tests: `menus.rs`, `text_input.rs`, `commands_index.rs`.
+
+### 2026-12-25 — The web version is smaller, and says when it crashes (W5)
+
+- `Cargo.toml` has a `web` profile, which `make web` builds with: all but `ecad-core` and its geometry crates are built for size. 19.5 MB, 4.3 with brotli, and routing is as fast.
+- `web/index.html` shows how much has loaded, and tells a phone it needs a larger screen before sending it anything large.
+- `web_page::tell_of_crashes` tells the page of a panic on any thread; `web/files.js` saves what it can, says so and offers to load again, or with a new drawing (`web_page::wants_new`).
+- `threads::lock` on a page gives up after two seconds if a worker has been lost (`threads::worker_lost`), so the page can say so rather than hang.
+- `wasm-opt` isn't tried yet. No saved field. Test: `threads.rs`.

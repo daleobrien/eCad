@@ -13,10 +13,29 @@
 pub mod pool;
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::time::Duration;
+
+use web_time::Instant;
 
 thread_local! {
     static ON_PAGE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a web worker has panicked. Nothing unwinds there, so the locks it
+/// held are never let go.
+static WORKER_LOST: AtomicBool = AtomicBool::new(false);
+
+/// Say that a web worker has panicked, so the page doesn't wait for ever for
+/// a lock that one held.
+pub fn worker_lost() {
+    WORKER_LOST.store(true, Ordering::Relaxed);
+}
+
+/// Whether this is a web page's own thread.
+pub fn on_page() -> bool {
+    ON_PAGE.get()
 }
 
 /// Say that this is a web page's own thread, where waiting is an error.
@@ -26,12 +45,19 @@ pub fn this_is_the_page() {
 
 /// `of`, locked; one whose holder panicked is taken as it was left. A web
 /// page's thread mustn't wait, so there it asks until it gets it: hold a lock
-/// the screen takes only for a moment.
+/// the screen takes only for a moment. If a worker is lost and the lock isn't
+/// had in two seconds, it panics rather than hold the page for good.
 pub fn lock<T: ?Sized>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    let mut since = None;
     while ON_PAGE.get() {
         match of.try_lock() {
             Ok(guard) => return guard,
             Err(TryLockError::Poisoned(e)) => return e.into_inner(),
+            Err(TryLockError::WouldBlock) if WORKER_LOST.load(Ordering::Relaxed) => {
+                let since: &Instant = since.get_or_insert_with(Instant::now);
+                let waited = since.elapsed();
+                assert!(waited < Duration::from_secs(2), "a lost worker has a lock");
+            }
             Err(TryLockError::WouldBlock) => std::hint::spin_loop(),
         }
     }
@@ -119,6 +145,21 @@ mod tests {
                 held.wait();
                 assert_eq!(*lock(&of), 5);
             });
+        });
+    }
+
+    /// A lock let go late is still had; one that never is, isn't waited for.
+    #[test]
+    fn the_page_gives_up_on_a_lost_workers_lock() {
+        let of = Mutex::new(0);
+        let _held = lock(&of);
+        worker_lost();
+        std::thread::scope(|scope| {
+            let page = scope.spawn(|| {
+                this_is_the_page();
+                *lock(&of)
+            });
+            assert!(page.join().is_err());
         });
     }
 }

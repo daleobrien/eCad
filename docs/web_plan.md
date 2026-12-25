@@ -198,14 +198,29 @@ Two ways. Try the first for no more than a day or two, then judge.
 
 ### W5: size, loading, crashes
 
-- [ ] `wasm-opt` and `opt-level = "s"` for everything but `ecad-core`,
-  measured one at a time; routing mustn't slow by more than a tenth.
-- [ ] A progress bar while it loads, and a plain message with no WebGPU or
-  WebGL2.
-- [ ] A Rust panic kills the page for good: catch it, say so, and offer a
-  reload that opens the autosaved drawing. One in a worker stops only that
-  worker, and the job it was in never ends: catch that too.
-- [ ] A phone gets a page saying it needs a larger screen.
+- [x] `opt-level = "s"` for everything but `ecad-core` and its geometry crates
+  (the `web` profile in `Cargo.toml`): 23.8 MB to 19.5, and with brotli 4.8 MB
+  to 4.3. Routing in the browser, old build and new by turns: trellis 6.9 s and
+  7.0, iot 3.3 and 3.3.
+- [ ] `wasm-opt`: not tried. It comes with Binaryen, which isn't installed here.
+- [x] A progress bar while it loads. It counts the wasm as it's unpacked, against
+  the length `make web` writes in the page, as a site that packs it gives none.
+  The plain message with no WebGPU or WebGL 2 came with W1.
+- [x] A crash is said so, with Reload, Start a New Drawing (in case it's the
+  drawing that crashes) and a download of the drawing last changed. Panics are
+  told to the page by `web_page::tell_of_crashes`, from workers too; no stack or
+  memory left is caught by `files.js` on the page's thread, but not in a worker.
+  After a worker's crash the drawing is saved first; after the page's own, what
+  was last autosaved is kept, up to about a second and a half old. The page
+  doesn't wait for ever for a lock a lost worker held (`threads::worker_lost`).
+- [x] A phone gets a page saying eCad needs a larger screen, before the wasm is
+  sent, with a button to open it anyway.
+- **Gate**, under 20 MB and a first load under 10 s at 20 Mbit/s, 2026-12-25 in
+  the built-in browser on this Mac: passed, 19.5 MB and 2.8 s. The line was a
+  local server that sends brotli at 2.5 MB/s. Crashes were set off on purpose in
+  a test copy: on the page, in a background job, in a routing helper and by
+  running out of stack; each said so, and the drawing was there after Reload.
+  Not tried on a real phone.
 
 ### W6: publishing
 

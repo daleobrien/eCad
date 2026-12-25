@@ -1901,6 +1901,10 @@ menus are under the button at the left of the toolbar (on Linux too).
   **⌘W**.
 - **New Part from Pin Table** may make the browser ask whether eCad can read the
   clipboard.
+- If eCad crashes the page says so. **Reload** goes on with the drawing as it was
+  last kept, a moment before. If it crashes again, **Start a New Drawing** opens
+  without it, and it's still in the Open list.
+- It needs a computer or a tablet: a phone's screen is too small for the panels.
 - The library is the browser's own copy. When the site brings a newer starter
   library, parts you've changed or deleted stay as you left them.
 - To import a KiCad board with its project's rules, pick its `.kicad_pcb` and

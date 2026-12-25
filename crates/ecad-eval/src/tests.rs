@@ -4,13 +4,13 @@
 //! routed by every router: everything routed, nothing in the gate, and
 //! the same copper twice. Then the budgets, the picture and the repeat
 //! check, and E2's verdicts, ratios, compare and baseline, from
-//! hand-written lines; and E3b's splits and E3c's tune.
+//! hand-written lines; E3b's splits and E3c's tune; and a results file cut off.
 
 use std::path::PathBuf;
 
 use crate::board::{strip_copper, Ready};
 use crate::judge::{judge, judge_drawing, judge_routed};
-use crate::result::{Budget, ResultLine};
+use crate::result::{mend_results, read_results, Budget, ResultLine};
 use crate::routers::{self, route, Way};
 
 fn steps(n: u64) -> Budget {
@@ -701,4 +701,53 @@ fn what_carries_on_from_route_ends_no_worse_and_repeats() {
         let again = judge_routed(&board, &route(router, &board, &steps(500)));
         assert_eq!(judged.copper, again.copper, "{}", router.name());
     }
+}
+
+/// A run cut off part way through writing a line can be resumed: the file is
+/// left with whole lines only, so the next is not added to half of one.
+#[test]
+fn a_results_file_cut_off_anywhere_can_be_added_to() {
+    let line = |board: &str| {
+        let line = ResultLine {
+            board: board.into(),
+            router: "route".into(),
+            status: "ok".into(),
+            ..Default::default()
+        };
+        serde_json::to_string(&line).unwrap() + "\n"
+    };
+    // The second board's name has a letter of two bytes, to be cut in half.
+    let (first, second, third) = (line("a"), line("b\u{b5}"), line("c"));
+    let both = format!("{first}{second}").into_bytes();
+    let dir = std::env::temp_dir().join(format!("ecad-eval-mend-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("results.jsonl");
+    assert!(!mend_results(&path).unwrap(), "no file, nothing to mend");
+    assert!(!path.exists());
+
+    for cut in 0..=both.len() {
+        std::fs::write(&path, &both[..cut]).unwrap();
+        let went = mend_results(&path).unwrap();
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        text.push_str(&third);
+        std::fs::write(&path, text).unwrap();
+
+        // A line is kept if all it lacks is its newline.
+        let mut kept = Vec::new();
+        for (board, end) in [("a", first.len()), ("b\u{b5}", both.len())] {
+            if cut + 1 >= end {
+                kept.push(board.to_string());
+            }
+        }
+        let partial = ![0, first.len() - 1, first.len(), both.len() - 1, both.len()].contains(&cut);
+        assert_eq!(went, partial, "cut at {cut}");
+        kept.push("c".to_string());
+        let boards: Vec<String> = read_results(&path)
+            .unwrap()
+            .into_iter()
+            .map(|l| l.board)
+            .collect();
+        assert_eq!(boards, kept, "cut at {cut}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

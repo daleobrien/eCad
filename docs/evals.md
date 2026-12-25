@@ -302,7 +302,8 @@ price and cost for `--hours` and asks before launching.
   terminates, cancels the spot request, deletes an ephemeral key and
   defers the security group (`make eval-ec2-sweep` deletes those left).
 - **Spot taken back:** `--resume --name <name>` launches again with the
-  pulled lines and runs `ecad-eval run --resume`.
+  pulled lines and runs `ecad-eval run --resume`. A last line cut short,
+  by the box going or a pull part way through a write, is routed again.
 - **Several runs on one box:** `--script <file>` runs that script there
   instead, for runs that need another's CPU times first
   (`breeding_g4.sh`). Its runs' names start with `--name`; `--resume`

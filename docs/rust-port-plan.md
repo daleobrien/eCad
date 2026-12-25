@@ -1072,3 +1072,9 @@ Entries up to 2026-12-19 are in
 
 - 53 of its fields moved into three structs in `state_groups.rs`: `file` (`DrawingFile`: where it's saved and what isn't yet), `pcb` (`BoardView`: what's picked, pointed at and dragged on the board) and `routing` (`Routing`: settings, suggestions and runs). Names lost what the group now says, such as `board_selection`, now `pcb.selection`.
 - Nothing works differently. No saved field, no new tests.
+
+### 2026-12-25 — A cut-off eval resumes, and the server's tests pass on x86 Linux
+
+- `ecad-eval run --resume` stopped with an error if the last line of `results.jsonl` was cut short, as when spot takes the box part way through a write. `result::mend_results` now takes that line off before more are added, and its board is routed again. A line that only lacks its newline is kept.
+- `read_response` in the server's `tests/http.rs` reads again after a signal. Under Rosetta, 8 to 10 of the 15 tests failed when run at once; the server was fine.
+- No saved field. Test in `ecad-eval`'s `tests.rs`: `a_results_file_cut_off_anywhere_can_be_added_to`.

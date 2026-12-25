@@ -187,7 +187,11 @@ fn read_response(stream: &mut TcpStream) -> Response {
                 break;
             }
         }
-        let n = stream.read(&mut chunk).expect("a response in time");
+        let n = match stream.read(&mut chunk) {
+            // A signal, not the server: x86 Linux on a Mac gets them.
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            read => read.expect("a response in time"),
+        };
         if n == 0 {
             break;
         }

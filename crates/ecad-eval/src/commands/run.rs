@@ -13,7 +13,7 @@ use ecad_core::tuning;
 use super::split::in_split;
 use crate::corpus::{board_ids, kicad_connections, picked, BoardRef};
 use crate::flags::{extras, settings, Flags, USAGE};
-use crate::result::{read_results, results_path, ResultLine, RunHeader};
+use crate::result::{mend_results, read_results, results_path, ResultLine, RunHeader};
 use crate::system::{evals_dir, git, machine, now_utc};
 use crate::{compare, pool};
 
@@ -148,6 +148,12 @@ pub fn run(flags: &Flags) -> Result<()> {
     let mut done: Vec<HashSet<(String, String)>> = Vec::new();
     for pass in 1..=repeat {
         let path = results_path(&out, pass);
+        if resume && mend_results(&path)? {
+            println!(
+                "{}: its last line was cut short, and is routed again",
+                path.display()
+            );
+        }
         done.push(if resume {
             read_results(&path)?
                 .into_iter()

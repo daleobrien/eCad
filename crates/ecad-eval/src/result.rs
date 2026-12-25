@@ -3,6 +3,8 @@
 //! sets them out: written here, read back by `--resume` and `--repeat`,
 //! and by E2's compare.
 
+use std::fs::OpenOptions;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -255,6 +257,34 @@ pub fn results_path(out: &Path, pass: usize) -> PathBuf {
     } else {
         out.join(format!("results.{pass}.jsonl"))
     }
+}
+
+/// Makes a results file safe to add to after its run was cut off, or it was
+/// copied, part way through a line. That line goes, so it's routed again, or
+/// gets its newline if that's all it lacked. Whether a line went.
+pub fn mend_results(path: &Path) -> Result<bool> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |n| n + 1);
+    let last = &bytes[whole..];
+    if last.is_empty() {
+        return Ok(false);
+    }
+    let mut file = OpenOptions::new()
+        .append(true)
+        .open(path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    let finished = serde_json::from_slice::<ResultLine>(last).is_ok();
+    if finished {
+        file.write_all(b"\n")
+    } else {
+        file.set_len(whole as u64)
+    }
+    .with_context(|| format!("mending {}", path.display()))?;
+    Ok(!finished)
 }
 
 /// The lines in a results file; none if it isn't there.

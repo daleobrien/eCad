@@ -56,16 +56,17 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) -> Option<Task<bool>> {
         // One question at a time.
-        if self.asked_to_leave {
+        if self.file.asked_to_leave {
             return Some(Task::ready(false));
         }
         if self.all_saved(cx) {
             return None;
         }
-        self.asked_to_leave = true;
+        self.file.asked_to_leave = true;
         Some(cx.spawn_in(window, async move |this, cx| {
             let gone = Self::ask_to_leave(&this, cx).await.unwrap_or(false);
-            this.update(cx, |view, _| view.asked_to_leave = false).ok();
+            this.update(cx, |view, _| view.file.asked_to_leave = false)
+                .ok();
             gone
         }))
     }
@@ -75,7 +76,7 @@ impl SheetView {
         self.commit_edit(cx);
         self.settle_now();
         if let Some(edit) = &self.library_edit {
-            if self.dirty {
+            if self.file.dirty {
                 return false;
             }
             if !edit.dirty {
@@ -85,7 +86,7 @@ impl SheetView {
             self.end_library_edit(cx);
         }
         self.autosave_changes(cx);
-        !self.dirty
+        !self.file.dirty
     }
 
     /// Ask what to do with each thing not saved: a library part being
@@ -96,7 +97,7 @@ impl SheetView {
     ) -> anyhow::Result<bool> {
         loop {
             let answer = this.update_in(cx, |view, window, cx| {
-                let save = match (&view.library_edit, &view.path) {
+                let save = match (&view.library_edit, &view.file.path) {
                     (Some(_), _) => "Save",
                     (None, None) => "Save…",
                     (None, Some(_)) => "Save As…",
@@ -118,7 +119,7 @@ impl SheetView {
                 let stay = this.update(cx, |view, cx| {
                     if answer == SAVE {
                         view.save_library_edit(cx);
-                        if view.dirty {
+                        if view.file.dirty {
                             return true;
                         }
                     }
@@ -149,7 +150,7 @@ impl SheetView {
         &self,
         cx: &mut Context<Self>,
     ) -> impl std::future::Future<Output = Option<PathBuf>> {
-        let folder = file_dialogs::folder_of(self.path.as_deref());
+        let folder = file_dialogs::folder_of(self.file.path.as_deref());
         file_dialogs::save_as(&folder, &format!("{}.ecad", self.display_name), cx)
     }
 

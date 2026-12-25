@@ -24,15 +24,20 @@ impl SheetView {
     pub(crate) fn rematch(&self) -> Rc<Rematch> {
         let derived = self.derived();
         if let Some((loosened, found)) = derived.rematch.borrow().as_ref() {
-            if *loosened == self.loosened {
+            if *loosened == self.routing.loosened {
                 return found.clone();
             }
         }
         let found = Rc::new(match derived.copper.as_ref() {
-            Some(copper) => Rematch::of(&self.drawing, &derived.netlist, copper, self.loosened),
+            Some(copper) => Rematch::of(
+                &self.drawing,
+                &derived.netlist,
+                copper,
+                self.routing.loosened,
+            ),
             None => Rematch::default(),
         });
-        *derived.rematch.borrow_mut() = Some((self.loosened, found.clone()));
+        *derived.rematch.borrow_mut() = Some((self.routing.loosened, found.clone()));
         found
     }
 
@@ -68,7 +73,7 @@ impl SheetView {
     /// Improve and Route's list are about the board as it was, so
     /// re-routing waits for them.
     fn rematch_waits(&self) -> bool {
-        self.improving.is_some() || self.candidates.is_some()
+        self.routing.improving.is_some() || self.routing.candidates.is_some()
     }
 
     /// Whether some vias stay in pads whatever the button does.
@@ -82,14 +87,14 @@ impl SheetView {
         self.ensure_board_footprints();
         let found = (*self.rematch()).clone();
         if found.steps() == 0 {
-            self.lay_note = Some("Every route already matches the options.".into());
+            self.routing.lay_note = Some("Every route already matches the options.".into());
             cx.notify();
             return;
         }
         let drawing = (*self.drawing).clone();
         let footprints = self.derived().footprints.clone();
         let engine = self.route_engine();
-        self.lay_note = None;
+        self.routing.lay_note = None;
         self.run_routing(
             "Re-routing",
             found.steps(),
@@ -102,7 +107,7 @@ impl SheetView {
                 })
             },
             |view, done, current, cx| {
-                view.lay_note = Some(match (done, current) {
+                view.routing.lay_note = Some(match (done, current) {
                     (_, false) => "The board changed while re-routing, so nothing changed.".into(),
                     (None, true) => "Stopped, so nothing changed.".into(),
                     (Some(done), true) => view.keep_rematched(done),
@@ -117,7 +122,7 @@ impl SheetView {
     /// was laid again. Nothing is trimmed: whole routes were taken up, so
     /// none leaves a dead end.
     fn keep_rematched(&mut self, done: Rematched) -> String {
-        self.loosened = Loosened::default();
+        self.routing.loosened = Loosened::default();
         let mut note = Vec::new();
         if done.relaid > 0 {
             self.push_undo();

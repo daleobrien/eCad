@@ -15,7 +15,8 @@ impl SheetView {
     /// The selected ids, in order.
     fn mini_key(&self) -> MiniKey {
         let mut ids: Vec<Uuid> = self
-            .board_selection
+            .pcb
+            .selection
             .iter()
             .chain(self.selection.iter())
             .copied()
@@ -53,15 +54,15 @@ impl SheetView {
     /// a drag, a tool, the command palette or a part being edited.
     fn mini_busy(&self) -> bool {
         !matches!(self.drag, Drag::Idle)
-            || !matches!(self.board_drag, BoardDrag::Idle)
+            || !matches!(self.pcb.drag, BoardDrag::Idle)
             || self.palette_drag.is_some()
             || self.text_drag
             || self.tool != Tool::Select
-            || self.sketch.is_some()
+            || self.routing.sketch.is_some()
             || self.pan_mode
             || self.command_palette.is_some()
             || self.library_edit.is_some()
-            || self.routing_job.is_some()
+            || self.routing.job.is_some()
     }
 
     /// The track selected on its own, if one is.
@@ -79,7 +80,7 @@ impl SheetView {
     }
 
     fn lone_board_id(&self) -> Option<Uuid> {
-        let mut ids = self.board_selection.iter();
+        let mut ids = self.pcb.selection.iter();
         let id = *ids.next()?;
         ids.next().is_none().then_some(id)
     }
@@ -133,7 +134,7 @@ impl SheetView {
             SelectionKind::PadOrRatsnest => {
                 let board = self.board_ref()?;
                 let at = self.picked_pad_site()?.center;
-                let at = crate::render::board_to_sheet(board, self.board_from_below, at);
+                let at = crate::render::board_to_sheet(board, self.pcb.from_below, at);
                 Some(Rect::new(at.x - 0.5, at.y - 0.5, 1.0, 1.0))
             }
             SelectionKind::SchematicPart | SelectionKind::Wire => self.selection_bounds(),
@@ -363,7 +364,7 @@ impl SheetView {
             .map(|(i, _)| i)
             .collect();
         if from_pad.is_empty() {
-            self.lay_note = Some("Nothing left to route from this pad.".into());
+            self.routing.lay_note = Some("Nothing left to route from this pad.".into());
             return;
         }
         self.route_connections(from_pad, cx);
@@ -374,7 +375,7 @@ impl SheetView {
         let Some((page, part, at)) = self.counterpart_part() else {
             return;
         };
-        self.board_pad = None;
+        self.pcb.pad = None;
         self.in_pcb = false;
         self.reveal(page, at, Some(part), cx);
     }
@@ -392,8 +393,8 @@ impl SheetView {
         self.selection.clear();
         self.hover = None;
         self.editing = None;
-        self.board_pad = None;
-        self.board_selection = HashSet::from([placement]);
+        self.pcb.pad = None;
+        self.pcb.selection = HashSet::from([placement]);
         self.in_pcb = true;
         if let Some(at) = self.board_selection_bounds().map(|r| r.center()) {
             let (screen_x, screen_y) = self.sheet_area_centre();

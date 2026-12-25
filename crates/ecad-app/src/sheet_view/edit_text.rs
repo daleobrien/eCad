@@ -256,7 +256,8 @@ impl SheetView {
         if changed {
             // A piece given its own width is a track of its own now.
             if matches!(field, ecad_core::copper_edit::CopperField::PieceWidth(_)) {
-                self.track_piece = self
+                self.pcb.track_piece = self
+                    .pcb
                     .track_piece
                     .map(|piece| TrackPiece { index: 0, ..piece });
             }

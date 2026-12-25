@@ -14,7 +14,7 @@ impl SheetView {
     /// Bring the board in step with the schematic, if the drawing changed
     /// since the last look.
     pub(crate) fn sync_board(&mut self) {
-        if Weak::as_ptr(&self.board_synced) == Arc::as_ptr(&self.drawing) {
+        if Weak::as_ptr(&self.pcb.synced) == Arc::as_ptr(&self.drawing) {
             return;
         }
         self.cache_board_footprints();
@@ -28,10 +28,10 @@ impl SheetView {
         if let Some(board) = auto_place::synced(&self.drawing, bounds) {
             if let Some(index) = self.drawing.board_page_index() {
                 Arc::make_mut(&mut self.drawing).pages[index].board = Some(board);
-                self.dirty = true;
+                self.file.dirty = true;
             }
         }
-        self.board_synced = Arc::downgrade(&self.drawing);
+        self.pcb.synced = Arc::downgrade(&self.drawing);
     }
 
     /// Look up every footprint the schematic's parts and the board name:

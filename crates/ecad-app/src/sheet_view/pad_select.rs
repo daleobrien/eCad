@@ -56,7 +56,7 @@ impl SheetView {
     /// What the picked pad, or else the picked wire, label or pin, connects
     /// to.
     pub(crate) fn net_highlight(&self) -> Option<NetHighlight> {
-        if self.board_pad.is_none() && self.net_pick.is_none() {
+        if self.pcb.pad.is_none() && self.net_pick.is_none() {
             return None;
         }
         self.net_highlight_in(&self.drawing, &self.derived().footprints)
@@ -69,7 +69,7 @@ impl SheetView {
         drawing: &Drawing,
         footprints: &HashMap<String, Footprint>,
     ) -> Option<NetHighlight> {
-        match (self.board_pad, self.net_pick) {
+        match (self.pcb.pad, self.net_pick) {
             (Some(pad), _) => NetHighlight::of_pad(drawing, footprints, pad),
             (None, Some(item)) => NetHighlight::of_item(drawing, footprints, item),
             (None, None) => None,
@@ -83,7 +83,7 @@ impl SheetView {
         lit: Option<&NetHighlight>,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        let (placement, index) = self.board_pad?;
+        let (placement, index) = self.pcb.pad?;
         let board = self.board_ref()?;
         let placement = board.placements.iter().find(|p| p.id == placement)?;
         let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) else {

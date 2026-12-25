@@ -31,7 +31,7 @@ impl SheetView {
                     MouseButton::Left,
                     cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
                         this.show_activity(Activity::Route, cx);
-                        this.board_selection.clear();
+                        this.pcb.selection.clear();
                         this.open.connections = true;
                         cx.notify();
                     }),

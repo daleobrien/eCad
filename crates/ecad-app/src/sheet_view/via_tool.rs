@@ -27,9 +27,9 @@ impl SheetView {
             self.tool = Tool::Select;
         } else {
             self.take_up(Tool::Via { cursor: None });
-            self.sketch = None;
-            self.board_selection.clear();
-            self.board_drag = BoardDrag::Idle;
+            self.routing.sketch = None;
+            self.pcb.selection.clear();
+            self.pcb.drag = BoardDrag::Idle;
         }
         cx.notify();
     }

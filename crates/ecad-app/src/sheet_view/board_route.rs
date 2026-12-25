@@ -14,12 +14,12 @@ impl SheetView {
             self.take_up(Tool::Route(Stroke::default()));
         }
         self.selection.clear();
-        self.board_selection.clear();
+        self.pcb.selection.clear();
         self.drag = Drag::Idle;
-        self.board_drag = BoardDrag::Idle;
+        self.pcb.drag = BoardDrag::Idle;
         if let Some(board) = self.board_ref() {
-            if !board.layers().contains(&self.route_layer) {
-                self.route_layer = CopperLayer::Top;
+            if !board.layers().contains(&self.routing.layer) {
+                self.routing.layer = CopperLayer::Top;
             }
         }
         cx.notify();
@@ -30,14 +30,14 @@ impl SheetView {
         let Some(board) = self.board_ref() else {
             return bp.snapped(0.5);
         };
-        if let Some(center) = self.pad_under(bp, self.route_layer) {
+        if let Some(center) = self.pad_under(bp, self.routing.layer) {
             return center;
         }
         let reach = 8.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
         let mut best: Option<Pt> = None;
         let mut best_distance = reach;
         for track in &board.tracks {
-            if track.layer != self.route_layer {
+            if track.layer != self.routing.layer {
                 continue;
             }
             for q in &track.points {
@@ -69,7 +69,7 @@ impl SheetView {
         self.board_ref()?
             .tracks
             .iter()
-            .filter(|track| track.layer == self.route_layer)
+            .filter(|track| track.layer == self.routing.layer)
             .filter_map(|track| ecad_core::track_edit::nearest_on(&track.points, bp))
             .map(|(q, _)| q)
             .filter(|q| q.distance(bp) < reach)
@@ -153,7 +153,7 @@ impl SheetView {
         }
         let start = self.tool.route_points().first().copied().unwrap_or(q);
         let away = q.distance(start) > 1e-6;
-        let on_pad = self.pad_under(bp, self.route_layer).is_some() && away;
+        let on_pad = self.pad_under(bp, self.routing.layer).is_some() && away;
         // Back onto a track: done, the new route replacing what it bypasses.
         let on_track = away && self.on_route_track(q, 1e-3).is_some();
         if on_pad || on_track || ev.click_count >= 2 {
@@ -168,7 +168,7 @@ impl SheetView {
     /// the copper its last shove pushed aside, as one undo.
     pub(crate) fn finish_route(&mut self, cx: &mut Context<Self>) {
         let pending = !self.tool.route_points().is_empty();
-        let pushed = match self.route_session.as_mut() {
+        let pushed = match self.routing.session.as_mut() {
             Some(session) => {
                 *session.shove.borrow_mut() = None;
                 let last = session.pushed.pop();
@@ -183,9 +183,9 @@ impl SheetView {
             let width = self
                 .route_session_width()
                 .unwrap_or_else(|| self.route_width(clean[0]));
-            let layer = self.route_layer;
+            let layer = self.routing.layer;
             // Its wraps found round the copper as it will be.
-            let laying = self.route_session.as_ref().map(|session| {
+            let laying = self.routing.session.as_ref().map(|session| {
                 let router = pushed.as_ref().map_or(&session.router, |p| &p.router);
                 lay_drawn(
                     router,
@@ -236,15 +236,15 @@ impl SheetView {
         };
         let only: HashSet<Uuid> = only.iter().copied().collect();
         for (from, into) in board.tidy_tracks(&pads, Some(&only)) {
-            if self.board_selection.remove(&from) {
-                self.board_selection.insert(into);
+            if self.pcb.selection.remove(&from) {
+                self.pcb.selection.insert(into);
             }
         }
     }
 
     pub(crate) fn add_via(&mut self, cx: &mut Context<Self>) {
         let Some(last) = self.tool.route_points().last().copied() else {
-            self.route_layer = self.via_layer();
+            self.routing.layer = self.via_layer();
             cx.notify();
             return;
         };
@@ -262,7 +262,7 @@ impl SheetView {
                 });
             }
         }
-        self.route_layer = self.via_layer();
+        self.routing.layer = self.via_layer();
         self.tool.route_from(last);
         // Going on from the via: a route of its own, round the copper as
         // it is now (the track just finished, and what it pushed).
@@ -283,7 +283,7 @@ impl SheetView {
         let n = layers.len();
         let i = layers
             .iter()
-            .position(|l| *l == self.route_layer)
+            .position(|l| *l == self.routing.layer)
             .unwrap_or(0);
         let next = if forward {
             (i + 1) % n
@@ -296,7 +296,8 @@ impl SheetView {
 
     /// The layer a via from the routing layer leads to.
     fn via_layer(&self) -> CopperLayer {
-        self.board_ref()
-            .map_or(CopperLayer::Top, |board| board.via_layer(self.route_layer))
+        self.board_ref().map_or(CopperLayer::Top, |board| {
+            board.via_layer(self.routing.layer)
+        })
     }
 }

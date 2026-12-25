@@ -95,25 +95,25 @@ impl SheetView {
                 (
                     Choice::shown(choice_icon(Icon::ShowBundle), Show::Bundles)
                         .tip("Bundle: draw connections between the same two parts as one line"),
-                    self.bundle_ratsnest,
+                    self.routing.bundle_ratsnest,
                 ),
                 (
                     Choice::shown(choice_icon(Icon::ShowCongestion), Show::Congestion)
                         .tip("Congestion: shade where many connections pass"),
-                    self.show_congestion,
+                    self.routing.show_congestion,
                 ),
                 (
                     Choice::shown(choice_icon(Icon::ShowRouter), Show::Topo).tip(
                         "New router: while routing, ghost its way to the next pad, and the free space it searched",
                     ),
-                    self.show_topo,
+                    self.routing.show_topo,
                 ),
             ],
             |this, which, cx| {
                 match which {
-                    Show::Bundles => this.bundle_ratsnest = !this.bundle_ratsnest,
-                    Show::Congestion => this.show_congestion = !this.show_congestion,
-                    Show::Topo => this.show_topo = !this.show_topo,
+                    Show::Bundles => this.routing.bundle_ratsnest = !this.routing.bundle_ratsnest,
+                    Show::Congestion => this.routing.show_congestion = !this.routing.show_congestion,
+                    Show::Topo => this.routing.show_topo = !this.routing.show_topo,
                 }
                 cx.notify();
             },
@@ -151,7 +151,7 @@ impl SheetView {
         // What would change the board, and so drop what Improve has found, is
         // put away until that's kept or put away; but not the list of a Swap
         // all going.
-        let improving = self.improving.is_some();
+        let improving = self.routing.improving.is_some();
         let swaps = !improving || self.job_going(super::swap_card::SWAPPING);
         let waits = || quiet("Waits until what Route found is kept or put away.".into());
         let lengths = self.lengths_section(cx);
@@ -212,7 +212,7 @@ impl SheetView {
             self.connections_tab = tab;
             self.connections_scroll.set_offset(gpui::Point::default());
             // Its ghost would be left on the board with no row to put it away.
-            self.nudge_shown = None;
+            self.pcb.nudge_shown = None;
         }
         cx.notify();
     }
@@ -235,15 +235,20 @@ impl SheetView {
     /// added to those picked (or taken away, when all already are).
     fn pick_connections(&mut self, keys: &[Picked], adding: bool) {
         if !adding {
-            self.picked_connections = keys.to_vec();
+            self.routing.picked_connections = keys.to_vec();
             return;
         }
-        if keys.iter().all(|k| self.picked_connections.contains(k)) {
-            self.picked_connections.retain(|k| !keys.contains(k));
+        if keys
+            .iter()
+            .all(|k| self.routing.picked_connections.contains(k))
+        {
+            self.routing
+                .picked_connections
+                .retain(|k| !keys.contains(k));
         } else {
             for k in keys {
-                if !self.picked_connections.contains(k) {
-                    self.picked_connections.push(*k);
+                if !self.routing.picked_connections.contains(k) {
+                    self.routing.picked_connections.push(*k);
                 }
             }
         }
@@ -252,7 +257,7 @@ impl SheetView {
     /// "0 crossed · 33 mm" for the card's heading, each with how the last
     /// move changed it.
     fn routability_line(&self, now: Routability) -> Div {
-        let before = self.routability_before;
+        let before = self.routing.routability_before;
         let crossings = before.map(|b| now.crossings as f64 - b.crossings as f64);
         let length = before.map(|b| now.length - b.length);
         div()
@@ -268,7 +273,7 @@ impl SheetView {
     /// The three numbers: to route, crossings and length, with how the last
     /// move changed them.
     pub(crate) fn routability_strip(&self, now: Routability) -> Div {
-        let before = self.routability_before;
+        let before = self.routing.routability_before;
         let crossings = before.map(|b| now.crossings as f64 - b.crossings as f64);
         let length = before.map(|b| now.length - b.length);
         div()
@@ -285,7 +290,7 @@ impl SheetView {
         let mut rows = Vec::new();
         for (b, bundle) in connections.bundles.iter().enumerate() {
             rows.push(Row::Bundle(b));
-            if self.open_bundles.contains(&bundle.ends) {
+            if self.routing.open_bundles.contains(&bundle.ends) {
                 rows.extend(bundle.members.iter().map(|&m| Row::Member(m)));
             }
         }
@@ -309,7 +314,10 @@ impl SheetView {
             let row = |index: usize| {
                 let row = match *listed.get(index)? {
                     Row::Bundle(b) => {
-                        let open = this.open_bundles.contains(&connections.bundles[b].ends);
+                        let open = this
+                            .routing
+                            .open_bundles
+                            .contains(&connections.bundles[b].ends);
                         this.bundle_row(index, connections, b, open, cx)
                     }
                     Row::Member(c) => {
@@ -370,10 +378,10 @@ impl SheetView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                    if let Some(i) = this.open_bundles.iter().position(|e| *e == ends) {
-                        this.open_bundles.remove(i);
+                    if let Some(i) = this.routing.open_bundles.iter().position(|e| *e == ends) {
+                        this.routing.open_bundles.remove(i);
                     } else {
-                        this.open_bundles.push(ends);
+                        this.routing.open_bundles.push(ends);
                     }
                     cx.stop_propagation();
                     cx.notify();
@@ -426,7 +434,7 @@ impl SheetView {
             .child(quiet(ends_text(
                 connection,
                 self.faces(connection),
-                self.board_from_below,
+                self.pcb.from_below,
             )));
         let right = format!("{:.1} mm", connection.length());
         self.pick_row(
@@ -474,8 +482,10 @@ impl SheetView {
             .filter_map(|&m| connections.list.get(m))
             .map(picked)
             .collect();
-        let is_picked =
-            !keys.is_empty() && keys.iter().all(|k| self.picked_connections.contains(k));
+        let is_picked = !keys.is_empty()
+            && keys
+                .iter()
+                .all(|k| self.routing.picked_connections.contains(k));
         let (first, middle) = look;
         let row = div()
             .id(id)
@@ -544,9 +554,9 @@ impl SheetView {
             self.start_route_at(from.at, cx);
             return;
         }
-        self.board_pad = Some((from.placement, from.pad));
+        self.pcb.pad = Some((from.placement, from.pad));
         if let Some(board) = self.board_ref() {
-            let point = crate::render::board_to_sheet(board, self.board_from_below, middle);
+            let point = crate::render::board_to_sheet(board, self.pcb.from_below, middle);
             let (screen_x, screen_y) = self.sheet_area_centre();
             self.viewport.ox = screen_x - point.x as f32 * self.viewport.zoom;
             self.viewport.oy =

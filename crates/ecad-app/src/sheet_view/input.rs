@@ -92,11 +92,11 @@ impl SheetView {
                 }
                 return;
             }
-            self.outline_selected = false;
-            if !self.board_selection.is_empty() || !matches!(self.board_drag, BoardDrag::Idle) {
-                self.board_selection.clear();
-                self.board_drag = BoardDrag::Idle;
-                self.board_pad = None;
+            self.pcb.outline_selected = false;
+            if !self.pcb.selection.is_empty() || !matches!(self.pcb.drag, BoardDrag::Idle) {
+                self.pcb.selection.clear();
+                self.pcb.drag = BoardDrag::Idle;
+                self.pcb.pad = None;
             }
         }
 
@@ -181,7 +181,7 @@ impl SheetView {
                     if !toggling {
                         self.net_pick = self.net_item_at(id, p);
                         if self.net_pick.is_some() {
-                            self.board_pad = None;
+                            self.pcb.pad = None;
                         }
                     }
                     if toggling {
@@ -272,11 +272,11 @@ impl SheetView {
                 Tool::Draft { .. } => return self.draft_move(sheet, alt, cx),
                 _ => {}
             }
-            if !matches!(self.board_drag, BoardDrag::Idle) || self.board_contains(sheet) {
+            if !matches!(self.pcb.drag, BoardDrag::Idle) || self.board_contains(sheet) {
                 self.board_mouse_move(ev, cx);
                 return;
             }
-            if self.board_hover.take().is_some() || std::mem::take(&mut self.outline_hover) {
+            if self.pcb.hover.take().is_some() || std::mem::take(&mut self.pcb.outline_hover) {
                 cx.notify();
             }
         }
@@ -591,9 +591,9 @@ impl SheetView {
             }
         }
         // Esc puts away a stroke armed or being drawn.
-        if self.sketch.is_some() && key == "escape" {
-            self.sketch = None;
-            self.lay_note = None;
+        if self.routing.sketch.is_some() && key == "escape" {
+            self.routing.sketch = None;
+            self.routing.lay_note = None;
             cx.notify();
             return;
         }
@@ -612,7 +612,7 @@ impl SheetView {
             }
         }
         // Improve: Return keeps the better board, Esc puts it away.
-        if self.improving.is_some() && !self.tool.is_route() && !command {
+        if self.routing.improving.is_some() && !self.tool.is_route() && !command {
             match key.as_str() {
                 "enter" | "return" if self.improve_ready() => {
                     self.keep_improved(cx);
@@ -627,7 +627,7 @@ impl SheetView {
             }
         }
         // Suggested routes: Return lays them all, Esc dismisses them.
-        if self.suggesting.is_some() && !self.tool.is_route() {
+        if self.routing.suggesting.is_some() && !self.tool.is_route() {
             match key.as_str() {
                 "enter" | "return" => {
                     self.accept_all_suggestions(cx);
@@ -642,10 +642,10 @@ impl SheetView {
             }
         }
         // Esc lets go of the connections picked in the Connections card.
-        if key == "escape" && !self.picked_connections.is_empty() {
-            self.picked_connections.clear();
+        if key == "escape" && !self.routing.picked_connections.is_empty() {
+            self.routing.picked_connections.clear();
             // The pad the row lit, whose net Route would take instead.
-            self.board_pad = None;
+            self.pcb.pad = None;
             cx.notify();
             return;
         }
@@ -707,14 +707,14 @@ impl SheetView {
             self.via_command(cx);
             return;
         }
-        if !self.board_selection.is_empty() {
+        if !self.pcb.selection.is_empty() {
             let step = if modifiers.alt { 0.1 } else { 0.5 };
             match key.as_str() {
                 "escape" => {
-                    self.board_selection.clear();
-                    self.board_pad = None;
+                    self.pcb.selection.clear();
+                    self.pcb.pad = None;
                     self.net_pick = None;
-                    self.board_drag = BoardDrag::Idle;
+                    self.pcb.drag = BoardDrag::Idle;
                     cx.notify();
                     return;
                 }
@@ -760,9 +760,9 @@ impl SheetView {
                 Tool::Wire { .. } | Tool::NoConnect => self.tool = Tool::Select,
                 _ => {
                     self.selection.clear();
-                    self.board_pad = None;
+                    self.pcb.pad = None;
                     self.net_pick = None;
-                    self.outline_selected = false;
+                    self.pcb.outline_selected = false;
                     self.drag = Drag::Idle;
                     self.viewport.fits = true;
                 }

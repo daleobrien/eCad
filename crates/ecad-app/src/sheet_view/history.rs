@@ -12,13 +12,13 @@ impl SheetView {
     /// A drag, which changes the drawing again and again in one step, calls
     /// [`Self::push_undo`] at its first move instead.
     pub(crate) fn edit(&mut self, change: impl FnOnce(&mut Self) -> bool) -> bool {
-        let (before, dirty) = (self.drawing.clone(), self.dirty);
+        let (before, dirty) = (self.drawing.clone(), self.file.dirty);
         let changed = change(self);
         if changed {
             self.record(Arc::unwrap_or_clone(before));
         } else {
             self.drawing = before;
-            self.dirty = dirty;
+            self.file.dirty = dirty;
         }
         changed
     }
@@ -41,8 +41,8 @@ impl SheetView {
             });
         }
         self.history.push(before);
-        self.dirty = true;
-        self.routability_before = None;
+        self.file.dirty = true;
+        self.routing.routability_before = None;
         self.offered_fix = None;
     }
 
@@ -82,7 +82,7 @@ impl SheetView {
             line.cursor = None;
         }
         self.offered_fix = None;
-        self.dirty = true;
+        self.file.dirty = true;
     }
 
     /// Write the drawing to its file without touching the window title.

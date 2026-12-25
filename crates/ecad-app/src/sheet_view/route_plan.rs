@@ -48,7 +48,7 @@ impl SheetView {
         let width = self.route_width(at);
         let board = self.board_ref();
         let session = Router::new(&self.drawing, &derived.footprints).map(|router| {
-            let start = router.start_at(at, self.route_layer);
+            let start = router.start_at(at, self.routing.layer);
             let style = start
                 .net
                 .and_then(|net| derived.netlist.nets.get(net))
@@ -75,7 +75,7 @@ impl SheetView {
                 topo: Default::default(),
             }
         });
-        self.route_session = session;
+        self.routing.session = session;
     }
 
     /// The last shove a click made, while corners are pending.
@@ -83,13 +83,13 @@ impl SheetView {
         if self.tool.route_points().is_empty() {
             return None;
         }
-        self.route_session.as_ref()?.pushed.last()
+        self.routing.session.as_ref()?.pushed.last()
     }
 
     /// Forget shoves made for corners taken back (Backspace).
     pub(crate) fn drop_stale_pushes(&mut self) {
         let pending = self.tool.route_points().len();
-        if let Some(session) = self.route_session.as_mut() {
+        if let Some(session) = self.routing.session.as_mut() {
             session.pushed.retain(|p| p.pending <= pending);
         }
     }
@@ -99,17 +99,17 @@ impl SheetView {
     pub(crate) fn route_router(&self) -> Option<&Arc<Router>> {
         match self.route_pushed() {
             Some(pushed) => Some(&pushed.router),
-            None => self.route_session.as_ref().map(|s| &s.router),
+            None => self.routing.session.as_ref().map(|s| &s.router),
         }
     }
 
     /// The step from the route's last corner to `to`, if a route is going.
     pub(crate) fn route_step_to(&self, to: Pt) -> Option<Step> {
         let from = *self.tool.route_points().last()?;
-        let session = self.route_session.as_ref()?;
+        let session = self.routing.session.as_ref()?;
         Some(self.route_router()?.step(
             session.start,
-            self.route_layer,
+            self.routing.layer,
             session.width / 2.0,
             from,
             to,
@@ -118,7 +118,7 @@ impl SheetView {
 
     /// The width of the route going, if one is.
     pub(crate) fn route_session_width(&self) -> Option<f64> {
-        self.route_session.as_ref().map(|s| s.width)
+        self.routing.session.as_ref().map(|s| s.width)
     }
 
     /// From `cursor` to the nearest pad of the route's net not yet joined.
@@ -126,7 +126,7 @@ impl SheetView {
         if self.tool.route_points().is_empty() {
             return None;
         }
-        let session = self.route_session.as_ref()?;
+        let session = self.routing.session.as_ref()?;
         let to = session.router.guide(session.start, cursor)?;
         (to.distance(cursor) > 1e-6).then_some((cursor, to))
     }

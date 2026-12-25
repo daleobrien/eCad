@@ -42,7 +42,7 @@ impl SheetView {
         focus_from(FocusInputs {
             has_board: self.board_ref().is_some(),
             board_tool: self.tool.on_board(),
-            board_selected: !self.board_selection.is_empty(),
+            board_selected: !self.pcb.selection.is_empty(),
             in_pcb: self.in_pcb,
         })
     }
@@ -66,10 +66,10 @@ impl SheetView {
                 if self.tool.on_board() {
                     self.tool = Tool::Select;
                 }
-                self.board_selection.clear();
-                self.board_pad = None;
+                self.pcb.selection.clear();
+                self.pcb.pad = None;
                 self.net_pick = None;
-                self.board_drag = BoardDrag::Idle;
+                self.pcb.drag = BoardDrag::Idle;
                 self.in_pcb = false;
             }
         }
@@ -82,7 +82,7 @@ impl SheetView {
     pub(crate) fn item_shown(&self, item: ToolbarItem) -> bool {
         match item {
             ToolbarItem::SaveFootprint | ToolbarItem::SavePart => {
-                self.library_edit.is_none() || self.dirty
+                self.library_edit.is_none() || self.file.dirty
             }
             _ => true,
         }
@@ -146,7 +146,7 @@ impl SheetView {
             ToolbarItem::Via => ItemState::active_if(self.tool.is_via()),
             ToolbarItem::OtherSide => ItemState::enabled_if(self.selected_placements() > 0),
             ToolbarItem::DeleteCopper => {
-                let copper = self.board_selection.len() - self.selected_placements();
+                let copper = self.pcb.selection.len() - self.selected_placements();
                 ItemState::enabled_if(copper > 0)
             }
             ToolbarItem::BoardSettings => {
@@ -156,7 +156,7 @@ impl SheetView {
                 ItemState::active_if(self.activity_open(Activity::Layers) && self.open.layers)
             }
             ToolbarItem::Check => ItemState::active_if(self.activity_open(Activity::Check)),
-            ToolbarItem::ViewFromBelow => ItemState::active_if(self.board_from_below),
+            ToolbarItem::ViewFromBelow => ItemState::active_if(self.pcb.from_below),
             ToolbarItem::DraftPad(kind) => {
                 ItemState::active_if(self.tool.draft() == Some(DraftTool::Pad(kind)))
             }
@@ -182,7 +182,7 @@ impl SheetView {
             board
                 .placements
                 .iter()
-                .filter(|p| self.board_selection.contains(&p.id))
+                .filter(|p| self.pcb.selection.contains(&p.id))
                 .count()
         })
     }

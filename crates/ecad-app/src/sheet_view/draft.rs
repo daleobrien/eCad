@@ -184,7 +184,7 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.drafts.extend(drafts);
         }
-        self.board_selection = ids;
+        self.pcb.selection = ids;
     }
 
     /// The draft nearest `bp` (board millimetres), within picking distance.
@@ -208,14 +208,14 @@ impl SheetView {
             board
                 .drafts
                 .iter()
-                .filter(|d| self.board_selection.contains(&d.id))
+                .filter(|d| self.pcb.selection.contains(&d.id))
                 .count()
         })
     }
 
     /// The draft selected on its own, if one is.
     pub(crate) fn lone_draft(&self) -> Option<&BoardDraft> {
-        let mut ids = self.board_selection.iter();
+        let mut ids = self.pcb.selection.iter();
         let id = *ids.next()?;
         if ids.next().is_some() {
             return None;
@@ -246,7 +246,7 @@ impl SheetView {
         let Some(board) = self.board_ref() else {
             return;
         };
-        let ids = self.board_selection.clone();
+        let ids = self.pcb.selection.clone();
         let Some(footprint) = board.footprint_of(&ids, "Footprint") else {
             return;
         };

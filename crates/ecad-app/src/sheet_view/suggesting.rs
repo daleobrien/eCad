@@ -85,14 +85,15 @@ impl SheetView {
     /// every connection if nothing is selected.
     pub(crate) fn wanted_connections(&self) -> Vec<(End, End)> {
         // Connections picked in the Connections card come first.
-        if !self.picked_connections.is_empty() {
+        if !self.routing.picked_connections.is_empty() {
             let picked: Vec<(End, End)> = self
                 .derived()
                 .connections
                 .list
                 .iter()
                 .filter(|c| {
-                    self.picked_connections
+                    self.routing
+                        .picked_connections
                         .contains(&super::connections_panel::picked(c))
                 })
                 .map(|c| (c.from.clone(), c.to.clone()))
@@ -112,7 +113,7 @@ impl SheetView {
                 .map(|c| (c.from.clone(), c.to.clone()))
                 .collect();
         }
-        let picked = &self.board_selection;
+        let picked = &self.pcb.selection;
         let nets = self.selected_copper_nets();
         self.derived()
             .connections
@@ -141,13 +142,13 @@ impl SheetView {
             self.wanted_without(&replacing, &loaded)
         };
         if wanted.is_empty() {
-            self.lay_note = Some(if replacing.is_empty() {
+            self.routing.lay_note = Some(if replacing.is_empty() {
                 "Nothing to route.".into()
             } else {
                 // Their pads are joined without them: by a pour, say.
                 "Nothing to route: the pads are joined without these tracks. Re-route takes them away.".into()
             });
-            self.suggesting = None;
+            self.routing.suggesting = None;
             cx.notify();
             return;
         }
@@ -165,7 +166,7 @@ impl SheetView {
         let Some(page) = self.drawing.board_page_index() else {
             return Vec::new();
         };
-        let picked = &self.board_selection;
+        let picked = &self.pcb.selection;
         let nets = self.selected_copper_nets();
         let mut without = (*self.drawing).clone();
         for re in replacing {
@@ -194,7 +195,7 @@ impl SheetView {
         replacing: Vec<Reroute>,
         cx: &mut Context<Self>,
     ) {
-        self.lay_note = None;
+        self.routing.lay_note = None;
         // As the first save would, which would drop them.
         self.keep_footprints();
         // Worked out without the copper being replaced.
@@ -227,7 +228,7 @@ impl SheetView {
             (self.route_engine(), None)
         };
         let push = self.pushable();
-        self.lay_note = note;
+        self.routing.lay_note = note;
         self.run_routing(
             label,
             total,
@@ -254,14 +255,14 @@ impl SheetView {
             },
             |view, (), _current, cx| {
                 // Dismissed meanwhile: leave it so.
-                if let Some(s) = view.suggesting.as_mut() {
+                if let Some(s) = view.routing.suggesting.as_mut() {
                     s.stopped();
                 }
                 cx.notify();
             },
             cx,
         );
-        self.suggesting = Some(Suggesting {
+        self.routing.suggesting = Some(Suggesting {
             list: Arc::default(),
             found,
             total,
@@ -275,7 +276,7 @@ impl SheetView {
     /// The suggestions to show: none once the board has changed under
     /// them (they're dropped then).
     pub(crate) fn suggestions_shown(&mut self) -> Arc<Vec<Suggestion>> {
-        let Some(s) = self.suggesting.as_mut() else {
+        let Some(s) = self.routing.suggesting.as_mut() else {
             return Arc::default();
         };
         s.catch_up();
@@ -290,22 +291,22 @@ impl SheetView {
             if s.running {
                 self.stop_routing();
             }
-            self.suggesting = None;
+            self.routing.suggesting = None;
             Arc::default()
         }
     }
 
     /// Put the suggestions away, stopping any still being worked out.
     pub(crate) fn dismiss_suggestions(&mut self) {
-        if self.suggesting.as_ref().is_some_and(|s| s.running) {
+        if self.routing.suggesting.as_ref().is_some_and(|s| s.running) {
             self.stop_routing();
         }
-        self.suggesting = None;
+        self.routing.suggesting = None;
     }
 
     /// The suggestion whose ghost is under `bp` (board millimetres).
     pub(crate) fn suggestion_at(&self, bp: Pt) -> Option<usize> {
-        let s = self.suggesting.as_ref()?;
+        let s = self.routing.suggesting.as_ref()?;
         let board = self.board_ref()?;
         let reach = 4.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
         s.list.iter().position(|suggestion| {
@@ -328,10 +329,10 @@ impl SheetView {
     /// Lay suggestion `index`, and keep showing the rest.
     pub(crate) fn accept_suggestion(&mut self, index: usize) {
         // Laying one changes the board, so the rest stop coming.
-        if self.suggesting.as_ref().is_some_and(|s| s.running) {
+        if self.routing.suggesting.as_ref().is_some_and(|s| s.running) {
             self.stop_routing();
         }
-        let Some(s) = self.suggesting.as_ref() else {
+        let Some(s) = self.routing.suggesting.as_ref() else {
             return;
         };
         let Some(Ok(laying)) = s.list.get(index).map(|x| x.result.clone()) else {
@@ -355,7 +356,7 @@ impl SheetView {
         if replacing.len() < replaced {
             self.trim_after_routing();
         }
-        self.suggesting = Some(Suggesting::settled(
+        self.routing.suggesting = Some(Suggesting::settled(
             rest,
             Arc::downgrade(&self.drawing),
             stroke,
@@ -375,15 +376,15 @@ impl SheetView {
         };
         let re = replacing.remove(i);
         re.take_away(Arc::make_mut(&mut self.drawing), page);
-        self.dirty = true;
+        self.file.dirty = true;
     }
 
     /// Lay every suggestion that found a way, as one undo.
     pub(crate) fn accept_all_suggestions(&mut self, cx: &mut Context<Self>) {
-        if self.suggesting.as_ref().is_some_and(|s| s.running) {
+        if self.routing.suggesting.as_ref().is_some_and(|s| s.running) {
             self.stop_routing();
         }
-        let Some(s) = self.suggesting.take() else {
+        let Some(s) = self.routing.suggesting.take() else {
             return;
         };
         let found = s.list.iter().filter(|x| x.result.is_ok());
@@ -394,13 +395,13 @@ impl SheetView {
             for suggestion in found {
                 self.replace_for(suggestion, &mut replacing);
             }
-            self.dirty = true;
+            self.file.dirty = true;
             lay(Arc::make_mut(&mut self.drawing), &s.list);
         }
         let missed = s.list.len() - routed;
         let pushed =
             super::route_lay::pushed_note(s.list.iter().filter_map(|x| x.result.as_ref().ok()));
-        self.lay_note = Some(match missed {
+        self.routing.lay_note = Some(match missed {
             0 => format!("Routed {routed}{pushed}."),
             n => format!("Routed {routed}{pushed}; {n} couldn't be."),
         });
@@ -419,12 +420,16 @@ impl SheetView {
             .and_then(|b| b.placements.iter().find(|p| p.id == fix.placement))
             .is_some_and(|p| p.locked);
         if locked {
-            self.lay_note =
+            self.routing.lay_note =
                 Some("That footprint is locked: free it in its details to move it.".into());
             cx.notify();
             return;
         }
-        let stroke = self.suggesting.as_ref().and_then(|s| s.stroke.clone());
+        let stroke = self
+            .routing
+            .suggesting
+            .as_ref()
+            .and_then(|s| s.stroke.clone());
         self.push_undo();
         if let Some(page) = self.drawing.board_page_index() {
             let drawing = Arc::make_mut(&mut self.drawing);
@@ -437,7 +442,7 @@ impl SheetView {
                     p.offset += fix.by;
                 }
             }
-            self.dirty = true;
+            self.file.dirty = true;
         }
         let moved: HashSet<Uuid> = [fix.placement].into();
         self.reflow_moved(&moved, cx);
@@ -454,6 +459,7 @@ impl SheetView {
     pub(crate) fn suggest_section(&self, cx: &mut Context<Self>) -> Option<Div> {
         // Route's candidates show their own card.
         let s = self
+            .routing
             .suggesting
             .as_ref()
             .filter(|_| !self.candidates_listed())?;

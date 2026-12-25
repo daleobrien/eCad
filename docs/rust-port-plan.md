@@ -1067,3 +1067,8 @@ Entries up to 2026-12-19 are in
 - Putting a drawing in its file's form took 6 ms for 36Keys, but 75 to 150 ms for the corpus's largest boards, on the window's thread a second after each edit. `SheetView::autosave_aside` does it on another thread, and only writes the file (about 5 ms) on the window's.
 - `save_turn` tells an autosave that something else was saved or shown while it was got ready, and it's then dropped. A change made meanwhile leaves the drawing unsaved, so it's saved again.
 - Save, leaving a drawing and the web version save as before. No saved field. Test in `file_watch/tests.rs`: `an_autosave_got_ready_aside_never_loses_a_later_change`.
+
+### 2026-12-25 — `SheetView`'s state in groups
+
+- 53 of its fields moved into three structs in `state_groups.rs`: `file` (`DrawingFile`: where it's saved and what isn't yet), `pcb` (`BoardView`: what's picked, pointed at and dragged on the board) and `routing` (`Routing`: settings, suggestions and runs). Names lost what the group now says, such as `board_selection`, now `pcb.selection`.
+- Nothing works differently. No saved field, no new tests.

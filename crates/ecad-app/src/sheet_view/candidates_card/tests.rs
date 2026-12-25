@@ -32,9 +32,9 @@ fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
     let view = cx.new(|cx| SheetView::new(drawing, "crossed".into(), None, cx));
     // Whatever this machine's own choices are.
     view.update(cx, |view, _| {
-        view.route_engine = "topo";
-        view.push_aside = false;
-        view.lay_when_done = false;
+        view.routing.engine = "topo";
+        view.routing.push_aside = false;
+        view.routing.lay_when_done = false;
     });
     view
 }
@@ -50,7 +50,7 @@ fn start(view: &Entity<SheetView>, cx: &mut TestAppContext) -> Job {
     view.update(cx, |view, cx| {
         view.ensure_board_footprints();
         view.start_candidates_of(view.wanted_connections(), cx);
-        view.candidates.as_ref().unwrap().job.clone()
+        view.routing.candidates.as_ref().unwrap().job.clone()
     })
 }
 
@@ -101,9 +101,9 @@ fn route_runs_to_its_end_and_shows_the_best(cx: &mut TestAppContext) {
     assert_eq!(names(&job.found()), whole);
     view.update(cx, |view, _| {
         let best = best_first(&job.found())[0];
-        assert_eq!(view.candidates.as_ref().unwrap().shown, Some(best));
-        assert!(view.suggesting.is_some(), "its ghosts are shown");
-        assert!(view.routing_job.is_none());
+        assert_eq!(view.routing.candidates.as_ref().unwrap().shown, Some(best));
+        assert!(view.routing.suggesting.is_some(), "its ghosts are shown");
+        assert!(view.routing.job.is_none());
     });
 }
 
@@ -192,7 +192,7 @@ fn stopped_partway_the_ways_found_stay_and_resume_finds_the_rest(cx: &mut TestAp
         let job = Job::new(asked(view));
         let first = 2 * job.asked().wanted.len();
         *STOP_PAST.lock().unwrap() = Some((first, job.clone()));
-        view.candidates = Some(Candidates {
+        view.routing.candidates = Some(Candidates {
             job: job.clone(),
             running: false,
             complete: false,
@@ -248,7 +248,7 @@ fn stop_pressed_just_as_the_run_ends_resumes_to_the_end(cx: &mut TestAppContext)
     view.update(cx, |view, cx| view.resume_candidates(cx));
     let (running, complete, ..) = card_state(&view, cx);
     assert_eq!((running, complete), (false, true));
-    view.update(cx, |view, _| assert!(view.suggesting.is_some()));
+    view.update(cx, |view, _| assert!(view.routing.suggesting.is_some()));
 }
 
 #[gpui::test]
@@ -259,7 +259,7 @@ fn putting_the_ways_away_stops_the_run(cx: &mut TestAppContext) {
     assert_eq!(job.status().state, State::Stopped);
     // And so does anything else that drops them.
     let job = start(&view, cx);
-    view.update(cx, |view, _| view.candidates = None);
+    view.update(cx, |view, _| view.routing.candidates = None);
     assert_eq!(job.status().state, State::Stopped);
     settle(cx);
     assert_eq!(job.status().ways, 0);
@@ -278,9 +278,9 @@ fn lay_is_one_undo_step(cx: &mut TestAppContext) {
     };
     view.update(cx, |view, cx| {
         view.accept_all_suggestions(cx);
-        assert_eq!(view.lay_note.as_deref(), Some("Routed 2."));
+        assert_eq!(view.routing.lay_note.as_deref(), Some("Routed 2."));
         assert_eq!(view.history.undo.len(), 1);
-        assert!(view.dirty);
+        assert!(view.file.dirty);
         assert!(!view.candidates_listed(), "gone once laid");
         let mut by_hand = (*before).clone();
         assert_eq!(ecad_core::suggest::lay(&mut by_hand, &shown), 2);
@@ -299,7 +299,7 @@ fn lay_is_one_undo_step(cx: &mut TestAppContext) {
 #[gpui::test]
 fn lay_when_done_lays_at_the_end_only(cx: &mut TestAppContext) {
     let view = view(cx);
-    view.update(cx, |view, _| view.lay_when_done = true);
+    view.update(cx, |view, _| view.routing.lay_when_done = true);
     let before = view.update(cx, |view, _| view.drawing.clone());
     let job = start(&view, cx);
     view.update(cx, |view, cx| view.stop_candidates(cx));
@@ -312,9 +312,9 @@ fn lay_when_done_lays_at_the_end_only(cx: &mut TestAppContext) {
     let found = job.found();
     let best = &found[best_first(&found)[0]];
     view.update(cx, |view, _| {
-        assert_eq!(view.lay_note.as_deref(), Some("Routed 2."));
+        assert_eq!(view.routing.lay_note.as_deref(), Some("Routed 2."));
         assert_eq!(view.history.undo.len(), 1);
-        assert!(view.dirty && !view.candidates_listed() && view.suggesting.is_none());
+        assert!(view.file.dirty && !view.candidates_listed() && view.routing.suggesting.is_none());
         let mut by_hand = (*before).clone();
         ecad_core::suggest::lay(&mut by_hand, &best.suggestions);
         assert!(*view.drawing == by_hand);
@@ -327,7 +327,7 @@ fn lay_when_done_lays_at_the_end_only(cx: &mut TestAppContext) {
 #[gpui::test]
 fn lay_when_done_leaves_a_board_changed_meanwhile(cx: &mut TestAppContext) {
     let view = view(cx);
-    view.update(cx, |view, _| view.lay_when_done = true);
+    view.update(cx, |view, _| view.routing.lay_when_done = true);
     start(&view, cx);
     let changed = view.update(cx, |view, _| {
         view.push_undo();
@@ -348,7 +348,7 @@ fn accepting_suggestions_replaces_the_selected_tracks(cx: &mut TestAppContext) {
     let old = view.update(cx, |view, cx| {
         view.accept_all_suggestions(cx);
         let old = view.board_ref().unwrap().tracks[0].id;
-        view.board_selection = [old].into();
+        view.pcb.selection = [old].into();
         view.start_suggest(cx);
         old
     });
@@ -356,7 +356,7 @@ fn accepting_suggestions_replaces_the_selected_tracks(cx: &mut TestAppContext) {
     let before = view.update(cx, |view, _| view.drawing.clone());
     view.update(cx, |view, cx| {
         view.accept_all_suggestions(cx);
-        assert_eq!(view.lay_note.as_deref(), Some("Routed 1."));
+        assert_eq!(view.routing.lay_note.as_deref(), Some("Routed 1."));
         assert_eq!(view.history.undo.len(), 2);
         let tracks = &view.board_ref().unwrap().tracks;
         assert!(tracks.iter().all(|t| t.id != old), "the old one is gone");
@@ -382,16 +382,16 @@ fn moving_the_view_and_saving_it_leaves_the_run_going(cx: &mut TestAppContext) {
         view.note_view();
         view.viewport.zoom = zoom;
         view.note_view();
-        assert!(view.dirty, "there's a view to save");
+        assert!(view.file.dirty, "there's a view to save");
         view.autosave();
-        assert!(!view.dirty);
+        assert!(!view.file.dirty);
         assert!(Arc::ptr_eq(&view.drawing, &before));
         let saved = ecad_core::document::load_drawing(&path).unwrap();
         assert!(saved.view.unwrap().similar(&view.capture_view()));
     };
     view.update(cx, |view, _| {
         view.viewport.fits = false;
-        view.path = Some(path.clone());
+        view.file.path = Some(path.clone());
         pan_and_save(view, 3.0);
     });
     assert_eq!(card_state(&view, cx), (true, false, 0, 1));
@@ -421,11 +421,11 @@ fn the_run_is_drawn_as_it_goes(cx: &mut TestAppContext) {
         found[best_first(&found)[0]].suggestions.clone()
     };
     view.update(cx, |view, cx| {
-        assert!(view.candidates.as_ref().unwrap().running);
+        assert!(view.routing.candidates.as_ref().unwrap().running);
         assert_eq!(*view.routes_shown(), best);
-        assert!(view.suggesting.is_none(), "nothing to lay yet");
+        assert!(view.routing.suggesting.is_none(), "nothing to lay yet");
         view.stop_candidates(cx);
-        assert!(view.suggesting.is_some());
+        assert!(view.routing.suggesting.is_some());
         assert_eq!(*view.routes_shown(), best);
         view.resume_candidates(cx);
         view.dismiss_candidates();

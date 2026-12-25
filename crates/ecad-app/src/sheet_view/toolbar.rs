@@ -379,7 +379,7 @@ impl SheetView {
             cx,
             "route-layer",
             layer_choices(&layers),
-            self.route_layer,
+            self.routing.layer,
             |this, layer, _cx| {
                 this.set_active_layer(ecad_core::BoardLayer::Copper(layer));
             },

@@ -505,7 +505,7 @@ impl SheetView {
 
     /// Whether a drag on the canvas (sheet or board) is under way.
     fn canvas_dragging(&self) -> bool {
-        !matches!(self.drag, Drag::Idle) || !matches!(self.board_drag, BoardDrag::Idle)
+        !matches!(self.drag, Drag::Idle) || !matches!(self.pcb.drag, BoardDrag::Idle)
     }
 }
 

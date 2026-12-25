@@ -120,6 +120,7 @@ mod sheet_panel;
 mod sheet_tabs;
 mod shove_route;
 mod state;
+mod state_groups;
 mod suggesting;
 mod swap_card;
 mod swap_trial;
@@ -159,6 +160,7 @@ use crate::activity::Activity;
 use crate::settings::{palette, ui};
 use crate::text_edit::TextEdit;
 use ecad_core::shape_edit::ShapeField;
+use state_groups::{BoardView, DrawingFile, Routing};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -187,26 +189,12 @@ pub struct SheetView {
     drawing: Arc<Drawing>,
     page_index: usize,
     display_name: String,
-    path: Option<PathBuf>,
-    /// Changes not yet saved to disk (drives autosave).
-    dirty: bool,
-    /// Whether the drawing is saved in the text form (for version
-    /// control) rather than compressed.
-    save_text: bool,
-    autosave_scheduled: bool,
-    /// Moves on when the file is written or another drawing is shown, so an
-    /// autosave got ready before then isn't written after it.
-    save_turn: u64,
-    /// Whether the user is being asked about changes not saved (`leaving.rs`).
-    asked_to_leave: bool,
+    /// Where the drawing is saved, and what of it isn't yet.
+    pub(crate) file: DrawingFile,
     /// What the bar along the bottom says, and whether its time has begun
     /// (`messages.rs`).
     message: Option<messages::Message>,
     message_timed: bool,
-    /// The file as this window last read or wrote it, and whether something
-    /// else has changed it since (`file_watch.rs`).
-    file_mark: Option<ecad_core::file_mark::FileMark>,
-    file_changed: bool,
     focus: FocusHandle,
 
     selection: HashSet<Uuid>,
@@ -250,28 +238,8 @@ pub struct SheetView {
     recent_commands: Vec<String>,
     /// Footprint definitions by the name a placement uses, cached after lookup.
     footprint_cache: ecad_core::footprints::Cache,
-    /// The drawing as the board was last brought in step with it.
-    board_synced: std::sync::Weak<Drawing>,
-    /// Board items (placements) selected by clicking in the PCB.
-    board_selection: HashSet<Uuid>,
-    /// The piece of the selected track picked, if one is.
-    track_piece: Option<TrackPiece>,
-    /// A track's corners as they were when dragging part of it began.
-    track_drag_from: Vec<Pt>,
-    /// The track ends (track, corner) on the via being dragged.
-    via_drag_ends: Vec<(Uuid, usize)>,
-    /// The via in a pad of the footprint pressed, already selected alone:
-    /// letting go without a drag picks it.
-    via_in_pad: Option<Uuid>,
-    board_hover: Option<Uuid>,
-    /// The board's outline is selected (its corners can be dragged), or the
-    /// pointer is over its edge.
-    outline_selected: bool,
-    outline_hover: bool,
-    /// The board is shown as seen from below.
-    board_from_below: bool,
-    /// The pad picked on the PCB, whose net is lit up.
-    board_pad: Option<ecad_core::net_highlight::PadRef>,
+    /// What's picked, pointed at and dragged on the PCB, and how it's seen.
+    pub(crate) pcb: BoardView,
     /// A library part or footprint being edited in place of the drawing,
     /// which it holds meanwhile; and whether closing it asks to discard.
     library_edit: Option<Box<library_edit::LibraryEdit>>,
@@ -280,13 +248,6 @@ pub struct SheetView {
     draft: draft::DraftSettings,
     /// The wire, net label or pin picked on the schematic, whose net is lit.
     net_pick: Option<ecad_core::ItemRef>,
-    /// Which PCB layers show, the one worked on, and how the others look.
-    layers: ecad_core::LayerView,
-    /// The Layers card's groups folded away.
-    layer_groups_folded: HashSet<ecad_core::LayerGroup>,
-    /// The layer shown on its own (⌥-click), and the layers hidden before,
-    /// put back with another ⌥-click.
-    layer_solo: Option<(ecad_core::BoardLayer, HashSet<ecad_core::BoardLayer>)>,
     /// The sheet whose tab's right-click menu is open.
     page_menu: Option<usize>,
     /// What a field of several parts showed when typing into it began
@@ -307,62 +268,23 @@ pub struct SheetView {
     /// What notching a footprint's pads clear of its holes did: the
     /// footprint, and what to say.
     notch_note: Option<(String, String)>,
-    /// The pour picked on the board, whose settings show.
-    picked_pour: Option<Uuid>,
-    /// The keep-out picked on the board, whose settings show.
-    picked_keepout: Option<Uuid>,
     /// The spacing for stitching vias, millimetres.
     stitch_pitch: f64,
     /// Stitching vias suggested for a pour, not yet added.
     stitch_preview: Option<pour_stitch::Suggested>,
-    /// The placement whose suggested nudge shows as a ghost.
-    nudge_shown: Option<Uuid>,
-    /// The Connections card's bundles opened to list their connections, by
-    /// their two footprints' placements.
-    open_bundles: Vec<[Uuid; 2]>,
-    /// Whether the ratsnest draws connections between two footprints as one
-    /// line.
-    bundle_ratsnest: bool,
-    /// Whether the board shades where many connections pass.
-    show_congestion: bool,
-    /// Whether a route in progress shows the new router's ghost.
-    show_topo: bool,
-    /// How the Actions card's last action went, for a few seconds
-    /// (`note_fade.rs`).
-    lay_note: Option<String>,
+    /// Routing the board: its settings, what's suggested, and the runs going.
+    pub(crate) routing: Routing,
     /// Which of the Connections card's lists shows, and how far they're
     /// scrolled: its connections, and the others.
     connections_tab: connections_panel::Tab,
     connections_list: gpui::UniformListScrollHandle,
     connections_scroll: gpui::ScrollHandle,
-    /// The note whose time is running, and how many have been timed.
-    note_timed: Option<String>,
-    note_turn: usize,
-    /// The new router's routes a footprint drag carries, as ghosts.
-    reflow: reflow_live::ReflowState,
-    /// Suggested routes, shown as ghosts until accepted or dismissed.
-    suggesting: Option<suggesting::Suggesting>,
-    /// Ways of routing to compare (P6 candidates), while shown.
-    candidates: Option<candidates_card::Candidates>,
-    /// The board being improved, or improved and not yet kept.
-    improving: Option<improve_card::Improving>,
     /// Comparing with another version (S8 visual diff), while open.
     compare: Option<compare_card::Compare>,
     /// The History card (S8 timeline).
     timeline: timeline_card::Timeline,
     /// Later steps left behind by editing from an earlier one.
     branches: timeline_card::Branches,
-    /// The routing job running away from the screen, if any.
-    routing_job: Option<routing_job::RoutingJob>,
-    /// How many routing jobs have been started, to tell them apart.
-    routing_jobs: u64,
-    /// A stroke to route along, armed by Sketch or being drawn.
-    sketch: Option<guide::Sketch>,
-    /// The ghost of a laid route being dragged to pass somewhere new.
-    nudge: nudge_drag::NudgeState,
-    /// How routable the board was before the last move of a footprint, to
-    /// show what the move changed; cleared by any other change.
-    routability_before: Option<ecad_core::connections::Routability>,
     /// What connecting two interfaces last did.
     interface_note: Option<String>,
     /// A problem's fix shown on the sheet as a ghost (its key, and the
@@ -382,16 +304,12 @@ pub struct SheetView {
     /// Arrange's settings, for several selected parts, and for several
     /// selected footprints on the PCB.
     arrange: arrange_panel::ArrangeSettings,
-    board_arrange: arrange_panel::ArrangeSettings,
     /// A drag that began in the in-place text editor, selecting text.
     text_drag: bool,
-    board_drag: BoardDrag,
     /// The tool in hand, with what it has drawn so far.
     tool: Tool,
     /// Dragging anywhere moves the view, whatever tool is in hand.
     pan_mode: bool,
-    /// The copper layer routes and pours go on.
-    route_layer: CopperLayer,
     /// Whether the mini-toolbar shows over the selection.
     mini_toolbar_on: bool,
     /// Where the click that made the selection landed (sheet mm), and the
@@ -403,27 +321,6 @@ pub struct SheetView {
     pub(crate) layer_look: crate::layer_look::LayerLook,
     /// The colour themes' menu, while it's down.
     pub(crate) theme_menu: Option<theme_menu::ThemeMenu>,
-    /// The id of the routing engine chosen in the Options card.
-    route_engine: &'static str,
-    /// The routing options loosened since the board was last laid again to
-    /// match them (see `rematch_row`).
-    loosened: ecad_core::suggest::Loosened,
-    /// Whether a blocked Route tool step pushes laid copper aside (kept in
-    /// the state folder, see `push_aside`).
-    pub(crate) push_aside: bool,
-    /// Where Swap all's run has got to (see `swap_card`).
-    swap_stage: Arc<std::sync::Mutex<Option<ecad_core::suggest::SwapStage>>>,
-    /// Whether Route lays the best way when its run ends, rather than
-    /// waiting for Lay (kept in the state folder, see `lay_when_done`).
-    pub(crate) lay_when_done: bool,
-    /// What the Route button does (kept in the state folder, see
-    /// `route_choice`).
-    pub(crate) route_choice: crate::route_choice::RouteChoice,
-    /// The connections picked in the Connections card's list, which Route
-    /// routes ahead of the board's selection; empty for none.
-    picked_connections: Vec<connections_panel::Picked>,
-    /// The route going: what it started on and the copper then.
-    route_session: Option<route_plan::RouteSession>,
 
     /// What the window shows of the sheet.
     viewport: Viewport,
@@ -434,9 +331,6 @@ pub struct SheetView {
     page_views: Vec<PageView>,
     /// The last view state captured, to detect changes worth saving.
     view_synced: Option<ViewState>,
-    /// The view as last saved, once this window has saved it; until then
-    /// it's the drawing's own.
-    view_saved: Option<ViewState>,
 
     /// The toolbar layouts for the schematic and the PCB.
     schematic_toolbar: crate::toolbar::Layout,

@@ -194,7 +194,7 @@ impl SheetView {
     /// picked.
     fn board_properties(&mut self, board: &ecad_core::Board, cx: &mut Context<Self>) -> Div {
         let mut content = div().flex().flex_col().gap(px(3.0));
-        let picked = self.board_selection.len();
+        let picked = self.pcb.selection.len();
         // The footprint tool in hand's settings.
         if let Some(tool) = self.draft_tool_details(cx) {
             content = content.child(tool);

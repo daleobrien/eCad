@@ -79,7 +79,7 @@ impl SheetView {
             }
             name
         };
-        self.dirty = true;
+        self.file.dirty = true;
         Arc::make_mut(&mut self.drawing).set_net_props(&name, props);
         true
     }
@@ -130,7 +130,7 @@ impl SheetView {
         if !net.named {
             return self.label_net(part, to);
         }
-        self.dirty = true;
+        self.file.dirty = true;
         let drawing = Arc::make_mut(&mut self.drawing);
         for item in drawing
             .pages
@@ -218,7 +218,7 @@ impl SheetView {
     pub(super) fn new_class_for_net(&mut self, part: Uuid, base: BaseClass) {
         self.push_undo();
         let name = Arc::make_mut(&mut self.drawing).add_net_class(base);
-        self.dirty = true;
+        self.file.dirty = true;
         self.change_net(part, |props| props.class = Some(name));
     }
 

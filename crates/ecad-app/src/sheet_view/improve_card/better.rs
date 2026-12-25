@@ -66,7 +66,7 @@ impl SheetView {
         if self.tool.is_route() || self.board_ref().is_none() {
             return None;
         }
-        let improving = self.improving.as_mut()?;
+        let improving = self.routing.improving.as_mut()?;
         let found = improving.job.found()?;
         let showing = &mut improving.showing;
         let latest = showing
@@ -86,6 +86,7 @@ impl SheetView {
                     this.update(app, |view, cx| {
                         // Put away meanwhile, or another run's by now.
                         let ours = view
+                            .routing
                             .improving
                             .as_mut()
                             .filter(|i| std::ptr::eq(i.job.asked(), job.asked()));
@@ -102,6 +103,6 @@ impl SheetView {
             })
             .detach();
         }
-        self.improving.as_ref()?.showing.better.clone()
+        self.routing.improving.as_ref()?.showing.better.clone()
     }
 }

@@ -39,7 +39,7 @@ impl SheetView {
     /// The nudge shown as a ghost, if it's still suggested: the placement
     /// as it would be, its footprint, and its connections.
     pub(crate) fn placement_ghost(&self) -> Option<PlacementGhost> {
-        let id = self.nudge_shown?;
+        let id = self.pcb.nudge_shown?;
         let found = self.nudge_suggestions();
         let nudge = found.iter().find(|n| n.placement.id == id)?;
         let footprint = self
@@ -59,7 +59,7 @@ impl SheetView {
         }
         for (i, nudge) in found.iter().enumerate() {
             let id = nudge.placement.id;
-            let shown = self.nudge_shown == Some(id);
+            let shown = self.pcb.nudge_shown == Some(id);
             let what = nudge.clone();
             let mut row = div()
                 .id(("nudge-row", i))
@@ -74,7 +74,7 @@ impl SheetView {
                 .child(div().text_sm().child(nudge.text.clone()))
                 .child(quiet(nudge.gain()).truncate())
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.nudge_shown = (this.nudge_shown != Some(id)).then_some(id);
+                    this.pcb.nudge_shown = (this.pcb.nudge_shown != Some(id)).then_some(id);
                     cx.notify();
                 }));
             if shown {
@@ -111,7 +111,7 @@ impl SheetView {
             })
         });
         if changed {
-            self.nudge_shown = None;
+            self.pcb.nudge_shown = None;
         }
         cx.notify();
     }

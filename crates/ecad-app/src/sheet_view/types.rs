@@ -113,7 +113,7 @@ pub(crate) enum BoardDrag {
         recorded: bool,
     },
     /// Sliding piece `index` of track `id` across, from where it was
-    /// (`SheetView::track_drag_from`).
+    /// (`BoardView::track_drag_from`).
     TrackPiece {
         id: Uuid,
         index: usize,
@@ -129,7 +129,7 @@ pub(crate) enum BoardDrag {
         pitch: f64,
     },
     /// Moving via `id` from `from`, pressed at `start`, with the track ends
-    /// on it (`SheetView::via_drag_ends`).
+    /// on it (`BoardView::via_drag_ends`).
     Via {
         id: Uuid,
         start: Pt,

@@ -184,13 +184,13 @@ mod tests {
         view.update(cx, |view, cx| {
             view.push_undo();
             view.autosave();
-            assert!(view.dirty);
+            assert!(view.file.dirty);
             let said = view.message.clone().unwrap();
             assert!(said.text.contains("board.ecad"), "{}", said.text);
             assert!(view.message_bar(false, cx).is_some());
             std::fs::create_dir_all(&dir).unwrap();
             view.autosave();
-            assert!(!view.dirty && view.message.is_none());
+            assert!(!view.file.dirty && view.message.is_none());
 
             // Another problem isn't taken away by a save.
             view.load_path(&dir.join("gone.ecad"), cx);

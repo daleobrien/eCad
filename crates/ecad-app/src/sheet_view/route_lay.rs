@@ -32,7 +32,7 @@ fn layers_at(copper: &BoardCopper, at: Pt, layer: CopperLayer) -> u32 {
 impl SheetView {
     /// Put `laying` on the board (with no undo of its own).
     pub(super) fn put_laying(&mut self, laying: &Laying) {
-        self.dirty = true;
+        self.file.dirty = true;
         put(Arc::make_mut(&mut self.drawing), laying);
     }
 
@@ -45,7 +45,7 @@ impl SheetView {
         else {
             return;
         };
-        let Some(session) = self.route_session.as_ref() else {
+        let Some(session) = self.routing.session.as_ref() else {
             return;
         };
         let Some(to) = session.router.guide(session.start, cursor) else {
@@ -58,9 +58,9 @@ impl SheetView {
         };
         let request = Request {
             from,
-            from_layers: Some(1 << self.route_layer.depth()),
+            from_layers: Some(1 << self.routing.layer.depth()),
             to,
-            to_layers: Some(layers_at(copper, to, self.route_layer)),
+            to_layers: Some(layers_at(copper, to, self.routing.layer)),
             width,
         };
         // Worked out away from the screen; used if the route is still
@@ -84,16 +84,17 @@ impl SheetView {
         // With Push copper aside on, the clicked corners so far go on the
         // board the pushing way is planned on (so nothing is pushed into
         // them), and never move themselves.
-        let pending =
-            (self.push_aside && self.tool.route_points().len() >= 2).then(|| ecad_core::Track {
+        let pending = (self.routing.push_aside && self.tool.route_points().len() >= 2).then(|| {
+            ecad_core::Track {
                 id: session.track,
                 ..ecad_core::Track::new(
-                    self.route_layer,
+                    self.routing.layer,
                     session.width,
                     self.tool.route_points().to_vec(),
                 )
-            });
-        let push = self.push_aside;
+            }
+        });
+        let push = self.routing.push_aside;
         self.run_routing(
             "Routing",
             1,
@@ -127,7 +128,7 @@ impl SheetView {
                         }
                         view.put_laying(&laying);
                     }
-                    Err(_) => view.show_topo = true,
+                    Err(_) => view.routing.show_topo = true,
                 }
                 cx.notify();
             },
@@ -138,7 +139,7 @@ impl SheetView {
     /// Whether Route, Suggest and Tab push copper aside where the engine
     /// finds no way: Push copper aside is on.
     pub(crate) fn pushable(&self) -> bool {
-        self.push_aside
+        self.routing.push_aside
     }
 
     /// The Connections card's Route buttons: lay each of `connections`
@@ -159,15 +160,15 @@ impl SheetView {
         let drawing = self.drawing.clone();
         let footprints = derived.footprints.clone();
         let engine = self.route_engine();
-        let push = self.push_aside;
-        self.lay_note = None;
+        let push = self.routing.push_aside;
+        self.routing.lay_note = None;
         self.run_routing(
             "Routing",
             wanted.len(),
             move |progress| lay_all(&drawing, &footprints, &wanted, (engine, push), progress),
             |view, (layings, failed), current, cx| {
                 if !current {
-                    view.lay_note =
+                    view.routing.lay_note =
                         Some("The board changed while routing, so nothing was laid.".into());
                     cx.notify();
                     return;
@@ -178,7 +179,7 @@ impl SheetView {
                         view.put_laying(laying);
                     }
                 }
-                view.lay_note = Some(routed_note(&layings, &failed));
+                view.routing.lay_note = Some(routed_note(&layings, &failed));
                 cx.notify();
             },
             cx,
@@ -219,7 +220,7 @@ impl SheetView {
         let widen = self.faulty_widenings(&fix);
         let every_widen = self.faulty_widenings(&[]);
         if fix.is_empty() && widen.is_empty() {
-            self.lay_note = Some("Nothing faulty to fix.".into());
+            self.routing.lay_note = Some("Nothing faulty to fix.".into());
             cx.notify();
             return;
         }
@@ -229,13 +230,13 @@ impl SheetView {
         let drawing = (*self.drawing).clone();
         let footprints = derived.footprints.clone();
         let engine = self.route_engine();
-        let push = self.push_aside;
+        let push = self.routing.push_aside;
         let taken: Vec<Uuid> = fix
             .iter()
             .flat_map(|re| re.tracks.iter().chain(&re.vias).copied())
             .collect();
         let count = fix.len();
-        self.lay_note = None;
+        self.routing.lay_note = None;
         self.run_routing(
             "Routing",
             count + wanted.len(),
@@ -266,7 +267,7 @@ impl SheetView {
                 Some((fixed, (widened, crowded), kept, layings, failed))
             },
             move |view, done, current, cx| {
-                view.lay_note = Some(match (done, current) {
+                view.routing.lay_note = Some(match (done, current) {
                     (_, false) => "The board changed while routing, so nothing changed.".into(),
                     (None, true) => "Stopped, so nothing changed.".into(),
                     (Some((fixed, (widened, crowded), kept, layings, failed)), true) => {
@@ -274,8 +275,8 @@ impl SheetView {
                         if widened > 0 || kept.len() < count || !layings.is_empty() {
                             view.push_undo();
                             view.drawing = Arc::new(fixed);
-                            view.dirty = true;
-                            view.board_selection.retain(|id| !taken.contains(id));
+                            view.file.dirty = true;
+                            view.pcb.selection.retain(|id| !taken.contains(id));
                             for laying in &layings {
                                 view.put_laying(laying);
                             }

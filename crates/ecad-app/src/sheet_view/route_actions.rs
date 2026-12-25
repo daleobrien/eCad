@@ -55,7 +55,11 @@ impl SheetView {
             .children(self.candidates_section(cx))
             .children(self.improve_section())
             .children(row)
-            .children(self.swapping_text().or(self.lay_note.clone()).map(quiet))
+            .children(
+                self.swapping_text()
+                    .or(self.routing.lay_note.clone())
+                    .map(quiet),
+            )
             .children(self.suggest_section(cx))
     }
 
@@ -64,14 +68,14 @@ impl SheetView {
         // What would change the board, and so drop what Improve has found, is
         // put away until that's kept or put away; but not the Stop of a job
         // going, or a Sketch already there.
-        let improving = self.improving.is_some();
+        let improving = self.routing.improving.is_some();
         let mut out: Vec<AnyElement> = Vec::new();
         out.extend(self.improve_button(cx));
         out.extend(self.rematch_button(cx));
         if !improving || self.job_going(super::swap_card::SWAPPING) {
             out.extend(self.swap_all_button(cx));
         }
-        if !improving || self.sketch.is_some() {
+        if !improving || self.routing.sketch.is_some() {
             out.extend(self.sketch_icons(cx));
         }
         out.extend(self.tidy_icons(cx));
@@ -94,7 +98,7 @@ impl SheetView {
                 out.push(fix.into_any_element());
             }
         }
-        if !self.picked_connections.is_empty() {
+        if !self.routing.picked_connections.is_empty() {
             let tip = (
                 "Select none".to_string(),
                 "Let go of the connections picked in the list.",
@@ -106,8 +110,8 @@ impl SheetView {
                 tip,
                 cx,
                 |this, cx| {
-                    this.picked_connections.clear();
-                    this.board_pad = None;
+                    this.routing.picked_connections.clear();
+                    this.pcb.pad = None;
                     cx.notify();
                 },
             );
@@ -142,10 +146,10 @@ impl SheetView {
     /// **Sketch** and **Paint layer**, blue while in hand, but not while
     /// suggestions show.
     pub(super) fn sketch_icons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        if self.suggesting.is_some() && !self.candidates_listed() {
+        if self.routing.suggesting.is_some() && !self.candidates_listed() {
             return Vec::new();
         }
-        let brush = self.sketch.as_ref().map(|s| s.brush.is_some());
+        let brush = self.routing.sketch.as_ref().map(|s| s.brush.is_some());
         let look = |painting| match brush == Some(painting) {
             true => Look::Lit,
             false => Look::Plain,

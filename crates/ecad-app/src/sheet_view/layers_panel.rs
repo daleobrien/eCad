@@ -130,7 +130,7 @@ impl SheetView {
     /// the drawing layer while a drawing tool is in hand, otherwise the one
     /// last picked (copper or drawing) as the toolbar and tools now have it.
     pub(crate) fn active_layer(&self) -> BoardLayer {
-        let copper = BoardLayer::Copper(self.route_layer);
+        let copper = BoardLayer::Copper(self.routing.layer);
         let drawing = BoardLayer::of_drawing(self.draft.layer, self.draft.back);
         if self.tool.is_route() {
             return copper;
@@ -138,7 +138,7 @@ impl SheetView {
         if matches!(self.tool.draft(), Some(DraftTool::Shape(_))) {
             return drawing;
         }
-        match self.layers.active {
+        match self.pcb.layers.active {
             BoardLayer::Copper(_) => copper,
             BoardLayer::Front(_) | BoardLayer::Back(_) => drawing,
             other => other,
@@ -149,7 +149,7 @@ impl SheetView {
     pub(crate) fn shown_layers(&self) -> LayerView {
         LayerView {
             active: self.active_layer(),
-            ..self.layers.clone()
+            ..self.pcb.layers.clone()
         }
     }
 
@@ -157,14 +157,14 @@ impl SheetView {
     /// drawing if it's a drawing layer.
     pub(crate) fn set_active_layer(&mut self, layer: BoardLayer) {
         match layer {
-            BoardLayer::Copper(copper) => self.route_layer = copper,
+            BoardLayer::Copper(copper) => self.routing.layer = copper,
             BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => {
                 self.draft.layer = drawing;
                 self.draft.back = matches!(layer, BoardLayer::Back(_));
             }
             _ => return,
         }
-        self.layers.active = layer;
+        self.pcb.layers.active = layer;
     }
 
     /// Every layer the board has, in the panel's order.
@@ -183,21 +183,21 @@ impl SheetView {
     /// pressed again, put back what showed before).
     fn press_layer_eye(&mut self, layer: BoardLayer, alone: bool) {
         if !alone {
-            self.layer_solo = None;
-            self.layers.toggle(layer);
+            self.pcb.layer_solo = None;
+            self.pcb.layers.toggle(layer);
             return;
         }
-        match self.layer_solo.take() {
-            Some((solo, before)) if solo == layer => self.layers.hidden = before,
+        match self.pcb.layer_solo.take() {
+            Some((solo, before)) if solo == layer => self.pcb.layers.hidden = before,
             Some((_, before)) => {
                 let all = self.all_layers();
-                self.layers.solo(layer, &all);
-                self.layer_solo = Some((layer, before));
+                self.pcb.layers.solo(layer, &all);
+                self.pcb.layer_solo = Some((layer, before));
             }
             None => {
                 let all = self.all_layers();
-                let before = self.layers.solo(layer, &all);
-                self.layer_solo = Some((layer, before));
+                let before = self.pcb.layers.solo(layer, &all);
+                self.pcb.layer_solo = Some((layer, before));
             }
         }
     }
@@ -245,7 +245,7 @@ impl SheetView {
             let shown = layer_groups(&copper)
                 .into_iter()
                 .flat_map(|(_, layers)| layers)
-                .filter(|layer| !self.layers.hidden.contains(layer));
+                .filter(|layer| !self.pcb.layers.hidden.contains(layer));
             let dots = shown.fold(div().flex().flex_none().gap(px(3.0)), |dots, layer| {
                 dots.child(self.layer_dot(layer, layer == active, cx))
             });
@@ -254,7 +254,7 @@ impl SheetView {
         let mut content = card().gap(px(1.0)).child(heading);
         for (group, layers) in layer_groups(&copper) {
             content = content.child(self.layer_group_row(group, &layers, cx));
-            if self.layer_groups_folded.contains(&group) {
+            if self.pcb.layer_groups_folded.contains(&group) {
                 continue;
             }
             for layer in layers {
@@ -310,11 +310,11 @@ impl SheetView {
         layers: &[BoardLayer],
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let folded = self.layer_groups_folded.contains(&group);
+        let folded = self.pcb.layer_groups_folded.contains(&group);
         let marker = if folded { "▸" } else { "▾" };
         let any_shown = layers
             .iter()
-            .any(|layer| !self.layers.hidden.contains(layer));
+            .any(|layer| !self.pcb.layers.hidden.contains(layer));
         let all = layers.to_vec();
         let group_eye = div()
             .id(("layer-group-eye", group as usize))
@@ -333,8 +333,8 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     cx.stop_propagation();
-                    this.layer_solo = None;
-                    this.layers.toggle_all(&all);
+                    this.pcb.layer_solo = None;
+                    this.pcb.layers.toggle_all(&all);
                     cx.notify();
                 }),
             );
@@ -357,8 +357,8 @@ impl SheetView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                    if !this.layer_groups_folded.remove(&group) {
-                        this.layer_groups_folded.insert(group);
+                    if !this.pcb.layer_groups_folded.remove(&group) {
+                        this.pcb.layer_groups_folded.insert(group);
                     }
                     cx.notify();
                 }),
@@ -370,8 +370,9 @@ impl SheetView {
     fn layer_row(&self, layer: BoardLayer, active: bool, cx: &Context<Self>) -> Stateful<Div> {
         let key = layer.order();
         let id = format!("layer-{}-{}", key.0, key.1);
-        let shown = !self.layers.hidden.contains(&layer);
+        let shown = !self.pcb.layers.hidden.contains(&layer);
         let solo = self
+            .pcb
             .layer_solo
             .as_ref()
             .is_some_and(|(solo, _)| *solo == layer);
@@ -451,7 +452,7 @@ impl SheetView {
     /// unless they're to be kept.
     pub(crate) fn copper_look(&self) -> CopperLook {
         CopperLook {
-            flipped: self.board_from_below && !self.layer_look.keep_colours,
+            flipped: self.pcb.from_below && !self.layer_look.keep_colours,
             opaque: self.layer_look.opaque,
             theme: self.layer_look.theme,
         }

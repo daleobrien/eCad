@@ -138,7 +138,7 @@ impl SheetView {
     }
 
     pub(super) fn page_mut(&mut self) -> Option<&mut Page> {
-        self.dirty = true;
+        self.file.dirty = true;
         let index = self.page_index;
         Arc::make_mut(&mut self.drawing).pages.get_mut(index)
     }

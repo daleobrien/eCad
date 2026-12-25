@@ -48,8 +48,8 @@ impl SheetView {
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.layer_count = count;
-            if !board.layers().contains(&self.route_layer) {
-                self.route_layer = CopperLayer::Top;
+            if !board.layers().contains(&self.routing.layer) {
+                self.routing.layer = CopperLayer::Top;
             }
         }
         cx.notify();

@@ -198,7 +198,7 @@ impl SheetView {
     /// Arrange's settings for the schematic, or for the PCB (`board`).
     fn arrange_settings_mut(&mut self, board: bool) -> &mut ArrangeSettings {
         if board {
-            &mut self.board_arrange
+            &mut self.pcb.arrange
         } else {
             &mut self.arrange
         }
@@ -206,7 +206,7 @@ impl SheetView {
 
     fn arrange_settings(&self, board: bool) -> &ArrangeSettings {
         if board {
-            &self.board_arrange
+            &self.pcb.arrange
         } else {
             &self.arrange
         }
@@ -577,7 +577,7 @@ impl SheetView {
         }
         let board = match self.focus() {
             Focus::Schematic if self.arrange.open && self.selected_parts().len() >= 2 => false,
-            Focus::Board if self.board_arrange.open && self.board_selection.len() >= 2 => true,
+            Focus::Board if self.pcb.arrange.open && self.pcb.selection.len() >= 2 => true,
             _ => return None,
         };
         let ghosts = self
@@ -645,7 +645,7 @@ impl SheetView {
         let mut placements: Vec<(BoardPlacement, Rect)> = board
             .placements
             .iter()
-            .filter(|p| self.board_selection.contains(&p.id))
+            .filter(|p| self.pcb.selection.contains(&p.id))
             .map(|p| {
                 let bounds = match self.footprint_cache.get(&p.footprint) {
                     Some(Some(footprint)) => footprint.placed_bounds(p),

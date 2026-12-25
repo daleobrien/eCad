@@ -13,7 +13,7 @@ use ecad_core::{Board, Track, Via};
 impl SheetView {
     /// The via or track selected on its own, if one is.
     fn lone_copper(&self, board: &Board) -> Option<Uuid> {
-        let mut ids = self.board_selection.iter();
+        let mut ids = self.pcb.selection.iter();
         let id = *ids.next()?;
         if ids.next().is_some() {
             return None;

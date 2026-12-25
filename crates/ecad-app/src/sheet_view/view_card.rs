@@ -114,9 +114,9 @@ impl SheetView {
             cx,
             "layer-mode",
             choices,
-            self.layers.mode,
+            self.pcb.layers.mode,
             |this, mode, _| {
-                this.layers.mode = mode;
+                this.pcb.layers.mode = mode;
             },
         );
         option_row("Others", pick)

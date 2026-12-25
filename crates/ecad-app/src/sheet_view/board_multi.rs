@@ -95,7 +95,7 @@ impl SheetView {
             return false;
         }
         let rotation = deg.to_radians().rem_euclid(std::f64::consts::TAU);
-        let selection = self.board_selection.clone();
+        let selection = self.pcb.selection.clone();
         let mut changed = false;
         if let Some(board) = self.board_mut() {
             for p in board

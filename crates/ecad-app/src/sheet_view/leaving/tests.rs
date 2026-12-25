@@ -52,7 +52,9 @@ fn a_drawing_with_a_file_is_saved_without_asking(cx: &mut TestAppContext) {
     start_new(&view, cx);
     assert!(!cx.has_pending_prompt());
     assert_eq!(width(&path), 555.0);
-    view.update(cx, |view, _| assert!(view.path.is_none() && !view.dirty));
+    view.update(cx, |view, _| {
+        assert!(view.file.path.is_none() && !view.file.dirty)
+    });
 }
 
 #[gpui::test]

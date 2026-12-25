@@ -92,7 +92,7 @@ impl SheetView {
     }
 
     pub(crate) fn board_mut(&mut self) -> Option<&mut ecad_core::Board> {
-        self.dirty = true;
+        self.file.dirty = true;
         let index = self.page_index;
         Arc::make_mut(&mut self.drawing)
             .pages
@@ -108,7 +108,7 @@ impl SheetView {
             (sheet.x - board.origin.x) / board.scale,
             (sheet.y - board.origin.y) / board.scale,
         );
-        Some(if self.board_from_below {
+        Some(if self.pcb.from_below {
             board.seen_from_below(p)
         } else {
             p
@@ -172,10 +172,10 @@ impl SheetView {
     }
 
     pub(crate) fn rotate_board_selection(&mut self, cx: &mut Context<Self>) {
-        if self.board_selection.is_empty() {
+        if self.pcb.selection.is_empty() {
             return;
         }
-        let ids = self.board_selection.clone();
+        let ids = self.pcb.selection.clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.turn_items(&ids, std::f64::consts::FRAC_PI_2);
@@ -187,10 +187,10 @@ impl SheetView {
     }
 
     pub(crate) fn nudge_board_selection(&mut self, d: Pt, cx: &mut Context<Self>) {
-        if self.board_selection.is_empty() {
+        if self.pcb.selection.is_empty() {
             return;
         }
-        let ids = self.board_selection.clone();
+        let ids = self.pcb.selection.clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.move_items(&ids, d);
@@ -200,10 +200,10 @@ impl SheetView {
     }
 
     pub(crate) fn flip_board_selection(&mut self, cx: &mut Context<Self>) {
-        if self.board_selection.is_empty() {
+        if self.pcb.selection.is_empty() {
             return;
         }
-        let ids = self.board_selection.clone();
+        let ids = self.pcb.selection.clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.flip_items(&ids);
@@ -250,16 +250,16 @@ impl SheetView {
             cx.notify();
             return;
         }
-        if self.board_selection.is_empty() {
+        if self.pcb.selection.is_empty() {
             return;
         }
-        let ids = self.board_selection.clone();
+        let ids = self.pcb.selection.clone();
         let removed = self.edit(|this| {
             this.board_mut()
                 .is_some_and(|board| !board.delete_items(&ids).is_empty())
         });
         if removed {
-            self.board_selection.clear();
+            self.pcb.selection.clear();
         }
         cx.notify();
     }

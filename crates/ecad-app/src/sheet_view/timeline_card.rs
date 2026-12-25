@@ -90,15 +90,16 @@ impl SheetView {
     /// so not on every draw.
     pub(crate) fn list_versions(&mut self) {
         let listed = self.timeline.versions.as_ref();
-        if listed.is_some_and(|(path, _)| *path == self.path) {
+        if listed.is_some_and(|(path, _)| *path == self.file.path) {
             return;
         }
         let versions = self
+            .file
             .path
             .as_deref()
             .map(|p| diff::versions(p, VERSIONS))
             .unwrap_or_default();
-        self.timeline.versions = Some((self.path.clone(), versions));
+        self.timeline.versions = Some((self.file.path.clone(), versions));
     }
 
     /// The saved versions listed.
@@ -138,7 +139,8 @@ impl SheetView {
 
     /// Bring saved version `index` in as a step.
     fn open_version_as_step(&mut self, index: usize, cx: &mut Context<Self>) {
-        let (Some(path), Some(version)) = (self.path.clone(), self.versions().get(index).cloned())
+        let (Some(path), Some(version)) =
+            (self.file.path.clone(), self.versions().get(index).cloned())
         else {
             return;
         };
@@ -149,9 +151,9 @@ impl SheetView {
                 self.push_undo();
                 self.drawing = Arc::new(drawing);
                 self.after_history();
-                self.lay_note = None;
+                self.routing.lay_note = None;
             }
-            Err(error) => self.lay_note = Some(format!("{error:#}")),
+            Err(error) => self.routing.lay_note = Some(format!("{error:#}")),
         }
         cx.notify();
     }
@@ -165,7 +167,7 @@ impl SheetView {
                 .upgrade()
                 .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
             let dragging =
-                !matches!(self.drag, Drag::Idle) || !matches!(self.board_drag, BoardDrag::Idle);
+                !matches!(self.drag, Drag::Idle) || !matches!(self.pcb.drag, BoardDrag::Idle);
             if same || dragging {
                 return said.clone();
             }

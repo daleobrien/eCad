@@ -177,7 +177,7 @@ impl SheetView {
     /// The suggested vias to show, with their size, when the pour they're
     /// for is picked.
     pub(crate) fn stitch_shown(&self) -> Option<(Vec<Pt>, f64)> {
-        let suggested = self.suggested(self.picked_pour?)?;
+        let suggested = self.suggested(self.pcb.picked_pour?)?;
         Some((suggested.points.clone(), self.stitch_via().0))
     }
 }

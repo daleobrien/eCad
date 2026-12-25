@@ -32,7 +32,7 @@ pub(crate) enum Tool {
     /// drops it; `shown` while the pointer is over the sheet.
     Place { kind: PrimitiveKind, shown: bool },
     /// Routing a track, in board millimetres. What it started on and the
-    /// copper then are in `SheetView::route_session`.
+    /// copper then are in `Routing::session`.
     Route(Stroke),
     /// Drawing the outline of a pour, or of a keep-out.
     Outline { keepout: bool, line: Stroke },

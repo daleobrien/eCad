@@ -73,8 +73,8 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.keepouts.push(keepout);
         }
-        self.picked_pour = None;
-        self.picked_keepout = Some(id);
+        self.pcb.picked_pour = None;
+        self.pcb.picked_keepout = Some(id);
         self.show_properties();
         cx.notify();
     }
@@ -129,7 +129,7 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.keepouts.retain(|k| k.id != id);
         }
-        self.picked_keepout = None;
+        self.pcb.picked_keepout = None;
         cx.notify();
     }
 
@@ -168,7 +168,7 @@ impl SheetView {
         board: &Board,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        let id = self.picked_keepout?;
+        let id = self.pcb.picked_keepout?;
         let keepout = board.keepouts.iter().find(|k| k.id == id)?;
         let kept = format!("Keeps out {}", keepout.keeps_out());
         let (mut card, open) = self.details_card("keepout-card", "Keep-out", None, Some(kept), cx);

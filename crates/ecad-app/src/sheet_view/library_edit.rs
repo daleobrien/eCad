@@ -152,7 +152,7 @@ impl SheetView {
             self.end_library_edit(cx);
         }
         // Your drawing is saved as it is, before it's put aside.
-        if self.path.is_some() && self.dirty {
+        if self.file.path.is_some() && self.file.dirty {
             self.autosave();
         }
         self.drawing = self.drawing_to_save();
@@ -161,9 +161,9 @@ impl SheetView {
             kind,
             title: title.clone(),
             drawing: std::mem::replace(&mut self.drawing, Arc::new(drawing)),
-            path: self.path.take(),
+            path: self.file.path.take(),
             display_name: std::mem::replace(&mut self.display_name, format!("Editing {title}")),
-            dirty: std::mem::take(&mut self.dirty),
+            dirty: std::mem::take(&mut self.file.dirty),
             history: std::mem::take(&mut self.history),
             view,
         };
@@ -232,9 +232,9 @@ impl SheetView {
         };
         let edit = *edit;
         self.drawing = edit.drawing;
-        self.path = edit.path;
+        self.file.path = edit.path;
         self.display_name = edit.display_name;
-        self.dirty = edit.dirty;
+        self.file.dirty = edit.dirty;
         self.history = edit.history;
         self.clear_for_drawing();
         self.apply_view_state(&edit.view);
@@ -245,7 +245,7 @@ impl SheetView {
 
     /// Close, asking first if there are changes not saved.
     pub(crate) fn close_library_edit(&mut self, cx: &mut Context<Self>) {
-        if self.dirty {
+        if self.file.dirty {
             self.edit_close_confirm = true;
             cx.notify();
         } else {
@@ -303,13 +303,13 @@ impl SheetView {
                     // are asked about when the edit closes.
                     edit.dirty = true;
                     let own = edit.path.as_ref();
-                    let safe = own.filter(|p| !ecad_core::file_mark::changed(p, self.file_mark));
+                    let safe = own.filter(|p| !ecad_core::file_mark::changed(p, self.file.mark));
                     let saved = safe.and_then(|path| {
                         let drawing = edit.drawing.as_ref();
-                        ecad_core::document::save_drawing_as(drawing, path, self.save_text).ok()
+                        ecad_core::document::save_drawing_as(drawing, path, self.file.as_text).ok()
                     });
                     if saved.is_some() {
-                        self.file_mark = saved;
+                        self.file.mark = saved;
                         edit.dirty = false;
                     }
                 }
@@ -335,7 +335,7 @@ impl SheetView {
                 *original = saved;
             }
         }
-        self.dirty = false;
+        self.file.dirty = false;
         self.library.entries = None;
         cx.notify();
     }
@@ -344,7 +344,7 @@ impl SheetView {
     /// Save and Close (or, closing with changes, Discard and Keep Editing).
     pub(crate) fn library_edit_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let edit = self.library_edit.as_ref()?;
-        let state = if self.dirty { " (changed)" } else { "" };
+        let state = if self.file.dirty { " (changed)" } else { "" };
         let mut bar = div()
             .absolute()
             .bottom(px(0.0))
@@ -387,7 +387,7 @@ impl SheetView {
                 ));
         } else {
             // Save shows only once there is something to save.
-            if self.dirty {
+            if self.file.dirty {
                 bar = bar.child(action_button(cx, "edit-save", "Save", true, |this, cx| {
                     this.save_library_edit(cx)
                 }));

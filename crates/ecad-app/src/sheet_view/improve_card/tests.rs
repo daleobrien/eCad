@@ -26,9 +26,9 @@ fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
     drawing.footprints = imported.footprints.into_iter().collect();
     let view = cx.new(|cx| SheetView::new(drawing, "crossed".into(), None, cx));
     view.update(cx, |view, _| {
-        view.route_engine = "topo";
-        view.lay_when_done = false;
-        view.route_choice = RouteChoice {
+        view.routing.engine = "topo";
+        view.routing.lay_when_done = false;
+        view.routing.choice = RouteChoice {
             until: Until::Improve,
             pins: true,
             ..RouteChoice::default()
@@ -48,7 +48,7 @@ fn start(view: &Entity<SheetView>, cx: &mut TestAppContext) -> ImproveJob {
     view.update(cx, |view, cx| {
         assert!(view.can_improve());
         view.start_route(cx);
-        view.improving.as_ref().unwrap().job.clone()
+        view.routing.improving.as_ref().unwrap().job.clone()
     })
 }
 
@@ -57,7 +57,7 @@ fn card_state(view: &Entity<SheetView>, cx: &mut TestAppContext) -> (bool, bool,
     view.update(cx, |view, cx| {
         let buttons = view.improve_buttons(cx).map_or(0, |b| b.len());
         assert!(view.improve_section().is_some());
-        let improving = view.improving.as_ref().unwrap();
+        let improving = view.routing.improving.as_ref().unwrap();
         (improving.running, improving.complete, buttons)
     })
 }
@@ -75,11 +75,16 @@ fn it_runs_to_its_end_and_keep_is_one_undo_step(cx: &mut TestAppContext) {
         assert!(*view.drawing == *before, "nothing changes until it's kept");
         assert!(view.improve_ready());
         view.keep_improved(cx);
-        assert!(view.improving.is_none());
-        assert!(view.dirty);
+        assert!(view.routing.improving.is_none());
+        assert!(view.file.dirty);
         assert_eq!(view.history.undo.len(), 1);
         assert!(view.derived().connections.list.is_empty());
-        assert!(view.lay_note.as_deref().unwrap().starts_with("Improved: 2"));
+        assert!(view
+            .routing
+            .lay_note
+            .as_deref()
+            .unwrap()
+            .starts_with("Improved: 2"));
         view.undo();
         assert!(*view.drawing == *before);
     });
@@ -123,7 +128,7 @@ fn a_better_board_found_while_one_is_shown_takes_its_place(cx: &mut TestAppConte
     let earlier = Arc::new((*found).clone());
     view.update(cx, |view, _| {
         let footprints = job.asked().footprints.clone();
-        let improving = view.improving.as_mut().unwrap();
+        let improving = view.routing.improving.as_mut().unwrap();
         improving.showing = better::Showing::of(earlier.clone(), footprints);
     });
     let shown = |view: &Entity<SheetView>, cx: &mut TestAppContext| {
@@ -159,17 +164,21 @@ fn stopped_it_can_carry_on(cx: &mut TestAppContext) {
 #[gpui::test]
 fn combining_says_what_it_is_at_and_is_kept_the_same_way(cx: &mut TestAppContext) {
     let view = view(cx);
-    view.update(cx, |view, _| view.route_choice.until = Until::Combine);
+    view.update(cx, |view, _| view.routing.choice.until = Until::Combine);
     let job = start(&view, cx);
     assert_eq!(job.asked().effort, Effort::Thorough);
     let doing = |view: &Entity<SheetView>, cx: &mut TestAppContext| {
-        view.update(cx, |view, _| view.improving.as_ref().unwrap().doing())
+        view.update(cx, |view, _| {
+            view.routing.improving.as_ref().unwrap().doing()
+        })
     };
     assert_eq!(doing(&view, cx), "Trying every way", "not begun");
     settle(cx);
     assert_eq!(card_state(&view, cx), (false, true, 2), "Keep and \u{d7}");
     assert_eq!(doing(&view, cx), "Combining the best");
-    let stages = view.update(cx, |view, _| view.improving.as_ref().unwrap().stages());
+    let stages = view.update(cx, |view, _| {
+        view.routing.improving.as_ref().unwrap().stages()
+    });
     assert_eq!(stages.len(), 3);
     assert!(stages.iter().all(|stage| stage.over));
     view.update(cx, |view, cx| {
@@ -182,11 +191,11 @@ fn combining_says_what_it_is_at_and_is_kept_the_same_way(cx: &mut TestAppContext
 #[gpui::test]
 fn with_lay_when_done_the_better_board_is_kept_at_the_end(cx: &mut TestAppContext) {
     let view = view(cx);
-    view.update(cx, |view, _| view.lay_when_done = true);
+    view.update(cx, |view, _| view.routing.lay_when_done = true);
     start(&view, cx);
     settle(cx);
     view.update(cx, |view, _| {
-        assert!(view.improving.is_none());
+        assert!(view.routing.improving.is_none());
         assert!(view.derived().connections.list.is_empty());
         assert_eq!(view.history.undo.len(), 1);
     });
@@ -201,7 +210,7 @@ fn a_save_leaves_it_running_and_an_edit_drops_it(cx: &mut TestAppContext) {
         let drawing = Arc::make_mut(&mut view.drawing);
         drawing.view = Some(Default::default());
         view.check_improving();
-        assert!(view.improving.is_some());
+        assert!(view.routing.improving.is_some());
     });
     settle(cx);
     assert_eq!(job.status().state, State::Done);
@@ -215,11 +224,11 @@ fn a_save_leaves_it_running_and_an_edit_drops_it(cx: &mut TestAppContext) {
         let edited = view.drawing.clone();
         // Even before the window is drawn again.
         view.keep_improved(cx);
-        assert!(view.improving.is_none());
+        assert!(view.routing.improving.is_none());
         assert!(Arc::ptr_eq(&view.drawing, &edited));
-        assert!(view.routing_job.is_none());
+        assert!(view.routing.job.is_none());
         assert_eq!(
-            view.lay_note.as_deref(),
+            view.routing.lay_note.as_deref(),
             Some("The board changed, so Route was dropped.")
         );
     });
@@ -237,14 +246,14 @@ fn an_edit_that_drops_a_better_board_says_so_after_its_own_note(cx: &mut TestApp
         let drawing = Arc::make_mut(&mut view.drawing);
         let board = drawing.pages[page].board.as_mut().unwrap();
         board.placements[0].offset.x += 1.0;
-        view.lay_note = Some("Moved.".into());
+        view.routing.lay_note = Some("Moved.".into());
         view.check_improving();
-        assert!(view.improving.is_none());
+        assert!(view.routing.improving.is_none());
         let said = "Moved. The board changed, so the better one Route found was dropped.";
-        assert_eq!(view.lay_note.as_deref(), Some(said));
+        assert_eq!(view.routing.lay_note.as_deref(), Some(said));
         // Said once.
         view.check_improving();
-        assert_eq!(view.lay_note.as_deref(), Some(said));
+        assert_eq!(view.routing.lay_note.as_deref(), Some(said));
     });
 }
 
@@ -254,19 +263,24 @@ fn shorten_runs_in_the_card_and_leaves_hand_drawn_tracks(cx: &mut TestAppContext
     view.update(cx, |view, cx| {
         assert!(!view.can_better() && !view.can_trim());
         view.start_shorten(cx);
-        assert!(view.improving.is_none(), "no routes yet");
-        assert!(view.lay_note.as_deref().unwrap().starts_with("Nothing to"));
+        assert!(view.routing.improving.is_none(), "no routes yet");
+        assert!(view
+            .routing
+            .lay_note
+            .as_deref()
+            .unwrap()
+            .starts_with("Nothing to"));
     });
     start(&view, cx);
     settle(cx);
     view.update(cx, |view, cx| view.keep_improved(cx));
     let track = view.update(cx, |view, cx| {
         let track = view.board_ref().unwrap().routes[0].tracks[0];
-        view.board_selection = HashSet::from([track]);
+        view.pcb.selection = HashSet::from([track]);
         assert!(view.can_better() && view.can_trim());
         view.start_shorten(cx);
         assert!(!view.can_better() && !view.can_trim(), "a run is listed");
-        let improving = view.improving.as_ref().unwrap();
+        let improving = view.routing.improving.as_ref().unwrap();
         let only = improving.job.asked().shorten.clone().unwrap().only;
         assert_eq!(only, Some(HashSet::from([track])));
         track
@@ -281,7 +295,7 @@ fn shorten_runs_in_the_card_and_leaves_hand_drawn_tracks(cx: &mut TestAppContext
         let drawn = board.tracks.iter_mut().find(|t| t.id == track).unwrap();
         drawn.width += 0.05;
         view.start_shorten(cx);
-        assert!(view.improving.is_none(), "changed by hand");
+        assert!(view.routing.improving.is_none(), "changed by hand");
     });
 }
 
@@ -292,13 +306,13 @@ fn route_and_improve_take_each_others_place(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.ensure_board_footprints();
         view.start_candidates_of(view.wanted_connections(), cx);
-        assert!(view.improving.is_none() && view.candidates_listed());
+        assert!(view.routing.improving.is_none() && view.candidates_listed());
     });
     assert_eq!(job.status().state, State::Stopped);
     settle(cx);
     let job = start(&view, cx);
     view.update(cx, |view, _| {
-        assert!(!view.candidates_listed() && view.suggesting.is_none());
+        assert!(!view.candidates_listed() && view.routing.suggesting.is_none());
         view.dismiss_improve();
     });
     assert_eq!(job.status().state, State::Stopped);

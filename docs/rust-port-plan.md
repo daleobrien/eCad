@@ -2948,3 +2948,10 @@ history.
 
 - It takes the wasm from 19.5 MB to 18.0, but what a visitor downloads grows by 2 to 3%, and routing is at best about 5% faster. The numbers are in `docs/web_plan.md`.
 - `make web` is unchanged. No saved field.
+
+### 2026-12-25 — A drawing opens fitted to the window
+
+- Every sheet starts fitted when a drawing is opened, in a new window or the same one, rather than at its saved zoom and pan (`SheetView::open_view_state`). The page, panels and selection still come back.
+- Fit, with nothing picked, now shows what's drawn on the sheet and not its border and title block (`content_area`); an empty sheet shows whole. The area is worked out when the fit begins, so editing doesn't move the view.
+- Closing a library edit still goes back to the zoom you had (`apply_view_state`), and each sheet keeps its zoom while the drawing is open.
+- No saved field: the zoom and pan are still saved, but not used on opening. Tests in `edit_tests.rs`: `a_drawing_opens_fitted_to_the_window`, `fitting_shows_whats_drawn_not_the_title_block`.

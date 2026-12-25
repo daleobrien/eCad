@@ -1,6 +1,6 @@
 //! The editor's view of a drawing — page, each sheet's zoom and pan, open
-//! panels, folded library folders and selection — saved with the file so that reopening it
-//! looks just as it was left.
+//! panels, folded library folders and selection — saved with the file. Reopening it
+//! looks as it was left, but with each sheet fitted to the window.
 
 use super::*;
 use crate::focus::Focus;
@@ -150,7 +150,7 @@ impl SheetView {
             caret_blink: None,
         };
         if let Some(state) = saved {
-            this.apply_view_state(&state);
+            this.open_view_state(&state);
         }
         this
     }
@@ -173,7 +173,7 @@ impl SheetView {
     }
 
     /// Zoom to fit: the selection if there is one (on the PCB, the board),
-    /// otherwise the whole sheet. Pressing Fit again with the same selection
+    /// otherwise everything drawn on the sheet. Pressing Fit again with the same selection
     /// goes back to the view from before the fit, even after zooming or
     /// panning in between. With a different selection it fits that instead,
     /// and going back still returns to the view from before the first fit.
@@ -196,7 +196,10 @@ impl SheetView {
         };
         match target {
             Some(r) => self.zoom_to_rect(r),
-            None => self.viewport.fits = true,
+            None => {
+                self.viewport.fits = true;
+                self.viewport.fitted = None;
+            }
         }
         self.viewport.before_fit = Some(FitUndo {
             before,
@@ -256,6 +259,36 @@ impl SheetView {
             .filter(|part| self.selection.contains(&part.id))
             .map(|part| part.bounds())
             .reduce(|a, b| a.union(b))
+    }
+
+    /// The area everything drawn on the shown sheet covers, the board too,
+    /// but not the sheet's border and title block. The whole sheet if it's
+    /// empty.
+    pub(crate) fn content_area(&self) -> Rect {
+        let page = self.drawing.pages.get(self.page_index);
+        let parts = page.into_iter().flat_map(|page| &page.parts);
+        let board = page.and_then(|page| page.board.as_ref());
+        parts
+            .filter(|part| part.visible_items().next().is_some())
+            .map(|part| part.bounds())
+            .chain(board.map(|board| board.frame()))
+            .reduce(|a, b| a.union(b))
+            .unwrap_or_else(|| {
+                let sheet = self.drawing.sheet_size;
+                Rect::new(0.0, 0.0, sheet.0, sheet.1)
+            })
+    }
+
+    /// Zoom and pan so everything drawn on the sheet shows between the
+    /// panels: the area it covered when the fit began.
+    pub(crate) fn fit_content(&mut self) {
+        let area = match self.viewport.fitted {
+            Some((page, area)) if page == self.page_index => area,
+            _ => self.content_area(),
+        };
+        self.zoom_to_rect(area);
+        self.viewport.fits = true;
+        self.viewport.fitted = Some((self.page_index, area));
     }
 
     /// Show `r` (sheet millimetres) as large as it fits, centred.
@@ -323,7 +356,7 @@ impl SheetView {
     }
 
     /// The sheet millimetre at the centre of the visible area.
-    fn centre_model(&self) -> [f64; 2] {
+    pub(crate) fn centre_model(&self) -> [f64; 2] {
         model_at_screen(
             self.viewport.ox,
             self.viewport.oy,
@@ -451,6 +484,7 @@ impl SheetView {
     /// fitted to the window if it has none yet. The pan is applied on the next
     /// render.
     pub(crate) fn recall_page_view(&mut self) {
+        self.viewport.fitted = None;
         let view = self
             .page_views
             .get(self.page_index)
@@ -465,6 +499,14 @@ impl SheetView {
             self.viewport.restore_centre = None;
         }
         self.viewport.before_fit = None;
+    }
+
+    /// Show a drawing just opened as it was saved, but with every sheet
+    /// fitted to the window rather than at its saved zoom and pan.
+    pub(crate) fn open_view_state(&mut self, state: &ViewState) {
+        self.apply_view_state(state);
+        self.page_views.clear();
+        self.recall_page_view();
     }
 
     /// Restore the view saved in a drawing. The pan is kept as a sheet point and

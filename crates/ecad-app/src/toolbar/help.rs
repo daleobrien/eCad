@@ -36,7 +36,7 @@ impl ToolbarItem {
             ToolbarItem::ZoomOut => "See more of the sheet.",
             ToolbarItem::ZoomIn => "See the sheet larger.",
             ToolbarItem::ZoomToFit => {
-                "Fit the selection, or the whole sheet, to the window. Press again to go back."
+                "Fit the selection, or everything drawn, to the window. Press again to go back."
             }
             ToolbarItem::Route => "Draw copper tracks: click from pad to pad. Esc stops.",
             ToolbarItem::Via => {

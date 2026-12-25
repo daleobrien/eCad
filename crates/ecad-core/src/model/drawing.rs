@@ -126,7 +126,8 @@ impl PageView {
 }
 
 /// How a drawing was last viewed: the page, zoom and pan, the open panels and
-/// the selection. Saved with the drawing so reopening restores the same view.
+/// the selection. Saved with the drawing so reopening restores the same view,
+/// but for the zoom and pan: the app opens every sheet fitted to the window.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewState {

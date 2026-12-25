@@ -220,6 +220,71 @@ fn a_view_comes_back_on_its_layer_with_the_others_in_grey(cx: &mut TestAppContex
     });
 }
 
+#[gpui::test]
+fn a_drawing_opens_fitted_to_the_window(cx: &mut TestAppContext) {
+    let (mut drawing, _) = locked_and_draft();
+    let page = drawing.board_page_index().unwrap();
+    let zoomed = ecad_core::model::PageView {
+        centre: [40.0, 50.0],
+        zoom: 9.0,
+    };
+    let saved = ViewState {
+        page,
+        pages: vec![zoomed; drawing.pages.len()],
+        show_inspector: true,
+        ..Default::default()
+    };
+    drawing.view = Some(saved.clone());
+
+    // In a new window.
+    let view = cx.new(|cx| SheetView::new(drawing, "crossed".into(), None, cx));
+    view.update(cx, |view, _| {
+        let fitted = |view: &SheetView| {
+            assert!(view.viewport.fits && view.viewport.restore_centre.is_none());
+            assert!(view.capture_view().pages.iter().all(|p| p.zoom == 0.0));
+            // The rest is as it was left.
+            assert!(view.page_index == page && view.show_right);
+        };
+        fitted(view);
+        // Going back to a view, as after a library edit, keeps its zoom.
+        view.apply_view_state(&saved);
+        assert!(!view.viewport.fits && view.viewport.zoom == 9.0);
+        // In the same window.
+        view.open_view_state(&saved);
+        fitted(view);
+    });
+}
+
+#[gpui::test]
+fn fitting_shows_whats_drawn_not_the_title_block(cx: &mut TestAppContext) {
+    let view = view(crossed(), cx);
+    view.update(cx, |view, _| {
+        view.viewport.sheet_h = view.drawing.sheet_size.1 as f32;
+        let drawn = view.content_area();
+        let sheet = view.drawing.sheet_size;
+        assert!(drawn.w < sheet.0 && drawn.h < sheet.1, "{drawn:?}");
+        let frame = view.board_ref().unwrap().frame();
+        assert!(drawn.union(frame) == drawn);
+        view.fit_content();
+        let centre = view.centre_model();
+        assert!((centre[0] - drawn.center().x).abs() < 0.01);
+        assert!((centre[1] - drawn.center().y).abs() < 0.01);
+
+        // What's drawn changing doesn't move the view, until Fit is pressed.
+        let page = view.page_index;
+        let drawing = Arc::make_mut(&mut view.drawing);
+        drawing.pages[page].board = None;
+        drawing.pages[page].parts.clear();
+        view.fit_content();
+        assert_eq!(view.centre_model(), centre);
+        view.zoom_to_fit();
+        view.fit_content();
+        // An empty sheet shows whole.
+        assert_eq!(view.content_area(), Rect::new(0.0, 0.0, sheet.0, sheet.1));
+        assert!((view.centre_model()[0] - sheet.0 / 2.0).abs() < 0.01);
+    });
+}
+
 /// The board point `bp` on the sheet.
 fn on_sheet(view: &SheetView, bp: Pt) -> Pt {
     let board = view.board_ref().unwrap();

@@ -12,8 +12,12 @@ pub(crate) struct Viewport {
     pub(crate) oy: f32,
     /// The sheet's height, to turn window points into sheet ones.
     pub(crate) sheet_h: f32,
-    /// The whole sheet is kept in view, as the window and panels change.
+    /// What's drawn on the sheet is kept in view, as the window and panels
+    /// change.
     pub(crate) fits: bool,
+    /// The sheet and the area on it being kept in view while `fits`: worked
+    /// out when the fit begins, so the view stays put as things are edited.
+    pub(crate) fitted: Option<(usize, Rect)>,
     /// The window's size, as last drawn.
     pub(crate) width: f32,
     pub(crate) height: f32,
@@ -33,6 +37,7 @@ impl Default for Viewport {
             oy: 0.0,
             sheet_h: 297.0,
             fits: true,
+            fitted: None,
             width: 1200.0,
             height: 800.0,
             restore_centre: None,

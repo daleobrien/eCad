@@ -30,7 +30,9 @@ impl Render for SheetView {
             self.fill_view_with(area);
         }
         if self.viewport.fits || self.viewport.zoom <= 0.0 {
-            self.fit_sheet(sheet, (vw, vh));
+            self.fit_content();
+        } else {
+            self.viewport.fitted = None;
         }
         self.apply_restore_centre();
         self.note_view();
@@ -123,20 +125,5 @@ impl Render for SheetView {
             .children(command_palette)
             .children(menu)
             .children(text_input)
-    }
-}
-
-impl SheetView {
-    /// Zoom and pan so the whole sheet shows between the panels.
-    fn fit_sheet(&mut self, sheet: ecad_core::Size, (vw, vh): (f32, f32)) {
-        let (left, top, right, bottom) = self.sheet_insets();
-        let sw = (sheet.0 as f32).max(1.0);
-        let sh = (sheet.1 as f32).max(1.0);
-        let avail_w = (vw - left - right).max(1.0);
-        let avail_h = (vh - top - bottom).max(1.0);
-        let zoom = (avail_w / sw).min(avail_h / sh).clamp(MIN_ZOOM, MAX_ZOOM);
-        self.viewport.zoom = zoom;
-        self.viewport.ox = left + (avail_w - sw * zoom) / 2.0;
-        self.viewport.oy = top + (avail_h - sh * zoom) / 2.0;
     }
 }

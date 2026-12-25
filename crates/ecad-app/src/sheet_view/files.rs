@@ -261,6 +261,7 @@ impl SheetView {
                             view.dirty = true;
                             view.autosave_scheduled = false;
                             view.viewport.fits = true;
+                            view.viewport.fitted = None;
                             view.viewport.restore_centre = None;
                             view.page_views.clear();
                             view.view_synced = None;
@@ -666,7 +667,7 @@ impl SheetView {
                 self.dirty = false;
                 self.clear_for_drawing();
                 match self.drawing.view.clone() {
-                    Some(state) => self.apply_view_state(&state),
+                    Some(state) => self.open_view_state(&state),
                     None => {
                         self.viewport.fits = true;
                         self.fold_library_categories();
@@ -701,6 +702,7 @@ impl SheetView {
         self.view_saved = None;
         self.page_views.clear();
         self.viewport.before_fit = None;
+        self.viewport.fitted = None;
         self.compare = None;
         self.timeline = None;
         self.branches = Default::default();

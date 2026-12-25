@@ -46,17 +46,21 @@ Customise Toolbar sheet is planned.
   A middle-button drag pans too.
 - The toolbar's **− / +** zoom and **Fit** button (or **0**): Fit zooms to the
   selection if something is selected (on the PCB, to the selected footprints,
-  tracks and vias), otherwise to the whole sheet. Press it again to go back.
+  tracks and vias), otherwise to everything drawn on the sheet, leaving out the
+  border and title block. Press it again to go back.
   The window remembers its size and position between launches.
 - Sheets are tabs along the bottom, as in a spreadsheet: click a tab to show
   its sheet, **double-click** it to rename it in place (**Enter** keeps the
   name, **Esc** cancels; names must be unique), and press **+** to add a sheet
   after the one shown. **Right-click** a tab for Rename, Insert Sheet, Delete
   Sheet, Move Left and Move Right; ⌘Z undoes any of them. Each sheet keeps its own
-  zoom and pan, saved with the drawing, so switching back shows it as you left
+  zoom and pan while the drawing is open, so switching back shows it as you left
   it (a sheet not yet viewed starts fitted to the window). A net label whose
   name is also used on another sheet is drawn as a flag automatically.
-- The **view is saved with the drawing**: the page, zoom and pan, which panels
+- A drawing **opens fitted to the window**: every sheet shows all that's drawn on
+  it, without the title block, whatever the zoom was when it was last closed. An
+  empty sheet shows whole.
+- The **view is saved with the drawing**: the page, which panels
   are open, which library folders are folded, and the selected parts all come
   back when you reopen the file. Pan, zoom or select something and it is
   autosaved like an edit.
@@ -900,8 +904,9 @@ rename it into place, so a crash mid-save never leaves a half-written file.
 Files are a small versioned envelope around gzip-compressed JSON with snake_case
 keys. Older files (the old Swift format) are migrated on load; files newer than
 the app are refused with a message. The saved body also carries the view (page,
-zoom and pan, open panels, folded library folders, selection); a drawing without
-it opens with sensible defaults.
+zoom and pan, open panels, folded library folders, selection); the zoom and pan
+aren't used on opening, which fits each sheet to the window. A drawing without
+a saved view opens with sensible defaults.
 
 Parts that look the same, such as a keyboard's switches, are saved once:
 each copy keeps only where it sits, its turn in degrees, whether it's

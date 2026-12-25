@@ -52,6 +52,7 @@ mod job_notice;
 mod keepout_tool;
 mod knowledge_card;
 mod layers_panel;
+mod leaving;
 mod lengths_view;
 mod library;
 mod library_behind;
@@ -107,6 +108,7 @@ mod tab_stops;
 #[cfg(any(target_family = "wasm", test))]
 mod text_input;
 pub(crate) use job_notice::on_job_notice_clicked;
+pub(crate) use leaving::quit;
 mod rules_classes;
 mod rules_edit;
 mod rules_panel;
@@ -190,6 +192,8 @@ pub struct SheetView {
     /// control) rather than compressed.
     save_text: bool,
     autosave_scheduled: bool,
+    /// Whether the user is being asked about changes not saved (`leaving.rs`).
+    asked_to_leave: bool,
     /// The file as this window last read or wrote it, and whether something
     /// else has changed it since (`file_watch.rs`).
     file_mark: Option<ecad_core::file_mark::FileMark>,

@@ -44,7 +44,7 @@ pub(crate) struct LibraryEdit {
     drawing: Arc<Drawing>,
     path: Option<PathBuf>,
     display_name: String,
-    dirty: bool,
+    pub(super) dirty: bool,
     history: ecad_core::history::History,
     view: ViewState,
 }

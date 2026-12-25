@@ -26,6 +26,7 @@ impl SheetView {
             dirty: false,
             save_text: false,
             autosave_scheduled: false,
+            asked_to_leave: false,
             file_mark,
             file_changed: false,
             focus: cx.focus_handle(),

@@ -2982,3 +2982,10 @@ history.
 - `export`'s `name` went into the path as given, so `../x` or a full path wrote outside the server's folders. It must now be a plain name (`export::plain_name`), and each file's place is checked by `Roots::resolve`, links followed.
 - **Changed:** a file that's there already is a `conflict` unless `overwrite` is sent, as with `save_as`. Nothing is written if any is refused. Over MCP, `ecad-exports/` is still written over.
 - No saved field. Test in `ecad-api/tests/api.rs`: `an_export_stays_in_its_folder_and_replaces_nothing_unasked`.
+
+### 2026-12-25 — Nothing unsaved is left without asking
+
+- On a desktop, New, Open and Import dropped a drawing with no file, and the last second or so of edits to one with a file; Quit and closing the window did too. Now `sheet_view/leaving.rs` saves first (`all_saved`) and asks about what it can't save (`leave`), for `once_saved`, `may_close` and `quit`.
+- Logging out or quitting from the Dock can't be asked about, so `autosave_all` runs then: a drawing with no file is still lost.
+- Tests have a state folder of their own (`paths::state_dir`), so they never touch the user's recent list.
+- No saved field. Tests: `sheet_view/leaving/tests.rs`.

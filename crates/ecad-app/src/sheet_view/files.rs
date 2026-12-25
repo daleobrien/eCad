@@ -142,67 +142,31 @@ impl SheetView {
     }
 
     pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
-        let folder = file_dialogs::folder_of(self.path.as_deref());
-        let suggested = format!("{}.ecad", self.display_name);
-        let receiver = file_dialogs::save_as(&folder, &suggested, cx);
+        let place = self.ask_where(cx);
         cx.spawn(async move |this, cx| {
-            let Some(path) = receiver.await else {
+            let Some(path) = place.await else {
                 return;
             };
-            cx.update(|app| {
-                this.update(app, |view, cx| {
-                    // The dialog has asked about replacing a file.
-                    if view.write_over(&path) {
-                        give_copy(&path);
-                        crate::refresh_menus(cx);
-                    }
-                    cx.notify();
-                })
-                .ok();
-            });
+            this.update(cx, |view, cx| view.save_there(&path, cx)).ok();
         })
         .detach();
     }
 
-    /// Do `next`, which shows another drawing here. In a browser this one is
-    /// saved first, and if it can't be, the user is asked. Elsewhere `next`
-    /// is all there is to it.
-    pub(crate) fn once_saved(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        next: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
-    ) {
-        if !cfg!(target_family = "wasm") {
-            return next(self, cx);
+    /// Before another drawing takes this one's place: an edit made since
+    /// [`Self::once_saved`] asked, while a file was picked, is saved too.
+    fn put_away(&mut self, cx: &mut Context<Self>) {
+        if self.library_edit.is_some() {
+            self.end_library_edit(cx);
         }
-        self.commit_edit(cx);
-        if self.library_edit.is_none() {
-            self.autosave_changes(cx);
+        if self.dirty {
+            self.settle_now();
+            self.autosave();
         }
-        if !self.dirty {
-            return next(self, cx);
-        }
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            "Leave these changes behind?",
-            Some("What you've changed here isn't saved."),
-            &["Leave Them", "Cancel"],
-            cx,
-        );
-        cx.spawn(async move |this, cx| {
-            if answer.await == Ok(0) {
-                this.update(cx, next).ok();
-            }
-        })
-        .detach();
     }
 
     /// Show a new, empty drawing in place of this one.
     pub(crate) fn new_drawing(&mut self, cx: &mut Context<Self>) {
-        if self.library_edit.is_some() {
-            self.end_library_edit(cx);
-        }
+        self.put_away(cx);
         self.drawing = Arc::new(Drawing::new_drawing());
         self.path = None;
         self.file_mark = None;
@@ -247,6 +211,7 @@ impl SheetView {
                             for note in &imported.notes {
                                 eprintln!("{note}");
                             }
+                            view.put_away(cx);
                             view.drawing = Arc::new(imported.drawing);
                             view.path = None;
                             view.display_name = name;
@@ -347,6 +312,7 @@ impl SheetView {
                             // so it opens whole without the library.
                             let mut drawing = imported.drawing;
                             drawing.footprints = imported.footprints.into_iter().collect();
+                            view.put_away(cx);
                             view.drawing = Arc::new(drawing);
                             view.path = None;
                             view.display_name = name;
@@ -638,13 +604,7 @@ impl SheetView {
     }
 
     pub(crate) fn load_path(&mut self, path: &Path, cx: &mut Context<Self>) {
-        // Opening a drawing mid-edit leaves the edit, unsaved, first.
-        if self.library_edit.is_some() {
-            self.end_library_edit(cx);
-            if self.dirty {
-                self.autosave();
-            }
-        }
+        self.put_away(cx);
         // Marked before it's read, so a save landing in between shows.
         let mark = ecad_core::file_mark::FileMark::read(path).unwrap_or_default();
         match ecad_core::document::load_drawing_noted(path) {
@@ -753,7 +713,7 @@ fn kept_here(path: PathBuf) -> std::io::Result<PathBuf> {
 
 /// In a browser, download a drawing just saved, so that the user has a copy
 /// of their own. On a desktop the file is theirs already.
-fn give_copy(path: &Path) {
+pub(super) fn give_copy(path: &Path) {
     #[cfg(target_family = "wasm")]
     if let Ok(bytes) = disk::read(path) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();

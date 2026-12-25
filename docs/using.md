@@ -889,6 +889,11 @@ first; repeated file names also show their folder, and **Clear Menu** empties
 the list. Edits are **autosaved** about a second after you stop, for drawings
 that have a file path.
 
+New Drawing, Open, Open Recent, the KiCad drawing imports, closing the window
+and Quit first save a drawing that has a file. For anything they can't save (a
+drawing with no file yet, a library part you're editing, a file something else
+has changed) they ask: **Save**, **Don't Save** or **Cancel**.
+
 The recent list is remembered between launches (in `recent.txt` in
 `~/Library/Application Support/eCad` on macOS, or `~/.local/state/ecad` on
 Linux), alongside the saved window position.

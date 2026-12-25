@@ -134,13 +134,20 @@ fn main() {
     app.run(move |cx: &mut App| {
         fonts::load(cx);
         prompt::set_up(cx);
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Quit, cx| sheet_view::quit(cx));
+        // The system can end eCad without asking (logging out, the Dock).
+        #[cfg(not(target_family = "wasm"))]
+        cx.on_app_quit(|cx| {
+            autosave_all(cx);
+            async {}
+        })
+        .detach();
         cx.on_action(|_: &NewWindow, cx| {
             open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
         });
 
-        // Menu actions act on the active window's sheet. In a browser there's
-        // the one window, so what opens a drawing sees this one saved first.
+        // Menu actions act on the active window's sheet. What shows another
+        // drawing there sees this one saved first.
         cx.on_action(|_: &NewDrawing, cx| {
             with_sheet(cx, |view, window, cx| {
                 view.once_saved(window, cx, |view, cx| view.new_drawing(cx))
@@ -419,8 +426,8 @@ fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
     (Drawing::new_drawing(), "Untitled".to_string(), None)
 }
 
-/// Save every drawing that has changed: the page is being left.
-#[cfg(target_family = "wasm")]
+/// Save every drawing that has changed and has a file (in a browser, every
+/// one): the app or the page is being left.
 pub(crate) fn autosave_all(cx: &mut App) {
     for window in cx.windows() {
         if let Some(window) = window.downcast::<SheetView>() {
@@ -471,12 +478,19 @@ fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBu
         ..Default::default()
     };
     // Opening is asynchronous since GPUI 0.3; report a failure when it lands.
-    let opening = cx.open_window(options, move |_window, cx| {
-        cx.new(move |cx| {
+    let opening = cx.open_window(options, move |window, cx| {
+        let view = cx.new(move |cx| {
             let mut view = SheetView::new(drawing, name, path, cx);
             view.watch_file(cx);
             view
-        })
+        });
+        let closing = view.downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            closing
+                .update(cx, |view, cx| view.may_close(window, cx))
+                .unwrap_or(true)
+        });
+        view
     });
     cx.spawn(async move |_| {
         if let Err(error) = opening.await {
@@ -511,8 +525,8 @@ fn load_window_bounds(cx: &App) -> Bounds<Pixels> {
 }
 
 /// App-level tests on GPUI's test platform: an app with no screen and no
-/// windows unless a test opens one. They only read eCad's state folder
-/// (the recent-files list), never write it.
+/// windows unless a test opens one. The state folder is a temporary one
+/// ([`paths::state_dir`]).
 #[cfg(test)]
 mod tests {
     use super::{key_bindings, menus, Quit, Save};

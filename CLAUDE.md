@@ -26,7 +26,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `crates/ecad-app/` — the GPUI app (binary `ecad`). `main.rs` has actions
   and keys; `sheet_view/` is the editor (one `SheetView`, split by
   feature; `tool.rs` is the tool in hand, `history.rs` has `edit`, the way to
-  make a change as one undo step, `canvas_scene.rs` gathers what's drawn); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`
+  make a change as one undo step, `leaving.rs` saves or asks before a drawing is left, `canvas_scene.rs` gathers what's drawn); `render/` paints; `toolbar/` is pure and tested. Small `*.rs`
   files at the top keep UI choices in the state folder (`*.txt`). `fonts.rs`
   has the fonts built in (`docs/adding-fonts.md`), `prompt.rs` the questions
   asked in the window where the system has no dialog.

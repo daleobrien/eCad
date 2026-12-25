@@ -57,6 +57,10 @@ pub(crate) fn state_dir() -> Option<PathBuf> {
     if cfg!(target_family = "wasm") {
         return Some(PathBuf::from("/State"));
     }
+    // Tests leave the user's own alone.
+    if cfg!(test) {
+        return Some(std::env::temp_dir().join(format!("ecad_state_{}", std::process::id())));
+    }
     dir_for(Platform::current(), Kind::State, &env)
 }
 

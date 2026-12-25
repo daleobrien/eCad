@@ -1,5 +1,5 @@
-//! History timeline (S8): **Edit ▸ History…** opens the History card at the
-//! top of the Details panel. Its scrubber has a mark per step of the undo
+//! History timeline (S8): the History activity's card, there whenever the
+//! activity is open (**Edit ▸ History…** opens it). Its scrubber has a mark per step of the undo
 //! history, oldest at the left; click one (or Earlier / Later, Oldest /
 //! Latest) to see the design as it was then, the step's change described
 //! underneath. Editing from an earlier step branches off: the later steps
@@ -8,6 +8,7 @@
 //! listed too, and **Open** brings one in as a step, to carry on from.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Weak;
 use web_time::Instant;
@@ -55,8 +56,10 @@ impl Branches {
 type Told = Option<(Weak<Drawing>, Rc<Vec<String>>)>;
 
 /// The History card's state.
+#[derive(Default)]
 pub(crate) struct Timeline {
-    versions: Vec<Version>,
+    /// The saved versions of the file at this path; `None` until listed.
+    versions: Option<(Option<PathBuf>, Vec<Version>)>,
     /// What the step shown changed, for the drawing it was worked out on.
     told: RefCell<Told>,
 }
@@ -73,17 +76,34 @@ fn ago(when: Instant) -> String {
 
 impl SheetView {
     pub(crate) fn open_history(&mut self, cx: &mut Context<Self>) {
+        self.open_activity(Activity::History);
+        cx.notify();
+    }
+
+    /// List the saved versions afresh next time the card is drawn: there
+    /// may have been a commit since.
+    pub(crate) fn forget_versions(&mut self) {
+        self.timeline.versions = None;
+    }
+
+    /// List the file's saved versions, unless they already are. Asks git,
+    /// so not on every draw.
+    pub(crate) fn list_versions(&mut self) {
+        let listed = self.timeline.versions.as_ref();
+        if listed.is_some_and(|(path, _)| *path == self.path) {
+            return;
+        }
         let versions = self
             .path
             .as_deref()
             .map(|p| diff::versions(p, VERSIONS))
             .unwrap_or_default();
-        self.timeline = Some(Timeline {
-            versions,
-            told: RefCell::new(None),
-        });
-        self.open_activity(Activity::History);
-        cx.notify();
+        self.timeline.versions = Some((self.path.clone(), versions));
+    }
+
+    /// The saved versions listed.
+    fn versions(&self) -> &[Version] {
+        self.timeline.versions.as_ref().map_or(&[], |(_, v)| v)
     }
 
     /// The step shown (0 the oldest kept) and how many there are.
@@ -118,13 +138,8 @@ impl SheetView {
 
     /// Bring saved version `index` in as a step.
     fn open_version_as_step(&mut self, index: usize, cx: &mut Context<Self>) {
-        let (Some(path), Some(version)) = (
-            self.path.clone(),
-            self.timeline
-                .as_ref()
-                .and_then(|t| t.versions.get(index))
-                .cloned(),
-        ) else {
+        let (Some(path), Some(version)) = (self.path.clone(), self.versions().get(index).cloned())
+        else {
             return;
         };
         match diff::read_at_commit(&path, &version.rev) {
@@ -141,14 +156,17 @@ impl SheetView {
         cx.notify();
     }
 
-    /// What the step shown changed from the one before.
-    fn step_told(&self, timeline: &Timeline) -> Rc<Vec<String>> {
-        let mut told = timeline.told.borrow_mut();
+    /// What the step shown changed from the one before; while something is
+    /// dragged, what was last said.
+    fn step_told(&self) -> Rc<Vec<String>> {
+        let mut told = self.timeline.told.borrow_mut();
         if let Some((made_from, said)) = told.as_ref() {
-            if made_from
+            let same = made_from
                 .upgrade()
-                .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
-            {
+                .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
+            let dragging =
+                !matches!(self.drag, Drag::Idle) || !matches!(self.board_drag, BoardDrag::Idle);
+            if same || dragging {
                 return said.clone();
             }
         }
@@ -178,33 +196,10 @@ impl SheetView {
         said
     }
 
-    /// The History card, while open.
-    pub(crate) fn timeline_card(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let timeline = self.timeline.as_ref()?;
-        let (at, count) = self.history_place();
-        let mut out = card().child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("History"),
-                )
-                .child(action_button(
-                    cx,
-                    "history-done",
-                    "Done",
-                    false,
-                    |this, cx| {
-                        this.timeline = None;
-                        cx.notify();
-                    },
-                )),
-        );
-        // The scrubber: a mark per step, those up to the one shown filled.
+    /// Add to `out` the steps to go between, what the one shown (`at`, of
+    /// `count`) changed, and the buttons.
+    fn scrubber(&self, mut out: Div, at: usize, count: usize, cx: &mut Context<Self>) -> Div {
+        // A mark per step, those up to the one shown filled.
         let mut bar = div().flex().h(px(16.0)).gap(px(1.0)).w_full();
         for step in 0..count {
             let colour = if step == at {
@@ -236,6 +231,7 @@ impl SheetView {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap(px(4.0))
                     .child(action_button(
                         cx,
@@ -275,13 +271,32 @@ impl SheetView {
                         },
                     )),
             );
-        for line in self.step_told(timeline).iter() {
+        for line in self.step_told().iter() {
             out = out.child(quiet(line.clone()));
         }
         if at + 1 < count {
             out = out.child(quiet(
                 "Edit from here to branch off: the later steps are kept as a branch.".into(),
             ));
+        }
+        out
+    }
+
+    /// The History card.
+    pub(crate) fn timeline_card(&self, cx: &mut Context<Self>) -> Div {
+        let (at, count) = self.history_place();
+        let mut out = card().child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("History"),
+        );
+        if count == 1 {
+            out = out.child(quiet(
+                "No changes yet. Each change you make adds a step here to go back to.".into(),
+            ));
+        } else {
+            out = self.scrubber(out, at, count, cx);
         }
         if !self.branches.0.is_empty() {
             out = out.child(
@@ -321,7 +336,8 @@ impl SheetView {
                 );
             }
         }
-        if !timeline.versions.is_empty() {
+        let versions = self.versions();
+        if !versions.is_empty() {
             out = out.child(
                 div()
                     .pt(px(4.0))
@@ -329,7 +345,7 @@ impl SheetView {
                     .text_color(rgb(palette::TEXT_QUIET))
                     .child("Saved versions"),
             );
-            for (i, version) in timeline.versions.iter().enumerate() {
+            for (i, version) in versions.iter().enumerate() {
                 out = out.child(
                     div()
                         .flex()
@@ -357,7 +373,7 @@ impl SheetView {
                 );
             }
         }
-        Some(out)
+        out
     }
 }
 

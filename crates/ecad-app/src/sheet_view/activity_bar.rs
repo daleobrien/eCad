@@ -16,6 +16,9 @@ impl SheetView {
     /// Show activity `a` in the left panel, whatever the focus; if it
     /// floats, raise its palette (rolled down) instead.
     pub(crate) fn open_activity(&mut self, a: Activity) {
+        if a == Activity::History {
+            self.forget_versions();
+        }
         if self.palettes.is_floating(a) {
             self.palettes.show(a);
             return;

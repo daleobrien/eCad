@@ -1242,3 +1242,55 @@ fn swap_all_shows_its_list_and_a_tab_change_drops_the_nudge(cx: &mut TestAppCont
         view.stop_routing();
     });
 }
+
+/// A sheet with a dog-legged wire on it.
+fn dog_leg() -> Drawing {
+    let corners = [(0.0, 0.0), (0.0, 30.0), (50.0, 30.0), (50.0, 0.0)];
+    let points = corners.iter().map(|&(x, y)| Pt::new(x, y)).collect();
+    let page = Page {
+        name: "1".into(),
+        parts: vec![Part::new(
+            vec![Primitive::new(PrimitiveKind::Wire, points)],
+            None,
+        )],
+        ..Page::default()
+    };
+    Drawing {
+        pages: vec![page],
+        ..Drawing::default()
+    }
+}
+
+#[gpui::test]
+fn the_tidy_activity_shows_its_changes_only_while_open(cx: &mut TestAppContext) {
+    let view = cx.new(|cx| SheetView::new(dog_leg(), "tidy".into(), None, cx));
+    view.update(cx, |view, cx| {
+        view.palettes = Default::default();
+        view.open_activity(Activity::Layers);
+        assert!(view.tidy_ghosts().is_none());
+        // Opened from the bar, with nothing else asked for.
+        view.open_activity(Activity::Tidy);
+        assert_eq!(view.tidy_ghosts().map(|g| g.len()), Some(1));
+        // The numbering preview takes the card's place.
+        view.start_annotate(cx);
+        assert!(view.tidy_ghosts().is_none());
+        view.start_tidy(cx);
+        view.apply_tidy(cx);
+        // One undo step, and the list is worked out again: nothing left.
+        assert_eq!(view.history.undo.len(), 1);
+        assert_eq!(view.tidy_ghosts().map(|g| g.len()), Some(0));
+        view.undo();
+        assert_eq!(view.tidy_ghosts().map(|g| g.len()), Some(1));
+    });
+}
+
+#[gpui::test]
+fn the_history_activity_has_a_card_without_the_menu(cx: &mut TestAppContext) {
+    let view = cx.new(|cx| SheetView::new(dog_leg(), "history".into(), None, cx));
+    view.update(cx, |view, cx| {
+        assert!(view.activity_card(Activity::History, cx).is_some());
+        view.start_tidy(cx);
+        view.apply_tidy(cx);
+        assert!(view.activity_card(Activity::History, cx).is_some());
+    });
+}

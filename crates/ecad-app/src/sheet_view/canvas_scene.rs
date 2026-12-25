@@ -165,8 +165,8 @@ impl SheetView {
         let picked_up = self.placing_preview();
         let ghosts = self
             .arrange_ghosts()
-            .or_else(|| self.tidy_ghosts().map(|ghosts| (false, ghosts)))
-            .or_else(|| self.fix_ghosts().map(|ghosts| (false, ghosts)));
+            .or_else(|| self.fix_ghosts().map(|ghosts| (false, ghosts)))
+            .or_else(|| self.tidy_ghosts().map(|ghosts| (false, ghosts)));
         let overlay = Overlay {
             selection: self.selection.clone(),
             hover: self.hover,

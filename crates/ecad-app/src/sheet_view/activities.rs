@@ -22,6 +22,7 @@ impl SheetView {
                     .children(self.activity_card(a, cx))
                     .into_any_element();
             }
+            Activity::History => self.list_versions(),
             _ => {}
         }
         let body = div().flex().flex_col().gap(px(3.0));
@@ -61,10 +62,10 @@ impl SheetView {
             }
             Activity::Pours => self.pours_cards(board?, cx),
             // Annotate's preview, while open, else Tidy Sheet's.
-            Activity::Tidy => self.annotate_card(cx).or_else(|| self.tidy_card(cx))?,
+            Activity::Tidy => self.annotate_card(cx).unwrap_or_else(|| self.tidy_card(cx)),
             Activity::Variants => self.variants_card(cx),
             Activity::Changes => self.compare_card(cx)?,
-            Activity::History => self.timeline_card(cx)?,
+            Activity::History => self.timeline_card(cx),
             // The calculators are the selected part's circuits'.
             Activity::Calculators => self.calculator_card(self.lone_selected()?)?,
         };
@@ -84,13 +85,11 @@ impl SheetView {
 /// What an activity with nothing to show says.
 fn activity_empty(a: Activity) -> &'static str {
     match a {
-        Activity::Library | Activity::Check => "",
+        Activity::Library | Activity::Check | Activity::Tidy | Activity::History => "",
         Activity::Layers | Activity::Route | Activity::Pours => "No PCB on this page.",
         Activity::Cost => "No cost hints for this board.",
-        Activity::Tidy => "Edit ▸ Annotate Parts… or Tidy Sheet… opens here.",
         Activity::Variants => "No variants.",
         Activity::Changes => "File ▸ Compare With… shows the changes here.",
-        Activity::History => "Edit ▸ History… shows the timeline here.",
         Activity::Calculators => "Select a part in a known circuit to see its values.",
     }
 }

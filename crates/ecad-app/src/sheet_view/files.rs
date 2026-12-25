@@ -704,7 +704,7 @@ impl SheetView {
         self.viewport.before_fit = None;
         self.viewport.fitted = None;
         self.compare = None;
-        self.timeline = None;
+        self.timeline = Default::default();
         self.branches = Default::default();
         // Routing for the drawing that was open stops.
         self.dismiss_suggestions();

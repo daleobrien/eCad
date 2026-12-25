@@ -2968,3 +2968,11 @@ history.
 
 - Greyed labels looked disabled, though a click on one works and switches sides. `SheetView::activity_bar` now draws every label alike, apart from the chosen and floating ones; the tooltip still says which side one is on ("Route (on the board)").
 - No saved field. No new tests: only the ink changed.
+
+### 2026-12-25 — The Tidy and History activities are never empty
+
+- Both only said which menu item to choose until it was chosen. Now each has its card whenever it's open.
+- **Tidy** lists what tidying the sheet would change (`SheetView::tidy_card`), worked out once per change and not during a drag (`tidy_found`). Its ghosts show only while the activity is open. There's an **Annotate Parts…** button, counting the parts with no number. Cancel is gone, and kinds with nothing to do aren't listed.
+- A problem's offered fix now shows before Tidy's ghosts, which would otherwise hide it.
+- **History** shows the steps at once, or says there are none yet (`timeline_card`). Saved versions are listed when the card is first drawn, and afresh each time the activity is opened (`list_versions`). Done is gone.
+- No saved field. Tests in `edit_tests.rs`: `the_tidy_activity_shows_its_changes_only_while_open`, `the_history_activity_has_a_card_without_the_menu`.

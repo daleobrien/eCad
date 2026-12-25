@@ -335,8 +335,8 @@ pub struct SheetView {
     improving: Option<improve_card::Improving>,
     /// Comparing with another version (S8 visual diff), while open.
     compare: Option<compare_card::Compare>,
-    /// The History card (S8 timeline), while open.
-    timeline: Option<timeline_card::Timeline>,
+    /// The History card (S8 timeline).
+    timeline: timeline_card::Timeline,
     /// Later steps left behind by editing from an earlier one.
     branches: timeline_card::Branches,
     /// The routing job running away from the screen, if any.
@@ -357,10 +357,10 @@ pub struct SheetView {
     offered_fix: Option<(String, ecad_core::checks::Fix)>,
     /// What adding facts did, or why a line couldn't be read.
     knows_note: Option<String>,
-    /// Tools ▸ Annotate Parts…: its preview, open in the Details panel.
+    /// Edit ▸ Annotate Parts…: its preview, open in the Tidy activity.
     annotating: Option<ecad_core::annotate::AnnotateMode>,
-    /// Tools ▸ Tidy Sheet…: which tidyings are on, while its card is open.
-    tidying: Option<ecad_core::tidy_sheet::Which>,
+    /// The Tidy Sheet card: which tidyings are on, and what it found.
+    tidy: tidy_panel::Tidy,
     /// Edit ▸ Find and Replace…: what it's set to, while its card is open.
     replacing: Option<replace_panel::ReplaceSettings>,
     /// Tools ▸ New Part from Pin Table: the table read, while its card is

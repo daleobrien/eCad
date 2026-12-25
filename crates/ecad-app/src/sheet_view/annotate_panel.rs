@@ -1,9 +1,9 @@
-//! Tools ▸ Annotate Parts…: a card in the inspector previewing how parts
+//! Edit ▸ Annotate Parts…: a card in the Tidy activity previewing how parts
 //! would be numbered, before anything changes. **Fill gaps** numbers only the
 //! parts with none; **Renumber all** numbers every part afresh by sheet and
 //! position. The list shows each change ("R? → R3"); a row shows its part on
 //! the sheet. **Apply** makes the changes as one undo; **Cancel** leaves
-//! everything as it was.
+//! everything as it was. Either goes back to the Tidy Sheet card.
 
 use super::cards::card;
 use super::segmented::{action_button, chooser, Choice};
@@ -11,12 +11,11 @@ use super::*;
 use ecad_core::annotate::{apply, plan, AnnotateMode};
 
 impl SheetView {
-    /// Open the Annotate preview in the inspector.
+    /// Open the Annotate preview in the Tidy activity.
     pub(crate) fn start_annotate(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         self.replacing = None;
         self.pin_table = None;
-        self.tidying = None;
         self.annotating = Some(AnnotateMode::FillGaps);
         self.open_activity(Activity::Tidy);
         cx.notify();

@@ -162,7 +162,7 @@ footprint and one line in the BOM.
   copies of it. To change the library's part, edit it from the Library activity (see below): saving that redraws its copies.
 - **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
   **⌘Z** / **⇧⌘Z** undo and redo.
-- **Edit ▸ History…** opens the **History** activity in the left panel: a scrubber with a mark per step of the undo history (up to 200),
+- The **History** activity (**Hi** in the activity bar, or **Edit ▸ History…**) shows the changes you've made: a scrubber with a mark per step of the undo history (up to 200),
   oldest at the left. Click a mark, or **Oldest**, **Earlier**, **Later**
   and **Latest**, to see the design as it was then; what that step changed
   is described underneath ("R1: moved"). Editing from an earlier step
@@ -358,7 +358,7 @@ The window has these parts besides the canvas and the toolbar.
   - **Cost**: the Cost and lead time card (The PCB).
   - **Changes**: the Changes card from File ▸ Compare With… (Files and autosave).
   - **Calculators**: the Calculator card for the one selected part (Live values).
-  - **History**: the History card from Edit ▸ History… (Selecting and moving).
+  - **History**: the steps you've made, branches and saved versions (Selecting and moving).
 - **Command palette (⌘K):** **View ▸ Command Palette…**, or ⌘K, opens a box
   over the canvas. Type to filter: letters in order are enough (`rta` finds
   Route, as chosen in the card), and the name's start, a word's start and the menu or activity
@@ -630,8 +630,9 @@ tracks under the fab's minimum an error.
 
 ## Tidying a sheet
 
-**Edit ▸ Tidy Sheet…** opens the **Tidy** activity saying what tidying
-this sheet would change, and shows it on the sheet as faint ghosts before
+The **Tidy** activity (**Ti** in the activity bar, or **Edit ▸ Tidy
+Sheet…**) says what tidying this sheet would change, and keeps up as you
+edit. While it's open the changes show on the sheet as faint ghosts, before
 anything moves:
 
 - **Wires:** a wire joined only at its two ends is laid again, the way a
@@ -644,7 +645,9 @@ anything moves:
   clear.
 
 Switch any of them off at the top of the card. **Apply** makes the changes
-as one undo; **Cancel** leaves the sheet as it was.
+as one undo, and is there when there's something to do. **Annotate Parts…**
+goes to the numbering preview (Numbering parts), and says how many parts have
+no number yet.
 
 ## Where labels go
 
@@ -850,13 +853,14 @@ joining a twin's pads to the pads under them don't stop a swap.
 
 ## Numbering parts
 
-**Edit ▸ Annotate Parts…** opens a preview in the **Tidy** activity before
-anything changes. **Fill gaps** numbers only the parts with none (R?), each
+**Edit ▸ Annotate Parts…**, or the button in the **Tidy** activity, opens a
+preview there before anything changes. **Fill gaps** numbers only the parts with none (R?), each
 the lowest number free for its prefix; **Renumber all** numbers every part
 afresh, sheet by sheet, in rows from the top and left to right along each
 row. The list shows each change (R? → R3, with the sheet when there are
 several); click a line to show that part. **Apply** makes the changes (one
-undo puts them back); **Cancel** leaves everything as it was. References never
+undo puts them back); **Cancel** leaves everything as it was. Both go back to
+the Tidy Sheet card. References never
 change on their own. The units of a multi-unit part are one part here: they
 are numbered once, together.
 

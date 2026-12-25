@@ -297,8 +297,7 @@ impl SheetView {
                     Uuid::nil(),
                 );
                 if redrawn > 0 {
-                    edit.history.undo.push(before);
-                    edit.history.redo.clear();
+                    edit.history.push(before);
                     // Saved straight away, so quitting mid-edit keeps it.
                     // Not over changes made to it outside meanwhile: those
                     // are asked about when the edit closes.

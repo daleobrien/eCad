@@ -1055,3 +1055,9 @@ Entries up to 2026-12-19 are in
 
 - `LICENSE` has the MIT text that `Cargo.toml` already named. The README says what eCad does now: the board, its routers, the web version and the server.
 - This log's entries up to 2026-12-19 moved to `progress-log-2026-12-19.md`, as they were.
+
+### 2026-12-25 — Undo doesn't fill the memory on a large board
+
+- Each step is a whole drawing: 355 KB for 36Keys, but 12.6 MB for the corpus's largest board, or 2.5 GB for 200 steps. `history::steps_kept` now keeps as many as fit in about 512 MB (256 in a browser), at least 20 and at most 200. The largest keeps 40; 36Keys still keeps 200.
+- `history::size_of` counts what there's much of. It was within 4% on three corpus boards, and 15% on 36Keys.
+- No saved field. Test in `history.rs`.

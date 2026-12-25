@@ -2943,3 +2943,8 @@ history.
 - `web_page::tell_of_crashes` tells the page of a panic on any thread; `web/files.js` saves what it can, says so and offers to load again, or with a new drawing (`web_page::wants_new`).
 - `threads::lock` on a page gives up after two seconds if a worker has been lost (`threads::worker_lost`), so the page can say so rather than hang.
 - `wasm-opt` isn't tried yet. No saved field. Test: `threads.rs`.
+
+### 2026-12-25 — `wasm-opt` tried on the web version, and not used
+
+- It takes the wasm from 19.5 MB to 18.0, but what a visitor downloads grows by 2 to 3%, and routing is at best about 5% faster. The numbers are in `docs/web_plan.md`.
+- `make web` is unchanged. No saved field.

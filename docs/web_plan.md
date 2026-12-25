@@ -202,7 +202,19 @@ Two ways. Try the first for no more than a day or two, then judge.
   (the `web` profile in `Cargo.toml`): 23.8 MB to 19.5, and with brotli 4.8 MB
   to 4.3. Routing in the browser, old build and new by turns: trellis 6.9 s and
   7.0, iot 3.3 and 3.3.
-- [ ] `wasm-opt`: not tried. It comes with Binaryen, which isn't installed here.
+- [x] `wasm-opt` (Binaryen 134): tried 2026-12-25 and not used. It makes the file
+  smaller but what's sent larger, and routing little faster. The build would
+  also take up to 1 min 45 s longer, and need Binaryen here and on GitHub.
+
+  | | file | brotli 11 | zstd 3 |
+  | --- | --- | --- | --- |
+  | as built | 19.5 MB | 4.30 MB | 5.90 MB |
+  | `-Os` | 18.0 MB | 4.41 MB | 6.03 MB |
+  | `-O2` | 18.5 MB | 4.41 MB | 6.05 MB |
+  | `-O3` | 18.0 MB | 4.41 MB | 6.03 MB |
+
+  Fastest routing in the browser, as built and with `-Os`: iot 3.29 s and 3.20,
+  trellis 6.98 and 6.66. The same build varied by more than that between runs.
 - [x] A progress bar while it loads. It counts the wasm as it's unpacked, against
   the length `make web` writes in the page, as a site that packs it gives none.
   The plain message with no WebGPU or WebGL 2 came with W1.

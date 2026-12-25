@@ -168,8 +168,11 @@ mod tests {
             let team = Claimed::new(2);
             assert_eq!(team.0.len(), 2);
             team.run(&whole, whole);
-            // Three wholes, and up to one spare helper for each.
-            assert!((3..=6).contains(&ran.into_inner()));
+            // Three wholes, and the helpers each found idle. One that ends
+            // early is idle again for the next: at most one for the first
+            // whole, two for the second, and all three for the lead's.
+            let ran = ran.into_inner();
+            assert!((3..=9).contains(&ran), "{ran} parts ran");
             assert_eq!(idle(), 3);
         }
     }

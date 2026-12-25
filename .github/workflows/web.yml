@@ -21,8 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install nightly toolchain with the WebAssembly target
-        run: rustup toolchain install nightly --profile minimal --target wasm32-unknown-unknown --component rust-src
+      # `make web` adds the WebAssembly target and `std`'s source.
+      - name: Install the toolchain
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
         with:

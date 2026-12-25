@@ -3013,3 +3013,9 @@ history.
 - `problems::tell` is for where there's no window yet: starting up, a file from Finder, an export being written. The window in use shows it when it next draws.
 - Exports are written in one step (`fsutil::write_atomic`).
 - No saved field. Tests: `messages.rs`.
+
+### 2026-12-25 — One nightly everywhere, and CI on every push to main
+
+- `rust-toolchain.toml` names one day's nightly rather than whichever is newest. The Makefile and both workflows read it from there.
+- `build.yml` runs on pushes to main again, checks the formatting too, and drops a run when a newer push comes.
+- No saved field, no new tests.

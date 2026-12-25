@@ -29,7 +29,7 @@ fi
 # shellcheck disable=SC1091
 . "$HOME/.cargo/env"
 cd "$HOME/ecad"
-# rust-toolchain.toml names the channel (nightly); install it explicitly,
+# rust-toolchain.toml names the channel (one nightly); install it explicitly,
 # since newer rustup no longer does so on first use.
 rustup toolchain install 2>/dev/null || rustup show active-toolchain
 rustc -V

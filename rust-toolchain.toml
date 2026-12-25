@@ -1,5 +1,7 @@
 [toolchain]
-# GPUI is built against a recent nightly. Override per project so `cargo`
-# picks it up automatically inside this repo.
-channel = "nightly"
+# GPUI is built against a recent nightly. One day's, so that a new compiler or
+# lint never breaks the build by itself: to move on, change the date and run
+# `make check` and `make web`. The Makefile and CI read it from here.
+channel = "nightly-2026-12-24"
+profile = "minimal"
 components = ["rustfmt", "clippy"]

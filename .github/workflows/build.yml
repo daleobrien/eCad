@@ -1,11 +1,19 @@
-# Builds the Rust/GPUI app and runs the unit tests on every push and pull
-# request, so compile errors show up on GitHub. macOS minutes are counted
-# against the free allowance on private repos.
+# What `make check` does, and the app and web builds, on every push to main and
+# every pull request. The Rust it uses is the one in rust-toolchain.toml.
 name: Build
 
 on:
-  #push:
+  push:
+    branches: [main]
   pull_request:
+
+# Only the newest push of a branch is worth checking.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -13,11 +21,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # GPUI tracks a recent nightly.
-      - name: Install nightly toolchain
-        run: rustup toolchain install nightly --profile minimal --component rustfmt --component clippy
+      - name: Install the toolchain
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
 
       - name: Build
         run: cargo build --workspace
@@ -38,8 +48,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install nightly toolchain with the WebAssembly target
-        run: rustup toolchain install nightly --profile minimal --target wasm32-unknown-unknown --component rust-src
+      # `make web` adds the WebAssembly target and `std`'s source.
+      - name: Install the toolchain
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
         with:

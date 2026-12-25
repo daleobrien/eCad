@@ -33,7 +33,7 @@ test: ## Run tests
 fmt: ## Apply formatting
 	cargo fmt --all
 
-check: ## Check formatting, clipply and run tests
+check: ## Check formatting, clippy and run tests
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
@@ -86,7 +86,8 @@ WEB          := build/web
 WEB_PORT     ?= 8000
 WASM_TARGET  := wasm32-unknown-unknown
 WASM_BINDGEN := $(shell awk '/^name = "wasm-bindgen"$$/ {getline; gsub(/"/, "", $$3); print $$3}' Cargo.lock)
-RUSTUP_CARGO := rustup run nightly cargo
+NIGHTLY      := $(shell awk -F'"' '/^channel/ {print $$2}' rust-toolchain.toml)
+RUSTUP_CARGO := rustup run $(NIGHTLY) cargo
 # Threads: memory the workers share (at most 4 GiB, so all wasm can address),
 # and what wasm-bindgen needs to give each a stack and thread locals. The `std`
 # rustup has is built without atomics, so ours is built from source.
@@ -96,8 +97,8 @@ WASM_FLAGS   := -C target-feature=+atomics,+bulk-memory,+mutable-globals \
 	-C link-arg=--export=__tls_align -C link-arg=--export=__tls_base
 
 web: ## Build eCad for the browser into build/web
-	rustup target add --toolchain nightly $(WASM_TARGET)
-	rustup component add --toolchain nightly rust-src
+	rustup target add --toolchain $(NIGHTLY) $(WASM_TARGET)
+	rustup component add --toolchain $(NIGHTLY) rust-src
 	@wasm-bindgen --version 2>/dev/null | grep -qF " $(WASM_BINDGEN)" || \
 		$(RUSTUP_CARGO) install wasm-bindgen-cli --version $(WASM_BINDGEN) --locked
 	RUSTFLAGS="$(WASM_FLAGS)" $(RUSTUP_CARGO) build --profile web -p ecad-app -Z build-std=std,panic_abort \

@@ -1081,6 +1081,7 @@ Entries up to 2026-12-19 are in
 
 ### 2026-12-26 — Linux jobs for our own machines
 
-- `.pipe` describes four jobs for [our own CI platform](https://github.com/daleobrien/programmable-ci-cd-platform) to run on AWS for each push to main and each pull request: the tests and clippy of the crates without a GUI, on x86 and on ARM, `make web`, and `ecad-eval cases`. It starts nothing until the platform's GitHub App is given this repository.
-- `build.yml` is unchanged and runs beside it. Until now no workflow ran the core tests on Linux, or the routing cases at all.
+- `.pipe` describes three jobs for [our own CI platform](https://github.com/daleobrien/programmable-ci-cd-platform) to run on AWS for each push to main and each pull request: the tests and clippy of the crates without a GUI, on x86 and on ARM, and `make web`. It starts nothing until the platform's GitHub App is given this repository.
+- `build.yml` is unchanged and runs beside it. Until now no workflow ran the core tests on Linux.
+- `ecad-eval cases` isn't a job: it reports, and never fails. The test that fails when a drawn case does worse than `known.txt` is in `ecad-eval`, so both core jobs run it.
 - No saved field.

@@ -23,17 +23,6 @@ fn ci(p: &Pipeline) {
     core_tests(p, &ecad, "core-x86", Arch::X86_64);
     core_tests(p, &ecad, "core-arm", Arch::Aarch64);
     web_page(p, &ecad);
-
-    let cases = p.job(
-        "routing-cases",
-        Machine::linux(Arch::Any).cpus(4).memory_gib(8),
-    );
-    cases.description("Route small boards with known answers");
-    rust(&cases, &ecad);
-    cases.run(
-        "cases",
-        "cargo run --locked --release -p ecad-eval -- cases",
-    );
 }
 
 fn core_tests(p: &Pipeline, ecad: &Source, name: &str, arch: Arch) {
@@ -51,8 +40,13 @@ fn web_page(p: &Pipeline, ecad: &Source) {
     let job = p.job("web", machine.disk_gib(20));
     job.description("Build eCad for the browser");
     rust(&job, ecad);
-    // The Makefile installs wasm-bindgen, in a folder that isn't on the PATH.
-    job.run("build", r#"PATH="$HOME/.cargo/bin:$PATH" make web"#);
+    // The Makefile installs wasm-bindgen if it isn't there, which takes over a
+    // minute, so it goes in a folder that is kept.
+    job.cache("tools", kept().home_path("tools"));
+    job.run(
+        "build",
+        r#"CARGO_INSTALL_ROOT="$HOME/tools" PATH="$HOME/tools/bin:$PATH" make web"#,
+    );
     job.directory("page", "ecad/build/web");
 }
 
@@ -64,10 +58,15 @@ fn rust(job: &Job, ecad: &Source) {
     job.timeout(minutes(30));
     job.cache(
         "cargo",
-        DependencyCache::new()
+        kept()
             .home_path(".cargo/registry")
-            .workspace_path("ecad/target")
-            .key_file("ecad/Cargo.lock")
-            .key_file("ecad/rust-toolchain.toml"),
+            .workspace_path("ecad/target"),
     );
+}
+
+/// A cache that starts afresh when the dependencies or the compiler change.
+fn kept() -> DependencyCache {
+    DependencyCache::new()
+        .key_file("ecad/Cargo.lock")
+        .key_file("ecad/rust-toolchain.toml")
 }

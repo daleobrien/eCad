@@ -68,6 +68,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `.pipe/` — the Linux jobs our own machines on AWS run for a push to main or a
   pull request (`src/main.rs`): core tests on x86 and ARM, and `make web`.
   Its own workspace, on stable Rust. `.github/workflows/build.yml` runs as well.
+- `tools/fontobene_to_rust.py` — makes the silkscreen's stroke font, `ecad-core/src/gerber/glyphs.rs`,
+  from NewStroke, fitting arcs to it (`fit_arcs.py`); `gerber/font.rs` lays text out.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`.

@@ -289,7 +289,7 @@ pub(crate) fn draw_board_text(
 ) {
     let width = view.len(size * 0.14 * bs.scale()).max(1.0);
     for run in ecad_core::gerber::silk_strokes(words, size, at, bottom) {
-        let pts: Vec<Pt> = run.into_iter().map(|p| bs.pt(p)).collect();
+        let pts: Vec<Pt> = run.flat().into_iter().map(|p| bs.pt(p)).collect();
         stroke_track(&pts, width, color, view, window);
     }
 }

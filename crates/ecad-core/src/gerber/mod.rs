@@ -2,16 +2,16 @@
 //! layers, an Excellon drill file, and the assembly files (positions + BOM).
 //!
 //! Silkscreen text (the footprints' own, as the board view shows it) is
-//! drawn with a stroke font, mirrored on the bottom face. Circles, arcs and
-//! the corners of round-cornered pads are true arcs (`path.rs`), as are
-//! a board's rounded track corners.
+//! drawn with a stroke font (`font.rs`), mirrored on the bottom face. Its
+//! curves, circles, arcs and the corners of round-cornered pads are true
+//! arcs (`path.rs`), as are a board's rounded track corners.
 
 mod font;
+mod glyphs;
 mod manufacturing;
 mod path;
 mod writer;
 pub use self::font::silk_strokes;
-pub(crate) use self::font::*;
 pub use self::manufacturing::*;
 pub(crate) use self::path::*;
 pub(crate) use self::writer::*;
@@ -28,7 +28,7 @@ use crate::primitive::Arc;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::arc_path::Piece;
+    use crate::arc_path::{ArcPath, Piece};
     use crate::board::{Board, Pad, Track};
     use crate::model::{Page, Part, Size};
     use uuid::Uuid;
@@ -254,7 +254,7 @@ mod tests {
         let c = Pt::new(10.0, 20.0);
         let plain = super::silk_strokes("L", 2.0, c, false);
         let mirrored = super::silk_strokes("L", 2.0, c, true);
-        let pts = |runs: &Vec<Vec<Pt>>| runs.iter().flatten().copied().collect::<Vec<_>>();
+        let pts = |runs: &Vec<ArcPath>| runs.iter().flat_map(ArcPath::flat).collect::<Vec<_>>();
         // An L's upright is at its left, its foot at the bottom (board y
         // goes up).
         let left = pts(&plain)
@@ -269,13 +269,6 @@ mod tests {
             assert!((a.x + b.x - 2.0 * c.x).abs() < 1e-9);
             assert!((a.y - b.y).abs() < 1e-9);
         }
-    }
-
-    #[test]
-    fn reference_strokes_are_lines() {
-        let strokes = ref_polylines("R1", 1.0, Pt::ORIGIN, false);
-        assert!(!strokes.is_empty());
-        assert!(strokes.iter().all(|run| run.len() >= 2));
     }
 
     /// Follows the drawn arcs in `text`: each one's start, end, centre and
@@ -356,6 +349,21 @@ mod tests {
             assert!(near(center, placement.world(Pt::ORIGIN)));
             assert_eq!(anticlockwise, !bottom);
             assert!(near(drawn[1].0, drawn[2].1) && near(drawn[1].1, drawn[2].0));
+        }
+    }
+
+    #[test]
+    fn silk_text_is_written_with_true_arcs() {
+        let paths = silk_strokes("8", 1.0, Pt::new(5.0, 5.0), false);
+        let mut silk = GerberWriter::new("Legend,Top", false);
+        for path in &paths {
+            silk.stroke(path, 0.1);
+        }
+        let drawn = arcs(&silk.text());
+        assert!(!drawn.is_empty());
+        for (from, to, center, _) in drawn {
+            // The centre survives the file's rounding: as far from both ends.
+            assert!((from.distance(center) - to.distance(center)).abs() < 1e-5);
         }
     }
 

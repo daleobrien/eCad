@@ -159,11 +159,11 @@ pub fn manufacturing(
         let labels = labels.as_ref().map(|l| (l.0.as_str(), l.1.as_str()));
         let mut silk = |words: &str, size: f64, at: Pt, bottom: bool| {
             let width = (size * 0.14).max(0.1);
-            for run in ref_polylines(words, size, at, bottom) {
+            for run in silk_strokes(words, size, at, bottom) {
                 if bottom {
-                    bottom_silk.line(&run, width);
+                    bottom_silk.stroke(&run, width);
                 } else {
-                    top_silk.line(&run, width);
+                    top_silk.stroke(&run, width);
                 }
             }
         };

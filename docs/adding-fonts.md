@@ -39,3 +39,22 @@ A letter these fonts lack comes from the system's fonts, or the browser's.
    "Variable" ones, and the licence, over the ones in `assets/fonts`.
 3. A new weight also goes in `FILES` in `fonts.rs`. JetBrains Mono stays last.
 4. `cargo test -p ecad-app fonts` checks that turned text finds every weight.
+
+## The silkscreen's font
+
+A board's silkscreen text, on screen and in the Gerbers, isn't one of these.
+It's NewStroke, a font of pen strokes, from
+[`newstroke.bene`](https://github.com/fontobene/fontobene-fonts) (CC0).
+
+NewStroke has only short straight pieces. `tools/fontobene_to_rust.py` fits
+smooth arcs to them as it makes `crates/ecad-core/src/gerber/glyphs.rs`, and
+leaves sharp corners sharp. The arcs stay within 2.5% of a capital's height of
+the font's own lines, and the spacing is the font's own. To make it again:
+
+```bash
+python3 tools/fontobene_to_rust.py newstroke.bene crates/ecad-core/src/gerber/glyphs.rs
+```
+
+How round it is comes from the costs at the top of `tools/fit_arcs.py`. A font
+that has arcs of its own keeps them. `--lines` leaves the straight pieces as
+they are.

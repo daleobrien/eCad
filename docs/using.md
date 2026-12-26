@@ -973,7 +973,9 @@ Under **File ▸ Export**:
   the pours exactly as filled), solder mask, paste, silkscreen (outlines
   and the footprints' text, as the board view shows it, mirrored on the
   bottom) and board edge; an Excellon drill file; positions and BOM
-  CSVs; and a fabrication note.
+  CSVs; and a fabrication note. Circles and arcs on the silkscreen, and the
+  corners of round-cornered pads, are true arcs rather than short lines, and
+  filled shapes are filled.
 
 **File ▸ Print…** (**⌘P**) opens the drawing as a PDF in Preview (or the
 system's PDF viewer), ready to print with its Print command.
@@ -1188,6 +1190,17 @@ the same control: a grey strip with the chosen option raised in white.
   pours keep their gap from them. One that would come too near another
   net's copper is left out, as is one where the track is nearly as wide as
   the pad.
+- **Rounded corners.** **Corners** in the Board card, under Layers, makes each
+  bend in a track an arc instead of a point. The arc's radius is three times the
+  track's width, less where the pieces either side are short. An arc cuts
+  inside the bend, so one that would come too near another net's copper or
+  the board's edge is made tighter, or the corner is left sharp. So is a corner
+  with a via, a pad or another track of its net on it, or one so near a
+  pad that the pad or its teardrop covers it. Like teardrops, they're
+  worked out from the tracks as they are, which keep their sharp corners to
+  drag and route round (a track being edited shows its handles there). The
+  Gerbers have them as true arcs, and pours, Design Check and lengths go by the
+  rounded copper.
 - **Placing vias by hand.** When not routing, **Via** in the PCB toolbar
   (or **V** on the board) turns on the Via tool: a ghost via follows the
   cursor, and each click drops one. It snaps to a pad's middle, a track's

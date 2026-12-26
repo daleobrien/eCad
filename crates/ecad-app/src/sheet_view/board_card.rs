@@ -1,6 +1,6 @@
 //! The Layers activity's Board card: what's set once for a board. Its scale
-//! and size, copper layers, how new parts are placed and teardrops, a row
-//! each, and at the foot what it's made of and how much is on it, which
+//! and size, copper layers, how new parts are placed, teardrops and rounded
+//! corners, a row each, and at the foot what it's made of and how much is on it, which
 //! aren't set here.
 
 use super::cards::{card, fold_heading, option_row, summary};
@@ -70,6 +70,7 @@ impl SheetView {
             .child(self.layers_row(board, cx))
             .child(self.placing_row(board, cx))
             .child(self.teardrops_row(board, cx))
+            .child(self.corners_row(board, cx))
             .child(quiet(made))
             .child(quiet(holds))
     }

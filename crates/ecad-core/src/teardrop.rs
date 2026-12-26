@@ -75,7 +75,8 @@ pub fn teardrops(router: &Router) -> Vec<Teardrop> {
 }
 
 /// The teardrops for `board` with `copper` and `limits`, if it has them
-/// turned on.
+/// turned on. Give it the copper as it's made, its corners rounded
+/// ([`crate::corners`]).
 pub fn for_board(
     board: &crate::board::Board,
     copper: &crate::board_copper::BoardCopper,
@@ -93,7 +94,12 @@ pub fn for_board(
 
 /// The pad or via of net `net` that a track end at `end` on `layer` lands
 /// on: its centre and the radius of the circle inside it.
-fn landing(router: &Router, layer: CopperLayer, end: Pt, net: Option<usize>) -> Option<(Pt, f64)> {
+pub(crate) fn landing(
+    router: &Router,
+    layer: CopperLayer,
+    end: Pt,
+    net: Option<usize>,
+) -> Option<(Pt, f64)> {
     let copper = router.copper();
     let pad = copper.pads.iter().find(|pad| {
         !pad.unplated

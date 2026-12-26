@@ -84,6 +84,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 1 | `narrow_ends` on nets, `class_rules` and `net_classes`. An app from before keeps it, but doesn't narrow tracks. |
 | Drawing (version 3) | 2 | Boards' `vias_in_pads`, and in the view `activity` and `routing_options` (in `cards`). An app from before keeps `vias_in_pads`, but its router still puts vias in pads. |
 | Drawing (version 3) | 3 | In the view, `layer_grey`. An app from before shows the other layers dimmed, and saves the drawing without it. |
+| Drawing (version 3) | 4 | Boards' `round_corners`. An app from before keeps it, but draws and exports the corners sharp. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -286,6 +287,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
 | `vias_in_pads` | Written only as `false`: the router keeps its vias out of pads of their own net. Vias already there, or put there by hand, stay. |
 | `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. |
+| `round_corners` | Written only as `true`: each bend in a track is made as an arc, in the Gerbers and on screen (worked out from the copper; the tracks' `points` stay the sharp corners). |
 
 **Copper layers** are `"top"`, `"bottom"`, or `"inner1"` to `"inner30"`
 counting down from the top.

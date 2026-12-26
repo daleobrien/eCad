@@ -135,6 +135,8 @@ fn fill_zones_with(
     priorities: &[i32],
     mut memo: Option<&mut FillMemo>,
 ) -> Vec<Fill> {
+    let rounded = crate::corners::for_board(board, copper, limits);
+    let copper = rounded.as_ref().map_or(copper, |f| &f.copper);
     let drops = crate::teardrop::for_board(board, copper, limits);
     board
         .zones

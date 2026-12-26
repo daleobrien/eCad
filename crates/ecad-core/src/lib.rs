@@ -4,6 +4,7 @@
 //! so it can be unit-tested and reused by the GPUI app and the server.
 
 pub mod annotate;
+pub mod arc_path;
 pub mod arrange;
 pub mod auto_place;
 pub mod band;
@@ -17,6 +18,7 @@ pub mod checks;
 pub mod connections;
 pub mod copper_edit;
 pub mod copper_index;
+pub mod corners;
 pub mod cost;
 pub mod courtyard;
 pub mod dc;

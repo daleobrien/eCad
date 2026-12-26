@@ -58,6 +58,15 @@ impl SheetView {
         )
     }
 
+    /// `track` as it's made: its corners rounded, if the board's are.
+    pub(super) fn made_track(&self, track: &Track) -> Track {
+        let derived = self.derived();
+        let made = derived.made().map(|copper| &copper.tracks);
+        made.and_then(|tracks| tracks.iter().find(|t| t.id == track.id))
+            .unwrap_or(track)
+            .clone()
+    }
+
     /// A track's card: its layer and width, and at the foot how long it is.
     fn track_card(&self, board: &Board, track: &Track, cx: &mut Context<Self>) -> Div {
         let id = track.id;
@@ -66,7 +75,12 @@ impl SheetView {
         if !open {
             return card;
         }
-        let length: f64 = track.segments().iter().map(|(a, b)| a.distance(*b)).sum();
+        let length: f64 = self
+            .made_track(track)
+            .segments()
+            .iter()
+            .map(|(a, b)| a.distance(*b))
+            .sum();
         let layers = layer_pick(
             cx,
             "track-layer",

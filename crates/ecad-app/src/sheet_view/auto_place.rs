@@ -87,6 +87,38 @@ impl SheetView {
         option_row("Teardrops", pick)
     }
 
+    /// The "Corners" row of the PCB's details: tracks' bends round or sharp.
+    pub(crate) fn corners_row(&self, board: &Board, cx: &mut Context<Self>) -> Div {
+        let choices = vec![
+            Choice::shown(choice_icon(Icon::CornersRound), true)
+                .tip("Round: each bend in a track made as an arc, where there's room"),
+            Choice::shown(choice_icon(Icon::CornersSharp), false)
+                .tip("Sharp: tracks bend at a point"),
+        ];
+        let pick = chooser(
+            cx,
+            "round-corners",
+            choices,
+            board.round_corners,
+            |this, on, cx| this.set_round_corners(on, cx),
+        );
+        option_row("Corners", pick)
+    }
+
+    fn set_round_corners(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self
+            .board_ref()
+            .is_none_or(|board| board.round_corners == on)
+        {
+            return;
+        }
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            board.round_corners = on;
+        }
+        cx.notify();
+    }
+
     fn set_teardrops(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.board_ref().is_none_or(|board| board.teardrops == on) {
             return;

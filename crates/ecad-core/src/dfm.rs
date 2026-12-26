@@ -19,7 +19,7 @@ use crate::board::Board;
 use crate::board_copper::{BoardCopper, PadSite, Problem};
 use crate::checks::Rule;
 use crate::footprint::{Footprint, FootprintLayer};
-use crate::geometry::{Geometry, Pt};
+use crate::geometry::{polygon_contains, Geometry, Pt};
 use crate::gerber::styled_polylines;
 use crate::pour::Fill;
 
@@ -286,6 +286,13 @@ fn silk_on_pads(
         {
             let bottom = placement.is_bottom() != graphic.back;
             let half = graphic.item.line_width / 2.0;
+            // A pad wholly inside a filled shape crosses none of its edge.
+            if let Some(edge) = crate::gerber::silk_fill(&graphic.item) {
+                let edge = edge.placed(|p| placement.world(p)).flat();
+                crossed.extend(copper.pads.iter().enumerate().filter_map(|(i, pad)| {
+                    (pad_on(pad, bottom) && polygon_contains(&edge, pad.center)).then_some(i)
+                }));
+            }
             for run in styled_polylines(&graphic.item, 24) {
                 let pts: Vec<Pt> = run.iter().map(|p| placement.world(*p)).collect();
                 for s in pts.windows(2) {

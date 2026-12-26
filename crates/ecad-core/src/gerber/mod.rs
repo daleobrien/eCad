@@ -2,14 +2,18 @@
 //! layers, an Excellon drill file, and the assembly files (positions + BOM).
 //!
 //! Silkscreen text (the footprints' own, as the board view shows it) is
-//! drawn with a stroke font, mirrored on the bottom face.
+//! drawn with a stroke font, mirrored on the bottom face. Circles, arcs and
+//! the corners of round-cornered pads are true arcs (`path.rs`), as are
+//! a board's rounded track corners.
 
 mod font;
 mod manufacturing;
+mod path;
 mod writer;
 pub use self::font::silk_strokes;
 pub(crate) use self::font::*;
 pub use self::manufacturing::*;
+pub(crate) use self::path::*;
 pub(crate) use self::writer::*;
 
 use std::collections::{BTreeMap, HashMap};
@@ -24,6 +28,7 @@ use crate::primitive::Arc;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::arc_path::Piece;
     use crate::board::{Board, Pad, Track};
     use crate::model::{Page, Part, Size};
     use uuid::Uuid;
@@ -271,5 +276,158 @@ mod tests {
         let strokes = ref_polylines("R1", 1.0, Pt::ORIGIN, false);
         assert!(!strokes.is_empty());
         assert!(strokes.iter().all(|run| run.len() >= 2));
+    }
+
+    /// Follows the drawn arcs in `text`: each one's start, end, centre and
+    /// whether it turns anticlockwise, in millimetres.
+    fn arcs(text: &str) -> Vec<(Pt, Pt, Pt, bool)> {
+        let number = |line: &str, letter: char| -> f64 {
+            let rest = &line[line.find(letter).expect("a number") + 1..];
+            let end = rest
+                .find(|c: char| c != '-' && !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            rest[..end].parse::<f64>().expect("a number") / 1e6
+        };
+        let (mut at, mut motion, mut out) = (Pt::ORIGIN, "G01*", Vec::new());
+        for line in text.lines() {
+            if matches!(line, "G01*" | "G02*" | "G03*") {
+                motion = line;
+            }
+            if !line.starts_with('X') {
+                continue;
+            }
+            let to = Pt::new(number(line, 'X'), number(line, 'Y'));
+            if line.ends_with("D01*") {
+                assert_eq!(line.contains('I'), motion != "G01*", "{line}");
+                if motion != "G01*" {
+                    let center = at + Pt::new(number(line, 'I'), number(line, 'J'));
+                    out.push((at, to, center, motion == "G03*"));
+                }
+            }
+            at = to;
+        }
+        out
+    }
+
+    #[test]
+    fn silk_arcs_are_true_arcs_and_turn_over_on_the_bottom() {
+        let arc = Primitive::new(
+            PrimitiveKind::Arc2pt,
+            vec![Pt::ORIGIN, Pt::new(2.0, 0.0), Pt::new(0.0, 2.0)],
+        );
+        let circle = Primitive::new(
+            PrimitiveKind::Circle2pt,
+            vec![Pt::ORIGIN, Pt::new(1.0, 0.0)],
+        );
+        for bottom in [false, true] {
+            let mut drawing = sample_drawing();
+            let placement = {
+                let board = drawing.pages[0].board.as_mut().expect("board");
+                board.placements[0].rotation = 0.3;
+                if bottom {
+                    board.placements[0].side = Some(CopperLayer::Bottom);
+                }
+                board.placements[0].clone()
+            };
+            let mut footprint = sample_footprint();
+            for item in [&arc, &circle] {
+                footprint.graphics.push(crate::board::FootprintGraphic {
+                    layer: FootprintLayer::Silk,
+                    item: item.clone(),
+                    back: false,
+                });
+            }
+            let footprints = HashMap::from([("TEST".to_string(), footprint)]);
+            let output = manufacturing(&drawing, &footprints, "test").expect("output");
+            let name = if bottom {
+                "test-B_SilkS.gbr"
+            } else {
+                "test-F_SilkS.gbr"
+            };
+            let text = &output.files.iter().find(|(n, _)| n == name).unwrap().1;
+            assert!(text.find("G75*") < text.find("G03*").or(text.find("G02*")));
+            let drawn = arcs(text);
+            // The arc, and the circle in two halves.
+            assert_eq!(drawn.len(), 3, "{text}");
+            let near = |a: Pt, b: Pt| a.distance(b) < 2e-6;
+            let (from, to, center, anticlockwise) = drawn[0];
+            assert!(near(from, placement.world(Pt::new(2.0, 0.0))));
+            assert!(near(to, placement.world(Pt::new(0.0, 2.0))));
+            assert!(near(center, placement.world(Pt::ORIGIN)));
+            assert_eq!(anticlockwise, !bottom);
+            assert!(near(drawn[1].0, drawn[2].1) && near(drawn[1].1, drawn[2].0));
+        }
+    }
+
+    #[test]
+    fn a_dashed_circle_stays_in_dashes_and_a_huge_arc_in_lines() {
+        let mut circle = Primitive::new(
+            PrimitiveKind::Circle2pt,
+            vec![Pt::ORIGIN, Pt::new(5.0, 0.0)],
+        );
+        circle.line_width = 0.2;
+        circle.line_style = crate::LineStyle::Dashed;
+        assert!(silk_paths(&circle).len() > 2);
+        let mut wide = Primitive::new(
+            PrimitiveKind::Arc2pt,
+            vec![Pt::ORIGIN, Pt::new(20_000.0, 0.0), Pt::new(20_000.0, 2.0)],
+        );
+        wide.line_width = 0.2;
+        let paths = silk_paths(&wide);
+        let straight = |p: &Piece| matches!(p, Piece::Line(_));
+        assert!(paths[0].pieces.iter().all(straight));
+    }
+
+    #[test]
+    fn filled_silk_is_filled() {
+        let mut dot = Primitive::new(
+            PrimitiveKind::Circle2pt,
+            vec![Pt::new(-3.0, 2.0), Pt::new(-2.5, 2.0)],
+        );
+        let mut bar = Primitive::new(
+            PrimitiveKind::Rectangle,
+            vec![Pt::new(4.0, 4.0), Pt::new(5.0, 4.0), Pt::new(5.0, 5.0)],
+        );
+        let regions = |items: [&Primitive; 2]| {
+            let mut footprint = sample_footprint();
+            footprint.graphics = items
+                .into_iter()
+                .map(|item| crate::footprint::FootprintGraphic {
+                    layer: FootprintLayer::Silk,
+                    item: item.clone(),
+                    back: false,
+                })
+                .collect();
+            let footprints = HashMap::from([("TEST".to_string(), footprint)]);
+            let output = manufacturing(&sample_drawing(), &footprints, "test").unwrap();
+            let silk = output.files.iter().find(|(n, _)| n == "test-F_SilkS.gbr");
+            silk.unwrap().1.matches("G36*").count()
+        };
+        assert_eq!(regions([&dot, &bar]), 0);
+        dot.filled = true;
+        bar.filled = true;
+        assert_eq!(regions([&dot, &bar]), 2);
+    }
+
+    #[test]
+    fn a_rounded_pad_has_four_quarter_turns() {
+        let corners = |radius: f64| {
+            let mut g = GerberWriter::new("Test", false);
+            g.fill(&rounded_path(Pt::new(3.0, 4.0), 2.0, 1.0, radius, 0.4));
+            // Straight again after it.
+            g.line(&[Pt::ORIGIN, Pt::new(1.0, 0.0)], 0.1);
+            arcs(&g.text())
+        };
+        let rounded = corners(0.25);
+        assert_eq!(rounded.len(), 4);
+        for (from, to, center, anticlockwise) in rounded {
+            assert!(anticlockwise);
+            assert!((from.distance(center) - 0.25).abs() < 2e-6);
+            assert!((to.distance(center) - 0.25).abs() < 2e-6);
+        }
+        // Square corners, as when paste shrinks by more than the radius,
+        // aren't arcs of nothing, which would read as whole circles.
+        assert!(corners(0.0).is_empty());
+        assert!(corners(-0.1).is_empty());
     }
 }

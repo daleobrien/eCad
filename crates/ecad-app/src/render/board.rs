@@ -713,7 +713,9 @@ pub(crate) fn draw_board_tracks(
                 .filter_map(|s| s.result.as_ref().ok())
                 .any(|l| l.shoved.tracks.iter().any(|t| t.id == track.id));
         let color = if moving { faded(color, 0.25) } else { color };
-        let pts: Vec<Pt> = track.points.iter().map(|p| bs.pt(*p)).collect();
+        let on_sheet = |points: &[Pt]| points.iter().map(|p| bs.pt(*p)).collect::<Vec<_>>();
+        let made = overlay.rounded.get(&track.id).unwrap_or(&track.points);
+        let pts = on_sheet(made);
         let width = view.len(track.width * board.scale).max(1.0);
         if selection.contains(&track.id) {
             stroke_track(&pts, width + 5.0, pick_color(1.0), view, window);
@@ -724,8 +726,14 @@ pub(crate) fn draw_board_tracks(
         let editing = overlay.track_edit.filter(|(id, _)| *id == track.id);
         // The picked piece: a stronger glow of its own.
         if let Some(index) = editing.and_then(|(_, piece)| piece) {
-            if let Some(piece) = pts.get(index..index + 2) {
-                stroke_track(piece, width + 9.0, pick_color(0.95), view, window);
+            if let Some(piece) = track.points.get(index..index + 2) {
+                stroke_track(
+                    &on_sheet(piece),
+                    width + 9.0,
+                    pick_color(0.95),
+                    view,
+                    window,
+                );
             }
         }
         stroke_track(&pts, width, color, view, window);
@@ -758,14 +766,41 @@ fn draw_track_handles(
 /// round ends and bends, as a board's copper is. Each piece is drawn on its
 /// own with a disc at every point, so a track that doubles back or crosses
 /// itself draws cleanly, rather than as one outline whose sharp corners spike
-/// out and whose overlaps cancel.
+/// out and whose overlaps cancel. An arc's short pieces are drawn as one
+/// ([`gentle_runs`]), or see-through copper would darken where they overlap.
 pub(crate) fn stroke_track(pts: &[Pt], width: f32, color: Rgba, view: &View, window: &mut Window) {
-    for piece in pts.windows(2) {
-        stroke_poly(piece, false, width, color, view, window);
+    let runs = gentle_runs(pts);
+    for run in &runs {
+        stroke_poly(&pts[run.clone()], false, width, color, view, window);
     }
-    for p in pts {
-        fill_circle(view.sp(*p), width / 2.0, color, window);
+    let ends = runs.iter().map(|run| run.end - 1);
+    for i in pts.first().map(|_| 0).into_iter().chain(ends) {
+        fill_circle(view.sp(pts[i]), width / 2.0, color, window);
     }
+}
+
+/// `pts` cut where it turns sharply, as ranges that share their ends: each
+/// a stretch that bends gently, and by less than half a turn in all, so it
+/// can't cross itself.
+fn gentle_runs(pts: &[Pt]) -> Vec<std::ops::Range<usize>> {
+    /// The sharpest turn inside a run, radians: an arc's, not a corner's.
+    const GENTLE: f64 = 0.4;
+    let mut runs = Vec::new();
+    let (mut from, mut turned) = (0, 0.0);
+    for i in 1..pts.len() {
+        let turn = pts.get(i + 1).and_then(|next| {
+            let (a, b) = ((pts[i] - pts[i - 1]).unit()?, (*next - pts[i]).unit()?);
+            Some(a.dot(b).clamp(-1.0, 1.0).acos())
+        });
+        match turn {
+            Some(turn) if turn < GENTLE && turned + turn < std::f64::consts::PI => turned += turn,
+            _ => {
+                runs.push(from..i + 1);
+                (from, turned) = (i, 0.0);
+            }
+        }
+    }
+    runs
 }
 
 /// How strongly a plated pad is drawn: by its layer's (the bottom's if it's
@@ -805,10 +840,10 @@ fn paint_nudge(view: &View, bs: BoardToSheet<'_>, ghost: &NudgeGhost<'_>, window
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in GPUI's own `test` attribute.
-    use super::{coats, BoardToSheet, Coat, CopperLook};
+    use super::{coats, gentle_runs, BoardToSheet, Coat, CopperLook};
     use crate::board_theme::BoardTheme;
     use crate::settings::board as board_colors;
-    use ecad_core::Board;
+    use ecad_core::{Board, Pt};
     use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerMode, LayerView};
     use gpui::Rgba;
 
@@ -1032,5 +1067,19 @@ mod tests {
         let order = coats(vec![CopperLayer::Top], false, None);
         assert_eq!(order[0], Coat::Parts { near: false });
         assert_eq!(order.len(), 4);
+    }
+
+    #[test]
+    fn a_track_is_cut_at_corners_but_not_along_arcs() {
+        let sharp = [(0.0, 0.0), (5.0, 0.0), (8.0, 3.0), (8.0, 3.0)].map(|(x, y)| Pt::new(x, y));
+        assert_eq!(gentle_runs(&sharp), [0..2, 1..3, 2..4]);
+        let arc = |turn: f64| -> Vec<Pt> {
+            let at = |k: i32| Pt::polar(1.0, turn * f64::from(k) / 40.0);
+            (0..=40).map(at).collect()
+        };
+        assert_eq!(gentle_runs(&arc(1.5)).len(), 1);
+        // Round and round is cut before it could cross itself.
+        assert!(gentle_runs(&arc(12.0)).len() > 3);
+        assert!(gentle_runs(&[]).is_empty());
     }
 }

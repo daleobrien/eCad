@@ -28,10 +28,14 @@ pub fn manufacturing(
     fills.sort_by_key(|fill| fill.priority);
     let mut files: Vec<(String, String)> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
-    let drops = {
+    let (rounded, drops) = {
         let netlist = crate::netlist::Netlist::new(drawing);
         let limits = crate::rules::NetLimits::new(drawing, &netlist, board);
-        crate::teardrop::for_board(board, &BoardCopper::new(drawing, footprints), &limits)
+        let bare = BoardCopper::new(drawing, footprints);
+        let finished = crate::corners::for_board(board, &bare, &limits);
+        let made = finished.as_ref().map_or(&bare, |f| &f.copper);
+        let drops = crate::teardrop::for_board(board, made, &limits);
+        (finished.map(|f| f.paths).unwrap_or_default(), drops)
     };
 
     // Copper, with any fill.
@@ -58,9 +62,13 @@ pub fn manufacturing(
                 g.pad(site, 0.0);
             }
         }
-        for track in &copper.tracks {
-            if track.layer == layer {
-                g.line(&track.points, track.width);
+        for (t, track) in copper.tracks.iter().enumerate() {
+            if track.layer != layer {
+                continue;
+            }
+            match rounded.get(&t) {
+                Some(path) => g.stroke(path, track.width),
+                None => g.line(&track.points, track.width),
             }
         }
         for via in copper.vias.iter().filter(|via| via.on(layer)) {
@@ -123,13 +131,17 @@ pub fn manufacturing(
             }
             let bottom = placement.is_bottom() != graphic.back;
             any_bottom_silk |= bottom;
-            for run in styled_polylines(&graphic.item, 24) {
-                let pts: Vec<Pt> = run.iter().map(|p| placement.world(*p)).collect();
-                if bottom {
-                    bottom_silk.line(&pts, graphic.item.line_width);
-                } else {
-                    top_silk.line(&pts, graphic.item.line_width);
-                }
+            let silk = if bottom {
+                &mut bottom_silk
+            } else {
+                &mut top_silk
+            };
+            if let Some(edge) = silk_fill(&graphic.item) {
+                silk.fill(&edge.placed(|p| placement.world(p)));
+            }
+            for path in silk_paths(&graphic.item) {
+                let path = path.placed(|p| placement.world(p));
+                silk.stroke(&path, graphic.item.line_width);
             }
         }
     }

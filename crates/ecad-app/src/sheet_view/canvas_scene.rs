@@ -71,6 +71,7 @@ struct BoardScene {
     pour_strength: f32,
     pour_hatched: bool,
     teardrops: Vec<ecad_core::teardrop::Teardrop>,
+    rounded: HashMap<Uuid, Vec<Pt>>,
     /// Routes a footprint drag carries, laid again where they'd go.
     reflowing: Arc<Vec<ecad_core::laid::Reflowed>>,
     suggested: Arc<Vec<Suggestion>>,
@@ -96,6 +97,12 @@ struct RouteScene {
     blocked: Option<(Pt, String)>,
     guide: Option<(Pt, Pt)>,
     pushes: Option<String>,
+}
+
+/// The points of `derived`'s tracks with rounded corners, by track.
+fn rounded_in(derived: &ecad_core::derived::Derived) -> HashMap<Uuid, Vec<Pt>> {
+    let finished = derived.finished.as_ref();
+    finished.map(|f| f.points()).unwrap_or_default()
 }
 
 impl SheetView {
@@ -300,17 +307,19 @@ impl SheetView {
         let route = self.route_scene();
         let topo = self.topo_ghost(cx);
         let (fills, updating) = self.pour_fills(cx);
-        let (fills, updating, teardrops, lit) = match better {
+        let (fills, updating, teardrops, rounded, lit) = match better {
             Some(better) => (
                 better.fills.clone(),
                 false,
                 better.derived.teardrops.clone(),
+                rounded_in(&better.derived),
                 self.net_highlight_in(better.drawing(), &better.derived.footprints),
             ),
             None => (
                 fills,
                 updating,
                 self.derived().teardrops.clone(),
+                rounded_in(&self.derived()),
                 self.net_highlight(),
             ),
         };
@@ -338,6 +347,7 @@ impl SheetView {
             pour_strength: self.pour_shade.strength(updating),
             pour_hatched: self.pour_shade == pours::PourShade::Hatched,
             teardrops,
+            rounded,
             reflowing: self.reflow_ghosts(cx),
             suggested: self.routes_shown(),
             placement_ghost: self.placement_ghost(),
@@ -495,6 +505,7 @@ impl BoardScene {
             sketch_brush: self.sketch_brush,
             pours: &self.fills,
             teardrops: &self.teardrops,
+            rounded: &self.rounded,
             unfitted: &self.unfitted,
             pour_strength: self.pour_strength,
             pour_hatched: self.pour_hatched,

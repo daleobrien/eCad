@@ -54,6 +54,10 @@ pub enum Icon {
     EyeOff,
     /// A plus: add one.
     Plus,
+    /// A track bending in an arc: rounded corners.
+    CornersRound,
+    /// A track bending at a point: sharp corners.
+    CornersSharp,
     /// A track widening into a via: teardrops on.
     TeardropOn,
     /// A track meeting a via squarely: teardrops off.
@@ -211,6 +215,8 @@ impl Icon {
             Icon::Eye => "Shown",
             Icon::EyeOff => "Hidden",
             Icon::Plus => "Add",
+            Icon::CornersRound => "Rounded corners",
+            Icon::CornersSharp => "Sharp corners",
             Icon::TeardropOn => "Teardrops on",
             Icon::TeardropOff => "Teardrops off",
             Icon::PlaceAuto => "Placed automatically",
@@ -588,6 +594,8 @@ pub fn paint_icon(
         | Icon::Eye
         | Icon::EyeOff
         | Icon::Plus
+        | Icon::CornersRound
+        | Icon::CornersSharp
         | Icon::TeardropOn
         | Icon::TeardropOff
         | Icon::PlaceAuto

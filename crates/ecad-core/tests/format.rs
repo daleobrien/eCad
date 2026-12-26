@@ -597,6 +597,21 @@ fn revision_three_of_version_three_keeps_the_other_layers_in_grey() {
 }
 
 #[test]
+fn revision_four_of_version_three_keeps_corners_rounded() {
+    let rounded = |drawing: &ecad_core::model::Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.as_ref().unwrap().round_corners
+    };
+    assert!(rounded(&round_trips("drawing-v3-r4.json")));
+    assert!(!rounded(
+        &read_drawing(&fixture("drawing-v3-r3.json")).unwrap()
+    ));
+    // Sharp is left out of the file.
+    let sharp = serde_json::to_string(&ecad_core::Board::default()).unwrap();
+    assert!(!sharp.contains("round_corners"));
+}
+
+#[test]
 fn a_view_from_before_the_routing_options_has_them_open() {
     use ecad_core::model::Cards;
     let cards: Cards = serde_json::from_str(r#"{"connections": false}"#).unwrap();

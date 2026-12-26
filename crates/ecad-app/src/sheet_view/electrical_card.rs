@@ -35,7 +35,7 @@ impl SheetView {
             }
         }
         let net = self.copper_net(track.id);
-        let found = of_track(board, track, net, &self.standing_fills());
+        let found = of_track(board, &self.made_track(track), net, &self.standing_fills());
         *self.pcb.electrical.borrow_mut() = Some(Worked {
             drawing: Arc::downgrade(&self.drawing),
             fills,

@@ -1092,3 +1092,18 @@ Entries up to 2026-12-19 are in
 - A drawing doesn't save how its layers are spaced, so `track_electrical::spacing` takes a usual FR-4 stack. The card and `using.md` say it's an estimate.
 - The Corners card starts folded, and scrolls past five corners. It used to fill the panel for a routed track.
 - No saved field. Tests in `track_electrical.rs` (50 Ω tracks, a stripline against the exact sum), `rules/ipc.rs` and `electrical_card.rs`.
+
+### 2026-12-27 — True arcs in the Gerbers
+
+- `ArcPath` (`arc_path.rs`) is straight pieces and arcs, which `GerberWriter::stroke` and `fill` write as `G01`, `G02` and `G03` with `G75` set. Solid silkscreen circles and arcs (`gerber/path.rs`, `silk_paths`) were 48 short lines each; round-cornered pads, and ovals not square to the board (`rounded_path`), were 24.
+- An arc of more than half a turn is cut in two, so none ends where it starts. One too small to see is left out, and one wider than 1 m across its radius is still short lines.
+- Still short lines: dashed circles, curves, notched pads, pours and text. The stroke font's own strokes are straight lines, so there were no arcs in it to keep.
+- No saved field. Tests in `gerber/mod.rs` read the arcs back from the file.
+
+### 2026-12-27 — Filled silkscreen, and rounded corners
+
+- Filled silkscreen shapes (a pin 1 dot) went to the Gerbers as outlines only. `silk_fill` fills what the board view does. The silk-over-pads check now finds a pad wholly inside one.
+- The Board card's Corners row (`Board::round_corners`) makes tracks' bends arcs. `corners::for_board` works them out from the copper, tightening each until none clashes, and leaves sharp those its own net joins. Two tracks meeting end to end share an arc, as KiCad's do, one track to a piece.
+- The Gerbers draw them as arcs. Pours, Design Check, teardrops, lengths, the Electrical card and the board view take `Finished::copper`, the arcs cut to lines within a micron. Routing and dragging still use the sharp tracks (`Derived::copper`; `Derived::made` is the rounded).
+- Lengthen and Match lengths add what the arcs cut off a meander (`tune_made`).
+- Drawing revision 4 of version 3. Tests in `corners.rs`, `tests/corners.rs`, `tests/format.rs` and `gerber/mod.rs`.

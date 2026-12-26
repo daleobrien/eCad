@@ -440,6 +440,10 @@ pub struct Board {
     /// [`crate::teardrop`]). Saved only when on.
     #[serde(skip_serializing_if = "is_false")]
     pub teardrops: bool,
+    /// Each bend in a track as an arc, as a finish (see
+    /// [`crate::corners`]). Saved only when on.
+    #[serde(skip_serializing_if = "is_false")]
+    pub round_corners: bool,
     /// Whether the router may put a via in a pad of its own net (see
     /// [`crate::route::Router::via_needs`]). A via in a pad draws solder
     /// down its hole unless the fab fills it. Saved only when off.
@@ -483,6 +487,7 @@ impl Default for Board {
             fab_limits: crate::rules::FabLimits::default(),
             auto_place: true,
             teardrops: false,
+            round_corners: false,
             vias_in_pads: true,
             extra: Default::default(),
         }

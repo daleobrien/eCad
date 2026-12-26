@@ -226,6 +226,11 @@ fn board_problems(
     let copper = BoardCopper::with_fills(drawing, footprints, fills);
     let netlist = Netlist::new(drawing);
     let limits = NetLimits::new(drawing, &netlist, board);
+    // As it's made: with its corners rounded, if they are.
+    let copper = match crate::corners::for_board(board, &copper, &limits) {
+        Some(finished) => finished.copper,
+        None => copper,
+    };
     let mut problems = copper.problems(board, &limits, |n| {
         netlist
             .nets

@@ -1,4 +1,5 @@
 use super::*;
+use crate::arc_path::{ArcPath, Piece};
 
 /// Writes one Gerber layer; apertures are collected as they are used.
 pub(crate) struct GerberWriter {
@@ -6,6 +7,9 @@ pub(crate) struct GerberWriter {
     definitions: Vec<String>,
     body: Vec<String>,
     current: Option<usize>,
+    /// How the pen moves now: `G01` straight, `G02` clockwise, `G03`
+    /// anticlockwise.
+    motion: &'static str,
     function: String,
     polarity: &'static str,
 }
@@ -17,6 +21,7 @@ impl GerberWriter {
             definitions: Vec::new(),
             body: Vec::new(),
             current: None,
+            motion: "G01",
             function: function.into(),
             polarity: if negative { "Negative" } else { "Positive" },
         }
@@ -41,12 +46,17 @@ impl GerberWriter {
         }
     }
 
-    pub(crate) fn xy(p: Pt) -> String {
-        format!(
-            "X{}Y{}",
+    /// `p` in the file's units, millionths of a millimetre.
+    fn units(p: Pt) -> (i64, i64) {
+        (
             (p.x * 1_000_000.0).round() as i64,
-            (p.y * 1_000_000.0).round() as i64
+            (p.y * 1_000_000.0).round() as i64,
         )
+    }
+
+    pub(crate) fn xy(p: Pt) -> String {
+        let (x, y) = Self::units(p);
+        format!("X{x}Y{y}")
     }
 
     pub(crate) fn circle(&mut self, at: Pt, diameter: f64) {
@@ -55,27 +65,76 @@ impl GerberWriter {
     }
 
     pub(crate) fn line(&mut self, points: &[Pt], width: f64) {
-        if points.len() < 2 {
-            return;
+        if let Some(path) = ArcPath::lines(points) {
+            self.stroke(&path, width);
         }
+    }
+
+    /// `path` drawn with a round pen `width` across.
+    pub(crate) fn stroke(&mut self, path: &ArcPath, width: f64) {
         self.select(&format!("C,{}", Self::n(width)));
-        self.body.push(format!("{}D02*", Self::xy(points[0])));
-        for p in &points[1..] {
-            self.body.push(format!("{}D01*", Self::xy(*p)));
-        }
+        self.follow(path);
     }
 
     pub(crate) fn region(&mut self, polygon: &[Pt]) {
         if polygon.len() < 3 {
             return;
         }
-        self.body.push("G36*".to_string());
-        self.body.push(format!("{}D02*", Self::xy(polygon[0])));
-        for p in &polygon[1..] {
-            self.body.push(format!("{}D01*", Self::xy(*p)));
+        let mut closed = polygon.to_vec();
+        closed.push(polygon[0]);
+        if let Some(path) = ArcPath::lines(&closed) {
+            self.fill(&path);
         }
-        self.body.push(format!("{}D01*", Self::xy(polygon[0])));
+    }
+
+    /// The inside of `path`, which ends where it starts.
+    pub(crate) fn fill(&mut self, path: &ArcPath) {
+        self.body.push("G36*".to_string());
+        self.follow(path);
         self.body.push("G37*".to_string());
+    }
+
+    /// Moves to the path's start and draws along it.
+    fn follow(&mut self, path: &ArcPath) {
+        self.body.push(format!("{}D02*", Self::xy(path.start)));
+        let mut at = Self::units(path.start);
+        for piece in &path.pieces {
+            match *piece {
+                Piece::Line(end) => {
+                    self.set_motion("G01");
+                    self.body.push(format!("{}D01*", Self::xy(end)));
+                    at = Self::units(end);
+                }
+                Piece::Arc {
+                    end,
+                    center,
+                    anticlockwise,
+                } => {
+                    let to = Self::units(end);
+                    // Too small to see: written as an arc, ending where it
+                    // starts, it would be a whole circle.
+                    if to == at {
+                        continue;
+                    }
+                    self.set_motion(if anticlockwise { "G03" } else { "G02" });
+                    let c = Self::units(center);
+                    self.body.push(format!(
+                        "{}I{}J{}D01*",
+                        Self::xy(end),
+                        c.0 - at.0,
+                        c.1 - at.1
+                    ));
+                    at = to;
+                }
+            }
+        }
+    }
+
+    fn set_motion(&mut self, motion: &'static str) {
+        if self.motion != motion {
+            self.body.push(format!("{motion}*"));
+            self.motion = motion;
+        }
     }
 
     pub(crate) fn clear(&mut self, on: bool) {
@@ -102,8 +161,7 @@ impl GerberWriter {
             } else {
                 site.corner_radius + grow
             };
-            let poly = rounded_rectangle(site.center, w, h, radius, site.rotation);
-            self.region(&poly);
+            self.fill(&rounded_path(site.center, w, h, radius, site.rotation));
         } else if square {
             if (turns.round() as i64) % 2 != 0 {
                 std::mem::swap(&mut w, &mut h);
@@ -195,12 +253,16 @@ impl GerberWriter {
         ];
         lines.extend(self.definitions.iter().cloned());
         lines.push("G01*".to_string());
+        // Arcs may turn as far as they like, their centres given exactly.
+        lines.push("G75*".to_string());
         lines.extend(self.body.iter().cloned());
         lines.push("M02*".to_string());
         lines.join("\n") + "\n"
     }
 }
 
+/// As [`rounded_path`], its corners cut into short lines, for cutting
+/// notches out of.
 pub(crate) fn rounded_rectangle(
     center: Pt,
     width: f64,
@@ -208,7 +270,7 @@ pub(crate) fn rounded_rectangle(
     radius: f64,
     rotation: f64,
 ) -> Vec<Pt> {
-    let r = radius.min(width / 2.0).min(height / 2.0);
+    let r = radius.min(width / 2.0).min(height / 2.0).max(0.0);
     let hx = width / 2.0 - r;
     let hy = height / 2.0 - r;
     let corners = [

@@ -14,11 +14,13 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::board::Track;
+use crate::board_copper::BoardCopper;
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::route::{Router, Start};
+use crate::rules::NetLimits;
 
 /// The tallest bump, millimetres.
 const TALLEST: f64 = 2.0;
@@ -88,6 +90,58 @@ pub struct Tuning {
     pub added: f64,
 }
 
+/// How long each net is as made, its corners rounded if the board's are.
+fn made_lengths(
+    drawing: &Drawing,
+    copper: &BoardCopper,
+    limits: &NetLimits,
+) -> HashMap<usize, (f64, Pt)> {
+    let page = drawing.board_page_index();
+    let board = page.and_then(|page| drawing.pages[page].board.as_ref());
+    let finished = board.and_then(|board| crate::corners::for_board(board, copper, limits));
+    crate::lengths::routed(finished.as_ref().map_or(copper, |f| &f.copper))
+}
+
+/// [`tune`], adding `add` to the net as it's made: a bump's rounded corners
+/// make it shorter than its points say, so more is asked for until what's
+/// lost is made up.
+fn tune_made(
+    drawing: &Drawing,
+    router: &Router,
+    net: usize,
+    add: f64,
+    gap: f64,
+) -> (Vec<Tuned>, f64) {
+    let length = |copper: &BoardCopper| {
+        made_lengths(drawing, copper, router.limits())
+            .get(&net)
+            .map_or(0.0, |r| r.0)
+    };
+    let before = length(router.copper());
+    let mut ask = add;
+    let mut best = (Vec::new(), 0.0);
+    for _ in 0..6 {
+        let (tuned, _) = tune(router, net, ask, gap);
+        let mut copper = router.copper().clone();
+        for t in &tuned {
+            if let Some(track) = copper.tracks.iter_mut().find(|track| track.id == t.track) {
+                track.points = t.points.clone();
+            }
+        }
+        let added = length(&copper) - before;
+        // No more room, or over: what was found before is the nearest.
+        if added <= best.1 + 1e-9 || added > add + NEAR_ENOUGH {
+            break;
+        }
+        best = (tuned, added);
+        if add - added < NEAR_ENOUGH {
+            break;
+        }
+        ask += add - added;
+    }
+    best
+}
+
 /// Meanders making the shorter of the pair of nets `a` and `b` as long as
 /// the other, on the board in `drawing`; `None` without a board, or when
 /// they already match within [`crate::lengths::SKEW`].
@@ -97,7 +151,7 @@ pub fn tune_pair(
     (a, b): (usize, usize),
 ) -> Option<Tuning> {
     let router = Router::new(drawing, footprints)?;
-    let routed = crate::lengths::routed(router.copper());
+    let routed = made_lengths(drawing, router.copper(), router.limits());
     let length = |n: usize| routed.get(&n).map_or(0.0, |r| r.0);
     let (short, long) = if length(a) < length(b) {
         (a, b)
@@ -109,7 +163,7 @@ pub fn tune_pair(
         return None;
     }
     let gap = router.limits().gap(Some(short));
-    let (tuned, added) = tune(&router, short, short_by, gap);
+    let (tuned, added) = tune_made(drawing, &router, short, short_by, gap);
     let names = Netlist::new(drawing);
     Some(Tuning {
         net: names
@@ -135,7 +189,7 @@ pub fn tune_net(
     let names = Netlist::new(drawing);
     let name = names.nets.get(net)?.name.clone();
     let props = drawing.net_props(&name);
-    let routed = crate::lengths::routed(router.copper())
+    let routed = made_lengths(drawing, router.copper(), router.limits())
         .get(&net)
         .map_or(0.0, |r| r.0);
     let room = props.length.map_or(f64::MAX, |l| l - routed);
@@ -144,7 +198,7 @@ pub fn tune_net(
         return None;
     }
     let gap = router.limits().gap(Some(net));
-    let (tuned, added) = tune(&router, net, short_by, gap);
+    let (tuned, added) = tune_made(drawing, &router, net, short_by, gap);
     Some(Tuning {
         net: name,
         short_by,

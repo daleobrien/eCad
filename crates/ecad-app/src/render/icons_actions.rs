@@ -246,6 +246,24 @@ pub(crate) fn action_shape(
             icon_poly(stroke, sp, &[(3.0, 12.0), (12.0, 7.5), (21.0, 12.0)], false);
             icon_poly(stroke, sp, &[(3.0, 8.0), (12.0, 3.5), (21.0, 8.0)], false);
         }
+        Icon::CornersRound | Icon::CornersSharp => {
+            // A track as wide as copper, both edges drawn, along from the
+            // left and up: round the bend, or square at it.
+            for (x, y, r) in [(13.0, 13.0, 8.0), (13.0, 13.0, 3.0)] {
+                let (right, low) = (x + r, y - r);
+                let mut edge = vec![(3.0, low)];
+                if icon == Icon::CornersRound {
+                    edge.extend((0..=8).map(|k| {
+                        let turned = std::f32::consts::FRAC_PI_2 * k as f32 / 8.0;
+                        (x + r * turned.sin(), y - r * turned.cos())
+                    }));
+                } else {
+                    edge.push((right, low));
+                }
+                edge.push((right, 21.0));
+                icon_poly(stroke, sp, &edge, false);
+            }
+        }
         Icon::TeardropOn | Icon::TeardropOff => {
             // A via on the right (a thick ring, its drill hole open), a
             // solid track coming in from the left on its centre line:

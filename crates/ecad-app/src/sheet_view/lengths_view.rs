@@ -19,7 +19,7 @@ impl SheetView {
     /// The Lengths section, when any net has a limit or a partner.
     pub(crate) fn lengths_section(&self, cx: &mut Context<Self>) -> Option<Div> {
         let derived = self.derived();
-        let copper = derived.copper.as_ref()?;
+        let copper = derived.made()?;
         let found = lengths::lengths(&self.drawing, &derived.netlist, copper);
         if found.is_empty() {
             return None;

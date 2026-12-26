@@ -28,6 +28,7 @@ struct Sample {
     shown: LayerView,
     connections: Connections,
     no_items: HashSet<Uuid>,
+    no_tracks: HashMap<Uuid, Vec<Pt>>,
     no_pads: HashSet<(Uuid, usize)>,
 }
 
@@ -201,6 +202,7 @@ fn make() -> Sample {
         shown: LayerView::default(),
         connections: Connections::default(),
         no_items: HashSet::new(),
+        no_tracks: HashMap::new(),
         no_pads: HashSet::new(),
     }
 }
@@ -240,6 +242,7 @@ pub(crate) fn paint_theme_sample(
         sketch_brush: None,
         pours: &sample.fills,
         teardrops: &[],
+        rounded: &sample.no_tracks,
         unfitted: &sample.no_items,
         pour_strength,
         pour_hatched,

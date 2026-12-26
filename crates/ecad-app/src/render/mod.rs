@@ -445,6 +445,8 @@ pub struct BoardOverlay<'a> {
     pub pours: &'a [ecad_core::pour::Fill],
     /// Teardrops where tracks meet pads and vias.
     pub teardrops: &'a [ecad_core::teardrop::Teardrop],
+    /// Tracks with rounded corners, by id: their points as made.
+    pub rounded: &'a HashMap<Uuid, Vec<Pt>>,
     /// Placements of parts not fitted in the variant chosen, drawn faded.
     pub unfitted: &'a HashSet<Uuid>,
     pub pour_strength: f32,

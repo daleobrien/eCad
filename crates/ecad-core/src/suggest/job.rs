@@ -20,6 +20,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+use super::candidates::Judge;
+use super::improve::way_with_fewer_turns;
 use super::{candidates_every_from, ways_tried, Candidate, Resume, Suggestion};
 use crate::connections::End;
 use crate::engine::{engines, RouteEngine};
@@ -326,8 +328,10 @@ impl<W: Work> Drop for Run<W> {
 }
 
 impl Work for Asked {
+    /// The ways with their needless turns gone, to show and lay.
     type Found = Vec<Candidate>;
-    type Kept = ();
+    /// The same ways as they were routed, to carry on from.
+    type Kept = Vec<Candidate>;
 
     fn total(&self) -> usize {
         let board = self
@@ -346,7 +350,7 @@ impl Work for Asked {
         let mut from = None;
         run.update(|now| {
             from = Some(Resume {
-                found: now.found.clone(),
+                found: now.kept.clone(),
                 stages: now.stages,
             })
         });
@@ -358,6 +362,7 @@ impl Work for Asked {
             .push
             .then(|| Pushable::of(&self.drawing, &self.footprints));
         let mut steps = 0;
+        let mut judge = Judge::new(&self.drawing, &self.footprints);
         candidates_every_from(
             &self.drawing,
             &self.footprints,
@@ -374,10 +379,13 @@ impl Work for Asked {
                 true
             },
             &mut |way| {
+                let on = (&*self.drawing, &self.footprints);
+                let tidy = way_with_fewer_turns(&mut judge, on, way);
                 run.update(|now| {
                     now.laying.clear();
-                    now.clock.found(way.cost());
-                    now.found.push(way.clone());
+                    now.clock.found(tidy.cost());
+                    now.found.push(tidy);
+                    now.kept.push(way.clone());
                 });
             },
             &mut |stages| {

@@ -73,7 +73,7 @@ impl Improved {
 impl ImproveJob {
     /// What a thorough run is at, once it has begun.
     pub fn doing(&self) -> Option<Doing> {
-        self.now().kept.as_ref().map(Progress::doing)
+        self.now().kept.progress.as_ref().map(Progress::doing)
     }
 
     /// How much of its steps the stage a thorough run is at has had, 0 to
@@ -81,15 +81,44 @@ impl ImproveJob {
     pub fn stage_part(&self) -> f32 {
         let now = self.now();
         let of = |kept: &Progress| kept.stage_part(now.done, self.asked.steps);
-        now.kept.as_ref().map_or(0.0, of)
+        now.kept.progress.as_ref().map_or(0.0, of)
     }
 }
 
+/// What an Improve job carries on from.
+#[derive(Default)]
+pub struct Kept {
+    /// Where a run that begins with Route had got to.
+    progress: Option<Progress>,
+    /// The best board of any other, its turns as they were routed.
+    best: Option<Arc<Improved>>,
+}
+
 impl Asked {
+    /// `better` to show and keep: its needless turns gone.
+    fn tidied(&self, better: &Improved) -> Improved {
+        let (scope, shorten) = (self.scope.as_ref(), self.shorten.as_ref());
+        better.with_fewer_turns(&self.drawing, &self.footprints, scope, shorten)
+    }
+
+    /// When a run `ended` with nothing found: the board given, if it's
+    /// better for its needless turns gone.
+    fn only_tidied(&self, run: &Run<Self>, ended: Option<Improved>) {
+        let mut none = false;
+        run.update(|now| none = now.found.is_none());
+        let tidy = ended.filter(|_| none).map(|board| self.tidied(&board));
+        if let Some(tidy) = tidy.filter(Improved::better) {
+            run.update(|now| {
+                now.clock.found(tidy.after.cost());
+                now.found = Some(Arc::new(tidy));
+            });
+        }
+    }
+
     /// [`Work::work`], Route first.
     fn work_thoroughly(&self, run: &Run<Self>, step: &mut dyn FnMut(usize)) {
         let mut from = None;
-        run.update(|now| from = now.kept.clone());
+        run.update(|now| from = now.kept.progress.clone());
         let ask = Thorough {
             drawing: &self.drawing,
             footprints: &self.footprints,
@@ -109,7 +138,7 @@ impl Asked {
             true
         };
         let mut found = |better: &Improved| {
-            let better = Arc::new(better.clone());
+            let better = Arc::new(self.tidied(better));
             run.update(|now| {
                 now.clock.found(better.after.cost());
                 now.found = Some(better);
@@ -119,16 +148,17 @@ impl Asked {
             let progress = progress.clone();
             run.update(|now| {
                 now.steps = progress.routings().min(self.steps);
-                now.kept = Some(progress);
+                now.kept.progress = Some(progress);
             });
         };
-        thorough(ask, &mut go_on, &mut found, &mut kept);
+        let ended = thorough(ask, &mut go_on, &mut found, &mut kept);
+        self.only_tidied(run, ended);
     }
 }
 
 impl Work for Asked {
     type Found = Option<Arc<Improved>>;
-    type Kept = Option<Progress>;
+    type Kept = Kept;
 
     fn total(&self) -> usize {
         self.steps
@@ -143,7 +173,7 @@ impl Work for Asked {
             return self.work_thoroughly(run, step);
         }
         let mut from = None;
-        run.update(|now| from = now.found.clone());
+        run.update(|now| from = now.kept.best.clone());
         let ask = Improve {
             drawing: &self.drawing,
             footprints: &self.footprints,
@@ -156,11 +186,13 @@ impl Work for Asked {
             scope: self.scope.as_ref(),
         };
         let keep = |better: &Improved| {
-            let found = Arc::new(better.clone());
+            let best = Arc::new(better.clone());
+            let found = Arc::new(self.tidied(better));
             run.update(|now| {
-                now.steps = found.routings.min(self.steps);
+                now.steps = best.routings.min(self.steps);
                 now.clock.found(found.after.cost());
                 now.found = Some(found);
+                now.kept.best = Some(best);
             });
         };
         let mut steps = 0;
@@ -175,8 +207,9 @@ impl Work for Asked {
         };
         let ended = improve(ask, &mut go_on, &mut |better| keep(better));
         // With every try in its count.
-        if let Some(best) = ended.filter(Improved::better) {
-            keep(&best);
+        if let Some(best) = ended.as_ref().filter(|best| best.better()) {
+            keep(best);
         }
+        self.only_tidied(run, ended);
     }
 }

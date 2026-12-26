@@ -193,6 +193,46 @@ fn routes_that_wander_are_laid_again_shorter() {
 }
 
 #[test]
+fn a_route_no_longer_than_need_be_loses_its_needless_turns() {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let wanted = look(&whole, bare.clone()).open;
+    let mut drawing = bare.clone();
+    let way = suggest(&bare, &footprints, &wanted[..1]).remove(0);
+    put(&mut drawing, &way.result.expect("a way"));
+    // Its 45° piece in two halves, with a level piece between.
+    let board = board(&mut drawing);
+    let points = &mut board.tracks[0].points;
+    let (a, b) = (points[0], points[points.len() - 1]);
+    let half = Pt::new(
+        (b.y - a.y).abs() / 2.0 * (b.x - a.x).signum(),
+        (b.y - a.y) / 2.0,
+    );
+    let on = Pt::new((b.x - a.x) * 0.3, 0.0);
+    *points = vec![a, a + on, a + on + half, b - on - half, b - on, b];
+    let route = &mut board.routes[0];
+    route.fingerprint = fingerprint(&board.tracks, &board.vias);
+
+    // Shorten finds nothing shorter; the last pass takes the turns out.
+    let all = Shorten::default();
+    let found = shortened(&drawing, &footprints, &all);
+    assert_eq!(found.after.bends, 4);
+    let mut tidy = found.with_fewer_turns(&drawing, &footprints, None, Some(&all));
+    assert!(tidy.better());
+    assert!((found.after.length - tidy.after.length).abs() < 1e-6);
+    assert_eq!((tidy.after.bends, tidy.after.open), (1, found.after.open));
+    let after = self::board(&mut tidy.drawing);
+    assert!(after.routes[0].intact(after), "it still follows its parts");
+
+    // One not asked for stays as it is.
+    let other = Shorten {
+        only: Some(HashSet::from([uuid::Uuid::new_v4()])),
+    };
+    let same = found.with_fewer_turns(&drawing, &footprints, None, Some(&other));
+    assert_eq!(same.after, found.after);
+}
+
+#[test]
 fn only_the_routes_asked_for_are_shortened() {
     let (mut drawing, footprints) = wandering(2);
     let [picked, other] = &board(&mut drawing).routes.clone()[..] else {

@@ -20,7 +20,9 @@ use super::*;
 use ecad_core::connections::{Connections, End};
 use ecad_core::shove::Pushable;
 use ecad_core::suggest::Reroute;
-use ecad_core::suggest::{lay, sketch_using, suggest_steered, MoveFix, Suggestion};
+use ecad_core::suggest::{
+    lay, sketch_using, suggest_steered, suggestions_with_fewer_turns, MoveFix, Suggestion,
+};
 use ecad_core::threads::lock;
 use ecad_core::topo::Steer;
 use ecad_core::BoardCopper;
@@ -74,7 +76,10 @@ impl Suggesting {
 
     /// No more coming: keep what's been found.
     pub(crate) fn stopped(&mut self) {
-        self.catch_up();
+        if self.running {
+            // The last pass changes tracks, not how many there are.
+            self.list = Arc::new(lock(&self.found).clone());
+        }
         self.running = false;
     }
 }
@@ -249,7 +254,13 @@ impl SheetView {
                         let steer = Steer::default()
                             .with_engine(Some(engine))
                             .with_push(may.as_ref());
-                        suggest_steered(&drawing, &loaded, &wanted, steer, &mut each)
+                        suggest_steered(&drawing, &loaded, &wanted, steer, &mut each);
+                        // Stopped, the board may have changed under them.
+                        if !progress.stopped() {
+                            let all = lock(&sink).clone();
+                            let all = suggestions_with_fewer_turns(&drawing, &loaded, all);
+                            *lock(&sink) = all;
+                        }
                     }
                 }
             },

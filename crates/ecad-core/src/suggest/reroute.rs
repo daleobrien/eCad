@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::cost::bends;
+use super::improve::new_with_fewer_turns;
 use super::rematch::breaks_options;
 use super::{end_pads, joined, plan_connection_along, Pours, Request, Why};
 use crate::board::{Board, CopperLayer, Track};
@@ -418,7 +419,7 @@ pub fn reroute_using(
             return Err(String::new());
         }
     }
-    Ok(without)
+    Ok(new_with_fewer_turns(drawing, without, footprints))
 }
 
 /// `re` laid again by `engine` on the board in `drawing`, when that costs

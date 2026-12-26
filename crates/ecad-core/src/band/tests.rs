@@ -214,3 +214,62 @@ fn a_path_round_a_notch_isnt_straightened_across_it() {
     assert_eq!((points[0], points[points.len() - 1]), (round[0], round[3]));
     assert!(r.clear_of_edge(HALF, points[0], &points[1..]), "{points:?}");
 }
+
+/// A router knowing GND pads at the ends of a path to (12, 4) and +3V3 pads
+/// at `others`, and the start of a route from the first.
+fn past(others: &[(f64, f64)]) -> (Router, Start) {
+    let mut pads = vec![pad("R1", 0.0, 0.0, 0), pad("R2", 12.0, 4.0, 0)];
+    pads.extend(others.iter().map(|&(x, y)| pad("U1", x, y, 1)));
+    let r = Router::from_parts(
+        copper(pads, Vec::new(), Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    );
+    let start = r.start_at(Pt::ORIGIN, TOP);
+    (r, start)
+}
+
+/// Level, up, level, up: three turns, no longer than one would be.
+const JOGGED: [(f64, f64); 5] = [(0.0, 0.0), (3.0, 0.0), (5.0, 2.0), (10.0, 2.0), (12.0, 4.0)];
+
+fn jogged() -> Vec<Pt> {
+    JOGGED.map(|(x, y)| Pt::new(x, y)).to_vec()
+}
+
+/// [`jogged`] past pads at `others`, with the turns it can do without gone.
+fn unjogged(others: &[(f64, f64)]) -> Vec<Pt> {
+    let (r, start) = past(others);
+    let end = Pt::new(12.0, 4.0);
+    let clear = |from: Pt, way: &[Pt]| r.in_the_way(start, TOP, HALF, from, way, end).is_none();
+    fewer_turns(jogged(), clear)
+}
+
+#[test]
+fn a_jog_one_bend_can_do_without_goes() {
+    // Up last where a pad is in the way of up first, and up first where
+    // one is in the way of up last.
+    let points = |list: [(f64, f64); 3]| list.map(|(x, y)| Pt::new(x, y));
+    let last = points([(0.0, 0.0), (8.0, 0.0), (12.0, 4.0)]);
+    assert_eq!(unjogged(&[(4.0, 4.0)]), last);
+    let first = points([(0.0, 0.0), (4.0, 4.0), (12.0, 4.0)]);
+    assert_eq!(unjogged(&[(8.0, 0.0)]), first);
+}
+
+#[test]
+fn a_jog_round_copper_stays() {
+    // Pads where both single bends would run: up, level, up still goes
+    // between, with a turn fewer.
+    let two = [(0.0, 0.0), (2.0, 2.0), (10.0, 2.0), (12.0, 4.0)].map(|(x, y)| Pt::new(x, y));
+    assert_eq!(unjogged(&[(8.0, 0.0), (4.0, 4.0)]), two);
+    // And with every way of two turns blocked too.
+    let all = [(8.0, 0.0), (4.0, 4.0), (2.0, 2.0), (8.0, 4.0)];
+    assert_eq!(unjogged(&all), jogged());
+}
+
+#[test]
+fn a_turn_that_saves_length_stays() {
+    // Two turns round a corner cut at 45°: one would be longer.
+    let cut = [(0.0, 0.0), (5.0, 0.0), (7.0, 2.0), (7.0, 8.0)].map(|(x, y)| Pt::new(x, y));
+    let clear = |_: Pt, way: &[Pt]| way.len() == 1;
+    assert_eq!(fewer_turns(cut.to_vec(), clear), cut);
+}

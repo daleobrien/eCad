@@ -7,8 +7,10 @@ mod diagonal;
 mod funnel;
 #[cfg(test)]
 mod tests;
+mod turns;
 
 pub use funnel::pull;
+pub(crate) use turns::fewer_turns;
 
 use serde::{Deserialize, Serialize};
 

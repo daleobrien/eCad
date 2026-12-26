@@ -7,8 +7,8 @@ use ecad_core::engine::{engines, Demand, RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::model::Drawing;
 use ecad_core::suggest::{
     best_first, breed, candidates_every, improve, lay, suggest_negotiated, suggest_steered,
-    thorough, ways_tried, BoardScore, Breed, Candidate, CrossTrials, Effort, Improve, Improved,
-    Start, Suggestion, Thorough,
+    suggestions_with_fewer_turns, thorough, ways_tried, BoardScore, Breed, Candidate, CrossTrials,
+    Effort, Improve, Improved, Start, Suggestion, Thorough,
 };
 use ecad_core::topo::Steer;
 use std::time::{Duration, Instant};
@@ -365,6 +365,8 @@ fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
     } else {
         improve(ask, &mut || budget.go_on(), &mut found)
     };
+    // What the app shows and keeps.
+    let out = out.map(|o| o.with_fewer_turns(&board.drawing, footprints, None, None));
     // The board it began from, at the time it had it.
     if let Some(out) = &out {
         let start = Point {
@@ -485,6 +487,8 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
             unreachable!("returned above")
         }
     };
+    // As the app's last pass leaves them.
+    let suggestions = suggestions_with_fewer_turns(drawing, footprints, suggestions);
     Routed {
         suggestions,
         board: None,

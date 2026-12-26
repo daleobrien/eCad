@@ -1464,7 +1464,9 @@ the same control: a grey strip with the chosen option raised in white.
   level, 45° and upright pieces) or any angle (a slanting track); neither
   is lit when the classes differ. At 0/45/90° every piece is level,
   upright or 45°: where no two-piece bend gets round the copper in the
-  way, the track steps along in shorter ones. Routes it lays remember which way round
+  way, the track steps along in shorter ones. Once routing is done, each
+  track loses the turns it can do without, where that's no longer and
+  clear. Routes it lays remember which way round
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
@@ -1708,7 +1710,8 @@ the same control: a grey strip with the chosen option raised in white.
   No pins are swapped and nothing open is routed: that's Route. Tracks
   drawn or changed by hand stay, and so do routes into a pour and those of
   nets with a pair or a length to keep. It helps most on a board routed in
-  stages, where early tracks still go round things since moved.
+  stages, where early tracks still go round things since moved. It also takes
+  needless turns out of tracks that are no longer than they need be.
 - **Sketch a path.** **Sketch** in the Actions card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the

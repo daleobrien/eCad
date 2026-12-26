@@ -41,6 +41,7 @@ mod swap_all;
 #[cfg(test)]
 mod tests;
 mod thorough;
+mod turns;
 mod whole;
 mod worth;
 
@@ -70,6 +71,8 @@ pub use scope::Scope;
 pub use shorten::{shorten_steps, Shorten};
 pub use swap_all::{swap_all, SwapDoing, SwapStage, SwappedAll};
 pub use thorough::{thorough, Doing, Effort, Progress, Thorough};
+pub use turns::suggestions_with_fewer_turns;
+pub(in crate::suggest) use turns::{new_with_fewer_turns, way_with_fewer_turns};
 pub use whole::BoardScore;
 pub(super) use whole::{kept_nets, loose};
 pub use worth::{SwapsJudged, Worthy};

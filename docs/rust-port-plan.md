@@ -1113,3 +1113,13 @@ Entries up to 2026-12-19 are in
 - Silkscreen text is drawn with smooth arcs, on the board and in the Gerbers (`G02`, `G03`), for every character. NewStroke has none of its own, so `tools/fit_arcs.py` fits them: it cuts a stroke at its sharp corners, then finds the cheapest run of lines and biarcs between, within 2.5% of a capital's height of the font's lines.
 - The converter writes only a table, `gerber/glyphs.rs`; the layout it used to write is `gerber/font.rs`, by hand. `silk_strokes` gives `ArcPath`s, which the board view flattens. Spacing is unchanged: the table keeps each glyph's edges as the font has them.
 - No saved field. Tests in `gerber/font.rs` and `gerber/mod.rs`.
+
+### 2026-12-27 — Fewer turns, for no more length
+
+- A track in 45° pieces kept jogs (level, up, level, up) where one bend would do: `band::diagonal::redraw` reaches as far ahead as it can from each corner, and the corners it makes aren't looked at again. `band::fewer_turns` takes out each turn it can between any two corners, where that's clear, no longer and turns no more sharply.
+- It's a last pass (`suggest/improve/turns.rs`) over finished routes, against all the copper there is. The board must then break no more rules and have no more open, or the routes at fault stay as they were. Pinned tracks, those at any angle, and nets with a pair or a length to keep aren't touched.
+- Jobs hand over boards and ways with it done, and keep them as routed (`Kept`) to carry on from. Suggest and Re-route do it at their end. Shorten Tracks takes the turns out even when it finds nothing shorter. Sketched routes, Swap all, and routes that follow a moved part don't have it.
+- Tried first inside the finish, so while routing: 12 to 15% fewer bends too, but one track's way changes what's left for the next. Route finished 14 of the 52 `core` boards, not 17, and 36 of 80 more, not 37.
+- Measured as a last pass, against the commit before: 41 `core` boards with four routers, and 17 `quick` boards with Improve (the slowest left out). Of the 181 results none has more open, more vias, more length or a rule broken, 10 have one fewer open (a pour joins up), and bends are down 10 to 14%. An Improve job takes 3 to 6% longer.
+- `baseline.json` isn't written again, as it needs a full `core` run.
+- No saved field. Tests in `band/tests.rs` and `suggest/improve/tests.rs`.

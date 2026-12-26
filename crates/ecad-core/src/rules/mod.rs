@@ -10,7 +10,7 @@
 //!   copper (or the board's own), which nothing worked out goes below.
 
 mod fab;
-mod ipc;
+pub(crate) mod ipc;
 mod limits;
 
 pub(crate) use self::fab::{via_drill, NEW_VIA};

@@ -1,5 +1,5 @@
-//! IPC-2221's sums: the track width that carries a current, and the gap a
-//! voltage needs.
+//! IPC-2221's sums: the track width that carries a current, the current a
+//! width carries, and the gap a voltage needs.
 
 /// How much hotter than the air a track may run, in °C.
 pub const TEMPERATURE_RISE: f64 = 10.0;
@@ -15,6 +15,15 @@ pub fn width_for_current(amps: f64, ounces: f64) -> f64 {
     let area = (amps / (k * TEMPERATURE_RISE.powf(0.44))).powf(1.0 / 0.725);
     let thickness_mils = 1.378 * ounces.max(0.1);
     area / thickness_mils * 0.0254
+}
+
+/// The current, in amps, that warms a track `width` millimetres wide in
+/// `ounces` copper by [`TEMPERATURE_RISE`]: half as much on an inner layer
+/// as on an `outer` one (IPC-2221).
+pub fn current_for_width(width: f64, ounces: f64, outer: bool) -> f64 {
+    let k = if outer { 0.048 } else { 0.024 };
+    let area = width.max(0.0) / 0.0254 * 1.378 * ounces.max(0.1);
+    k * TEMPERATURE_RISE.powf(0.44) * area.powf(0.725)
 }
 
 /// The least gap, in millimetres, between uncoated outer-layer conductors
@@ -42,6 +51,9 @@ mod tests {
         assert!((width_for_current(1.0, 2.0) - one / 2.0).abs() < 1e-9);
         assert!(width_for_current(3.0, 1.0) > 1.0);
         assert_eq!(width_for_current(0.0, 1.0), 0.0);
+        // And back again.
+        assert!((current_for_width(one, 1.0, true) - 1.0).abs() < 1e-9);
+        assert!((current_for_width(one, 1.0, false) - 0.5).abs() < 1e-9);
     }
 
     #[test]

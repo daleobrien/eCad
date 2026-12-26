@@ -116,6 +116,8 @@ impl SheetView {
                 synced: std::sync::Weak::new(),
                 selection: HashSet::new(),
                 track_piece: None,
+                electrical: Default::default(),
+                corners_scroll: Default::default(),
                 track_drag_from: Vec::new(),
                 via_drag_ends: Vec::new(),
                 via_in_pad: None,

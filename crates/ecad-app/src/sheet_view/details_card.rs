@@ -30,7 +30,18 @@ pub(super) fn pair_row(
     between: &'static str,
     second: Stateful<Div>,
 ) -> Div {
-    detail_row(name, first.flex_1().min_w(px(0.0)))
+    pair_row_after(name, NAME_W, first, between, second)
+}
+
+/// [`pair_row`] with `width` for its name.
+pub(super) fn pair_row_after(
+    name: impl Into<String>,
+    width: f32,
+    first: Stateful<Div>,
+    between: &'static str,
+    second: Stateful<Div>,
+) -> Div {
+    named_row(name, width, first.flex_1().min_w(px(0.0)))
         .child(quiet(between.into()))
         .child(second.flex_1().min_w(px(0.0)))
         .child(quiet("mm".into()))

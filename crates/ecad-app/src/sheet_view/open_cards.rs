@@ -74,7 +74,9 @@ impl Default for OpenCards {
             layers: false,
             view: true,
             board: true,
-            details_shut: HashSet::new(),
+            // A routed track has many corners, and they're dragged on the
+            // board more than typed.
+            details_shut: HashSet::from(["corners-card"]),
         }
     }
 }

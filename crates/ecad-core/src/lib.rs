@@ -94,6 +94,7 @@ pub mod threads;
 pub mod tidy_sheet;
 pub mod topo;
 pub mod track_edit;
+pub mod track_electrical;
 pub mod tracktidy;
 pub mod trim;
 pub mod tune;

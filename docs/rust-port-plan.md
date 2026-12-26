@@ -1085,3 +1085,10 @@ Entries up to 2026-12-19 are in
 - `build.yml` is unchanged and runs beside it. Until now no workflow ran the core tests on Linux.
 - `ecad-eval cases` isn't a job: it reports, and never fails. The test that fails when a drawn case does worse than `known.txt` is in `ecad-eval`, so both core jobs run it.
 - No saved field.
+
+### 2026-12-27 — What a track is electrically
+
+- A selected track has an Electrical card (`sheet_view/electrical_card.rs`): resistance, the current it carries, impedance, inductance, capacitance and delay. `track_electrical::of_track` follows the track in 0.5 mm steps and takes the nearest pour of another net above, below and beside it: microstrip, stripline or coplanar. `ipc::current_for_width` is `width_for_current` the other way round, and half as much on inner layers.
+- A drawing doesn't save how its layers are spaced, so `track_electrical::spacing` takes a usual FR-4 stack. The card and `using.md` say it's an estimate.
+- The Corners card starts folded, and scrolls past five corners. It used to fill the panel for a routed track.
+- No saved field. Tests in `track_electrical.rs` (50 Ω tracks, a stripline against the exact sum), `rules/ipc.rs` and `electrical_card.rs`.

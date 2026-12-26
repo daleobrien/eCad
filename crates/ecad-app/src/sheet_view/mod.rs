@@ -34,6 +34,7 @@ mod edit_overlay;
 #[cfg(test)]
 mod edit_tests;
 mod edit_text;
+mod electrical_card;
 mod engine_row;
 mod file_watch;
 mod files;

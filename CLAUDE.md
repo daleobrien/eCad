@@ -94,7 +94,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Edits the app and the server share: `placement_edit.rs` (move, turn, flip,
   delete by id), `part_edit.rs` (a part's fields), `draw_track.rs` (a drawn
   track), `net_props.rs` (nets and classes). `random.rs` is chance
-  that repeats, from a seed. `fnv.rs` hashes fingerprints
+  that repeats, from a seed. `track_electrical.rs` is a track's resistance, impedance and the rest
+  (shown by `sheet_view/electrical_card.rs`). `fnv.rs` hashes fingerprints
   saved in files and the keys the server hands out.
 - Schematic stage names: blocks and variants (S6), `text_form.rs` (S8),
   `dc.rs` live values (S9), `knowledge.rs` (datasheet facts),

@@ -1,14 +1,24 @@
 //! The PCB details for one selected via or track, laid out by
 //! `docs/panel-design.md`: a card of its numbers and layers, one for a
-//! track's picked piece, Actions ([`super::track_routing`]), and a track's
-//! corners.
+//! track's picked piece, Actions ([`super::track_routing`]), what a track is
+//! electrically ([`super::electrical_card`]), and its corners, folded away
+//! at first.
 
-use super::details_card::{detail_row, layer_pick, pair_row, NUMBER_W};
+use super::details_card::{detail_row, layer_pick, pair_row, pair_row_after, NUMBER_W};
 use super::help::help_tip;
 use super::rules_panel::quiet;
+use super::scroll_box::{scroll_box, BAR_ROOM};
 use super::*;
 use ecad_core::copper_edit::CopperField;
 use ecad_core::{Board, Track, Via};
+
+/// The most the Corners card's list takes, before it scrolls: five corners
+/// and some of the next, to show there are more.
+const CORNERS_H: f32 = 186.0;
+/// The room for a corner's number: little, so its place fits beside the bar.
+const CORNER_W: f32 = 22.0;
+/// The most corners that fit in it.
+const CORNERS_SHOWN: usize = 5;
 
 impl SheetView {
     /// The via or track selected on its own, if one is.
@@ -24,7 +34,8 @@ impl SheetView {
     }
 
     /// The cards for a lone selected via or track, if there is one: what it
-    /// is, a track's picked piece, Actions, then a track's corners.
+    /// is, a track's picked piece, Actions, then what a track is electrically
+    /// and its corners.
     pub(crate) fn copper_details(&self, board: &Board, cx: &mut Context<Self>) -> Option<Div> {
         let id = self.lone_copper(board)?;
         let cards = div().flex().flex_col().gap(px(3.0));
@@ -42,6 +53,7 @@ impl SheetView {
                 .child(self.track_card(board, track, cx))
                 .children(piece.map(|piece| self.piece_card(board, track, piece, cx)))
                 .child(self.copper_actions(board, id, piece, cx))
+                .children(self.electrical_card(board, track, cx))
                 .child(self.corners_card(board, track, cx)),
         )
     }
@@ -89,20 +101,34 @@ impl SheetView {
         card.child(detail_row("Width", width).child(quiet("mm".into())))
     }
 
-    /// Where each of a track's corners is, a row each.
+    /// Where each of a track's corners is, a row each, scrolling in the card
+    /// when there are many.
     fn corners_card(&self, board: &Board, track: &Track, cx: &mut Context<Self>) -> Div {
         let count = track.points.len();
-        let (mut card, open) =
+        let (card, open) =
             self.details_card("corners-card", "Corners", None, Some(count.to_string()), cx);
         if !open {
             return card;
         }
+        let over = count > CORNERS_SHOWN;
+        let mut rows = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .when(over, |d| d.pr(px(BAR_ROOM)));
         for n in 0..count {
             let x = self.copper_box(board, track.id, CopperField::CornerX(n), cx);
             let y = self.copper_box(board, track.id, CopperField::CornerY(n), cx);
-            card = card.child(pair_row((n + 1).to_string(), x, ",", y));
+            rows = rows.child(pair_row_after((n + 1).to_string(), CORNER_W, x, ",", y));
         }
-        card
+        let handle = &self.pcb.corners_scroll;
+        let list = div()
+            .id("corners-scroll")
+            .max_h(px(CORNERS_H))
+            .overflow_y_scroll()
+            .track_scroll(handle)
+            .child(rows);
+        card.child(scroll_box(list, handle))
     }
 
     /// A via's card: where it is, its size, and on a board with inner layers

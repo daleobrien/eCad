@@ -34,6 +34,10 @@ pub(crate) struct BoardView {
     pub(super) selection: HashSet<Uuid>,
     /// The piece of the selected track picked, if one is.
     pub(super) track_piece: Option<TrackPiece>,
+    /// What the selected track is electrically, as last worked out.
+    pub(super) electrical: std::cell::RefCell<Option<electrical_card::Worked>>,
+    /// Where the Corners card's list is scrolled to.
+    pub(super) corners_scroll: gpui::ScrollHandle,
     /// A track's corners as they were when dragging part of it began.
     pub(super) track_drag_from: Vec<Pt>,
     /// The track ends (track, corner) on the via being dragged.

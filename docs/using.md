@@ -1135,7 +1135,20 @@ the same control: a grey strip with the chosen option raised in white.
   pad diameter and drill, or a track's layer (the same chooser as the
   toolbar's) and width, and in a **Corners** card where each corner is, all
   editable in place (clicking a track or via
-  opens the details). A drill must be smaller than its pad.
+  opens the details). Corners is folded away until you click its heading, and
+  a long list scrolls in the card. A drill must be smaller than its pad.
+- A track's **Electrical** card says what it is electrically: its
+  **resistance** end to end at 20 °C, the current it **carries** for a 10 °C
+  rise, and its **impedance**, **inductance**, **capacitance** and **delay**
+  against the pours of other nets above, below and beside it. The foot says
+  which layers those are on, and how much of the track they cover when it isn't
+  all. With less than half covered there's no set impedance, and the
+  inductance is the track's by itself. It's for the one track, not its whole
+  net, and vias aren't counted. All but the resistance are estimates: eCad
+  doesn't know how your fab spaces the layers, so it takes FR-4 (εr 4.4) with
+  0.2 mm under the outer layers of a board with four or more, and the board's
+  copper weight on every layer. For a controlled impedance, use your fab's own
+  calculator.
 - The card's heading says which **net** it's on, and its foot how long a track
   is and whether the new router laid it (drag it to re-route) or it was drawn
   by hand. **Actions** says how many of its net's connections are left to

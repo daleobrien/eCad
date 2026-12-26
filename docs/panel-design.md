@@ -45,7 +45,8 @@ take 66 px (`details_card::detail_row`):
 
 - The first card is named for the thing (**U2**, **Track**, **Via**), with its
   net at the right of the heading. A part of it picked (a pad, a piece of the
-  track) has the next card, then Actions, then lists (corners), and what's
+  track) has the next card, then Actions, then facts (Electrical), then lists
+  (corners, folded at first), and what's
   about the whole board last.
 - A place is one row, X then Y with a comma between, and a size one row with ×
   (`details_card::pair_row`). A number's unit is quiet, after its box.
@@ -66,7 +67,8 @@ take 66 px (`details_card::detail_row`):
   (`Look::Off` for an action).
 - What came of an action shows for a few seconds, then goes (`note_fade`).
 - Facts that can't be changed here are a quiet line at the foot of the card.
-  In rows they look like settings.
+  In rows they look like settings. A card of nothing but facts (a track's
+  Electrical) may have a row each, as plain text with no box.
 
 ## Colour
 

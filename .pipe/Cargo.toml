@@ -1,0 +1,11 @@
+[package]
+name = "ecad-pipelines"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Not part of eCad's own workspace.
+[workspace]
+
+[dependencies]
+pipeline-api = { git = "https://github.com/daleobrien/programmable-ci-cd-platform", rev = "0ec94e8a02728e5e307386bda6b54a6d8fa54324" }

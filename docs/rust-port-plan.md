@@ -1078,3 +1078,10 @@ Entries up to 2026-12-19 are in
 - `ecad-eval run --resume` stopped with an error if the last line of `results.jsonl` was cut short, as when spot takes the box part way through a write. `result::mend_results` now takes that line off before more are added, and its board is routed again. A line that only lacks its newline is kept.
 - `read_response` in the server's `tests/http.rs` reads again after a signal. Under Rosetta, 8 to 10 of the 15 tests failed when run at once; the server was fine.
 - No saved field. Test in `ecad-eval`'s `tests.rs`: `a_results_file_cut_off_anywhere_can_be_added_to`.
+
+### 2026-12-26 — Linux jobs for our own machines
+
+- `.pipe` describes three jobs for [our own CI platform](https://github.com/daleobrien/programmable-ci-cd-platform) to run on AWS for each push to main and each pull request: the tests and clippy of the crates without a GUI, on x86 and on ARM, and `make web`. It starts nothing until the platform's GitHub App is given this repository.
+- `build.yml` is unchanged and runs beside it. Until now no workflow ran the core tests on Linux.
+- `ecad-eval cases` isn't a job: it reports, and never fails. The test that fails when a drawn case does worse than `known.txt` is in `ecad-eval`, so both core jobs run it.
+- No saved field.

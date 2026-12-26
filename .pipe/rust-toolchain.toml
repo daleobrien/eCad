@@ -1,0 +1,5 @@
+# For .pipe itself, which is built without the rest of eCad. Not eCad's nightly.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

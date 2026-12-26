@@ -220,8 +220,11 @@ impl Default for Cost {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Best {
-    /// The most connections PathFinder is run on in Best of all.
-    pub pathfinder_most: usize,
+    /// The most connections PathFinder waits for the other ways on in Best
+    /// of all; with more it runs second, after the first way.
+    pub pathfinder_last: usize,
+    /// The most connections Tree search is run on in Best of all.
+    pub mcts_most: usize,
     /// The most routings Tree search makes in Best of all, however many
     /// connections there are.
     pub mcts_most_routings: usize,
@@ -238,7 +241,8 @@ pub struct Best {
 impl Default for Best {
     fn default() -> Self {
         Self {
-            pathfinder_most: 200,
+            pathfinder_last: 200,
+            mcts_most: 200,
             mcts_most_routings: 64,
             mcts_c: 0.7,
             mcts_stuck: 3,
@@ -483,10 +487,10 @@ mod tests {
         assert_eq!((c.margin, c.margin_cap, c.push_mm), (0.02, 0.5, 2.0));
         let b = &t.best;
         assert_eq!(
-            (b.pathfinder_most, b.mcts_most_routings, b.mcts_stuck),
-            (200, 64, 3)
+            (b.pathfinder_last, b.mcts_most, b.mcts_most_routings),
+            (200, 200, 64)
         );
-        assert_eq!((b.mcts_c, b.mcts_reach), (0.7, 3.0));
+        assert_eq!((b.mcts_stuck, b.mcts_c, b.mcts_reach), (3, 0.7, 3.0));
         assert_eq!(t.push.toll, 4.0);
         let i = &t.improve;
         assert_eq!((i.swaps, i.paired, i.worst), (12, 4, 8));

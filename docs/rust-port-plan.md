@@ -1123,3 +1123,11 @@ Entries up to 2026-12-19 are in
 - Measured as a last pass, against the commit before: 41 `core` boards with four routers, and 17 `quick` boards with Improve (the slowest left out). Of the 181 results none has more open, more vias, more length or a rule broken, 10 have one fewer open (a pour joins up), and bends are down 10 to 14%. An Improve job takes 3 to 6% longer.
 - `baseline.json` isn't written again, as it needs a full `core` run.
 - No saved field. Tests in `band/tests.rs` and `suggest/improve/tests.rs`.
+
+### 2026-12-27 — PathFinder second on large boards
+
+- Route left PathFinder out with over 200 connections, where it often routes the most. It's now tried there too, second, after the first way (`candidates::ways`), so a run stopped early has it and has a way to show before it. It's dropped, as elsewhere, if the first way is clean or its first round shows it can't route as many. With 200 or fewer it's still last.
+- `best.pathfinder_most` is now `best.pathfinder_last` (200), and Tree search has a limit of its own, `best.mcts_most` (200, as before).
+- Measured with Route on the 8 `core` boards of over 200 connections that finish (`pf-early-before`, `pf-early-after`, 5,000 steps, M3 Pro): 317 → 271 open, open ratio 0.887, 4 boards better and none worse, no rules broken. CPU 1,742 → 1,723 s in all, with 4 jobs at once in each of two runs and then 8 in one. `zx-multisound` 100 → 80, `Z280-SBC` 41 → 29, `carrier` 33 → 26, `kit-dev-coldfire` 44 → 37.
+- The budget stops 6 of the 8, so there PathFinder takes the place of the last ways (Maze's, or Bus). Not run: `train`'s large boards, Improve and Combine, which start from Route's ways, and `baseline.json`.
+- No saved field. Tests: `tests/pathfinder_early.rs`.

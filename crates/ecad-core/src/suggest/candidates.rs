@@ -22,7 +22,9 @@
 //! connections include a bundle ([`super::suggest_bus`]); then, unless a
 //! way routed everything and broke no rule, **PathFinder**
 //! ([`super::suggest_negotiated`]), dropped after its first round when it
-//! can't route as many as another did; then, where still none did and a
+//! can't route as many as another did (with over
+//! `tuning.best.pathfinder_last` connections it comes second instead, so a
+//! run stopped early has it); then, where still none did and a
 //! connection the best way left unrouted another way routed, **Tree
 //! search** ([`super::suggest_mcts`]). [`best_first`] puts candidates best
 //! first.
@@ -274,8 +276,9 @@ pub fn candidates_every(
 
 /// Where a stopped [`candidates_every`] run got to, to carry on from: the
 /// ways it found and how many of its stages it finished. A stage is one
-/// engine with one order (with its rip-up twin), then Bus, PathFinder and
-/// Tree search; a stage cut short is run again from its start.
+/// engine with one order (with its rip-up twin), then Bus, PathFinder
+/// (second with many connections) and Tree search; a stage cut short is run
+/// again from its start.
 #[derive(Clone, Debug, Default)]
 pub struct Resume {
     pub found: Vec<Candidate>,
@@ -596,68 +599,85 @@ fn ways(
             }
         }
     }
+    // PathFinder last, as it's only wanted where no way routed everything
+    // cleanly: there it can only gain on quality, for a Maze pass's time.
+    // With many connections one hardly ever does, and PathFinder often
+    // routes the most, for less work than the rest: it's second, so a run
+    // stopped early has it, and has a way to show before it.
+    let many = wanted.len() > tuning::current().best.pathfinder_last;
     if every {
         stages.push(Stage::Bus);
+        let last = stages.len();
+        stages.insert(if many { last.min(1) } else { last }, Stage::PathFinder);
     }
     // Stages are counted as they come, those `from` finished skipped.
-    let (pathfinder, tree_search) = (stages.len() + 1, stages.len() + 2);
-    let few = wanted.len() <= tuning::current().best.pathfinder_most;
-    let negotiates = every && few && pathfinder > from.stages;
-    let left = stages.len().saturating_sub(from.stages) + usize::from(negotiates);
+    let tree_search = stages.len() + 1;
+    let left = stages.len().saturating_sub(from.stages);
     let work = |stage, needed: Needed, tell: &mut Hear| task.run(stage, needed, tell);
     let ended = with_crew(threads().min(left), &work, |crew| {
-        let started: Vec<_> = stages
-            .into_iter()
-            .enumerate()
-            .skip(from.stages)
-            .map(|(i, stage)| (i + 1, crew.start(stage)))
-            .collect();
-        // PathFinder, only where no way routed everything cleanly: there
-        // it can only gain on quality, for a Maze pass's time. It starts
-        // once a way has ended and isn't clean, and is dropped when a
-        // later one is.
+        // PathFinder's place has no stage started: it's in `ahead`, once
+        // it is, to be dropped when a way before it is clean. With many
+        // connections it starts in its turn, else once a way has ended and
+        // isn't clean.
         let mut ahead = None;
+        let mut to_come = false;
+        let mut started = Vec::new();
+        for (i, stage) in stages.into_iter().enumerate().skip(from.stages) {
+            let running = if matches!(stage, Stage::PathFinder) {
+                to_come = true;
+                if many && !listener.clean() {
+                    ahead = Some(crew.start(stage));
+                }
+                None
+            } else {
+                Some(crew.start(stage))
+            };
+            started.push((i + 1, running));
+        }
         for (stage, running) in started {
-            if !crew.follow(running, &mut |event| listener.hear(event)) {
-                return false;
+            if let Some(running) = running {
+                if !crew.follow(running, &mut |event| listener.hear(event)) {
+                    return false;
+                }
+                if listener.clean() {
+                    ahead = None;
+                } else if to_come && ahead.is_none() {
+                    ahead = Some(crew.start(Stage::PathFinder));
+                }
+            } else {
+                to_come = false;
+                // It's dropped too once it can't be expected to come out
+                // best. That's asked here, with every way before it heard,
+                // not on its own thread: there it would depend on which
+                // had ended.
+                let (mut made, mut left_out) = (0, true);
+                let mut on = true;
+                let running = ahead.take();
+                if !listener.clean() {
+                    let running = running.unwrap_or_else(|| crew.start(Stage::PathFinder));
+                    left_out = false;
+                    on = crew.follow(running, &mut |event| {
+                        match event {
+                            Event::AtLeastOpen(n) if listener.beats(n) => {
+                                left_out = true;
+                                return false;
+                            }
+                            Event::Step { .. } => made += 1,
+                            _ => {}
+                        }
+                        listener.hear(event)
+                    });
+                }
+                if left_out {
+                    on = (made..PATHFINDER_SHARE * wanted.len()).all(|_| listener.hear(STEP));
+                }
+                if !on {
+                    return false;
+                }
             }
             finished(stage);
-            if listener.clean() {
-                ahead = None;
-            } else if negotiates && ahead.is_none() {
-                ahead = Some(crew.start(Stage::PathFinder));
-            }
         }
-        if !every || pathfinder <= from.stages {
-            return true;
-        }
-        // It's dropped too once it can't be expected to come out best. That's asked here,
-        // with every other way heard, not on its own thread: there it
-        // would depend on which had ended.
-        let (mut made, mut left_out) = (0, true);
-        let mut on = true;
-        if few && !listener.clean() {
-            let running = ahead.unwrap_or_else(|| crew.start(Stage::PathFinder));
-            left_out = false;
-            on = crew.follow(running, &mut |event| {
-                match event {
-                    Event::AtLeastOpen(n) if listener.beats(n) => {
-                        left_out = true;
-                        return false;
-                    }
-                    Event::Step { .. } => made += 1,
-                    _ => {}
-                }
-                listener.hear(event)
-            });
-        }
-        if left_out {
-            on = (made..PATHFINDER_SHARE * wanted.len()).all(|_| listener.hear(STEP));
-        }
-        if on {
-            finished(pathfinder);
-        }
-        on
+        true
     });
     if !ended || !every || tree_search <= from.stages {
         return listener.out;
@@ -666,6 +686,7 @@ fn ways(
     // order decided something: a connection the best way left unrouted,
     // another way routed.
     let share = MCTS_SHARE * wanted.len();
+    let few = wanted.len() <= tuning::current().best.mcts_most;
     let mut made = 0;
     if few && !listener.clean() && order_mattered(&listener.out) {
         let order = ShortestFirst.order(board, wanted);

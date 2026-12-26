@@ -1571,7 +1571,9 @@ the same control: a grey strip with the chosen option raised in white.
   board is never taken up. When no way routes everything, Route also
   tries **PathFinder**: every connection routed at once, sharing room at
   a price that rises until they settle; it shows as one more way, unless
-  it finds early on that it can't route as many as another way did. When
+  it finds early on that it can't route as many as another way did. With
+  over 200 connections PathFinder comes second, right after the first way,
+  as it often routes the most there: a run you stop early has it. When
   the connections include a bundle of 3 or more between two parts, Route
   also tries **Bus**: the bundle laid as tracks side by side on one layer
   along one spine, the rest routed as usual; pick a bundle's row to route

@@ -30,7 +30,7 @@ use crate::geometry::path_length;
 use crate::lengths::lengths;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
-use crate::pour::{fill_board_with, FillMemo};
+use crate::pour::{fill_board_with, Fill, FillMemo};
 use crate::rules::NetLimits;
 use crate::suggest::breaks::{about, breaks};
 use crate::suggest::cost::{bends, Cost, Figures};
@@ -163,10 +163,21 @@ impl<'a> Whole<'a> {
 
     /// The copper of `drawing`'s board, its pours filled.
     pub fn copper(&self, drawing: &Drawing) -> BoardCopper {
+        self.filled(drawing).1
+    }
+
+    /// The fills of `drawing`'s pours, and its copper with them.
+    pub fn filled(&self, drawing: &Drawing) -> (Vec<Fill>, BoardCopper) {
         let netlist = Netlist::new(drawing);
         let memo = &mut *self.memo.borrow_mut();
         let fills = fill_board_with(drawing, self.footprints, &netlist, Some(memo));
-        BoardCopper::with_netlist(drawing, self.footprints, Some(&fills), &netlist)
+        let copper = BoardCopper::with_netlist(drawing, self.footprints, Some(&fills), &netlist);
+        (fills, copper)
+    }
+
+    /// Whether the run may change all of the board, not some of it.
+    pub fn unheld(&self) -> bool {
+        self.within.is_none() && self.goal.is_none()
     }
 
     /// The connections open on `drawing`'s board that may be routed one at

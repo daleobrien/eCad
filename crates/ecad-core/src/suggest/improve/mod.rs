@@ -30,6 +30,9 @@
 //! **Shorten** ([`shorten`]) is the same without the swaps: only laying
 //! routes again, to save length, vias and bends.
 //!
+//! What a run hands over is tidied ([`Improved::tidy`]): copper it can do
+//! without goes ([`spare`]), then needless turns ([`turns`]).
+//!
 //! [`LaidRoute::intact`]: crate::laid::LaidRoute::intact
 
 mod breed;
@@ -37,6 +40,7 @@ mod moves;
 mod population;
 mod scope;
 mod shorten;
+mod spare;
 mod swap_all;
 #[cfg(test)]
 mod tests;

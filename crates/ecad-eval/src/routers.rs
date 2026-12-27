@@ -366,7 +366,7 @@ fn improved(router: Router, board: &Ready, mut budget: Budget) -> Routed {
         improve(ask, &mut || budget.go_on(), &mut found)
     };
     // What the app shows and keeps.
-    let out = out.map(|o| o.with_fewer_turns(&board.drawing, footprints, None, None));
+    let out = out.map(|o| o.tidy(&board.drawing, footprints, None, None));
     // The board it began from, at the time it had it.
     if let Some(out) = &out {
         let start = Point {

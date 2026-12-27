@@ -88,7 +88,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   swaps and reroutes tried over and over, kept when the whole board scores
   better; `shorten.rs` in it is Shorten Tracks, without the swaps;
   `thorough.rs` the Route button's run: Route, Improve, then breeding (`population.rs`), held to a `scope.rs`;
-  `swap_all.rs` Swap all, `turns.rs` the last pass, needless turns taken out of what a run hands over, `worth.rs` which suggested swaps leave the whole board better),
+  `swap_all.rs` Swap all, `turns.rs` the last pass, needless turns taken out of what a run hands over, after `spare.rs` takes off copper the board can do without (a pour joins it), `worth.rs` which suggested swaps leave the whole board better),
   `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);

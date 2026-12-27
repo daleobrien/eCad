@@ -284,6 +284,12 @@ impl BoardCopper {
         copper
     }
 
+    /// What touches what (see [`join::links`]): this copper is `board`'s,
+    /// with its pours filled as `fills`.
+    pub(crate) fn links(&self, board: &Board, fills: &[Fill]) -> (Vec<(usize, usize)>, usize) {
+        join::links(self, board, fills)
+    }
+
     /// The pads, tracks and vias (as group indices: pads, then tracks,
     /// then vias) on `layer` that a piece of fill touches: a pad or via
     /// whose centre, or a track with a corner, inside it, or whose copper

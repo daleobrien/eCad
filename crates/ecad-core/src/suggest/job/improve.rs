@@ -95,14 +95,14 @@ pub struct Kept {
 }
 
 impl Asked {
-    /// `better` to show and keep: its needless turns gone.
+    /// `better` to show and keep: its spare copper and needless turns gone.
     fn tidied(&self, better: &Improved) -> Improved {
         let (scope, shorten) = (self.scope.as_ref(), self.shorten.as_ref());
-        better.with_fewer_turns(&self.drawing, &self.footprints, scope, shorten)
+        better.tidy(&self.drawing, &self.footprints, scope, shorten)
     }
 
     /// When a run `ended` with nothing found: the board given, if it's
-    /// better for its needless turns gone.
+    /// better for its spare copper and needless turns gone.
     fn only_tidied(&self, run: &Run<Self>, ended: Option<Improved>) {
         let mut none = false;
         run.update(|now| none = now.found.is_none());

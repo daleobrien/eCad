@@ -217,7 +217,7 @@ fn a_route_no_longer_than_need_be_loses_its_needless_turns() {
     let all = Shorten::default();
     let found = shortened(&drawing, &footprints, &all);
     assert_eq!(found.after.bends, 4);
-    let mut tidy = found.with_fewer_turns(&drawing, &footprints, None, Some(&all));
+    let mut tidy = found.tidy(&drawing, &footprints, None, Some(&all));
     assert!(tidy.better());
     assert!((found.after.length - tidy.after.length).abs() < 1e-6);
     assert_eq!((tidy.after.bends, tidy.after.open), (1, found.after.open));
@@ -228,7 +228,7 @@ fn a_route_no_longer_than_need_be_loses_its_needless_turns() {
     let other = Shorten {
         only: Some(HashSet::from([uuid::Uuid::new_v4()])),
     };
-    let same = found.with_fewer_turns(&drawing, &footprints, None, Some(&other));
+    let same = found.tidy(&drawing, &footprints, None, Some(&other));
     assert_eq!(same.after, found.after);
 }
 

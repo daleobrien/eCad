@@ -1,5 +1,6 @@
 //! The last pass over routes: the turns each can do without taken out, for no
-//! more length ([`fewer_turns`]). It's done to what a run hands over, never
+//! more length ([`fewer_turns`]). What an Improve run hands over has its spare
+//! copper taken off first ([`spare`](super::spare)). It's done to what a run hands over, never
 //! to what the run goes on from, so it can't change what gets routed. The
 //! board must then break no more rules and have no more left open (moving a
 //! track can cut a pour in two); routes that would are left as they were.
@@ -11,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
+use super::spare::without_spare;
 use super::whole::{board_of, loose, Whole};
 use super::{Improved, Scope, Shorten};
 use crate::band::{fewer_turns, Style};
@@ -27,7 +29,7 @@ use crate::suggest::{lay, Suggestion};
 
 /// The most boards judged in one pass, so one where many routes can't be
 /// changed ends.
-const LOOKS: usize = 40;
+pub(super) const LOOKS: usize = 40;
 
 /// The board in `drawing` with fewer turns in the routes made of `may`,
 /// where `ok` says it's no worse. `None` when nothing changed. All are tried
@@ -111,10 +113,10 @@ fn with_fewer(router: &Router, track: &Track) -> Option<Vec<Pt>> {
 }
 
 impl Improved {
-    /// This board with its needless turns gone, from the routes the run on
-    /// `given` could take up: what to show and keep. A run is carried on
-    /// from the board as it was.
-    pub fn with_fewer_turns(
+    /// This board with the copper it can do without and its needless turns
+    /// gone, from the routes the run on `given` could take up: what to show
+    /// and keep. A run is carried on from the board as it was.
+    pub fn tidy(
         &self,
         given: &Drawing,
         footprints: &HashMap<String, Footprint>,
@@ -129,16 +131,19 @@ impl Improved {
         if let Some(only) = shorten.and_then(|s| s.only.as_ref()) {
             whole.keep_to(given, only);
         }
-        let may = whole.look(&self.drawing).loose;
         let mut after = self.after;
-        let next = tidied(&self.drawing, footprints, &may, &mut |next| {
+        let mut ok = |next: &Drawing| {
             let score = whole.look(next).score;
             let ok = score.broken <= after.broken && score.open <= after.open;
             if ok {
                 after = score;
             }
             ok
-        });
+        };
+        let less = without_spare(&self.drawing, &whole, &mut ok);
+        let now = less.as_ref().unwrap_or(&self.drawing);
+        let may = whole.look(now).loose;
+        let next = tidied(now, footprints, &may, &mut ok).or(less);
         if let Some(next) = next {
             (out.drawing, out.after) = (next, after);
         }

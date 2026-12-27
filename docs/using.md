@@ -1688,6 +1688,12 @@ the same control: a grey strip with the chosen option raised in white.
   **May change**. It's there once there are routes, and runs in the card as
   below. Route's own Improve and Combine differ: they first try every engine
   every way, for a better board to start from.
+  What it hands over is trimmed of copper the board can do without: tracks
+  the router laid between things joined some other way, such as by a pour
+  you've added since, or that lead nowhere, and the vias that leaves going
+  nowhere. So it's worth running again after placing a pour. Tracks drawn or
+  changed by hand stay (**Trim Dead Copper** takes those that lead nowhere).
+  Route, when it works on a copy, and Shorten Tracks do the same.
 - **When Route works on a copy.** Stopping after Route with nothing to take
   up gives the list of ways above. Anything more works on a copy of the
   board: the card shows the board now beside the best found so far, and

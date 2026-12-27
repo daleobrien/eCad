@@ -277,6 +277,15 @@ fn stitches(pours: &[Pour], via: &Via) -> bool {
     layers.values().any(|layers| layers.len() >= 2)
 }
 
+/// The vias of `board` (`copper` is its connections) that would stitch its
+/// pours together were they on their own: in pours of one net on two layers
+/// or more.
+pub(crate) fn stitching_vias(board: &Board, copper: &BoardCopper) -> HashSet<Uuid> {
+    let pours = pours(board, copper);
+    let vias = board.vias.iter().filter(|via| stitches(&pours, via));
+    vias.map(|via| via.id).collect()
+}
+
 /// What [`merge_vias`] changed: the vias it took away, and the tracks it
 /// moved onto the vias kept.
 #[derive(Default)]

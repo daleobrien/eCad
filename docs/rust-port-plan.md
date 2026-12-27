@@ -1202,3 +1202,14 @@ Entries up to 2026-12-19 are in
 - Tried and dropped, on up to nine crowded boards: pushing the way's own copper aside, alone (one or two boards better, by a few) or with taking up (no better but for two more on one board). Going over every way, not the best few: as good, but on `zx-multisound` it used up the steps before the best way was reached, 40 → 69 open.
 - Not run: `train`, Improve and Combine, which start from Route's ways, and `baseline.json`.
 - No saved field. Tests: `suggest/mend.rs`; `improve/tests.rs` stops at every second step, as Improve's stage can be two long.
+
+### 2026-12-27 — Improve trims the copper a board can do without
+
+- On a board with a pour added after routing, Improve left tracks between pads the pour now joins, and tracks leading nowhere: only Shorten Tracks trimmed, and only what was dead, not what a pour made needless.
+- What a run hands over (Improve, Route on a copy, Shorten Tracks) now has its spare copper taken off before its needless turns (`suggest/improve/spare.rs`, `without_spare`; `Improved::with_fewer_turns` is now `Improved::tidy`). What touches what is worked out once with the pours filled (`BoardCopper::links`); each track the router laid, the longest first, goes if no pad, piece of a pour or hand-drawn track comes apart without it, then vias left going nowhere. The board is filled and looked at again, and where it breaks more rules or has more open, half as many are tried.
+- A route that loses some of its tracks is recorded again as what's left, so it still follows its parts. Vias that stitch two pours, or were given a net, stay. Tracks drawn or changed by hand stay.
+- As before, it's done to what's handed over, not to what the run goes on from, so the search is unchanged.
+- On a copy of `36Keys-2-layer`: 1,574.8 → 1,448.5 mm, 219 → 195 bends, 71 → 69 vias, nothing open before or after.
+- Measured with Improve on `quick`, 1,000 steps, M3 Pro (`spare-before` → `spare-final`), 27 boards: length 49,625 → 48,806 mm (1.7% less), 23 boards shorter and none longer, bends 8,565 → 8,255, vias 2,571 → 2,567, open 214 both, no rules broken. CPU no more, though the runs only partly overlapped, so that's rough.
+- Not run: `train`, `held-out`, Combine, and `baseline.json`.
+- No saved field. Tests: `tests/spare_copper.rs`.

@@ -1,7 +1,8 @@
 //! Which copper is joined: every pad, track, via and piece of a pour's
 //! fill put in groups that touch or, as KiCad has it, overlap; copper of
 //! two nets that overlaps is a short, left apart so the spacing check
-//! finds it.
+//! finds it. [`links`] says what joins what, for asking what comes apart
+//! without a piece of it.
 
 use std::collections::HashMap;
 
@@ -25,6 +26,7 @@ pub(super) fn groups(
     let item_count = copper.pads.len() + copper.tracks.len() + copper.vias.len();
     let mut groups = Groups {
         parent: (0..item_count).collect(),
+        links: None,
         net: HashMap::new(),
         over: Vec::new(),
     };
@@ -37,9 +39,60 @@ pub(super) fn groups(
     groups.named(item_count)
 }
 
+/// What touches what in `copper` (grouped with `fills`): pairs of items by
+/// their index as in [`BoardCopper::group`], and after those a node for each
+/// piece of fill on a net. Also how many nodes there are.
+pub(super) fn links(
+    copper: &BoardCopper,
+    board: &Board,
+    fills: &[Fill],
+) -> (Vec<(usize, usize)>, usize) {
+    let item_count = copper.group.len();
+    let mut groups = Groups {
+        parent: (0..item_count).collect(),
+        links: Some(Vec::new()),
+        net: HashMap::new(),
+        over: Vec::new(),
+    };
+    groups.join_touching(copper);
+    let mut out = groups.links.take().unwrap_or_default();
+    // Overlapping copper that was joined; the rest is a short or a stray.
+    let over = groups.over.iter().map(|&(a, b, _)| (a, b));
+    out.extend(over.filter(|&(a, b)| copper.group[a] == copper.group[b]));
+
+    let nets = copper.net_of_group();
+    let boxes = ItemBoxes::of(copper);
+    let mut pieces: Vec<(usize, CopperLayer, usize, FiledPiece<'_>)> = Vec::new();
+    let mut count = item_count;
+    for (zone, net) in board.zones.iter().zip(&copper.zone_nets) {
+        let Some(net) = *net else {
+            continue;
+        };
+        let shapes = fills.iter().find(|f| f.zone == zone.id);
+        for shape in shapes.iter().flat_map(|f| &f.shapes) {
+            let piece = FiledPiece::new(shape);
+            let members = copper.touching_near(&piece, zone.layer, &boxes);
+            let own = |m: &usize| nets.get(&copper.group[*m]) == Some(&net);
+            out.extend(members.into_iter().filter(own).map(|m| (m, count)));
+            pieces.push((count, zone.layer, net, piece));
+            count += 1;
+        }
+    }
+    for (i, (a, la, na, sa)) in pieces.iter().enumerate() {
+        for (b, lb, nb, sb) in &pieces[i + 1..] {
+            if la == lb && na == nb && sa.area.intersects(&sb.area) && pieces_touch(sa, sb) {
+                out.push((*a, *b));
+            }
+        }
+    }
+    (out, count)
+}
+
 /// The groups as they're made: a union-find over the copper, by index.
 struct Groups {
     parent: Vec<usize>,
+    /// Each two joined, when they're wanted ([`links`]).
+    links: Option<Vec<(usize, usize)>>,
     /// The net of each group that has one, by its root.
     net: HashMap<usize, usize>,
     /// Copper that overlaps without a corner on the other (a track over
@@ -56,6 +109,9 @@ impl Groups {
     }
 
     fn join(&mut self, a: usize, b: usize) {
+        if let Some(links) = &mut self.links {
+            links.push((a, b));
+        }
         join(&mut self.parent, a, b);
     }
 

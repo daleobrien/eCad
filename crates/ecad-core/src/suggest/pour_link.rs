@@ -442,8 +442,8 @@ impl End<'_> {
             .collect()
     }
 
-    /// The shortest stub from pad `p` on `layer` to `piece`: to it on the
-    /// same layer, or to a via down into it.
+    /// The shortest stub from pad `p` to `piece`: on the piece's layer when
+    /// the pad is on it too, else on `layer` to a via down into it.
     fn stub(
         &self,
         p: usize,
@@ -455,6 +455,9 @@ impl End<'_> {
         let pad = &self.copper.pads[p];
         let (_, width) = self.style;
         let same = pad.has_layer(piece.layer);
+        // A through-hole pad is on the pour's layer whichever that is: its
+        // stub goes there, not on the pad's first layer.
+        let layer = if same { piece.layer } else { layer };
         let places = ring
             .iter()
             .copied()

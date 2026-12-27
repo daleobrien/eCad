@@ -234,6 +234,26 @@ fn a_pad_already_on_the_pour_needs_nothing() {
 }
 
 #[test]
+fn a_through_hole_pad_beside_the_pour_reaches_it_on_the_pours_layer() {
+    // The pour stops 2 mm short of the first pad. The pad is on the
+    // bottom too, so it needs no via, but its stub has to be down there:
+    // on the top it would run over the pour and join nothing.
+    let (a, b) = (Pt::new(10.0, 20.0), Pt::new(50.0, 20.0));
+    let mut drawing = board(&[(THT, a), (THT, b)], true, vec![]);
+    board_of(&mut drawing).zones[0].outline = vec![
+        Pt::new(12.0, 1.0),
+        Pt::new(59.0, 1.0),
+        Pt::new(59.0, 39.0),
+        Pt::new(12.0, 39.0),
+    ];
+    let laying = plan(&drawing, a, b);
+    assert!(laying.vias.is_empty() && laying.length() < 10.0);
+    let (_, joined) = joins(&drawing, &laying, a, b);
+    assert!(joined, "the pour joins them");
+    assert!(laying.tracks.iter().all(|t| t.layer == CopperLayer::Bottom));
+}
+
+#[test]
 fn a_pad_boxed_in_takes_a_via_in_the_pad() {
     // Another net's tracks round pad A on the top, too close for a stub
     // to get out, with a gap the tracks don't reach for room at the pad.

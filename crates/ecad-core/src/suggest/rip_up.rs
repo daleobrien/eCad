@@ -1,17 +1,18 @@
 //! Rip-up and retry (R11): a second way of routing connections in turn.
 //! A connection that fails takes up the routes laid earlier in the same
 //! run that are in its way, is routed first, and they are laid again
-//! after it (and with them any route ending at a via of theirs). That's
-//! kept only when every one of them routes again, so it
-//! never makes the board worse and never loops. Copper already on the
-//! board is never taken up.
+//! after it (and with them any route ending at a via of theirs). One of
+//! those that has no way any more may take up others in its way in turn
+//! (`tuning.rip_up.chain`). That's kept only when every one of them routes
+//! again, so it never makes the board worse and never loops. Copper already
+//! on the board is never taken up.
 //!
 //! All of that is at full width. Those still open after it are tried once
 //! more with narrow ends at tight pads ([`super::neck`]), last: laid in
 //! turn, one would take room the others need, and wouldn't have room made
 //! for it. So narrow ends never leave more open than none would.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use uuid::Uuid;
 
@@ -122,6 +123,63 @@ impl<'a> Pass<'a> {
         Some(pass)
     }
 
+    /// Lay the routes `up` again, in turn, those of `i` staying where they
+    /// are. One that has no way may take up those in its way, and they join
+    /// the end of the line, `tuning.rip_up.chain` times in all and none of
+    /// them more than twice. What was laid, in order; `Some(None)` when one
+    /// couldn't be, `None` when `go_on` (called for each taking up) says to
+    /// stop.
+    #[allow(clippy::option_option)]
+    fn lay_again(
+        &mut self,
+        i: usize,
+        up: &[usize],
+        go_on: &mut dyn FnMut() -> bool,
+    ) -> Option<Option<Vec<usize>>> {
+        let mut line: VecDeque<usize> = up.iter().copied().collect();
+        let mut times: HashMap<usize, usize> = HashMap::new();
+        let mut again: Vec<usize> = Vec::new();
+        let mut left = tuning::current().rip_up.chain;
+        while let Some(j) = line.pop_front() {
+            let why = match self.run.route(j) {
+                Ok(laying) => {
+                    self.laid[j] = Some(laying);
+                    again.push(j);
+                    continue;
+                }
+                Err(why) => why,
+            };
+            let Some(at) = why.at.filter(|_| left > 0) else {
+                return Some(None);
+            };
+            left -= 1;
+            let mut more = in_the_way(at, j, &self.nets, &self.laid);
+            more.retain(|k| *k != i && times.get(k).copied().unwrap_or(0) < 2);
+            let laid: Vec<_> = self.laid.iter().map(Option::as_ref).collect();
+            let leaning = leaning(&more, &self.nets, &laid);
+            let stays = |k: &usize| *k == i || laid[*k].is_some_and(|l| !l.shoved.is_empty());
+            if more.is_empty() || leaning.iter().any(stays) {
+                return Some(None);
+            }
+            more.extend(leaning);
+            for &k in &more {
+                *times.entry(k).or_default() += 1;
+                if let Some(laying) = self.laid[k].take() {
+                    take_away(&mut self.run.drawing, &laying);
+                }
+            }
+            again.retain(|k| !more.contains(k));
+            self.run.router = Router::new(&self.run.drawing, self.run.footprints);
+            self.run.pours.changed();
+            line.push_front(j);
+            line.extend(more);
+            if !go_on() {
+                return None;
+            }
+        }
+        Some(Some(again))
+    }
+
     /// Whether any connection failed.
     pub(crate) fn left_unrouted(&self) -> bool {
         self.failed.iter().any(Option::is_some)
@@ -180,22 +238,18 @@ impl<'a> Pass<'a> {
                         }
                     }
                 }
+                let mut again = Vec::new();
                 if all {
-                    for &j in &up {
-                        match self.run.route(j) {
-                            Ok(laying) => self.laid[j] = Some(laying),
-                            Err(_) => {
-                                all = false;
-                                break;
-                            }
-                        }
+                    match self.lay_again(i, &up, go_on)? {
+                        Some(laid) => again = laid,
+                        None => all = false,
                     }
                 }
                 if all {
                     self.failed[i] = None;
-                    self.order.retain(|j| !up.contains(j));
+                    self.order.retain(|j| !again.contains(j));
                     self.order.push(i);
-                    self.order.extend(up.iter().copied());
+                    self.order.extend(again);
                 } else {
                     self.run.drawing = kept_drawing;
                     self.run.router = kept_router;

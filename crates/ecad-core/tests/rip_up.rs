@@ -8,17 +8,21 @@
 
 mod common;
 
+use std::collections::HashMap;
+
 use common::*;
 use ecad_core::board::Track;
 use ecad_core::engine::{
     sequencers, BandShaper, Can, Finder, Job, RouteEngine, Staged, MAZE, TOPOLOGICAL,
 };
+use ecad_core::footprint::Footprint;
+use ecad_core::model::{Drawing, Size};
 use ecad_core::suggest::{
-    best_first, candidates_every, put, suggest_rip_up, ways_tried, BUS_SHARE, MCTS_SHARE,
-    PATHFINDER_SHARE,
+    best_first, candidates_every, put, suggest_rip_up, ways_tried, Suggestion, BUS_SHARE,
+    MCTS_SHARE, PATHFINDER_SHARE,
 };
 use ecad_core::topo::{Map, NoWay, Plan, Steer};
-use ecad_core::{CopperLayer, Pt};
+use ecad_core::{Board, CopperLayer, Pt};
 
 #[test]
 fn rip_up_routes_what_the_order_blocked() {
@@ -101,6 +105,63 @@ fn rip_up_puts_back_what_it_took_when_the_try_fails() {
         found.iter().map(|s| s.result.is_ok()).collect::<Vec<_>>(),
         first.iter().map(|s| s.result.is_ok()).collect::<Vec<_>>()
     );
+}
+
+/// How many connections cross [`many_gaps`] from edge to edge: more than one
+/// try takes up.
+const CROSSING: usize = 5;
+
+/// A board 40 mm across with a wall down its middle and a gap in it every 3
+/// mm, each for one track. Connections from edge to edge take the gap
+/// nearest each, all but the bottom one, and shut a last connection in above
+/// them: its only way is the top gap, and then each of the others must take
+/// the next one's.
+fn many_gaps() -> (Drawing, HashMap<String, Footprint>) {
+    let gap = |k: usize| 3.0 + 3.0 * k as f64;
+    let top = gap(CROSSING);
+    let mut ends: Vec<(Pt, Pt)> = (1..=CROSSING)
+        .map(|k| gap(k) - 1.0)
+        .map(|y| (Pt::new(1.0, y), Pt::new(39.0, y)))
+        .collect();
+    ends.push((Pt::new(3.0, top + 1.5), Pt::new(37.0, top + 1.5)));
+    let (mut drawing, mut footprints) = walled_with(&ends);
+    let mut ys = vec![0.5, 1.15, 2.15, top + 0.85, top + 1.85, top + 2.5];
+    for k in 0..CROSSING {
+        ys.extend([gap(k) + 0.85, gap(k) + 1.5, gap(k) + 2.15]);
+    }
+    let wall = ys.iter().enumerate();
+    let pads = wall.map(|(i, y)| pad(100 + i as i32, Pt::new(0.0, *y), 0.9));
+    footprints.get_mut("TOP").unwrap().pads = pads.collect();
+    let page = drawing.board_page_index().unwrap();
+    let board = drawing.pages[page].board.as_mut().unwrap();
+    board.outline = Board::rectangle(Size::new(40.0, top + 3.0), Pt::ORIGIN);
+    board.placements.retain(|p| p.footprint != "SIDE");
+    for p in &mut board.placements {
+        if p.footprint == "TOP" {
+            p.offset = Pt::new(20.0, 0.0);
+        }
+    }
+    (drawing, footprints)
+}
+
+#[test]
+fn a_route_taken_up_may_take_up_another_in_its_way() {
+    let (drawing, footprints) = many_gaps();
+    let mut wanted = wanted(&drawing, &footprints);
+    // Those from edge to edge, then the one shut in, which is the highest.
+    wanted.sort_by(|a, b| a.0.at.y.total_cmp(&b.0.at.y));
+    let steer = Steer::default().with_engine(Some(&MAZE));
+    let first = plain(&drawing, &footprints, &wanted, steer);
+    let went =
+        |found: &[Suggestion]| -> Vec<bool> { found.iter().map(|s| s.result.is_ok()).collect() };
+    assert_eq!(went(&first), [true, true, true, true, true, false]);
+    let found = suggest_rip_up(&drawing, &footprints, &wanted, steer, &mut || true).unwrap();
+    assert_eq!(routed(&found), CROSSING + 1, "{found:?}");
+    let mut laid = drawing.clone();
+    for s in &found {
+        put(&mut laid, s.result.as_ref().unwrap());
+    }
+    assert_eq!(errors(&laid, &footprints), Vec::<String>::new());
 }
 
 /// A finder that never finds a way, and says nowhere where it got stuck.

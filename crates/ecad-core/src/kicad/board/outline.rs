@@ -11,6 +11,9 @@ use crate::kicad::SExpr;
 
 /// How near two ends must be to join, millimetres.
 const JOIN: f64 = 0.01;
+/// How near, once nothing else joins: a gap this small in a board's edge
+/// is a slip in drawing it, not an opening, millimetres.
+const SLIP: f64 = 0.1;
 
 pub(crate) struct Outline {
     /// Anticlockwise, the first corner not repeated.
@@ -32,7 +35,15 @@ pub(crate) fn read(root: &SExpr, notes: &mut Notes) -> Option<Outline> {
             shape(item, Frame::BOARD, &mut open, &mut closed);
         }
     }
-    let loose = join(open, &mut closed);
+    let open = join(open, JOIN, &mut closed);
+    let exact = closed.len();
+    let loose = join(open, SLIP, &mut closed).len();
+    if closed.len() > exact {
+        notes.line(format!(
+            "{} loops of Edge.Cuts had a gap of up to {SLIP} mm; they were closed.",
+            closed.len() - exact
+        ));
+    }
     if loose > 0 {
         notes.line(format!(
             "{loose} pieces of Edge.Cuts don't close a loop; they were left out."
@@ -132,36 +143,42 @@ pub(crate) fn shape_points(item: &SExpr, frame: Frame) -> Option<Shape> {
     }
 }
 
-/// Join open runs end to end, putting each loop they close into `closed`.
-/// Returns how many runs were left that close nothing.
-fn join(mut open: Vec<Vec<Pt>>, closed: &mut Vec<Vec<Pt>>) -> usize {
-    let mut loose = 0;
+/// Join open runs end to end where they're nearer than `reach`, the
+/// nearest first, putting each loop they close into `closed`. Returns the
+/// runs left that close nothing, joined as far as they go.
+fn join(mut open: Vec<Vec<Pt>>, reach: f64, closed: &mut Vec<Vec<Pt>>) -> Vec<Vec<Pt>> {
+    let mut loose = Vec::new();
     while let Some(mut chain) = open.pop() {
         let mut turned = false;
         loop {
             let (start, end) = (chain[0], chain[chain.len() - 1]);
-            if chain.len() > 2 && start.distance(end) < JOIN {
+            if chain.len() > 2 && start.distance(end) < reach {
                 chain.pop();
                 closed.push(chain);
                 break;
             }
-            let next = open.iter().position(|run| {
-                run[0].distance(end) < JOIN || run[run.len() - 1].distance(end) < JOIN
-            });
+            let gap = |run: &[Pt]| {
+                let far = run[run.len() - 1].distance(end);
+                run[0].distance(end).min(far)
+            };
+            let next = (0..open.len())
+                .filter(|&i| gap(&open[i]) < reach)
+                .min_by(|&a, &b| gap(&open[a]).total_cmp(&gap(&open[b])));
             match next {
                 Some(i) => {
                     let mut run = open.swap_remove(i);
-                    if run[0].distance(end) >= JOIN {
+                    if run[run.len() - 1].distance(end) < run[0].distance(end) {
                         run.reverse();
                     }
-                    chain.extend(run.into_iter().skip(1));
+                    let same = usize::from(run[0].distance(end) < JOIN);
+                    chain.extend(run.into_iter().skip(same));
                 }
                 None if !turned => {
                     chain.reverse();
                     turned = true;
                 }
                 None => {
-                    loose += 1;
+                    loose.push(chain);
                     break;
                 }
             }
@@ -197,9 +214,36 @@ mod tests {
             vec![p(20.0, 0.0), p(30.0, 0.0)],
         ];
         let mut closed = Vec::new();
-        assert_eq!(join(open, &mut closed), 1);
+        assert_eq!(join(open, JOIN, &mut closed).len(), 1);
         assert_eq!(closed.len(), 1);
         assert_eq!(closed[0].len(), 4);
         assert!((area(&closed[0]).abs() - 50.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_slip_in_the_edge_is_closed_and_an_opening_isnt() {
+        let edge = |gap: f64| {
+            let line = |a: (f64, f64), b: (f64, f64)| {
+                format!(
+                    "(gr_line (start {} {}) (end {} {}) (layer \"Edge.Cuts\"))",
+                    a.0, a.1, b.0, b.1
+                )
+            };
+            let text = [
+                line((0.0, 0.0), (50.0, 0.0)),
+                line((50.0, 0.0), (50.0, 40.0)),
+                line((50.0, 40.0), (0.0, 40.0)),
+                line((0.0, 40.0), (0.0, gap)),
+            ];
+            let slot = "(gr_circle (center 9 9) (end 10 9) (layer \"Edge.Cuts\"))";
+            let text = format!("(kicad_pcb {} {slot})", text.join(" "));
+            let root = crate::kicad::parse(&text).unwrap();
+            read(&root, &mut Notes::default()).unwrap()
+        };
+        let slip = edge(0.02);
+        assert!((area(&slip.outline) - 2000.0).abs() < 1.0);
+        assert_eq!(slip.cutouts.len(), 1);
+        // With no way to tell what's missing, the slot is all there is.
+        assert!(area(&edge(1.0).outline) < 4.0);
     }
 }

@@ -6,7 +6,10 @@
 //! is free when a track of the route's width centred there keeps every
 //! clearance. Only cell centres are tested, so a gap can be misjudged by up
 //! to half a pitch; threading lays the exact copper on the topological map,
-//! and falls back to threading the whole way at once if that fails.
+//! and falls back to threading the whole way at once if that fails. When
+//! there's no way, cells near the two ends are let be a little too close and
+//! it's tried once more ([`blocked_eased`]): the misjudged gap is often the
+//! only way out of a fine-pitch pad.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -257,6 +260,47 @@ pub(crate) fn blocked_for(
     window: &Window,
     layer: CopperLayer,
 ) -> Vec<bool> {
+    blocked_by(job, start, half, window, layer, 0.0)
+}
+
+/// [`blocked_for`], but within `tuning.maze.ease_reach` of `ends` a cell
+/// may be too near other copper by `tuning.maze.ease` of the pitch. A way
+/// out between fine-pitch pads can be no wider than the track, and lie
+/// between two lines of the grid; laid, the track is where it fits, or
+/// isn't laid. PathFinder's ways aren't eased: measured, more fought over
+/// room that wasn't there, and it routed fewer on more boards.
+fn blocked_eased(
+    job: &Job,
+    (start, half): (Start, f64),
+    ends: [Pt; 2],
+    window: &Window,
+    layer: CopperLayer,
+) -> Vec<bool> {
+    let maze = &tuning::current().maze;
+    let mut blocked = blocked_by(job, start, half, window, layer, 0.0);
+    let eased = blocked_by(job, start, half, window, layer, maze.ease * window.pitch);
+    for end in ends {
+        let near = Rect::from_corners(end, end).inset(maze.ease_reach);
+        let Some(((i0, i1), (j0, j1))) = window.span(near) else {
+            continue;
+        };
+        for cell in (j0..=j1).flat_map(|j| (i0..=i1).map(move |i| (i, j))) {
+            let at = window.index(cell);
+            blocked[at] = eased[at];
+        }
+    }
+    blocked
+}
+
+/// [`blocked_for`], letting a cell be too near other copper by `ease`.
+fn blocked_by(
+    job: &Job,
+    start: Start,
+    half: f64,
+    window: &Window,
+    layer: CopperLayer,
+    ease: f64,
+) -> Vec<bool> {
     let router = job.router;
     let limits = router.limits();
     let mut blocked = off_board(&job.setup.outline, limits.fab.edge + half, window);
@@ -269,7 +313,7 @@ pub(crate) fn blocked_for(
         if start.owns(shape) {
             continue;
         }
-        let grow = router.needs(start, shape) + half;
+        let grow = router.needs(start, shape) + half - ease;
         block_near(&mut blocked, window, shape.bounds, grow, |c| {
             shape.distance_to_segment(c, c) < grow - 1e-6
         });
@@ -774,12 +818,20 @@ impl MazeFinder {
         window: &Window,
         (from, to): ((Pt, u32), (Pt, u32)),
         demand: Option<&DemandMap>,
+        eased: bool,
     ) -> Result<Vec<Run>, NoWay> {
         let stack = &job.setup.stack;
         // Each layer's blocked cells.
         let shut: Vec<Vec<bool>> = stack
             .iter()
-            .map(|layer| blocked(job, map, window, *layer))
+            .map(|layer| {
+                if eased {
+                    let lane = (map.start(), map.half());
+                    blocked_eased(job, lane, [from.0, to.0], window, *layer)
+                } else {
+                    blocked(job, map, window, *layer)
+                }
+            })
             .collect();
         let no_via = no_vias(job, map.start(), job.setup.via.0 / 2.0, window);
         let wanted = demand.map(|map| Wanted::new(map, window));
@@ -812,18 +864,25 @@ impl Finder for MazeFinder {
                 near: None,
             });
         };
-        let runs = match self.search(job, map, &window, ends, demand) {
+        let strict = match self.search(job, map, &window, ends, demand, false) {
             Err(no) if no.reason == NO_WAY => {
                 let near = area(from.0, to.0, outline, Some(tuning::current().maze.margin));
                 let whole = area(from.0, to.0, outline, None);
                 match Window::round(from.0, to.0, outline, None) {
-                    Some(all) if near != whole => self.search(job, map, &all, ends, demand)?,
-                    _ => return Err(no),
+                    Some(all) if near != whole => self.search(job, map, &all, ends, demand, false),
+                    _ => Err(no),
                 }
             }
-            found => found?,
+            found => found,
         };
-        follow(job, map, &runs, from, to)
+        match strict {
+            Ok(runs) => follow(job, map, &runs, from, to),
+            Err(no) if tuning::current().maze.ease > 0.0 => self
+                .search(job, map, &window, ends, demand, true)
+                .and_then(|runs| follow(job, map, &runs, from, to))
+                .map_err(|_| no),
+            Err(no) => Err(no),
+        }
     }
 }
 

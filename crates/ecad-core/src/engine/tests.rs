@@ -375,6 +375,42 @@ fn ready_across(router: &Router, setup: &Setup) -> Ready {
     Ready::new(&job, across()).unwrap()
 }
 
+/// The board of [`thread_router`], with a wall of pads 1.5 mm from the first
+/// GND pad. The one gap in it is `slack` wider than the track and its
+/// clearances, and halfway between two rows of Maze's grid.
+fn slit_router(slack: f64) -> Router {
+    let mut pads = vec![pad("R1", 0.0, 0.0, 0), pad("R3", 20.0, 0.0, 0)];
+    for i in 0..6 {
+        let off = 0.8 + slack / 2.0 + f64::from(i);
+        pads.push(pad(&format!("U{i}"), 1.5, 0.05 + off, 1));
+        pads.push(pad(&format!("V{i}"), 1.5, 0.05 - off, 1));
+    }
+    Router::from_parts(
+        copper(pads, Vec::new(), Vec::new()),
+        NetLimits::uniform(0.2, FabLimits::default()),
+        vec!["GND".into(), "+3V3".into()],
+    )
+}
+
+#[test]
+fn maze_finds_a_gap_between_the_rows_of_its_grid() {
+    let setup = maze_setup(vec![CopperLayer::Top]);
+    let across_slit = |slack: f64| {
+        let router = slit_router(slack);
+        route_along(&router, &setup, |_| Style::Diagonal, across(), maze_steer())
+    };
+    let laying = across_slit(0.02).unwrap();
+    for w in laying.tracks.iter().flat_map(|t| t.points.windows(2)) {
+        for y in [0.05 + 0.81, 0.05 - 0.81] {
+            let at = Pt::new(1.5, y);
+            let d = crate::geometry::Geometry::distance_to_segment(at, w[0], w[1]);
+            assert!(d > 0.8 - 1e-6, "{d} from {at:?}");
+        }
+    }
+    // A gap too narrow for the track stays shut, though its cells are eased.
+    assert!(across_slit(-0.04).is_err());
+}
+
 #[test]
 fn maze_blocked_cells_follow_clearance_plus_half_width() {
     // The +3V3 pad at (10, 0) is 0.5 mm round; the route needs 0.2 mm from

@@ -1567,7 +1567,8 @@ the same control: a grey strip with the chosen option raised in white.
   same copper show once. A way that leaves connections unrouted is also
   tried with rip-up ("… · Rip-up"): a connection that failed takes up the
   routes that way laid near where it got stuck, routes first, and lays
-  them again, kept only when all of them route; copper already on the
+  them again, each free to take up others in its way in turn; that's kept
+  only when all of them route, and copper already on the
   board is never taken up. When no way routes everything, Route also
   tries **PathFinder**: every connection routed at once, sharing room at
   a price that rises until they settle; it shows as one more way, unless
@@ -1911,7 +1912,8 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
   stand-in schematic (a box per part) after it. A `.kicad_pro` with the same
   name beside it brings in the board's rules (a KiCad 5 board has its own in
   the file), and a `.kicad_dru` is noted and skipped. The board's footprints are saved in `Library/Footprints` named
-  after the board (`<board> R_0603`), so they never overwrite your own. What
+  after the board (`<board> R_0603`), so they never overwrite your own. A gap
+  of up to 0.1 mm in the board's edge is closed. What
   didn't come in exactly is reported. It
   replaces the current window's drawing, unsaved until you Save As.
 

@@ -72,6 +72,12 @@ pub struct Maze {
     /// What a straight step against the layer's preferred direction costs,
     /// per millimetre; a diagonal step costs half as much more.
     pub against: f64,
+    /// Near its two ends, how much too close to other copper a cell may be
+    /// when there's no way otherwise, as a share of the pitch: the grid can
+    /// miss a pad's only way out by half of one. 0 for never.
+    pub ease: f64,
+    /// How near an end that is, millimetres.
+    pub ease_reach: f64,
 }
 
 impl Default for Maze {
@@ -83,6 +89,8 @@ impl Default for Maze {
             search_limit: 2_000_000,
             bend_cost: 0.2,
             against: 1.2,
+            ease: 0.55,
+            ease_reach: 2.0,
         }
     }
 }
@@ -165,6 +173,9 @@ pub struct RipUp {
     pub retries: usize,
     /// The most routes taken up in one run, all tries together.
     pub most: usize,
+    /// In one try, how many times a route taken up that can't be laid
+    /// again may take up others in its way in turn; 0 for never.
+    pub chain: usize,
 }
 
 impl Default for RipUp {
@@ -174,6 +185,7 @@ impl Default for RipUp {
             at_once: 3,
             retries: 2,
             most: 50,
+            chain: 12,
         }
     }
 }

@@ -15,6 +15,7 @@ use super::{outline_of, Fill, SPOKE};
 use crate::board::{Board, Zone};
 use crate::board_copper::{BoardCopper, PadSite};
 use crate::geometry::Pt;
+use crate::pad_polygon::room_round;
 use crate::rules::NetLimits;
 
 /// Pieces of copper, each an outline then its holes.
@@ -255,11 +256,7 @@ fn meets(contour: &Contour, reach: Option<[f64; 4]>) -> bool {
 /// A pad grown by `gap`, as outlines that add up to it.
 fn grown_pad(pad: &PadSite, gap: f64) -> Vec<Contour> {
     match pad.corners {
-        Some(_) if !pad.polygon.is_empty() => {
-            let mut out = edge_strips(&pad.polygon, gap);
-            out.push(polygon(&pad.polygon));
-            out
-        }
+        Some(_) if !pad.polygon.is_empty() => room_round(&pad.polygon, gap).to_vec(),
         Some(corners) => vec![grown_rectangle(corners, gap)],
         None => vec![circle(pad.center, pad.radius + gap)],
     }

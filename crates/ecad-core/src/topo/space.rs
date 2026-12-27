@@ -19,6 +19,7 @@ use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
 use crate::geometry::Pt;
+use crate::pad_polygon::room_round;
 use crate::pour::outlines::{
     capsule, circle, edge_strips, grown_rectangle, polygon, shape_contains, Contour,
 };
@@ -245,8 +246,7 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
                 let pad = &copper.pads[p];
                 match pad.corners {
                     Some(_) if !pad.polygon.is_empty() => {
-                        out.push(polygon(&pad.polygon));
-                        out.extend(edge_strips(&pad.polygon, grow));
+                        out.extend(room_round(&pad.polygon, grow).iter().cloned());
                         continue;
                     }
                     Some(corners) => grown_rectangle(corners, grow),

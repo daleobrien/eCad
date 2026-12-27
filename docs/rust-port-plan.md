@@ -1151,3 +1151,12 @@ Entries up to 2026-12-19 are in
 - A pad's own clearance isn't needed for these jumpers. Their halves are 0.15 mm apart where the boards want 0.2, but pads of one footprint aren't held to each other, and a track to a half's centre has room at 0.2. It's still in `evals.md`'s Left for later, for the three clean boards that need it.
 - Not run: the rest of `core`, `train`, Improve, and `baseline.json`.
 - Drawing revision 5 of version 3, footprint revision 2. Tests: `tests/polygon_pads.rs`, `tests/format.rs`, `pad_polygon.rs`.
+
+### 2026-12-27 — Curved custom pads no longer slow the pours
+
+- A pad with an outline of its own was cut from a pour, and from the topological map, as a strip along each of its edges. `carrier` has eight pads of about 157 edges, so each refill cut out over 1,200 strips lying over each other: one fill of its pours took 6.5 s, and Route on it hadn't finished after 80 minutes.
+- The pad grown by its gap is now worked out once and kept, for the whole program (`pad_polygon::room_round`, the last 1,024 of them), and both use it. The strips are added up a few neighbours at a time (`pad_polygon::added_up`), which is quicker than all at once.
+- The fills are the same: of the 2,054 pours on the 82 corpus boards with custom pads, 1,955 are identical and none has other pieces or islands; the rest move by under 0.0001 µm. Filling them all took 28.6 → 12.0 s.
+- `carrier` (5,000 steps, M3 Pro): Suggest with Maze, killed at 100 s → 15.7 s (12.0 s before custom pads had outlines); Route takes 435 s of CPU (305 s before those) and leaves 14 open, where it left 26.
+- Also measured, on `carrier` and five more large boards: 10,000 and 20,000 steps give the same routing on the five that finished. They run out of things to try after 6,700 to 10,000 steps, so more steps isn't what they need.
+- No saved field. Tests: `pad_polygon.rs`.

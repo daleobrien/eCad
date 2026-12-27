@@ -1,6 +1,9 @@
 //! Polygons for pads' copper: shapes added up into plain outlines (a hole
 //! cut open to the outside, so one closed line says it all), an outline
-//! grown or shrunk, and a good middle for one.
+//! grown or shrunk (kept, for [`room_round`]), and a good middle for one.
+
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
@@ -8,6 +11,7 @@ use i_overlay::float::single::SingleFloatOverlay;
 
 use crate::geometry::{polygon_contains, Geometry, Pt, Rect};
 use crate::pour::outlines::{edge_strips, polygon, Contour};
+use crate::threads;
 
 /// Pieces of copper, each an outline then its holes.
 type Shapes = Vec<Vec<Contour>>;
@@ -61,6 +65,30 @@ fn cut_open(shape: Vec<Contour>) -> Option<Vec<Pt>> {
     Some(outline)
 }
 
+/// `contours`, a few neighbours at a time added into one, until few are
+/// left. Along a curve each strip lies over dozens more, and adding them all
+/// up at once works out every crossing of every two.
+fn added_up(mut contours: Vec<Contour>) -> Vec<Contour> {
+    const AT_ONCE: usize = 8;
+    let none: Vec<Contour> = Vec::new();
+    while contours.len() > AT_ONCE {
+        let before = contours.len();
+        contours = contours
+            .chunks(AT_ONCE)
+            .flat_map(|few| -> Shapes {
+                few.to_vec()
+                    .overlay(&none, OverlayRule::Union, FillRule::NonZero)
+            })
+            .flatten()
+            .collect();
+        // Strips that don't touch stay as many.
+        if contours.len() * 2 > before {
+            break;
+        }
+    }
+    contours
+}
+
 /// `outline` grown by `by` on every side, its corners rounded, or shrunk
 /// when that's negative: the shapes that makes, each an outline then its
 /// holes.
@@ -74,11 +102,55 @@ pub(crate) fn grown(outline: &[Pt], by: f64) -> Vec<Vec<Vec<Pt>>> {
     } else {
         OverlayRule::Difference
     };
-    let shapes: Shapes = subject.overlay(&edge_strips(outline, by.abs()), rule, FillRule::NonZero);
+    let strips = added_up(edge_strips(outline, by.abs()));
+    let shapes: Shapes = subject.overlay(&strips, rule, FillRule::NonZero);
     shapes
         .into_iter()
         .map(|shape| shape.into_iter().map(points).collect())
         .collect()
+}
+
+/// The room [`room_round`] has worked out, by the outline's points and how
+/// far it's grown, to the bit.
+type Rooms = HashMap<Vec<u64>, Arc<Vec<Contour>>>;
+static ROOMS: LazyLock<Mutex<Rooms>> = LazyLock::new(Mutex::default);
+/// How many of those are kept: past it they're all let go, so dragging a
+/// part about doesn't fill the memory.
+const ROOMS_KEPT: usize = 1024;
+
+/// `outline` grown by `by`, to be cut out of something with others by
+/// non-zero winding: outlines anticlockwise, holes clockwise. A curved pad
+/// has hundreds of edges, and a strip along each is slow to cut with, so
+/// they're added up once and kept: a board being routed asks for the same
+/// pads' over and over.
+pub(crate) fn room_round(outline: &[Pt], by: f64) -> Arc<Vec<Contour>> {
+    let key: Vec<u64> = outline
+        .iter()
+        .flat_map(|p| [p.x, p.y])
+        .chain([by])
+        .map(f64::to_bits)
+        .collect();
+    if let Some(room) = threads::lock(&ROOMS).get(&key) {
+        return room.clone();
+    }
+    // Worked out with the lock let go: at worst two threads do it.
+    let mut room = Vec::new();
+    for shape in grown(outline, by) {
+        for (i, contour) in shape.iter().enumerate() {
+            let mut contour = polygon(contour);
+            if i > 0 {
+                contour.reverse();
+            }
+            room.push(contour);
+        }
+    }
+    let room = Arc::new(room);
+    let mut rooms = threads::lock(&ROOMS);
+    if rooms.len() >= ROOMS_KEPT {
+        rooms.clear();
+    }
+    rooms.insert(key, room.clone());
+    room
 }
 
 /// How far the closed `outline` is from `p`.
@@ -151,6 +223,33 @@ mod tests {
         assert!((wide(0.1) - 2.2).abs() < 0.002);
         assert!((wide(-0.1) - 1.8).abs() < 0.002);
         assert!(grown(&square(0.0, 1.0), -1.5).is_empty());
+    }
+
+    #[test]
+    fn the_room_round_a_curved_pad_is_its_strips_added_up() {
+        use crate::pour::outlines::{shape_area, signed_area};
+        // A ring cut open: growing it leaves its hole, smaller.
+        let circle = |r: f64| -> Vec<Pt> {
+            let turn = |i: i32| f64::from(i) * std::f64::consts::TAU / 120.0;
+            let at = |i: i32| Pt::new(r * turn(i).cos(), r * turn(i).sin());
+            (0..120).map(at).collect()
+        };
+        let ring = band(&circle(1.0), 0.4).remove(0);
+        let room = room_round(&ring, 0.2);
+        assert_eq!(room.len(), 2);
+        assert!(signed_area(&room[0]) > 0.0 && signed_area(&room[1]) < 0.0);
+
+        let mut strips = edge_strips(&ring, 0.2);
+        strips.push(polygon(&ring));
+        let around = vec![polygon(&square(0.0, 3.0))];
+        let cut = |by: &Vec<Contour>| -> f64 {
+            let left: Shapes = around.overlay(by, OverlayRule::Difference, FillRule::NonZero);
+            left.iter().map(|s| shape_area(s)).sum()
+        };
+        assert!((cut(&room) - cut(&strips)).abs() < 1e-6);
+        // Asked for again, it's the one kept.
+        assert!(Arc::ptr_eq(&room, &room_round(&ring, 0.2)));
+        assert!(!Arc::ptr_eq(&room, &room_round(&ring, 0.3)));
     }
 
     #[test]

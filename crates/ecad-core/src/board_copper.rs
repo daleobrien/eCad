@@ -289,9 +289,19 @@ impl BoardCopper {
     /// whose centre, or a track with a corner, inside it, or whose copper
     /// reaches over its edge.
     pub(crate) fn touching(&self, piece: &[Vec<Pt>], layer: CopperLayer) -> Vec<usize> {
-        let filed = FiledPiece::new(piece);
+        self.touching_near(&FiledPiece::new(piece), layer, &ItemBoxes::of(self))
+    }
+
+    /// [`BoardCopper::touching`] for one of many pieces, with the box round
+    /// each piece of copper worked out already.
+    fn touching_near(
+        &self,
+        filed: &FiledPiece<'_>,
+        layer: CopperLayer,
+        boxes: &ItemBoxes,
+    ) -> Vec<usize> {
         let inside = |p: Pt| filed.contains(p);
-        let area = Bounds::round(piece.iter().flatten().copied(), 0.0);
+        let area = filed.area;
         // Copper reaching over the piece's edge (a thermal spoke ending
         // on a pad's side, as KiCad fills them).
         let crosses = |near: Bounds, reach: &dyn Fn(Pt, Pt) -> bool| filed.crosses(&near, reach);
@@ -300,8 +310,8 @@ impl BoardCopper {
             .pads
             .iter()
             .enumerate()
-            .filter(|(_, pad)| {
-                let near = pad_box(pad);
+            .filter(|(i, pad)| {
+                let near = boxes.pads[*i];
                 pad.has_layer(layer)
                     && near.intersects(&area)
                     && (inside(pad.center)
@@ -313,8 +323,8 @@ impl BoardCopper {
             self.tracks
                 .iter()
                 .enumerate()
-                .filter(|(_, track)| {
-                    let near = track_box(track);
+                .filter(|(t, track)| {
+                    let near = boxes.tracks[*t];
                     track.layer == layer
                         && near.intersects(&area)
                         && (track.points.iter().any(|p| inside(*p))
@@ -330,8 +340,8 @@ impl BoardCopper {
             .vias
             .iter()
             .enumerate()
-            .filter(|(_, via)| {
-                let near = via_box(via);
+            .filter(|(v, via)| {
+                let near = boxes.vias[*v];
                 via.on(layer)
                     && near.intersects(&area)
                     && (inside(via.at)
@@ -842,19 +852,42 @@ const EDGE_CELL: f64 = 1.0;
 /// each contour's box, and its edges filed by the squares they're in. A
 /// ground pour's piece can cover the board with a hole for every pad, so
 /// asking of every contour and edge each time was most of the asking.
+///
+/// The edges are filed once they're asked of: most small pieces have
+/// nothing near enough.
 struct FiledPiece<'a> {
     piece: &'a [Vec<Pt>],
+    /// The box round it all.
+    area: Bounds,
     boxes: Vec<Bounds>,
+    filed: std::cell::OnceCell<FiledEdges>,
+}
+
+/// A piece's edges, and which of them are in each square.
+struct FiledEdges {
     edges: Vec<(Pt, Pt)>,
     squares: HashMap<(i64, i64), Vec<usize>>,
 }
 
-impl<'a> FiledPiece<'a> {
-    fn new(piece: &'a [Vec<Pt>]) -> Self {
-        let boxes = piece
-            .iter()
-            .map(|c| Bounds::round(c.iter().copied(), RING_SLACK))
-            .collect();
+/// The box round each of a board's pads, tracks and vias.
+struct ItemBoxes {
+    pads: Vec<Bounds>,
+    tracks: Vec<Bounds>,
+    vias: Vec<Bounds>,
+}
+
+impl ItemBoxes {
+    fn of(copper: &BoardCopper) -> Self {
+        Self {
+            pads: copper.pads.iter().map(pad_box).collect(),
+            tracks: copper.tracks.iter().map(track_box).collect(),
+            vias: copper.vias.iter().map(via_box).collect(),
+        }
+    }
+}
+
+impl FiledEdges {
+    fn of(piece: &[Vec<Pt>]) -> Self {
         let edges: Vec<(Pt, Pt)> = piece
             .iter()
             .flat_map(|c| (0..c.len()).map(move |i| (c[i], c[(i + 1) % c.len()])))
@@ -865,12 +898,26 @@ impl<'a> FiledPiece<'a> {
                 squares.entry(square).or_default().push(i);
             }
         }
+        Self { edges, squares }
+    }
+}
+
+impl<'a> FiledPiece<'a> {
+    fn new(piece: &'a [Vec<Pt>]) -> Self {
+        let boxes = piece
+            .iter()
+            .map(|c| Bounds::round(c.iter().copied(), RING_SLACK))
+            .collect();
         Self {
             piece,
+            area: Bounds::round(piece.iter().flatten().copied(), 0.0),
             boxes,
-            edges,
-            squares,
+            filed: std::cell::OnceCell::new(),
         }
+    }
+
+    fn filed(&self) -> &FiledEdges {
+        self.filed.get_or_init(|| FiledEdges::of(self.piece))
     }
 
     /// [`crate::pour::piece_contains`], skipping the contours whose box
@@ -882,10 +929,11 @@ impl<'a> FiledPiece<'a> {
 
     /// Whether `reach` says yes of an edge whose box meets `near`.
     fn crosses(&self, near: &Bounds, reach: &dyn Fn(Pt, Pt) -> bool) -> bool {
+        let FiledEdges { edges, squares } = self.filed();
         squares_of(near).any(|square| {
-            self.squares.get(&square).is_some_and(|edges| {
-                edges.iter().any(|&i| {
-                    let (a, b) = self.edges[i];
+            squares.get(&square).is_some_and(|here| {
+                here.iter().any(|&i| {
+                    let (a, b) = edges[i];
                     Bounds::round([a, b], 0.0).intersects(near) && reach(a, b)
                 })
             })
@@ -975,25 +1023,18 @@ fn pads_overlap(a: &PadSite, b: &PadSite) -> bool {
 
 /// Whether two pieces of fill (each an outline then its holes) touch or
 /// overlap: a corner of one in the other, or edges crossing.
-fn pieces_touch(a: &[Vec<Pt>], b: &[Vec<Pt>]) -> bool {
-    let corner_in = |x: &[Vec<Pt>], y: &[Vec<Pt>]| {
-        x.first()
-            .is_some_and(|c| c.iter().any(|p| crate::pour::piece_contains(y, *p)))
+fn pieces_touch(a: &FiledPiece<'_>, b: &FiledPiece<'_>) -> bool {
+    let corner_in = |x: &FiledPiece<'_>, y: &FiledPiece<'_>| {
+        x.piece
+            .first()
+            .is_some_and(|c| c.iter().any(|p| y.contains(*p)))
     };
     if corner_in(a, b) || corner_in(b, a) {
         return true;
     }
-    let edges = |x: &[Vec<Pt>]| -> Vec<(Pt, Pt)> {
-        x.iter()
-            .flat_map(|c| (0..c.len()).map(move |i| (c[i], c[(i + 1) % c.len()])))
-            .collect()
-    };
-    let (ea, eb) = (edges(a), edges(b));
-    ea.iter().any(|&(p, q)| {
+    a.filed().edges.iter().any(|&(p, q)| {
         let near = Bounds::round([p, q], 1e-6);
-        eb.iter().any(|&(r, t)| {
-            Bounds::round([r, t], 0.0).intersects(&near) && segment_distance(p, q, r, t) <= 1e-6
-        })
+        near.intersects(&b.area) && b.crosses(&near, &|r, t| segment_distance(p, q, r, t) <= 1e-6)
     })
 }
 

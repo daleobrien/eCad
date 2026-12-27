@@ -7,15 +7,12 @@ use std::collections::HashMap;
 
 use super::{
     joined_inside, pad_box, pads_overlap, pieces_touch, track_box, tracks_overlap, via_box,
-    BoardCopper, Bounds,
+    BoardCopper, Bounds, FiledPiece, ItemBoxes,
 };
 use crate::board::{Board, CopperLayer};
-use crate::geometry::{polygon_contains, Geometry, Pt};
+use crate::geometry::{polygon_contains, Geometry};
 use crate::netlist::Netlist;
 use crate::pour::Fill;
-
-/// A piece of a pour's fill: its outline and holes.
-type Piece = Vec<Vec<Pt>>;
 
 /// The group of each of `copper`'s pads, tracks and vias (in that order):
 /// the index of an item in it. Fills in `copper`'s pours' nets.
@@ -281,16 +278,21 @@ impl Groups {
         fills: Option<&[Fill]>,
         netlist: &Netlist,
     ) {
-        let mut pieces_of_fill: Vec<(usize, CopperLayer, usize, &Piece)> = Vec::new();
+        let mut pieces_of_fill: Vec<(usize, CopperLayer, usize, FiledPiece<'_>)> = Vec::new();
+        let boxes = ItemBoxes::of(copper);
         for zone in &board.zones {
             let net = netlist.nets.iter().position(|n| n.name == zone.net);
             copper.zone_nets.push(net);
             let filled = fills.and_then(|fills| fills.iter().find(|f| f.zone == zone.id));
-            let pieces: Vec<(Option<&Piece>, Vec<usize>)> = match filled {
+            let pieces: Vec<(Option<FiledPiece<'_>>, Vec<usize>)> = match filled {
                 Some(fill) => fill
                     .shapes
                     .iter()
-                    .map(|piece| (Some(piece), copper.touching(piece, zone.layer)))
+                    .map(|piece| {
+                        let piece = FiledPiece::new(piece);
+                        let members = copper.touching_near(&piece, zone.layer, &boxes);
+                        (Some(piece), members)
+                    })
                     .collect(),
                 None => {
                     let Some(net) = net else {
@@ -337,15 +339,11 @@ impl Groups {
                 }
             }
         }
-        let boxes: Vec<Bounds> = pieces_of_fill
-            .iter()
-            .map(|(_, _, _, shape)| Bounds::round(shape.iter().flatten().copied(), 0.0))
-            .collect();
         for i in 0..pieces_of_fill.len() {
             for j in (i + 1)..pieces_of_fill.len() {
-                let ((a, la, na, sa), (b, lb, nb, sb)) = (pieces_of_fill[i], pieces_of_fill[j]);
-                if la == lb && na == nb && boxes[i].intersects(&boxes[j]) && pieces_touch(sa, sb) {
-                    self.join(a, b);
+                let ((a, la, na, sa), (b, lb, nb, sb)) = (&pieces_of_fill[i], &pieces_of_fill[j]);
+                if la == lb && na == nb && sa.area.intersects(&sb.area) && pieces_touch(sa, sb) {
+                    self.join(*a, *b);
                 }
             }
         }

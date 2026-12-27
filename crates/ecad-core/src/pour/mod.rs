@@ -138,6 +138,7 @@ fn fill_zones_with(
     let rounded = crate::corners::for_board(board, copper, limits);
     let copper = rounded.as_ref().map_or(copper, |f| &f.copper);
     let drops = crate::teardrop::for_board(board, copper, limits);
+    let nets = copper.net_of_group();
     board
         .zones
         .iter()
@@ -159,6 +160,7 @@ fn fill_zones_with(
             let mut fill = fill::fill_zone(
                 board,
                 copper,
+                &nets,
                 limits,
                 zone,
                 net,

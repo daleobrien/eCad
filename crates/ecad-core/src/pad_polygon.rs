@@ -116,7 +116,7 @@ type Rooms = HashMap<Vec<u64>, Arc<Vec<Contour>>>;
 static ROOMS: LazyLock<Mutex<Rooms>> = LazyLock::new(Mutex::default);
 /// How many of those are kept: past it they're all let go, so dragging a
 /// part about doesn't fill the memory.
-const ROOMS_KEPT: usize = 1024;
+const ROOMS_KEPT: usize = 8192;
 
 /// `outline` grown by `by`, to be cut out of something with others by
 /// non-zero winding: outlines anticlockwise, holes clockwise. A curved pad

@@ -1171,3 +1171,13 @@ Entries up to 2026-12-19 are in
 - Tried and dropped, on the five boards that stuck most: a way out reserved for each fine-pitch pad (a stub held 0.8 mm out of it until its turn). With mending in each, Maze left 166 open with none reserved, 152 with one for every fine pad and 162 with one for only the pads that got stuck; the topological engine 196, 186 and 188. The usual ways, mended, left 105. One with a via beside the pad wasn't tried.
 - Not run: `train`, Improve and Combine, which start from Route's ways, and `baseline.json`.
 - No saved field. Tests: `suggest/mend.rs`, and `tests/pathfinder_left_out.rs` for the steps.
+
+### 2026-12-27 — Stubs to a pour go on its layer, and boards of many pours route sooner
+
+- What Route still left open on `core` was sorted by cause (178 connections on 24 boards): 112 blocked by other copper, mostly beside a pad; 51 that neither engine routes on the empty board, mostly at fine-pitch pads; 15 that could be routed but stayed open.
+- Most of the 15 were a bug: a through-hole pad reaching a pour needs no via, but its stub went on the pad's first layer, not the pour's, so it joined nothing and was counted as routed. The stub now goes on the pour's layer (`suggest/pour_link.rs`, `End::stub`).
+- Boards with hundreds of small pours spent nearly all of a run filling them and grouping copper. A fill now leaves out what's too far from its pour before making its shape (`Near`), keeps each pour's area while its outline and the board's stay the same (`FillMemo`), and takes the room round a higher pour from the outlines kept in `pad_polygon.rs` (8,192 kept, was 1,024). Copper is grouped with each item's box worked out once, and pieces of fill compared by their filed edges (`board_copper.rs`, `FiledPiece`).
+- On all 235 corpus boards the copper's groups are the same, and pours differ by at most 1.3e-7 mm along their edges.
+- Measured with Route on `core`, 5,000 steps, M3 Pro, one run after the other. Speed alone (`mend-core-after` → `fast-core`): the same copper on all 51 boards that finished, CPU 5,855 → 4,332 s; `Mitayi-Pico` 1,329 → 203 s; `zx-sizif-128`, killed at 1,500 s before, finishes in 1,303 s. The stub (`fast-core` → `stub-core`), 52 boards: 211 → 178 open, 8 better and none worse, 26 → 29 with nothing open, no rules broken, CPU 5,635 → 5,379 s.
+- Not run: `train`, Improve and Combine, and `baseline.json`.
+- No saved field. Test: `tests/pour_link.rs`, a through-hole pad beside a pour on the bottom.

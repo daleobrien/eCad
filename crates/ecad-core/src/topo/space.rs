@@ -211,6 +211,11 @@ impl FreeSpace {
     }
 }
 
+/// What copper is let off the room it needs, millimetres: rounding would
+/// else shut a gap exactly as wide as a track needs (a fine-pitch pin's
+/// neighbours). Half what the rules let by.
+const ROUNDING: f64 = 5e-7;
+
 /// The room every other net's copper on `layer` needs from a track
 /// `room.half` either side of its centre line.
 fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
@@ -223,7 +228,7 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
         if shape.layers & bit == 0 || room.start.owns(shape) {
             continue;
         }
-        let grow = router.needs(room.start, shape) + room.half;
+        let grow = router.needs(room.start, shape) + room.half - ROUNDING;
         // A keep-out: the area itself, and a strip round it a track's
         // half width wide.
         if let Item::Keepout(k) = shape.item {

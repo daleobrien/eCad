@@ -3,7 +3,9 @@
 //! part), laid narrow from that pad to the first place its full width fits,
 //! and full width from there. Only where its net may
 //! ([`crate::rules::NarrowEnds`]), and never narrow further than
-//! `tuning.narrow.reach` from the pad.
+//! `tuning.narrow.reach` from the pad. A hop so short that all of it is
+//! that near a tight pad, with no room for the full width between (two pins
+//! of one chip), is narrow all the way.
 //!
 //! It's one route: its record's tracks are the narrow piece at the start,
 //! if any, then those at full width, then the narrow piece at the end, so
@@ -63,6 +65,51 @@ pub(crate) fn has_narrow_end(route: &LaidRoute, board: &Board) -> bool {
         .any(|t| t.width < route.width - 1e-6)
 }
 
+/// Whether a track `half` either side fits at `p`, with a little to spare.
+fn fits_at(router: &Router, start: Start, (layer, half): (CopperLayer, f64), p: Pt) -> bool {
+    let half = half + SPARE;
+    router.in_the_way(start, layer, half, p, &[p], p).is_none()
+        && router.clear_of_edge(half, p, &[p])
+}
+
+/// `tracks`, a way at a narrow width with every bit of it within reach of
+/// an end where `full` doesn't fit, each as wide as fits up to less than
+/// that; `None` when it's longer, as it is with room at both its pads.
+fn narrow_all_the_way(
+    router: &Router,
+    start: Start,
+    full: f64,
+    mut tracks: Vec<Track>,
+) -> Option<Vec<Track>> {
+    let long = |t: &Track| -> f64 { t.points.windows(2).map(|w| w[0].distance(w[1])).sum() };
+    let (first, last) = (tracks.first()?, tracks.last()?);
+    let ends = [
+        (first.layer, *first.points.first()?),
+        (last.layer, *last.points.last()?),
+    ];
+    let tight = ends
+        .into_iter()
+        .filter(|&(layer, p)| !fits_at(router, start, (layer, full / 2.0), p))
+        .count();
+    let reach = tuning::current().narrow.reach * tight as f64;
+    if tracks.iter().map(long).sum::<f64>() > reach {
+        return None;
+    }
+    for track in &mut tracks {
+        let (&from, rest) = track.points.split_first()?;
+        let to = *rest.last()?;
+        while track.width + WIDER < full - 1e-6 {
+            let half = (track.width + WIDER) / 2.0;
+            let clash = router.in_the_way(start, track.layer, half, from, rest, to);
+            if clash.is_some() || !router.clear_of_edge(half, from, rest) {
+                break;
+            }
+            track.width += WIDER;
+        }
+    }
+    Some(tracks)
+}
+
 /// The start of `line` up to each place, from the first where a track
 /// `half` either side fits, to turn to full width at: in the order to try
 /// them. Its first point alone when it fits there.
@@ -73,11 +120,7 @@ fn starts(
     line: &[Pt],
 ) -> Vec<Vec<Pt>> {
     let reach = tuning::current().narrow.reach;
-    let fits = |p: Pt| {
-        let half = half + SPARE;
-        router.in_the_way(start, layer, half, p, &[p], p).is_none()
-            && router.clear_of_edge(half, p, &[p])
-    };
+    let fits = |p: Pt| fits_at(router, start, (layer, half), p);
     let mut out: Vec<Vec<Pt>> = Vec::new();
     let mut before: Vec<Pt> = line.first().copied().into_iter().collect();
     let (mut gone, mut first) = (0.0, None);
@@ -193,7 +236,8 @@ fn out_from(track: &Track, end: Pt) -> Option<Vec<Pt>> {
 /// them, it was asked for at another width, or that doesn't help.
 ///
 /// A narrow way is found first. The full width then starts and ends at
-/// places on it, and finds its own way between them.
+/// places on it, and finds its own way between them; where it can't, a way
+/// near enough its pads stays narrow ([`narrow_all_the_way`]).
 pub(super) fn with_narrow_ends(
     job: &Job,
     engine: &dyn RouteEngine,
@@ -231,7 +275,7 @@ pub(super) fn with_narrow_ends(
         let tries = TRIES
             .into_iter()
             .filter(|&(k, stay)| k < most && (stay || stays));
-        tries.into_iter().find_map(|(k, stay)| {
+        let wide_between = tries.into_iter().find_map(|(k, stay)| {
             let piece = |lines: &[Vec<Pt>], layer: CopperLayer| {
                 let k = if stay && at_pad(lines) { 0 } else { k };
                 let line = lines.get(k).or(lines.last())?;
@@ -274,13 +318,21 @@ pub(super) fn with_narrow_ends(
             };
             let main = engine.route(&job, main, steer).ok()?;
             Some(join(main, head, tail))
+        });
+        wide_between.or_else(|| {
+            let mut way = way;
+            way.tracks = narrow_all_the_way(router, start, full, way.tracks)?;
+            way.route.width = full;
+            way.route.fingerprint = fingerprint(&way.tracks, &way.vias);
+            Some(way)
         })
     })
 }
 
 /// `route`, which has narrow ends, laid again the same way round: `pieces`
 /// is its way at its narrow width, pad to pad, on the board as it is now.
-/// `None` if its full width doesn't fit along that.
+/// `None` if its full width doesn't fit along that, and it's too long to
+/// be narrow all the way.
 pub(crate) fn along_again(
     (router, setup): (&Router, &Setup),
     start: Start,
@@ -324,7 +376,7 @@ pub(crate) fn along_again(
         run.line = rest;
         (run.line.len() >= 2).then_some(piece)
     };
-    (0..PAST.len()).find_map(|k| {
+    let wide_between = (0..PAST.len()).find_map(|k| {
         let mut runs = runs.clone();
         let head = cut(runs.first_mut()?, k)?;
         let last = runs.last_mut()?;
@@ -349,6 +401,26 @@ pub(crate) fn along_again(
         let mut laying = join(main, head, tail);
         laying.vias.clear();
         Some(laying)
+    });
+    wide_between.or_else(|| {
+        let tracks = pieces
+            .iter()
+            .filter(|piece| piece.points.len() >= 2)
+            .map(|piece| Track::new(piece.layer, least, piece.points.clone()))
+            .collect();
+        let tracks = narrow_all_the_way(router, start, route.width, tracks)?;
+        let mut route = route.clone();
+        route.from = *tracks.first()?.points.first()?;
+        route.to = *tracks.last()?.points.last()?;
+        route.tracks = tracks.iter().map(|t| t.id).collect();
+        route.fingerprint = fingerprint(&tracks, &vias);
+        Some(Laying {
+            tracks,
+            vias: Vec::new(),
+            route,
+            more: Vec::new(),
+            shoved: Default::default(),
+        })
     })
 }
 

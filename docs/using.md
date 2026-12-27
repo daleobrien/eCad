@@ -1476,7 +1476,9 @@ the same control: a grey strip with the chosen option raised in white.
   width, every engine tries again with the track narrow from that pad, for
   3 mm at most, and full width from where that fits. **Route** and
   **Improve** first do all they can at full width, taking up tracks in the
-  way, and narrow only what's still open. It's never narrower
+  way, and narrow only what's still open. A hop between tight pads with no
+  room for the full width between them (two pins of one chip, say) is narrow
+  all the way, for 3 mm from each tight pad at most. It's never narrower
   than the fab's minimum, 0.1 mm, or what the net's **Current** needs. It's
   one route: it moves with its parts, and re-routes and deletes, as any
   other. Design Check accepts it, but on a power or ground net with no

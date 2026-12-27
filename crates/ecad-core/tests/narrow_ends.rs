@@ -263,3 +263,87 @@ fn a_route_moved_into_a_tight_place_narrows_there() {
     settle(&mut after, &footprints, &moved);
     check(&after, &footprints);
 }
+
+/// U1's middle pin wired to the middle one of three pads 2 mm away: 0.8 mm
+/// from the end of one row to the other, too little for the full width.
+fn facing() -> (Drawing, HashMap<String, Footprint>) {
+    let (mut drawing, mut footprints) = tight("SDA");
+    let mut middle = footprints["FINE"].clone();
+    for (pad, number) in middle.pads.iter_mut().zip([4, 2, 1, 3, 5]) {
+        pad.number = number;
+    }
+    footprints.insert("ONE".into(), middle);
+    board_mut(&mut drawing).placements[1].offset = Pt::new(12.0, 10.0);
+    (drawing, footprints)
+}
+
+#[test]
+fn a_hop_with_no_room_for_the_full_width_is_narrow_all_the_way() {
+    let (drawing, footprints) = facing();
+    let ways = wanted(&drawing, &footprints);
+    assert_eq!(ways.len(), 1);
+    let whole = |drawing: &Drawing, least: f64| {
+        let board = board_of(drawing);
+        assert!(wanted(drawing, &footprints).is_empty());
+        assert_eq!(errors(drawing, &footprints), Vec::<String>::new());
+        let route = &board.routes[0];
+        assert!(route.intact(board) && route.width == FULL);
+        assert!(route.from_pad.is_some() && route.to_pad.is_some());
+        // As wide as fits between the pins: 0.3 mm, in steps from 0.1.
+        let widths: Vec<f64> = board.tracks.iter().map(|t| t.width).collect();
+        assert!(widths.iter().all(|w| *w > least && *w < 0.31), "{widths:?}");
+    };
+    let topological = Steer {
+        engine: Some(&TOPOLOGICAL),
+        ..Steer::default()
+    };
+    for steer in [topological, maze()] {
+        let mut after = with(&drawing, &plain(&drawing, &footprints, &ways, steer));
+        whole(&after, 0.24);
+        // It moves with its part, the same way round, askew now.
+        let board = board_mut(&mut after);
+        board.placements[1].offset += Pt::new(0.03, 0.1);
+        let moved: HashSet<Uuid> = [board.placements[1].id].into();
+        let reflow = settle(&mut after, &footprints, &moved);
+        assert_eq!((reflow.laid.len(), reflow.left.len()), (1, 0));
+        assert!(reflow.laid[0].kept);
+        whole(&after, 0.09);
+    }
+}
+
+#[test]
+fn a_track_fits_a_gap_exactly_its_size() {
+    // Pins 0.4 mm apart and 0.2 mm wide leave 0.6 mm across the middle one
+    // once it's its net's: just what a 0.2 mm track 0.2 mm clear needs,
+    // wherever on the board rounding puts them.
+    let (mut drawing, mut footprints) = tight("SDA");
+    for (n, pad) in footprints
+        .get_mut("FINE")
+        .unwrap()
+        .pads
+        .iter_mut()
+        .enumerate()
+    {
+        pad.center.y = 0.4 * (n as f64 - 2.0);
+        pad.size = Size::new(1.2, 0.2);
+    }
+    board_mut(&mut drawing).track_width = 0.2;
+    let drawing = full_width(drawing);
+    let ways = wanted(&drawing, &footprints).len();
+    for by in 0..12 {
+        let mut drawing = drawing.clone();
+        let step = f64::from(by) * 0.1137;
+        board_mut(&mut drawing).placements[0].offset += Pt::new(step, step * 0.7);
+        let asked = wanted(&drawing, &footprints);
+        for engine in [&TOPOLOGICAL as &'static dyn RouteEngine, &MAZE] {
+            let steer = Steer {
+                engine: Some(engine),
+                ..Steer::default()
+            };
+            let found = plain(&drawing, &footprints, &asked, steer);
+            assert_eq!(routed(&found), ways, "{} moved {step}", engine.id());
+            let after = with(&drawing, &found);
+            assert_eq!(errors(&after, &footprints), Vec::<String>::new());
+        }
+    }
+}

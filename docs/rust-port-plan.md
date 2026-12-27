@@ -1181,3 +1181,13 @@ Entries up to 2026-12-19 are in
 - Measured with Route on `core`, 5,000 steps, M3 Pro, one run after the other. Speed alone (`mend-core-after` → `fast-core`): the same copper on all 51 boards that finished, CPU 5,855 → 4,332 s; `Mitayi-Pico` 1,329 → 203 s; `zx-sizif-128`, killed at 1,500 s before, finishes in 1,303 s. The stub (`fast-core` → `stub-core`), 52 boards: 211 → 178 open, 8 better and none worse, 26 → 29 with nothing open, no rules broken, CPU 5,635 → 5,379 s.
 - Not run: `train`, Improve and Combine, and `baseline.json`.
 - No saved field. Test: `tests/pour_link.rs`, a through-hole pad beside a pour on the bottom.
+
+### 2026-12-27 — Fine-pitch pads: narrow hops and exact fits
+
+- 51 connections left open on `core` had no way even on the empty board, mostly at fine-pitch pads. Most did fit at a width their nets may narrow to:
+  - About 31 were hops too short for what narrow ends asked, full width somewhere between. A hop that's all near a tight pad is now narrow all the way, as wide as fits, up to `narrow.reach` (3 mm) for each end too tight for the full width (`engine/neck.rs`, `narrow_all_the_way`). With room at both pads it isn't narrowed: the case `impossible.shut` holds it to that.
+  - 19, all at one chip on `zx-multisound`, had a gap exactly as wide as a 0.2 mm track needs, which rounding shut. Copper is now let off 5e-7 mm of the room it needs where free space is worked out, half what the rules let by (`topo/space.rs`, `ROUNDING`).
+- On the empty board 9 of the 51 are left: 8 that would be narrow for too long or whose full width finds no way, and `RESET` on `laptop__keyboard`, with no way at any width tried.
+- Measured with Route on `core`, 5,000 steps, M3 Pro (`stub-core` → `fine-core`), 52 boards: 178 → 139 open, 11 better and 3 worse by one each (`laptop__keyboard`, `soleil`, `door_bell`; not looked into), 29 → 33 with nothing open, no rules broken. CPU 5,379 → 5,495 s (2% more; the most on one board 1.25 times), vias 5,076 → 5,248. The slack changes most boards' copper a little: 6 of 52 are the same.
+- Not run: `train`, Improve and Combine, and `baseline.json`.
+- No saved field. Tests: `tests/narrow_ends.rs`, a hop between two rows of pins, laid and moved, and a gap exactly a track's size at 12 places.

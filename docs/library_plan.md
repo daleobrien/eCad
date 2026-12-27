@@ -1,0 +1,198 @@
+# Starter library plan (M1–M6)
+
+Make the library eCad ships with enough for a typical home project: a
+maker's board (XIAO, Pico, ESP32) or a small chip, power, a few passives,
+connectors and sensors, soldered by hand or assembled by JLCPCB, without
+drawing or importing a part first.
+
+## Where it stands (2026-12-27)
+
+54 parts and 41 footprints. What's in the way for a home user:
+
+| Gap | Now |
+|---|---|
+| Passives | One resistor value (100kΩ) in four sizes, six ceramics, no through-hole resistor or disc capacitor |
+| Maker boards | One, a XIAO nRF54LM20A |
+| Power | No regulator, charger or USB connector |
+| Everyday chips | None: no op amp, 555, logic, shift register, level shifter |
+| Through-hole | No DIP, TO-92 or axial footprints |
+| Ordering | No part has an `LCSC` number; one has a datasheet link |
+| Search | Matches folder and file names only, not descriptions: "NPN" works because of the folder, "Bluetooth" finds nothing |
+
+And what's wrong today:
+
+- **The XIAO nRF54LM20A would make a bad board.** Its symbol has 46 pins; its
+  footprint is the nRF54L15's, with 34 pads. Pins 35–46 (VBAT, NFC, GND…)
+  have no pad, so their connections never reach the board, and the pads the
+  two share are slightly out of place. Seeed's own nRF54LM20A footprint has
+  all 46.
+- **LiPo has no footprint**, and the M15N60 (a TO-220 switch for mains
+  voltages) is the only MOSFET, an odd one for a home board.
+- **Some footprints say they're approximate** (toggle, small button, QFN-48's
+  exposed pad).
+- **Three may be KiCad's, with no credit:** `KiCadAntenna`, `Kailh_socket…`
+  and `QFN-48-1EP…ThermalVias`. No part uses them. KiCad's library is
+  CC-BY-SA, and this repo says MIT.
+- **Desktop users never get library updates.** The starter library is copied
+  once, on first launch. The web version already updates it without undoing
+  the user's changes (`starter_library.rs`); the desktop app doesn't.
+
+## Decisions
+
+- **Everything shipped is MIT-compatible.** KiCad's licence lets people use
+  its parts in designs freely, but a *collection* passed on must stay
+  CC-BY-SA. So we ship nothing converted from KiCad's or Espressif's
+  libraries. KiCad import stays the way to use those.
+
+  | Source | Licence | Use |
+  |---|---|---|
+  | [Seeed OSHW-XIAO-Series](https://github.com/Seeed-Studio/OSHW-XIAO-Series) | MIT | XIAO footprints and pin names |
+  | [Ki-Lime Pi Pico](https://github.com/recursivenomad/ki-lime-pi-pico) | MIT-0 | Pico footprints |
+  | [Seeed OPL](https://github.com/Seeed-Studio/OPL_Kicad_Library) | CC-BY-SA, no exception | No: use the MIT repo above |
+  | [Espressif](https://github.com/espressif/kicad-libraries), [KiCad](https://www.kicad.org/libraries/license/) | CC-BY-SA with exception | No: draw from the datasheet |
+  | [SparkFun](https://github.com/sparkfun/SparkFun-KiCad-Libraries) | CC-BY | No: draw from the datasheet |
+
+  Each source's notice goes in `Library/LICENSES.md`, which ships too.
+- **Parts are made from a list, not by hand.** A tool reads pin tables and
+  package dimensions and writes the files, so symbols all look alike and a
+  mistake is fixed in one place. The list keeps the datasheet each part was
+  checked against.
+- **Passives are values you type, not hundreds of files.** One part per size,
+  and the search box understands `4.7k 0603`. A file for every value would be
+  over a thousand and bury everything else.
+- **Existing paths never move.** Drawings link to a part by its path, so a
+  rename breaks the link. New folders are for new parts only.
+- **Hand soldering first.** 0805 and through-hole are listed ahead of 0402,
+  and modules ahead of bare chips.
+- **No file format change.** Details, `LCSC` and datasheet facts all have
+  fields already.
+
+## What goes in (about 150 parts)
+
+| Folder | Parts |
+|---|---|
+| Resistors, Capacitors, Inductors | One any-value part per size, 0402 to 1206; axial ¼ W resistor; disc and radial capacitors; potentiometers and trimmers |
+| Boards/Seeed XIAO | SAMD21, RP2040, RP2350, nRF52840 (and Plus), nRF54L15, nRF54LM20A, ESP32-C3, C5, C6, S3 (and Plus), MG24, RA4M1. Each surface-mounted, and on headers where Seeed has a footprint |
+| Boards/Raspberry Pi | Pico, Pico W, Pico 2, Pico 2 W; the Pi's 40-pin header |
+| Boards/Arduino | Uno shield, Nano, Pro Mini |
+| Boards/Espressif | ESP32-DevKitC, ESP32-S3-DevKitC-1 |
+| Boards/Adafruit | Feather, QT Py outlines |
+| Modules | ESP32-WROOM-32E, ESP32-S3-WROOM-1, ESP32-C3-MINI-1; OLED 0.96" I²C; BME280, MPU-6050 and microSD breakouts; relay module |
+| Power | AMS1117-3.3 and -5, AP2112K-3.3, MCP1700, L7805, MP1584 module, TP4056, MCP73831, USBLC6-2 |
+| Connectors | USB-C (power only, and USB 2.0), micro-USB, barrel jack, JST XH, JST SH (Qwiic/STEMMA QT), Grove, female headers, 1x07 to 1x20 headers, microSD, 3.5 mm audio |
+| ICs | NE555, LM358, MCP6002, LM393, 74HC595, 74HC165, 74AHCT125, PCF8574, MCP23017, ATmega328P, ATtiny85, ULN2003, DRV8833, TXS0108E, DS3231, 24LC256 (DIP where made, and SOIC) |
+| Transistors, FET | 2N3904, 2N3906, BC547, BC557, S8050; 2N7002, BSS138, AO3400A, AO3401A, IRLZ44N |
+| Diodes, LEDs | 1N4148, 1N4007, 1N5819, SS14, 5 mm and 3 mm LEDs, blue and white 0603, RGB, WS2812B |
+| Sensors, sound, other | DHT22, DS18B20, photoresistor, thermistor, buzzer, rotary encoder, relay, 16 MHz and 12 MHz crystals, mounting holes, test points |
+
+Kits come and go, so a board is added only when its maker publishes a
+footprint or a dimensioned drawing.
+
+## Steps
+
+| Step | What | Done when | Model, effort |
+|---|---|---|---|
+| M1 | Fix what's wrong, and a test that keeps it right | Every part passes the library test | Sonnet, medium |
+| M2 | Library updates reach desktop users | An old library gains new parts and keeps the user's edits | Opus, medium |
+| M3 | The tool that makes parts from a list | It makes the DIP, SOIC, SOT and header families, and they pass M1's test | Opus, high |
+| M4 | Passives by value; search by description | `4.7k 0603` and `bluetooth` both find something to drag out | Opus, medium |
+| M5 | Boards and modules | A XIAO and a Pico carrier board pass Check, and print 1:1 to fit the real thing | Opus, medium |
+| M6 | Everything else, `LCSC` numbers, a sample project | The sample goes from empty sheet to order files using only the starter library | Sonnet, medium |
+
+M1 and M2 come first: M1 because a bad footprint costs someone a board, M2
+because without it nobody who already has eCad sees the rest.
+
+### M1: right before more
+
+- Import the nRF54LM20A footprint from Seeed's repo and point the part at it.
+  Compare its pin names and pads with Seeed's symbol while there.
+- Give LiPo a JST PH footprint. Keep the M15N60, but add its description.
+- Find where the three unused footprints came from. Redraw any that are
+  KiCad's, or take them out of the starter library.
+- Replace the "approximate" footprints with ones from a named part's datasheet.
+- `crates/ecad-core/tests/starter_library.rs` reads every file and checks:
+  the footprint exists; every pin number has a pad and every numbered pad a
+  pin (exceptions are listed, with why); pin ends are on the 10 mm grid;
+  prefix and description are filled in; no pads overlap; the file is at the
+  current format.
+- Write `Library/LICENSES.md`. `pack_library.py` packs only parts and
+  footprints, so the web build must be taught to carry it as well.
+
+### M2: updates that reach people
+
+- Use `starter_library::update` on the desktop, from the folder inside the
+  app, for the user's own library only: never for a folder they picked or a
+  source checkout.
+- Existing users have no record of what they were given, so `update` would
+  add new files but treat every old one as theirs, bugs included. Ship the
+  marks of files released so far, so an untouched XIAO is recognised and
+  replaced.
+- A part the user deleted before this comes back once, as there's no way to
+  tell it from a new one. After that, deleting sticks.
+- Say what happened in the message bar: "Library updated: 42 new parts".
+  Drawings aren't touched: **Update** and **Update copies** already offer it.
+
+### M3: the tool
+
+- A binary crate, `crates/ecad-library`, with `build` and `check`. Its lists
+  are plain text: parts (pins, details, facts, swaps) and packages
+  (dimensions from the datasheet).
+- Symbols come from the pin table code (`pin_table`): power on top, ground
+  below, the rest by function.
+- Footprints come from package families: chip, SOT, SOIC/TSSOP, QFN, DIP,
+  TO, header, and module with castellated edges. Others are imported from the
+  two MIT sources, pinned to a commit.
+- Its output is committed, and a test fails if the lists and files disagree.
+  Item ids come from the part's name, so making it again changes nothing.
+- Parts drawn by hand stay as they are; the tool only touches its own.
+
+### M4: finding things
+
+- **Values:** a query with a value (`4.7k`, `4k7`, `100n`, `10uF`) puts the
+  matching any-value part first, with that value filled in as it's dragged
+  out. A size in the query picks the size; without one, 0805 comes first.
+  Values are read with `knowledge::parse_value`, taught any of these forms it
+  doesn't know.
+- **Descriptions:** search also looks at each part's description, name,
+  manufacturer and value. They're read once per scan, off the main thread if
+  300 files take over 50 ms.
+- Rows show the description quietly after the name, following
+  `panel-design.md`.
+
+### M5: boards and modules
+
+- Pins named as printed on the board, with the chip's own name after it
+  (`D4/SDA`), and interfaces declared (I²C, SPI, UART), so connecting by
+  intent works.
+- Facts for power pins: what each accepts, and which are outputs.
+- The outline, USB connector and antenna drawn on the footprint. Where the
+  maker asks for a keep-out under the antenna, include it if a footprint can
+  hold one, and otherwise note it in the description.
+- Check each pin against the maker's pinout by a second pass, separate from
+  making it: from the finished file back to the datasheet.
+
+### M6: the rest, and ordering
+
+- The remaining folders in the table above, a folder per commit.
+- `LCSC` numbers for the parts JLCPCB stocks, and for common passive values
+  from one table, dated. JLCPCB changes which parts avoid its loading fee (it
+  moved chip resistors and capacitors to "Preferred Extended" in 2026), so
+  descriptions don't promise a price.
+- A sample drawing: a XIAO, a sensor, a WS2812B, a button and USB-C power.
+- `library.md`, `using.md` and the folder table brought up to date.
+
+## Risks
+
+- **A wrong pinout.** The worst mistake here, as it's only found once a board
+  is made. The test catches missing pads, not swapped names; that's what the
+  second pass in M5 is for, and M6 does it too.
+- **Too much to look through.** Folders start closed, and M4 comes before the
+  bulk of the parts.
+- **Upkeep.** 150 parts we stand behind is better than KiCad's thousands that
+  we can't. Anything rarer is an import.
+
+## Left out
+
+An online parts search, 3D models, a symbol for every chip in a family, and
+KiCad's whole library as an optional download (possible later, kept apart
+under its own licence).

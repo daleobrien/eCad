@@ -3,7 +3,7 @@
 One order for the work: the schematic (S), the board (P), the routing
 engines and algorithms (R), the window (U), the KiCad import and routing
 evals (K, E), the part store (L), the server (A), the demand map (D),
-breeding boards (G) and the web (W).
+breeding boards (G), the web (W) and the starter library (M).
 Stages 1 to 13 are done and their plans deleted (they are in git history, up
 to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) (stopped at D1)
 and [`breeding_plan.md`](breeding_plan.md) (G5: a new baseline) are open, and what's left over is under [Later](#later). What each step
@@ -188,6 +188,14 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   backend, published as a static site. It runs, and routes on web workers;
   files, menus and publishing are what's to do. The plan is
   [`web_plan.md`](web_plan.md).
+
+## Stage 17: a starter library for home projects
+
+- [ ] **M1–M6:** the library eCad ships with, grown from 54 parts to about
+  150: passives by value, maker boards (XIAO, Pico, ESP32, Arduino), power,
+  connectors and everyday chips. First the faults in today's library, and
+  updates that reach people who already have eCad. The plan is
+  [`library_plan.md`](library_plan.md).
 
 ## Later
 

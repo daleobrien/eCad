@@ -1232,3 +1232,11 @@ Entries up to 2026-12-19 are in
 - Measured with Improve, 1,000 steps, M3 Pro, `core` (`n2-before` against `n2-after`): neatness ratio 0.848 (the gate asks 0.95), no board less neat or worse in any other way, 1.8% more CPU in all. To the eye the change is small.
 - Found on the way: `laid::settle` can break rules on a crowded board when a part moves, neatened or not (`ladder.kicad_pcb`).
 - No saved field. Tests: `suggest/improve/neaten/tests.rs`.
+
+### 2026-12-28 — Two gaps in the neatness measure closed
+
+- Ten boards before and after N2, picked blind: after was chosen on 4, though the measure says all 10 are neater. It didn't see tracks pulled apart (a corner with none beside it isn't marked for turning alone), nor a track slid on top of one on another layer.
+- `neat::Neatness` has two more terms: `alone`, the share of track with none beside it going the same way, and `stacked`, the share along another net's on another layer. Both weigh 1 in `Tuning`'s `neat`, and are on the eval's lines. The neatening (`neaten.rs`) goes by them with no change of its own.
+- `Looked::beside`: where both pieces at a neighbour's bend are as near, the one going the same way counts, not whichever rounding picks.
+- Measured again: the designer's board is neater on 19 of 26 on `core` (73%). Improve, 1,000 steps, M3 Pro, `core` (`n2b-before` against `n2b-after`): neatness ratio 0.901, all 52 neater, none worse in any other way, 1.9% more CPU. Track along one on another layer is 15.4% less (1.2% with the old measure).
+- No saved field. Tests: `neat/tests.rs`.

@@ -101,6 +101,8 @@ pub struct Neat {
     pub even: f64,
     pub calm: f64,
     pub exits: f64,
+    pub alone: f64,
+    pub stacked: f64,
     /// Routes the router laid at 45°, and those with any free play.
     pub routes: usize,
     pub free: usize,
@@ -124,6 +126,8 @@ impl Neat {
             even: rounded(neat.even, 4),
             calm: rounded(neat.calm, 4),
             exits: rounded(neat.exits, 4),
+            alone: rounded(neat.alone, 4),
+            stacked: rounded(neat.stacked, 4),
             routes: play.routes,
             free: play.free,
             slide_mm: rounded(play.slide, 1),

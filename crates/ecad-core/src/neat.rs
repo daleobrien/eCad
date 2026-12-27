@@ -1,6 +1,7 @@
 //! How neat a board's tracks look ([`neatness`]): whether neighbours turn
-//! together, their corners line up, the gaps between them are even, and no
-//! track jogs or leaves a pad awkwardly for no reason. Lower is neater, like
+//! together, their corners line up, the gaps between them are even, tracks run
+//! side by side and not on top of one on another layer, and none jogs or leaves
+//! a pad awkwardly for no reason. Lower is neater, like
 //! every other score here. What it's for is in `docs/neat_plan.md`.
 //!
 //! It reads any copper, whoever laid it. Pieces of track that meet end to end
@@ -10,7 +11,8 @@
 //!
 //! Every term is a share or a rate, so a big board and a small one read alike:
 //! of the corners with a neighbour, how many turn without it; of the ends on a
-//! pad, how many leave it awkwardly; for each 10 mm of track, how many jogs.
+//! pad, how many leave it awkwardly; for each 10 mm of track, how many jogs; of
+//! the track, how much runs alone, or along one on another layer.
 //! Marks for each corner by length instead would count against a board for
 //! running its tracks side by side at all. The terms are kept apart, so a board
 //! that reads badly says why; [`Neatness::sum`] adds them up with `tuning`'s
@@ -41,6 +43,13 @@ pub struct Neatness {
     pub calm: f64,
     /// How far tracks are from leaving their pads along an axis.
     pub exits: f64,
+    /// The share of track with none beside it running the same way. Without this
+    /// a track could be neater for being pulled away from its neighbour, as a
+    /// corner with none beside it isn't marked for turning alone.
+    pub alone: f64,
+    /// The share of track lying along another net's on another layer, on top of
+    /// it or nearly.
+    pub stacked: f64,
     /// The track it was worked out from, millimetres.
     pub length: f64,
 }
@@ -54,6 +63,8 @@ impl Neatness {
             + w.even * self.even
             + w.calm * self.calm
             + w.exits * self.exits
+            + w.alone * self.alone
+            + w.stacked * self.stacked
     }
 }
 
@@ -81,6 +92,12 @@ const CORNER: f64 = 1.8;
 const STEP: f64 = 0.5;
 /// How far back from a corner its neighbours are looked for, millimetres.
 const BACK: f64 = 0.75;
+/// A neighbour nearer than this share of the reach counts in full, however near
+/// it is; from there it fades to nothing at the end of it.
+const NEAR: f64 = 2.0 / 3.0;
+/// Track this far to the side of one on another layer, edge to edge, is clear of
+/// it, millimetres.
+const CLEAR: f64 = 0.2;
 
 /// Tracks joined end to end, from one place that isn't just a bend to another.
 struct Run {
@@ -133,6 +150,9 @@ pub(crate) struct Marks {
     off_line: f64,
     /// Millimetres of track, by how uneven its gaps are.
     uneven: f64,
+    /// … running alone, and along track on another layer.
+    alone: f64,
+    stacked: f64,
     jogs: f64,
     /// Ends on a pad, and how awkwardly they leave.
     ends: f64,
@@ -151,6 +171,8 @@ impl Marks {
             even: self.uneven / self.length,
             calm: self.jogs * PER_MM / self.length,
             exits: share(self.awkward, self.ends),
+            alone: self.alone / self.length,
+            stacked: self.stacked / self.length,
             length: self.length,
         }
     }
@@ -162,6 +184,8 @@ impl Marks {
             with: self.with - was.with + is.with,
             off_line: self.off_line - was.off_line + is.off_line,
             uneven: self.uneven - was.uneven + is.uneven,
+            alone: self.alone - was.alone + is.alone,
+            stacked: self.stacked - was.stacked + is.stacked,
             jogs: self.jogs - was.jogs + is.jogs,
             ends: self.ends - was.ends + is.ends,
             awkward: self.awkward - was.awkward + is.awkward,
@@ -261,7 +285,6 @@ impl<'a> Looked<'a> {
             .map(|run| area.is_none_or(|area| area.intersects(&run.bounds())))
             .collect();
         let mut marks = Marks {
-            uneven: self.uneven(area, &counted),
             jogs: self.restless(&counted),
             length: (self.runs.iter().zip(&counted))
                 .filter(|(_, counted)| **counted)
@@ -270,6 +293,7 @@ impl<'a> Looked<'a> {
             ..Marks::default()
         };
         self.lined_up(area, &mut marks);
+        self.gaps(area, &counted, &mut marks);
         self.awkward_exits(&counted, &mut marks);
         marks
     }
@@ -280,7 +304,9 @@ impl<'a> Looked<'a> {
     }
 
     /// The first copper of another net met going `side` (a unit) from `at` on
-    /// `run`, and the gap to it, no further than the neighbours' reach.
+    /// `run`, and the gap to it, no further than the neighbours' reach. By a
+    /// neighbour's bend both its pieces can be as near: then it's the one that
+    /// runs the way `run` does there.
     fn beside(&self, run: &Run, at: Pt, side: Pt) -> Option<(f64, &Shape)> {
         let reach = tuning::current().neat.gap_reach;
         let far = at + side * (reach + run.half);
@@ -291,7 +317,14 @@ impl<'a> Looked<'a> {
             .filter(|s| !matches!(s.item, Item::Keepout(_)) && !Self::own(run, s))
             .filter(|s| s.distance_to_segment(at, far) <= 0.0)
             .map(|s| ((s.distance_to_segment(at, at) - run.half).max(0.0), s))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .min_by(|a, b| {
+                let other_way = |s: &Shape| self.running(s, left_of(side)).is_none();
+                if (a.0 - b.0).abs() < SAME {
+                    other_way(a.1).cmp(&other_way(b.1))
+                } else {
+                    a.0.total_cmp(&b.0)
+                }
+            })
     }
 
     /// The piece of track `shape` is, when it runs the way of `along`: its
@@ -378,26 +411,51 @@ impl<'a> Looked<'a> {
         least
     }
 
-    /// Millimetres of track with uneven gaps: along each piece with a track
-    /// either side, or something else either side, by how unlike the two gaps
-    /// are. Those near the end of their reach count less.
-    fn uneven(&self, area: Option<Rect>, counted: &[bool]) -> f64 {
+    /// How much of `run`'s copper at `at`, going `along`, lies on that of a track
+    /// on the same line on another layer: 1 where they overlap at all, then less,
+    /// to none [`CLEAR`] apart.
+    fn stacked(&self, run: &Run, at: Pt, along: Pt, over: &[usize]) -> f64 {
+        over.iter()
+            .map(|&s| &self.index.shapes[s])
+            .filter(|s| self.running(s, along).is_some())
+            .map(|s| (s.distance_to_segment(at, at) - run.half).max(0.0))
+            .map(|gap| (1.0 - gap / CLEAR).max(0.0))
+            .fold(0.0, f64::max)
+    }
+
+    /// Millimetres of track by what's beside it: with uneven gaps, along each
+    /// piece with a track either side, or something else either side, by how
+    /// unlike the two gaps are (those near the end of their reach count less);
+    /// with no track beside it going the same way; and lying along one on
+    /// another layer.
+    fn gaps(&self, area: Option<Rect>, counted: &[bool], marks: &mut Marks) {
         let reach = tuning::current().neat.gap_reach;
-        let mut marks = 0.0;
         for (run, _) in self.runs.iter().zip(counted).filter(|(_, c)| **c) {
             for w in run.points.windows(2) {
                 let (way, length) = (w[1] - w[0], w[0].distance(w[1]));
                 let Some(along) = way.unit() else { continue };
                 let across = left_of(along);
                 let steps = (length / STEP).ceil().max(1.0);
+                let round = bounds(w).inset(run.half + CLEAR);
+                let mut over = self.index.near(!layer_bit(run.layer), round);
+                over.retain(|&s| {
+                    let shape = &self.index.shapes[s];
+                    matches!(shape.item, Item::Track { .. }) && !Self::own(run, shape)
+                });
                 for step in 0..steps as usize {
                     let at = w[0] + way * ((step as f64 + 0.5) / steps);
                     if area.is_some_and(|area| !area.contains(at)) {
                         continue;
                     }
-                    let (Some((l, left)), Some((r, right))) =
-                        (self.beside(run, at, across), self.beside(run, at, -across))
-                    else {
+                    let each = length / steps;
+                    let sides = [across, -across].map(|side| self.beside(run, at, side));
+                    let company = (sides.iter().flatten())
+                        .filter(|(_, s)| self.running(s, along).is_some())
+                        .map(|(gap, _)| ((1.0 - gap / reach) / (1.0 - NEAR)).clamp(0.0, 1.0))
+                        .fold(0.0, f64::max);
+                    marks.alone += (1.0 - company) * each;
+                    marks.stacked += self.stacked(run, at, along, &over) * each;
+                    let [Some((l, left)), Some((r, right))] = sides else {
                         continue;
                     };
                     let track = |s: &Shape| matches!(s.item, Item::Track { .. });
@@ -411,12 +469,11 @@ impl<'a> Looked<'a> {
                     };
                     if alike && l + r > SAME {
                         let fades = 1.0 - (l.max(r) / reach).min(1.0);
-                        marks += (l - r).abs() / (l + r) * fades * length / steps;
+                        marks.uneven += (l - r).abs() / (l + r) * fades * each;
                     }
                 }
             }
         }
-        marks
     }
 
     /// Marks for short pieces between bends, for turning back and forth more

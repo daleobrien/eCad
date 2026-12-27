@@ -10,8 +10,10 @@ board about 70% of the time. A person's picks lean the same way but are weak
 evidence. See [N1](#n1-the-measure).
 
 **N2 is done (2026-12-28), and its gate passed**: boards read 15% neater and
-none is worse in any way. To the eye the change is small. N3 isn't started. See
-[N2](#n2-slides-and-flips).
+none is worse in any way. But picked blind, a person had no preference for them.
+Two gaps in the measure were then closed and N2 run again
+([the measure, mended](#the-measure-mended)). N3 waits for 10 new blind pairs.
+See [N2](#n2-slides-and-flips).
 
 It's built to be stopped early: N1 changes no copper, and says whether neatness
 can be measured and whether there's enough free play to be worth using.
@@ -37,6 +39,8 @@ same way. Where they don't (up, level, down), sliding it changes the length.
 | **Even** | The same gap either side, or the middle of a channel | Each piece between two neighbours |
 | **Calm** | Few short pieces, no staircases, no bend right by a pad | Each track |
 | **Exits** | Leaving a pad along its axis | Each track's ends |
+| **Alone** | Another track beside it, going the same way | All track |
+| **Stacked** | Not lying along a track on another layer | All track |
 
 Notes:
 
@@ -44,7 +48,8 @@ Notes:
   `p` apart that turn 45° have corners `p · tan 22.5°` further along, each to
   the next. Straight above, the gap would narrow in the 45° part.
 - **Close isn't neat.** Long, tight parallel runs couple. Gaps are rewarded
-  for being even, never for being small.
+  for being even, never for being small. A neighbour up to 1 mm off is as good
+  company as one right beside; past that it counts for less, to none at 1.5.
 - **Symmetry is left out**: matching parts with matching routes. It's lovely,
   but needs routes compared across the board, not with their neighbours.
 
@@ -226,10 +231,64 @@ with `neat.rounds` 0 and then 4, both runs at the same time:
   board out.
 - **To the eye it's subtle** (three boards drawn, two looked at). Loops come out
   even and exits straighter, but some bends only went elsewhere, and one jog now
-  sits by a pad, where the measure lets it off. No one has picked blind between
-  before and after.
+  sits by a pad, where the measure lets it off.
+- **Picked blind, no preference for it.** Dale was shown 10 boards drawn by
+  chance, before and after, each at the 14 mm square where most moved, and chose
+  after on 4 and before on 6. That's what chance would give, though the measure
+  says all 10 are neater.
+- **Two things the measure doesn't see**, found in those pairs. A corner with no
+  neighbour has no marks against it for turning alone, so pulling two tracks
+  apart can read as neater (`lined_up`). And only one layer is looked at, so a
+  track can be slid on top of one on another layer. Neither is a habit: over all
+  52 boards, track with another beside it went up 1.6% (more on 21, less on 25),
+  and track lying along one on another layer went down 1.2%.
 - Designers' boards now read neater than ours on 13 of 26, not 19. The pass
   works to the measure, so that says less than it did in N1.
+
+### The measure, mended
+
+2026-12-28, after the blind picks. Two terms were added, each weighing 1 as the
+rest do, and nothing was tuned to the picks:
+
+- [x] **Alone**: the share of track with none beside it going the same way.
+- [x] **Stacked**: the share lying along another net's track on another layer.
+- [x] Where both pieces at a neighbour's bend are as near, the one that runs the
+  same way counts. Rounding picked one before, so turning a board could change
+  what it read.
+
+**N1's first gate again**, on the boards kept then: the designer's is neater on
+19 of 26 on `core` (73%), 33 of 39 on `train` (was 31) and 16 of 22 on the others
+(was 14). It's less alone on 25 of the 26. Of the first 14 clear picks the measure
+agrees with 12 (was 11). Of the 10 before-and-after picks it still agrees with 4,
+as it reads those old boards as neater after too.
+
+**N2's gate again**, both runs at the same time: passed.
+
+| | Before | After |
+|---|---|---|
+| Neatness, mean (lower is neater) | 2.257 | 2.025 |
+| … together | 0.497 | 0.432 |
+| … in line | 0.196 | 0.140 |
+| … even | 0.0106 | 0.0100 |
+| … calm | 0.289 | 0.215 |
+| … exits | 0.422 | 0.401 |
+| … alone | 0.780 | 0.772 |
+| … stacked | 0.063 | 0.055 |
+| CPU seconds, all boards | 3,158 | 3,218 |
+
+- The ratio is 0.901 (0.95 needed), and all 52 boards are neater. The sum has two
+  more terms in it, so this isn't to be set beside the 0.848 above.
+- No board has more open or broken, or more length, vias, bends or sharp bends.
+- All boards together took 1.9% more CPU; the worst (`zx-multisound`) 14%.
+- Counted apart from the measure: track within 1 mm of one beside it is up 4.3%
+  (1.6% with the old measure), and track along one on another layer down 15.4%
+  (1.2%).
+- Designers' boards read neater than ours on 17 of 26 after N2.
+- Track runs alone far more on our boards (0.83 against 0.62 at the median), and
+  N2 hardly changes that. Slides and flips can't; N3 or N4 would have to.
+
+- [ ] 10 new blind pairs. If there's still no preference for after, the plan
+  stops here.
 
 ### N3: groups
 

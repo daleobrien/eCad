@@ -25,6 +25,11 @@ fn neat(tracks: &[Vec<Pt>]) -> Neatness {
     neatness(&copper(tracks.to_vec()))
 }
 
+/// The terms that aren't about what's beside a track, for one on its own.
+fn on_its_own(neat: Neatness) -> f64 {
+    neat.sum() - neat.alone
+}
+
 /// Four tracks 0.5 apart going level then up at 45°, each corner as far along
 /// as `corner` says.
 fn bus(corner: impl Fn(usize) -> f64) -> Vec<Vec<Pt>> {
@@ -50,7 +55,8 @@ fn a_bus_is_neatest_with_its_corners_in_line() {
     let lined = neat(&bus(in_line));
     let above = neat(&bus(|_| 0.0));
     let scattered = neat(&bus(|i| [0.0, 1.9, -1.2, 1.0][i]));
-    assert!(lined.sum() < 0.01, "{lined:?}");
+    assert!(on_its_own(lined) < 0.01, "{lined:?}");
+    assert!(lined.alone < 0.05, "{lined:?}");
     assert!(lined.sum() < above.sum(), "{above:?}");
     assert!(above.sum() < scattered.sum(), "{scattered:?}");
 }
@@ -156,7 +162,7 @@ fn a_rounded_corner_reads_as_the_corner() {
         let read = super::without_arcs(&points);
         assert_eq!(read.len(), 3, "{read:?}");
         assert!(read[1].distance(sharp[1]) < 0.05, "{read:?}");
-        assert!(neat(&[points]).sum() < 1e-9);
+        assert!(on_its_own(neat(&[points])) < 1e-9);
     }
 }
 
@@ -189,4 +195,57 @@ fn a_track_along_its_pads_axis_leaves_it_neater_than_one_at_an_angle() {
     };
     assert!(exits(Pt::new(3.0, 0.0)) < 1e-9);
     assert!(exits(Pt::new(3.0, 3.0)) > exits(Pt::new(3.0, 1.0)));
+}
+
+#[test]
+fn a_track_pulled_away_from_its_neighbour_isnt_neater() {
+    // Side by side on a slope, then one keeps level till it's past the other.
+    let slope = |from: f64, x: f64| {
+        vec![
+            Pt::new(from, 0.0),
+            Pt::new(from + x, 0.0),
+            Pt::new(from + x + 8.0, 8.0),
+            Pt::new(from + 16.0, 8.0),
+        ]
+    };
+    let by = neat(&[slope(0.0, 4.0), slope(0.8, 4.0)]);
+    let away = neat(&[slope(0.0, 1.0), slope(0.8, 7.0)]);
+    assert!(by.alone < away.alone, "{by:?} {away:?}");
+    assert!(by.sum() < away.sum(), "{by:?} {away:?}");
+}
+
+#[test]
+fn how_near_a_neighbour_is_doesnt_matter_until_its_far() {
+    let two = |apart: f64| {
+        let level = |y: f64| vec![Pt::new(0.0, y), Pt::new(10.0, y)];
+        neat(&[level(0.0), level(apart)]).alone
+    };
+    assert_eq!(two(0.4), 0.0);
+    assert_eq!(two(1.1), 0.0);
+    assert!(two(1.4) > 0.0 && two(1.4) < two(1.6), "{}", two(1.4));
+    assert_eq!(two(3.0), 1.0);
+}
+
+#[test]
+fn a_track_along_one_on_another_layer_is_stacked_but_not_one_across_it() {
+    let over = |points: Vec<Pt>, own: bool| {
+        let mut copper = copper(vec![vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0)], points]);
+        copper.tracks[1].layer = CopperLayer::Bottom;
+        if own {
+            copper.group[1] = copper.group[0];
+        }
+        neatness(&copper).stacked
+    };
+    let level = |y: f64| vec![Pt::new(0.0, y), Pt::new(10.0, y)];
+    assert!((over(level(0.0), false) - 1.0).abs() < 1e-9);
+    assert!((over(level(0.15), false) - 1.0).abs() < 1e-9);
+    let nearly = over(level(0.3), false);
+    assert!(nearly > 0.4 && nearly < 0.6, "{nearly}");
+    assert_eq!(over(level(0.5), false), 0.0);
+    assert_eq!(
+        over(vec![Pt::new(5.0, -5.0), Pt::new(5.0, 5.0)], false),
+        0.0
+    );
+    // The net's own copper isn't a neighbour on any layer.
+    assert_eq!(over(level(0.0), true), 0.0);
 }

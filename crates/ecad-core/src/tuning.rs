@@ -448,6 +448,8 @@ pub struct Neat {
     pub even: f64,
     pub calm: f64,
     pub exits: f64,
+    pub alone: f64,
+    pub stacked: f64,
 }
 
 impl Default for Neat {
@@ -464,6 +466,8 @@ impl Default for Neat {
             even: 1.0,
             calm: 1.0,
             exits: 1.0,
+            alone: 1.0,
+            stacked: 1.0,
         }
     }
 }

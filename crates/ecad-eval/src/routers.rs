@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::Ready;
 use crate::judge::copper_hash;
-use crate::maps::{Maps, Source, Whose};
+use crate::maps::{designed_on, Maps, Source, Whose};
 use crate::result::{rounded, Point};
 use crate::system::cpu_seconds;
 
@@ -56,6 +56,9 @@ pub enum Router {
     /// The app's Route button, stopping after Combine (G5): Route, then
     /// Improve, then breeding. Its budget is five times `improve`'s.
     Thorough,
+    /// The board as its designer routed it (N1 of `docs/neat_plan.md`): what
+    /// neatness is set beside. Run by name.
+    Designed,
 }
 
 /// How many times Route's steps Improve is given after it, so that it
@@ -95,6 +98,7 @@ impl Router {
             Self::Breed => "breed",
             Self::BreedNone => "breed-none",
             Self::Thorough => "thorough",
+            Self::Designed => "designed",
             Self::MazeMap(Source::Perfect, Whose::All) => "maze-perfect",
             Self::MazeMap(Source::Perfect, Whose::Others) => "maze-perfect-others",
             Self::MazeMap(Source::Perfect, Whose::Left) => "maze-perfect-left",
@@ -114,6 +118,7 @@ impl Router {
                 Self::Breed,
                 Self::BreedNone,
                 Self::Thorough,
+                Self::Designed,
             ])
             .find(|r| r.name() == name)
     }
@@ -413,6 +418,21 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
     ) {
         return improved(router, board, budget);
     }
+    if router == Router::Designed {
+        // A board that can't be read is a fault to see, not an empty one.
+        let laid = designed_on(board).unwrap_or_else(|e| panic!("no designer's board: {e:#}"));
+        return Routed {
+            suggestions: Vec::new(),
+            board: Some(laid),
+            swaps: 0,
+            ways: Vec::new(),
+            crossing: None,
+            variety: None,
+            trace: Vec::new(),
+            steps: 0,
+            stopped: false,
+        };
+    }
     let mut crossing = None;
     let (suggestions, ways) = match router {
         Router::Route | Router::CrossTrials => {
@@ -493,7 +513,8 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
         | Router::Clear
         | Router::Breed
         | Router::BreedNone
-        | Router::Thorough => {
+        | Router::Thorough
+        | Router::Designed => {
             unreachable!("returned above")
         }
     };

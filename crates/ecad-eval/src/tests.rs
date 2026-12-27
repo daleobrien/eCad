@@ -160,7 +160,7 @@ fn a_picture_draws_what_is_open() {
     // Nothing routed: every wanted connection is a red line.
     let judged = judge(&board, &[]);
     assert!(judged.open > 0 && !judged.clean());
-    let svg = crate::picture::draw(&judged, "two <parts>");
+    let svg = crate::picture::draw(&(&judged).into(), "two <parts>");
     assert!(svg.starts_with("<svg"), "{svg}");
     assert!(svg.trim_end().ends_with("</svg>"));
     assert!(svg.contains("two &lt;parts&gt;"));
@@ -349,6 +349,23 @@ fn ratios_are_geometric_means_with_one_added_to_open() {
     // Only b takes 1 s or more.
     let time = r.time.unwrap();
     assert_eq!((time.over, time.value), (1, 4.0));
+}
+
+#[test]
+fn neatness_is_set_beside_only_where_nothing_is_open() {
+    let with = |sum: f64, open: usize| ResultLine {
+        open,
+        neat: Some(crate::result::Neat {
+            sum,
+            ..Default::default()
+        }),
+        ..line("a", "x", "y")
+    };
+    let (was, neater, open) = (with(1.95, 0), with(0.95, 0), with(0.1, 2));
+    let r = crate::score::Ratios::of(&[(&was, &neater), (&was, &open)]);
+    let neat = r.neat.unwrap();
+    assert_eq!((neat.over, r.neater), (1, (1, 0)));
+    assert!((neat.value - 0.5).abs() < 1e-9);
 }
 
 #[test]

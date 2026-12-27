@@ -82,7 +82,7 @@ ecad-eval run --name <name> [--routers r,…] [--boards part,…]
               [--split train|held-out|quick|core|all] [--steps N | --seconds S]
               [--jobs N] [--threads N] [--settings file.json]
               [--extra drawing.ecad] [--repeat 2] [--resume]
-              [--pictures failed|all] [--at-cpu <times> --cpu-of <run>]
+              [--pictures failed|all] [--keep] [--at-cpu <times> --cpu-of <run>]
 ```
 
 Writes `evals/<name>/` (`ECAD_EVAL_DIR` moves it): `run.json` (commit,
@@ -108,6 +108,8 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
 - **Maze with a demand map:** `maze-perfect` and `maze-hand`, each also
   `-others` and `-left` (`maps.rs`, D1 of
   [`demand_map_plan.md`](demand_map_plan.md)), run only when named.
+- **`designed`** (N1 of [`neat_plan.md`](neat_plan.md)), run only when named:
+  the board as its designer routed it, to set neatness beside.
 - **From [`breeding_plan.md`](breeding_plan.md)**, run only when named:
   `improve-more` (Route, then Improve from its best way with four times the
   steps), `clear` (the same, also clearing room for what's open), `breed`
@@ -173,6 +175,13 @@ mean of `(open_new + 1) / (open_base + 1)`), the **quality ratio**
 **Better means, in this order:** fewer failed, fewer breaking rules, more
 clean, a lower open ratio, a lower quality ratio. Time is a limit, not a
 score: a time ratio over 1.25 is called out whatever else changed.
+
+**Neatness** (`ecad_core::neat`, N1 of [`neat_plan.md`](neat_plan.md)) is on
+each line, with the free play its routes have, and `compare` gives its ratio
+over boards with nothing open in either. Lower is neater. It isn't part of
+better or worse. `run --keep` also writes each routed board to `boards/`; then
+`ecad-eval neat <run>` measures them again without routing, and `--slide <n>`
+writes them as run `<n>` with their free pieces slid at random.
 
 ## Compare and the baseline (E2)
 

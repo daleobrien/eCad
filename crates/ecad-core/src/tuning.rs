@@ -53,6 +53,7 @@ pub struct Tuning {
     pub demand: Demand,
     pub breed: Breed,
     pub narrow: Narrow,
+    pub neat: Neat,
 }
 
 /// The grid engine (`engine::maze`).
@@ -418,6 +419,43 @@ impl Default for Breed {
             ahead: 12,
             patience: 400,
             seed: 1,
+        }
+    }
+}
+
+/// How neat tracks look (`crate::neat`): how far it looks, and what each
+/// term weighs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Neat {
+    /// The widest gap to a neighbour, millimetres.
+    pub gap_reach: f64,
+    /// How far from in line a neighbour's corner still turns with a track's,
+    /// millimetres.
+    pub turn_reach: f64,
+    /// A piece between two bends shorter than this is a jog, millimetres.
+    pub short: f64,
+    /// A bend nearer a pad than this is right by it, millimetres.
+    pub pad_room: f64,
+    pub together: f64,
+    pub in_line: f64,
+    pub even: f64,
+    pub calm: f64,
+    pub exits: f64,
+}
+
+impl Default for Neat {
+    fn default() -> Self {
+        Self {
+            gap_reach: 1.5,
+            turn_reach: 3.0,
+            short: 1.0,
+            pad_room: 0.5,
+            together: 1.0,
+            in_line: 1.0,
+            even: 1.0,
+            calm: 1.0,
+            exits: 1.0,
         }
     }
 }

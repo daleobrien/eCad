@@ -204,7 +204,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   neighbours that turn together, bends in line, even gaps. First a measure of
   neatness, checked against designers' boards; then bends slid and flipped;
   then groups of tracks; then neatness between whole boards, as a choice. Each
-  step has a gate and stops the work if it fails. The plan is
+  step has a gate and stops the work if it fails. (N1, the measure, is done; its
+  gate only just passed.) The plan is
   [`neat_plan.md`](neat_plan.md).
 
 ## Later

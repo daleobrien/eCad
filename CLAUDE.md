@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/library_plan.md` (M) and `docs/neat_plan.md` (N), not started.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/library_plan.md` (M), not started; `docs/neat_plan.md` (N), N1 done.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -40,7 +40,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (`tune.rs`), its looks at held-out in `tuning.md`; `cases` routes small
   boards with known answers (`src/cases/`, E4; drawn in `cases/*.txt`,
   failures known in `cases/known.txt`), no corpus needed; `maps.rs` makes
-  the demand maps the `maze-…` routers give Maze (D1); `cross-trials`,
+  the demand maps the `maze-…` routers give Maze (D1); `designed` lays the designer's own copper, and `neat` measures a run's kept boards again (N1); `cross-trials`,
   `improve-more`, `clear`, `breed`, `breed-none` and `thorough` are the breeding plan's (G1, G2, G5).
 - `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
@@ -93,6 +93,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.
+- How neat tracks look: `neat.rs` (N1), its weights in `tuning.rs`; `suggest/improve/play.rs` is what could move for nothing.
 - Edits the app and the server share: `placement_edit.rs` (move, turn, flip,
   delete by id), `part_edit.rs` (a part's fields), `draw_track.rs` (a drawn
   track), `net_props.rs` (nets and classes). `corners.rs` rounds tracks' corners and

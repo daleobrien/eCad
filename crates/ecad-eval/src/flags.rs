@@ -30,8 +30,8 @@ pub const USAGE: &str = "usage:
                 [--split held-out|train|quick|core|all]
                 [--steps N | --seconds S] [--jobs N] [--threads N]
                 [--limit S] [--extra a.ecad,…] [--repeat N] [--resume]
-                [--pictures failed|all] [--settings file.json] [--corpus dir]
-                [--at-cpu <times> --cpu-of <run>]
+                [--pictures failed|all] [--keep] [--settings file.json]
+                [--corpus dir] [--at-cpu <times> --cpu-of <run>]
   ecad-eval compare <base> <new> [--router r [--base-router r]] [--md file]
                 [--fail-on-worse] [--anyway] [--corpus dir]
                 [--at-cpu <times> --cpu-of <run>]
@@ -41,6 +41,7 @@ pub const USAGE: &str = "usage:
                 [--knob …] [--grid] [--split quick|train|held-out]
                 [--train <tune n>] and run's --steps, --jobs, --threads,
                 --boards, --corpus
+  ecad-eval neat <run> [--slide <n>] [--settings file.json]
   ecad-eval cases [--name <n>] [--only part,…] [--held-out] [--list]
                 [--routers r,…] [--steps N | --seconds S] [--jobs N]
                 [--pictures failed|all] [--settings file.json]
@@ -49,7 +50,7 @@ pub const USAGE: &str = "usage:
 routers: route, suggest-topo, suggest-maze, pathfinder, improve";
 
 /// Flags that take no value.
-pub const SWITCHES: [&str; 8] = [
+pub const SWITCHES: [&str; 9] = [
     "resume",
     "child",
     "anyway",
@@ -58,6 +59,7 @@ pub const SWITCHES: [&str; 8] = [
     "grid",
     "held-out",
     "list",
+    "keep",
 ];
 
 /// Flags that may be given more than once, their values a line each.

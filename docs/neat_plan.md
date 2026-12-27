@@ -4,9 +4,13 @@ Make routed boards look as if someone cared, without making them worse:
 tracks that run together turn together, their bends line up, the gaps
 between them are even, and no piece jogs for no reason.
 
-Not started. It's built to be stopped early: N1 changes no copper, and says
-whether neatness can be measured and whether there's enough free play to be
-worth using.
+**N1 is done (2026-12-28), and its gate only just passed, on two parts of
+three.** There's plenty of free play, and the measure prefers the designer's
+board about 70% of the time. A person's picks lean the same way but are weak
+evidence. N2 isn't started. See [N1](#n1-the-measure).
+
+It's built to be stopped early: N1 changes no copper, and says whether neatness
+can be measured and whether there's enough free play to be worth using.
 
 ## Why it can cost nothing
 
@@ -85,22 +89,24 @@ Notes:
 
 ### N1: the measure
 
-- [ ] `ecad-core/src/neat.rs`: a board's neatness from its `BoardCopper`, a
-  figure per term and the sum. Weighed by length, so big and small boards read
+- [x] `ecad-core/src/neat.rs`: a board's neatness from its `BoardCopper`, a
+  figure per term and the sum, as shares and rates, so big and small boards read
   alike. Lower is neater, like every other score here.
-- [ ] **It reads any copper, not just our routes.** A designer's tracks come
+- [x] **It reads any copper, not just our routes.** A designer's tracks come
   from KiCad a piece at a time, so pieces of one net that meet end to end on
   one layer are joined first. Arcs come in as many short lines, which must
   not count as jogs; neither must any-angle tracks.
-- [ ] Neighbours are found with `copper_index`: pieces of other nets on the
+- [x] Neighbours are found with `copper_index`: pieces of other nets on the
   same layer, running the same way, side by side for some length with nothing
   between them.
-- [ ] `ecad-eval`: the terms on each result line, a neatness ratio in
+- [x] `ecad-eval`: the terms on each result line, a neatness ratio in
   `compare` (shown, not part of "better"), and a router `designed`, run only
   by name, that lays the designer's own copper (`maps.rs` reads it already).
-- [ ] **Free play:** on `improve`'s boards, count the routes with a piece that
+  `run --keep` keeps the boards, and `neat <run>` measures them again in
+  seconds.
+- [x] **Free play:** on `improve`'s boards, count the routes with a piece that
   could slide or a bend that could flip, clear of other copper, and how far.
-- [ ] Tests, on boards made in code: a bus with its corners in line beats the
+- [x] Tests, on boards made in code: a bus with its corners in line beats the
   same bus with them straight above each other, which beats it with them
   scattered; a centred track beats one to the side; turning or mirroring the
   board changes nothing.
@@ -114,6 +120,47 @@ Notes:
    same on at least 15. Some pairs are the same board with its free pieces
    slid at random, so it isn't only telling people from routers.
 3. At least a quarter of routes have free play.
+
+**Measured 2026-12-28**, `improve` at 1,000 steps against `designed`, M3 Pro.
+The last column was looked at only once the measure was settled:
+
+| | `core` | `train`, 60 boards | `train`, 36 others |
+|---|---|---|---|
+| Boards with nothing open in either | 26 | 39 | 22 |
+| Designer's neater, all terms | 19 (73%) | 31 (79%) | 14 (64%) |
+| … together | 18 | 31 | 13 |
+| … in line | 14 | 27 | 12 |
+| … even | 12 | 25 | 12 |
+| … calm | 9 | 17 | 9 |
+| … exits | 25 | 39 | 21 |
+| Neatness ratio, designer's over ours | 0.90 | 0.81 | 0.96 |
+| Routes with free play, all boards | 54% | 52% | 53% |
+
+- **1: passed on `core`, by a board**, at the second look: see the fault below.
+  On the fresh boards it would have missed. Take it as about 70%.
+- **2: not settled.** Dale told 14 pairs of 20 apart, and the measure agrees on
+  11 of those; strictly, 11 of 20 is a miss. But Dale found many hard to tell
+  and asks that the picks not count for much. In 13 of
+  those 14 one was the designer's, and Dale picked it every time.
+- **Boards slid at random look the same**: of 6 such pairs, 5 were "can't tell".
+  They hardly move the measure either (`train`: 23 less neat, 16 neater).
+- **3: passed**, but most of the play is bends that can flip. Pieces slide less
+  than a millimetre for each route.
+- **The weights are all 1**, never changed to pass a gate or suit the picks.
+
+Two faults found on the way:
+
+- **Counting marks by length** counted against a board for running its tracks
+  side by side at all. Where a designer's track has a neighbour the two turn
+  together 76% of the time, ours 43%, but theirs have three times as many
+  neighbours. It's now the share of those corners that turn alone.
+- **Small rounded corners counted as jogs.** They come in as two or three coarse
+  pieces, and only fine arcs were known for corners. `core` read 17 of 26 (65%)
+  until that was put right. A pick that disagreed led to it.
+
+**What it says for N2:** how tracks leave their pads tells designers' boards from
+ours most surely, then turning together. Flipping a bend changes both; sliding a
+piece changes neither much. So flips come first.
 
 If the first fails but the second passes, the designers' boards are neat in
 some way not measured, or not neat. Look at the pictures before stopping.

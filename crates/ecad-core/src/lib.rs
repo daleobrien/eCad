@@ -55,6 +55,7 @@ pub mod layer_view;
 pub mod lengths;
 pub mod line_style;
 pub mod model;
+pub mod neat;
 pub mod net_highlight;
 pub mod net_props;
 pub mod net_tints;

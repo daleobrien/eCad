@@ -37,6 +37,7 @@
 
 mod breed;
 mod moves;
+mod play;
 mod population;
 mod scope;
 mod shorten;
@@ -70,6 +71,7 @@ use moves::Move;
 use whole::Whole;
 
 pub use breed::{CrossOutcome, CrossPair, CrossTrials};
+pub use play::{free_play, slid_at_random, FreePlay};
 pub use population::{breed, Bred, Breed, Population, Start};
 pub use scope::Scope;
 pub use shorten::{shorten_steps, Shorten};

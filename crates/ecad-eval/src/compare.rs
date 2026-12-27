@@ -256,6 +256,15 @@ pub fn compare(base: &Side, new: &Side, asked: &Asked) -> Result<Report> {
             }
         );
 
+        if ratios.neat.is_some() {
+            let (neater, less) = ratios.neater;
+            let _ = writeln!(
+                text,
+                "Neatness, where nothing is open: ratio {} (under 1 is neater), {neater} boards neater, {less} less neat\n",
+                mean(ratios.neat)
+            );
+        }
+
         let mut worse = Vec::new();
         let mut better = Vec::new();
         let mut same = 0;

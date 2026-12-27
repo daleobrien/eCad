@@ -166,6 +166,21 @@ fn answer(board: &Ready) -> Result<Drawing> {
     Ok(laid)
 }
 
+/// `board` with its designer's tracks and vias on it, and its own rules; an
+/// error on a board that isn't the corpus's.
+pub fn designed_on(board: &Ready) -> Result<Drawing> {
+    let file = board.designed.as_ref().context("not a corpus board")?;
+    let theirs = designed(file, board)?;
+    let mut laid = board.drawing.clone();
+    let page = laid.board_page_index().context("no board")?;
+    let (Some(to), Some(from)) = (laid.pages[page].board.as_mut(), board_of(&theirs)) else {
+        bail!("no board");
+    };
+    to.tracks.clone_from(&from.tracks);
+    to.vias.clone_from(&from.vias);
+    Ok(laid)
+}
+
 /// The designer's board in `file`, checked to lie where `board` does: as
 /// many layers, the same box, and a pad at each end to route. (Its outline
 /// may be listed from another corner.)

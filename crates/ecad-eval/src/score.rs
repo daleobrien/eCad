@@ -195,6 +195,11 @@ pub struct Ratios {
     pub open: Option<Mean>,
     /// `q_new / q_base`, on boards clean in both.
     pub quality: Option<Mean>,
+    /// How neat the tracks are (`neat.sum`), new over base, on boards with
+    /// nothing open in either. Shown, but not part of better or worse.
+    pub neat: Option<Mean>,
+    /// Of those, the boards neater, and less neat.
+    pub neater: (usize, usize),
     /// `cpu_new / cpu_base`, on boards taking 1 s or more in either.
     pub time: Option<Mean>,
 }
@@ -203,6 +208,7 @@ impl Ratios {
     pub fn of(pairs: &[(&ResultLine, &ResultLine)]) -> Self {
         let mut open = Vec::new();
         let mut quality = Vec::new();
+        let mut neat = Vec::new();
         let mut time = Vec::new();
         for (base, new) in pairs {
             if base.status == "ok" && new.status == "ok" {
@@ -213,6 +219,9 @@ impl Ratios {
                     quality.push(n / b);
                 }
             }
+            if let (Some(b), Some(n), 0) = (base.neat, new.neat, base.open + new.open) {
+                neat.push((n.sum + NEAT_LEAST) / (b.sum + NEAT_LEAST));
+            }
             if let (Some(b), Some(n)) = (base.cpu_s, new.cpu_s) {
                 if b.max(n) >= 1.0 && b > 0.0 && n > 0.0 {
                     time.push(n / b);
@@ -222,10 +231,19 @@ impl Ratios {
         Self {
             open: geometric_mean(&open),
             quality: geometric_mean(&quality),
+            neater: (
+                neat.iter().filter(|r| **r < 1.0).count(),
+                neat.iter().filter(|r| **r > 1.0).count(),
+            ),
+            neat: geometric_mean(&neat),
             time: geometric_mean(&time),
         }
     }
 }
+
+/// Added to both sides of a neatness ratio, so that a board with next to no
+/// marks doesn't count for everything.
+const NEAT_LEAST: f64 = 0.05;
 
 /// A time ratio over this is said at the top, whatever else changed.
 pub const SLOWER: f64 = 1.25;

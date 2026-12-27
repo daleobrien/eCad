@@ -102,7 +102,7 @@ pub fn cases(flags: &Flags) -> Result<()> {
             if pictures == Pictures::All {
                 let title = format!("{} · {WITNESS} · {}", case.id, case.why);
                 let path = out.join("svg").join(format!("{}.{WITNESS}.svg", case.id));
-                crate::system::write_whole(&path, &picture::draw(&judged, &title))?;
+                crate::system::write_whole(&path, &picture::draw(&(&judged).into(), &title))?;
             }
             let line = witness_line(case, &ready, &judged);
             Ok((ready, line))
@@ -176,7 +176,12 @@ pub fn route_case(
     picture: Option<(&Path, Pictures)>,
 ) -> ResultLine {
     let routed = catch_unwind(AssertUnwindSafe(|| {
-        crate::commands::one::route_and_judge(ready, router, budget, picture, &case.id)
+        let keep = picture.map(|(dir, pictures)| crate::commands::one::Keep {
+            dir,
+            pictures,
+            boards: false,
+        });
+        crate::commands::one::route_and_judge(ready, router, budget, keep, &case.id)
     }));
     let mut line = routed.unwrap_or_else(|panic| ResultLine {
         router: router.name().to_string(),

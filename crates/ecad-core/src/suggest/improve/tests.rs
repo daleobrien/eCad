@@ -8,8 +8,8 @@ use super::population::breed_on;
 use super::thorough::thorough_on;
 use super::whole::board_of;
 use super::{
-    beats, breed, improve, moves, shorten_steps, Bred, Breed, Doing, Effort, Improve, Improved,
-    Population, Progress, Scope, Shorten, Start, Thorough, Try, Whole,
+    beats, breed, free_play, improve, moves, shorten_steps, slid_at_random, Bred, Breed, Doing,
+    Effort, Improve, Improved, Population, Progress, Scope, Shorten, Start, Thorough, Try, Whole,
 };
 use crate::board::Board;
 use crate::engine::engines;
@@ -595,4 +595,46 @@ fn only_the_connections_and_routes_picked_are_touched() {
     let (was, is) = (part.drawing, all.drawing);
     let (was, is) = (board_of(&was).unwrap(), board_of(&is).unwrap());
     assert!(was.routes.iter().all(|r| r.intact(is)));
+}
+
+#[test]
+fn a_level_slope_level_track_has_play_and_sliding_it_costs_nothing() {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let wanted = look(&whole, bare.clone()).open;
+    let mut drawing = bare.clone();
+    let way = suggest(&bare, &footprints, &wanted[..1]).remove(0);
+    put(&mut drawing, &way.result.expect("a way"));
+    // With one bend, only that can go the other way round.
+    let play = free_play(&drawing, &footprints);
+    assert_eq!((play.routes, play.free, play.flips), (1, 1, 1));
+    assert_eq!(play.slide, 0.0);
+
+    // Level, 45° and level again: the 45° piece can go along.
+    let laid = board(&mut drawing);
+    let points = &mut laid.tracks[0].points;
+    let (a, b) = (points[0], points[points.len() - 1]);
+    let rise = Pt::new((b.y - a.y).abs() * (b.x - a.x).signum(), b.y - a.y);
+    let on = Pt::new((b.x - a.x - rise.x) / 2.0, 0.0);
+    *points = vec![a, a + on, a + on + rise, b];
+    laid.routes[0].fingerprint = fingerprint(&laid.tracks, &laid.vias);
+    let play = free_play(&drawing, &footprints);
+    assert_eq!(play.free, 1);
+    assert!(play.slide > 2.0, "{play:?}");
+
+    // Slid by chance, it lies elsewhere and scores the same.
+    let mut slid = slid_at_random(&drawing, &footprints, 7);
+    let (was, now) = (whole.look(&drawing).score, whole.look(&slid).score);
+    assert_eq!((was.open, was.broken), (now.open, now.broken));
+    assert_eq!(
+        (was.vias, was.bends, was.sharp),
+        (now.vias, now.bends, now.sharp)
+    );
+    assert!((was.length - now.length).abs() < 1e-6);
+    let after = board(&mut slid);
+    assert_ne!(after.tracks[0].points, board(&mut drawing).tracks[0].points);
+    assert!(after.routes[0].intact(after), "it still follows its parts");
+    // The same chance, the same board.
+    let mut again = slid_at_random(&drawing, &footprints, 7);
+    assert_eq!(board(&mut again).tracks[0].points, after.tracks[0].points);
 }

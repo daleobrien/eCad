@@ -50,7 +50,7 @@ pub(crate) fn fewer_turns(mut points: Vec<Pt>, clear: impl Fn(Pt, &[Pt]) -> bool
 
 /// How many turns `points` makes, and how sharp the sharpest is: from −1
 /// for straight on to 1 for straight back.
-fn turns(points: &[Pt]) -> (usize, f64) {
+pub(crate) fn turns(points: &[Pt]) -> (usize, f64) {
     let mut count = 0;
     let mut sharpest = -1.0_f64;
     for w in points.windows(3) {

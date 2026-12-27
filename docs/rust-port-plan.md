@@ -1213,3 +1213,13 @@ Entries up to 2026-12-19 are in
 - Measured with Improve on `quick`, 1,000 steps, M3 Pro (`spare-before` → `spare-final`), 27 boards: length 49,625 → 48,806 mm (1.7% less), 23 boards shorter and none longer, bends 8,565 → 8,255, vias 2,571 → 2,567, open 214 both, no rules broken. CPU no more, though the runs only partly overlapped, so that's rough.
 - Not run: `train`, `held-out`, Combine, and `baseline.json`.
 - No saved field. Tests: `tests/spare_copper.rs`.
+
+### 2026-12-28 — N1: a measure of how neat tracks look
+
+- `ecad_core::neat::neatness` reads a board's copper, whoever laid it: whether neighbours turn together, how far their corners are from in line, how even the gaps are, jogs, and how tracks leave their pads. Tracks kept in pieces are joined first, and an arc in short lines is taken as its corner. Limits and weights (all 1) are `Tuning`'s `neat` group.
+- `suggest::free_play` counts the routes with a piece that could slide or a bend that could flip for the same length and bends (`suggest/improve/play.rs`); `slid_at_random` uses it by chance. Nothing the app or server routes is changed.
+- The eval: neatness and free play on each line, a ratio in `compare`, a router `designed`, `run --keep`, and `neat <run> [--slide <n>]`.
+- Measured with Improve, 1,000 steps, M3 Pro, against `designed`: the designer's board is neater on 19 of 26 on `core` (73%; the gate asks 70%), 31 of 39 on 60 `train` boards, and 14 of 22 on 36 more kept till last. Over half of our routes have free play (the gate asks 25%), most of it bends that can flip. All the weights are 1.
+- `core` read 17 of 26 until small rounded corners stopped counting as jogs: they come in as two or three coarse pieces.
+- Of 20 pairs of pictures, Dale told 14 apart and the measure agrees on 11. Weak evidence, by Dale's own word. Boards slid at random mostly looked the same.
+- No saved field. Tests: `neat/tests.rs`, `suggest/improve/tests.rs`, and one for the ratio in `ecad-eval`.

@@ -78,10 +78,58 @@ pub struct ResultLine {
     /// lie differently on two of them (`breed`, G3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variety: Option<f64>,
+    /// How neat its tracks are, and what free play its routes have (N1 of
+    /// `docs/neat_plan.md`); `None` with no copper, or from before there was
+    /// a measure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub neat: Option<Neat>,
     /// The best board so far each time there was a better one, and at the
     /// end (Improve and the routers that carry on from Route).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub trace: Vec<Point>,
+}
+
+/// A board's [`ecad_core::neat::Neatness`] (lower is neater) and its routes'
+/// [`ecad_core::suggest::FreePlay`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Neat {
+    /// The terms weighed and added up.
+    pub sum: f64,
+    pub together: f64,
+    pub in_line: f64,
+    pub even: f64,
+    pub calm: f64,
+    pub exits: f64,
+    /// Routes the router laid at 45°, and those with any free play.
+    pub routes: usize,
+    pub free: usize,
+    pub slide_mm: f64,
+    pub flips: usize,
+}
+
+impl Neat {
+    /// `laid`'s, with its copper as `copper`; `None` with no tracks.
+    pub fn of(
+        laid: &ecad_core::model::Drawing,
+        footprints: &std::collections::HashMap<String, ecad_core::Footprint>,
+        copper: &ecad_core::BoardCopper,
+    ) -> Option<Self> {
+        let neat = ecad_core::neat::neatness(copper);
+        let play = ecad_core::suggest::free_play(laid, footprints);
+        (neat.length > 0.0).then(|| Self {
+            sum: rounded(neat.sum(), 4),
+            together: rounded(neat.together, 4),
+            in_line: rounded(neat.in_line, 4),
+            even: rounded(neat.even, 4),
+            calm: rounded(neat.calm, 4),
+            exits: rounded(neat.exits, 4),
+            routes: play.routes,
+            free: play.free,
+            slide_mm: rounded(play.slide, 1),
+            flips: play.flips,
+        })
+    }
 }
 
 /// The best board a router had, after so much CPU time.

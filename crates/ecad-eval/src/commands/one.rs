@@ -6,14 +6,15 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
+use ecad_core::document::save_drawing;
 use ecad_core::tuning;
 
 use crate::board::Ready;
 use crate::corpus::{board_id, kicad_connections, BoardRef};
 use crate::flags::{settings, Flags, USAGE};
 use crate::judge;
-use crate::picture::{self, Pictures};
-use crate::result::{rounded, Budget, ResultLine};
+use crate::picture::{self, Drawn, Pictures};
+use crate::result::{rounded, Budget, Neat, ResultLine};
 use crate::routers::{self, Router};
 use crate::system::{be_child, cpu_seconds, panic_message, peak_mb, stage, write_whole};
 
@@ -58,7 +59,11 @@ pub fn one(flags: &Flags) -> Result<()> {
         router,
         &flags.budget()?,
         kicad,
-        out.as_deref().map(|dir| (dir, pictures)),
+        out.as_deref().map(|dir| Keep {
+            dir,
+            pictures,
+            boards: flags.has("keep"),
+        }),
     );
     line.pass = flags.number("pass", 1)?;
     line.peak_mb = peak_mb();
@@ -74,15 +79,24 @@ pub fn one(flags: &Flags) -> Result<()> {
     Ok(())
 }
 
+/// What to keep of a result besides its line: the folder it goes in, which
+/// pictures, and whether the board itself (for `neat`).
+#[derive(Clone, Copy)]
+pub struct Keep<'a> {
+    pub dir: &'a Path,
+    pub pictures: Pictures,
+    pub boards: bool,
+}
+
 /// `board` made ready and routed by `router`: its line (bar the pass and
-/// peak memory), and the board's notes. With `picture`, a picture is drawn
+/// peak memory), and the board's notes. With `keep`, a picture is drawn
 /// into its folder's `svg/` when its choice wants one.
 fn evaluate(
     board: &BoardRef,
     router: Router,
     budget: &Budget,
     kicad_connections: Option<u64>,
-    picture: Option<(&Path, Pictures)>,
+    keep: Option<Keep>,
 ) -> (ResultLine, String) {
     let id = board.id();
     let blank = ResultLine {
@@ -103,7 +117,7 @@ fn evaluate(
     };
     let notes = notes_text(&ready);
     let line = catch_unwind(AssertUnwindSafe(|| {
-        route_and_judge(&ready, router, budget, picture, &id)
+        route_and_judge(&ready, router, budget, keep, &id)
     }));
     let mut line = line.unwrap_or_else(|panic| ResultLine {
         wanted: ready.wanted.len(),
@@ -116,12 +130,12 @@ fn evaluate(
 }
 
 /// `ready` routed by `router` and judged: its line, bar the board's id and
-/// KiCad's count; drawn into `picture`'s folder if it wants it.
+/// KiCad's count; drawn and kept in `keep`'s folder if it wants it.
 pub fn route_and_judge(
     ready: &Ready,
     router: Router,
     budget: &Budget,
-    picture: Option<(&Path, Pictures)>,
+    keep: Option<Keep>,
     id: &str,
 ) -> ResultLine {
     stage("route");
@@ -135,7 +149,22 @@ pub fn route_and_judge(
             eprintln!("  {id} {} {problem}", router.name());
         }
     }
-    if let Some((out, pictures)) = picture {
+    if let Some(Keep { dir, .. }) = keep.filter(|k| k.boards) {
+        let path = super::neat::kept(dir, id, router.name());
+        let mut board = judged.laid.clone();
+        board.footprints = ready.footprints.clone().into_iter().collect();
+        let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+        if let Err(e) = made
+            .map_err(anyhow::Error::from)
+            .and_then(|()| save_drawing(&board, &path))
+        {
+            eprintln!("{}: {e:#}", path.display());
+        }
+    }
+    if let Some(Keep {
+        dir: out, pictures, ..
+    }) = keep
+    {
         if pictures.wants(&judged) {
             stage("picture");
             let title = format!(
@@ -147,7 +176,7 @@ pub fn route_and_judge(
                 budget.text()
             );
             let path = out.join("svg").join(format!("{id}.{}.svg", router.name()));
-            if let Err(e) = write_whole(&path, &picture::draw(&judged, &title)) {
+            if let Err(e) = write_whole(&path, &picture::draw(&Drawn::from(&judged), &title)) {
                 eprintln!("{}: {e:#}", path.display());
             }
         }
@@ -181,6 +210,7 @@ pub fn route_and_judge(
         ways: routed.ways,
         crossing: routed.crossing,
         variety: routed.variety,
+        neat: Neat::of(&judged.laid, &ready.footprints, &judged.laid_copper),
         trace: routed.trace,
         ..ResultLine::default()
     }

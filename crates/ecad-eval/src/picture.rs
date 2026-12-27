@@ -8,7 +8,9 @@
 use std::fmt::Write;
 
 use ecad_core::geometry::Pt;
-use ecad_core::CopperLayer;
+use ecad_core::model::Drawing;
+use ecad_core::pour::Fill;
+use ecad_core::{BoardCopper, CopperLayer};
 
 use crate::judge::Judged;
 
@@ -67,19 +69,40 @@ fn depth(layer: CopperLayer) -> i32 {
     }
 }
 
-/// `judged`, routed on a board, as SVG text; `title` heads it.
-pub fn draw(judged: &Judged, title: &str) -> String {
-    let Some(board) = judged
+/// What a picture is drawn from.
+pub struct Drawn<'a> {
+    pub laid: &'a Drawing,
+    pub fill: &'a [Fill],
+    pub copper: &'a BoardCopper,
+    pub open_ends: &'a [(Pt, Pt)],
+    pub gate_at: &'a [Pt],
+}
+
+impl<'a> From<&'a Judged> for Drawn<'a> {
+    fn from(judged: &'a Judged) -> Self {
+        Self {
+            laid: &judged.laid,
+            fill: &judged.fill,
+            copper: &judged.laid_copper,
+            open_ends: &judged.open_ends,
+            gate_at: &judged.gate_at,
+        }
+    }
+}
+
+/// `drawn` as SVG text; `title` heads it.
+pub fn draw(drawn: &Drawn, title: &str) -> String {
+    let Some(board) = drawn
         .laid
         .board_page_index()
-        .and_then(|page| judged.laid.pages[page].board.as_ref())
+        .and_then(|page| drawn.laid.pages[page].board.as_ref())
     else {
         return String::new();
     };
     // Bounds: the outline and everything on or off it (a pad off the
     // board is a reason it didn't route).
     let mut points: Vec<Pt> = board.outline.clone();
-    points.extend(judged.laid_copper.pads.iter().map(|p| p.center));
+    points.extend(drawn.copper.pads.iter().map(|p| p.center));
     points.extend(board.tracks.iter().flat_map(|t| t.points.iter().copied()));
     if points.is_empty() {
         points.push(Pt::new(0.0, 0.0));
@@ -154,7 +177,7 @@ pub fn draw(judged: &Judged, title: &str) -> String {
     }
 
     // The fill, faint, bottom first.
-    let mut fills: Vec<_> = judged.fill.iter().collect();
+    let mut fills: Vec<_> = drawn.fill.iter().collect();
     fills.sort_by_key(|f| depth(f.layer));
     for fill in fills {
         let (colour, _) = layer_style(fill.layer);
@@ -182,7 +205,7 @@ pub fn draw(judged: &Judged, title: &str) -> String {
     }
 
     // Pads.
-    for pad in judged.laid_copper.pads.iter().filter(|p| !p.unplated) {
+    for pad in drawn.copper.pads.iter().filter(|p| !p.unplated) {
         let fill = if pad.drill.is_some() {
             "#a08850"
         } else if pad.bottom {
@@ -217,7 +240,7 @@ pub fn draw(judged: &Judged, title: &str) -> String {
             );
         }
     }
-    for pad in judged.laid_copper.pads.iter().filter(|p| p.unplated) {
+    for pad in drawn.copper.pads.iter().filter(|p| p.unplated) {
         let (x, y) = at(pad.hole);
         let r = pad.drill.unwrap_or(pad.radius * 2.0) / 2.0;
         let _ = writeln!(
@@ -238,14 +261,14 @@ pub fn draw(judged: &Judged, title: &str) -> String {
     }
 
     // What's wrong: open connections, gate problems.
-    for &(a, b) in &judged.open_ends {
+    for &(a, b) in drawn.open_ends {
         let ((x1, y1), (x2, y2)) = (at(a), at(b));
         let _ = writeln!(
             svg,
             r##"<line x1="{x1:.3}" y1="{y1:.3}" x2="{x2:.3}" y2="{y2:.3}" stroke="#e00000" stroke-width="0.15"/>"##
         );
     }
-    for &p in &judged.gate_at {
+    for &p in drawn.gate_at {
         let (x, y) = at(p);
         let _ = writeln!(
             svg,

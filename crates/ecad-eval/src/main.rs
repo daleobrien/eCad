@@ -47,6 +47,10 @@
 //!   router, in this process and with no corpus, and prints a table per
 //!   family; `--list` only names them.
 //!
+//! - `ecad-eval neat <run> [--slide <n>]` measures the boards a run kept
+//!   (`run --keep`) for neatness again (`docs/neat_plan.md`), or writes them
+//!   as run `<n>` with their free pieces slid at random.
+//!
 //! `--settings` is routing's tuning for the run (`ecad_core::tuning`, E3):
 //! a JSON file naming only what it changes; `run` records what it changes
 //! in `run.json` and gives the file to each child, which sets it before
@@ -102,8 +106,9 @@ fn main() -> Result<()> {
         ("baseline", [run]) => commands::compare::write_baseline(run, &flags),
         ("split", []) => commands::split::write_splits(&flags),
         ("tune", []) => commands::tune::tune(&flags),
+        ("neat", [run]) => commands::neat::neat(run, &flags),
         ("cases", []) => cases::run::cases(&flags),
-        ("one" | "run" | "compare" | "baseline" | "split" | "tune" | "cases", _) => {
+        ("one" | "run" | "compare" | "baseline" | "split" | "tune" | "cases" | "neat", _) => {
             bail!("{command}: wrong arguments {positional:?}\n{USAGE}")
         }
         _ => bail!("no command {command:?}\n{USAGE}"),

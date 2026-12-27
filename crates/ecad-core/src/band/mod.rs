@@ -10,7 +10,7 @@ mod tests;
 mod turns;
 
 pub use funnel::pull;
-pub(crate) use turns::fewer_turns;
+pub(crate) use turns::{fewer_turns, turns};
 
 use serde::{Deserialize, Serialize};
 

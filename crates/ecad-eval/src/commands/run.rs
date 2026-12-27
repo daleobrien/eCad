@@ -79,7 +79,11 @@ pub fn run(flags: &Flags) -> Result<()> {
         for entry in std::fs::read_dir(&out)?.flatten() {
             let path = entry.path();
             let ours = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                n == "notes" || n == "svg" || n == "repeat.txt" || n.starts_with("results")
+                n == "notes"
+                    || n == "svg"
+                    || n == "boards"
+                    || n == "repeat.txt"
+                    || n.starts_with("results")
             });
             if ours && path.is_dir() {
                 std::fs::remove_dir_all(&path)?;
@@ -200,6 +204,9 @@ pub fn run(flags: &Flags) -> Result<()> {
                     .arg(&out)
                     .args(budget.args())
                     .args(board.args());
+                if flags.has("keep") {
+                    command.arg("--keep");
+                }
                 if let Some(corpus) = &corpus {
                     command.arg("--corpus").arg(corpus);
                 }

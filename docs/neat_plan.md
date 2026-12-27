@@ -16,8 +16,9 @@ Two gaps in the measure were then closed and N2 run again
 10 new pairs a person chose after every time they could tell.
 
 **N3 was tried (2026-12-28) and its gate failed**: groups moved as one read under
-1% neater than N2, and 5% was asked. The work stops here.
-See [N3](#n3-groups) and [N2](#n2-slides-and-flips).
+1% neater than N2, and 5% was asked. N4's
+tie-break was tried after it and failed too: boards are hardly ever as good as
+each other. See [N3](#n3-groups), [N4](#n4-neatness-between-whole-boards) and [N2](#n2-slides-and-flips).
 
 It's built to be stopped early: N1 changes no copper, and says whether neatness
 can be measured and whether there's enough free play to be worth using.
@@ -385,6 +386,32 @@ different ways round a part into a bus. Choosing between boards can.
 - CPU ratio at most 1.10 for either.
 
 If only the tie-break passes, keep that and leave the choice out of the app.
+
+**The tie-break was tried 2026-12-28, and its gate failed**, so it isn't on
+`main`; the code is on the branch `n4-ties`. The allowance isn't started.
+
+`improve` on `core`, 1,000 steps, 52 boards, with and without it at the same time:
+
+| | Asked | Found |
+|---|---|---|
+| Neatness ratio | under 1 | **1.000**: failed |
+| Boards changed | | 2, both a hair less neat (0.3% and under 0.1%) |
+| Open and quality ratios | at most 1 | nothing worse on any board |
+| CPU ratio | 1.10 | 0.99 |
+
+- **Boards are hardly ever as good as each other.** On 12 of the quicker boards,
+  about 1,000 boards were compared: 20 were within what `beats` takes for
+  rounding, 8 no worse at all, and 4 of those neater, all on one board.
+- **Route's ways never tie**: none in 12 boards of 6 to 16 ways each, so
+  `best_first` was left alone.
+- **It judges before the tidying.** The neater of two boards as routed isn't always
+  the neater once N2 is done with both, which is how two came out less neat.
+- **It mustn't steer the search.** Taking a tie as the board to go on from changed 7 of 26
+  `quick` boards, 6 of them less neat and 3 more connections open in all. The
+  figures above are with it choosing only what's handed over.
+- **For the allowance**: it would have boards to choose between, but it would have
+  to neaten each before judging it, and choose only what's handed over.
+- **Not done:** `thorough`, which compares more boards but by the same rule.
 
 ## Left out
 

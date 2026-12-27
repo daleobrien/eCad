@@ -205,8 +205,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   neatness, checked against designers' boards; then bends slid and flipped;
   then groups of tracks; then neatness between whole boards, as a choice. Each
   step has a gate and stops the work if it fails. (N1, the measure, is done, its
-  gate only just passed; N2, bends slid and flipped, is done; N3, groups, missed
-  its gate and is left out, so it stops there.) The plan is
+  gate only just passed; N2, bends slid and flipped, is done; N3, groups, and
+  N4's tie-break missed their gates and are left out.) The plan is
   [`neat_plan.md`](neat_plan.md).
 
 ## Later

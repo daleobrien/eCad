@@ -1247,3 +1247,9 @@ Entries up to 2026-12-19 are in
 - Groups of neighbours turned, lined up and spread together read 0.9% neater than N2 on `core` (ratio 0.991, one board less neat); the gate asks 5%. It's on the branch `n3-groups`, not `main`, and the plan stops there. With nothing in their way at all they'd gain 7.5%, so better moves of this kind wouldn't pass either.
 - Kept: `ecad-eval neat <run> --neaten <n>` lays a run's kept boards more neatly without routing them again (`suggest::laid_neatly`), which tries a change to the pass in a minute. It gives the neatness the full run did.
 - No saved field. Tests: `suggest/improve/neaten/tests.rs`.
+
+### 2026-12-28 — N4: neatness as a tie-break between boards, tried and left out
+
+- Of two boards as good as each other, Improve and breeding handed over the neater. On `core`, 50 of 52 boards came out the same and two a hair less neat (ratio 1.000; the gate asks under 1). Boards are hardly ever exactly as good, and Route's ways never were. It's on the branch `n4-ties`, not `main`.
+- The allowance, N4's other half, isn't started. What this says about it is in `neat_plan.md`.
+- Nothing in the code changed.

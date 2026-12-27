@@ -30,8 +30,8 @@ pub use crate::request::{diagnose, setup, MoveFix, Request, Setup, Why};
 pub use bus::{bus_bundles, suggest_bus, Bused, BUS_LEAST, BUS_TRUNK_LEAST};
 pub use candidates::{
     best_first, candidates_among, candidates_each, candidates_every, candidates_every_from,
-    candidates_using, figures_of, ways_tried, Candidate, Resume, BUS_SHARE, MCTS_SHARE, MEND_SHARE,
-    PATHFINDER_SHARE,
+    candidates_using, figures_of, lay_best_again, ways_tried, Candidate, Resume, BUS_SHARE,
+    MCTS_SHARE, MEND_SHARE, PATHFINDER_SHARE, RE_LAY_SHARE,
 };
 pub use improve::{
     breed, improve, improve_steps, scope_steps, shorten_steps, suggestions_with_fewer_turns,

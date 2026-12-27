@@ -29,9 +29,12 @@
 //! search** ([`super::suggest_mcts`]). [`best_first`] puts candidates best
 //! first. A way that leaves fewer open than those before it is mended as
 //! soon as it's found ("… · Mended", [`super::mend`]): what it left open, the
-//! pours it cut among them, routed on the board as it left it.
+//! pours it cut among them, routed on the board as it left it. Last, where
+//! the best way still leaves some open, the best few have their own routes
+//! taken up to make room for those and laid again, and the best of that is
+//! kept ("… · Re-laid", [`lay_best_again`]).
 //!
-//! All but Tree search, which starts from what the others found, run at
+//! All but those last two, which start from what the others found, run at
 //! the same time ([`super::crew`]).
 
 use std::collections::{HashMap, HashSet};
@@ -76,8 +79,17 @@ pub const MCTS_SHARE: usize = 4;
 /// all: about what it takes, over all the ways mended.
 pub const MEND_SHARE: usize = 1;
 
+/// How many ways' worth of steps laying the best way again counts for the
+/// progress in Best of all: about what it takes.
+pub const RE_LAY_SHARE: usize = 1;
+
 /// What a mended way's name ends with.
 const MENDED: &str = " \u{b7} Mended";
+
+/// What's added to the name of a way laid again round what it left open,
+/// and what's after that when it was stopped part way.
+const RE_LAID: &str = " \u{b7} Re-laid";
+const IN_PART: &str = " in part";
 
 /// One way of routing the connections asked for, and how it scores.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,9 +166,14 @@ impl Candidate {
         }
     }
 
-    /// Whether it's another way mended ([`super::mend`]).
+    /// Whether it's another way mended ([`super::mend`]), or laid again.
     fn is_mended(&self) -> bool {
-        self.name.ends_with(MENDED)
+        self.name.ends_with(MENDED) || self.is_re_laid()
+    }
+
+    /// Whether it's another way laid again ([`lay_best_again`]).
+    fn is_re_laid(&self) -> bool {
+        self.name.contains(RE_LAID)
     }
 
     /// What it costs: rules broken, then open once the pours are filled,
@@ -292,8 +309,8 @@ pub fn candidates_every(
 /// Where a stopped [`candidates_every`] run got to, to carry on from: the
 /// ways it found and how many of its stages it finished. A stage is one
 /// engine with one order (with its rip-up twin), then Bus, PathFinder
-/// (second with many connections) and Tree search; a stage cut short is run
-/// again from its start.
+/// (second with many connections), Tree search and laying the best way
+/// again; a stage cut short is run again from its start.
 #[derive(Clone, Debug, Default)]
 pub struct Resume {
     pub found: Vec<Candidate>,
@@ -336,8 +353,9 @@ pub fn candidates_every_from(
 /// How many ways [`candidates_among`] (or with `every`,
 /// [`candidates_every`]) tries with `engines` on a board of `layers`. With
 /// `every`, each way has a rip-up twin, so counts twice, and Bus,
-/// PathFinder, Tree search and mending count [`BUS_SHARE`],
-/// [`PATHFINDER_SHARE`], [`MCTS_SHARE`] and [`MEND_SHARE`].
+/// PathFinder, Tree search, mending and laying the best again count
+/// [`BUS_SHARE`], [`PATHFINDER_SHARE`], [`MCTS_SHARE`], [`MEND_SHARE`] and
+/// [`RE_LAY_SHARE`].
 pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bool) -> usize {
     let mut n = 0;
     for (e, engine) in engines.iter().enumerate() {
@@ -348,7 +366,7 @@ pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bo
         }
     }
     if every {
-        n += BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE + MEND_SHARE;
+        n += BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE + MEND_SHARE + RE_LAY_SHARE;
     }
     n
 }
@@ -599,6 +617,29 @@ impl Listener<'_> {
         true
     }
 
+    /// The last stage: the best ways laid again round what they leave open
+    /// ([`lay_best_again`]), and the rest of the steps it counts for
+    /// `connections`; whether it got to its end.
+    fn lay_best_again(&mut self, connections: usize) -> bool {
+        let mut made = 0;
+        if let Some((mender, steer)) = &mut self.mender {
+            let each = &mut self.each;
+            let mut counted = || {
+                made += 1;
+                each()
+            };
+            let with = (mender, *steer);
+            let (again, ended) = best_again(with, &mut self.judge, &self.out, &mut counted);
+            if let Some(again) = again {
+                keep(&mut self.out, self.done, again);
+            }
+            if !ended {
+                return false;
+            }
+        }
+        (made..RE_LAY_SHARE * connections).all(|_| self.hear(STEP))
+    }
+
     /// Whether a way routed everything and broke no rule.
     fn clean(&self) -> bool {
         self.out
@@ -645,14 +686,7 @@ fn ways(
         every,
         push,
     };
-    // Maze mends, where it's among the engines: what's left is mostly short
-    // hops in tight places.
-    let maze = engines.iter().find(|e| e.id() == MAZE.id());
-    let steer = Steer {
-        engine: maze.or(engines.first()).copied(),
-        push,
-        ..Steer::default()
-    };
+    let steer = mending_steer(engines, push);
     let mut listener = Listener {
         judge: Judge::new(drawing, footprints),
         mender: every.then(|| (Mender::new(drawing, footprints, wanted), steer)),
@@ -750,9 +784,111 @@ fn ways(
         }
         true
     });
-    if !ended || !every || tree_search <= from.stages {
+    if !ended || !every {
         return listener.out;
     }
+    if tree_search > from.stages {
+        if !search_tree(&task, &mut listener) {
+            return listener.out;
+        }
+        finished(tree_search);
+    }
+    if tree_search + 1 > from.stages && listener.lay_best_again(wanted.len()) {
+        finished(tree_search + 1);
+    }
+    listener.out
+}
+
+/// The engine to mend with: Maze, where it's among `engines`, as what's
+/// left is mostly short hops in tight places.
+fn mending_steer<'a>(
+    engines: &[&'static dyn RouteEngine],
+    push: Option<&'a Pushable>,
+) -> Steer<'a> {
+    let maze = engines.iter().find(|e| e.id() == MAZE.id());
+    Steer {
+        engine: maze.or(engines.first()).copied(),
+        push,
+        ..Steer::default()
+    }
+}
+
+/// The best `tuning.best.take_up_ways` of `found` (ways
+/// [`candidates_every`] found of routing `wanted` on the board in
+/// `drawing`), each with its own routes taken up to make room for what it
+/// leaves open, and laid again: the best of those, or `None` when none
+/// leaves fewer open than the best of `found`. It's the end of a run let
+/// run; this is for one stopped before it. Stopped by `go_on` itself, it
+/// keeps what it had gained.
+pub fn lay_best_again(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    wanted: &[(End, End)],
+    engines: &[&'static dyn RouteEngine],
+    found: &[Candidate],
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<Candidate> {
+    let mut mender = Mender::new(drawing, footprints, wanted);
+    let mut judge = Judge::new(drawing, footprints);
+    let steer = mending_steer(engines, None);
+    best_again((&mut mender, steer), &mut judge, found, go_on).0
+}
+
+/// [`lay_best_again`], and whether it got to its end.
+fn best_again(
+    (mender, steer): (&mut Mender<'_>, Steer<'_>),
+    judge: &mut Judge<'_>,
+    found: &[Candidate],
+    go_on: &mut dyn FnMut() -> bool,
+) -> (Option<Candidate>, bool) {
+    // Not from one laid again in part before a stop: carried on, a run
+    // finds what one let run does. Nor from one that was mended: that is.
+    let mended = |c: &Candidate| {
+        let name = format!("{}{MENDED}", c.name);
+        found.iter().any(|o| o.name == name)
+    };
+    let ways: Vec<&Candidate> = best_first(found)
+        .into_iter()
+        .map(|i| &found[i])
+        .filter(|c| !c.is_re_laid() && !mended(c))
+        .collect();
+    let Some(first) = ways.first() else {
+        return (None, true);
+    };
+    let mut least = (first.clashes, first.open);
+    let mut best = None;
+    for way in ways.iter().take(tuning::current().best.take_up_ways) {
+        if least.1 == 0 {
+            break;
+        }
+        let (suggestions, ended) = mender.take_up(&way.suggestions, steer, go_on);
+        let part = if ended { "" } else { IN_PART };
+        if let Some(suggestions) = suggestions {
+            let again = judge.score(&format!("{}{RE_LAID}{part}", way.name), suggestions);
+            if (again.clashes, again.open) < least {
+                least = (again.clashes, again.open);
+                best = Some(again);
+            }
+        }
+        if !ended {
+            return (best, false);
+        }
+    }
+    (best, true)
+}
+
+/// Tree search, the stage after those that run at the same time, and what
+/// steps it and mending leave; whether it got to its end.
+fn search_tree(task: &Task<'_>, listener: &mut Listener<'_>) -> bool {
+    let Task {
+        drawing,
+        footprints,
+        board,
+        wanted,
+        engines,
+        push,
+        ..
+    } = *task;
     // Tree search, only where no way routed everything cleanly and the
     // order decided something: a connection the best way left unrouted,
     // another way routed.
@@ -782,19 +918,16 @@ fn ways(
             },
         );
         let Some(found) = found else {
-            return listener.out;
+            return false;
         };
         if found.rollouts > 0 && !listener.keep("Tree search", found.suggestions) {
-            return listener.out;
+            return false;
         }
     }
     // Mending may take more than its share, out of what Tree search left.
     let all = share + MEND_SHARE * wanted.len();
     let left = all.saturating_sub(made + listener.mending);
-    if (0..left).all(|_| listener.hear(STEP)) {
-        finished(tree_search);
-    }
-    listener.out
+    (0..left).all(|_| listener.hear(STEP))
 }
 
 /// Whether the best of `out` (by [`best_first`]) left a connection

@@ -494,7 +494,8 @@ fn a_thorough_run_stopped_anywhere_carries_on() {
     assert_eq!(same(&whole), same(&one));
 
     let mut seen = HashSet::new();
-    for most in (1..whole.routings).step_by(3) {
+    // Improve's stage can be as short as two steps.
+    for most in (1..whole.routings).step_by(2) {
         let (part, kept) = thoroughly(&bare, &footprints, (3, most), None);
         assert!(part.stopped);
         assert!(kept.routings() <= part.routings);

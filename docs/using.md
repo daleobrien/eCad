@@ -1588,9 +1588,14 @@ the same control: a grey strip with the chosen option raised in white.
   ("… · Mended"): the pours are filled again and what's still open is routed
   round it. That shows as a way of its own, only when it leaves fewer open,
   and may have more connections than you asked for, as it counts those a pour
-  joined before. The ways are worked out at the
-  same time, on as many processor cores as there are, all but Tree search,
-  which starts from what the others found. While it runs, <a id="how-its-going"></a>**how it's going**
+  joined before. Last, if the
+  best way still leaves some open, the best three each have the routes they laid
+  in the way of those taken up and laid again round them, as for rip-up. The
+  best of that shows as one more way ("… · Re-laid"), only when it leaves fewer
+  open. Stop during it and what it had gained so far is
+  kept ("… · Re-laid in part"). The ways are worked out at the
+  same time, on as many processor cores as there are, all but Tree search and
+  Re-laid, which start from what the others found. While it runs, <a id="how-its-going"></a>**how it's going**
   stands where the button was: a bar that fills with every connection routed
   (it jumps ahead at a way that was already done), a line that steps down
   each time a better way is found, how many connections the best way leaves

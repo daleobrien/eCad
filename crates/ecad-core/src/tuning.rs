@@ -17,7 +17,7 @@
 //! - Memo and table sizes (`SPACES_KEPT`, `MARK_KEYS`): they change speed,
 //!   not the copper.
 //! - Shares of the progress bar (`BUS_SHARE`, `MCTS_SHARE`, `MEND_SHARE`,
-//!   `PATHFINDER_SHARE`) and limits of
+//!   `PATHFINDER_SHARE`, `RE_LAY_SHARE`) and limits of
 //!   ways the eval's routers don't run alone: the bus (`BUS_SPARE`,
 //!   `MIDDLE_LEAST`, `SIDE_CLEAR`, `BUS_LEAST`, `BUS_TRUNK_LEAST`), Sketch
 //!   (`SLACK`, `SPREAD`), Paint's guide (`PULL`, `MOST`, `OFF_PAINT`),
@@ -251,6 +251,13 @@ pub struct Best {
     /// The most times what a way leaves open is routed again in Best of all
     /// (`suggest::mend`); 0 for never.
     pub mend_rounds: usize,
+    /// The most times one of the best ways' own routes are taken up, at
+    /// the end of Best of all, to make room for what it leaves open; 0 for
+    /// never.
+    pub take_up_rounds: usize,
+    /// How many ways, the best first, have that done: one that leaves a few
+    /// more open can have more room to make.
+    pub take_up_ways: usize,
 }
 
 impl Default for Best {
@@ -263,6 +270,8 @@ impl Default for Best {
             mcts_stuck: 3,
             mcts_reach: 3.0,
             mend_rounds: 3,
+            take_up_rounds: 3,
+            take_up_ways: 3,
         }
     }
 }
@@ -507,7 +516,7 @@ mod tests {
             (200, 200, 64)
         );
         assert_eq!((b.mcts_stuck, b.mcts_c, b.mcts_reach), (3, 0.7, 3.0));
-        assert_eq!(b.mend_rounds, 3);
+        assert_eq!((b.mend_rounds, b.take_up_rounds, b.take_up_ways), (3, 3, 3));
         assert_eq!(t.push.toll, 4.0);
         let i = &t.improve;
         assert_eq!((i.swaps, i.paired, i.worst), (12, 4, 8));

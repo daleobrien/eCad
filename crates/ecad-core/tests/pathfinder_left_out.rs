@@ -45,7 +45,9 @@ fn pathfinder_is_dropped_when_it_routes_fewer_than_another_way() {
     };
     // Its steps are counted all the same, so progress gets to the end.
     let all = ways_tried(board_of(&drawing), &engines, true) * wanted.len();
-    assert_eq!(every(None), (all, false));
+    // Laying the best way again may take more than its share.
+    let (steps, kept) = every(None);
+    assert!(steps >= all && !kept, "{steps} of {all}");
     // Pushing might route what its rounds can't: it's kept.
     // With it, Tree search leaves no steps over for what mending takes past
     // its share, so there may be more.

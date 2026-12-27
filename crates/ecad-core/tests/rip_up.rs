@@ -19,7 +19,7 @@ use ecad_core::footprint::Footprint;
 use ecad_core::model::{Drawing, Size};
 use ecad_core::suggest::{
     best_first, candidates_every, put, suggest_rip_up, ways_tried, Suggestion, BUS_SHARE,
-    MCTS_SHARE, MEND_SHARE, PATHFINDER_SHARE,
+    MCTS_SHARE, MEND_SHARE, PATHFINDER_SHARE, RE_LAY_SHARE,
 };
 use ecad_core::topo::{Map, NoWay, Plan, Steer};
 use ecad_core::{Board, CopperLayer, Pt};
@@ -296,7 +296,7 @@ fn ways_tried_counts_rip_up_ways() {
             .count();
         assert_eq!(
             ways_tried(board, &engines, true),
-            2 * pairs + BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE + MEND_SHARE
+            2 * pairs + BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE + MEND_SHARE + RE_LAY_SHARE
         );
         let one: [&'static dyn RouteEngine; 1] = [&TOPOLOGICAL];
         assert_eq!(
@@ -306,6 +306,7 @@ fn ways_tried_counts_rip_up_ways() {
                 + PATHFINDER_SHARE
                 + MCTS_SHARE
                 + MEND_SHARE
+                + RE_LAY_SHARE
         );
     }
 }

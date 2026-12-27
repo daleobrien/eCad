@@ -6,9 +6,9 @@
 use ecad_core::engine::{engines, Demand, RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::model::Drawing;
 use ecad_core::suggest::{
-    best_first, breed, candidates_every, improve, lay, suggest_negotiated, suggest_steered,
-    suggestions_with_fewer_turns, thorough, ways_tried, BoardScore, Breed, Candidate, CrossTrials,
-    Effort, Improve, Improved, Start, Suggestion, Thorough,
+    best_first, breed, candidates_every, improve, lay, lay_best_again, suggest_negotiated,
+    suggest_steered, suggestions_with_fewer_turns, thorough, ways_tried, BoardScore, Breed,
+    Candidate, CrossTrials, Effort, Improve, Improved, Start, Suggestion, Thorough,
 };
 use ecad_core::topo::Steer;
 use std::time::{Duration, Instant};
@@ -417,7 +417,7 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
     let (suggestions, ways) = match router {
         Router::Route | Router::CrossTrials => {
             let all: Vec<&'static dyn RouteEngine> = engines().to_vec();
-            let found = candidates_every(
+            let mut found = candidates_every(
                 drawing,
                 footprints,
                 wanted,
@@ -426,6 +426,16 @@ pub fn route(router: Router, board: &Ready, budget: &crate::result::Budget) -> R
                 &mut || budget.go_on(),
                 &mut |_| {},
             );
+            // Stopped, it hasn't got to its last stage, which the app's
+            // Route always does: that has a tenth as many steps again.
+            if budget.stopped {
+                budget.most += budget.most / 10;
+                budget.stopped = false;
+                let go_on = &mut || budget.go_on();
+                let again = lay_best_again(drawing, footprints, wanted, &all, &found, go_on);
+                found.extend(again);
+                budget.stopped = true;
+            }
             if router == Router::CrossTrials {
                 crossing = cross_trials(board, &found);
             }

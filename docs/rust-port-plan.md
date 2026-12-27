@@ -1191,3 +1191,14 @@ Entries up to 2026-12-19 are in
 - Measured with Route on `core`, 5,000 steps, M3 Pro (`stub-core` → `fine-core`), 52 boards: 178 → 139 open, 11 better and 3 worse by one each (`laptop__keyboard`, `soleil`, `door_bell`; not looked into), 29 → 33 with nothing open, no rules broken. CPU 5,379 → 5,495 s (2% more; the most on one board 1.25 times), vias 5,076 → 5,248. The slack changes most boards' copper a little: 6 of 52 are the same.
 - Not run: `train`, Improve and Combine, and `baseline.json`.
 - No saved field. Tests: `tests/narrow_ends.rs`, a hop between two rows of pins, laid and moved, and a gap exactly a track's size at 12 places.
+
+### 2026-12-27 — Route lays its best ways again round what they leave open
+
+- What mending still left open was mostly crowding beside a pad, often by the way's own routes, which mending can't take up: to it they're copper already on the board. Now, as Route's last stage, the best `best.take_up_ways` (3) ways each have the routes in the way of what's open taken up and laid again, up to `best.take_up_rounds` (3) times while that leaves fewer open (`suggest/rip_up.rs`, `take_up`; `Mender::take_up`; `candidates.rs`, `lay_best_again`). The best of that is kept as one more way ("… · Re-laid") when it leaves fewer open than any other. It's left out when the best way has nothing open.
+- Stopped part way, what it had gained is kept ("… · Re-laid in part"); carried on, the stage runs again from its start. It counts as one way's steps (`RE_LAY_SHARE`) and may take more.
+- Measured with Route on `core`, 5,000 steps, M3 Pro (`fine-core` → `relay3-core`), 52 boards: 139 → 77 open, 17 better and none worse, 33 → 42 with nothing open, no rules broken. CPU 5,495 → 6,762 s (23% more; four boards are over 1.5 times, the most `Mitayi-Pico` at 1.80), vias 5,248 → 5,612.
+- The eval gives a Route run stopped by its budget a tenth as many steps again for this stage, as the app's Route always gets to it. Six of the 17 better boards were stopped so, and have 29 of the 62 connections gained: some of that is the extra steps. The other 33 are at the same budget.
+- How many ways, on seven crowded boards: none 43 open and 590 s of CPU, three 17 and 750 s, eight 14 and 1,152 s.
+- Tried and dropped, on up to nine crowded boards: pushing the way's own copper aside, alone (one or two boards better, by a few) or with taking up (no better but for two more on one board). Going over every way, not the best few: as good, but on `zx-multisound` it used up the steps before the best way was reached, 40 → 69 open.
+- Not run: `train`, Improve and Combine, which start from Route's ways, and `baseline.json`.
+- No saved field. Tests: `suggest/mend.rs`; `improve/tests.rs` stops at every second step, as Improve's stage can be two long.

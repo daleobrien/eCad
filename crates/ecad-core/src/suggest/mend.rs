@@ -8,11 +8,17 @@
 //! routed with rip-up ([`super::suggest_rip_up`]; only what the mending
 //! itself laid is taken up), and again while that leaves fewer open, as
 //! what mends one pour may cut another.
+//!
+//! What's open after that is mostly a pad shut in by the way's own routes.
+//! So the best few are gone over once more at the end, those routes taken
+//! up and laid again too ([`Mender::take_up`]). It takes a good deal
+//! longer, so not every way has it.
 
 use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use super::rip_up::take_up;
 use super::{lay, suggest_rip_up, Suggestion};
 use crate::board_copper::BoardCopper;
 use crate::connections::{Connections, End};
@@ -128,27 +134,86 @@ impl<'a> Mender<'a> {
         if added.is_empty() {
             return Some(None);
         }
-        let group = groups(&copper);
-        let apart = |s: &Suggestion| group.get(&key(&s.from)) != group.get(&key(&s.to));
-        let mut all: Vec<Suggestion> = Vec::new();
-        for s in found.iter().chain(&added) {
-            if s.result.is_ok() {
-                all.push(s.clone());
-            }
-        }
-        // The latest reason first, then a way's own for the rest.
-        let not = found.iter().filter(|s| s.result.is_err());
-        for s in failed.iter().chain(not).filter(|s| apart(s)) {
-            let same = |o: &Suggestion| {
-                let ends = (key(&o.from), key(&o.to));
-                ends == (key(&s.from), key(&s.to)) || ends == (key(&s.to), key(&s.from))
-            };
-            if !all.iter().any(same) {
-                all.push(s.clone());
-            }
-        }
-        Some(Some(all))
+        let ways: Vec<Suggestion> = laid_of(found).chain(laid_of(&added)).collect();
+        failed.extend(found.iter().filter(|s| s.result.is_err()).cloned());
+        Some(Some(with_reasons(&copper, ways, &failed)))
     }
+
+    /// `found`, a way's suggestions, with what it leaves open routed by
+    /// taking up the way's own routes that are in its way and laying them
+    /// again ([`super::rip_up::take_up`]), up to
+    /// `tuning.best.take_up_rounds` times while that leaves fewer open;
+    /// `None` when it never does. And whether it got to its end: stopped by
+    /// `go_on`, what it had gained is kept.
+    pub fn take_up(
+        &mut self,
+        found: &[Suggestion],
+        steer: Steer<'_>,
+        go_on: &mut dyn FnMut() -> bool,
+    ) -> (Option<Vec<Suggestion>>, bool) {
+        let mut ways: Vec<Suggestion> = laid_of(found).collect();
+        let mut drawing = self.drawing.clone();
+        lay(&mut drawing, &ways);
+        let mut copper = self.copper(&drawing);
+        let mut open = self.open(&copper);
+        let mut failed: Vec<Suggestion> = Vec::new();
+        let (mut better, mut ended) = (false, true);
+        for _ in 0..tuning::current().best.take_up_rounds {
+            if open.is_empty() || !ended {
+                break;
+            }
+            let (tried, to_end) = take_up(
+                self.drawing,
+                self.footprints,
+                &self.netlist,
+                &ways,
+                &open,
+                steer,
+                go_on,
+            );
+            ended = to_end;
+            let (laid, not): (Vec<_>, Vec<_>) = tried.into_iter().partition(|s| s.result.is_ok());
+            let mut next = self.drawing.clone();
+            lay(&mut next, &laid);
+            let next_copper = self.copper(&next);
+            let left = self.open(&next_copper);
+            if left.len() >= open.len() {
+                break;
+            }
+            (ways, copper, open, failed) = (laid, next_copper, left, not);
+            better = true;
+        }
+        failed.extend(found.iter().filter(|s| s.result.is_err()).cloned());
+        let told = better.then(|| with_reasons(&copper, ways, &failed));
+        (told, ended)
+    }
+}
+
+/// Those of `found` that have a way.
+fn laid_of(found: &[Suggestion]) -> impl Iterator<Item = Suggestion> + '_ {
+    found.iter().filter(|s| s.result.is_ok()).cloned()
+}
+
+/// `ways`, and after them why there's none for each connection in `failed`
+/// that's still apart in `copper`: the first reason there for each.
+fn with_reasons(
+    copper: &BoardCopper,
+    ways: Vec<Suggestion>,
+    failed: &[Suggestion],
+) -> Vec<Suggestion> {
+    let group = groups(copper);
+    let apart = |s: &Suggestion| group.get(&key(&s.from)) != group.get(&key(&s.to));
+    let mut all = ways;
+    for s in failed.iter().filter(|s| apart(s)) {
+        let same = |o: &Suggestion| {
+            let ends = (key(&o.from), key(&o.to));
+            ends == (key(&s.from), key(&s.to)) || ends == (key(&s.to), key(&s.from))
+        };
+        if !all.iter().any(same) {
+            all.push(s.clone());
+        }
+    }
+    all
 }
 
 /// The piece of copper each pad is on.
@@ -164,7 +229,7 @@ mod tests {
     use crate::board::{CopperLayer, Zone};
     use crate::engine::MAZE;
     use crate::suggest::breaks::tests::{bare, board, walled};
-    use crate::suggest::candidates::Judge;
+    use crate::suggest::candidates::{lay_best_again, Candidate, Judge};
     use crate::suggest::suggest;
 
     fn maze() -> Steer<'static> {
@@ -218,5 +283,86 @@ mod tests {
         let mut mender = Mender::new(&drawing, &footprints, &all);
         let mended = mender.mend(&found, maze(), &mut || true).unwrap();
         assert_eq!(mended.expect("the other").len(), 2);
+    }
+    #[test]
+    fn a_ways_own_route_shutting_another_in_is_laid_again() {
+        // One layer, and one net laid as a wall the other can't pass.
+        let (mut drawing, footprints) = bare();
+        board(&mut drawing).layer_count = 1;
+        let wanted = pairs(&drawing, &footprints);
+        let round = suggest(&drawing, &footprints, &wanted);
+        let mut shut = walled(&mut drawing, &round);
+        shut.truncate(1);
+        let mut judge = Judge::new(&drawing, &footprints);
+        assert_eq!(judge.score("shut", shut.clone()).open, 1);
+
+        // Mending leaves the wall where it is, so finds no way.
+        let mut mender = Mender::new(&drawing, &footprints, &wanted);
+        assert_eq!(mender.mend(&shut, maze(), &mut || true), Some(None));
+        let mut steps = 0_usize;
+        let (again, ended) = mender.take_up(&shut, maze(), &mut || {
+            steps += 1;
+            true
+        });
+        assert!(ended && steps > 0);
+        let again = judge.score("again", again.expect("room for it"));
+        assert_eq!((again.clashes, again.open, again.routed), (0, 0, 2));
+
+        // Stopped at any step, it has all it had or more, and says so.
+        for most in 0..steps {
+            let mut left = most;
+            let (part, ended) = mender.take_up(&shut, maze(), &mut || {
+                left = left.saturating_sub(1);
+                left > 0
+            });
+            assert!(!ended);
+            if let Some(part) = part {
+                let part = judge.score("part", part);
+                assert_eq!((part.clashes, part.open), (0, 0));
+            }
+        }
+        // With nothing open there's nothing to do.
+        assert_eq!(mender.take_up(&round, maze(), &mut || true), (None, true));
+    }
+
+    #[test]
+    fn the_best_ways_are_laid_again_and_the_best_of_that_kept() {
+        let (mut drawing, footprints) = bare();
+        board(&mut drawing).layer_count = 1;
+        let wanted = pairs(&drawing, &footprints);
+        let round = suggest(&drawing, &footprints, &wanted);
+        let mut shut = walled(&mut drawing, &round);
+        shut.truncate(1);
+        let mut judge = Judge::new(&drawing, &footprints);
+        let shut = judge.score("Shut", shut);
+        let nothing = judge.score("Nothing", Vec::new());
+        let round = judge.score("Round", round);
+        assert_eq!(round.open, 0);
+        let again = |found: &[Candidate], most: usize| {
+            let mut left = most;
+            let go_on = &mut || {
+                left = left.saturating_sub(1);
+                left > 0
+            };
+            lay_best_again(&drawing, &footprints, &wanted, &[&MAZE], found, go_on)
+        };
+        let both = [nothing, shut.clone()];
+        let laid = again(&both, usize::MAX).expect("room for it");
+        assert_eq!(laid.name, "Shut \u{b7} Re-laid");
+        assert_eq!((laid.clashes, laid.open), (0, 0));
+        // Nothing to add to a way with nothing open, or with no way at all.
+        assert_eq!(again(&[shut.clone(), round], usize::MAX), None);
+        assert_eq!(again(&[], usize::MAX), None);
+        // One laid again before a stop doesn't change what's found after it.
+        let carried_on = again(&[shut.clone(), laid.clone()], usize::MAX);
+        assert_eq!(carried_on.map(|c| (c.name, c.open)), Some((laid.name, 0)));
+
+        // One stopped part way says so, and it's better than what there was.
+        for most in 1..20 {
+            if let Some(part) = again(std::slice::from_ref(&shut), most) {
+                assert!(part.name.starts_with("Shut \u{b7} Re-laid"));
+                assert!(part.open < shut.open);
+            }
+        }
     }
 }

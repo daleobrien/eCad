@@ -134,7 +134,10 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
 - **Budget:** `--steps` (default; about one connection routed per step,
   so runs compare across machines) or `--seconds` (only to set beside
   TraceMaker's 30 s, never to keep or drop a change). Stopped by its
-  budget, a router keeps what it found (`stopped`). Fills aren't in the
+  budget, a router keeps what it found (`stopped`). A `route` run stopped by
+  its budget then has a tenth as many steps again for its last stage, the best
+  ways laid again (`lay_best_again`), as the app's Route always gets to it.
+  Fills aren't in the
   budget. A child is killed at its budget plus 5 minutes.
 - **Judging:** lay the routes on a copy (Improve's board is taken as it
   left it, its pins swapped, and only its new copper measured), refill, count what's open, run

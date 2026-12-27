@@ -52,6 +52,70 @@ pub fn suggest_rip_up(
     Some(pass.into_suggestions())
 }
 
+/// What's `open` on the board in `drawing` once `ways` (all of them laid)
+/// are on it, routed by taking up `ways` too: with narrow ends, as `ways`
+/// may have them. All of them again, in the order they're laid, then those
+/// there's no way for; and whether it got to its end. Stopped by `go_on`,
+/// what it had made room for so far is kept.
+pub(super) fn take_up(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    ways: &[Suggestion],
+    open: &[(End, End)],
+    steer: Steer<'_>,
+    go_on: &mut dyn FnMut() -> bool,
+) -> (Vec<Suggestion>, bool) {
+    let ends = |s: &Suggestion| (s.from.clone(), s.to.clone());
+    let wanted: Vec<(End, End)> = ways.iter().map(ends).chain(open.iter().cloned()).collect();
+    let mut drawing = drawing.clone();
+    super::lay(&mut drawing, ways);
+    let n = wanted.len();
+    let router = Router::new(&drawing, footprints);
+    let nets = match &router {
+        Some(router) => wanted.iter().map(|w| net_of(router.copper(), w)).collect(),
+        None => vec![None; n],
+    };
+    let mut laid: Vec<Option<Laying>> = ways.iter().map(|s| s.result.clone().ok()).collect();
+    laid.resize(n, None);
+    let mut pass = Pass {
+        run: Run {
+            drawing,
+            router,
+            footprints,
+            netlist,
+            pours: Pours::default(),
+            steer: steer.with_full_width(false),
+            wanted: &wanted,
+        },
+        nets,
+        skipped: vec![false; n],
+        laid,
+        failed: vec![None; n],
+        order: (0..ways.len()).collect(),
+    };
+    let mut on = true;
+    for i in ways.len()..n {
+        match pass.run.route(i) {
+            Ok(laying) => {
+                pass.laid[i] = Some(laying);
+                pass.order.push(i);
+            }
+            Err(why) => pass.failed[i] = Some(why),
+        }
+        on = go_on();
+        if !on {
+            break;
+        }
+    }
+    let ended = on && pass.retry(go_on).is_some();
+    // In the order they're laid, as one may end at another's via.
+    let all = pass.suggestions();
+    let laid = pass.order.iter().map(|&i| all[i].clone());
+    let not = all.iter().filter(|s| s.result.is_err()).cloned();
+    (laid.chain(not).collect(), ended)
+}
+
 /// A run of routing `wanted` in turn: its working board, and for each
 /// connection whether the board already joined it, its laying, or why
 /// it failed. [`Pass::first`] is the plain way (as `suggest_steered`, but
@@ -187,7 +251,8 @@ impl<'a> Pass<'a> {
 
     /// Retry each connection that failed, taking up what this run laid in
     /// its way, kept only when all of it routes again. `go_on` is called
-    /// after each try; `None` when that stopped it. How many tries.
+    /// after each try; `None` when that stopped it, with a try cut short
+    /// undone. How many tries.
     pub(crate) fn retry(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<usize> {
         let n = self.failed.len();
         let mut tries = vec![0; n];
@@ -239,10 +304,12 @@ impl<'a> Pass<'a> {
                     }
                 }
                 let mut again = Vec::new();
+                let mut stopped = false;
                 if all {
-                    match self.lay_again(i, &up, go_on)? {
-                        Some(laid) => again = laid,
-                        None => all = false,
+                    match self.lay_again(i, &up, go_on) {
+                        Some(Some(laid)) => again = laid,
+                        Some(None) => all = false,
+                        None => (all, stopped) = (false, true),
                     }
                 }
                 if all {
@@ -256,6 +323,9 @@ impl<'a> Pass<'a> {
                     self.laid = kept_laid;
                 }
                 self.run.pours.changed();
+                if stopped {
+                    return None;
+                }
                 tries[i] += 1;
                 taken += up.len();
                 made += 1;

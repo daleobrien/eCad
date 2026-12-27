@@ -3,7 +3,8 @@
 One order for the work: the schematic (S), the board (P), the routing
 engines and algorithms (R), the window (U), the KiCad import and routing
 evals (K, E), the part store (L), the server (A), the demand map (D),
-breeding boards (G), the web (W) and the starter library (M).
+breeding boards (G), the web (W), the starter library (M) and neat
+tracks (N).
 Stages 1 to 13 are done and their plans deleted (they are in git history, up
 to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) (stopped at D1)
 and [`breeding_plan.md`](breeding_plan.md) (G5: a new baseline) are open, and what's left over is under [Later](#later). What each step
@@ -196,6 +197,15 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   connectors and everyday chips. First the faults in today's library, and
   updates that reach people who already have eCad. The plan is
   [`library_plan.md`](library_plan.md).
+
+## Stage 18: neat tracks
+
+- [ ] **N1–N4:** routed tracks that look cared for where it costs nothing:
+  neighbours that turn together, bends in line, even gaps. First a measure of
+  neatness, checked against designers' boards; then bends slid and flipped;
+  then groups of tracks; then neatness between whole boards, as a choice. Each
+  step has a gate and stops the work if it fails. The plan is
+  [`neat_plan.md`](neat_plan.md).
 
 ## Later
 

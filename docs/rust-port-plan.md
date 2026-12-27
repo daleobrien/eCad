@@ -1160,3 +1160,14 @@ Entries up to 2026-12-19 are in
 - `carrier` (5,000 steps, M3 Pro): Suggest with Maze, killed at 100 s → 15.7 s (12.0 s before custom pads had outlines); Route takes 435 s of CPU (305 s before those) and leaves 14 open, where it left 26.
 - Also measured, on `carrier` and five more large boards: 10,000 and 20,000 steps give the same routing on the five that finished. They run out of things to try after 6,700 to 10,000 steps, so more steps isn't what they need.
 - No saved field. Tests: `pad_polygon.rs`.
+
+### 2026-12-27 — Route mends the pours its tracks cut
+
+- Most of what Route left open on the boards that stuck wasn't a route it failed: on `ghoul` the best way routed 370 of 371 connections and left 58 open. A connection a pour joins at the start isn't asked for, so when a track laid later cut the pour, nothing routed it.
+- A way that leaves fewer open than those before it is now mended (`suggest/mend.rs`, `Mender::mend`): the pours are filled, what's open is routed with Maze and rip-up on the board as the way left it, and again, up to `best.mend_rounds` (3) times, while that leaves fewer. It's kept as a way of its own ("… · Mended") when it leaves fewer open. An engine's plain way isn't mended when its rip-up twin is to come. Tree search starts from the ways not mended.
+- Only connections asked for, or joined when the run began, are mended: with some picked, the others open are left alone. A mended way's suggestions can so be more than were asked for.
+- Mending counts as one way's steps (`MEND_SHARE`), and may take more out of what Tree search leaves; a job's steps done are never shown as more than its total.
+- Measured with Route on `core`, 5,000 steps, M3 Pro, both at once (`mend-core-before`, `mend-core-after`): 412 → 183 open on the 51 boards that finish, 29 better and none worse, 19 → 26 with nothing open, no rules broken. CPU 5,366 → 5,855 s (9% more; the most on one board 1.56 times, `zx-multisound`), vias 5,468 → 4,738, length 3% less. `zx-sizif-128` is killed at 1,500 s either way.
+- Tried and dropped, on the five boards that stuck most: a way out reserved for each fine-pitch pad (a stub held 0.8 mm out of it until its turn). With mending in each, Maze left 166 open with none reserved, 152 with one for every fine pad and 162 with one for only the pads that got stuck; the topological engine 196, 186 and 188. The usual ways, mended, left 105. One with a via beside the pad wasn't tried.
+- Not run: `train`, Improve and Combine, which start from Route's ways, and `baseline.json`.
+- No saved field. Tests: `suggest/mend.rs`, and `tests/pathfinder_left_out.rs` for the steps.

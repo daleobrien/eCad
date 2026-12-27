@@ -138,7 +138,7 @@ fn breaks_of(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Vec<
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::board::{CopperLayer, Track, Via, Zone};
     use crate::connections::Connections;
@@ -148,7 +148,7 @@ mod tests {
     use crate::trim::clear_tracks_and_vias;
 
     /// A board with two connections to route and no tracks.
-    fn bare() -> (Drawing, HashMap<String, Footprint>) {
+    pub fn bare() -> (Drawing, HashMap<String, Footprint>) {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/kicad/crossed.kicad_pcb"
@@ -160,7 +160,7 @@ mod tests {
         (drawing, import.footprints)
     }
 
-    fn board(drawing: &mut Drawing) -> &mut Board {
+    pub fn board(drawing: &mut Drawing) -> &mut Board {
         let page = drawing.board_page_index().unwrap();
         drawing.pages[page].board.as_mut().unwrap()
     }
@@ -269,24 +269,15 @@ mod tests {
         assert_eq!(way.routed, 2);
     }
 
-    #[test]
-    fn a_way_that_cuts_a_pour_ranks_below_one_that_doesnt() {
-        // GND joined by a pour on top, /A to route.
-        let (mut drawing, footprints) = bare();
-        let on = board(&mut drawing);
-        on.zones.push(Zone::new("GND", CopperLayer::Top));
+    /// `way`, of one route on [`bare`]'s board, with that laid on the top as
+    /// a wall from one edge of the board to the other.
+    pub fn walled(drawing: &mut Drawing, way: &[Suggestion]) -> Vec<Suggestion> {
+        let on = board(drawing);
         let bounds = on.outline_bounds();
         let edge = on.limits().edge + 0.15;
-        let copper = BoardCopper::new(&drawing, &footprints);
-        let list = Connections::new(&copper).list;
-        let wanted = Connections::pairs(&list);
-        assert_eq!(wanted.len(), 1);
-        let round = suggest(&drawing, &footprints, &wanted);
-
-        // The same, but by way of a wall from one edge to the other.
-        let mut cut = round.clone();
+        let mut cut = way.to_vec();
+        let (from, to) = (cut[0].from.at, cut[0].to.at);
         let laying = cut[0].result.as_mut().expect("a way");
-        let (from, to) = (wanted[0].0.at, wanted[0].1.at);
         let (low, high) = (bounds.min_y() + edge, bounds.max_y() - edge);
         let middle = (from.x + to.x) / 2.0;
         // Out sideways first, clear of the pad beside it.
@@ -305,6 +296,23 @@ mod tests {
             Pt::new(back, to.y),
             to,
         ];
+        cut
+    }
+
+    #[test]
+    fn a_way_that_cuts_a_pour_ranks_below_one_that_doesnt() {
+        // GND joined by a pour on top, /A to route.
+        let (mut drawing, footprints) = bare();
+        let on = board(&mut drawing);
+        on.zones.push(Zone::new("GND", CopperLayer::Top));
+        let copper = BoardCopper::new(&drawing, &footprints);
+        let list = Connections::new(&copper).list;
+        let wanted = Connections::pairs(&list);
+        assert_eq!(wanted.len(), 1);
+        let round = suggest(&drawing, &footprints, &wanted);
+
+        // The same, but by way of a wall from one edge to the other.
+        let cut = walled(&mut drawing, &round);
 
         let mut judge = Judge::new(&drawing, &footprints);
         let mut round = judge.score("round", round);

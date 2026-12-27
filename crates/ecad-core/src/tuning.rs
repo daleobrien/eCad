@@ -16,7 +16,7 @@
 //!   or breaks geometry, it doesn't price a choice.
 //! - Memo and table sizes (`SPACES_KEPT`, `MARK_KEYS`): they change speed,
 //!   not the copper.
-//! - Shares of the progress bar (`BUS_SHARE`, `MCTS_SHARE`,
+//! - Shares of the progress bar (`BUS_SHARE`, `MCTS_SHARE`, `MEND_SHARE`,
 //!   `PATHFINDER_SHARE`) and limits of
 //!   ways the eval's routers don't run alone: the bus (`BUS_SPARE`,
 //!   `MIDDLE_LEAST`, `SIDE_CLEAR`, `BUS_LEAST`, `BUS_TRUNK_LEAST`), Sketch
@@ -248,6 +248,9 @@ pub struct Best {
     /// How near where one got stuck a route is in its way, millimetres
     /// (rip-up's reach by default, but its own knob).
     pub mcts_reach: f64,
+    /// The most times what a way leaves open is routed again in Best of all
+    /// (`suggest::mend`); 0 for never.
+    pub mend_rounds: usize,
 }
 
 impl Default for Best {
@@ -259,6 +262,7 @@ impl Default for Best {
             mcts_c: 0.7,
             mcts_stuck: 3,
             mcts_reach: 3.0,
+            mend_rounds: 3,
         }
     }
 }
@@ -503,6 +507,7 @@ mod tests {
             (200, 200, 64)
         );
         assert_eq!((b.mcts_stuck, b.mcts_c, b.mcts_reach), (3, 0.7, 3.0));
+        assert_eq!(b.mend_rounds, 3);
         assert_eq!(t.push.toll, 4.0);
         let i = &t.improve;
         assert_eq!((i.swaps, i.paired, i.worst), (12, 4, 8));

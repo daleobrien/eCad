@@ -253,7 +253,8 @@ impl<W: Work> Job<W> {
     fn status_of(&self, now: &Now<W>) -> Status {
         Status {
             state: now.state,
-            done: now.done,
+            // Mending may take more than its share of the steps.
+            done: now.done.min(self.shared.total),
             total: self.shared.total,
             ways: W::ways(&now.found),
         }

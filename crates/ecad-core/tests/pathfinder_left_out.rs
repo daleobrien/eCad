@@ -47,5 +47,8 @@ fn pathfinder_is_dropped_when_it_routes_fewer_than_another_way() {
     let all = ways_tried(board_of(&drawing), &engines, true) * wanted.len();
     assert_eq!(every(None), (all, false));
     // Pushing might route what its rounds can't: it's kept.
-    assert_eq!(every(Some(&Pushable::default())), (all, true));
+    // With it, Tree search leaves no steps over for what mending takes past
+    // its share, so there may be more.
+    let (steps, kept) = every(Some(&Pushable::default()));
+    assert!(steps >= all && kept, "{steps} of {all}");
 }

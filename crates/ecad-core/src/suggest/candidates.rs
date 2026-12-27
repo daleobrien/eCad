@@ -27,7 +27,9 @@
 //! run stopped early has it); then, where still none did and a
 //! connection the best way left unrouted another way routed, **Tree
 //! search** ([`super::suggest_mcts`]). [`best_first`] puts candidates best
-//! first.
+//! first. A way that leaves fewer open than those before it is mended as
+//! soon as it's found ("… · Mended", [`super::mend`]): what it left open, the
+//! pours it cut among them, routed on the board as it left it.
 //!
 //! All but Tree search, which starts from what the others found, run at
 //! the same time ([`super::crew`]).
@@ -37,6 +39,7 @@ use std::collections::{HashMap, HashSet};
 use super::breaks;
 use super::cost::{bends, ranked, Cost, Figures};
 use super::crew::{with_crew, Event, Hear};
+use super::mend::Mender;
 use super::negotiate::negotiated_while;
 use super::rip_up::Pass;
 use super::{bus_bundles, suggest_bus, suggest_mcts, suggest_steered, Suggestion};
@@ -44,7 +47,7 @@ use crate::board::Board;
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
 use crate::engine::{
-    default_engine, sequencers, threads, Going, Needed, RouteEngine, Sequencer, ShortestFirst,
+    default_engine, sequencers, threads, Going, Needed, RouteEngine, Sequencer, ShortestFirst, MAZE,
 };
 use crate::footprint::Footprint;
 use crate::geometry::segment_distance;
@@ -68,6 +71,13 @@ pub const BUS_SHARE: usize = 1;
 /// How many ways' worth of steps Tree search counts for the progress in
 /// Best of all; also its budget: this many routings per connection.
 pub const MCTS_SHARE: usize = 4;
+
+/// How many ways' worth of steps mending counts for the progress in Best of
+/// all: about what it takes, over all the ways mended.
+pub const MEND_SHARE: usize = 1;
+
+/// What a mended way's name ends with.
+const MENDED: &str = " \u{b7} Mended";
 
 /// One way of routing the connections asked for, and how it scores.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,6 +152,11 @@ impl Candidate {
             margin: self.margin,
             moved: self.moved,
         }
+    }
+
+    /// Whether it's another way mended ([`super::mend`]).
+    fn is_mended(&self) -> bool {
+        self.name.ends_with(MENDED)
     }
 
     /// What it costs: rules broken, then open once the pours are filled,
@@ -321,8 +336,8 @@ pub fn candidates_every_from(
 /// How many ways [`candidates_among`] (or with `every`,
 /// [`candidates_every`]) tries with `engines` on a board of `layers`. With
 /// `every`, each way has a rip-up twin, so counts twice, and Bus,
-/// PathFinder and Tree search count [`BUS_SHARE`], [`PATHFINDER_SHARE`]
-/// and [`MCTS_SHARE`].
+/// PathFinder, Tree search and mending count [`BUS_SHARE`],
+/// [`PATHFINDER_SHARE`], [`MCTS_SHARE`] and [`MEND_SHARE`].
 pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bool) -> usize {
     let mut n = 0;
     for (e, engine) in engines.iter().enumerate() {
@@ -333,7 +348,7 @@ pub fn ways_tried(board: &Board, engines: &[&'static dyn RouteEngine], every: bo
         }
     }
     if every {
-        n += BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE;
+        n += BUS_SHARE + PATHFINDER_SHARE + MCTS_SHARE + MEND_SHARE;
     }
     n
 }
@@ -511,6 +526,10 @@ const STEP: Event = Event::Step { last: false };
 /// keeps their ways.
 struct Listener<'a> {
     judge: Judge<'a>,
+    /// Mends the ways, and how: only with every way wanted.
+    mender: Option<(Mender<'a>, Steer<'a>)>,
+    /// The steps mending has made.
+    mending: usize,
     out: Vec<Candidate>,
     each: &'a mut dyn FnMut() -> bool,
     done: &'a mut dyn FnMut(&Candidate),
@@ -525,17 +544,59 @@ impl Listener<'_> {
                 (self.laid)(*suggestion);
                 true
             }
-            Event::Way(name, suggestions) => {
-                self.keep(&name, suggestions);
-                true
-            }
+            Event::Way(name, suggestions) => self.keep(&name, suggestions),
             Event::AtLeastOpen(_) => true,
         }
     }
 
-    fn keep(&mut self, name: &str, suggestions: Vec<Suggestion>) {
+    /// Score a way found and keep it, then mend it if it's worth it;
+    /// `false` when stopped while mending.
+    fn keep(&mut self, name: &str, suggestions: Vec<Suggestion>) -> bool {
         let candidate = self.judge.score(name, suggestions);
+        let mend = self.worth_mending(&candidate).then(|| candidate.clone());
         keep(&mut self.out, self.done, candidate);
+        mend.is_none_or(|way| self.mend(&way))
+    }
+
+    /// Whether to mend `way`: it leaves some open, but fewer than any other
+    /// found (mending seldom turns their order round, and takes about as
+    /// long as a plain way), and no rip-up twin of it is to come.
+    fn worth_mending(&self, way: &Candidate) -> bool {
+        let others = self.out.iter().filter(|c| !c.is_mended());
+        way.open > 0
+            && !self.twin_to_come(way)
+            && others
+                .filter(|c| c.name != way.name && !self.twin_to_come(c))
+                .all(|c| (way.clashes, way.open) < (c.clashes, c.open))
+    }
+
+    /// Whether `way` is an engine's plain way that left some unrouted: its
+    /// rip-up twin comes next.
+    fn twin_to_come(&self, way: &Candidate) -> bool {
+        way.routed < way.suggestions.len()
+            && sequencers().iter().any(|s| way.name.ends_with(s.name()))
+    }
+
+    fn mend(&mut self, way: &Candidate) -> bool {
+        let Some((mender, steer)) = &mut self.mender else {
+            return true;
+        };
+        let (each, made) = (&mut self.each, &mut self.mending);
+        let mut counted = || {
+            *made += 1;
+            each()
+        };
+        let Some(mended) = mender.mend(&way.suggestions, *steer, &mut counted) else {
+            return false;
+        };
+        if let Some(suggestions) = mended {
+            let name = format!("{}{MENDED}", way.name);
+            let mended = self.judge.score(&name, suggestions);
+            if (mended.clashes, mended.open) < (way.clashes, way.open) {
+                keep(&mut self.out, self.done, mended);
+            }
+        }
+        true
     }
 
     /// Whether a way routed everything and broke no rule.
@@ -584,8 +645,18 @@ fn ways(
         every,
         push,
     };
+    // Maze mends, where it's among the engines: what's left is mostly short
+    // hops in tight places.
+    let maze = engines.iter().find(|e| e.id() == MAZE.id());
+    let steer = Steer {
+        engine: maze.or(engines.first()).copied(),
+        push,
+        ..Steer::default()
+    };
     let mut listener = Listener {
         judge: Judge::new(drawing, footprints),
+        mender: every.then(|| (Mender::new(drawing, footprints, wanted), steer)),
+        mending: 0,
         out: from.found.clone(),
         each,
         done,
@@ -688,10 +759,12 @@ fn ways(
     let share = MCTS_SHARE * wanted.len();
     let few = wanted.len() <= tuning::current().best.mcts_most;
     let mut made = 0;
-    if few && !listener.clean() && order_mattered(&listener.out) {
+    // It starts from the ways as they were asked for, not as mended.
+    let asked_for = listener.out.iter().filter(|c| !c.is_mended());
+    let out: Vec<Candidate> = asked_for.cloned().collect();
+    if few && !listener.clean() && order_mattered(&out) {
         let order = ShortestFirst.order(board, wanted);
-        let out = &listener.out;
-        let tried: Vec<&[Suggestion]> = best_first(out)
+        let tried: Vec<&[Suggestion]> = best_first(&out)
             .into_iter()
             .map(|i| out[i].suggestions.as_slice())
             .collect();
@@ -711,11 +784,14 @@ fn ways(
         let Some(found) = found else {
             return listener.out;
         };
-        if found.rollouts > 0 {
-            listener.keep("Tree search", found.suggestions);
+        if found.rollouts > 0 && !listener.keep("Tree search", found.suggestions) {
+            return listener.out;
         }
     }
-    if (made..share).all(|_| listener.hear(STEP)) {
+    // Mending may take more than its share, out of what Tree search left.
+    let all = share + MEND_SHARE * wanted.len();
+    let left = all.saturating_sub(made + listener.mending);
+    if (0..left).all(|_| listener.hear(STEP)) {
         finished(tree_search);
     }
     listener.out

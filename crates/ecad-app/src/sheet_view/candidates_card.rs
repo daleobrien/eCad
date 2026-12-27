@@ -120,6 +120,7 @@ fn short_name(name: &str) -> String {
         .replace("Shortest first", "Short")
         .replace("Longest first", "Long")
         .replace(" first", "")
+        .replace(" · Rip-up · Mended", " · Mended")
 }
 
 /// Connections a candidate left unrouted.
@@ -917,6 +918,10 @@ mod table_tests {
         assert_eq!(
             short_name("Topological · Longest first · Rip-up"),
             "Topo · Long · Rip-up"
+        );
+        assert_eq!(
+            short_name("Topological · Longest first · Rip-up · Mended"),
+            "Topo · Long · Mended"
         );
         assert_eq!(short_name("Maze · Bottom first"), "Maze · Bottom");
     }

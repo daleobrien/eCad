@@ -1581,7 +1581,12 @@ the same control: a grey strip with the chosen option raised in white.
   just it. When one way leaves a connection unrouted that another
   routed, Route also tries **Tree search**: the stuck connections and the
   routes in their way laid again in many orders, each by either engine,
-  the best kept; it shows as one more way. The ways are worked out at the
+  the best kept; it shows as one more way. A track can also cut a pour that
+  joined other pads, so a way that leaves the fewest open so far is mended
+  ("… · Mended"): the pours are filled again and what's still open is routed
+  round it. That shows as a way of its own, only when it leaves fewer open,
+  and may have more connections than you asked for, as it counts those a pour
+  joined before. The ways are worked out at the
   same time, on as many processor cores as there are, all but Tree search,
   which starts from what the others found. While it runs, <a id="how-its-going"></a>**how it's going**
   stands where the button was: a bar that fills with every connection routed

@@ -11,6 +11,7 @@ mod crew;
 mod improve;
 pub mod job;
 mod mcts;
+mod mend;
 mod negotiate;
 mod nudge;
 mod paint;
@@ -29,7 +30,7 @@ pub use crate::request::{diagnose, setup, MoveFix, Request, Setup, Why};
 pub use bus::{bus_bundles, suggest_bus, Bused, BUS_LEAST, BUS_TRUNK_LEAST};
 pub use candidates::{
     best_first, candidates_among, candidates_each, candidates_every, candidates_every_from,
-    candidates_using, figures_of, ways_tried, Candidate, Resume, BUS_SHARE, MCTS_SHARE,
+    candidates_using, figures_of, ways_tried, Candidate, Resume, BUS_SHARE, MCTS_SHARE, MEND_SHARE,
     PATHFINDER_SHARE,
 };
 pub use improve::{

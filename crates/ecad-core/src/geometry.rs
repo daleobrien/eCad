@@ -174,6 +174,14 @@ impl Rect {
         p.x >= self.x && p.x <= self.max_x() && p.y >= self.y && p.y <= self.max_y()
     }
 
+    /// Whether it and `other` meet, if only at an edge.
+    pub fn intersects(&self, other: &Rect) -> bool {
+        self.min_x() <= other.max_x()
+            && other.min_x() <= self.max_x()
+            && self.min_y() <= other.max_y()
+            && other.min_y() <= self.max_y()
+    }
+
     /// Grown by `d` on every side (shrunk, when it's negative).
     pub fn inset(&self, d: f64) -> Rect {
         Rect::new(self.x - d, self.y - d, self.w + 2.0 * d, self.h + 2.0 * d)

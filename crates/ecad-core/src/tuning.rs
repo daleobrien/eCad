@@ -437,6 +437,12 @@ pub struct Neat {
     pub short: f64,
     /// A bend nearer a pad than this is right by it, millimetres.
     pub pad_room: f64,
+    /// Room to another net past this isn't missed when a track is laid more
+    /// neatly, millimetres.
+    pub room: f64,
+    /// The most times a board's tracks are gone over to lay them more neatly;
+    /// 0 for never.
+    pub rounds: usize,
     pub together: f64,
     pub in_line: f64,
     pub even: f64,
@@ -451,6 +457,8 @@ impl Default for Neat {
             turn_reach: 3.0,
             short: 1.0,
             pad_room: 0.5,
+            room: 0.5,
+            rounds: 4,
             together: 1.0,
             in_line: 1.0,
             even: 1.0,

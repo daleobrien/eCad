@@ -1,0 +1,164 @@
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
+
+use super::{nearest, neatened, Neaten};
+use crate::board::Board;
+use crate::board_copper::BoardCopper;
+use crate::connections::Connections;
+use crate::copper_index::CopperIndex;
+use crate::footprint::Footprint;
+use crate::geometry::{path_length, Pt};
+use crate::kicad::import_board;
+use crate::laid::settle;
+use crate::model::Drawing;
+use crate::neat::{marks, neatness};
+use crate::route::Router;
+use crate::suggest::cost::bends;
+use crate::suggest::improve::{slid_at_random, whole::Whole};
+use crate::suggest::{lay, suggest};
+use crate::trim::clear_tracks_and_vias;
+
+/// Fixture `name` routed, its free pieces then slid by chance, so there's
+/// something to put right.
+fn routed(name: &str) -> (Drawing, HashMap<String, Footprint>) {
+    let path = format!(
+        "{}/tests/fixtures/kicad/{name}.kicad_pcb",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(path).expect("the fixture");
+    let import = import_board(&text, name).expect("it imports");
+    let (mut drawing, footprints) = (import.drawing, import.footprints);
+    clear_tracks_and_vias(&mut drawing);
+    let open = Connections::new(&BoardCopper::new(&drawing, &footprints));
+    let wanted: Vec<_> = open
+        .list
+        .iter()
+        .map(|c| (c.from.clone(), c.to.clone()))
+        .collect();
+    let found = suggest(&drawing, &footprints, &wanted);
+    assert!(lay(&mut drawing, &found) > 0);
+    (slid_at_random(&drawing, &footprints, 3), footprints)
+}
+
+fn board(drawing: &Drawing) -> &Board {
+    super::board_of(drawing).unwrap()
+}
+
+fn all_routes(drawing: &Drawing) -> Vec<Vec<Uuid>> {
+    board(drawing)
+        .routes
+        .iter()
+        .map(|r| r.tracks.clone())
+        .collect()
+}
+
+fn made(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Option<Drawing> {
+    let may: HashSet<Uuid> = all_routes(drawing).into_iter().flatten().collect();
+    neatened(drawing, footprints, &may, &mut |_| true)
+}
+
+/// Each track's smallest gap to another net, by id.
+fn gaps(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> HashMap<Uuid, f64> {
+    let router = Router::new(drawing, footprints).unwrap();
+    let copper = router.copper();
+    let index = CopperIndex::new(copper, 0.0);
+    let of = |(t, track): (usize, &crate::board::Track)| {
+        let start = router.start_of(copper.track_base() + t);
+        (track.id, nearest(&index, start, track, &track.points))
+    };
+    copper.tracks.iter().enumerate().map(of).collect()
+}
+
+#[test]
+fn the_marks_kept_as_it_goes_are_those_of_the_whole_board() {
+    let mut moved = 0;
+    for name in ["crossed", "ladder", "bga"] {
+        let (drawing, footprints) = routed(name);
+        let mut neaten = Neaten::new(&drawing, &footprints, all_routes(&drawing)).unwrap();
+        neaten.run();
+        moved += neaten.moved.len();
+        let (kept, whole) = (neaten.marks.neatness(), marks(neaten.router.copper(), None));
+        let whole = whole.neatness();
+        assert!(
+            (kept.sum() - whole.sum()).abs() < 1e-6,
+            "{name}: {kept:?} {whole:?}"
+        );
+        assert!((kept.length - whole.length).abs() < 1e-6, "{name}");
+    }
+    assert!(moved > 0, "nothing was tried");
+}
+
+#[test]
+fn a_neater_board_is_as_good_in_every_other_way() {
+    let mut changed = 0;
+    for name in ["crossed", "ladder", "bga"] {
+        let (was, footprints) = routed(name);
+        let Some(now) = made(&was, &footprints) else {
+            continue;
+        };
+        changed += 1;
+        let neat = |d: &Drawing| neatness(&BoardCopper::new(d, &footprints)).sum();
+        assert!(neat(&now) < neat(&was), "{name}");
+        let whole = Whole::new(&was, &footprints).unwrap();
+        let (a, b) = (whole.look(&was).score, whole.look(&now).score);
+        assert!(b.open <= a.open && b.broken <= a.broken, "{name}");
+        assert_eq!(a.vias, b.vias, "{name}");
+        let (before, after) = (gaps(&was, &footprints), gaps(&now, &footprints));
+        for (a, b) in board(&was).tracks.iter().zip(&board(&now).tracks) {
+            assert_eq!((a.id, a.points.len()), (b.id, b.points.len()));
+            assert_eq!(
+                (a.points[0], a.points.last()),
+                (b.points[0], b.points.last())
+            );
+            assert!(
+                path_length(&b.points) <= path_length(&a.points) + 1e-6,
+                "{name}"
+            );
+            assert!(
+                after[&b.id] >= before[&a.id] - 1e-5,
+                "{name}: a tighter gap"
+            );
+            let (a, b) = (
+                bends(std::slice::from_ref(a)),
+                bends(std::slice::from_ref(b)),
+            );
+            assert!(b.0 <= a.0 && b.1 <= a.1, "{name}");
+        }
+        assert!(
+            board(&now).routes.iter().all(|r| r.intact(board(&now))),
+            "{name}"
+        );
+    }
+    assert!(changed > 0, "nothing changed");
+}
+
+#[test]
+fn a_board_said_to_be_worse_is_left_as_it_was() {
+    let (drawing, footprints) = routed("bga");
+    let may: HashSet<Uuid> = all_routes(&drawing).into_iter().flatten().collect();
+    assert!(neatened(&drawing, &footprints, &may, &mut |_| false).is_none());
+    assert!(neatened(&drawing, &footprints, &HashSet::new(), &mut |_| true).is_none());
+}
+
+// Not `ladder`: `settle` breaks rules there however its tracks lie.
+#[test]
+fn a_part_moved_and_put_back_breaks_no_rule() {
+    for name in ["crossed", "bga"] {
+        let (was, footprints) = routed(name);
+        let mut now = made(&was, &footprints).unwrap_or(was);
+        let mut laid = 0;
+        for part in board(&now).placements.clone() {
+            let ids = HashSet::from([part.id]);
+            for by in [0.5, -0.5] {
+                let page = now.board_page_index().unwrap();
+                let board = now.pages[page].board.as_mut().unwrap();
+                assert!(board.move_items(&ids, Pt::new(by, 0.0)));
+                laid += settle(&mut now, &footprints, &ids).laid.len();
+            }
+        }
+        assert!(laid > 0, "{name}: no route followed its part");
+        let after = Whole::new(&now, &footprints).unwrap().look(&now).score;
+        assert_eq!(after.broken, 0, "{name}");
+    }
+}

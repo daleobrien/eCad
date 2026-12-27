@@ -95,7 +95,8 @@ pub struct Kept {
 }
 
 impl Asked {
-    /// `better` to show and keep: its spare copper and needless turns gone.
+    /// `better` to show and keep: its spare copper and needless turns gone, and
+    /// its tracks laid neatly.
     fn tidied(&self, better: &Improved) -> Improved {
         let (scope, shorten) = (self.scope.as_ref(), self.shorten.as_ref());
         better.tidy(&self.drawing, &self.footprints, scope, shorten)

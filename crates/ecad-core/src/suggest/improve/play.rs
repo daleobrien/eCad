@@ -27,7 +27,7 @@ const STEP: f64 = 0.1;
 /// The least slide worth counting, millimetres.
 const LEAST: f64 = 0.2;
 /// How much longer counts as no longer, millimetres: rounding only.
-const SAME_LENGTH: f64 = 1e-6;
+pub(super) const SAME_LENGTH: f64 = 1e-6;
 
 /// The free play in a board's routes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -53,14 +53,15 @@ pub fn free_play(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> 
         let mut free = false;
         for track in &tracks {
             for i in 1..track.points.len().saturating_sub(2) {
-                let slide = slides(&router, track, i).map_or(0.0, |(a, b)| b - a);
+                let slide =
+                    slides(&track.points, i, &clear(&router, track)).map_or(0.0, |(a, b)| b - a);
                 if slide >= LEAST {
                     play.slide += slide;
                     free = true;
                 }
             }
             for i in 1..track.points.len().saturating_sub(1) {
-                if flipped(&router, track, i).is_some() {
+                if flipped(&track.points, i, &clear(&router, track)).is_some() {
                     play.flips += 1;
                     free = true;
                 }
@@ -86,14 +87,16 @@ pub fn slid_at_random(
     let mut moved: HashMap<_, Vec<Pt>> = HashMap::new();
     for mut track in routes.into_iter().flatten() {
         for i in 1..track.points.len().saturating_sub(1) {
-            let flip = flipped(&router, &track, i).filter(|_| random.one_in(2));
+            let flip =
+                flipped(&track.points, i, &clear(&router, &track)).filter(|_| random.one_in(2));
             if let Some(points) = flip {
                 track.points = points;
                 router.shift(std::slice::from_ref(&track), &[]);
             }
         }
         for i in 1..track.points.len().saturating_sub(2) {
-            if let Some((a, b)) = slides(&router, &track, i) {
+            let play = slides(&track.points, i, &clear(&router, &track));
+            if let Some((a, b)) = play {
                 let by = a + (b - a) * random.unit();
                 track.points = slid(&track.points, i, by);
                 router.shift(std::slice::from_ref(&track), &[]);
@@ -142,11 +145,10 @@ fn movable(
     Some((router, routes))
 }
 
-/// How far the piece from corner `i` of `track` to the next can slide back
-/// (0 or less) and on along the pieces either side; `None` where those don't
-/// run the same way, as sliding it would then change the length.
-fn slides(router: &Router, track: &Track, i: usize) -> Option<(f64, f64)> {
-    let p = &track.points;
+/// How far the piece from corner `i` of `p` to the next can slide back (0 or
+/// less) and on along the pieces either side, while it `fits`; `None` where
+/// those don't run the same way, as sliding it would then change the length.
+fn slides(p: &[Pt], i: usize, fits: &dyn Fn(&[Pt]) -> bool) -> Option<(f64, f64)> {
     let (before, after) = (p[i] - p[i - 1], p[i + 2] - p[i + 1]);
     let way = before.unit()?;
     if way.dot(after.unit()?) < 1.0 - 1e-9 {
@@ -157,7 +159,7 @@ fn slides(router: &Router, track: &Track, i: usize) -> Option<(f64, f64)> {
         while at < most {
             // Never quite to the next corner: there'd be a bend less.
             let next = (at + STEP).min(most);
-            if !clear(router, track, &slid(p, i, next * sign)) {
+            if !fits(&slid(p, i, next * sign)) {
                 break;
             }
             at = next;
@@ -168,8 +170,29 @@ fn slides(router: &Router, track: &Track, i: usize) -> Option<(f64, f64)> {
     Some((far(room(before), -1.0), far(room(after), 1.0)))
 }
 
+/// Places worth sliding the piece from corner `i` of `p` to, by how far:
+/// either end of its play, the middle, and those `in_line` gives that are in
+/// between and fit.
+pub(super) fn places(
+    p: &[Pt],
+    i: usize,
+    fits: &dyn Fn(&[Pt]) -> bool,
+    in_line: impl FnOnce() -> Vec<f64>,
+) -> Vec<f64> {
+    let Some((a, b)) = slides(p, i, fits).filter(|(a, b)| b - a >= LEAST) else {
+        return Vec::new();
+    };
+    let mut found = vec![a, b, (a + b) / 2.0];
+    found.extend(in_line().into_iter().filter(|by| (a..=b).contains(by)));
+    found.sort_by(f64::total_cmp);
+    found.dedup_by(|x, y| (*x - *y).abs() < 1e-6);
+    // It stands at 0 already, and only every `STEP` was looked at.
+    found.retain(|by| by.abs() > 1e-6 && fits(&slid(p, i, *by)));
+    found
+}
+
 /// `points` with the piece from corner `i` slid `by` along the one before it.
-fn slid(points: &[Pt], i: usize, by: f64) -> Vec<Pt> {
+pub(super) fn slid(points: &[Pt], i: usize, by: f64) -> Vec<Pt> {
     let mut out = points.to_vec();
     if let Some(way) = (points[i] - points[i - 1]).unit() {
         out[i] += way * by;
@@ -178,16 +201,15 @@ fn slid(points: &[Pt], i: usize, by: f64) -> Vec<Pt> {
     out
 }
 
-/// `track`'s corners with the bend at corner `i` the other way round, if
-/// that's as short, has as many bends and is clear.
-fn flipped(router: &Router, track: &Track, i: usize) -> Option<Vec<Pt>> {
-    let p = &track.points;
+/// `p` with the bend at corner `i` the other way round, if that's as short,
+/// has as many bends and `fits`.
+pub(super) fn flipped(p: &[Pt], i: usize, fits: &dyn Fn(&[Pt]) -> bool) -> Option<Vec<Pt>> {
     let was = turns(p);
     bends(p[i - 1], p[i + 1])
         .into_iter()
         .filter(|way| way.len() == 2 && way[0].distance(p[i]) > LEAST)
         .map(|way| {
-            let mut points = p.clone();
+            let mut points = p.to_vec();
             points[i] = way[0];
             points
         })
@@ -196,27 +218,22 @@ fn flipped(router: &Router, track: &Track, i: usize) -> Option<Vec<Pt>> {
             path_length(points) <= path_length(p) + SAME_LENGTH
                 && now.0 == was.0
                 && now.1 <= was.1 + 1e-6
-                && clear(router, track, points)
+                && fits(points)
         })
 }
 
-/// Whether `track` would be clear of other copper and the edge at `points`.
-fn clear(router: &Router, track: &Track, points: &[Pt]) -> bool {
+/// Whether `track` would be clear of other copper and the edge at some points.
+fn clear<'a>(router: &'a Router, track: &'a Track) -> impl Fn(&[Pt]) -> bool + 'a {
     let copper = router.copper();
-    let Some(at) = copper.tracks.iter().position(|t| t.id == track.id) else {
-        return false;
-    };
-    let start = router.start_of(copper.track_base() + at);
-    let (half, from, way) = (track.width / 2.0, points[0], &points[1..]);
-    router
-        .in_the_way(
-            start,
-            track.layer,
-            half,
-            from,
-            way,
-            points[points.len() - 1],
-        )
-        .is_none()
-        && router.clear_of_edge(half, from, way)
+    let at = copper.tracks.iter().position(|t| t.id == track.id);
+    let start = at.map(|at| router.start_of(copper.track_base() + at));
+    move |points| {
+        let (half, from, way) = (track.width / 2.0, points[0], &points[1..]);
+        let to = points[points.len() - 1];
+        start.is_some_and(|start| {
+            router
+                .in_the_way(start, track.layer, half, from, way, to)
+                .is_none()
+        }) && router.clear_of_edge(half, from, way)
+    }
 }

@@ -1693,6 +1693,9 @@ the same control: a grey strip with the chosen option raised in white.
   you've added since, or that lead nowhere, and the vias that leaves going
   nowhere. So it's worth running again after placing a pour. Tracks drawn or
   changed by hand stay (**Trim Dead Copper** takes those that lead nowhere).
+  Then its tracks are laid more neatly where that costs nothing: bends in
+  line with their neighbours', gaps even, tracks leaving pads straight. No
+  track gets longer, bends more or breaks a rule for it.
   Route, when it works on a copy, and Shorten Tracks do the same.
 - **When Route works on a copy.** Stopping after Route with nothing to take
   up gives the list of ways above. Anything more works on a copy of the

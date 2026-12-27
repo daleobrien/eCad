@@ -182,6 +182,8 @@ over boards with nothing open in either. Lower is neater. It isn't part of
 better or worse. `run --keep` also writes each routed board to `boards/`; then
 `ecad-eval neat <run>` measures them again without routing, and `--slide <n>`
 writes them as run `<n>` with their free pieces slid at random.
+To route without the neatening at the end of a run (N2), give `--settings` a
+file with `{"neat":{"rounds":0}}`.
 
 ## Compare and the baseline (E2)
 

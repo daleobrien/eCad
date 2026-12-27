@@ -7,7 +7,11 @@ between them are even, and no piece jogs for no reason.
 **N1 is done (2026-12-28), and its gate only just passed, on two parts of
 three.** There's plenty of free play, and the measure prefers the designer's
 board about 70% of the time. A person's picks lean the same way but are weak
-evidence. N2 isn't started. See [N1](#n1-the-measure).
+evidence. See [N1](#n1-the-measure).
+
+**N2 is done (2026-12-28), and its gate passed**: boards read 15% neater and
+none is worse in any way. To the eye the change is small. N3 isn't started. See
+[N2](#n2-slides-and-flips).
 
 It's built to be stopped early: N1 changes no copper, and says whether neatness
 can be measured and whether there's enough free play to be worth using.
@@ -167,22 +171,22 @@ some way not measured, or not neat. Look at the pictures before stopping.
 
 ### N2: slides and flips
 
-- [ ] `suggest/improve/neat.rs`, called from `Improved::tidy`. For each route
+- [x] `suggest/improve/neaten.rs`, called from `Improved::tidy`. For each route
   that may move: slide a piece whose neighbours run the same way, or flip a
   two-piece bend.
-- [ ] **A few places to try, not every one:** in line with a neighbour's
+- [x] **A few places to try, not every one:** in line with a neighbour's
   corner, the middle of the channel, and either end of its play.
-- [ ] Each is checked against the copper with `Router::in_the_way` and
+- [x] Each is checked against the copper with `Router::in_the_way` and
   `clear_of_edge`, as `turns.rs` does, and kept if the board around it is
   neater. Rounds go on until one changes nothing, up to a limit in `Tuning`.
-- [ ] **Judged in bulk.** Looking at a board fills its pours, which is slow,
+- [x] **Judged in bulk.** Looking at a board fills its pours, which is slow,
   so all the moves are judged at once and, where that's worse, by halves, as
   `tidied` does (at most `LOOKS` boards).
-- [ ] Routes are recorded again (`record_again`), so they still follow their
+- [x] Routes are recorded again (`record_again`), so they still follow their
   parts. Test that a part moved and put back leaves no broken rule. Its routes
   may lose their neatness then; note how often, as fixing it is a job for
   `settle`.
-- [ ] Check it with rounded corners and teardrops on: both are worked out from
+- [x] Check it with rounded corners and teardrops on: both are worked out from
   the corners, and a bend moved near a pad can leave no room for them.
 
 **Gate**, `improve` on `core`, before and after:
@@ -191,6 +195,41 @@ some way not measured, or not neat. Look at the pictures before stopping.
 - on every board: no more open or rules broken, and no more length, vias or
   bends;
 - CPU ratio at most 1.05.
+
+**Measured 2026-12-28**, `improve` at 1,000 steps on `core` (52 boards), M3 Pro,
+with `neat.rounds` 0 and then 4, both runs at the same time:
+
+| | Before | After |
+|---|---|---|
+| Neatness, mean (lower is neater) | 1.413 | 1.192 |
+| … together | 0.497 | 0.428 |
+| … in line | 0.195 | 0.140 |
+| … even | 0.0105 | 0.0094 |
+| … calm | 0.289 | 0.214 |
+| … exits | 0.422 | 0.401 |
+| CPU seconds, all boards | 3,027 | 3,080 |
+
+- **Neatness: passed.** The ratio is 0.848; 51 boards are neater, one is the
+  same and none is less neat.
+- **Nothing worse: passed.** No board has more open, more rules broken, or more
+  length, vias, bends or sharp bends.
+- **CPU: passed.** The mean ratio is 0.96, which is mostly noise; all boards
+  together took 1.8% more. One big board (`zx-multisound`) took 27% more, and 19%
+  in an earlier run.
+- **Rounded corners and teardrops**, both on: 10,303 arcs before and 10,299
+  after, 15,395 teardrops and 15,297 (0.6% fewer), and no new broken rule.
+- **A part moved 0.5 mm and put back**, 312 tried, six a board: 8 left more rules
+  broken, against 10 without neatening. The board reads 2% less neat after,
+  against 1%. So neatness mostly lasts.
+- **`settle` breaks rules on a crowded board**, neatened or not (`ladder` in the
+  fixtures: none broken, then 57). It isn't N2's fault, and the test leaves that
+  board out.
+- **To the eye it's subtle** (three boards drawn, two looked at). Loops come out
+  even and exits straighter, but some bends only went elsewhere, and one jog now
+  sits by a pad, where the measure lets it off. No one has picked blind between
+  before and after.
+- Designers' boards now read neater than ours on 13 of 26, not 19. The pass
+  works to the measure, so that says less than it did in N1.
 
 ### N3: groups
 

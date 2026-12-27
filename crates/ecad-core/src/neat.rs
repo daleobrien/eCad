@@ -91,6 +91,20 @@ struct Run {
     points: Vec<Pt>,
 }
 
+impl Run {
+    fn bounds(&self) -> Rect {
+        bounds(&self.points)
+    }
+}
+
+/// The box round `points`, which has some.
+pub(crate) fn bounds(points: &[Pt]) -> Rect {
+    let one = |p: &Pt| Rect::from_corners(*p, *p);
+    points[1..]
+        .iter()
+        .fold(one(&points[0]), |all, p| all.union(one(p)))
+}
+
 /// A bend in a run.
 struct Corner {
     at: Pt,
@@ -105,25 +119,105 @@ struct Corner {
 
 /// How neat the tracks in `copper` are.
 pub fn neatness(copper: &BoardCopper) -> Neatness {
-    let looked = Looked::new(copper);
-    let length: f64 = looked.runs.iter().map(|r| path_length(&r.points)).sum();
-    if length < SAME {
-        return Neatness::default();
+    marks(copper, None).neatness()
+}
+
+/// What a board's neatness is worked out from, counted up so that a change to
+/// some of it can be taken off and put back ([`marks`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Marks {
+    /// Corners with a neighbour that doesn't turn with them, those with one
+    /// that does, and how far out of line these are.
+    apart: f64,
+    with: f64,
+    off_line: f64,
+    /// Millimetres of track, by how uneven its gaps are.
+    uneven: f64,
+    jogs: f64,
+    /// Ends on a pad, and how awkwardly they leave.
+    ends: f64,
+    awkward: f64,
+    length: f64,
+}
+
+impl Marks {
+    pub fn neatness(&self) -> Neatness {
+        if self.length < SAME {
+            return Neatness::default();
+        }
+        Neatness {
+            together: share(self.apart, self.apart + self.with),
+            in_line: share(self.off_line, self.with),
+            even: self.uneven / self.length,
+            calm: self.jogs * PER_MM / self.length,
+            exits: share(self.awkward, self.ends),
+            length: self.length,
+        }
     }
-    let (together, in_line) = looked.lined_up();
-    Neatness {
-        together,
-        in_line,
-        even: looked.uneven() / length,
-        calm: looked.restless() * PER_MM / length,
-        exits: looked.awkward_exits(),
-        length,
+
+    /// These with `was` of them now `is`.
+    pub fn changed(&self, was: &Marks, is: &Marks) -> Marks {
+        Marks {
+            apart: self.apart - was.apart + is.apart,
+            with: self.with - was.with + is.with,
+            off_line: self.off_line - was.off_line + is.off_line,
+            uneven: self.uneven - was.uneven + is.uneven,
+            jogs: self.jogs - was.jogs + is.jogs,
+            ends: self.ends - was.ends + is.ends,
+            awkward: self.awkward - was.awkward + is.awkward,
+            length: self.length - was.length + is.length,
+        }
     }
 }
 
+/// How far from a piece of track a mark can be that it changes, millimetres.
+pub(crate) fn reach() -> f64 {
+    let neat = &tuning::current().neat;
+    neat.turn_reach + neat.gap_reach + 1.0
+}
+
+/// The marks of `copper`'s tracks: all of them, or those of the tracks that
+/// come into `area`, counting only corners and gaps in it. Where copper has
+/// moved, the marks change by what they do in the area round it
+/// ([`reach`] past it) and nowhere else; `copper` can then be only that
+/// within as far again.
+pub(crate) fn marks(copper: &BoardCopper, area: Option<Rect>) -> Marks {
+    Looked::new(copper).marks(area)
+}
+
+/// How far along the piece into it the corner at `at`, `into` it and then
+/// `out`, would have to go to be in line with each corner like it on another
+/// net of `copper`'s: back if under 0.
+pub(crate) fn in_line_with(
+    copper: &BoardCopper,
+    track: usize,
+    (at, into, out): (Pt, Pt, Pt),
+) -> Vec<f64> {
+    let turn_reach = tuning::current().neat.turn_reach;
+    let looked = Looked::new(copper);
+    let layer = copper.tracks[track].layer;
+    let group = copper.group[copper.track_base() + track];
+    let net = copper.net_of_group().get(&group).copied();
+    // The line that halves the turn, which corners in line are all on.
+    let halves = left_of(into) + left_of(out);
+    let mut found = Vec::new();
+    for corner in &looked.corners {
+        let run = &looked.runs[corner.run];
+        let own = run.group == group || (net.is_some() && run.net == net);
+        if own || run.layer != layer || !corner.like(into, out) {
+            continue;
+        }
+        let along = cross(corner.at - at, halves) / cross(into, halves);
+        if along.is_finite() && (at + into * along).distance(corner.at) <= turn_reach {
+            found.push(along);
+        }
+    }
+    found
+}
+
 /// `marks` as a share of `of`, drawn to nothing where there are few.
-fn share(marks: f64, of: usize) -> f64 {
-    marks / (of as f64 + FEW)
+fn share(marks: f64, of: f64) -> f64 {
+    marks / (of + FEW)
 }
 
 /// A board's copper with its tracks joined up.
@@ -160,6 +254,26 @@ impl<'a> Looked<'a> {
         }
     }
 
+    fn marks(&self, area: Option<Rect>) -> Marks {
+        let counted: Vec<bool> = self
+            .runs
+            .iter()
+            .map(|run| area.is_none_or(|area| area.intersects(&run.bounds())))
+            .collect();
+        let mut marks = Marks {
+            uneven: self.uneven(area, &counted),
+            jogs: self.restless(&counted),
+            length: (self.runs.iter().zip(&counted))
+                .filter(|(_, counted)| **counted)
+                .map(|(run, _)| path_length(&run.points))
+                .sum(),
+            ..Marks::default()
+        };
+        self.lined_up(area, &mut marks);
+        self.awkward_exits(&counted, &mut marks);
+        marks
+    }
+
     /// Whether `shape` is `run`'s own copper, or its net's.
     fn own(run: &Run, shape: &Shape) -> bool {
         shape.group == run.group || (run.net.is_some() && shape.net == run.net)
@@ -191,12 +305,14 @@ impl<'a> Looked<'a> {
         ((b - a).unit().is_some_and(|way| same_line(way, along))).then_some((a, b))
     }
 
-    /// The share of corners whose neighbour doesn't turn with them, and how out
-    /// of line those are whose does.
-    fn lined_up(&self) -> (f64, f64) {
+    /// Corners whose neighbour doesn't turn with them, and how out of line those
+    /// are whose does.
+    fn lined_up(&self, area: Option<Rect>, marks: &mut Marks) {
         let reach = tuning::current().neat.turn_reach;
-        let (mut apart, mut with, mut off_line) = (0, 0, 0.0);
         for (c, corner) in self.corners.iter().enumerate() {
+            if area.is_some_and(|area| !area.contains(corner.at)) {
+                continue;
+            }
             let run = &self.runs[corner.run];
             for side in [1.0, -1.0] {
                 // The neighbours on this side, before the bend and after it,
@@ -224,16 +340,14 @@ impl<'a> Looked<'a> {
                 }
                 for (_, off) in found {
                     if off.is_finite() {
-                        with += 1;
-                        off_line += off / reach;
+                        marks.with += 1.0;
+                        marks.off_line += off / reach;
                     } else {
-                        apart += 1;
+                        marks.apart += 1.0;
                     }
                 }
             }
         }
-        let together = share(apart as f64, apart + with);
-        (together, share(off_line, with))
     }
 
     /// How far the nearest corner like corner `c`, of the net `whose`, is from
@@ -254,8 +368,7 @@ impl<'a> Looked<'a> {
                 let other = &self.corners[o];
                 let run = &self.runs[other.run];
                 let theirs = run.group == whose.0 || (run.net.is_some() && run.net == whose.1);
-                let alike = same_way(corner.into, other.into) && same_way(corner.out, other.out)
-                    || same_way(corner.into, -other.out) && same_way(corner.out, -other.into);
+                let alike = other.like(corner.into, corner.out);
                 let off = other.at.distance(want);
                 if theirs && alike && off <= reach {
                     least = least.min(off);
@@ -265,13 +378,13 @@ impl<'a> Looked<'a> {
         least
     }
 
-    /// Millimetres of track with uneven gaps: along each piece with a track either side, or
-    /// something else either side, by how unlike the two gaps are. Those near the
-    /// end of their reach count less.
-    fn uneven(&self) -> f64 {
+    /// Millimetres of track with uneven gaps: along each piece with a track
+    /// either side, or something else either side, by how unlike the two gaps
+    /// are. Those near the end of their reach count less.
+    fn uneven(&self, area: Option<Rect>, counted: &[bool]) -> f64 {
         let reach = tuning::current().neat.gap_reach;
         let mut marks = 0.0;
-        for run in &self.runs {
+        for (run, _) in self.runs.iter().zip(counted).filter(|(_, c)| **c) {
             for w in run.points.windows(2) {
                 let (way, length) = (w[1] - w[0], w[0].distance(w[1]));
                 let Some(along) = way.unit() else { continue };
@@ -279,6 +392,9 @@ impl<'a> Looked<'a> {
                 let steps = (length / STEP).ceil().max(1.0);
                 for step in 0..steps as usize {
                     let at = w[0] + way * ((step as f64 + 0.5) / steps);
+                    if area.is_some_and(|area| !area.contains(at)) {
+                        continue;
+                    }
                     let (Some((l, left)), Some((r, right))) =
                         (self.beside(run, at, across), self.beside(run, at, -across))
                     else {
@@ -305,22 +421,30 @@ impl<'a> Looked<'a> {
 
     /// Marks for short pieces between bends, for turning back and forth more
     /// than once, and for a bend right by a pad.
-    fn restless(&self) -> f64 {
+    fn restless(&self, counted: &[bool]) -> f64 {
         let neat = &tuning::current().neat;
         let mut marks = 0.0;
-        for pair in self.corners.windows(2).filter(|p| p[0].run == p[1].run) {
+        for pair in self
+            .corners
+            .windows(2)
+            .filter(|p| p[0].run == p[1].run && counted[p[0].run])
+        {
             marks += (1.0 - pair[0].after / neat.short).max(0.0);
         }
         let mut from = 0;
         while from < self.corners.len() {
             let run = self.corners[from].run;
+            if !counted[run] {
+                from += 1;
+                continue;
+            }
             let own = self.corners[from..].iter().take_while(|c| c.run == run);
             let turns: Vec<f64> = own.map(Corner::turn).collect();
             let back = turns.windows(2).filter(|t| t[0] * t[1] < 0.0).count();
             marks += 0.5 * back.saturating_sub(1) as f64;
             from += turns.len();
         }
-        for corner in &self.corners {
+        for corner in self.corners.iter().filter(|c| counted[c.run]) {
             let run = &self.runs[corner.run];
             let ends = [run.points[0], run.points[run.points.len() - 1]];
             let near = ends
@@ -334,12 +458,11 @@ impl<'a> Looked<'a> {
         marks
     }
 
-    /// The share of ends on a pad that leave it at an angle to it (45° the
+    /// The ends on a pad, and how far each is from leaving along it (45° the
     /// most), or, for half a mark, out of the long side of a long one. A round
     /// pad has no axis.
-    fn awkward_exits(&self) -> f64 {
-        let (mut marks, mut ends) = (0.0, 0);
-        for run in &self.runs {
+    fn awkward_exits(&self, counted: &[bool], marks: &mut Marks) {
+        for (run, _) in self.runs.iter().zip(counted).filter(|(_, c)| **c) {
             let back = || run.points.iter().rev().copied().collect::<Vec<_>>();
             for points in [run.points.clone(), back()] {
                 let Some(pad) = pad_at(self.copper, &self.index, run, points[0]) else {
@@ -363,15 +486,20 @@ impl<'a> Looked<'a> {
                 // 0 along either axis, 1 at 45° to both.
                 let slant = along.min(across).atan2(along.max(across)) / FRAC_PI_4;
                 let out_of_side = across > along && long.length() > 1.5 * short.length();
-                ends += 1;
-                marks += slant.max(if out_of_side { 0.5 } else { 0.0 });
+                marks.ends += 1.0;
+                marks.awkward += slant.max(if out_of_side { 0.5 } else { 0.0 });
             }
         }
-        share(marks, ends)
     }
 }
 
 impl Corner {
+    /// Whether it turns as one `into` it and then `out` does, either way along.
+    fn like(&self, into: Pt, out: Pt) -> bool {
+        same_way(into, self.into) && same_way(out, self.out)
+            || same_way(into, -self.out) && same_way(out, -self.into)
+    }
+
     /// How far it turns, radians, to the left if over 0.
     fn turn(&self) -> f64 {
         turn(self.into, self.out)

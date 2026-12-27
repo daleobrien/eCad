@@ -4,6 +4,7 @@
 //! to what the run goes on from, so it can't change what gets routed. The
 //! board must then break no more rules and have no more left open (moving a
 //! track can cut a pour in two); routes that would are left as they were.
+//! After that, tracks are laid more neatly ([`neaten`](super::neaten)).
 //!
 //! Tracks at any angle, those changed by hand, and nets with a pair or a
 //! length to keep aren't touched.
@@ -12,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
+use super::neaten::neatened;
 use super::spare::without_spare;
 use super::whole::{board_of, loose, Whole};
 use super::{Improved, Scope, Shorten};
@@ -30,10 +32,12 @@ use crate::suggest::{lay, Suggestion};
 /// The most boards judged in one pass, so one where many routes can't be
 /// changed ends.
 pub(super) const LOOKS: usize = 40;
+/// How much longer a whole board counts as no longer, millimetres: rounding,
+/// track by track.
+const SAME_LENGTH: f64 = 1e-3;
 
 /// The board in `drawing` with fewer turns in the routes made of `may`,
-/// where `ok` says it's no worse. `None` when nothing changed. All are tried
-/// at once; where that's worse, each half, down to a route.
+/// where `ok` says it's no worse. `None` when nothing changed.
 fn tidied(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
@@ -43,11 +47,29 @@ fn tidied(
     let routes = board_of(drawing)?.routes.iter();
     let routes =
         routes.filter(|r| r.style == Style::Diagonal && r.tracks.iter().all(|t| may.contains(t)));
-    let mut left: Vec<Vec<Uuid>> = vec![routes.map(|r| r.id).collect()];
+    let ids = routes.map(|r| r.id).collect();
+    by_halves(
+        drawing,
+        ids,
+        &mut |now, ids| straightened(now, footprints, ids),
+        ok,
+    )
+}
+
+/// The board in `drawing` with what `make` makes of routes `ids`, where `ok`
+/// says it's no worse; `None` when nothing changed. All are tried at once;
+/// where that's worse, each half, down to a route.
+pub(super) fn by_halves(
+    drawing: &Drawing,
+    ids: Vec<Uuid>,
+    make: &mut dyn FnMut(&Drawing, &[Uuid]) -> Option<Drawing>,
+    ok: &mut dyn FnMut(&Drawing) -> bool,
+) -> Option<Drawing> {
+    let mut left = vec![ids];
     let mut now = None;
     let mut looks = 0;
     while let Some(ids) = left.pop() {
-        let Some(next) = straightened(now.as_ref().unwrap_or(drawing), footprints, &ids) else {
+        let Some(next) = make(now.as_ref().unwrap_or(drawing), &ids) else {
             continue;
         };
         if looks == LOOKS {
@@ -114,8 +136,8 @@ fn with_fewer(router: &Router, track: &Track) -> Option<Vec<Pt>> {
 
 impl Improved {
     /// This board with the copper it can do without and its needless turns
-    /// gone, from the routes the run on `given` could take up: what to show
-    /// and keep. A run is carried on from the board as it was.
+    /// gone and its tracks laid more neatly ([`super::neaten`]), from the
+    /// routes the run on `given` could take up: what to show and keep. A run is carried on from the board as it was.
     pub fn tidy(
         &self,
         given: &Drawing,
@@ -132,18 +154,28 @@ impl Improved {
             whole.keep_to(given, only);
         }
         let mut after = self.after;
-        let mut ok = |next: &Drawing| {
+        let mut no_worse = |next: &Drawing, strict: bool| {
             let score = whole.look(next).score;
-            let ok = score.broken <= after.broken && score.open <= after.open;
+            let mut ok = score.broken <= after.broken && score.open <= after.open;
+            // A neater board is no better, so nothing may be worse.
+            if strict {
+                ok &= score.length <= after.length + SAME_LENGTH
+                    && score.vias <= after.vias
+                    && score.bends <= after.bends
+                    && score.sharp <= after.sharp;
+            }
             if ok {
                 after = score;
             }
             ok
         };
-        let less = without_spare(&self.drawing, &whole, &mut ok);
+        let less = without_spare(&self.drawing, &whole, &mut |next| no_worse(next, false));
         let now = less.as_ref().unwrap_or(&self.drawing);
         let may = whole.look(now).loose;
-        let next = tidied(now, footprints, &may, &mut ok).or(less);
+        let straight = tidied(now, footprints, &may, &mut |next| no_worse(next, false));
+        let now = straight.as_ref().unwrap_or(now);
+        let neat = neatened(now, footprints, &may, &mut |next| no_worse(next, true));
+        let next = neat.or(straight).or(less);
         if let Some(next) = next {
             (out.drawing, out.after) = (next, after);
         }

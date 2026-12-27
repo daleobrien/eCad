@@ -1223,3 +1223,12 @@ Entries up to 2026-12-19 are in
 - `core` read 17 of 26 until small rounded corners stopped counting as jogs: they come in as two or three coarse pieces.
 - Of 20 pairs of pictures, Dale told 14 apart and the measure agrees on 11. Weak evidence, by Dale's own word. Boards slid at random mostly looked the same.
 - No saved field. Tests: `neat/tests.rs`, `suggest/improve/tests.rs`, and one for the ratio in `ecad-eval`.
+
+### 2026-12-28 — N2: tracks laid more neatly for nothing
+
+- `suggest/improve/neaten.rs::neatened`, the last thing `Improved::tidy` does: a piece slid between two that run the same way, or a bend turned the other way round, where the board reads neater for it. No route is longer or bends more, no gap to another net gets tighter than the track's tightest (past `neat.room`), and what joined a track still does. A board is kept only if nothing in its score is worse.
+- `neat::marks` counts a board's neatness up in parts, so a move is judged by the copper round it; `in_line_with` says where a corner would line up with its neighbours'. `turns::by_halves` is now shared.
+- New in `Tuning`: `neat.room` (0.5 mm) and `neat.rounds` (4; 0 turns it off).
+- Measured with Improve, 1,000 steps, M3 Pro, `core` (`n2-before` against `n2-after`): neatness ratio 0.848 (the gate asks 0.95), no board less neat or worse in any other way, 1.8% more CPU in all. To the eye the change is small.
+- Found on the way: `laid::settle` can break rules on a crowded board when a part moves, neatened or not (`ladder.kicad_pcb`).
+- No saved field. Tests: `suggest/improve/neaten/tests.rs`.

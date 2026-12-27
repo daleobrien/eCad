@@ -31,12 +31,14 @@
 //! routes again, to save length, vias and bends.
 //!
 //! What a run hands over is tidied ([`Improved::tidy`]): copper it can do
-//! without goes ([`spare`]), then needless turns ([`turns`]).
+//! without goes ([`spare`]), then needless turns ([`turns`]), and what's left is
+//! laid more neatly where that costs nothing ([`neaten`]).
 //!
 //! [`LaidRoute::intact`]: crate::laid::LaidRoute::intact
 
 mod breed;
 mod moves;
+mod neaten;
 mod play;
 mod population;
 mod scope;

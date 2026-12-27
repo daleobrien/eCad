@@ -1697,6 +1697,9 @@ the same control: a grey strip with the chosen option raised in white.
   line with their neighbours', gaps even, tracks leaving pads straight, and
   fewer lying along one on another layer. No track gets longer, bends more or
   breaks a rule for it.
+  If nothing better is found but the tracks can be laid more neatly, it offers
+  that board and says only the looks changed: **Keep** or **×**, as below (with
+  **Lay when done** on it's kept, as a better one is). Shorten Tracks doesn't.
   Route, when it works on a copy, and Shorten Tracks do the same.
 - **When Route works on a copy.** Stopping after Route with nothing to take
   up gives the list of ways above. Anything more works on a copy of the

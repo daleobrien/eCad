@@ -413,6 +413,10 @@ If only the tie-break passes, keep that and leave the choice out of the app.
   to neaten each before judging it, and choose only what's handed over.
 - **Not done:** `thorough`, which compares more boards but by the same rule.
 
+**Instead (2026-12-28):** a run that finds nothing better now offers the board
+it was given laid more neatly, where before it was dropped, and says only the
+looks changed. The allowance waits.
+
 ## Left out
 
 - **Prices in the engines' searches** for running beside a neighbour. They'd

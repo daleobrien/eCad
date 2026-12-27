@@ -385,6 +385,9 @@ pub struct ImprovedRow {
     pub after: BoardFigures,
     /// The pin and gate swaps made, in order: "U1 6↔23".
     pub swaps: Vec<String>,
+    /// Whether only its looks changed: nothing better was found, but its
+    /// tracks can be laid more neatly for nothing. Said only once it's done.
+    pub only_neater: bool,
 }
 
 /// How a whole board scores.
@@ -420,11 +423,12 @@ pub struct JobStatus {
     /// `improve` job can be done well before its total. Stopped, those carrying on starts from.
     pub done: usize,
     pub total: usize,
-    /// Ways found so far; for `improve`, 1 once it has a better board.
+    /// Ways found so far; for `improve`, 1 once it has a better or neater board.
     pub ways: usize,
     /// Connections it routes; for `improve`, those open when it began.
     pub connections: usize,
-    /// What `improve` has made of the board so far, once that's better.
+    /// What `improve` has made of the board so far, once that's better, or at
+    /// its end only neater.
     pub improved: Option<ImprovedRow>,
     /// The drawing's revision when it began: its ways can be laid while the
     /// drawing is still at it.

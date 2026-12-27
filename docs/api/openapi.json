@@ -1288,6 +1288,10 @@
           "before": {
             "$ref": "#/components/schemas/BoardFigures"
           },
+          "only_neater": {
+            "description": "Whether only its looks changed: nothing better was found, but its\ntracks can be laid more neatly for nothing. Said only once it's done.",
+            "type": "boolean"
+          },
           "swaps": {
             "description": "The pin and gate swaps made, in order: \"U1 6↔23\".",
             "items": {
@@ -1299,7 +1303,8 @@
         "required": [
           "before",
           "after",
-          "swaps"
+          "swaps",
+          "only_neater"
         ],
         "type": "object"
       },
@@ -1427,7 +1432,7 @@
                 "type": "null"
               }
             ],
-            "description": "What `improve` has made of the board so far, once that's better."
+            "description": "What `improve` has made of the board so far, once that's better, or at\nits end only neater."
           },
           "job": {
             "description": "The job's id.",
@@ -1462,7 +1467,7 @@
             "type": "integer"
           },
           "ways": {
-            "description": "Ways found so far; for `improve`, 1 once it has a better board.",
+            "description": "Ways found so far; for `improve`, 1 once it has a better or neater board.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"

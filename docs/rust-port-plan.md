@@ -1253,3 +1253,9 @@ Entries up to 2026-12-19 are in
 - Of two boards as good as each other, Improve and breeding handed over the neater. On `core`, 50 of 52 boards came out the same and two a hair less neat (ratio 1.000; the gate asks under 1). Boards are hardly ever exactly as good, and Route's ways never were. It's on the branch `n4-ties`, not `main`.
 - The allowance, N4's other half, isn't started. What this says about it is in `neat_plan.md`.
 - Nothing in the code changed.
+
+### 2026-12-28 — Improve offers a board that's only neater
+
+- A run that found nothing better dropped the board it had laid more neatly, so on a well-routed board N2 never showed. Now it's offered at the end when nothing about it is worse and it's neater by more than rounding (`Improved::only_neater`, asked in `only_tidied`), and `Improved::better` says no to it. Route on a copy does the same. Shorten Tracks doesn't: it's asked for less track.
+- The card says only the looks change, and Keep's note that only they changed. With Lay when done on it's kept, as a better board is. The server says `only_neater` in `improved`.
+- No saved field. Tests in core, the server and the app: offered, kept, not offered again, and not by Shorten.

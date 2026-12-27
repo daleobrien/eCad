@@ -19,8 +19,13 @@ const A_TICK: Duration = Duration::from_millis(200);
 
 /// Two parts, two connections that cross.
 fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
+    view_of("crossed", cx)
+}
+
+fn view_of(name: &str, cx: &mut TestAppContext) -> Entity<SheetView> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../ecad-core/tests/fixtures/kicad/crossed.kicad_pcb");
+        .join("../ecad-core/tests/fixtures/kicad")
+        .join(format!("{name}.kicad_pcb"));
     let imported = ecad_core::kicad::import_board_file(&path).unwrap();
     let mut drawing = imported.drawing;
     drawing.footprints = imported.footprints.into_iter().collect();
@@ -144,6 +149,36 @@ fn a_better_board_found_while_one_is_shown_takes_its_place(cx: &mut TestAppConte
     );
     settle(cx);
     assert_eq!(shown(&view, cx), &raw const found.drawing);
+}
+
+#[gpui::test]
+fn a_board_that_can_only_be_neater_is_offered_and_kept(cx: &mut TestAppContext) {
+    let view = view_of("kicad10", cx);
+    // Routed as well as it can be, but not laid neatly.
+    view.update(cx, |view, cx| {
+        ecad_core::trim::clear_tracks_and_vias(Arc::make_mut(&mut view.drawing));
+        view.after_history();
+        let footprints = view.derived().footprints.clone();
+        let wanted = view.wanted_connections();
+        let drawing = Arc::make_mut(&mut view.drawing);
+        let ways = ecad_core::suggest::suggest(drawing, &footprints, &wanted);
+        assert!(ecad_core::suggest::lay(drawing, &ways) > 0);
+        view.after_history();
+        view.history.undo.clear();
+        cx.notify();
+    });
+    let job = start(&view, cx);
+    settle(cx);
+    let found = job.found().expect("a neater board");
+    assert!(!found.better());
+    assert_eq!(card_state(&view, cx), (false, true, 2), "Keep and \u{d7}");
+    view.update(cx, |view, cx| {
+        assert!(view.improve_ready());
+        view.keep_improved(cx);
+        assert_eq!(view.history.undo.len(), 1);
+        let said = "Neater: only the tracks' looks changed.";
+        assert_eq!(view.routing.lay_note.as_deref(), Some(said));
+    });
 }
 
 #[gpui::test]

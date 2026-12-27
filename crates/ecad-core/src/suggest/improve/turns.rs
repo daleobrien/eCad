@@ -24,6 +24,7 @@ use crate::footprint::Footprint;
 use crate::geometry::Pt;
 use crate::laid::record_again;
 use crate::model::Drawing;
+use crate::neat::neatness;
 use crate::netlist::Netlist;
 use crate::route::Router;
 use crate::suggest::candidates::{Candidate, Judge};
@@ -35,6 +36,8 @@ pub(super) const LOOKS: usize = 40;
 /// How much longer a whole board counts as no longer, millimetres: rounding,
 /// track by track.
 const SAME_LENGTH: f64 = 1e-3;
+/// The least neatness must drop for a board to be offered for that alone.
+const NEATER: f64 = 1e-3;
 
 /// The board in `drawing` with fewer turns in the routes made of `may`,
 /// where `ok` says it's no worse. `None` when nothing changed.
@@ -200,6 +203,16 @@ impl Improved {
             (out.drawing, out.after) = (next, after);
         }
         out
+    }
+
+    /// Whether this board, no [`better`](Improved::better) than the one
+    /// `given`, is worth having for its looks: nothing about it is worse, and
+    /// its tracks are neater.
+    pub fn only_neater(&self, given: &Drawing, footprints: &HashMap<String, Footprint>) -> bool {
+        let neat = |drawing| neatness(&BoardCopper::new(drawing, footprints)).sum();
+        !self.better()
+            && nothing_worse(&self.after, &self.before)
+            && neat(&self.drawing) < neat(given) - NEATER
     }
 }
 

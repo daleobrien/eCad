@@ -190,6 +190,30 @@ fn a_stopped_job_keeps_its_ways_and_resumes_only_on_the_same_drawing() {
 }
 
 #[test]
+fn a_board_that_can_only_be_neater_is_offered_and_said_to_be() {
+    let bare = Board::new("improve-neater", "kicad10.kicad_pcb");
+    let mut drawing = document::load_drawing(bare.root.join("board.ecad")).unwrap();
+    // Routed as well as it can be, but not laid neatly.
+    ecad_core::trim::clear_tracks_and_vias(&mut drawing);
+    let found = footprints::for_board(&drawing, None);
+    let open = Connections::new(&BoardCopper::new(&drawing, &found)).list;
+    let wanted: Vec<_> = open.into_iter().map(|c| (c.from, c.to)).collect();
+    let ways = ecad_core::suggest::suggest(&drawing, &found, &wanted);
+    ecad_core::suggest::lay(&mut drawing, &ways);
+    let mut board = Board::of("improve-neater-routed", &drawing);
+    let began: JobStatus = board.on("improve", json!({}));
+    let wait = json!({"job": began.job, "timeout_s": 600});
+    let job: JobStatus = board.ok("job_wait", wait);
+    assert_eq!((job.state, job.ways), (JobState::Done, 1));
+    let improved = job.improved.expect("a neater board");
+    assert!(improved.only_neater);
+    let (was, now) = (improved.before, improved.after);
+    assert_eq!((was.vias, was.bends), (now.vias, now.bends));
+    let laid: Laid = board.ok("lay", json!({"job": job.job}));
+    assert_eq!(laid.session.revision, job.revision + 1);
+}
+
+#[test]
 fn a_board_is_improved_as_core_would_and_laid_as_one_step() {
     let mut board = Board::new("improve", "crossed.kicad_pcb");
     let before = board.text();
@@ -216,6 +240,7 @@ fn a_board_is_improved_as_core_would_and_laid_as_one_step() {
     assert_eq!((improved.before.unrouted, improved.after.unrouted), (2, 0));
     assert_eq!(improved.after.length, best.after.length);
     assert_eq!(improved.swaps.len(), best.swaps.len());
+    assert!(!improved.only_neater);
     assert!(improved.after.score < improved.before.score || improved.before.unrouted > 0);
     // It has no ways to list or choose from.
     let ways = json!({"job": job.job});

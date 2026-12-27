@@ -227,7 +227,9 @@ that routes what's open, then swaps pins and lays routes again, over and
 over, keeping what makes the whole board better. Only copper the router
 laid is taken up, and parts never move. Follow it with the same `job_`
 commands. Once it has a better board, `improved` in the job's status gives
-the board's figures `before` and `after`, and the `swaps` it made. `lay`
+the board's figures `before` and `after`, and the `swaps` it made. When it
+ends with nothing better but tracks that can be laid more neatly for
+nothing, it gives that board, with `only_neater` true. `lay`
 puts that board on: its routes, and its swaps on the schematic. A job you
 stopped early can be laid too, or carried on from its best board with
 `job_resume`. It has no ways, so `candidates` refuses it, and so does `lay`

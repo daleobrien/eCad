@@ -364,9 +364,9 @@ impl Api {
                         "an improve job has only its best board: leave `way` out",
                     ));
                 }
-                let best = improving
-                    .found()
-                    .ok_or_else(|| ApiError::not_found("the job has found no better board"))?;
+                let best = improving.found().ok_or_else(|| {
+                    ApiError::not_found("the job has found no better or neater board")
+                })?;
                 let id = session.id.clone();
                 return self.lay_improved(&id, &best);
             }
@@ -586,6 +586,7 @@ fn improved_row(best: &Improved) -> ImprovedRow {
         before: figures(&best.before),
         after: figures(&best.after),
         swaps: best.swaps.iter().map(short).collect(),
+        only_neater: !best.better(),
     }
 }
 

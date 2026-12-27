@@ -6,13 +6,23 @@ use std::path::Path;
 
 use super::super::State;
 use super::*;
+use crate::board_copper::BoardCopper;
+use crate::connections::Connections;
 use crate::engine::engines;
 use crate::footprints;
-use crate::suggest::{improve_steps, shorten_steps};
+use crate::neat::neatness;
+use crate::suggest::{improve_steps, lay, shorten_steps, suggest};
+use crate::trim::clear_tracks_and_vias;
 
 /// The crossed board, no tracks on it.
 fn asked() -> Asked {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/kicad/crossed.kicad_pcb");
+    asked_of("crossed")
+}
+
+fn asked_of(name: &str) -> Asked {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kicad")
+        .join(format!("{name}.kicad_pcb"));
     let imported = crate::kicad::import_board_file(&path).unwrap();
     let mut drawing = imported.drawing;
     drawing.footprints = imported.footprints.into_iter().collect();
@@ -210,4 +220,51 @@ fn a_thorough_job_says_what_it_is_at_and_carries_on_from_there() {
     assert_eq!(job.status().state, State::Done);
     let found = job.found().unwrap();
     assert_eq!((found.after, &found.steps), (best.after, &best.steps));
+}
+
+/// `asked` run through on `drawing`: the job.
+fn run_on(drawing: &Drawing, asked: Asked) -> ImproveJob {
+    let job = ImproveJob::new(Asked {
+        drawing: Arc::new(drawing.clone()),
+        ..asked
+    });
+    job.start().unwrap().go();
+    assert_eq!(job.status().state, State::Done);
+    job
+}
+
+#[test]
+fn with_nothing_better_a_neater_board_is_offered_once_and_not_by_shorten() {
+    let asked = || asked_of("kicad10");
+    let mut given = (*asked().drawing).clone();
+    let footprints = asked().footprints;
+    clear_tracks_and_vias(&mut given);
+    let open = Connections::new(&BoardCopper::new(&given, &footprints)).list;
+    let wanted: Vec<_> = open.into_iter().map(|c| (c.from, c.to)).collect();
+    let ways = suggest(&given, &footprints, &wanted);
+    assert_eq!(lay(&mut given, &ways), wanted.len());
+
+    let job = run_on(&given, asked());
+    let found = job.found().expect("a neater board");
+    assert!(!found.better());
+    let (was, now) = (found.before, found.after);
+    assert_eq!((now.broken, now.open), (was.broken, was.open));
+    assert_eq!((now.vias, now.bends), (was.vias, was.bends));
+    assert!(now.length <= was.length + 1e-3);
+    let neat = |d: &Drawing| neatness(&BoardCopper::new(d, &footprints)).sum();
+    assert!(neat(&found.drawing) < neat(&given));
+    assert!(job.course().betters.is_empty(), "it never got better");
+
+    // Kept, there's nothing more to offer.
+    assert!(run_on(&found.drawing, asked()).found().is_none());
+
+    // Too few steps to find anything better: Shorten doesn't offer looks.
+    let hurried = |shorten| Asked {
+        steps: 0,
+        shorten,
+        ..asked()
+    };
+    assert!(run_on(&given, hurried(None)).found().is_some());
+    let shorten = Some(Shorten::default());
+    assert!(run_on(&given, hurried(shorten)).found().is_none());
 }

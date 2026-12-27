@@ -7,7 +7,9 @@
 //! millimetres, vias and score, and the swaps it made. The canvas shows that
 //! board as it gets better ([`better`]). Nothing changes until **Keep** (or
 //! Return), which takes it as one undo; with Lay when done it's kept by
-//! itself at the end.
+//! itself at the end. A run that ends with nothing better offers the board
+//! with its tracks laid more neatly, if they can be, and says that only the
+//! looks changed.
 //!
 //! **Shorten Tracks**, an icon there, runs in the same card: only laying
 //! routes again, the selected tracks' or all of them, to save length, vias
@@ -40,6 +42,9 @@ use ecad_core::swaps;
 
 /// Swaps listed before "and 3 more".
 const SWAPS_LISTED: usize = 6;
+
+/// What's said of a board that's no better, only neater.
+const NEATER: &str = "No better board found, but a neater one: only the tracks' looks change.";
 
 /// Widths of the figures' columns: the board now, and improved.
 const COLUMN: f32 = 62.0;
@@ -298,7 +303,8 @@ impl SheetView {
             improving.fits = self.drawing.clone();
             return;
         }
-        let dropped = dropped_note(improving.name(), improving.job.found().is_some());
+        let found = improving.job.found();
+        let dropped = dropped_note(improving.name(), found.map(|found| found.better()));
         self.dismiss_improve();
         self.routing.lay_note = Some(match self.routing.lay_note.take() {
             Some(said) => format!("{said} {dropped}"),
@@ -382,7 +388,7 @@ impl SheetView {
                 })
                 .tooltip(super::help::help_tip(
                     "Keep (Return)",
-                    "Take the better board: its routes, and its swaps on the schematic, as one undo.",
+                    "Take the board shown: its routes, and its swaps on the schematic, as one undo.",
                 ))
                 .into_any_element(),
             );
@@ -434,10 +440,15 @@ impl SheetView {
             };
             return Some(card().child(quiet(text.into())));
         };
-        let then = if shortens { "Shorter" } else { "Improved" };
-        let mut out = card().child(line("", "Now".into(), then.into(), None));
-        for (name, now, then, better) in figures(&found.before, &found.after) {
-            out = out.child(line(name, now, then, better));
+        let mut out = card();
+        if found.better() {
+            let then = if shortens { "Shorter" } else { "Improved" };
+            out = out.child(line("", "Now".into(), then.into(), None));
+            for (name, now, then, better) in figures(&found.before, &found.after) {
+                out = out.child(line(name, now, then, better));
+            }
+        } else {
+            out = out.child(quiet(NEATER.into()));
         }
         if !found.swaps.is_empty() {
             out = out.child(quiet(swaps_text(&found)));
@@ -545,18 +556,22 @@ fn shortened_note(found: &Improved) -> String {
     format!("Shortened: {}.", parts.join(", "))
 }
 
-/// What's said when a change to the drawing drops a run, with a better board
-/// `found` or not.
-fn dropped_note(name: &str, found: bool) -> String {
-    if found {
-        format!("The board changed, so the better one {name} found was dropped.")
-    } else {
-        format!("The board changed, so {name} was dropped.")
-    }
+/// What's said when a change to the drawing drops a run: whether what it
+/// `found` was better, or only neater, if it found any.
+fn dropped_note(name: &str, found: Option<bool>) -> String {
+    let which = match found {
+        Some(true) => "better",
+        Some(false) => "neater",
+        None => return format!("The board changed, so {name} was dropped."),
+    };
+    format!("The board changed, so the {which} one {name} found was dropped.")
 }
 
 /// What Keep says it did: "Improved: 4 fewer to route, 2 swaps to review."
 fn kept_note(found: &Improved) -> String {
+    if !found.better() {
+        return "Neater: only the tracks' looks changed.".into();
+    }
     let mut parts = Vec::new();
     match found.before.open.saturating_sub(found.after.open) {
         0 => {}

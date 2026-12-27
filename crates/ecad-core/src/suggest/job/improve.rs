@@ -2,7 +2,8 @@
 //! with every try counted and the best board so far to hand. Carried on
 //! after a stop, it starts again from that best board; one that begins with
 //! Route ([`Effort::Routed`], [`Effort::Thorough`]) from where it had got to ([`Progress`]). Shorten
-//! runs as one too ([`Asked::shorten`]).
+//! runs as one too ([`Asked::shorten`]). A run that ends with nothing better
+//! still offers the board it was given laid more neatly, but for Shorten.
 
 #[cfg(test)]
 mod tests;
@@ -37,7 +38,8 @@ pub struct Asked {
 }
 
 /// An Improve job. What it finds is the best board, once there's a better
-/// one than it was given.
+/// one than it was given. At its end it may be one that's only neater, which
+/// [`Improved::better`] says no to.
 pub type ImproveJob = Job<Asked>;
 
 impl Asked {
@@ -103,14 +105,21 @@ impl Asked {
     }
 
     /// When a run `ended` with nothing found: the board given, if it's
-    /// better for its spare copper and needless turns gone.
+    /// better for its spare copper and needless turns gone, or no worse and
+    /// neater. Shorten is asked for less track, not looks.
     fn only_tidied(&self, run: &Run<Self>, ended: Option<Improved>) {
         let mut none = false;
         run.update(|now| none = now.found.is_none());
         let tidy = ended.filter(|_| none).map(|board| self.tidied(&board));
-        if let Some(tidy) = tidy.filter(Improved::better) {
+        let offered = |tidy: &Improved| {
+            tidy.better()
+                || self.shorten.is_none() && tidy.only_neater(&self.drawing, &self.footprints)
+        };
+        if let Some(tidy) = tidy.filter(offered) {
             run.update(|now| {
-                now.clock.found(tidy.after.cost());
+                if tidy.better() {
+                    now.clock.found(tidy.after.cost());
+                }
                 now.found = Some(Arc::new(tidy));
             });
         }

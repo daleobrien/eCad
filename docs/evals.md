@@ -181,7 +181,9 @@ each line, with the free play its routes have, and `compare` gives its ratio
 over boards with nothing open in either. Lower is neater. It isn't part of
 better or worse. `run --keep` also writes each routed board to `boards/`; then
 `ecad-eval neat <run>` measures them again without routing, and `--slide <n>`
-writes them as run `<n>` with their free pieces slid at random.
+writes them as run `<n>` with their free pieces slid at random, or
+`--neaten <n>` laid more neatly. That tries a change to the neatening in a
+minute on a run made with it off, and gives the boards the run would have.
 To route without the neatening at the end of a run (N2), give `--settings` a
 file with `{"neat":{"rounds":0}}`.
 

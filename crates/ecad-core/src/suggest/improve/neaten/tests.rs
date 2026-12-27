@@ -15,7 +15,7 @@ use crate::model::Drawing;
 use crate::neat::{marks, neatness};
 use crate::route::Router;
 use crate::suggest::cost::bends;
-use crate::suggest::improve::{slid_at_random, whole::Whole};
+use crate::suggest::improve::{laid_neatly, slid_at_random, whole::Whole};
 use crate::suggest::{lay, suggest};
 use crate::trim::clear_tracks_and_vias;
 
@@ -139,6 +139,24 @@ fn a_board_said_to_be_worse_is_left_as_it_was() {
     let may: HashSet<Uuid> = all_routes(&drawing).into_iter().flatten().collect();
     assert!(neatened(&drawing, &footprints, &may, &mut |_| false).is_none());
     assert!(neatened(&drawing, &footprints, &HashSet::new(), &mut |_| true).is_none());
+}
+
+#[test]
+fn a_board_already_routed_can_be_laid_neatly() {
+    let mut neater = 0;
+    for name in ["crossed", "ladder", "bga"] {
+        let (was, footprints) = routed(name);
+        let now = laid_neatly(&was, &footprints);
+        let neat = |d: &Drawing| neatness(&BoardCopper::new(d, &footprints)).sum();
+        assert!(neat(&now) <= neat(&was), "{name}");
+        neater += usize::from(neat(&now) < neat(&was));
+        let whole = Whole::new(&was, &footprints).unwrap();
+        let (a, b) = (whole.look(&was).score, whole.look(&now).score);
+        assert!(b.open <= a.open && b.broken <= a.broken, "{name}");
+        assert!(b.bends <= a.bends && b.vias <= a.vias, "{name}");
+        println!("{name}: {} to {}", neat(&was), neat(&now));
+    }
+    assert!(neater > 0, "none was laid more neatly");
 }
 
 // Not `ladder`: `settle` breaks rules there however its tracks lie.

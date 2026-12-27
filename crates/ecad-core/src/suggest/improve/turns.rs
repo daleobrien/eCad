@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::neaten::neatened;
 use super::spare::without_spare;
 use super::whole::{board_of, loose, Whole};
-use super::{Improved, Scope, Shorten};
+use super::{BoardScore, Improved, Scope, Shorten};
 use crate::band::{fewer_turns, Style};
 use crate::board::Track;
 use crate::board_copper::BoardCopper;
@@ -134,6 +134,29 @@ fn with_fewer(router: &Router, track: &Track) -> Option<Vec<Pt>> {
     (points != track.points).then_some(points)
 }
 
+/// Whether a board is no worse than one with `than` in any way it's scored:
+/// a neater board is no better, so nothing may be.
+fn nothing_worse(score: &BoardScore, than: &BoardScore) -> bool {
+    score.broken <= than.broken
+        && score.open <= than.open
+        && score.length <= than.length + SAME_LENGTH
+        && score.vias <= than.vias
+        && score.bends <= than.bends
+        && score.sharp <= than.sharp
+}
+
+/// The board in `drawing` with its tracks laid more neatly and nothing else
+/// done to it, to try [`super::neaten`] on a board already routed.
+pub fn laid_neatly(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Drawing {
+    let next = Whole::new(drawing, footprints).and_then(|whole| {
+        let seen = whole.look(drawing);
+        neatened(drawing, footprints, &seen.loose, &mut |next| {
+            nothing_worse(&whole.look(next).score, &seen.score)
+        })
+    });
+    next.unwrap_or_else(|| drawing.clone())
+}
+
 impl Improved {
     /// This board with the copper it can do without and its needless turns
     /// gone and its tracks laid more neatly ([`super::neaten`]), from the
@@ -156,14 +179,11 @@ impl Improved {
         let mut after = self.after;
         let mut no_worse = |next: &Drawing, strict: bool| {
             let score = whole.look(next).score;
-            let mut ok = score.broken <= after.broken && score.open <= after.open;
-            // A neater board is no better, so nothing may be worse.
-            if strict {
-                ok &= score.length <= after.length + SAME_LENGTH
-                    && score.vias <= after.vias
-                    && score.bends <= after.bends
-                    && score.sharp <= after.sharp;
-            }
+            let ok = if strict {
+                nothing_worse(&score, &after)
+            } else {
+                score.broken <= after.broken && score.open <= after.open
+            };
             if ok {
                 after = score;
             }

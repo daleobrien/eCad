@@ -13,8 +13,11 @@ evidence. See [N1](#n1-the-measure).
 none is worse in any way. But picked blind, a person had no preference for them.
 Two gaps in the measure were then closed and N2 run again
 ([the measure, mended](#the-measure-mended)). On
-10 new pairs a person chose after every time they could tell. N3 isn't started.
-See [N2](#n2-slides-and-flips).
+10 new pairs a person chose after every time they could tell.
+
+**N3 was tried (2026-12-28) and its gate failed**: groups moved as one read under
+1% neater than N2, and 5% was asked. The work stops here.
+See [N3](#n3-groups) and [N2](#n2-slides-and-flips).
 
 It's built to be stopped early: N1 changes no copper, and says whether neatness
 can be measured and whether there's enough free play to be worth using.
@@ -300,15 +303,15 @@ as it reads those old boards as neater after too.
 One track often can't move without its neighbour going first, and moving it
 alone makes the pair less neat. So neighbours move as one.
 
-- [ ] A **group** is a run of neighbours, side by side, that turn the same way
+- [x] A **group** is a run of neighbours, side by side, that turn the same way
   near the same place, as N1 finds them.
-- [ ] Moves on a group: all its corners put on one line, wherever along their
+- [x] Moves on a group: all its corners put on one line, wherever along their
   shared play that fits; the whole group slid; its gaps evened out where there
   is room.
-- [ ] Evening the gaps moves the long pieces sideways, which can change a
+- [x] Evening the gaps moves the long pieces sideways, which can change a
   track's length. Only moves that leave each track no longer are kept.
-- [ ] A group that can't move whole is tried without its outermost tracks.
-- [ ] Then N2's moves again for what's left over.
+- [x] A group that can't move whole is tried without its outermost tracks.
+- [x] Then N2's moves again for what's left over.
 - [ ] Shorten Tracks and the Route button's runs both go through `tidy`. Look
   at the result on `36Keys` in the app, and say in `using.md` what's done.
 
@@ -318,6 +321,40 @@ alone makes the pair less neat. So neighbours move as one.
 - at least a quarter of the gap between N1's `improve` and `designed` closed;
 - CPU ratio against before N2 at most 1.10;
 - then `held-out`, once: neater, and nothing else worse.
+
+**Tried 2026-12-28, and the gate failed**, so none of it is on `main`. The code
+is on the branch `n3-groups` (`neaten/groups.rs`).
+
+What was built: bends side by side, up to 6 mm apart and turning between the same
+two ways, made a group of up to 8. A group was turned all one way round, put on
+one line (through each of its bends, a neighbour's, either end of its play or the
+middle), or spread evenly. Where nothing was neater it was tried without its
+outermost, and a track something else was in the way of came as far as it could.
+Then N2's moves again.
+
+The boards kept from `n2b-before` were neatened with and without it
+(`ecad-eval neat --neaten`), `core`, 52 boards. Without it they read as the full
+run's did, ratio 1.000.
+
+| | Asked | Found |
+|---|---|---|
+| Neatness ratio against N2 | 0.95 | **0.991**: failed |
+| Boards less neat than with N2 | 0 | **1** (0.6%): failed |
+| The gap to designers' boards closed (2.184 to 1.857, measured again before N3) | 25% | N2 alone closes 68% |
+| CPU on top of N2's | | 113 s, 3.6% of the runs' |
+
+- **There's little to be had.** With every check on other copper off, so tracks
+  could lie on top of one another, groups read 7.5% neater on the 42 smaller
+  boards. With the checks on it was 0.4%, or 1.1% once tracks could come part of
+  the way. The 5% asked is most of what there'd be on an empty board.
+- **Groups are hemmed in.** Of about 55,000 places tried, 45,000 had a track
+  too near copper outside the group, or tighter than it was. Letting them get
+  tighter, but not break a rule, gained nothing.
+- **It brings no tracks together.** Track running alone is the biggest term
+  (0.77 of 2.02) and the one furthest from designers' boards. Groups made it no
+  better (0.776). That's settled by which way routes go, before this pass.
+- **Not done:** the full run, `held-out` (still not looked at, for N2 either),
+  `36Keys` in the app, and tests of its own.
 
 ### N4: neatness between whole boards
 

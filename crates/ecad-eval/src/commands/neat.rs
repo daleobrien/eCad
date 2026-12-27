@@ -2,16 +2,17 @@
 //! (N1 of `docs/neat_plan.md`), so a changed measure is tried in seconds,
 //! with nothing routed. With `--slide <n>`, they're written as a run of their
 //! own first, each with its free pieces slid at random: the same boards but
-//! for their looks.
+//! for their looks. With `--neaten <n>`, they're laid more neatly instead (N2),
+//! as the end of a run does, to try a change to that in a minute.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
 use ecad_core::document::{load_drawing, save_drawing};
 use ecad_core::pour::fill_board;
-use ecad_core::suggest::slid_at_random;
+use ecad_core::suggest::{laid_neatly, slid_at_random};
 use ecad_core::{tuning, BoardCopper};
 
 use crate::flags::{settings, Flags};
@@ -24,7 +25,14 @@ pub fn kept(run: &Path, board: &str, router: &str) -> std::path::PathBuf {
     run.join("boards").join(format!("{board}.{router}.ecad"))
 }
 
-/// `neat <run> [--slide <n>] [--settings file.json]`.
+/// What's done to kept boards before they're measured, for a run of their own.
+#[derive(Clone, Copy)]
+enum Change {
+    Slide,
+    Neaten,
+}
+
+/// `neat <run> [--slide <n> | --neaten <n>] [--settings file.json]`.
 pub fn neat(run: &str, flags: &Flags) -> Result<()> {
     if let Some(tuning) = settings(flags)? {
         if tuning::set(tuning).is_err() {
@@ -32,12 +40,14 @@ pub fn neat(run: &str, flags: &Flags) -> Result<()> {
         }
     }
     let from = evals_dir().join(run);
-    let to = match flags.get("slide") {
-        Some(name) => evals_dir().join(name),
-        None => from.clone(),
-    };
-    let slide = to != from;
-    if slide {
+    let asked = [("slide", Change::Slide), ("neaten", Change::Neaten)]
+        .into_iter()
+        .find_map(|(flag, change)| Some((change, evals_dir().join(flags.get(flag)?))));
+    let to = asked.as_ref().map_or(&from, |(_, to)| to);
+    if asked.is_some() && *to == from {
+        bail!("give the new run a name of its own");
+    }
+    if asked.is_some() {
         for folder in ["boards", "svg"] {
             std::fs::create_dir_all(to.join(folder))
                 .with_context(|| format!("making {}", to.display()))?;
@@ -54,7 +64,7 @@ pub fn neat(run: &str, flags: &Flags) -> Result<()> {
             scope.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(line) = lines.get(i) else { break };
-                let made = measured(line, &from, slide.then_some(&*to));
+                let made = measured(line, &from, asked.as_ref());
                 done.lock().expect("no thread panicked").push((i, made));
             });
         }
@@ -71,7 +81,7 @@ pub fn neat(run: &str, flags: &Flags) -> Result<()> {
     if measured == 0 {
         bail!("{} kept no boards: run it with --keep", from.display());
     }
-    write_whole(&results_path(&to, 1), &text)?;
+    write_whole(&results_path(to, 1), &text)?;
     println!(
         "{measured} of {} boards measured, into {}",
         lines.len(),
@@ -81,8 +91,12 @@ pub fn neat(run: &str, flags: &Flags) -> Result<()> {
 }
 
 /// `line` with its kept board measured again, and whether it had one; first
-/// slid at random and written to run `to`, when there is one.
-fn measured(line: &ResultLine, from: &Path, to: Option<&Path>) -> Result<(ResultLine, bool)> {
+/// changed as `asked` and written to its run, when there is one.
+fn measured(
+    line: &ResultLine,
+    from: &Path,
+    asked: Option<&(Change, PathBuf)>,
+) -> Result<(ResultLine, bool)> {
     let path = kept(from, &line.board, &line.router);
     if !path.is_file() {
         return Ok((line.clone(), false));
@@ -90,12 +104,15 @@ fn measured(line: &ResultLine, from: &Path, to: Option<&Path>) -> Result<(Result
     let mut drawing = load_drawing(&path).with_context(|| format!("reading {}", path.display()))?;
     let footprints: std::collections::HashMap<_, _> =
         drawing.footprints.clone().into_iter().collect();
-    if to.is_some() {
-        drawing = slid_at_random(&drawing, &footprints, 1);
+    if let Some((change, _)) = asked {
+        drawing = match change {
+            Change::Slide => slid_at_random(&drawing, &footprints, 1),
+            Change::Neaten => laid_neatly(&drawing, &footprints),
+        };
     }
     let fill = fill_board(&drawing, &footprints);
     let copper = BoardCopper::with_fills(&drawing, &footprints, Some(&fill));
-    if let Some(to) = to {
+    if let Some((change, to)) = asked {
         save_drawing(&drawing, kept(to, &line.board, &line.router))?;
         let drawn = Drawn {
             laid: &drawing,
@@ -104,8 +121,12 @@ fn measured(line: &ResultLine, from: &Path, to: Option<&Path>) -> Result<(Result
             open_ends: &[],
             gate_at: &[],
         };
+        let what = match change {
+            Change::Slide => "slid at random",
+            Change::Neaten => "laid neatly",
+        };
         let name = format!("{}.{}", line.board, line.router);
-        let svg = picture::draw(&drawn, &format!("{name}, slid at random"));
+        let svg = picture::draw(&drawn, &format!("{name}, {what}"));
         write_whole(&to.join("svg").join(format!("{name}.svg")), &svg)?;
     }
     let neat = Neat::of(&drawing, &footprints, &copper);

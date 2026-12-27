@@ -1241,3 +1241,9 @@ Entries up to 2026-12-19 are in
 - Measured again: the designer's board is neater on 19 of 26 on `core` (73%). Improve, 1,000 steps, M3 Pro, `core` (`n2b-before` against `n2b-after`): neatness ratio 0.901, all 52 neater, none worse in any other way, 1.9% more CPU. Track along one on another layer is 15.4% less (1.2% with the old measure).
 - Ten new boards picked blind: after on 9, one that couldn't be told apart, before on none. So N3 can start.
 - No saved field. Tests: `neat/tests.rs`.
+
+### 2026-12-28 — N3: neighbouring tracks moved as one, tried and left out
+
+- Groups of neighbours turned, lined up and spread together read 0.9% neater than N2 on `core` (ratio 0.991, one board less neat); the gate asks 5%. It's on the branch `n3-groups`, not `main`, and the plan stops there. With nothing in their way at all they'd gain 7.5%, so better moves of this kind wouldn't pass either.
+- Kept: `ecad-eval neat <run> --neaten <n>` lays a run's kept boards more neatly without routing them again (`suggest::laid_neatly`), which tries a change to the pass in a minute. It gives the neatness the full run did.
+- No saved field. Tests: `suggest/improve/neaten/tests.rs`.

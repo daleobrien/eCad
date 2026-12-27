@@ -1259,3 +1259,12 @@ Entries up to 2026-12-19 are in
 - A run that found nothing better dropped the board it had laid more neatly, so on a well-routed board N2 never showed. Now it's offered at the end when nothing about it is worse and it's neater by more than rounding (`Improved::only_neater`, asked in `only_tidied`), and `Improved::better` says no to it. Route on a copy does the same. Shorten Tracks doesn't: it's asked for less track.
 - The card says only the looks change, and Keep's note that only they changed. With Lay when done on it's kept, as a better board is. The server says `only_neater` in `improved`.
 - No saved field. Tests in core, the server and the app: offered, kept, not offered again, and not by Shorten.
+
+### 2026-12-28 — A pin swap trades nets, not the part's pins
+
+- A swap renumbered the symbol's pins, so a swapped part no longer matched its library part or its datasheet. Now the two pins trade nets on the sheet and the part stays as drawn (`net_trade::trade`): labels trade names, a pin wired to other pins is cut free with a label on each side, an open pin gets a label. The board comes out the same.
+- Ends that look the same (`swaps::same_ends`: a plain resistor's, or a two-pin part's showing no numbers or names) are still renumbered, and gates still trade units, so no labels are added there.
+- Not suggested any more: a pin touching another part's with no wire between, or drawn twice (`net_trade::free_pins`).
+- A pour or via on a net with no name follows it when the made-up names (N1, N2…) are given out again.
+- Nothing puts back pins renumbered before this; `keep_swaps` still keeps them when a part is redrawn.
+- No saved field. Tests: `tests/net_trade.rs`, every way a pin can be joined against every other.

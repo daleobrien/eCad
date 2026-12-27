@@ -9,10 +9,11 @@
 //! none, its ends trade anyway. Two units of one part are swappable gates
 //! when their pins have the same names.
 //!
-//! On the schematic a swap renumbers pins, leaving the wiring where it is:
-//! a pin swap trades two pins' numbers, names and types; a gate swap trades
-//! the two units' unit numbers and their pins' numbers. Each swap leaves a
-//! note ([`Drawing::swapped`]) so the pins show until they're reviewed.
+//! On the schematic a pin swap trades the two pins' nets, and the part
+//! stays as it's drawn ([`crate::net_trade`]). Where the two ends look the
+//! same (a resistor's; see [`same_ends`]) and in a gate swap, the wiring
+//! stays instead: the ends trade numbers, names and types, the gates their
+//! unit numbers and their pins' numbers. Each swap leaves a note ([`Drawing::swapped`]) so the pins show until they're reviewed.
 //!
 //! A suggestion may move a pad that's routed: the tracks and vias joining
 //! it to pads that stay go with the swap ([`Suggestion::rip_tracks`],
@@ -35,6 +36,7 @@ use crate::connections::{Routability, Score};
 use crate::fnv::Fnv;
 use crate::geometry::Pt;
 use crate::model::{Drawing, Part, PrimitiveKind};
+use crate::net_trade;
 use crate::swap_rip::{self, Held};
 use crate::units::group_id;
 
@@ -202,6 +204,35 @@ fn plain_two_pin(prefix: &str, names: &[String]) -> bool {
     matches!(prefix.to_ascii_uppercase().as_str(), "R" | "C" | "L" | "FB")
         && names.len() == 2
         && !names.iter().any(|n| polar.contains(&n.trim()))
+}
+
+/// Whether physical part `group` has two ends nothing on the sheet tells
+/// apart, so a swap can renumber them and leave the wiring alone: a plain
+/// two-pin part's, or those of one that shows neither pin's number nor name
+/// (a switch).
+fn same_ends(drawing: &Drawing, group: Uuid) -> bool {
+    let parts = members(drawing, group);
+    let pins: Vec<_> = parts
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .filter(|i| i.kind == PrimitiveKind::Pin)
+        .collect();
+    let names: Vec<String> = pins.iter().map(|p| p.text.clone()).collect();
+    let Some(info) = parts.iter().find_map(|p| p.info.as_ref()) else {
+        return false;
+    };
+    let unmarked = |p: &&crate::model::Primitive| {
+        !p.shows_pin_number() && (!p.shows_pin_name() || p.text.trim().is_empty())
+    };
+    plain_two_pin(&info.prefix, &names) || (plain_two_pin("R", &names) && pins.iter().all(unmarked))
+}
+
+/// The pins of physical part `group` a swap can move on the sheet.
+fn movable(drawing: &Drawing, group: Uuid) -> HashSet<i32> {
+    if same_ends(drawing, group) {
+        return pins(drawing, group).into_iter().map(|(n, _)| n).collect();
+    }
+    net_trade::free_pins(drawing, group)
 }
 
 /// The sets of pins of physical part `group` that can trade places: those
@@ -429,6 +460,20 @@ fn apply_noted(drawing: &mut Drawing, swap: &Swap, text: &str) -> bool {
         Swap::Pins { group, a, b } => {
             if a == b {
                 return false;
+            }
+            if !same_ends(drawing, group) {
+                if !net_trade::trade(drawing, group, a, b) {
+                    return false;
+                }
+                let holds = |p: &&Part| {
+                    let mut pins = p.items.iter().filter(|i| i.kind == PrimitiveKind::Pin);
+                    pins.any(|i| i.number == a || i.number == b)
+                };
+                let parts = members(drawing, group).into_iter().filter(holds);
+                let parts = parts.map(|p| p.id).collect();
+                let pins = vec![a, b];
+                drawing.swapped.push(Swapped { parts, pins, text });
+                return true;
             }
             let pins = pins(drawing, group);
             let data = |n: i32| -> Option<(String, Option<crate::model::PinType>)> {
@@ -993,9 +1038,18 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
             }
         }
         let other_sets = twin.map(|(other, _)| swap_sets(drawing, *other));
-        for set in swap_sets(drawing, group) {
+        let sets = swap_sets(drawing, group);
+        let can = match sets.is_empty() {
+            true => HashSet::new(),
+            false => movable(drawing, group),
+        };
+        let other_can = twin.map(|(other, _)| movable(drawing, *other));
+        for set in sets {
             for (x, &a) in set.iter().enumerate() {
                 for &b in &set[x + 1..] {
+                    if !can.contains(&a) || !can.contains(&b) {
+                        continue;
+                    }
                     let Some((other, map)) = twin else {
                         let (pa, pb) = (pads_of(group, a), pads_of(group, b));
                         let units = vec![pa.clone(), pb.clone()];
@@ -1018,7 +1072,8 @@ pub fn suggest(drawing: &Drawing, copper: &BoardCopper) -> Vec<Suggestion> {
                         .into_iter()
                         .chain(pads_of(*other, tb))
                         .collect();
-                    if !swappable {
+                    let free = |n| other_can.as_ref().is_some_and(|can| can.contains(n));
+                    if !swappable || !free(&ta) || !free(&tb) {
                         continue;
                     }
                     let moves = vec![

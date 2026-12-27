@@ -59,6 +59,7 @@ pub mod neat;
 pub mod net_highlight;
 pub mod net_props;
 pub mod net_tints;
+pub(crate) mod net_trade;
 pub mod netlist;
 pub mod no_connect;
 pub mod nudges;

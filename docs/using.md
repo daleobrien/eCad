@@ -790,9 +790,23 @@ With nothing picked on the board, the Connections card lists under
 **Swaps** the swaps that would leave fewer connections crossing, or as
 few but shorter, and the whole board better (see below), up to five of
 them on a line each: "R3 1↔2", with what it gains most in green ("−2
-crossings"), and an amber **!** if it deletes tracks; hover it for all of it. The ⇄ button makes it: the schematic's pins
-are renumbered (a gate swap trades the two units), the wiring stays where
-it is, and the board's connections follow, as one undo.
+crossings"), and an amber **!** if it deletes tracks; hover it for all of it.
+The ⇄ button makes it, as one undo, and the board's connections follow.
+
+On the sheet the two pins trade nets, and the part stays as it's drawn:
+
+- A pin with a net label of its own keeps its wire, and the two labels
+  trade names. Nothing moves.
+- A pin wired straight to other parts is cut free and gets a net label,
+  and so does the wire it was cut from. A net with no name is given one
+  (NET1, NET2…).
+- A pin joined to nothing gets a label, and the other is left open.
+
+Two ends that look the same (a resistor's, capacitor's or inductor's, or a
+switch's with its pin numbers hidden) trade their numbers instead, so no
+labels are added, and a gate swap trades the two units; there the wiring
+stays where it is. Pins drawn touching another part's, with no wire
+between, can't swap.
 
 Those figures are by straight lines, and once routed again the board can
 come out worse. So before a swap is listed it's tried in the background on
@@ -835,8 +849,8 @@ what they delete, least first.
 Each swap made is marked on the sheet (an orange dot on its pins) and
 listed in **Swaps to review**, with nothing selected on the sheet or the
 board, until you press its ✓ (Reviewed) or **All reviewed**; a twins'
-swap is one row. A swapped part
-redrawn from the library keeps its swap.
+swap is one row. A part whose pins were renumbered by a swap (as every swap
+once did) keeps them so when it's redrawn from the library.
 
 **Twins.** Two parts back to back, one on each face with their pads lying
 on one another (a module on top and its copy flipped under it, each

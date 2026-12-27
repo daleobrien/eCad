@@ -13,11 +13,24 @@ use crate::primitive::Transform;
 use crate::GRID_PITCH;
 
 /// How far the stub runs out of the pin, in grid steps.
-const STUB: f64 = 2.0;
+pub(crate) const STUB: f64 = 2.0;
 
 /// Join pin `item` of part `part` on `page` to net `name` with a stub and
 /// a label of `style`. Returns whether it did (the pin found, and a name).
 pub fn connect_pin(page: &mut Page, part: Uuid, item: usize, name: &str, style: NetStyle) -> bool {
+    connect_pin_by(page, part, item, name, style, STUB)
+}
+
+/// [`connect_pin`] with a stub of `steps` grid steps: at none, the label is
+/// on the pin's end.
+pub(crate) fn connect_pin_by(
+    page: &mut Page,
+    part: Uuid,
+    item: usize,
+    name: &str,
+    style: NetStyle,
+    steps: f64,
+) -> bool {
     let name = name.trim();
     if name.is_empty() {
         return false;
@@ -36,9 +49,19 @@ pub fn connect_pin(page: &mut Page, part: Uuid, item: usize, name: &str, style: 
     };
     // Out of the pin: from where it meets the part to its end.
     let out = (end - pin.pin_end()).unit().unwrap_or(Pt::new(1.0, 0.0));
-    let at = end + out * (STUB * GRID_PITCH);
-    let mut wire = Primitive::new(PrimitiveKind::Wire, vec![end, at]);
-    wire.line_width = pin.line_width;
+    let at = end + out * (steps * GRID_PITCH);
+    if steps > 0.0 {
+        let mut wire = Primitive::new(PrimitiveKind::Wire, vec![end, at]);
+        wire.line_width = pin.line_width;
+        page.parts.push(Part::new(vec![wire], None));
+    }
+    let label = label_at(at, name, style, out);
+    page.parts.push(Part::new(vec![label], None));
+    true
+}
+
+/// A label naming net `name` at `at`, its name running on the way `out`.
+pub(crate) fn label_at(at: Pt, name: &str, style: NetStyle, out: Pt) -> Primitive {
     let mut label = Primitive::template(PrimitiveKind::NetLabel);
     label.move_by(at);
     label.text = name.to_string();
@@ -49,9 +72,7 @@ pub fn connect_pin(page: &mut Page, part: Uuid, item: usize, name: &str, style: 
         NetStyle::PowerBar | NetStyle::PowerArrow => std::f64::consts::PI,
         _ => 0.0,
     };
-    page.parts.push(Part::new(vec![wire], None));
-    page.parts.push(Part::new(vec![label], None));
-    true
+    label
 }
 
 /// The look a label for net `name` should have: what its labels already

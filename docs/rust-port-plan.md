@@ -1239,4 +1239,5 @@ Entries up to 2026-12-19 are in
 - `neat::Neatness` has two more terms: `alone`, the share of track with none beside it going the same way, and `stacked`, the share along another net's on another layer. Both weigh 1 in `Tuning`'s `neat`, and are on the eval's lines. The neatening (`neaten.rs`) goes by them with no change of its own.
 - `Looked::beside`: where both pieces at a neighbour's bend are as near, the one going the same way counts, not whichever rounding picks.
 - Measured again: the designer's board is neater on 19 of 26 on `core` (73%). Improve, 1,000 steps, M3 Pro, `core` (`n2b-before` against `n2b-after`): neatness ratio 0.901, all 52 neater, none worse in any other way, 1.9% more CPU. Track along one on another layer is 15.4% less (1.2% with the old measure).
+- Ten new boards picked blind: after on 9, one that couldn't be told apart, before on none. So N3 can start.
 - No saved field. Tests: `neat/tests.rs`.

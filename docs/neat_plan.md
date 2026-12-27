@@ -12,7 +12,8 @@ evidence. See [N1](#n1-the-measure).
 **N2 is done (2026-12-28), and its gate passed**: boards read 15% neater and
 none is worse in any way. But picked blind, a person had no preference for them.
 Two gaps in the measure were then closed and N2 run again
-([the measure, mended](#the-measure-mended)). N3 waits for 10 new blind pairs.
+([the measure, mended](#the-measure-mended)). On
+10 new pairs a person chose after every time they could tell. N3 isn't started.
 See [N2](#n2-slides-and-flips).
 
 It's built to be stopped early: N1 changes no copper, and says whether neatness
@@ -287,8 +288,12 @@ as it reads those old boards as neater after too.
 - Track runs alone far more on our boards (0.83 against 0.62 at the median), and
   N2 hardly changes that. Slides and flips can't; N3 or N4 would have to.
 
-- [ ] 10 new blind pairs. If there's still no preference for after, the plan
-  stops here.
+- [x] **10 new blind pairs**, on boards not in the first ten: Dale chose after on
+  9 and couldn't tell on 1, and never chose before. Seven was set beforehand as
+  enough to go on. Guessing would do as well about once in 500 tries. Dale finds
+  many hard to tell, and each pair is where most moved, so the change is real but
+  small. The boards differ from the first ten, so how much is the mended
+  measure's doing isn't known.
 
 ### N3: groups
 

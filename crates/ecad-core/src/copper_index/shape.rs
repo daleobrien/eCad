@@ -38,7 +38,7 @@ enum Outline {
         radius: f64,
     },
     Corners([Pt; 4]),
-    /// A keep-out's polygon.
+    /// A keep-out's or a polygon pad's outline.
     Area(Vec<Pt>),
 }
 
@@ -72,6 +72,7 @@ impl Shape {
             return Self::new(Item::Pad(index), u32::MAX, outline, (group, net));
         }
         let outline = match pad.corners {
+            Some(_) if !pad.polygon.is_empty() => Outline::Area(pad.polygon.clone()),
             Some(corners) => Outline::Corners(corners),
             None => Outline::Round {
                 centre: pad.center,

@@ -414,6 +414,36 @@ fn footprint_revision_one_keeps_pad_notches() {
 }
 
 #[test]
+fn footprint_revision_two_keeps_a_pads_polygon() {
+    use ecad_core::document::{read_footprint, write_footprint};
+    let footprint = read_footprint(&fixture("footprint-v3-r2.json")).unwrap();
+    assert_eq!(footprint.pads[0].polygon.len(), 5);
+    assert_eq!(
+        footprint.pads[0].polygon[3],
+        ecad_core::Pt::new(0.0, -0.4),
+        "from the pad's centre"
+    );
+    let saved = write_footprint(&footprint).unwrap();
+    assert_eq!(read_footprint(&saved).unwrap(), footprint);
+    // A plain pad doesn't write one, and one from before has none.
+    assert!(saved_json(&saved)["body"]["pads"][2]
+        .get("polygon")
+        .is_none());
+    let older = read_footprint(&fixture("footprint-v3-r1.json")).unwrap();
+    assert!(older.pads.iter().all(|pad| pad.polygon.is_empty()));
+}
+
+#[test]
+fn revision_five_of_version_three_keeps_its_footprints_polygon_pads() {
+    let corners = |drawing: &ecad_core::Drawing| drawing.footprints["R_0805"].pads[0].polygon.len();
+    assert_eq!(corners(&round_trips("drawing-v3-r5.json")), 4);
+    assert_eq!(
+        corners(&read_drawing(&fixture("drawing-v3-r4.json")).unwrap()),
+        0
+    );
+}
+
+#[test]
 fn the_view_keeps_how_the_board_is_shown_and_the_open_cards() {
     use ecad_core::layer_view::LayerGroup;
     use ecad_core::model::{BoardShow, Cards, PourShade, ViewState};

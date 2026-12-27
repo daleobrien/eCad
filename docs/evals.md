@@ -48,7 +48,9 @@ in the app. No saved field was added.
   angles negated, `back` swapped) and placed with `rotation = θ + 180°`.
 - **One footprint per distinct pad set** (to 1 µm); a different one gets
   `R_0603~2`. Pads with no copper layer (paste windows) are dropped.
-  Shapes eCad lacks come in as their bounding (round) rectangle.
+  Custom pads keep their own outline (`Pad::polygon`, `kicad/custom_pad.rs`),
+  centred on KiCad's anchor; one in pieces is a pad per piece. Other shapes
+  eCad lacks (trapezoid, chamfered) come in as their (round) rectangle.
 - **Pad numbers:** kept when all are whole numbers ≥ 1; otherwise
   numbered in natural order with the KiCad name as the pin name.
 - **Nets** keep KiCad's names. A pad's net is read directly in KiCad 10
@@ -323,13 +325,9 @@ price and cost for `--hours` and asks before launching.
   (one with 1,231 pours took 12 minutes).
 - **Placement:** move parts, then route and judge the same way.
 - **The importer:** a pad's or footprint's own clearance (a saved field
-  and a spacing rule; three clean boards need it), plain `.kicad_dru`
-  rules, via sizes and diff-pair sizes per class, regular-expression
-  class patterns, `PadSite::rotation` for off-quarter pads on the bottom.
-  Custom pads as their own shape (a saved field): as rectangles, solder
-  jumpers' interlocking halves overlap and shut each other in, 45
-  connections of `core` that no router can route (`corax-keyboard`,
-  `sweep_squared`).
+  and a spacing rule; three clean boards need it, solder jumpers don't),
+  plain `.kicad_dru` rules, via sizes and diff-pair sizes per class,
+  regular-expression class patterns, `PadSite::rotation` for off-quarter pads on the bottom.
 - **A spade panic** ("Failed to locate position") while the map is built,
   seen on `transistorfet__computie__k30-SBC` and
   `flypie__Ace-2019__acez180` with `topo.via_cost=2.0`, and with the usual

@@ -30,8 +30,13 @@ pub struct PadSite {
     pub reference: String,
     pub number: i32,
     pub center: Pt,
-    /// Corners of a rectangular pad, or `None` for a round one.
+    /// Corners of a rectangular pad, or `None` for a round one. Of a
+    /// polygon pad, those of the box round it: its copper is `polygon`.
     pub corners: Option<[Pt; 4]>,
+    /// The outline of a polygon pad's copper, else empty
+    /// ([`PadSite::edges`] gives whichever outline it has).
+    pub polygon: Vec<Pt>,
+    /// The radius of the circle round its centre that its copper holds.
     pub radius: f64,
     /// Bitmask of the copper layers the pad is on.
     pub layers: u32,
@@ -69,11 +74,21 @@ impl PadSite {
         self.layers & other.layers == 0
     }
 
+    /// The straight edges round its copper, as their corners in order (a
+    /// rounded pad's as if square); `None` for a round pad.
+    pub fn edges(&self) -> Option<&[Pt]> {
+        if self.polygon.is_empty() {
+            self.corners.as_ref().map(|c| c.as_slice())
+        } else {
+            Some(&self.polygon)
+        }
+    }
+
     pub fn contains(&self, p: Pt) -> bool {
         if self.unplated {
             return self.hole_distance(p, p) <= 0.0;
         }
-        match &self.corners {
+        match self.edges() {
             Some(corners) => polygon_contains(corners, p),
             None => p.distance(self.center) <= self.radius,
         }
@@ -95,7 +110,7 @@ impl PadSite {
         if self.unplated {
             return self.hole_distance(a, b).max(0.0);
         }
-        match &self.corners {
+        match self.edges() {
             Some(corners) => {
                 if self.contains(a) || self.contains(b) {
                     return 0.0;
@@ -117,6 +132,7 @@ impl PadSite {
     pub fn rounding(&self) -> f64 {
         let half = self.size.0.min(self.size.1) / 2.0;
         match self.shape {
+            _ if !self.polygon.is_empty() => 0.0,
             PadShape::RoundRect => self.corner_radius.clamp(0.0, half),
             PadShape::Oval => half,
             _ => 0.0,
@@ -606,24 +622,18 @@ fn pad_site(
     net_of_pin: &HashMap<Uuid, HashMap<i32, usize>>,
 ) -> PadSite {
     let center = placement.world(pad.center);
-    let round = pad.shape == PadShape::Circle;
+    let polygon: Vec<Pt> = if pad.polygon.is_empty() {
+        Vec::new()
+    } else {
+        let outline = pad.outline(0);
+        outline.into_iter().map(|p| placement.world(p)).collect()
+    };
+    let round = pad.shape == PadShape::Circle && polygon.is_empty();
     let corners = if round {
         None
     } else {
-        let w = pad.size.0 / 2.0;
-        let h = pad.size.1 / 2.0;
-        let local = [
-            Pt::new(-w, -h),
-            Pt::new(w, -h),
-            Pt::new(w, h),
-            Pt::new(-w, h),
-        ];
-        let mut out = [Pt::ORIGIN; 4];
-        for (i, c) in local.iter().enumerate() {
-            let r = c.rotated(pad.rotation, Pt::ORIGIN);
-            out[i] = placement.world(pad.center + r);
-        }
-        Some(out)
+        let on_board = |c: Pt| placement.world(pad.center + c.rotated(pad.rotation, Pt::ORIGIN));
+        Some(pad.rect_corners().map(on_board))
     };
     let layers = if pad.unplated {
         0
@@ -655,7 +665,8 @@ fn pad_site(
         number: pad.number,
         center,
         corners,
-        radius: pad.size.0.min(pad.size.1) / 2.0,
+        polygon,
+        radius: pad.inner_radius(),
         layers,
         net,
         shape: pad.shape,
@@ -953,9 +964,10 @@ fn pads_overlap(a: &PadSite, b: &PadSite) -> bool {
     if a.contains(b.center) || b.contains(a.center) {
         return true;
     }
-    match &a.corners {
+    match a.edges() {
         Some(corners) => {
-            (0..4).any(|i| b.distance_to_segment(corners[i], corners[(i + 1) % 4]) <= 0.0)
+            let n = corners.len();
+            (0..n).any(|i| b.distance_to_segment(corners[i], corners[(i + 1) % n]) <= 0.0)
         }
         None => b.distance_to_segment(a.center, a.center) <= a.radius,
     }
@@ -1052,6 +1064,7 @@ mod tests {
             number: 1,
             center: Pt::new(0.0, 0.0),
             corners: None,
+            polygon: Vec::new(),
             radius: 1.0,
             layers: layer_bit(CopperLayer::Top),
             net: Some(0),

@@ -27,6 +27,15 @@ pub enum DraftField {
     LineWidth,
 }
 
+/// Give `pad` a new size; whether that changed it.
+fn resized(pad: &mut crate::footprint::Pad, size: crate::model::Size) -> bool {
+    let changed = pad.size != size;
+    if changed {
+        pad.resize(size);
+    }
+    changed
+}
+
 impl DraftField {
     /// The fields shown for `draft`.
     pub fn for_draft(draft: &BoardDraft) -> Vec<DraftField> {
@@ -120,10 +129,10 @@ impl DraftField {
                     DraftField::X => replace(&mut pad.center.x, v),
                     DraftField::Y => replace(&mut pad.center.y, v),
                     DraftField::Width if v > 0.0 && fits(drill, v, pad.size.1) => {
-                        replace(&mut pad.size.0, v)
+                        resized(pad, crate::model::Size::new(v, pad.size.1))
                     }
                     DraftField::Height if v > 0.0 && fits(drill, pad.size.0, v) => {
-                        replace(&mut pad.size.1, v)
+                        resized(pad, crate::model::Size::new(pad.size.0, v))
                     }
                     DraftField::Drill if v > 0.0 && (bare || v < narrowest) => {
                         let changed = pad.drill != Some(v);

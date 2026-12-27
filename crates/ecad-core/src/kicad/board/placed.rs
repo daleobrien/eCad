@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use super::{turn, Frame, Nets, Notes};
 use crate::board::{BoardPlacement, CopperLayer, Footprint, Pad};
-use crate::kicad::footprint::{attributes, has_copper, placed_pad_pieces};
+use crate::kicad::footprint::{attributes, has_copper, placed_pads};
 use crate::kicad::footprint_graphics::{graphic, layer_of, text};
 use crate::kicad::symbol::pin_type;
 use crate::kicad::SExpr;
@@ -120,11 +120,8 @@ fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, Place
                     notes.count("pads with no copper (paste or mask windows) left out");
                     continue;
                 }
-                match child.atom(3) {
-                    Some("custom") => notes
-                        .count("custom-shaped pads came in as a pad per shape they are drawn with"),
-                    Some("trapezoid") => notes.count("trapezoid pads came in as rectangles"),
-                    _ => {}
+                if child.atom(3) == Some("trapezoid") {
+                    notes.count("trapezoid pads came in as rectangles");
                 }
                 if child.child("chamfer").is_some() {
                     notes.count("chamfered pads came in with their corners square or round");
@@ -136,7 +133,11 @@ fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, Place
                         .unwrap_or("")
                         .to_string()
                 };
-                for mut pad in placed_pad_pieces(child, frame.angle) {
+                let pieces = placed_pads(child, frame.angle);
+                if pieces.len() > 1 {
+                    notes.count("custom-shaped pads in pieces came in as a pad per piece");
+                }
+                for mut pad in pieces {
                     pad.center = super::round(pad.center);
                     pad.rotation = turn(pad.rotation);
                     pads.push(FilePad {
@@ -320,6 +321,9 @@ fn mirror(footprint: &mut Footprint) {
         pad.rotation = turn(-pad.rotation);
         if let Some(offset) = &mut pad.drill_offset {
             offset.y = -offset.y;
+        }
+        for p in &mut pad.polygon {
+            p.y = -p.y;
         }
         if pad.drill.is_none() {
             pad.back = !pad.back;

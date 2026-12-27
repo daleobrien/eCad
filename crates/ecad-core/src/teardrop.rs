@@ -109,7 +109,7 @@ pub(crate) fn landing(
             && pad.contains(end)
     });
     if let Some(pad) = pad {
-        return Some((pad.center, pad.size.0.min(pad.size.1) / 2.0));
+        return Some((pad.center, pad.radius));
     }
     let base = copper.track_base() + copper.tracks.len();
     let nets = copper.net_of_group();

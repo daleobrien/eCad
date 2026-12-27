@@ -19,6 +19,7 @@ pub(crate) fn pad(reference: &str, x: f64, y: f64, net: usize) -> PadSite {
         number: 1,
         center: Pt::new(x, y),
         corners: None,
+        polygon: Vec::new(),
         radius: 0.5,
         layers: layer_bit(CopperLayer::Top),
         net: Some(net),

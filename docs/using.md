@@ -1896,7 +1896,12 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
   Pads with no copper (the paste windows KiCad draws over an exposed pad)
   are left out. A pad whose copper KiCad moves off its hole (a drill offset)
   keeps the hole where KiCad has it; footprints imported before this had the
-  copper and hole swapped round, so import them again.
+  copper and hole swapped round, so import them again. A custom-shaped pad
+  (a solder jumper's interlocking half, an antenna) keeps its own outline:
+  it's drawn, routed to, poured round, checked and exported as that shape.
+  Footprints and boards imported before this have the rectangle round it, so
+  import them again too. While editing a footprint such a pad's **Shape** says
+  **Custom**; picking another makes it that shape, for good.
 - **Import KiCad Symbols…** — converts `.kicad_sym` symbols to parts in
   `Library/Imported`, one file per symbol; a multi-unit symbol stays one part
   with its units.

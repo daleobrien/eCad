@@ -85,12 +85,14 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 2 | Boards' `vias_in_pads`, and in the view `activity` and `routing_options` (in `cards`). An app from before keeps `vias_in_pads`, but its router still puts vias in pads. |
 | Drawing (version 3) | 3 | In the view, `layer_grey`. An app from before shows the other layers dimmed, and saves the drawing without it. |
 | Drawing (version 3) | 4 | Boards' `round_corners`. An app from before keeps it, but draws and exports the corners sharp. |
+| Drawing (version 3) | 5 | Pads' `polygon`, in `footprints` and the board's loose pads. An app from before keeps it, but takes the pad as a rectangle of its `size`. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
 | Part | 4 | Facts of kind `load`. |
 | Part | 5 | `swaps` (in `info`). |
 | Footprint | 1 | Pads' `cuts`. |
+| Footprint | 2 | Pads' `polygon`. An app from before keeps it, but takes the pad as a rectangle of its `size`. |
 
 **Adding** a field that has a default, and is left out of the file while it
 has that default, is a new **revision**: bump the kind's revision in
@@ -397,7 +399,7 @@ front pads and drawing on the bottom and its back ones on the top.
 | Pad key | Meaning |
 | ------- | ------- |
 | `number` | The symbol pin it connects to; 0 for a mechanical pad. Pads with the same number are joined inside the footprint, except surface pads on opposite faces (a reversible footprint's two copies of a pin), which the board's copper has to join. |
-| `shape` | `"rect"`, `"roundRect"`, `"circle"` or `"oval"`. A KiCad custom pad becomes a rectangle round its shapes. |
+| `shape` | `"rect"`, `"roundRect"`, `"circle"` or `"oval"`. A pad with a `polygon` is `"rect"`. |
 | `center`, `size`, `rotation` | Where it is, how big, and its turn. |
 | `drill` | A hole's diameter (a slot's width). A pad with a drill is through-hole, on every layer. |
 | `slot` | `[width, length]` of a slot, along the pad's own axes. |
@@ -408,6 +410,7 @@ front pads and drawing on the bottom and its back ones on the top.
 | `mask_margin`, `paste_margin`, `paste_ratio` | The pad's own solder-mask and paste margins, when it sets them. |
 | `no_paste`, `no_mask` | `true` for a pad with no paste, or no mask opening. |
 | `cuts` | Round notches cut out of the copper, each `{"at": [x, y], "radius": r}`: its centre from the pad's centre (footprint millimetres, not turned with the pad) and radius. Written only when there are some. |
+| `polygon` | The copper's own outline, for a pad that's none of the shapes (a KiCad custom pad): its corners, `[x, y]` each, from the pad's centre along the pad's own axes. `size` is then the box round it, which needn't have the pad's centre in its middle: `center` is on the copper, where tracks go. A hole in the copper is reached by a cut of no width from the outside. Written only when there is one. |
 
 **`graphics`** is the drawing on the footprint's layers: each entry has a
 `layer` — `"silk"` (silkscreen), `"fab"` (the part's outline, for assembly

@@ -146,25 +146,31 @@ impl SheetView {
         match &draft.item {
             DraftItem::Pad(pad) => {
                 if !pad.unplated {
-                    let shapes = vec![
-                        Choice::text("Rect", PadShape::Rect),
-                        Choice::text("Rounded", PadShape::RoundRect),
-                        Choice::text("Round", PadShape::Circle),
-                        Choice::text("Oval", PadShape::Oval),
+                    let mut shapes = vec![
+                        Choice::text("Rect", Some(PadShape::Rect)),
+                        Choice::text("Rounded", Some(PadShape::RoundRect)),
+                        Choice::text("Round", Some(PadShape::Circle)),
+                        Choice::text("Oval", Some(PadShape::Oval)),
                     ];
+                    // An imported pad's own outline: kept until another
+                    // shape is picked.
+                    let own = !pad.polygon.is_empty();
+                    if own {
+                        shapes.push(Choice::text("Custom", None));
+                    }
                     content = content.child(detail_row(
                         "Shape",
                         stepped(
                             cx,
                             "draft-pad-shape",
                             shapes,
-                            pad.shape,
+                            (!own).then_some(pad.shape),
                             move |this, shape, cx| {
                                 this.change_draft(
                                     id,
                                     |item| {
-                                        if let DraftItem::Pad(pad) = item {
-                                            pad.shape = shape;
+                                        if let (DraftItem::Pad(pad), Some(shape)) = (item, shape) {
+                                            pad.set_shape(shape);
                                         }
                                     },
                                     cx,

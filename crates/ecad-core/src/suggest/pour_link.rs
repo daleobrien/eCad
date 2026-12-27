@@ -420,7 +420,7 @@ impl End<'_> {
     /// The places round pad `p` a stub might reach to, nearest first.
     fn ring(&self, p: usize) -> Vec<Pt> {
         let pad = &self.copper.pads[p];
-        let edge = match pad.corners {
+        let edge = match pad.edges() {
             Some(corners) => corners
                 .iter()
                 .map(|c| c.distance(pad.center))
@@ -496,7 +496,7 @@ impl End<'_> {
     fn in_pad(&self, p: usize, layer: CopperLayer, map: &Map, piece: &Piece) -> Option<Reach> {
         let pad = &self.copper.pads[p];
         let alone = pad.layers == layer_bit(layer) && pad.drill.is_none();
-        let big = pad.size.0.min(pad.size.1) >= self.setup.via.0;
+        let big = 2.0 * pad.radius >= self.setup.via.0;
         let fits = alone
             && big
             && piece.layer != layer

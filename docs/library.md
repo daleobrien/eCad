@@ -116,7 +116,8 @@ have the same footprint.
   pads on the back), holes, slots and mounting holes keep their drills, and
   the drawing on each face's silkscreen, fab, courtyard and user layers comes
   across with the reference and value text. Footprints imported before
-  29 Nov 2026 are missing some of this and need importing again.
+  29 Nov 2026 are missing some of this and need importing again, as do those
+  with custom-shaped pads from before 27 Dec 2026, which came in as rectangles.
 - **File ▸ Import ▸ KiCad Symbols…** converts `.kicad_sym` symbols to parts in
   `Library/Imported`, one file per symbol; a multi-unit symbol stays one part
   with its units. Libraries imported before multi-unit parts have one file

@@ -27,7 +27,7 @@ pub fn import_footprint(text_in: &str) -> Result<Footprint> {
     };
     for item in root.items() {
         match item.head() {
-            Some("pad") => footprint.pads.extend(pad(item)),
+            Some("pad") => footprint.pads.extend(placed_pads(item, 0.0)),
             Some("fp_text") | Some("property") => footprint.texts.extend(text(item)),
             Some(_) => {
                 if let Some(layer) = item
@@ -75,114 +75,16 @@ pub(crate) fn attributes(root: &SExpr) -> FootprintAttributes {
     }
 }
 
-fn pad(item: &SExpr) -> Option<Pad> {
-    placed_pad(item, 0.0)
-}
-
 /// A pad whose angle in the file includes `frame` (radians): a board file
-/// gives pads their angle on the board, the footprint's own included.
-/// `None` for a pad with no copper (a paste or mask window), which isn't a
-/// pad to eCad.
-pub(crate) fn placed_pad(item: &SExpr, frame: f64) -> Option<Pad> {
-    let mut pad = bare_pad(item, frame)?;
-    if item.atom(3) == Some("custom") {
-        widen_to_primitives(&mut pad, item);
+/// gives pads their angle on the board, the footprint's own included. A
+/// custom-shaped one has its shape as a polygon, and is more than one pad
+/// only when its copper is in pieces (see [`super::custom_pad`]). None for
+/// a pad with no copper (a paste or mask window), which isn't a pad to eCad.
+pub(crate) fn placed_pads(item: &SExpr, frame: f64) -> Vec<Pad> {
+    match bare_pad(item, frame) {
+        Some(pad) if item.atom(3) == Some("custom") => super::custom_pad::shaped(pad, item),
+        pad => pad.into_iter().collect(),
     }
-    Some(pad)
-}
-
-/// [`placed_pad`], but a custom-shaped pad on one face as its anchor and a
-/// pad of the same number for each shape it is drawn with (a line as a
-/// bar, a circle as a round pad, anything else as the rectangle round it),
-/// so its copper is about where KiCad's is. A through-hole one is the
-/// rectangle round it all, as [`placed_pad`] has it.
-pub(crate) fn placed_pad_pieces(item: &SExpr, frame: f64) -> Vec<Pad> {
-    let Some(mut anchor) = bare_pad(item, frame) else {
-        return Vec::new();
-    };
-    let primitives = item.child("primitives");
-    if item.atom(3) != Some("custom") || primitives.is_none() {
-        return vec![anchor];
-    }
-    if anchor.drill.is_some() {
-        widen_to_primitives(&mut anchor, item);
-        return vec![anchor];
-    }
-    let anchor_shape = item
-        .child("options")
-        .and_then(|o| o.child("anchor"))
-        .and_then(|a| a.atom(1));
-    if anchor_shape == Some("circle") {
-        anchor.shape = PadShape::Circle;
-    }
-    let mut out = vec![anchor.clone()];
-    // A piece centred at `at` (pad-local, unturned), `size`, turned
-    // `turn` more than the pad.
-    let piece = |shape: PadShape, at: Pt, size: Size, turn: f64| Pad {
-        shape,
-        center: anchor.center + at.rotated(anchor.rotation, Pt::ORIGIN),
-        size,
-        rotation: anchor.rotation + turn,
-        ..anchor.clone()
-    };
-    let bar = |a: Pt, b: Pt, w: f64| {
-        let d = b - a;
-        piece(
-            PadShape::Oval,
-            (a + b) * 0.5,
-            Size::new(a.distance(b) + w, w),
-            d.y.atan2(d.x),
-        )
-    };
-    for shape in primitives.unwrap().items().iter().skip(1) {
-        let width = shape
-            .child("width")
-            .or_else(|| shape.child("stroke").and_then(|s| s.child("width")))
-            .and_then(|w| w.number(1))
-            .unwrap_or(0.0);
-        let start = xy(shape.child("start"));
-        let end = xy(shape.child("end"));
-        match shape.head() {
-            Some("gr_line") => {
-                if let (Some(a), Some(b)) = (start, end) {
-                    out.push(bar(a, b, width.max(1e-3)));
-                }
-            }
-            Some("gr_arc") => {
-                if let Some(arc) = super::footprint_graphics::arc_points(shape) {
-                    let line = super::board::arc_line(arc);
-                    out.extend(line.windows(2).map(|w| bar(w[0], w[1], width.max(1e-3))));
-                }
-            }
-            Some("gr_circle") => {
-                if let (Some(c), Some(e)) = (xy(shape.child("center")), end) {
-                    let d = 2.0 * c.distance(e) + width;
-                    out.push(piece(PadShape::Circle, c, Size::new(d, d), 0.0));
-                }
-            }
-            _ => {
-                let mut points: Vec<Pt> = [start, end].into_iter().flatten().collect();
-                if let Some(pts) = shape.child("pts") {
-                    points.extend(pts.children("xy").into_iter().filter_map(|p| xy(Some(p))));
-                }
-                let Some(first) = points.first().copied() else {
-                    continue;
-                };
-                let r = points
-                    .iter()
-                    .fold(Rect::new(first.x, first.y, 0.0, 0.0), |r, p| {
-                        r.union(Rect::new(p.x, p.y, 0.0, 0.0))
-                    });
-                out.push(piece(
-                    PadShape::Rect,
-                    r.center(),
-                    Size::new(r.w + width, r.h + width),
-                    0.0,
-                ));
-            }
-        }
-    }
-    out
 }
 
 /// A pad as the file gives it, a custom one as its anchor alone.
@@ -276,42 +178,4 @@ pub(crate) fn has_copper(item: &SExpr) -> bool {
         Some(layers) => atoms(layers).iter().any(|l| l.ends_with(".Cu")),
         None => true,
     }
-}
-
-/// A custom-shaped pad, approximated by a rectangle around its anchor and
-/// the shapes it is drawn with (which sit relative to the pad and turn
-/// with it).
-fn widen_to_primitives(pad: &mut Pad, item: &SExpr) {
-    let mut r = Rect::new(-pad.size.0 / 2.0, -pad.size.1 / 2.0, pad.size.0, pad.size.1);
-    let Some(primitives) = item.child("primitives") else {
-        return;
-    };
-    for shape in primitives.items().iter().skip(1) {
-        let mut points: Vec<Pt> = ["start", "end", "mid", "center"]
-            .iter()
-            .filter_map(|name| xy(shape.child(name)))
-            .collect();
-        if let Some(pts) = shape.child("pts") {
-            points.extend(pts.children("xy").into_iter().filter_map(|p| xy(Some(p))));
-        }
-        let reach = match (
-            shape.head(),
-            xy(shape.child("center")),
-            xy(shape.child("end")),
-        ) {
-            (Some("gr_circle"), Some(c), Some(e)) => c.distance(e),
-            _ => 0.0,
-        };
-        for p in points {
-            r = r.union(Rect::new(
-                p.x - reach,
-                p.y - reach,
-                2.0 * reach,
-                2.0 * reach,
-            ));
-        }
-    }
-    pad.shape = PadShape::Rect;
-    pad.center += r.center().rotated(pad.rotation, Pt::ORIGIN);
-    pad.size = Size::new(r.w, r.h);
 }

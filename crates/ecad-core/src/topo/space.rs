@@ -244,6 +244,11 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
             Item::Pad(p) => {
                 let pad = &copper.pads[p];
                 match pad.corners {
+                    Some(_) if !pad.polygon.is_empty() => {
+                        out.push(polygon(&pad.polygon));
+                        out.extend(edge_strips(&pad.polygon, grow));
+                        continue;
+                    }
                     Some(corners) => grown_rectangle(corners, grow),
                     None => circle(pad.center, pad.radius + grow),
                 }

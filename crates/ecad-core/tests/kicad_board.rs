@@ -590,7 +590,7 @@ fn an_unconnected_net_on_two_pins_keeps_them_joined() {
 }
 
 #[test]
-fn a_custom_pad_is_its_anchor_and_a_pad_per_shape() {
+fn a_custom_pad_is_one_pad_with_its_own_outline() {
     let import = board_with(&format!(
         r#"(footprint "Test:Antenna" (layer "F.Cu") (at 5 5)
             (property "Reference" "AE1" (at 0 -2 0) (layer "F.SilkS"))
@@ -605,10 +605,18 @@ fn a_custom_pad_is_its_anchor_and_a_pad_per_shape() {
     // The meander's end overlaps J1, with no track: KiCad joins them.
     routed(&import);
     let copper = BoardCopper::new(&import.drawing, &import.footprints);
-    let pieces = copper.pads.iter().filter(|p| p.reference == "AE1").count();
-    assert_eq!(pieces, 3, "the anchor and a bar per line");
-    let anchor = copper.pads.iter().find(|p| p.reference == "AE1").unwrap();
-    assert!(anchor.center.distance(Pt::new(5.0, 7.0)) < 1e-6);
+    let pads: Vec<_> = copper
+        .pads
+        .iter()
+        .filter(|p| p.reference == "AE1")
+        .collect();
+    assert_eq!(pads.len(), 1);
+    assert!(pads[0].center.distance(Pt::new(5.0, 7.0)) < 1e-6);
+    assert!(pads[0].contains(Pt::new(14.95, 4.0)), "along its far leg");
+    assert!(
+        !pads[0].contains(Pt::new(10.0, 5.0)),
+        "not in the box round it"
+    );
 }
 
 #[test]

@@ -7,7 +7,7 @@
 use uuid::Uuid;
 
 use super::outline::{shape_points, Shape};
-use super::{arc_line, open_polygon, pts_of, Frame, Layers, Nets, Notes};
+use super::{arc_line, open_polygon, pts_of, Frame, Layers, Nets, Notes, ARC_TOLERANCE};
 use crate::board::{Board, CopperLayer, Track, Via, Zone};
 use crate::geometry::Pt;
 use crate::keepout::Keepout;
@@ -46,9 +46,11 @@ pub(crate) fn read(
                     continue;
                 };
                 notes.count("track arcs came in as short straight lines");
-                board
-                    .tracks
-                    .push(Track::new(layer, width(item, board), arc_line(arc)));
+                board.tracks.push(Track::new(
+                    layer,
+                    width(item, board),
+                    arc_line(arc, ARC_TOLERANCE),
+                ));
             }
             Some("via") => {
                 if let Some(via) = via(item, layers, nets) {
@@ -174,7 +176,7 @@ fn zone(
     let Some(outline) = polygons
         .first()
         .and_then(|p| p.child("pts"))
-        .map(|pts| open_polygon(pts_of(pts)))
+        .map(|pts| open_polygon(pts_of(pts, ARC_TOLERANCE)))
         .filter(|o| o.len() >= 3)
     else {
         return;
@@ -239,7 +241,7 @@ fn zone(
                     .is_none_or(|n| layers.get(n) == Some(layer))
             })
             .filter_map(|f| f.child("pts"))
-            .map(|pts| open_polygon(pts_of(pts)))
+            .map(|pts| open_polygon(pts_of(pts, ARC_TOLERANCE)))
             .filter(|p| p.len() >= 3)
             .collect();
         fills.push(file_fill(&z, pieces));

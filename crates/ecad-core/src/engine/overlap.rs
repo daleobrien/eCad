@@ -27,6 +27,9 @@ pub(crate) fn holds_disc(pad: &PadSite, p: Pt, r: f64) -> bool {
     if pad.unplated || pad.cuts.iter().any(|&(at, cut)| p.distance(at) < cut + r) {
         return false;
     }
+    if !pad.polygon.is_empty() {
+        return pad.contains(p) && crate::pad_polygon::edge_distance(&pad.polygon, p) >= r;
+    }
     let Some(c) = pad.corners else {
         return p.distance(pad.center) + r <= pad.radius;
     };
@@ -198,6 +201,7 @@ mod tests {
             number: 1,
             center: Pt::ORIGIN,
             corners,
+            polygon: Vec::new(),
             radius: w.min(h),
             layers: crate::board_copper::layer_bit(CopperLayer::Top),
             net: Some(0),

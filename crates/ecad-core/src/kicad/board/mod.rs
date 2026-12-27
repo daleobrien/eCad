@@ -414,20 +414,21 @@ impl Notes {
 }
 
 /// Most a flattened arc or circle strays from the curve, millimetres.
-const ARC_TOLERANCE: f64 = 0.05;
+pub(crate) const ARC_TOLERANCE: f64 = 0.05;
 
-/// The angle each straight piece of a curve of radius `r` may turn through.
-fn arc_step(r: f64) -> f64 {
-    if r <= ARC_TOLERANCE {
+/// The angle each straight piece of a curve of radius `r` may turn through to
+/// stray no more than `within` from it.
+fn arc_step(r: f64, within: f64) -> f64 {
+    if r <= within {
         std::f64::consts::FRAC_PI_2
     } else {
-        2.0 * (1.0 - ARC_TOLERANCE / r).acos()
+        2.0 * (1.0 - within / r).acos()
     }
 }
 
 /// An arc through `[start, mid, end]` as short straight lines, from start to
-/// end, none more than [`ARC_TOLERANCE`] from the curve.
-pub(crate) fn arc_line([a, m, b]: [Pt; 3]) -> Vec<Pt> {
+/// end, none more than `within` from the curve.
+pub(crate) fn arc_line([a, m, b]: [Pt; 3], within: f64) -> Vec<Pt> {
     let d = 2.0 * (a.x * (m.y - b.y) + m.x * (b.y - a.y) + b.x * (a.y - m.y));
     if d.abs() < 1e-12 {
         return vec![a, b];
@@ -449,7 +450,7 @@ pub(crate) fn arc_line([a, m, b]: [Pt; 3]) -> Vec<Pt> {
     if through > sweep {
         sweep -= tau;
     }
-    let n = (sweep.abs() / arc_step(r)).ceil().max(1.0) as usize;
+    let n = (sweep.abs() / arc_step(r, within)).ceil().max(1.0) as usize;
     let mut out = vec![a];
     for i in 1..n {
         let t = from + sweep * i as f64 / n as f64;
@@ -460,9 +461,9 @@ pub(crate) fn arc_line([a, m, b]: [Pt; 3]) -> Vec<Pt> {
 }
 
 /// A circle as a closed polygon (the first corner not repeated).
-pub(crate) fn circle_line(c: Pt, r: f64) -> Vec<Pt> {
+pub(crate) fn circle_line(c: Pt, r: f64, within: f64) -> Vec<Pt> {
     let tau = std::f64::consts::TAU;
-    let n = (tau / arc_step(r)).ceil().max(8.0) as usize;
+    let n = (tau / arc_step(r, within)).ceil().max(8.0) as usize;
     (0..n)
         .map(|i| {
             let t = tau * i as f64 / n as f64;
@@ -472,14 +473,14 @@ pub(crate) fn circle_line(c: Pt, r: f64) -> Vec<Pt> {
 }
 
 /// A `(pts …)` list: its `xy` corners and, in KiCad 7+, `arc`s along the way.
-pub(crate) fn pts_of(pts: &SExpr) -> Vec<Pt> {
+pub(crate) fn pts_of(pts: &SExpr, within: f64) -> Vec<Pt> {
     let mut out: Vec<Pt> = Vec::new();
     for item in pts.items().iter().skip(1) {
         match item.head() {
             Some("xy") => out.extend(xy(Some(item))),
             Some("arc") => {
                 if let Some(arc) = super::footprint_graphics::arc_points(item) {
-                    let line = arc_line(arc);
+                    let line = arc_line(arc, within);
                     let skip = usize::from(out.last().is_some_and(|p| p.distance(line[0]) < 1e-9));
                     out.extend(line.into_iter().skip(skip));
                 }
@@ -504,9 +505,15 @@ mod tests {
 
     #[test]
     fn a_half_circle_arc_bends_the_way_its_middle_goes() {
-        let up = arc_line([Pt::new(-1.0, 0.0), Pt::new(0.0, 1.0), Pt::new(1.0, 0.0)]);
+        let up = arc_line(
+            [Pt::new(-1.0, 0.0), Pt::new(0.0, 1.0), Pt::new(1.0, 0.0)],
+            ARC_TOLERANCE,
+        );
         assert!(up.iter().all(|p| p.y >= -1e-9));
-        let down = arc_line([Pt::new(-1.0, 0.0), Pt::new(0.0, -1.0), Pt::new(1.0, 0.0)]);
+        let down = arc_line(
+            [Pt::new(-1.0, 0.0), Pt::new(0.0, -1.0), Pt::new(1.0, 0.0)],
+            ARC_TOLERANCE,
+        );
         assert!(down.iter().all(|p| p.y <= 1e-9));
         // Every corner is on the circle, and the chords stay close to it.
         assert!(up

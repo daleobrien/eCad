@@ -216,7 +216,14 @@ fn pad_too_close(
         if b <= a || shape.joined_to(other) || pa.placement == pb.placement || pb.unplated {
             continue;
         }
-        let gap = pa.exact_distance_to_segment(pb.center, pb.center) - pb.radius;
+        let gap = match pb.edges() {
+            // Measured edge to edge where either is a polygon, whose centre
+            // says little about where its edges are.
+            Some(edges) if !(pa.polygon.is_empty() && pb.polygon.is_empty()) => (0..edges.len())
+                .map(|i| pa.exact_distance_to_segment(edges[i], edges[(i + 1) % edges.len()]))
+                .fold(f64::MAX, f64::min),
+            _ => pa.exact_distance_to_segment(pb.center, pb.center) - pb.radius,
+        };
         let needs = limits
             .gap_between(shape.net, other.net)
             .max(limits.fab.pad_gap);

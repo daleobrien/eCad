@@ -190,7 +190,7 @@ pub fn draw(judged: &Judged, title: &str) -> String {
         } else {
             "#c09060"
         };
-        match pad.corners {
+        match pad.edges() {
             Some(corners) => {
                 let points: Vec<String> = corners.iter().map(|&p| xy(p)).collect();
                 let _ = writeln!(

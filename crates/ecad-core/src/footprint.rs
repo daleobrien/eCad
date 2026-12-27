@@ -8,8 +8,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::board::BoardPlacement;
-use crate::geometry::{Pt, Rect};
+use crate::geometry::{polygon_contains, Pt, Rect};
 use crate::model::{Primitive, Size};
+use crate::pad_polygon;
 use crate::primitive::Extent;
 
 /// The shape of a copper pad.
@@ -76,6 +77,12 @@ pub struct Pad {
     /// beside or under it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cuts: Vec<PadCut>,
+    /// The copper's own outline, for a pad that's none of the shapes (a
+    /// KiCad custom pad): its corners from the pad's centre, along the pad's
+    /// own axes. `shape` is then `Rect` and `size` the outline's box, which
+    /// needn't have the pad's centre in its middle. Empty for other pads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub polygon: Vec<Pt>,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -234,21 +241,68 @@ impl Pad {
     }
 
     /// The pad as a rectangle, centred on the origin, before rotation.
-    fn rect_corners(&self) -> [Pt; 4] {
+    pub(crate) fn rect_corners(&self) -> [Pt; 4] {
         let hw = self.size.0 / 2.0;
         let hh = self.size.1 / 2.0;
+        let mid = self.box_center();
         [
-            Pt::new(-hw, -hh),
-            Pt::new(hw, -hh),
-            Pt::new(hw, hh),
-            Pt::new(-hw, hh),
+            mid + Pt::new(-hw, -hh),
+            mid + Pt::new(hw, -hh),
+            mid + Pt::new(hw, hh),
+            mid + Pt::new(-hw, hh),
         ]
+    }
+
+    /// The middle of the box round the copper, from the pad's centre along
+    /// its own axes: the centre itself, but for a polygon's.
+    fn box_center(&self) -> Pt {
+        if self.polygon.is_empty() {
+            Pt::ORIGIN
+        } else {
+            pad_polygon::bounds(&self.polygon).center()
+        }
+    }
+
+    /// The radius of the circle round the pad's centre that its copper
+    /// holds, notches left out of account.
+    pub fn inner_radius(&self) -> f64 {
+        if self.polygon.is_empty() {
+            self.size.0.min(self.size.1) / 2.0
+        } else if polygon_contains(&self.polygon, Pt::ORIGIN) {
+            pad_polygon::edge_distance(&self.polygon, Pt::ORIGIN)
+        } else {
+            0.0
+        }
+    }
+
+    /// Make it one of the plain shapes: a polygon pad becomes that shape in
+    /// the box round it, its hole staying where it is.
+    pub fn set_shape(&mut self, shape: PadShape) {
+        self.shape = shape;
+        let moved = self.box_center();
+        self.polygon.clear();
+        if moved != Pt::ORIGIN {
+            self.center += moved.rotated(self.rotation, Pt::ORIGIN);
+            if self.drill.is_some() {
+                self.drill_offset = Some(self.drill_offset.unwrap_or(Pt::ORIGIN) - moved);
+            }
+        }
+    }
+
+    /// Set its width and height; a polygon is stretched to them.
+    pub fn resize(&mut self, size: Size) {
+        let (x, y) = (size.0 / self.size.0, size.1 / self.size.1);
+        for p in &mut self.polygon {
+            *p = Pt::new(p.x * x, p.y * y);
+        }
+        self.size = size;
     }
 
     /// The pad's outline in footprint millimetres, rotated by the pad and
     /// placed at its centre.
     pub fn outline(&self, steps: usize) -> Vec<Pt> {
         let local: Vec<Pt> = match self.shape {
+            _ if !self.polygon.is_empty() => self.polygon.clone(),
             PadShape::Rect | PadShape::RoundRect => self.rect_corners().to_vec(),
             PadShape::Circle => {
                 let r = self.size.0.min(self.size.1) / 2.0;
@@ -294,6 +348,7 @@ impl Pad {
         let q = (p - self.center).rotated(-self.rotation, Pt::ORIGIN);
         let (hw, hh) = (self.size.0 / 2.0, self.size.1 / 2.0);
         match self.shape {
+            _ if !self.polygon.is_empty() => polygon_contains(&self.polygon, q),
             PadShape::Circle => q.distance(Pt::ORIGIN) <= hw.min(hh),
             PadShape::Oval => (q.x / hw).powi(2) + (q.y / hh).powi(2) <= 1.0,
             PadShape::Rect | PadShape::RoundRect => q.x.abs() <= hw && q.y.abs() <= hh,

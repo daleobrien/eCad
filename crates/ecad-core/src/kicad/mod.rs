@@ -5,6 +5,7 @@
 //! library, schematic and board (`board/`) importers build on the same parser.
 
 mod board;
+mod custom_pad;
 mod footprint;
 mod footprint_graphics;
 mod schematic;

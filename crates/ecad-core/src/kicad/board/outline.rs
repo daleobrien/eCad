@@ -2,7 +2,9 @@
 //! polygon and curve on it (on the board or in a footprint), joined end to end
 //! into loops. The largest loop is the outline; loops inside it are cut-outs.
 
-use super::{arc_line, circle_line, is_footprint, open_polygon, pts_of, Frame, Notes};
+use super::{
+    arc_line, circle_line, is_footprint, open_polygon, pts_of, Frame, Notes, ARC_TOLERANCE,
+};
 use crate::geometry::polygon_contains;
 use crate::geometry::Pt;
 use crate::kicad::footprint::xy;
@@ -108,10 +110,17 @@ pub(crate) fn shape_points(item: &SExpr, frame: Frame) -> Option<Shape> {
             let (a, b) = (start?, end?);
             Some(Shape::Open(place(vec![a, b])))
         }
-        "arc" => Some(Shape::Open(place(arc_line(arc_points(item)?)))),
+        "arc" => Some(Shape::Open(place(arc_line(
+            arc_points(item)?,
+            ARC_TOLERANCE,
+        )))),
         "circle" => {
             let c = xy(item.child("center"))?;
-            Some(Shape::Closed(place(circle_line(c, c.distance(end?)))))
+            Some(Shape::Closed(place(circle_line(
+                c,
+                c.distance(end?),
+                ARC_TOLERANCE,
+            ))))
         }
         "rect" => {
             let (a, b) = (start?, end?);
@@ -123,11 +132,14 @@ pub(crate) fn shape_points(item: &SExpr, frame: Frame) -> Option<Shape> {
             ])))
         }
         "poly" => {
-            let points = open_polygon(pts_of(item.child("pts")?));
+            let points = open_polygon(pts_of(item.child("pts")?, ARC_TOLERANCE));
             (points.len() >= 3).then(|| Shape::Closed(place(points)))
         }
         "curve" => {
-            let pts: Vec<Pt> = item.child("pts").map(pts_of).unwrap_or_default();
+            let pts: Vec<Pt> = item
+                .child("pts")
+                .map(|p| pts_of(p, ARC_TOLERANCE))
+                .unwrap_or_default();
             let [a, b, c, d] = pts[..] else {
                 return None;
             };

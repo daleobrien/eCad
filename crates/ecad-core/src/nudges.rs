@@ -229,6 +229,7 @@ pub fn suggest(
                 site.center = map(copper.pads[i].center);
                 site.hole = map(copper.pads[i].hole);
                 site.corners = copper.pads[i].corners.map(|c| c.map(map));
+                site.polygon = copper.pads[i].polygon.iter().map(|p| map(*p)).collect();
             }
             // Clear of other nets' tracks and vias.
             let clashes = pads.iter().any(|&i| {
@@ -254,6 +255,7 @@ pub fn suggest(
                 site.center = from.center;
                 site.hole = from.hole;
                 site.corners = from.corners;
+                site.polygon.clone_from(&from.polygon);
             }
             let Some((after, lines)) = result else {
                 continue;

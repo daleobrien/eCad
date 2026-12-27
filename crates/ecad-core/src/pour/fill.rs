@@ -73,10 +73,10 @@ pub(super) fn fill_zone(
             gap = gap.max(limits.fab.hole_track);
         }
         if ours(other) {
-            rings.push(grown_pad(pad, gap));
+            rings.extend(grown_pad(pad, gap));
             own_pads.push(pad);
         } else {
-            others.push(grown_pad(pad, gap));
+            others.extend(grown_pad(pad, gap));
         }
     }
     let base = copper.track_base();
@@ -252,23 +252,34 @@ fn meets(contour: &Contour, reach: Option<[f64; 4]>) -> bool {
     }
 }
 
-/// A pad grown by `gap`.
-fn grown_pad(pad: &PadSite, gap: f64) -> Contour {
+/// A pad grown by `gap`, as outlines that add up to it.
+fn grown_pad(pad: &PadSite, gap: f64) -> Vec<Contour> {
     match pad.corners {
-        Some(corners) => grown_rectangle(corners, gap),
-        None => circle(pad.center, pad.radius + gap),
+        Some(_) if !pad.polygon.is_empty() => {
+            let mut out = edge_strips(&pad.polygon, gap);
+            out.push(polygon(&pad.polygon));
+            out
+        }
+        Some(corners) => vec![grown_rectangle(corners, gap)],
+        None => vec![circle(pad.center, pad.radius + gap)],
     }
 }
 
 /// Four spokes from a pad's centre, along its own axes, reaching `beyond`
 /// past its edge.
 fn spokes(pad: &PadSite, beyond: f64, width: f64) -> Vec<Contour> {
-    let (half_w, half_h) = match pad.corners {
-        Some(_) => (pad.size.0 / 2.0, pad.size.1 / 2.0),
-        None => (pad.radius, pad.radius),
-    };
     let along = Pt::new(pad.rotation.cos(), pad.rotation.sin());
     let up = Pt::new(-along.y, along.x);
+    // How far its copper goes from its centre that way.
+    let reach = |direction: Pt, half: f64| {
+        let far = |p: &Pt| (*p - pad.center).dot(direction);
+        match pad.corners {
+            Some(_) if !pad.polygon.is_empty() => pad.polygon.iter().map(far).fold(0.0, f64::max),
+            Some(_) => half,
+            None => pad.radius,
+        }
+    };
+    let (half_w, half_h) = (pad.size.0 / 2.0, pad.size.1 / 2.0);
     [
         (along, half_w),
         (-along, half_w),
@@ -276,7 +287,7 @@ fn spokes(pad: &PadSite, beyond: f64, width: f64) -> Vec<Contour> {
         (-up, half_h),
     ]
     .into_iter()
-    .map(|(direction, half)| spoke(pad.center, direction, half + beyond, width))
+    .map(|(way, half)| spoke(pad.center, way, reach(way, half) + beyond, width))
     .collect()
 }
 

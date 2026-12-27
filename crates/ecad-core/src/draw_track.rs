@@ -56,8 +56,8 @@ impl BoardCopper {
     /// ([`Board::tidy_tracks`]).
     pub fn pad_anchors(&self) -> Vec<Anchor> {
         let anchor = |pad: &crate::board_copper::PadSite| {
-            // A rectangular pad reaches out to its corners.
-            let reach = pad.corners.map_or(pad.radius, |corners| {
+            // A pad with corners reaches out to them.
+            let reach = pad.edges().map_or(pad.radius, |corners| {
                 corners
                     .iter()
                     .map(|c| c.distance(pad.center))

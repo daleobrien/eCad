@@ -174,7 +174,7 @@ fn check(dir: &Path) -> Vec<String> {
     // 3. Nets are KiCad's: every net KiCad has on two pins or more, on as
     //    many pins, and no others. (A net on one pin, if over several
     //    pads, needs no label: the pads join as one pin. Pins, not pads,
-    //    since a custom pad comes in as a pad per shape.)
+    //    since a custom pad in pieces is a pad per piece.)
     let root = parse(&text).unwrap();
     let kicad: BTreeMap<String, usize> = kicad_pads(&root)
         .into_iter()
@@ -501,10 +501,6 @@ const DIFFERENCES: &[(&str, &str)] = &[
         OWN_CLEARANCE,
     ),
     ("sufst__pcb__16Ch-Sensor-Hub", OWN_CLEARANCE),
-    (
-        "ZSWatch__Watch-DevKit-HW__ZSWatch-Watch-DevKit",
-        "a custom pad comes in as boxes round its shapes, nearer than its copper",
-    ),
     (
         "kkckrnz__treble__treble",
         "a bare hole with no copper: KiCad holds it to the hole clearance, eCad to the copper one",

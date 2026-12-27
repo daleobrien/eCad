@@ -96,7 +96,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Edits the app and the server share: `placement_edit.rs` (move, turn, flip,
   delete by id), `part_edit.rs` (a part's fields), `draw_track.rs` (a drawn
   track), `net_props.rs` (nets and classes). `corners.rs` rounds tracks' corners and
-  `teardrop.rs` adds teardrops, both worked out, never saved; `arc_path.rs` is a path with true arcs. `random.rs` is chance
+  `teardrop.rs` adds teardrops, both worked out, never saved; `arc_path.rs` is a path with true arcs. `pad_polygon.rs` adds up and grows polygon pads' outlines
+  (KiCad's custom pads, read by `kicad/custom_pad.rs`). `random.rs` is chance
   that repeats, from a seed. `track_electrical.rs` is a track's resistance, impedance and the rest
   (shown by `sheet_view/electrical_card.rs`). `fnv.rs` hashes fingerprints
   saved in files and the keys the server hands out.

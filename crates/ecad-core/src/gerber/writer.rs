@@ -144,7 +144,7 @@ impl GerberWriter {
 
     /// A pad, grown by `grow` on every side (mask openings and fill gaps).
     pub(crate) fn pad(&mut self, site: &PadSite, grow: f64) {
-        if !site.cuts.is_empty() {
+        if !site.cuts.is_empty() || !site.polygon.is_empty() {
             self.notched_pad(site, grow);
             return;
         }
@@ -188,12 +188,16 @@ impl GerberWriter {
         }
     }
 
-    /// A pad with notches cut out of it, grown by `grow` (its notches
-    /// shrinking by as much): drawn as regions, any holes left in the
+    /// A polygon pad, or one with notches cut out of it, grown by `grow`
+    /// (its notches shrinking by as much): drawn as regions, any holes left in the
     /// copper cleared.
     fn notched_pad(&mut self, site: &PadSite, grow: f64) {
         let (w, h) = (site.size.0 + 2.0 * grow, site.size.1 + 2.0 * grow);
         let outline = match (site.shape, &site.corners) {
+            _ if !site.polygon.is_empty() => {
+                self.polygon_pad(site, grow);
+                return;
+            }
             (PadShape::Circle, _) | (_, None) => rounded_rectangle(
                 site.center,
                 w.min(h),
@@ -220,13 +224,30 @@ impl GerberWriter {
                     .collect()
             }
         };
-        let circles: Vec<(Pt, f64)> = site
-            .cuts
-            .iter()
-            .map(|(at, radius)| (*at, radius - grow))
-            .filter(|(_, radius)| *radius > 0.0)
-            .collect();
-        for shape in crate::footprint::cut_circles(&outline, &circles) {
+        self.shapes(crate::footprint::cut_circles(
+            &outline,
+            &grown_cuts(site, grow),
+        ));
+    }
+
+    /// A polygon pad, less any notches, grown by `grow`.
+    fn polygon_pad(&mut self, site: &PadSite, grow: f64) {
+        let cuts = grown_cuts(site, grow);
+        for shape in crate::pad_polygon::grown(&site.polygon, grow) {
+            // Its outline less the notches; a hole of its own is left as it
+            // is (a pad's outline has none, but growing can close one off).
+            if let [outline] = shape.as_slice() {
+                self.shapes(crate::footprint::cut_circles(outline, &cuts));
+            } else {
+                self.shapes(vec![shape]);
+            }
+        }
+    }
+
+    /// Filled shapes (an outline then its holes each) as regions, the holes
+    /// cleared.
+    fn shapes(&mut self, shapes: Vec<Vec<Vec<Pt>>>) {
+        for shape in shapes {
             let mut contours = shape.iter();
             if let Some(outer) = contours.next() {
                 self.region(outer);
@@ -259,6 +280,15 @@ impl GerberWriter {
         lines.push("M02*".to_string());
         lines.join("\n") + "\n"
     }
+}
+
+/// A pad's notches when it's grown by `grow`: smaller by as much.
+fn grown_cuts(site: &PadSite, grow: f64) -> Vec<(Pt, f64)> {
+    site.cuts
+        .iter()
+        .map(|(at, radius)| (*at, radius - grow))
+        .filter(|(_, radius)| *radius > 0.0)
+        .collect()
 }
 
 /// As [`rounded_path`], its corners cut into short lines, for cutting

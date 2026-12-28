@@ -1320,3 +1320,13 @@ Entries up to 2026-12-19 are in
 - Measured with Improve, 1,000 steps, `core`: 368 open, 31 clean, no rules broken and 4,921 vias, as before; all 52 boards have as many open once saved and loaded as in the eval's line. `EnvOpenPico-RP2040`, 4 open but 5 once loaded before the tidying entry above, is 4 both ways.
 - Not done: straightening and sliding (`turns.rs`, `neaten.rs`) might leave a bare touch too; not seen on a board.
 - No saved field. Tests: `tests/format.rs`, `tests/spare_copper.rs`.
+
+### 2026-12-28 — Library parts made from lists (M3)
+
+- New crate `ecad-library`: `build` writes what `lists/parts.txt` and `lists/packages.txt` ask for into `Library/`, `check` says what differs. Files are compared by what they hold, not their bytes, and a part's id is a hash of its path, so building again changes nothing.
+- `package::Package` draws footprints for pins down two sides (DIP, SOIC, TSSOP, SOT, with gaps or a tab), with silkscreen clear of the pads and marking pin 1, a body outline and a courtyard. `header` makes pin headers, part and footprint; a test has it make the 13 drawn by hand and compares them.
+- `part` makes symbols from pins, through `pin_table::symbol`, or drawn as another part is with its pins renumbered by name. A list with a slip in it (an unknown word, a pin with no pad, a fact about no pin) is refused.
+- 27 parts and 19 footprints: NE555, LM358, MCP6002 and 74HC595 in DIP and SOIC (the last in TSSOP too), AP2112K-3.3, AMS1117-3.3 and -5.0, 2N7002, BSS138, AO3400A, and headers 1x07 to 1x20. Pins, pads and ratings were read from each maker's datasheet and the finished files compared with it again.
+- `pin_table::symbol` keeps the right side's pins in the table's order, not by number, as the left always did: the 74HC595's QA is on pin 15 but comes first.
+- Left: the toggle switch is still approximate. Not tried in the running app; the symbols and footprints were looked at as pictures.
+- No saved field. Tests: `ecad-library/tests/lists.rs` (the library is as listed) and in each module; `tests/starter_library.rs` checks the new parts too.

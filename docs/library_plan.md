@@ -1,6 +1,6 @@
 # Starter library plan (M1–M6)
 
-M1 and M2 are done (2026-12-28); M3 is next.
+M1 to M3 are done (2026-12-28); M4 is next.
 
 Make the library eCad ships with enough for a typical home project: a
 maker's board (XIAO, Pico, ESP32) or a small chip, power, a few passives,
@@ -119,8 +119,8 @@ because without it nobody who already has eCad sees the rest.
   description, no touching pads, the current format version.
 - `Library/LICENSES.md` says what is Seeed's; the app and the web version
   carry it.
-- Left: the toggle switch is still approximate (M3 makes it from a
-  datasheet), and it isn't known where `KiCadAntenna` came from. No part uses
+- Left: the toggle switch is still approximate (M6; the datasheet looked for
+  in M3 is off the web), and it isn't known where `KiCadAntenna` came from. No part uses
   it.
 
 ### M2: updates that reach people (done)
@@ -135,19 +135,23 @@ because without it nobody who already has eCad sees the rest.
 - The message bar says what was added and changed.
 - The XIAO nRF54L15, wanted for 36Keys, was added here ahead of M5.
 
-### M3: the tool
+### M3: the tool (done)
 
-- A binary crate, `crates/ecad-library`, with `build` and `check`. Its lists
-  are plain text: parts (pins, details, facts, swaps) and packages
-  (dimensions from the datasheet).
+- `crates/ecad-library`, with `build` and `check`. Its lists are plain text,
+  each saying at its top how it's written: `parts.txt` (pins, details, facts,
+  and the datasheet page they're from) and `packages.txt` (dimensions).
 - Symbols come from the pin table code (`pin_table`): power on top, ground
-  below, the rest by function.
-- Footprints come from package families: chip, SOT, SOIC/TSSOP, QFN, DIP,
-  TO, header, and module with castellated edges. Others are imported from the
-  two MIT sources, pinned to a commit.
+  below, outputs on the right. Or `like` another part, as the MOSFETs are.
+- Packages with two sides of pins: DIP, SOIC, TSSOP and SOT, a tab too; and
+  pin headers. The other families come with the first part that needs them:
+  chip, TO, axial and radial in M4 and M6, castellated modules and the
+  two MIT sources in M5, QFN when a bare chip wants one. So do swaps.
 - Its output is committed, and a test fails if the lists and files disagree.
-  Item ids come from the part's name, so making it again changes nothing.
-- Parts drawn by hand stay as they are; the tool only touches its own.
+  A part's id comes from its path, so making it again changes nothing.
+- Parts drawn by hand stay as they are; the tool only touches its own. The
+  headers it makes match the 13 made by hand.
+- Made: NE555, LM358, MCP6002, 74HC595, AP2112K-3.3, AMS1117-3.3 and -5.0,
+  2N7002, BSS138, AO3400A, and headers 1x07 to 1x20: 27 parts, 19 footprints.
 
 ### M4: finding things
 

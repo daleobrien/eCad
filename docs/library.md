@@ -36,11 +36,18 @@ on the 10 mm grid:
 | Inductors, Ferrite Beads, Fuses | 2.2µH to 10µH, 600Ω @ 100 MHz, 500mA and 2A |
 | Crystals | 32 MHz (2016), 32.768 kHz (2012) |
 | Diodes | 1N4148W, B5819W Schottky, BZT52C3V3 Zener, red and green LEDs |
-| Transistors, FET | BC817, BC846AB, BC807AB, BC856, M15N60 |
+| Transistors, FET | BC817, BC846AB, BC807AB, BC856, 2N7002, BSS138, AO3400A, M15N60 |
 | Switches | push buttons, toggle SPST, slide SPDT |
-| Connectors | 2.54 mm headers 1x01 to 2x10, Cortex SWD 2x05, JST PH, screw terminals |
+| Connectors | 2.54 mm headers, 1x01 to 1x20 and 2x02 to 2x10, Cortex SWD 2x05, JST PH, screw terminals |
 | ICs | Seeed Studio XIAO nRF54L15 and nRF54LM20A, soldered flat |
+| ICs/Timers, Op Amps, Logic | NE555, LM358, MCP6002, 74HC595: each as DIP (through-hole) and SOIC, the 74HC595 as TSSOP too |
+| ICs/Regulators | AP2112K-3.3, AMS1117-3.3 and AMS1117-5.0 |
 | Battery | LiPo cell on a JST PH connector |
+
+A chip that comes in several packages is a part for each, named for it:
+`NE555.DIP-8`. The chips, regulators and small MOSFETs link to their
+datasheets, and most know what those ask for (supply range, capacitors), which
+Check then looks for. A `/` before a pin's name means it's active low.
 
 Check pinouts against the datasheet before ordering boards. The diodes put
 the cathode on pin 1. LiPo cells aren't all wired the same way round, so check
@@ -51,6 +58,11 @@ Every part's pins and pads are checked by
 `crates/ecad-core/tests/starter_library.rs`. What came from someone else, and
 its licence, is in [`Library/LICENSES.md`](../Library/LICENSES.md); the rest
 is eCad's, under its MIT licence.
+
+The chips and the headers added since are made from lists,
+`crates/ecad-library/lists`. To add one, write its pins (and its package's
+dimensions, if new) there with the datasheet they came from, then run
+`cargo run -p ecad-library -- build`.
 
 ### Updates
 

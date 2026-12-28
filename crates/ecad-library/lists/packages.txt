@@ -1,0 +1,82 @@
+# The packages footprints are made for, in millimetres, from their makers'
+# drawings. `ecad-library build` makes a footprint of each.
+#
+#   package <name>          the footprint's name, which parts give after `in`
+#     description <words>
+#     from <drawing>        what it was checked against
+#     pins <n>              half down the left, the rest up the right
+#     pitch <mm>            between pins along a side
+#     rows <mm>             between the middles of the two rows of pads
+#     pad <across> <along>  a pad's size, across the part and along its side
+#     drill <mm>            makes it through-hole
+#     body <across> <along> the plastic's size
+#     left <n> <n> …        the left side's pins from the top, `-` for a gap
+#     right <n> <n> …       the right side's, from the bottom up
+#     tab <pin> <across> <along>   one big pad in place of the right side
+
+package DIP-8
+  description DIP, 8 pins, 7.62 mm between rows, through-hole
+  from TI P (R-PDIP-T8), 4040082/E; JEDEC MS-001 BA
+  pins 8
+  pitch 2.54
+  rows 7.62
+  pad 1.6 1.6
+  drill 0.8
+  body 6.35 9.6
+
+package DIP-16
+  description DIP, 16 pins, 7.62 mm between rows, through-hole
+  from TI N (R-PDIP-T16), 4040049/E; JEDEC MS-001 BB
+  pins 16
+  pitch 2.54
+  rows 7.62
+  pad 1.6 1.6
+  drill 0.8
+  body 6.35 19.3
+
+package SOIC-8
+  description SOIC, 8 pins, 1.27 mm pitch, 3.9 mm wide body
+  from TI D0008A, 4214825/C; JEDEC MS-012 AA
+  pins 8
+  pitch 1.27
+  rows 5.4
+  pad 1.55 0.6
+  body 3.9 4.9
+
+package SOIC-16
+  description SOIC, 16 pins, 1.27 mm pitch, 3.9 mm wide body
+  from TI D (R-PDSO-G16), 4040047; JEDEC MS-012 AC. Its leads are SOIC-8's, so its pads are too
+  pins 16
+  pitch 1.27
+  rows 5.4
+  pad 1.55 0.6
+  body 3.9 9.9
+
+package TSSOP-16
+  description TSSOP, 16 pins, 0.65 mm pitch, 4.4 mm wide body
+  from TI PW0016A, 4220204/B; JEDEC MO-153
+  pins 16
+  pitch 0.65
+  rows 5.8
+  pad 1.5 0.45
+  body 4.4 5
+
+package SOT-23-5
+  description SOT-23-5, 5 pins, 0.95 mm pitch
+  from Diodes Incorporated SOT25, in DS39724 rev. 2-2, page 14
+  pitch 0.95
+  rows 2.4
+  pad 0.8 0.55
+  body 1.6 3
+  left 1 2 3
+  right 4 - 5
+
+package SOT-223
+  description SOT-223, 3 pins and a tab joined to pin 2
+  from Diodes Incorporated SOT223 package information, 2017-03-06
+  pitch 2.3
+  rows 6.4
+  pad 1.6 1.2
+  body 3.5 6.5
+  left 1 2 3
+  tab 2 1.6 3.3

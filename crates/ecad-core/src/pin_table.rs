@@ -266,7 +266,8 @@ pub fn symbol(rows: &[PinRow], name: &str) -> Part {
     part
 }
 
-/// Which pins go down the left and which down the right.
+/// Which pins go down the left and which down the right, each side in the
+/// table's order but for the left's supplies on top and grounds below.
 fn sides(rows: &[PinRow]) -> (Vec<&PinRow>, Vec<&PinRow>) {
     let rank = |row: &PinRow| match row.pin_type_or_guess() {
         PinType::Power => 0,
@@ -276,14 +277,12 @@ fn sides(rows: &[PinRow]) -> (Vec<&PinRow>, Vec<&PinRow>) {
         PinType::NoConnect => 4,
         PinType::Output | PinType::Bidirectional | PinType::OpenCollector => 5,
     };
-    let (mut left, mut right): (Vec<&PinRow>, Vec<&PinRow>) =
-        rows.iter().partition(|r| rank(r) < 5);
+    let (mut left, right): (Vec<&PinRow>, Vec<&PinRow>) = rows.iter().partition(|r| rank(r) < 5);
     if left.is_empty() || right.is_empty() {
         let half = rows.len().div_ceil(2);
         return (rows[..half].iter().collect(), rows[half..].iter().collect());
     }
     left.sort_by_key(|r| rank(r));
-    right.sort_by_key(|r| r.number);
     (left, right)
 }
 

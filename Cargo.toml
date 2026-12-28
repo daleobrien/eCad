@@ -4,6 +4,7 @@ members = [
     "crates/ecad-core",
     "crates/ecad-app",
     "crates/ecad-eval",
+    "crates/ecad-library",
     "crates/ecad-api",
     "crates/ecad-server",
 ]

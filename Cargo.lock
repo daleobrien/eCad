@@ -1249,6 +1249,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecad-library"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ecad-core",
+ "uuid",
+]
+
+[[package]]
 name = "ecad-server"
 version = "0.1.0"
 dependencies = [

@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use pipeline_api::*;
 
 /// The crates that build without a GUI.
-const CORE: &str = "-p ecad-core -p ecad-api -p ecad-server -p ecad-eval";
+const CORE: &str = "-p ecad-core -p ecad-api -p ecad-server -p ecad-eval -p ecad-library";
 
 fn main() -> ExitCode {
     Pipelines::new().add("ecad-ci", ci).write()

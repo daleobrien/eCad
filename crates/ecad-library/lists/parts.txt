@@ -1,0 +1,172 @@
+# The parts made from a list. `ecad-library build` makes one of each part for
+# each package it comes in: ICs/Timers/NE555 in DIP-8 is
+# Library/ICs/Timers/NE555.DIP-8.ecadpart. A path never changes once it has
+# shipped: drawings link to it.
+#
+#   part <path>             its folder and name in Library
+#     description <words>
+#     maker <name>
+#     datasheet <link>
+#     checked <where>       the datasheet's revision and page its pins are from
+#     prefix <letters>      U unless given
+#     in <package>, …       from packages.txt, or a footprint in the library
+#                           (pins go down each side in the order given)
+#     pin <n> <name> <type> input, output, i/o, power, ground, passive, oc, nc
+#     like <path>           drawn as this part is, its pins matched by name
+#     fact <line>           what the datasheet asks for (docs/using.md)
+#     field <name> = <value>
+#
+#   headers <rows>x<pins> …  2.54 mm pin headers, each with its footprint
+
+# Pin headers. 1x01 to 1x06, 1x08, 1x10 and the 2-row ones were made before
+# this list and stay as they are.
+headers 1x07 1x09 1x11 1x12 1x13 1x14 1x15 1x16 1x17 1x18 1x19 1x20
+
+part ICs/Timers/NE555
+  description 555 timer, for delays, blinking and pulses
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/ne555.pdf
+  checked SLFS022K, section 4, page 3
+  in DIP-8, SOIC-8
+  pin 1 GND ground
+  pin 2 TRIG input
+  pin 3 OUT output
+  pin 4 /RESET input
+  pin 5 CONT i/o
+  pin 6 THRES input
+  pin 7 DISCH oc
+  pin 8 VCC power
+  fact supply 4.5..16V on VCC | SLFS022K table 4-1
+
+part ICs/Op Amps/LM358
+  description Two op amps, general purpose, 3 to 30 V
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/lm358.pdf
+  checked SLOS068AB, section 4, page 3
+  in DIP-8, SOIC-8
+  pin 1 OUT1 output
+  pin 2 IN1- input
+  pin 3 IN1+ input
+  pin 4 V- ground
+  pin 5 IN2+ input
+  pin 6 IN2- input
+  pin 7 OUT2 output
+  pin 8 V+ power
+  fact supply 3..30V on V+ | SLOS068AB section 5.3
+
+part ICs/Op Amps/MCP6002
+  description Two op amps, rail to rail, low power, 1.8 to 6 V
+  maker Microchip
+  datasheet https://ww1.microchip.com/downloads/en/DeviceDoc/MCP6001-1R-1U-2-4-1-MHz-Low-Power-Op-Amp-DS20001733L.pdf
+  checked DS20001733L, page 1
+  in DIP-8, SOIC-8
+  pin 1 VOUTA output
+  pin 2 VINA- input
+  pin 3 VINA+ input
+  pin 4 VSS ground
+  pin 5 VINB+ input
+  pin 6 VINB- input
+  pin 7 VOUTB output
+  pin 8 VDD power
+  fact supply 1.8..6V on VDD | DS20001733L page 1
+  fact 100nF on VDD within 2mm | DS20001733L section 4.4
+
+part ICs/Logic/74HC595
+  description Shift register, 8 bits, serial in and parallel out, with latch
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/sn74hc595.pdf
+  checked SCLS041J, section 5, page 3
+  in DIP-16, SOIC-16, TSSOP-16
+  pin 15 QA output
+  pin 1 QB output
+  pin 2 QC output
+  pin 3 QD output
+  pin 4 QE output
+  pin 5 QF output
+  pin 6 QG output
+  pin 7 QH output
+  pin 8 GND ground
+  pin 9 QH' output
+  pin 10 /SRCLR input
+  pin 11 SRCLK input
+  pin 12 RCLK input
+  pin 13 /OE input
+  pin 14 SER input
+  pin 16 VCC power
+  fact supply 2..6V on VCC | SCLS041J section 6.3
+  fact 100nF on VCC | SCLS041J section 10
+
+part ICs/Regulators/AP2112K-3.3
+  description Regulator, 3.3 V 600 mA, low dropout, with enable
+  maker Diodes Incorporated
+  datasheet https://www.diodes.com/assets/Datasheets/AP2112.pdf
+  checked DS39724 rev. 2-2, pages 1 and 2
+  in SOT-23-5
+  pin 1 VIN power
+  pin 2 GND ground
+  pin 3 EN input
+  pin 4 NC nc
+  pin 5 VOUT output
+  fact supply 2.5..6V on VIN | DS39724 page 3
+  fact 1uF on VIN | DS39724 page 2
+  fact 1uF on VOUT | DS39724 page 2
+
+part ICs/Regulators/AMS1117-3.3
+  description Regulator, 3.3 V 1 A, from 4.8 V or more
+  maker Advanced Monolithic Systems
+  datasheet http://www.advanced-monolithic.com/pdf/ds1117.pdf
+  checked DS1117, page 1
+  in SOT-223
+  pin 1 GND ground
+  pin 2 VOUT output
+  pin 3 VIN power
+  fact supply 4.8..15V on VIN | DS1117 page 2
+  fact 22uF on VOUT | DS1117 page 4, stability
+
+part ICs/Regulators/AMS1117-5.0
+  description Regulator, 5 V 1 A, from 6.5 V or more
+  maker Advanced Monolithic Systems
+  datasheet http://www.advanced-monolithic.com/pdf/ds1117.pdf
+  checked DS1117, page 1
+  in SOT-223
+  pin 1 GND ground
+  pin 2 VOUT output
+  pin 3 VIN power
+  fact supply 6.5..15V on VIN | DS1117 page 2
+  fact 22uF on VOUT | DS1117 page 4, stability
+
+part FET/N Channel/2N7002
+  description N-channel MOSFET, 60 V 210 mA, for small loads
+  maker Diodes Incorporated
+  datasheet https://www.diodes.com/assets/Datasheets/ds11303.pdf
+  checked DS11303 rev. 33-2, page 1
+  prefix Q
+  like FET/N Channel/M15N60
+  in SOT-23
+  pin 1 G passive
+  pin 2 S passive
+  pin 3 D passive
+
+part FET/N Channel/BSS138
+  description N-channel MOSFET, 50 V 220 mA, logic level, for level shifting
+  maker onsemi
+  datasheet https://www.onsemi.com/pdf/datasheet/bss138-d.pdf
+  checked BSS138/D, page 1
+  prefix Q
+  like FET/N Channel/M15N60
+  in SOT-23
+  pin 1 G passive
+  pin 2 S passive
+  pin 3 D passive
+
+part FET/N Channel/AO3400A
+  description N-channel MOSFET, 30 V 5.7 A, switches fully from 2.5 V
+  maker Alpha & Omega Semiconductor
+  datasheet https://www.aosmd.com/sites/default/files/res/datasheets/AO3400A.pdf
+  checked Rev. 3.1, page 1
+  prefix Q
+  like FET/N Channel/M15N60
+  in SOT-23
+  pin 1 G passive
+  pin 2 S passive
+  pin 3 D passive

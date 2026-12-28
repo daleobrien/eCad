@@ -1388,3 +1388,9 @@ Entries up to 2026-12-19 are in
 - Beside a part's datasheet in Parameters, `Icon::OpenOutside` opens it (`SheetView::open_datasheet`). It's there only when there's something to open.
 - `datasheet_link.rs` (`ecad-app`) decides: an `http` or `https` address, or the full path of a PDF that's there (not in a browser). Nothing else, as a drawing can come from anyone. No saved field.
 - Tests: in `datasheet_link.rs`.
+
+### 2026-12-28 — Mounting holes from the library reach the board
+
+- `Drawing::board_parts` left out parts with no pins, so `auto_place` took a mounting hole's placement off the board again, and its hole never reached the drill file. A part with details and a footprint counts now, pins or not. A drawing with neither (a logo) still doesn't.
+- Routing: a placed footprint was an obstacle already. The `quick` eval, before and after (27 boards, 4 routers, 5000 steps), differs only in time and memory, so there's no new baseline.
+- No saved field. Test: `a_mounting_hole_goes_on_the_board_and_a_drawing_does_not`.

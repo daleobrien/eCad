@@ -203,6 +203,22 @@ mod tests {
     }
 
     #[test]
+    fn a_mounting_hole_goes_on_the_board_and_a_drawing_does_not() {
+        let mut hole = part("H", 1, "Mounting Hole M3");
+        hole.items.clear();
+        let mut frame = part("", 1, "");
+        frame.items.clear();
+        let hole_id = hole.id;
+        let mut drawing = drawing(vec![hole, frame]);
+        assert!(sync(&mut drawing, bounds));
+        let on: Vec<_> = board(&drawing).placements.iter().map(|p| p.part).collect();
+        assert_eq!(on, [hole_id]);
+        // And it's still there the next time.
+        assert!(!sync(&mut drawing, bounds));
+        assert_eq!(board(&drawing).placements.len(), 1);
+    }
+
+    #[test]
     fn new_parts_go_in_reference_order_from_the_top_left_without_overlapping() {
         let mut drawing = drawing(vec![part("R", 2, "0805"), part("R", 1, "0805")]);
         assert!(sync(&mut drawing, bounds));

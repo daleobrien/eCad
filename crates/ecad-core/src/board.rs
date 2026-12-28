@@ -669,17 +669,19 @@ impl Drawing {
         self.pages.iter().position(|page| page.board.is_some())
     }
 
-    /// Parts that need a footprint on the board: every part with details and pins.
+    /// Parts that go on the board: those with details and either pins, so
+    /// they need a footprint, or a footprint alone (a mounting hole).
     pub fn board_parts(&self) -> Vec<&Part> {
+        let has_pins = |part: &Part| {
+            let mut kinds = part.items.iter().map(|item| item.kind);
+            kinds.any(|kind| kind == PrimitiveKind::Pin)
+        };
         self.pages
             .iter()
             .flat_map(|page| page.parts.iter())
             .filter(|part| {
-                part.info.is_some()
-                    && part
-                        .items
-                        .iter()
-                        .any(|item| item.kind == PrimitiveKind::Pin)
+                let info = part.info.as_ref();
+                info.is_some_and(|info| !info.footprint.trim().is_empty() || has_pins(part))
             })
             .collect()
     }

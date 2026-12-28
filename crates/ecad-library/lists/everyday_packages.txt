@@ -1,0 +1,73 @@
+# Footprints for the everyday parts that aren't chips: diodes, LEDs,
+# connectors, sensors and parts on legs. packages.txt says how they're
+# written.
+
+board Axial 6.3x2.5
+  description Axial, for a 1/4 W resistor lying flat, holes 10.16 mm apart
+  from IEC 60115's 0207 size: a body 6.3 x 2.5 mm, leads 0.6 mm
+  size 6.3 2.5
+  pitch 10.16
+  holes -1.93 1.25 1.6 0.8 right 1 2
+  line -1.93 1.25 0 1.25
+  line 6.3 1.25 8.23 1.25
+
+board DO-35
+  description DO-35, a small glass diode lying flat, holes 7.62 mm apart; the band is at pin 1, the cathode
+  from Vishay 6.560-5004.12-4, in 81857 rev. 1.6, page 3
+  size 3.4 1.75
+  pitch 7.62
+  holes -2.11 0.875 1.6 0.8 right 1 2
+  line -2.11 0.875 0 0.875
+  line 3.4 0.875 5.51 0.875
+  line 0.612 0 0.612 1.75
+
+board DO-41
+  description DO-41, a 1 A diode lying flat, holes 10.16 mm apart; the band is at pin 1, the cathode
+  from Vishay DO-41 (DO-204AL), in 88503, page 4
+  size 5.2 2.7
+  pitch 10.16
+  holes -2.48 1.35 2.2 1.1 right 1 2
+  line -2.48 1.35 0 1.35
+  line 5.2 1.35 7.68 1.35
+  line 0.936 0 0.936 2.7
+
+board SMA
+  description SMA (DO-214AC); the line is at pin 1, the cathode
+  from Vishay SMA, in 88746, page 4; pads 0.4 mm longer than its smallest, to solder by hand
+  size 4.3 2.7
+  pitch 3.9
+  pads 0.2 1.35 2.1 1.8 right 1 2
+  line 1.7 0 1.7 2.7
+
+board LED 5mm
+  description LED, round, 5 mm, legs 2.54 mm apart; the flat side is at pin 1, the cathode
+  from Kingbright WP7113ID, V.14A, page 1
+  size 5.9 5.9
+  round 5.9 2.5 left
+  pitch 2.54
+  holes 1.68 2.95 1.8 0.9 right 1 2
+
+board LED 3mm
+  description LED, round, 3 mm, legs 2.54 mm apart; the flat side is at pin 1, the cathode
+  from Vishay 6.544-5255.01-4, in 83006, page 9; its rim, which the drawing doesn't give, is about 3.8 mm
+  size 3.8 3.8
+  round 3.8 1.6 left
+  pitch 2.54
+  holes 0.63 1.9 1.6 0.9 right 1 2
+
+board LED 5mm 4 pins
+  description LED, round, 5 mm, 4 legs bent out to 2.54 mm; the flat side is at pin 1
+  from Kingbright WP154A4, V.12A, page 1
+  size 5.9 5.9
+  round 5.9 2.5 left
+  pitch 2.54
+  holes -0.86 2.95 1.6 0.9 right 1..4
+
+board LED 5050 4 pins
+  description LED with 4 pads, 5 x 5 mm; the notched corner is at pin 3
+  from Worldsemi WS2812B, page 2
+  size 5 5
+  outline 0 0 5 0 5 4 4 5 0 5
+  pitch 3.3
+  pads 0.05 0.85 1.5 0.9 down 1 2
+  pads 4.95 4.15 1.5 0.9 up 3 4

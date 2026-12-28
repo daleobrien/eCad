@@ -1,12 +1,14 @@
 //! The starter library's parts and footprints, made from lists: `list` reads
-//! the text, `package` draws chips' footprints and `board` those of whole
-//! boards and modules, `part` draws symbols and fills in details, and
-//! `header` makes pin headers, both halves. [`make`] is all of it; `main.rs`
+//! the text, `package` draws chips' footprints and `board` all others,
+//! `part` makes symbols that are boxes of pins and fills in details,
+//! `symbol` reads those drawn line by line, and `header` makes pin headers,
+//! both halves. [`make`] is all of it; `main.rs`
 //! writes the files.
 //!
 //! Only the files it makes are its business: parts drawn by hand stay as
 //! they are. Making a file again gives the same content, ids included.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
@@ -19,6 +21,7 @@ pub mod header;
 pub mod list;
 pub mod package;
 pub mod part;
+pub mod symbol;
 
 /// What a made file holds.
 #[derive(Debug, PartialEq)]
@@ -97,17 +100,25 @@ pub fn library_folder() -> PathBuf {
 }
 
 /// The lists of footprints and of parts, by file name.
-const FOOTPRINTS: [(&str, &str); 2] = [
+const FOOTPRINTS: [(&str, &str); 3] = [
     ("packages.txt", include_str!("../lists/packages.txt")),
     (
         "board_packages.txt",
         include_str!("../lists/board_packages.txt"),
     ),
+    (
+        "everyday_packages.txt",
+        include_str!("../lists/everyday_packages.txt"),
+    ),
 ];
-const PARTS: [(&str, &str); 2] = [
+const PARTS: [(&str, &str); 3] = [
     ("parts.txt", include_str!("../lists/parts.txt")),
     ("boards.txt", include_str!("../lists/boards.txt")),
+    ("everyday.txt", include_str!("../lists/everyday.txt")),
 ];
+
+/// Drawings for the parts to use; they make no files of their own.
+const SYMBOLS: &str = include_str!("../lists/symbols.txt");
 
 /// Every file the lists make. `library` gives the hand-drawn parts and
 /// footprints they name.
@@ -141,11 +152,20 @@ fn make_all(
             made.push(Made::footprint(footprint));
         }
     }
+    let mut symbols = BTreeMap::new();
+    for block in list::read(SYMBOLS).context("symbols.txt")? {
+        if block.kind != "symbol" {
+            bail!("symbols.txt, line {}: only symbols go here", block.line);
+        }
+        let symbol = symbol::read(&block);
+        let symbol = symbol.with_context(|| format!("symbols.txt, line {}", block.line))?;
+        symbols.insert(block.name, symbol);
+    }
     for (file, text) in parts {
         for block in list::read(text).with_context(|| file.to_string())? {
             let more = match block.kind.as_str() {
                 "headers" => header::make(&block),
-                "part" => part::make(&block, &made, library),
+                "part" => part::make(&block, &symbols, &made, library),
                 other => Err(anyhow::anyhow!("\"{other}\" isn't a thing to make")),
             };
             let at = block.line;

@@ -1,4 +1,4 @@
-//! Parts from `lists/parts.txt`: a symbol from the pin table (`pin_table`),
+//! Parts from the lists: a symbol from the pin table (`pin_table`),
 //! or drawn as another part is, with its details and datasheet facts. A part
 //! that comes in several packages is a file for each. A board's pins can go
 //! down the symbol's sides as they do on the board, and its interfaces
@@ -29,9 +29,14 @@ const NAME_GAP: f64 = 1.0;
 /// down its side rather than under it.
 const SIDE: f64 = 0.7;
 
-/// The files `block` makes. Its packages are looked for in `made`, then in
-/// `library`.
-pub fn make(block: &Block, made: &[Made], library: &Path) -> Result<Vec<Made>> {
+/// The files `block` makes. What it's drawn like is looked for in `symbols`,
+/// and its packages in `made`, then both in `library`.
+pub fn make(
+    block: &Block,
+    symbols: &BTreeMap<String, Part>,
+    made: &[Made],
+    library: &Path,
+) -> Result<Vec<Made>> {
     let once = [
         "description",
         "maker",
@@ -76,7 +81,14 @@ pub fn make(block: &Block, made: &[Made], library: &Path) -> Result<Vec<Made>> {
         }
         unused.retain(|n| !in_package(*n));
         let mut part = match (block.get("like"), block.get("layout")) {
-            (Some(like), None) => drawn_as(&library.join(format!("{like}.ecadpart")), &rows)?,
+            (Some(like), None) => {
+                let drawing = match symbols.get(like) {
+                    Some(symbol) => symbol.clone(),
+                    None => load_part(&library.join(format!("{like}.ecadpart")))
+                        .with_context(|| format!("like {like}"))?,
+                };
+                drawn_as(drawing, &rows).with_context(|| format!("{name}, like {like}"))?
+            }
             (None, None) => labelled(pin_table::symbol(&rows, name)),
             (None, Some("board")) => labelled(as_the_board(&rows, &pads, name)),
             _ => bail!("{name}: the layout is \"board\", without a like"),
@@ -290,10 +302,9 @@ fn beside(item: &mut Primitive, x: f64) {
     at.x = at.x.max((x + half).ceil());
 }
 
-/// The drawing of the part at `path`, its pins numbered and typed as `rows`
-/// has the pins of the same names.
-fn drawn_as(path: &Path, rows: &[PinRow]) -> Result<Part> {
-    let mut part = load_part(path).with_context(|| format!("like {}", path.display()))?;
+/// `part`'s drawing, its pins numbered and typed as `rows` has the pins of
+/// the same names.
+fn drawn_as(mut part: Part, rows: &[PinRow]) -> Result<Part> {
     let mut left: Vec<&PinRow> = rows.iter().collect();
     let pins = part.items.iter_mut();
     for item in pins.filter(|i| i.kind == PrimitiveKind::Pin) {
@@ -303,7 +314,7 @@ fn drawn_as(path: &Path, rows: &[PinRow]) -> Result<Part> {
         item.pin_type = row.pin_type;
     }
     if let Some(row) = left.first() {
-        bail!("{} has no pin {}", path.display(), row.name);
+        bail!("it has no pin {}", row.name);
     }
     Ok(part)
 }

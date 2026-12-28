@@ -1,0 +1,205 @@
+# Everyday parts that aren't chips: transistors, diodes, LEDs, connectors,
+# sensors and parts on legs. parts.txt says how they're written.
+
+part Transistors/NPN/2N3904
+  description NPN transistor, 40 V 200 mA; its legs are E B C
+  maker onsemi
+  datasheet https://www.onsemi.com/pdf/datasheet/2n3904-d.pdf
+  checked 2N3904/D rev. 3, page 1
+  prefix Q
+  like Transistors/NPN/BC817
+  in TO-92
+  pin 1 E passive
+  pin 2 B passive
+  pin 3 C passive
+
+part Transistors/PNP/2N3906
+  description PNP transistor, 40 V 200 mA; its legs are E B C
+  maker onsemi
+  datasheet https://www.onsemi.com/pdf/datasheet/2n3906-d.pdf
+  checked 2N3906/D rev. 4, page 1
+  prefix Q
+  like Transistors/PNP/BC807AB
+  in TO-92
+  pin 1 E passive
+  pin 2 B passive
+  pin 3 C passive
+
+part Transistors/NPN/BC547
+  description NPN transistor, 45 V 100 mA; its legs are C B E, the other way round from a 2N3904
+  maker onsemi
+  datasheet https://www.onsemi.com/pdf/datasheet/bc546-d.pdf
+  checked BC546/D rev. 8, page 1
+  prefix Q
+  like Transistors/NPN/BC817
+  in TO-92
+  pin 1 C passive
+  pin 2 B passive
+  pin 3 E passive
+
+part Transistors/PNP/BC557
+  description PNP transistor, 45 V 100 mA; its legs are C B E, the other way round from a 2N3906
+  maker onsemi
+  datasheet https://www.onsemi.com/pdf/datasheet/bc556b-d.pdf
+  checked BC556B/D rev. 3, page 1
+  prefix Q
+  like Transistors/PNP/BC807AB
+  in TO-92
+  pin 1 C passive
+  pin 2 B passive
+  pin 3 E passive
+
+part Transistors/NPN/SS8050
+  description NPN transistor, 25 V 1.5 A (S8050); its legs are E B C
+  maker onsemi
+  datasheet https://www.onsemi.com/pdf/datasheet/ss8050-d.pdf
+  checked SS8050/D rev. 2, page 1
+  prefix Q
+  like Transistors/NPN/BC817
+  in TO-92
+  pin 1 E passive
+  pin 2 B passive
+  pin 3 C passive
+
+part FET/P Channel/AO3401A
+  description P-channel MOSFET, 30 V 4 A, to switch a supply on and off
+  maker Alpha & Omega Semiconductor
+  datasheet https://www.aosmd.com/pdfs/datasheet/AO3401A.pdf
+  checked Rev. 3.1, page 1
+  prefix Q
+  like P-MOSFET
+  in SOT-23
+  pin 1 G passive
+  pin 2 S passive
+  pin 3 D passive
+
+part FET/N Channel/IRLZ44N
+  description N-channel MOSFET, 55 V 47 A, driven from 5 V; at 3.3 V it's only partly on
+  maker Infineon
+  datasheet https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf
+  checked Rev. 2.1, page 1
+  prefix Q
+  like FET/N Channel/M15N60
+  in TO-220
+  pin 1 G passive
+  pin 2 D passive
+  pin 3 S passive
+
+part Diodes/Signal/1N4148
+  description Signal diode, 100 V 150 mA, on legs
+  maker Vishay
+  datasheet https://www.vishay.com/docs/81857/1n4148.pdf
+  checked 81857 rev. 1.6, pages 1 and 3
+  prefix D
+  value 1N4148
+  like Diodes/Signal/1N4148W
+  in DO-35
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/Rectifier/1N4007
+  description Rectifier diode, 1000 V 1 A, on legs
+  maker Vishay
+  datasheet https://www.vishay.com/docs/88503/1n4001.pdf
+  checked 88503, pages 1 and 4
+  prefix D
+  value 1N4007
+  like Diodes/Signal/1N4148W
+  in DO-41
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/Schottky/1N5819
+  description Schottky diode, 40 V 1 A, on legs: loses less than a 1N4007
+  maker Vishay
+  datasheet https://www.vishay.com/docs/88525/1n5817.pdf
+  checked 88525, pages 1 and 3
+  prefix D
+  value 1N5819
+  like Diodes/Schottky/B5819W
+  in DO-41
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/Schottky/SS14
+  description Schottky diode, 40 V 1 A, surface mount
+  maker Vishay
+  datasheet https://www.vishay.com/docs/88746/ss12.pdf
+  checked 88746, pages 1 and 4
+  prefix D
+  value SS14
+  like Diodes/Schottky/B5819W
+  in SMA
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Red
+  description LED, red, drops about 2 V
+  prefix D
+  value LED Red
+  like Diodes/LED/LED Red.0603
+  in LED 5mm as 5mm, LED 3mm as 3mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Green
+  description LED, green, drops about 2 V
+  prefix D
+  value LED Green
+  like Diodes/LED/LED Red.0603
+  in LED 5mm as 5mm, LED 3mm as 3mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Yellow
+  description LED, yellow, drops about 2 V
+  prefix D
+  value LED Yellow
+  like Diodes/LED/LED Red.0603
+  in LED 5mm as 5mm, LED 3mm as 3mm, 0603
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Blue
+  description LED, blue, drops about 3 V: use it on 5 V, or 3.3 V with a small resistor
+  prefix D
+  value LED Blue
+  like Diodes/LED/LED Red.0603
+  in LED 5mm as 5mm, LED 3mm as 3mm, 0603
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED White
+  description LED, white, drops about 3 V: use it on 5 V, or 3.3 V with a small resistor
+  prefix D
+  value LED White
+  like Diodes/LED/LED Red.0603
+  in LED 5mm as 5mm, LED 3mm as 3mm, 0603
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED RGB
+  description LED, red, green and blue in one, with their cathodes joined at pin 2; a resistor for each colour
+  maker Kingbright
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP154A4SUREQBFZGW.pdf
+  checked V.12A, page 1. Others may have blue and green the other way round
+  prefix D
+  in LED 5mm 4 pins as 5mm
+  pin 1 R passive
+  pin 2 K passive
+  pin 3 B passive
+  pin 4 G passive
+
+part Diodes/LED/WS2812B
+  description LED of any colour, set by data on one wire, passed on to the next (NeoPixel); on 5 V its data must be 3.5 V or more
+  maker Worldsemi
+  datasheet https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf
+  checked WS2812B, page 2
+  prefix D
+  in LED 5050 4 pins as -
+  pin 1 VDD power
+  pin 2 DOUT output
+  pin 3 VSS ground
+  pin 4 DIN input
+  fact supply 3.5..5.3V on VDD | page 2
+  fact 100nF on VDD | page 5

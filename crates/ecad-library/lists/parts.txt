@@ -21,7 +21,8 @@
 #     also <n> <name> <type>   a pin only some of the packages have
 #     port <name> <kind> <role>=<pin> …   an interface: I2C0 I2C SDA=GP4 SCL=GP5
 #     ports named           and those the pins' names show (SDA, SCL)
-#     like <path>           drawn as this part is, its pins matched by name
+#     like <path>           drawn as this part, or this symbol in
+#                           symbols.txt, its pins matched by name
 #     fact <line>           what the datasheet asks for (docs/using.md)
 #     field <name> = <value>
 #

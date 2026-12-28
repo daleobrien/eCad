@@ -1,0 +1,33 @@
+# Symbols for the parts in the lists that aren't a box of pins and aren't
+# drawn as another part in the library is. A part takes one with
+# `like <name>`, its pins matched by name.
+#
+#   symbol <name>            in millimetres, right and up from its middle
+#     line <x> <y> <x> <y> …   a line through the points
+#     thick <x> <y> <x> <y> …  a thicker one
+#     circle <x> <y> <radius>
+#     box <x> <y> <x> <y>    two opposite corners
+#     arc <x> <y> …          its start, a point on it, and its end
+#     pin <x> <y> <way> <name>   its outer end, on the 10 mm grid, which
+#                            way it goes to the body, and its name
+#     named <x> <y> <way> <name>   a pin whose name is shown
+#     reference, name, value <x> <y>   where the part's go
+
+# The source is at the top: a P-channel MOSFET is mostly used to switch the
+# supply, which is drawn above.
+symbol P-MOSFET
+  circle -1 0 11
+  line -10 0 -8 0
+  thick -8 -6 -8 6
+  thick -6 4 -6 7
+  thick -6 -1.5 -6 1.5
+  thick -6 -7 -6 -4
+  line -6 5.5 0 5.5 0 10
+  line -6 -5.5 0 -5.5 0 -10
+  line -6 0 0 0 0 5.5
+  line -3.5 0.93 -1.5 0 -3.5 -0.93
+  pin -20 0 right G
+  pin 0 20 down S
+  pin 0 -20 up D
+  reference 19 4
+  name 19 -4

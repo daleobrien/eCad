@@ -1,7 +1,7 @@
 //! The lists and the library agree, and a list with a slip in it is refused
 //! rather than made into a wrong part.
 
-use ecad_core::model::{Part, PrimitiveKind};
+use ecad_core::model::{Part, Primitive, PrimitiveKind};
 use ecad_library::{library_folder, make, make_from, Content, Made, State};
 
 const PACKAGES: &str = "package P\n  description d\n  from f\n  pins 2\n  pitch 1\n  rows 6\n  pad 1 0.5\n  body 4 5\n";
@@ -80,7 +80,8 @@ fn labels_are_the_parts_own_and_clear_of_its_wires() {
         let info = part.info.as_ref().unwrap();
         let pins = part.items.iter().filter(|i| i.kind == PrimitiveKind::Pin);
         let ys: Vec<f64> = pins.map(|p| p.points[0].y).collect();
-        let drawn_as_another = info.prefix == "Q";
+        // A box of pins has its name below it, but others may have it beside.
+        let drawn_as_another = item_count(part) > 1;
         for item in &part.items {
             let Some(field) = item.field else { continue };
             assert_eq!(item.text, info.text_for(field), "{}", file.path.display());
@@ -89,6 +90,12 @@ fn labels_are_the_parts_own_and_clear_of_its_wires() {
             assert!(clear || drawn_as_another, "{}", file.path.display());
         }
     }
+}
+
+/// How many lines and shapes `part` is drawn with: a box of pins is one.
+fn item_count(part: &Part) -> usize {
+    let drawn = |i: &&Primitive| i.kind != PrimitiveKind::Pin && i.field.is_none();
+    part.items.iter().filter(drawn).count()
 }
 
 #[test]

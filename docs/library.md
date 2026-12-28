@@ -64,7 +64,8 @@ range, capacitors), which Check then looks for. A `/` before a pin's name means 
 
 ### Datasheets
 
-Most parts link to a datasheet, in **Parameters** when one is selected. A part
+Most parts link to a datasheet: select one and open **Parameters**, where the
+button beside the link opens it in your browser. A part
 that many makers sell alike (an LED, a pin header, a crystal, a push button)
 links to a usual one, to show its sizes and limits: check the sheet of the one
 you buy. These have none:

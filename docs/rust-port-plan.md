@@ -1382,3 +1382,9 @@ Entries up to 2026-12-19 are in
 - In the lists, a part with a value and no maker can have `datasheet` and `checked` too: a usual maker's (`part::info`). The LEDs are a block for each size now, as each has its own sheet. The hand-drawn parts were changed by a program not kept.
 - Plain passives stay without: `part_search` takes a link to mean one maker's part, and would stop offering them at any value. No saved field.
 - Test: `a_part_of_any_makers_can_link_a_usual_datasheet`.
+
+### 2026-12-28 — A button to open a datasheet
+
+- Beside a part's datasheet in Parameters, `Icon::OpenOutside` opens it (`SheetView::open_datasheet`). It's there only when there's something to open.
+- `datasheet_link.rs` (`ecad-app`) decides: an `http` or `https` address, or the full path of a PDF that's there (not in a browser). Nothing else, as a drawing can come from anyone. No saved field.
+- Tests: in `datasheet_link.rs`.

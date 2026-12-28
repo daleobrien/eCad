@@ -154,7 +154,7 @@ impl SheetView {
         });
     }
 
-    fn part_info(&self, part: Uuid) -> Option<&PartInfo> {
+    pub(super) fn part_info(&self, part: Uuid) -> Option<&PartInfo> {
         self.drawing
             .pages
             .iter()

@@ -604,6 +604,23 @@ pub(crate) fn action_shape(
             icon_line(stroke, sp, (8.5, 8.5), (15.5, 15.5));
             icon_line(stroke, sp, (8.5, 15.5), (15.5, 8.5));
         }
+        Icon::OpenOutside => {
+            let open_box = [
+                (11.0, 18.0),
+                (4.0, 18.0),
+                (4.0, 4.0),
+                (18.0, 4.0),
+                (18.0, 11.0),
+            ];
+            icon_poly(stroke, sp, &open_box, false);
+            icon_line(stroke, sp, (10.0, 10.0), (20.0, 20.0));
+            icon_poly(
+                stroke,
+                sp,
+                &[(14.0, 20.0), (20.0, 20.0), (20.0, 14.0)],
+                false,
+            );
+        }
         Icon::SwapPins => {
             // An arrow to the right above one to the left.
             icon_line(stroke, sp, (4.0, 16.0), (20.0, 16.0));

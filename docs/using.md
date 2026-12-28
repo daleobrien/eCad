@@ -450,7 +450,8 @@ Properties:
   manufacturer; the pin count). Placement has X and Y to type (the part's
   wires follow), an arrow and angle for which way it faces, and buttons to
   turn it left or right 90° or flip it (lit when flipped). Parameters holds
-  the manufacturer, description and datasheet; the **Numbers** and
+  the manufacturer, description and datasheet, with a button to open a
+  datasheet that's a web link or the full path of a PDF; the **Numbers** and
   **Names** eyes on Pins show or hide all the pin numbers or names. For a lone
   line, shape, curve, text,
   pin, net label or wire it shows that item instead: its points (or a

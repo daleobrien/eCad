@@ -4,7 +4,7 @@
 //! several). Then its footprint, and three cards that start folded, each with
 //! a summary on its heading: **Placement** (where it is, typed, which way it
 //! faces and buttons to turn or flip it), **Parameters** (manufacturer,
-//! description, datasheet) and **Pins**. An eye at the right shows or hides
+//! description, datasheet, with a button to open it) and **Pins**. An eye at the right shows or hides
 //! each label on the sheet, and the one on Pins the pin names.
 //!
 //! The boxes are only as wide as their text, up to the room there is; text
@@ -14,6 +14,7 @@ use super::cards::{card, eye, fold_heading, icon_button, small_icon, summary, wi
 use super::caret::{edit_text, FieldSpot, FIELD_FONT};
 use super::help::{help_tip, part_field_help};
 use super::*;
+use crate::datasheet_link::DatasheetLink;
 use crate::toolbar::format_width;
 use ecad_core::follow::Follow;
 use std::f64::consts::FRAC_PI_2;
@@ -441,6 +442,7 @@ impl SheetView {
             return card;
         }
         for (label, box_id, field, value) in rows {
+            let opens = field == InspectorField::Datasheet && DatasheetLink::read(&value).is_some();
             let field_box = self
                 .edit_box(
                     box_id,
@@ -463,11 +465,32 @@ impl SheetView {
                             .text_color(rgb(QUIET))
                             .child(label),
                     )
-                    .child(div().flex_1().min_w(px(0.0)).flex().child(field_box)),
+                    .child(div().flex_1().min_w(px(0.0)).flex().child(field_box))
+                    .children(opens.then(|| {
+                        icon_button(
+                            "open-datasheet",
+                            Icon::OpenOutside,
+                            false,
+                            "Open the datasheet",
+                            cx,
+                            move |this, cx| this.open_datasheet(id, cx),
+                        )
+                    })),
             );
         }
         card.child(self.supply_section(id, info, cx))
             .child(self.fields_section(id, info, cx))
+    }
+
+    /// Open part `part`'s datasheet, as its field says now: the button puts
+    /// away what was being typed first.
+    fn open_datasheet(&self, part: Uuid, cx: &mut Context<Self>) {
+        let link = self
+            .part_info(part)
+            .and_then(|info| DatasheetLink::read(&info.datasheet));
+        if let Some(link) = link {
+            link.open(cx);
+        }
     }
 
     /// Start typing where part `part` is, across or up (`y`).

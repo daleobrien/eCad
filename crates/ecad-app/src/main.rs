@@ -15,6 +15,7 @@ mod activity;
 mod allocator;
 mod board_theme;
 mod commands_index;
+mod datasheet_link;
 mod file_dialogs;
 mod focus;
 mod fonts;

@@ -65,7 +65,7 @@ pub(crate) fn part_field_help(field: InspectorField) -> &'static str {
         }
         InspectorField::Manufacturer => "Who makes it, for the BOM.",
         InspectorField::Description => "A line on what it is, for the BOM.",
-        InspectorField::Datasheet => "Where its datasheet is: a link or a file.",
+        InspectorField::Datasheet => "Where its datasheet is: a link, or the full path of a PDF.",
     }
 }
 

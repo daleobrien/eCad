@@ -109,6 +109,8 @@ pub enum Icon {
     ShowCongestion,
     /// A dashed route between two ends: the new router's ghost.
     ShowRouter,
+    /// An arrow leaving a box: open it outside eCad.
+    OpenOutside,
     /// Two arrows, one each way: make a pin swap.
     SwapPins,
     /// Two arrows chasing round a track's via: lay again to match.
@@ -242,6 +244,7 @@ impl Icon {
             Icon::ShowBundle => "Bundle connections",
             Icon::ShowCongestion => "Show congestion",
             Icon::ShowRouter => "Show the new router",
+            Icon::OpenOutside => "Open",
             Icon::SwapPins => "Swap",
             Icon::Rematch => "Re-route to match",
             Icon::Reroute => "Re-route",
@@ -621,6 +624,7 @@ pub fn paint_icon(
         | Icon::ShowBundle
         | Icon::ShowCongestion
         | Icon::ShowRouter
+        | Icon::OpenOutside
         | Icon::SwapPins
         | Icon::Rematch
         | Icon::Reroute

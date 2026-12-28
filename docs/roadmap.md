@@ -246,8 +246,7 @@ Left over from the finished plans, each to be planned when wanted:
   Adding a row of numbered pins along a side in one go.
   Footprints imported from KiCad before format v3 lack the layers and pad
   details dropped then, until they're imported again.
-- **Examples** (`docs/examples.md`): the repo made public; about twelve more
-  boards; each made as a real board and marked built; the dice's program tried.
+- **Examples** (`docs/examples.md`): about twelve more boards; each made as a real board and marked built; the dice's program tried.
 - **Platforms:** Linux as a real target (a CI job, a `.desktop` file and
   MIME type; paths and shortcuts are ready); Finder previews (Quick Look and
   thumbnails); PNG export.

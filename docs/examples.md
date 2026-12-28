@@ -2,8 +2,7 @@
 
 File ▸ Examples… shows finished boards. They're kept in a repo of their own,
 [ecad-examples](https://github.com/daleobrien/ecad-examples), so that one can be
-added without a new eCad. **The repo isn't public yet**: until it is, the app
-shows those built in.
+added without a new eCad.
 
 ## The repo
 

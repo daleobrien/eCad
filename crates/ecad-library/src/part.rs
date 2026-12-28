@@ -59,8 +59,11 @@ pub fn make(
     let also: Vec<PinRow> = block.all("also").map(pin).collect::<Result<_>>()?;
     let every: Vec<PinRow> = always.iter().chain(&also).cloned().collect();
     let numbers: BTreeSet<i32> = every.iter().map(|r| r.number).collect();
-    if every.is_empty() || numbers.len() != every.len() {
-        bail!("{name}: no pins, or a number twice");
+    if every.is_empty() && block.get("like").is_none() {
+        bail!("{name}: a box needs pins");
+    }
+    if numbers.len() != every.len() {
+        bail!("{name}: a number twice");
     }
     let every_info = info(block, name, &every)?;
     let mut unused: BTreeSet<i32> = also.iter().map(|r| r.number).collect();
@@ -84,7 +87,7 @@ pub fn make(
             (Some(like), None) => {
                 let drawing = match symbols.get(like) {
                     Some(symbol) => symbol.clone(),
-                    None => load_part(&library.join(format!("{like}.ecadpart")))
+                    None => load_part(library.join(format!("{like}.ecadpart")))
                         .with_context(|| format!("like {like}"))?,
                 };
                 drawn_as(drawing, &rows).with_context(|| format!("{name}, like {like}"))?

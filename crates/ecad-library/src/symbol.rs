@@ -15,22 +15,19 @@ const PIN: f64 = 10.0;
 /// The drawing `block` describes, with no details of any part.
 pub fn read(block: &Block) -> Result<Part> {
     let once = ["reference", "name", "value"];
-    let many = ["line", "thick", "circle", "box", "arc", "pin", "named"];
+    let many = ["line", "thick", "circle", "box", "arc", "pin"];
     block.allow(&once, &many)?;
     let mut items = Vec::new();
     for line in &block.lines {
         let made = shape(&line.key, &line.value);
         items.extend(made.with_context(|| format!("{}: {} {}", block.name, line.key, line.value))?);
     }
-    if !items.iter().any(|i| i.kind == PrimitiveKind::Pin) {
-        bail!("{} has no pins", block.name);
-    }
     Ok(Part::new(items, None))
 }
 
 fn shape(key: &str, text: &str) -> Result<Vec<Primitive>> {
-    if let "pin" | "named" = key {
-        return Ok(vec![pin(text, key == "named")?]);
+    if key == "pin" {
+        return Ok(vec![pin(text)?]);
     }
     let numbers: Result<Vec<f64>, _> = text.split_whitespace().map(str::parse).collect();
     let n = numbers.context("not all numbers")?;
@@ -73,7 +70,7 @@ fn shape(key: &str, text: &str) -> Result<Vec<Primitive>> {
 
 /// `-20 0 right B`: where its end is, which way it goes from there to the
 /// body, and its name (`~` for none).
-fn pin(text: &str, shown: bool) -> Result<Primitive> {
+fn pin(text: &str) -> Result<Primitive> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let [x, y, way, name] = words[..] else {
         bail!("give its end, its direction and its name");
@@ -89,7 +86,7 @@ fn pin(text: &str, shown: bool) -> Result<Primitive> {
     pin.text = name.trim_start_matches('~').to_string();
     pin.angle = quarter as f64 * std::f64::consts::FRAC_PI_2;
     pin.radius = PIN;
-    pin.name_hidden = (!shown).then_some(true);
+    pin.name_hidden = Some(true);
     Ok(pin)
 }
 
@@ -115,7 +112,6 @@ mod tests {
     #[test]
     fn slips_are_refused() {
         for wrong in [
-            "  line 0 0 1 1\n",
             "  pin -10 0 east A\n",
             "  pin -11 0 right A\n",
             "  pin 0 0 right A\n  line 0 0 1\n",

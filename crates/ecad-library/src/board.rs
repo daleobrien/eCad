@@ -54,9 +54,11 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
         }));
     }
     let first = footprint.pads.iter().find(|p| p.number == 1);
-    let first = first
-        .with_context(|| format!("{} has no pin 1", block.name))?
-        .clone();
+    let first = first.cloned();
+    let only_holes = !footprint.pads.is_empty() && footprint.pads.iter().all(|p| p.unplated);
+    if first.is_none() && !only_holes {
+        bail!("{} has no pin 1", block.name);
+    }
     footprint.attributes = FootprintAttributes {
         through_hole: footprint
             .pads
@@ -146,11 +148,10 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
             .graphics
             .push(circle(place(n[0], n[1]), n[2] / 2.0));
     }
-    if first.drill.is_none() {
-        let left = first.center.x - first.size.0 / 2.0 - DOT_GAP;
-        footprint
-            .graphics
-            .push(circle(Pt::new(tidy(left), first.center.y), DOT_RADIUS));
+    if let Some(first) = first.filter(|p| p.drill.is_none()) {
+        let dot = dot_place(&first, &footprint.pads);
+        let dot = dot.map(|at| circle(at, DOT_RADIUS));
+        footprint.graphics.extend(dot);
     }
     let courtyard = courtyard(&footprint);
     footprint.graphics.push(courtyard);
@@ -358,6 +359,25 @@ fn circle(middle: Pt, radius: f64) -> FootprintGraphic {
     silk(PrimitiveKind::Circle2pt, vec![middle, edge])
 }
 
+/// Where a dot marks pad `first`: to its left, or where another of `pads` is
+/// there, above, right or below. A lone pad needs none.
+fn dot_place(first: &Pad, pads: &[Pad]) -> Option<Pt> {
+    let across = first.size.0 / 2.0 + DOT_GAP;
+    let along = first.size.1 / 2.0 + DOT_GAP;
+    let sides = [(-across, 0.0), (0.0, along), (across, 0.0), (0.0, -along)];
+    let free = |at: &Pt| {
+        pads.iter().all(|pad| {
+            let gap = |half: f64| half / 2.0 + DOT_RADIUS + SILK_GAP;
+            let (x, y) = (at.x - pad.center.x, at.y - pad.center.y);
+            x.abs() >= gap(pad.size.0) || y.abs() >= gap(pad.size.1)
+        })
+    };
+    let mut places = sides
+        .into_iter()
+        .map(|(x, y)| Pt::new(tidy(first.center.x + x), tidy(first.center.y + y)));
+    places.find(free).filter(|_| pads.len() > 1)
+}
+
 /// The pieces of the line from `a` to `b` that keep off `pads`: silkscreen
 /// over a pad spoils its solder.
 fn clear_of(a: Pt, b: Pt, pads: &[Pad]) -> Vec<(Pt, Pt)> {
@@ -520,6 +540,29 @@ mod tests {
         assert_eq!(silk(&cut).len(), 3);
         let down = made("  round 10 4 down\n  holes 4 10 1 0.6 right 1 2\n").unwrap();
         assert!(silk(&down).iter().flatten().all(|p| p.y > -4.001));
+    }
+
+    #[test]
+    fn a_dot_by_pin_1_keeps_off_the_other_pads() {
+        let dots = |lines: &str| {
+            let f = made(lines).unwrap();
+            let round = |g: &&FootprintGraphic| g.item.kind == PrimitiveKind::Circle2pt;
+            let dots = f.graphics.iter().filter(round);
+            dots.map(|g| g.item.points[0]).collect::<Vec<_>>()
+        };
+        let pin = Pt::new(5.0 - 5.0, 10.0 - 5.0);
+        let left = dots("  pads 5 5 1 1 down 1 2\n");
+        assert_eq!(left, [Pt::new(pin.x - 1.0, pin.y)]);
+        let above = dots("  pads 5 5 2 1 left 1 2\n");
+        assert_eq!(above, [Pt::new(pin.x, pin.y + 1.0)]);
+        assert!(dots("  pads 5 5 1 1 left 1\n").is_empty());
+    }
+
+    #[test]
+    fn a_board_may_be_only_a_hole() {
+        let hole = made("  hole 5 5 3.2\n").unwrap();
+        assert!(hole.pads.len() == 1 && hole.pads[0].unplated);
+        assert!(!hole.attributes.through_hole);
     }
 
     #[test]

@@ -11,9 +11,20 @@
 use crate::knowledge::{parse_value, show_value};
 use crate::model::Part;
 
-/// The chip sizes a value is offered in, the one to offer first at the front:
-/// 0805, then the easier to solder by hand.
-const SIZES: [&str; 7] = ["0805", "1206", "0603", "0402", "1210", "2512", "0201"];
+/// The footprints a value is offered in, the one to offer first at the front:
+/// 0805, then the easier to solder by hand, and those on legs.
+const SIZES: [&str; 10] = [
+    "0805",
+    "1206",
+    "0603",
+    "Axial 6.3x2.5",
+    "Ceramic 5mm",
+    "Ceramic 2.5mm",
+    "0402",
+    "1210",
+    "2512",
+    "0201",
+];
 
 /// What a value can be of.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -74,7 +85,7 @@ pub struct Entry {
     text: String,
     /// The value it has, if it's a passive with one.
     value: Option<(Kind, f64)>,
-    /// The chip size it comes in, if any value could be put on it: it says
+    /// The footprint it comes in, if any value could be put on it: it says
     /// nothing of one maker's part.
     plain: Option<&'static str>,
 }

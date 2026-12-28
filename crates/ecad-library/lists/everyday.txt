@@ -203,3 +203,83 @@ part Diodes/LED/WS2812B
   pin 4 DIN input
   fact supply 3.5..5.3V on VDD | page 2
   fact 100nF on VDD | page 5
+
+part Resistors/Through-hole/10kΩ
+  description Resistor, 1/4 W, on legs
+  prefix R
+  value 10kΩ
+  like Resistors/0805/100kΩ.0805
+  in Axial 6.3x2.5 as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Capacitors/Through-hole/100nF
+  description Ceramic capacitor on legs
+  prefix C
+  value 100nF
+  like Capacitors/0805/10µF.0805
+  in Ceramic 5mm as 5mm, Ceramic 2.5mm as 2.5mm
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Capacitors/Electrolytic/10µF
+  description Electrolytic capacitor, up to 50 V, on legs
+  prefix C
+  value 10µF
+  like Capacitors/Electrolytic/100µF
+  in Radial 5x11 as -
+  pin 1 + passive
+  pin 2 - passive
+
+part Capacitors/Electrolytic/470µF
+  description Electrolytic capacitor, up to 16 V, on legs
+  prefix C
+  value 470µF
+  like Capacitors/Electrolytic/100µF
+  in Radial 8x11.5 as -
+  pin 1 + passive
+  pin 2 - passive
+
+part Resistors/Variable/Trimmer
+  description Trimmer, set with a screwdriver; its wiper is pin 2
+  maker Bourns
+  datasheet https://www.bourns.com/docs/Product-Datasheets/3362.pdf
+  checked Rev. 03/25, page 2
+  prefix RV
+  value 10kΩ
+  like Potentiometer
+  in Trimmer 3362P as -
+  pin 1 1 passive
+  pin 2 2 passive
+  pin 3 3 passive
+
+part Resistors/Variable/Potentiometer
+  description Potentiometer with a knob's shaft; its wiper is pin 2
+  maker Bourns
+  datasheet https://www.bourns.com/docs/product-datasheets/ptv09.pdf
+  checked PTV09A-4, page 1
+  prefix RV
+  value 10kΩ
+  like Potentiometer
+  in Potentiometer PTV09A as -
+  pin 1 1 passive
+  pin 2 2 passive
+  pin 3 3 passive
+
+part Crystals/12MHz
+  description Crystal, 12 MHz, on legs; each side needs a small capacitor to ground, usually 22 pF
+  prefix Y
+  value 12MHz
+  like Crystals/32.768kHz.2012
+  in HC-49S
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Crystals/16MHz
+  description Crystal, 16 MHz, on legs; each side needs a small capacitor to ground, usually 22 pF
+  prefix Y
+  value 16MHz
+  like Crystals/32.768kHz.2012
+  in HC-49S
+  pin 1 ~ passive
+  pin 2 ~ passive

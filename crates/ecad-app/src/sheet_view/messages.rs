@@ -72,6 +72,13 @@ impl SheetView {
                 let (text, kind) = (waiting.join(". "), Kind::Problem);
                 self.message = Some(Message { text, kind });
             }
+            // After any problem's been read.
+            if self.message.is_none() {
+                let notes = crate::problems::take_notes();
+                if !notes.is_empty() {
+                    self.notice(notes.join(" "));
+                }
+            }
         }
         let Some(message) = &self.message else {
             return;

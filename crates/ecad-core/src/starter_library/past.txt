@@ -1,0 +1,513 @@
+059844f59bfa1577 Battery/LiPo.ecadpart
+0ff7411655a491e7 Battery/LiPo.ecadpart
+1fbf5433d8bd9692 Battery/LiPo.ecadpart
+b7fb608848b8d007 Battery/LiPo.ecadpart
+3afc8b7aafa09246 Capacitors/0402/100nF.0402.ecadpart
+487e7147ae4323d5 Capacitors/0402/100nF.0402.ecadpart
+d70222016001399c Capacitors/0402/100nF.0402.ecadpart
+f088780e79fe3962 Capacitors/0402/100nF.0402.ecadpart
+f5e7084789727312 Capacitors/0402/100nF.0402.ecadpart
+00fcfde56b1ecac5 Capacitors/0402/1nF.0402.ecadpart
+0c22c92edd8d7266 Capacitors/0402/1nF.0402.ecadpart
+2993e27dffb0b876 Capacitors/0402/1nF.0402.ecadpart
+360b18d28388da82 Capacitors/0402/1nF.0402.ecadpart
+e709edabb4d4e6d9 Capacitors/0402/1nF.0402.ecadpart
+0119251353b069d1 Capacitors/0603/100nF.0603.ecadpart
+0d24d7a58436c0fc Capacitors/0603/100nF.0603.ecadpart
+ccaff304d3055eb4 Capacitors/0603/100nF.0603.ecadpart
+ce6b7ea3c13e9845 Capacitors/0603/100nF.0603.ecadpart
+d8a8dcd7766502d2 Capacitors/0603/100nF.0603.ecadpart
+4505e141e60b810a Capacitors/0603/1µF.0603.ecadpart
+9a887953e0ff57bb Capacitors/0603/1µF.0603.ecadpart
+cf04bdd72aa30009 Capacitors/0603/1µF.0603.ecadpart
+deea6c568d58771f Capacitors/0603/1µF.0603.ecadpart
+eb6c42c2d8c80854 Capacitors/0603/1µF.0603.ecadpart
+239083bd792af006 Capacitors/0805/10µF.0805.ecadpart
+6c21825410823c65 Capacitors/0805/10µF.0805.ecadpart
+6ff77c5776e044e9 Capacitors/0805/10µF.0805.ecadpart
+941a97a2483f569a Capacitors/0805/10µF.0805.ecadpart
+fa84666c120615d0 Capacitors/0805/10µF.0805.ecadpart
+3504f6dfba12ee58 Capacitors/1206/22µF.1206.ecadpart
+3f30250c51f6f509 Capacitors/1206/22µF.1206.ecadpart
+56c4d71ddbd523f6 Capacitors/1206/22µF.1206.ecadpart
+7fe47e7c624725e8 Capacitors/1206/22µF.1206.ecadpart
+cec45193be41ee5d Capacitors/1206/22µF.1206.ecadpart
+131c02670b35d379 Capacitors/Electrolytic/100µF.ecadpart
+29236b9aa84b5bbf Capacitors/Electrolytic/100µF.ecadpart
+4efe78ade1b019a0 Capacitors/Electrolytic/100µF.ecadpart
+702fe4cd08cce445 Capacitors/Electrolytic/100µF.ecadpart
+f203e545a29d6c53 Capacitors/Electrolytic/100µF.ecadpart
+0ac652f21f2e2276 Connectors/Debug/Cortex SWD 2x05 1.27mm.ecadpart
+6fe03b376302f985 Connectors/Debug/Cortex SWD 2x05 1.27mm.ecadpart
+9ee3a8b9125cd770 Connectors/Debug/Cortex SWD 2x05 1.27mm.ecadpart
+b4e4d9e6eebb46bf Connectors/Debug/Cortex SWD 2x05 1.27mm.ecadpart
+d050a11b0b457f4e Connectors/Debug/Cortex SWD 2x05 1.27mm.ecadpart
+0644f129079d986c Connectors/JST PH/JST PH 2P.ecadpart
+5b39cc242f14bf83 Connectors/JST PH/JST PH 2P.ecadpart
+701c861a93f4adfb Connectors/JST PH/JST PH 2P.ecadpart
+83116ae1f7795284 Connectors/JST PH/JST PH 2P.ecadpart
+d870be6d81f1fc1e Connectors/JST PH/JST PH 2P.ecadpart
+839f840a2d508331 Connectors/JST PH/JST PH 3P.ecadpart
+9ba2e1550f66c949 Connectors/JST PH/JST PH 3P.ecadpart
+b20d924d391403c9 Connectors/JST PH/JST PH 3P.ecadpart
+c009ff92964aadbe Connectors/JST PH/JST PH 3P.ecadpart
+cf734405b8505059 Connectors/JST PH/JST PH 3P.ecadpart
+092e91f6ad8a76ff Connectors/Pin Header 2.54mm/1x01.ecadpart
+5f248528e99dfee6 Connectors/Pin Header 2.54mm/1x01.ecadpart
+9bcb9f10fb121768 Connectors/Pin Header 2.54mm/1x01.ecadpart
+a9465e4726016392 Connectors/Pin Header 2.54mm/1x01.ecadpart
+c3090295f3f018ee Connectors/Pin Header 2.54mm/1x01.ecadpart
+161f6920a5d5d9f2 Connectors/Pin Header 2.54mm/1x02.ecadpart
+1780b34a95880806 Connectors/Pin Header 2.54mm/1x02.ecadpart
+4cdd8e3ec9db62de Connectors/Pin Header 2.54mm/1x02.ecadpart
+8e8a4aa88d0447b2 Connectors/Pin Header 2.54mm/1x02.ecadpart
+9fd8a1770e9e99e1 Connectors/Pin Header 2.54mm/1x02.ecadpart
+1883e864b9d8fe05 Connectors/Pin Header 2.54mm/1x03.ecadpart
+50a1d2f294e3e1ca Connectors/Pin Header 2.54mm/1x03.ecadpart
+8ffe1c7a7b6b4135 Connectors/Pin Header 2.54mm/1x03.ecadpart
+d43c9bc0458ad20f Connectors/Pin Header 2.54mm/1x03.ecadpart
+eb2be16a7bed30d3 Connectors/Pin Header 2.54mm/1x03.ecadpart
+3a6733bf8e97a974 Connectors/Pin Header 2.54mm/1x04.ecadpart
+47ecce3f2649eb71 Connectors/Pin Header 2.54mm/1x04.ecadpart
+97215fd600e455c1 Connectors/Pin Header 2.54mm/1x04.ecadpart
+c78ea3098c63dda7 Connectors/Pin Header 2.54mm/1x04.ecadpart
+e8e48e4f78887eed Connectors/Pin Header 2.54mm/1x04.ecadpart
+40ce7bc69eaaed5a Connectors/Pin Header 2.54mm/1x05.ecadpart
+59571ffe52c3b8c1 Connectors/Pin Header 2.54mm/1x05.ecadpart
+7ceb9b22d57829d5 Connectors/Pin Header 2.54mm/1x05.ecadpart
+a1dc33d5f0254838 Connectors/Pin Header 2.54mm/1x05.ecadpart
+d56dc1080deb089e Connectors/Pin Header 2.54mm/1x05.ecadpart
+0e606889bc6801d2 Connectors/Pin Header 2.54mm/1x06.ecadpart
+63363b1eae818630 Connectors/Pin Header 2.54mm/1x06.ecadpart
+8d75680c45ec23a4 Connectors/Pin Header 2.54mm/1x06.ecadpart
+99ef65577b4db931 Connectors/Pin Header 2.54mm/1x06.ecadpart
+f7ed66706a5b54ff Connectors/Pin Header 2.54mm/1x06.ecadpart
+1c0484fd4b1be46b Connectors/Pin Header 2.54mm/1x08.ecadpart
+3085bef6737bf441 Connectors/Pin Header 2.54mm/1x08.ecadpart
+498f982268d90ab3 Connectors/Pin Header 2.54mm/1x08.ecadpart
+6e4a0126f30c5789 Connectors/Pin Header 2.54mm/1x08.ecadpart
+e370a0b2846d6cf5 Connectors/Pin Header 2.54mm/1x08.ecadpart
+199353f4ba5ce333 Connectors/Pin Header 2.54mm/1x10.ecadpart
+228b1dd0556020c8 Connectors/Pin Header 2.54mm/1x10.ecadpart
+42f9ac6feec6f5f2 Connectors/Pin Header 2.54mm/1x10.ecadpart
+bde3773d309cd860 Connectors/Pin Header 2.54mm/1x10.ecadpart
+f09c80e421c429bb Connectors/Pin Header 2.54mm/1x10.ecadpart
+1aa5d6416fdf114e Connectors/Pin Header 2.54mm/2x02.ecadpart
+7079b0fdf26e488c Connectors/Pin Header 2.54mm/2x02.ecadpart
+9017c0a63327bcdc Connectors/Pin Header 2.54mm/2x02.ecadpart
+c827551f72da2702 Connectors/Pin Header 2.54mm/2x02.ecadpart
+ea145436f07b7ab5 Connectors/Pin Header 2.54mm/2x02.ecadpart
+0ac938d522dce6c4 Connectors/Pin Header 2.54mm/2x03.ecadpart
+2c655a1cb31d2d3e Connectors/Pin Header 2.54mm/2x03.ecadpart
+5c814d779a552310 Connectors/Pin Header 2.54mm/2x03.ecadpart
+c39d1835b51e343a Connectors/Pin Header 2.54mm/2x03.ecadpart
+e9201ba7daacf54a Connectors/Pin Header 2.54mm/2x03.ecadpart
+352786d0ca8030f5 Connectors/Pin Header 2.54mm/2x04.ecadpart
+3efc0723369387ea Connectors/Pin Header 2.54mm/2x04.ecadpart
+78a5028c4bab5b2e Connectors/Pin Header 2.54mm/2x04.ecadpart
+d8d40396d2d81ee6 Connectors/Pin Header 2.54mm/2x04.ecadpart
+ed4a5e3fb3312f44 Connectors/Pin Header 2.54mm/2x04.ecadpart
+2ce991e1a7e6c1a9 Connectors/Pin Header 2.54mm/2x05.ecadpart
+34aea4993d06b8cc Connectors/Pin Header 2.54mm/2x05.ecadpart
+98bf539b23214276 Connectors/Pin Header 2.54mm/2x05.ecadpart
+e7385b71694bd2b7 Connectors/Pin Header 2.54mm/2x05.ecadpart
+fcca5316d84a956e Connectors/Pin Header 2.54mm/2x05.ecadpart
+00e1dbb169b1b2a9 Connectors/Pin Header 2.54mm/2x10.ecadpart
+0735f9c0a2fb2ff8 Connectors/Pin Header 2.54mm/2x10.ecadpart
+0e5dda4aa7233469 Connectors/Pin Header 2.54mm/2x10.ecadpart
+68fb827f5abb48f5 Connectors/Pin Header 2.54mm/2x10.ecadpart
+f65fc1ba16a5cb85 Connectors/Pin Header 2.54mm/2x10.ecadpart
+294713f77f728496 Connectors/Screw Terminal/Screw Terminal 2P.ecadpart
+54ff13a18fde853b Connectors/Screw Terminal/Screw Terminal 2P.ecadpart
+630c21e049423bd2 Connectors/Screw Terminal/Screw Terminal 2P.ecadpart
+8367797c188d1424 Connectors/Screw Terminal/Screw Terminal 2P.ecadpart
+bb93e9782caf1e63 Connectors/Screw Terminal/Screw Terminal 2P.ecadpart
+3e2e4b900b77f69d Connectors/Screw Terminal/Screw Terminal 3P.ecadpart
+5ce6551e6a4a0a87 Connectors/Screw Terminal/Screw Terminal 3P.ecadpart
+785ae1d4cdbbce81 Connectors/Screw Terminal/Screw Terminal 3P.ecadpart
+867f25a373660ad7 Connectors/Screw Terminal/Screw Terminal 3P.ecadpart
+bc1a9dcc3826582e Connectors/Screw Terminal/Screw Terminal 3P.ecadpart
+05a93a3383ae21ad Crystals/32.768kHz.2012.ecadpart
+36fb7469718b0482 Crystals/32.768kHz.2012.ecadpart
+6b1f8989fcc8543d Crystals/32.768kHz.2012.ecadpart
+98c36e7479167a48 Crystals/32.768kHz.2012.ecadpart
+dbd3c0fd3b3ffb23 Crystals/32.768kHz.2012.ecadpart
+3583f702c7436254 Crystals/32MHz.2016.ecadpart
+4f7e5355d984fc26 Crystals/32MHz.2016.ecadpart
+5d86550edad53f4a Crystals/32MHz.2016.ecadpart
+b7567133e0c45a25 Crystals/32MHz.2016.ecadpart
+d87a88dd69a60a52 Crystals/32MHz.2016.ecadpart
+0234f390575242b3 Diodes/LED/LED Green.0603.ecadpart
+032acbd296e41d2a Diodes/LED/LED Green.0603.ecadpart
+4140d2143fde4a5a Diodes/LED/LED Green.0603.ecadpart
+43437a00c02fce65 Diodes/LED/LED Green.0603.ecadpart
+b495ab93f1f9b896 Diodes/LED/LED Green.0603.ecadpart
+01e2c41abaed5f6f Diodes/LED/LED Red.0603.ecadpart
+300bd0bb4e9bb5e3 Diodes/LED/LED Red.0603.ecadpart
+8aaa92ed4f1f7a0b Diodes/LED/LED Red.0603.ecadpart
+ea69dc759ff3177d Diodes/LED/LED Red.0603.ecadpart
+f57980bb4f49af31 Diodes/LED/LED Red.0603.ecadpart
+0c07abac26588db9 Diodes/Schottky/B5819W.ecadpart
+202b7eb843f90bbe Diodes/Schottky/B5819W.ecadpart
+2cca526d248e5ea9 Diodes/Schottky/B5819W.ecadpart
+4df545319b647d4b Diodes/Schottky/B5819W.ecadpart
+deb24e0a54d97322 Diodes/Schottky/B5819W.ecadpart
+0f29800441e75eab Diodes/Signal/1N4148W.ecadpart
+471c68158dec1542 Diodes/Signal/1N4148W.ecadpart
+5a100d334da1bee0 Diodes/Signal/1N4148W.ecadpart
+84afafa6600ee089 Diodes/Signal/1N4148W.ecadpart
+baa75c0a1b0a3c25 Diodes/Signal/1N4148W.ecadpart
+0901d02ed5035857 Diodes/Zener/BZT52C3V3.ecadpart
+583a3f6df6983ba2 Diodes/Zener/BZT52C3V3.ecadpart
+7cc9e1790cfdb3c8 Diodes/Zener/BZT52C3V3.ecadpart
+f517bbd48e9442d1 Diodes/Zener/BZT52C3V3.ecadpart
+f95e0c9ddae9f025 Diodes/Zener/BZT52C3V3.ecadpart
+092e747e633b10d2 FET/N Channel/M15N60.ecadpart
+0ce3ac768c5fb136 FET/N Channel/M15N60.ecadpart
+8f8c9fb245257ec4 FET/N Channel/M15N60.ecadpart
+b28a9f01c81abc2b FET/N Channel/M15N60.ecadpart
+e53fc16d5f3599dd FET/N Channel/M15N60.ecadpart
+e9e8f061a38b4a3f FET/N Channel/M15N60.ecadpart
+590a8599e6b43335 Ferrite Beads/600Ω@100MHz.0603.ecadpart
+78db8a2813631eb3 Ferrite Beads/600Ω@100MHz.0603.ecadpart
+999c29d69ec765b4 Ferrite Beads/600Ω@100MHz.0603.ecadpart
+e8f7fdd69f27bcca Ferrite Beads/600Ω@100MHz.0603.ecadpart
+f16079f1cd9d4dd4 Ferrite Beads/600Ω@100MHz.0603.ecadpart
+084c06917b04a1ad Footprints/0201.ecadfoot
+65854695742c2d09 Footprints/0201.ecadfoot
+774c876be048d354 Footprints/0201.ecadfoot
+79b7dc312781fda4 Footprints/0201.ecadfoot
+827d0167d81f92a0 Footprints/0201.ecadfoot
+97b2841d533c7653 Footprints/0201.ecadfoot
+9cc535eb0cdbb297 Footprints/0201.ecadfoot
+0dc4ba5af7f5f5de Footprints/0402.ecadfoot
+1e26ace1f846fd43 Footprints/0402.ecadfoot
+6cea446381ed1713 Footprints/0402.ecadfoot
+9ed93a9396ac9b58 Footprints/0402.ecadfoot
+9f8a811840942ae7 Footprints/0402.ecadfoot
+e1c2f7bcebd5f8a0 Footprints/0402.ecadfoot
+387d5c64396315ae Footprints/0603.ecadfoot
+7a71d29169a4404f Footprints/0603.ecadfoot
+b114caa02e237a89 Footprints/0603.ecadfoot
+b8377b6f9f63819e Footprints/0603.ecadfoot
+bbf83b79e00ce41f Footprints/0603.ecadfoot
+cac73bc41113d91e Footprints/0603.ecadfoot
+3a64af93c1e821a3 Footprints/0805.ecadfoot
+9a580466bfebe8a7 Footprints/0805.ecadfoot
+b82b58249929f65b Footprints/0805.ecadfoot
+c0c0dd4041e0eaaf Footprints/0805.ecadfoot
+de28fe73e5de2963 Footprints/0805.ecadfoot
+ef46703db4a93988 Footprints/0805.ecadfoot
+721304ca196257bf Footprints/1206.ecadfoot
+998a4b872349fc91 Footprints/1206.ecadfoot
+b30861a59582f948 Footprints/1206.ecadfoot
+ca31f27dccbf4a89 Footprints/1206.ecadfoot
+d6371011c7cc36e9 Footprints/1206.ecadfoot
+d9abb9135a1f0746 Footprints/1206.ecadfoot
+eb2da8fed5c6670f Footprints/1206.ecadfoot
+1b89e9dd9722469d Footprints/1210.ecadfoot
+844e2367244abf9e Footprints/1210.ecadfoot
+a9b7cf303965e607 Footprints/1210.ecadfoot
+c86e6d7e64230661 Footprints/1210.ecadfoot
+d43f9f6c0fc2532a Footprints/1210.ecadfoot
+f1995cd1608c1f12 Footprints/1210.ecadfoot
+1dfa04f83acd3174 Footprints/2012.ecadfoot
+2f92805584e3fbc2 Footprints/2012.ecadfoot
+6a3b73f126bd6da9 Footprints/2012.ecadfoot
+7164ced388566655 Footprints/2012.ecadfoot
+b23d24c828586432 Footprints/2012.ecadfoot
+b8ea90d5990d0cbb Footprints/2012.ecadfoot
+06b46c1a81f837f6 Footprints/2016.ecadfoot
+244695ca00af33c2 Footprints/2016.ecadfoot
+94c21af2c22698de Footprints/2016.ecadfoot
+9d5ef4484828809c Footprints/2016.ecadfoot
+c0a85560af4acb0d Footprints/2016.ecadfoot
+de7fe86006842a9b Footprints/2016.ecadfoot
+eec4049a18b0b3bd Footprints/2016.ecadfoot
+0146442bf3a94a5c Footprints/2512.ecadfoot
+18d839b463356ccf Footprints/2512.ecadfoot
+216517a13c6e48dd Footprints/2512.ecadfoot
+a18f0c4903f71ffe Footprints/2512.ecadfoot
+ad45a19bd7982d27 Footprints/2512.ecadfoot
+c6e29fd90025a9d5 Footprints/2512.ecadfoot
+066837218f8dbfac Footprints/JST_PH_B2B-PH-K_1x02_P2.00mm.ecadfoot
+1566d0eab75c449c Footprints/JST_PH_B2B-PH-K_1x02_P2.00mm.ecadfoot
+5d87331a9b412908 Footprints/JST_PH_B2B-PH-K_1x02_P2.00mm.ecadfoot
+8817ae2319c930bb Footprints/JST_PH_B2B-PH-K_1x02_P2.00mm.ecadfoot
+da456b897434ed1a Footprints/JST_PH_B2B-PH-K_1x02_P2.00mm.ecadfoot
+fe0ab63eeba11a51 Footprints/JST_PH_B2B-PH-K_1x02_P2.00mm.ecadfoot
+22187d1e0bb7670c Footprints/JST_PH_B3B-PH-K_1x03_P2.00mm.ecadfoot
+2dca2a25e31ea31c Footprints/JST_PH_B3B-PH-K_1x03_P2.00mm.ecadfoot
+99c1a4bde412e048 Footprints/JST_PH_B3B-PH-K_1x03_P2.00mm.ecadfoot
+ab78929953bbb22f Footprints/JST_PH_B3B-PH-K_1x03_P2.00mm.ecadfoot
+c3e72bed27bdaadc Footprints/JST_PH_B3B-PH-K_1x03_P2.00mm.ecadfoot
+f30471b32ececc66 Footprints/JST_PH_B3B-PH-K_1x03_P2.00mm.ecadfoot
+1dd33a22a94ff23a Footprints/Kailh_socket_PG1350_reversible.ecadfoot
+4c3b308abfaedd7d Footprints/Kailh_socket_PG1350_reversible.ecadfoot
+4d9b82d8d90fdf04 Footprints/Kailh_socket_PG1350_reversible.ecadfoot
+5e3ee071d05390dd Footprints/Kailh_socket_PG1350_reversible.ecadfoot
+79e74cc5e6d569c2 Footprints/Kailh_socket_PG1350_reversible.ecadfoot
+9a2d7c2a21c0e875 Footprints/Kailh_socket_PG1350_reversible.ecadfoot
+c77f9298f0bd5ab5 Footprints/Kailh_socket_PG1350_reversible.ecadfoot
+02a43d8f0929a513 Footprints/KiCadAntenna.ecadfoot
+812a20bade387b16 Footprints/KiCadAntenna.ecadfoot
+9d905a9be9ef001a Footprints/KiCadAntenna.ecadfoot
+bced2307683e5c0b Footprints/KiCadAntenna.ecadfoot
+bdfc2ad91ae18a01 Footprints/KiCadAntenna.ecadfoot
+ee9a24c0a097f582 Footprints/KiCadAntenna.ecadfoot
+5982b3e0064d75db Footprints/PinHeader_1x01_P2.54mm.ecadfoot
+6e105a83f730b267 Footprints/PinHeader_1x01_P2.54mm.ecadfoot
+8b6a024f594925ae Footprints/PinHeader_1x01_P2.54mm.ecadfoot
+8c29c9d723bc860a Footprints/PinHeader_1x01_P2.54mm.ecadfoot
+a2426966ae1c36b7 Footprints/PinHeader_1x01_P2.54mm.ecadfoot
+ee9b49924b1f218d Footprints/PinHeader_1x01_P2.54mm.ecadfoot
+3b568902b4f1f088 Footprints/PinHeader_1x02_P2.54mm.ecadfoot
+5588583c358fdeda Footprints/PinHeader_1x02_P2.54mm.ecadfoot
+6a82b3da3d563103 Footprints/PinHeader_1x02_P2.54mm.ecadfoot
+aeff8da3d03a7fcb Footprints/PinHeader_1x02_P2.54mm.ecadfoot
+c1efb3cf726bafcf Footprints/PinHeader_1x02_P2.54mm.ecadfoot
+ce9df563304fbe37 Footprints/PinHeader_1x02_P2.54mm.ecadfoot
+05a63493abae195d Footprints/PinHeader_1x03_P2.54mm.ecadfoot
+1fa42343b7ba25dc Footprints/PinHeader_1x03_P2.54mm.ecadfoot
+225f7315b473b3d8 Footprints/PinHeader_1x03_P2.54mm.ecadfoot
+61d54f1cd6e67424 Footprints/PinHeader_1x03_P2.54mm.ecadfoot
+dc9980aab9e1125a Footprints/PinHeader_1x03_P2.54mm.ecadfoot
+ddbf65e97649c55e Footprints/PinHeader_1x03_P2.54mm.ecadfoot
+1bf3edeaee654ce4 Footprints/PinHeader_1x04_P2.54mm.ecadfoot
+286dad28ed192bea Footprints/PinHeader_1x04_P2.54mm.ecadfoot
+54680b01c22eda22 Footprints/PinHeader_1x04_P2.54mm.ecadfoot
+b5470c55840dfe09 Footprints/PinHeader_1x04_P2.54mm.ecadfoot
+d64d5a1f83ffa642 Footprints/PinHeader_1x04_P2.54mm.ecadfoot
+de26c5b75dde6bb7 Footprints/PinHeader_1x04_P2.54mm.ecadfoot
+1468cac2c7fcd13c Footprints/PinHeader_1x05_P2.54mm.ecadfoot
+463327511e094b86 Footprints/PinHeader_1x05_P2.54mm.ecadfoot
+6946211db61ad085 Footprints/PinHeader_1x05_P2.54mm.ecadfoot
+991e4104ee3430a5 Footprints/PinHeader_1x05_P2.54mm.ecadfoot
+ceb88a1b9f6f064d Footprints/PinHeader_1x05_P2.54mm.ecadfoot
+de7aeef4684e3961 Footprints/PinHeader_1x05_P2.54mm.ecadfoot
+0238c65742e055db Footprints/PinHeader_1x06_P2.54mm.ecadfoot
+485ef3577770f0b3 Footprints/PinHeader_1x06_P2.54mm.ecadfoot
+70837a0194670aeb Footprints/PinHeader_1x06_P2.54mm.ecadfoot
+b944d283407981ec Footprints/PinHeader_1x06_P2.54mm.ecadfoot
+bdf8c17497e602c2 Footprints/PinHeader_1x06_P2.54mm.ecadfoot
+e905e55e0c9e8744 Footprints/PinHeader_1x06_P2.54mm.ecadfoot
+3a782d20b4518d51 Footprints/PinHeader_1x08_P2.54mm.ecadfoot
+8fa338f6705daab3 Footprints/PinHeader_1x08_P2.54mm.ecadfoot
+9a80233e82d8da0a Footprints/PinHeader_1x08_P2.54mm.ecadfoot
+b4b1b0ca49dfa37d Footprints/PinHeader_1x08_P2.54mm.ecadfoot
+da0614f672d501f9 Footprints/PinHeader_1x08_P2.54mm.ecadfoot
+f5bcbba1db3bc301 Footprints/PinHeader_1x08_P2.54mm.ecadfoot
+266f08242d6f74ec Footprints/PinHeader_1x10_P2.54mm.ecadfoot
+7be40d26433d3fda Footprints/PinHeader_1x10_P2.54mm.ecadfoot
+a7d3b58c840363cc Footprints/PinHeader_1x10_P2.54mm.ecadfoot
+da3742c8fa8eabd4 Footprints/PinHeader_1x10_P2.54mm.ecadfoot
+e8797223cae1260e Footprints/PinHeader_1x10_P2.54mm.ecadfoot
+fd176643e31f9097 Footprints/PinHeader_1x10_P2.54mm.ecadfoot
+15b0b189eaa34e26 Footprints/PinHeader_2x02_P2.54mm.ecadfoot
+20c1cccc8f5c4ece Footprints/PinHeader_2x02_P2.54mm.ecadfoot
+381d710cddc49dd9 Footprints/PinHeader_2x02_P2.54mm.ecadfoot
+3be17b025a939f71 Footprints/PinHeader_2x02_P2.54mm.ecadfoot
+55da7605b654d14e Footprints/PinHeader_2x02_P2.54mm.ecadfoot
+8aa348fd1182449d Footprints/PinHeader_2x02_P2.54mm.ecadfoot
+2b6f93d13c9c6ab2 Footprints/PinHeader_2x03_P2.54mm.ecadfoot
+3723666f60fd901d Footprints/PinHeader_2x03_P2.54mm.ecadfoot
+73b355557cec447d Footprints/PinHeader_2x03_P2.54mm.ecadfoot
+8f7c9ca17218d81d Footprints/PinHeader_2x03_P2.54mm.ecadfoot
+a1a94c8c06310271 Footprints/PinHeader_2x03_P2.54mm.ecadfoot
+f8f7016369ec5549 Footprints/PinHeader_2x03_P2.54mm.ecadfoot
+0b895b3cf988021b Footprints/PinHeader_2x04_P2.54mm.ecadfoot
+0e5c4eda37f08a4c Footprints/PinHeader_2x04_P2.54mm.ecadfoot
+cfdfc0d23372f4e8 Footprints/PinHeader_2x04_P2.54mm.ecadfoot
+d59538f92e00c443 Footprints/PinHeader_2x04_P2.54mm.ecadfoot
+ea0a5190eb75da9e Footprints/PinHeader_2x04_P2.54mm.ecadfoot
+ed2d1d06d5f43983 Footprints/PinHeader_2x04_P2.54mm.ecadfoot
+37f47cbbba2f62ce Footprints/PinHeader_2x05_P1.27mm.ecadfoot
+b11f8c95766aff27 Footprints/PinHeader_2x05_P1.27mm.ecadfoot
+bc872bfc1ae4bd6b Footprints/PinHeader_2x05_P1.27mm.ecadfoot
+c819ae86726dc126 Footprints/PinHeader_2x05_P1.27mm.ecadfoot
+d387147be0fc1ce5 Footprints/PinHeader_2x05_P1.27mm.ecadfoot
+f4d4204f75df789e Footprints/PinHeader_2x05_P1.27mm.ecadfoot
+26b021e9d388eebb Footprints/PinHeader_2x05_P2.54mm.ecadfoot
+2a7a628ac738a4e0 Footprints/PinHeader_2x05_P2.54mm.ecadfoot
+c2d5a786526340a3 Footprints/PinHeader_2x05_P2.54mm.ecadfoot
+c781bc3dbc29348f Footprints/PinHeader_2x05_P2.54mm.ecadfoot
+db6a1d71db8dab17 Footprints/PinHeader_2x05_P2.54mm.ecadfoot
+ea3c6a3c638f6e11 Footprints/PinHeader_2x05_P2.54mm.ecadfoot
+7b09ccbe7785bca9 Footprints/PinHeader_2x10_P2.54mm.ecadfoot
+83558e5a7f692a15 Footprints/PinHeader_2x10_P2.54mm.ecadfoot
+98f43608b4755647 Footprints/PinHeader_2x10_P2.54mm.ecadfoot
+c315f496865b2723 Footprints/PinHeader_2x10_P2.54mm.ecadfoot
+dbfd0206a7b1f258 Footprints/PinHeader_2x10_P2.54mm.ecadfoot
+de0ae89101fd7f66 Footprints/PinHeader_2x10_P2.54mm.ecadfoot
+1a1ac90be3c07977 Footprints/Radial 6.3x11.ecadfoot
+48639b126cb09de4 Footprints/Radial 6.3x11.ecadfoot
+6ea38df2078b6f13 Footprints/Radial 6.3x11.ecadfoot
+882b861ec65cda3c Footprints/Radial 6.3x11.ecadfoot
+c58adb2ea2f76a27 Footprints/Radial 6.3x11.ecadfoot
+e076a30a840097fb Footprints/Radial 6.3x11.ecadfoot
+04ff751b871c0674 Footprints/SOD-123.ecadfoot
+53c22c62ae7da569 Footprints/SOD-123.ecadfoot
+656f835cc8dd84ff Footprints/SOD-123.ecadfoot
+a31768d3091793b2 Footprints/SOD-123.ecadfoot
+b1941df391f6eee0 Footprints/SOD-123.ecadfoot
+e3529c1f1addbe6a Footprints/SOD-123.ecadfoot
+029e34131163b7c4 Footprints/SOD-323.ecadfoot
+615a7737d7d28254 Footprints/SOD-323.ecadfoot
+79b7f4a8e9a60141 Footprints/SOD-323.ecadfoot
+8b362eade548b075 Footprints/SOD-323.ecadfoot
+bbbd645f36a2fe92 Footprints/SOD-323.ecadfoot
+f11729e44e0f86fb Footprints/SOD-323.ecadfoot
+114b4c08948d3568 Footprints/SOT-23.ecadfoot
+12b1a337e0c087bf Footprints/SOT-23.ecadfoot
+19a34a9f6aa1ac0b Footprints/SOT-23.ecadfoot
+5d27d90d6fc6e623 Footprints/SOT-23.ecadfoot
+807208574d131547 Footprints/SOT-23.ecadfoot
+86122d8284a542f9 Footprints/SOT-23.ecadfoot
+00790db19ff9c343 Footprints/Slide SPDT 2.54 mm.ecadfoot
+4762f1d133df82f1 Footprints/Slide SPDT 2.54 mm.ecadfoot
+50a2752f4f9640f8 Footprints/Slide SPDT 2.54 mm.ecadfoot
+68d8d833d37bab05 Footprints/Slide SPDT 2.54 mm.ecadfoot
+8caae941fe8eae83 Footprints/Slide SPDT 2.54 mm.ecadfoot
+9d3cf750f70fd0a3 Footprints/Slide SPDT 2.54 mm.ecadfoot
+0a57861290fb5c51 Footprints/TO-220.ecadfoot
+0d041331ec0ab761 Footprints/TO-220.ecadfoot
+219411d4eeae7fd3 Footprints/TO-220.ecadfoot
+7b96b0927c5202c3 Footprints/TO-220.ecadfoot
+93d8834c4561b12f Footprints/TO-220.ecadfoot
+baaed4ce1baacdc2 Footprints/TO-220.ecadfoot
+3b90b1649f05285a Footprints/Tactile 3x4 mm SMD.ecadfoot
+41cf23b450a53883 Footprints/Tactile 3x4 mm SMD.ecadfoot
+4b708c87e46ba5f2 Footprints/Tactile 3x4 mm SMD.ecadfoot
+7fe644ddef42a6b7 Footprints/Tactile 3x4 mm SMD.ecadfoot
+9f5e55e0d3243df5 Footprints/Tactile 3x4 mm SMD.ecadfoot
+ed1a3e05d53e0b7a Footprints/Tactile 3x4 mm SMD.ecadfoot
+fffdc769495333db Footprints/Tactile 3x4 mm SMD.ecadfoot
+2ffcb540316e10a9 Footprints/Tactile 6x6 mm.ecadfoot
+4bd94d995e039173 Footprints/Tactile 6x6 mm.ecadfoot
+4ca9a4fae162dd4f Footprints/Tactile 6x6 mm.ecadfoot
+57698ea167abe78d Footprints/Tactile 6x6 mm.ecadfoot
+767c03e5e671c582 Footprints/Tactile 6x6 mm.ecadfoot
+77765768a5bee1ef Footprints/Tactile 6x6 mm.ecadfoot
+a74f79ac14db88c2 Footprints/Tactile 6x6 mm.ecadfoot
+bb236505f5131aac Footprints/Tactile 6x6 mm.ecadfoot
+04edeef7f8810030 Footprints/TerminalBlock_1x02_P5.08mm.ecadfoot
+3838b14c73a46ed1 Footprints/TerminalBlock_1x02_P5.08mm.ecadfoot
+3d3ba2e03f5cf1f4 Footprints/TerminalBlock_1x02_P5.08mm.ecadfoot
+894e83a1e66160e8 Footprints/TerminalBlock_1x02_P5.08mm.ecadfoot
+ed48158536981414 Footprints/TerminalBlock_1x02_P5.08mm.ecadfoot
+f9b5f6da7c5e7794 Footprints/TerminalBlock_1x02_P5.08mm.ecadfoot
+0a5bfbd022d56b04 Footprints/TerminalBlock_1x03_P5.08mm.ecadfoot
+13f60bdfaba49f28 Footprints/TerminalBlock_1x03_P5.08mm.ecadfoot
+4e1e4416f44f517c Footprints/TerminalBlock_1x03_P5.08mm.ecadfoot
+7d3fa666927582e5 Footprints/TerminalBlock_1x03_P5.08mm.ecadfoot
+b4b901462930e5d6 Footprints/TerminalBlock_1x03_P5.08mm.ecadfoot
+cf0cd5da6a255703 Footprints/TerminalBlock_1x03_P5.08mm.ecadfoot
+4e6135d161e36e6a Footprints/Toggle SPST.ecadfoot
+63a4dbae8fb2e4aa Footprints/Toggle SPST.ecadfoot
+8bec08c5aaafeba1 Footprints/Toggle SPST.ecadfoot
+92b708620a9b60ee Footprints/Toggle SPST.ecadfoot
+bd4f671fc8fe0f1c Footprints/Toggle SPST.ecadfoot
+c893af9abf55b321 Footprints/Toggle SPST.ecadfoot
+24998cc53722cfbe Footprints/XIAO-nRF54LM20A-SMD.ecadfoot
+429c08fc2c9e750a Footprints/XIAO-nRF54l15-SMD.ecadfoot
+6fe442d19d828ecc Footprints/XIAO-nRF54l15-SMD.ecadfoot
+79308859f20bc907 Footprints/XIAO-nRF54l15-SMD.ecadfoot
+837d16581f6293eb Footprints/XIAO-nRF54l15-SMD.ecadfoot
+bce0b03cec60f8f9 Footprints/XIAO-nRF54l15-SMD.ecadfoot
+c624c8cfb669fbe7 Footprints/XIAO-nRF54l15-SMD.ecadfoot
+10e27e0f9b17f667 Fuses/2A.1206.ecadpart
+1d107e1212de62ec Fuses/2A.1206.ecadpart
+2fedaa447c12d580 Fuses/2A.1206.ecadpart
+3574908676a3168a Fuses/2A.1206.ecadpart
+9ea971e8bcd53c8a Fuses/2A.1206.ecadpart
+11c58da21029933a Fuses/500mA.0805.ecadpart
+50c5900ac73d8b0a Fuses/500mA.0805.ecadpart
+5c5a73b84b1d41f8 Fuses/500mA.0805.ecadpart
+68c61a0facea2f03 Fuses/500mA.0805.ecadpart
+951698f915ed886e Fuses/500mA.0805.ecadpart
+06b66544fc1f3c32 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+12c80f1f7d289537 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+18171b2f24f78967 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+20aca4eb6e72fcf6 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+462e53d3dcfb26e4 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+b789a0dd5ed86e89 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+ccb9c33d51447c59 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+e54cdd0a37822380 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+ee2cbaef666d25c7 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+f30ed7453cb8cc02 ICs/XIAO-nRF54LM20A-SMD.ecadpart
+0b36e68265738ced Inductors/0603/2.2µH.0603.ecadpart
+5ecc2ea93e7e5f80 Inductors/0603/2.2µH.0603.ecadpart
+a4d84b8093ea6e91 Inductors/0603/2.2µH.0603.ecadpart
+cab5f03799dbe097 Inductors/0603/2.2µH.0603.ecadpart
+fafe616d044c4d95 Inductors/0603/2.2µH.0603.ecadpart
+0ca137a7bafd8f1c Inductors/0805/4.7µH.0805.ecadpart
+284af7135b2da16c Inductors/0805/4.7µH.0805.ecadpart
+3b0ffee68f20390d Inductors/0805/4.7µH.0805.ecadpart
+b0d848d381ea61d3 Inductors/0805/4.7µH.0805.ecadpart
+d146eccaf3321986 Inductors/0805/4.7µH.0805.ecadpart
+0dc54dc5a0970912 Inductors/1210/10µH.1210.ecadpart
+31cf5f1951ec35c9 Inductors/1210/10µH.1210.ecadpart
+47f49784a981e70b Inductors/1210/10µH.1210.ecadpart
+63eec358e0bcb51a Inductors/1210/10µH.1210.ecadpart
+8700ae0d57e5c8c7 Inductors/1210/10µH.1210.ecadpart
+02f3fe9cbbd8726f LICENSES.md
+60d52ff7332d30ec Resistors/0402/100kΩ.0402.ecadpart
+660720eaa57ff606 Resistors/0402/100kΩ.0402.ecadpart
+8fdc7f10868a0dd5 Resistors/0402/100kΩ.0402.ecadpart
+cb56d487d3a03723 Resistors/0402/100kΩ.0402.ecadpart
+ec83dd49124f8ae1 Resistors/0402/100kΩ.0402.ecadpart
+1f5f54c4fb1281af Resistors/0603/100kΩ.0603.ecadpart
+2fe181bce30ce7fa Resistors/0603/100kΩ.0603.ecadpart
+5367f21c96659272 Resistors/0603/100kΩ.0603.ecadpart
+b060dbd3434560b4 Resistors/0603/100kΩ.0603.ecadpart
+b78029f51443fb5b Resistors/0603/100kΩ.0603.ecadpart
+3746bb5ee78b5a33 Resistors/0805/100kΩ.0805.ecadpart
+70beeca22dcec8ac Resistors/0805/100kΩ.0805.ecadpart
+8931f69efc6a7356 Resistors/0805/100kΩ.0805.ecadpart
+cc6b5595a0621be7 Resistors/0805/100kΩ.0805.ecadpart
+e73b32a2275342cb Resistors/0805/100kΩ.0805.ecadpart
+078a969ecc5f7c01 Resistors/1206/100kΩ.1206.ecadpart
+682dc49c76dc4060 Resistors/1206/100kΩ.1206.ecadpart
+95512c8c8fc97b43 Resistors/1206/100kΩ.1206.ecadpart
+9ee598cca24bb86d Resistors/1206/100kΩ.1206.ecadpart
+b59c574827d9bee0 Resistors/1206/100kΩ.1206.ecadpart
+34ac52ab7e32e5aa Switches/Push Button 3x4 SMD.ecadpart
+3784484fcaeb19a9 Switches/Push Button 3x4 SMD.ecadpart
+661d067620d8c5df Switches/Push Button 3x4 SMD.ecadpart
+95c79212c13d7f1d Switches/Push Button 3x4 SMD.ecadpart
+9c60ace1028bc21d Switches/Push Button 3x4 SMD.ecadpart
+313d8971ebd685f3 Switches/Push Button 6x6.ecadpart
+8f871efcd5909e77 Switches/Push Button 6x6.ecadpart
+99af4c049ec5ecfc Switches/Push Button 6x6.ecadpart
+e16b1051ebbaa424 Switches/Push Button 6x6.ecadpart
+e956188e686175f5 Switches/Push Button 6x6.ecadpart
+2e75cbc22778a7f8 Switches/Slide SPDT.ecadpart
+4a28bcc6608f645f Switches/Slide SPDT.ecadpart
+60779d2b22750260 Switches/Slide SPDT.ecadpart
+9bd1a50313dda5d1 Switches/Slide SPDT.ecadpart
+d022722c274f9902 Switches/Slide SPDT.ecadpart
+1b90a977667f4ed5 Switches/Toggle SPST.ecadpart
+295f03575dc6a9df Switches/Toggle SPST.ecadpart
+2976270e619aaca4 Switches/Toggle SPST.ecadpart
+56fb10c831970e3d Switches/Toggle SPST.ecadpart
+e3b8ef1f346a213c Switches/Toggle SPST.ecadpart
+071964d8ff59b548 Transistors/NPN/BC817.ecadpart
+28f2766a0ef421e6 Transistors/NPN/BC817.ecadpart
+6c05f337a55cfb60 Transistors/NPN/BC817.ecadpart
+8f9891b3f3ef3b62 Transistors/NPN/BC817.ecadpart
+caa22324433f5c06 Transistors/NPN/BC817.ecadpart
+3712441a29c711cf Transistors/NPN/BC846AB.ecadpart
+3b1b0fd4d5f10174 Transistors/NPN/BC846AB.ecadpart
+4b257e7b5c43776c Transistors/NPN/BC846AB.ecadpart
+f490fddc4fc9d391 Transistors/NPN/BC846AB.ecadpart
+f62f24547322093c Transistors/NPN/BC846AB.ecadpart
+828369dc30cff165 Transistors/PNP/BC807AB.ecadpart
+94b239bbd7090b0d Transistors/PNP/BC807AB.ecadpart
+de29521239c193fd Transistors/PNP/BC807AB.ecadpart
+f259a1200ffb24c4 Transistors/PNP/BC807AB.ecadpart
+f517d4ec28b2e5a4 Transistors/PNP/BC807AB.ecadpart
+1e8372be14f546dc Transistors/PNP/BC856.ecadpart
+53f7afdd8ca16a66 Transistors/PNP/BC856.ecadpart
+9fbd917a8e9d9103 Transistors/PNP/BC856.ecadpart
+be56a01fd85c7cc9 Transistors/PNP/BC856.ecadpart
+fa12eec79b97c6f1 Transistors/PNP/BC856.ecadpart

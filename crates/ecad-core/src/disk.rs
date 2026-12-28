@@ -3,8 +3,8 @@
 //! are a map from path to bytes ([`memory`]), which the app keeps in the
 //! browser's own store.
 //!
-//! What only makes sense on a desktop (permissions, links, copying the
-//! library out of the app) still uses `std::fs`.
+//! What only makes sense on a desktop (permissions, links) still uses
+//! `std::fs`.
 
 #[cfg(any(target_family = "wasm", test))]
 pub mod memory;

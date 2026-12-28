@@ -23,6 +23,7 @@ mod hypot;
 mod lay_when_done;
 mod layer_look;
 mod library_location;
+mod library_update;
 mod menus;
 mod mini_toolbar;
 mod open_files;
@@ -135,6 +136,8 @@ fn main() {
     app.run(move |cx: &mut App| {
         fonts::load(cx);
         prompt::set_up(cx);
+        // Found, and brought up to date, before a window draws from it.
+        library_location::library_root();
         cx.on_action(|_: &Quit, cx| sheet_view::quit(cx));
         // The system can end eCad without asking (logging out, the Dock).
         #[cfg(not(target_family = "wasm"))]

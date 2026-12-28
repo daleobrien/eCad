@@ -11,6 +11,7 @@ These are Seeed Studio's, from
 
 - `Footprints/XIAO-nRF54LM20A-SMD.ecadfoot`
 - `Footprints/XIAO-nRF54l15-SMD.ecadfoot`
+- `ICs/XIAO-nRF54L15-SMD.ecadpart` (its pins)
 - `ICs/XIAO-nRF54LM20A-SMD.ecadpart`
 
 MIT License

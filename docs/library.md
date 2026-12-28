@@ -18,7 +18,8 @@ The library folder is found at launch, taking the first of:
    `~/Library/Application Support/eCad/Library` on macOS, or
    `~/.local/share/ecad/Library` on Linux (`$XDG_DATA_HOME/ecad/Library` if
    set). The first time it is needed it is filled with a copy of the starter
-   library that ships inside the app, so imports have a writable home.
+   library that ships inside the app, so imports have a writable home. A newer
+   eCad brings it up to date (below).
 
 It is scanned when the sidebar is first shown, again after a part or
 footprint is saved, and whenever another folder is picked.
@@ -38,7 +39,7 @@ on the 10 mm grid:
 | Transistors, FET | BC817, BC846AB, BC807AB, BC856, M15N60 |
 | Switches | push buttons, toggle SPST, slide SPDT |
 | Connectors | 2.54 mm headers 1x01 to 2x10, Cortex SWD 2x05, JST PH, screw terminals |
-| ICs | Seeed Studio XIAO nRF54LM20A, soldered flat |
+| ICs | Seeed Studio XIAO nRF54L15 and nRF54LM20A, soldered flat |
 | Battery | LiPo cell on a JST PH connector |
 
 Check pinouts against the datasheet before ordering boards. The diodes put
@@ -50,6 +51,24 @@ Every part's pins and pads are checked by
 `crates/ecad-core/tests/starter_library.rs`. What came from someone else, and
 its licence, is in [`Library/LICENSES.md`](../Library/LICENSES.md); the rest
 is eCad's, under its MIT licence.
+
+### Updates
+
+When a newer eCad starts, it adds the starter library's new parts and
+footprints to your own library (4 above) and replaces the ones that have
+changed, and a message along the bottom says how many. What you've done stays:
+
+- a part you've changed, or one of your own with the same name, is left alone;
+- one you've deleted stays deleted. The first update can't tell a deleted part
+  from a new one, so it brings those back once: delete them again;
+- parts taken out of the starter library stay in yours;
+- **File ▸ Upgrade Files…** doesn't count as changing them;
+- a folder you picked, or a source checkout's, is never touched.
+
+Drawings keep the parts and footprints they have. The Library activity marks
+the ones that differ, with **Update** (see Footprints below).
+
+To start again with a fresh copy, quit eCad and move the library folder away.
 
 ## Making new parts
 

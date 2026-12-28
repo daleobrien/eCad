@@ -11,18 +11,19 @@
 //!    On first launch it is filled with a copy of the starter library that
 //!    ships with the app (`eCad.app/Contents/Resources/Library` on macOS,
 //!    `<prefix>/share/ecad/Library` on Linux), because the copy inside the app
-//!    is read-only and imports need somewhere to go.
+//!    is read-only and imports need somewhere to go. Later launches bring it
+//!    up to date ([`library_update`](crate::library_update)).
 //!
 //! The answer is worked out once and cached, since the canvas asks for it while
 //! drawing; choosing a folder in the sidebar replaces it.
 
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-use ecad_core::disk;
+use ecad_core::{disk, starter_library};
 
+use crate::library_update::{bring_up_to_date, own_library};
 use crate::paths::{self, Platform};
 
 /// The environment variable that overrides the library location.
@@ -83,34 +84,43 @@ fn find_library() -> Option<PathBuf> {
             dir.display()
         ));
     }
+    let exe = std::env::current_exe().ok();
     if let Some(dir) = chosen_library() {
+        // It may be the user's own that was picked.
+        if own_library().as_ref() == Some(&dir) {
+            bring_starter(exe.as_deref(), &dir);
+        }
         return Some(dir);
     }
-    let exe = std::env::current_exe().ok();
     if let Some(dir) = exe
         .as_deref()
         .and_then(|exe| checkout_library(exe, &is_checkout))
     {
         return Some(dir);
     }
-    let user = paths::data_dir()?.join("Library");
-    if !disk::is_dir(&user) {
-        let bundled = exe
-            .as_deref()
-            .map(|exe| bundled_candidates(exe, Platform::current()))
-            .unwrap_or_default()
-            .into_iter()
-            .find(|dir| dir.is_dir());
-        if let Some(bundled) = bundled {
-            if let Err(error) = copy_dir(&bundled, &user) {
-                crate::problems::tell(format!(
-                    "Could not copy the starter library to {}: {error}",
-                    user.display()
-                ));
-            }
-        }
+    let own = own_library()?;
+    bring_starter(exe.as_deref(), &own);
+    disk::is_dir(&own).then_some(own)
+}
+
+/// Fill the user's own library, or bring it up to date, from the starter
+/// library packaged with the app at `exe`, if there is one.
+fn bring_starter(exe: Option<&Path>, own: &Path) {
+    let bundled = exe
+        .map(|exe| bundled_candidates(exe, Platform::current()))
+        .unwrap_or_default()
+        .into_iter()
+        .find(|dir| dir.is_dir());
+    let Some(bundled) = bundled else {
+        return;
+    };
+    match starter_library::read(&bundled) {
+        Ok(files) => bring_up_to_date(&files, own),
+        Err(error) => crate::problems::tell(format!(
+            "Could not read the starter library in {}: {error}",
+            bundled.display()
+        )),
     }
-    disk::is_dir(&user).then_some(user)
 }
 
 /// Whether `dir` is the root of an eCad source checkout.
@@ -143,38 +153,10 @@ pub(crate) fn bundled_candidates(exe: &Path, platform: Platform) -> Vec<PathBuf>
     }
 }
 
-/// Copy the folder `from` to `to` (which must not exist yet), recursively.
-pub(crate) fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
-    if to.exists() {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            format!("{} already exists", to.display()),
-        ));
-    }
-    // Copy into a temporary sibling and rename at the end, so an interrupted
-    // copy isn't mistaken for a complete library next time.
-    let partial = to.with_extension("partial");
-    let _ = fs::remove_dir_all(&partial);
-    copy_tree(from, &partial)?;
-    fs::rename(&partial, to)
-}
-
-fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy_tree(&entry.path(), &target)?;
-        } else {
-            fs::copy(entry.path(), &target)?;
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
@@ -235,36 +217,5 @@ mod tests {
         let linux = bundled_candidates(Path::new("/usr/bin/ecad"), Platform::Unix);
         assert_eq!(linux[0], PathBuf::from("/usr/bin/../share/ecad/Library"));
         assert_eq!(linux[1], PathBuf::from("/usr/bin/Library"));
-    }
-
-    #[test]
-    fn copying_the_starter_library_copies_every_file() {
-        let root = scratch("copy");
-        let from = root.join("starter");
-        fs::create_dir_all(from.join("Passives/Footprints")).unwrap();
-        fs::write(from.join("Passives/R.ecadpart"), b"r").unwrap();
-        fs::write(from.join("Passives/Footprints/0603.ecadfoot"), b"f").unwrap();
-
-        let to = root.join("user/Library");
-        fs::create_dir_all(to.parent().unwrap()).unwrap();
-        copy_dir(&from, &to).unwrap();
-        assert_eq!(fs::read(to.join("Passives/R.ecadpart")).unwrap(), b"r");
-        assert_eq!(
-            fs::read(to.join("Passives/Footprints/0603.ecadfoot")).unwrap(),
-            b"f"
-        );
-        assert!(!root.join("user/Library.partial").exists());
-    }
-
-    #[test]
-    fn copying_never_overwrites_an_existing_library() {
-        let root = scratch("exists");
-        let from = root.join("starter");
-        let to = root.join("mine");
-        fs::create_dir_all(&from).unwrap();
-        fs::create_dir_all(&to).unwrap();
-        fs::write(to.join("keep.ecadpart"), b"mine").unwrap();
-        assert!(copy_dir(&from, &to).is_err());
-        assert_eq!(fs::read(to.join("keep.ecadpart")).unwrap(), b"mine");
     }
 }

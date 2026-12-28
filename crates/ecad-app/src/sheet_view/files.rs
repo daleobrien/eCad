@@ -463,7 +463,7 @@ impl SheetView {
         let mut changed = 0;
         let mut problems: Vec<String> = Vec::new();
         if let Some(root) = crate::library_location::library_root() {
-            match ecad_core::document::upgrade_library(&root) {
+            match crate::library_update::upgrade(&root) {
                 Ok(report) => {
                     parts = report.parts;
                     footprints = report.footprints;

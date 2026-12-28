@@ -1,6 +1,6 @@
 # Starter library plan (M1–M6)
 
-M1 is done (2026-12-28); M2 is next.
+M1 and M2 are done (2026-12-28); M3 is next.
 
 Make the library eCad ships with enough for a typical home project: a
 maker's board (XIAO, Pico, ESP32) or a small chip, power, a few passives,
@@ -113,7 +113,7 @@ because without it nobody who already has eCad sees the rest.
   small one has the Alps SKRP's land pattern.
 - LiPo is drawn again and has a JST PH footprint. The Kailh socket keeps its
   pads and has a new drawing. The 7 mm QFN-48 is gone.
-- The bare nRF54L15 and its QFN-48 are gone too: the Seeed boards do for now.
+- The bare nRF54L15 chip and its QFN-48 are gone too: the Seeed boards do for now.
 - `crates/ecad-core/tests/starter_library.rs` checks every part: a footprint,
   a pad for each pin and a pin for each pad, pins on the grid, a prefix and a
   description, no touching pads, the current format version.
@@ -123,19 +123,17 @@ because without it nobody who already has eCad sees the rest.
   datasheet), and it isn't known where `KiCadAntenna` came from. No part uses
   it.
 
-### M2: updates that reach people
+### M2: updates that reach people (done)
 
-- Use `starter_library::update` on the desktop, from the folder inside the
-  app, for the user's own library only: never for a folder they picked or a
-  source checkout.
-- Existing users have no record of what they were given, so `update` would
-  add new files but treat every old one as theirs, bugs included. Ship the
-  marks of files released so far, so an untouched XIAO is recognised and
-  replaced.
-- A part the user deleted before this comes back once, as there's no way to
-  tell it from a new one. After that, deleting sticks.
-- Say what happened in the message bar: "Library updated: 42 new parts".
-  Drawings aren't touched: **Update** and **Update copies** already offer it.
+- `library_update.rs` runs `starter_library::update` as the app starts, on the
+  desktop and the web alike, for the user's own library only.
+- A library with no record is checked against `starter_library/past.txt`,
+  every version of every file shipped so far, so an untouched one is replaced
+  and an edited one isn't. Parts deleted before now come back once.
+- Files are written whole or not at all, and Upgrade Files keeps the record
+  right, so neither passes for the user's own change.
+- The message bar says what was added and changed.
+- The XIAO nRF54L15, wanted for 36Keys, was added here ahead of M5.
 
 ### M3: the tool
 

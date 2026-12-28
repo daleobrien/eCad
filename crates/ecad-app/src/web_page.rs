@@ -20,9 +20,6 @@ use wasm_bindgen::prelude::*;
 /// Where drawings are kept.
 pub(crate) const DRAWINGS: &str = "/Drawings";
 
-/// What we've given of the starter library, in the state folder.
-const GIVEN: &str = "starter_library.txt";
-
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = ecadPage)]
@@ -101,16 +98,12 @@ fn arrived(path: String, bytes: JsValue) {
 }
 
 fn bring_library() -> anyhow::Result<()> {
-    let root = crate::paths::data_dir().unwrap_or_default().join("Library");
-    disk::create_dir_all(&root)?;
-    let Some(pack) = library().map(|pack| pack.to_vec()) else {
-        return Ok(());
-    };
-    let given = crate::paths::state_dir().unwrap_or_default().join(GIVEN);
-    let before = disk::read_to_string(&given).unwrap_or_default();
-    let now = starter_library::update(&starter_library::unpack(&pack)?, &root, &before)?;
-    if now != before {
-        disk::write(&given, now)?;
+    let root = crate::library_update::own_library().unwrap_or_default();
+    match library().map(|pack| pack.to_vec()) {
+        Some(pack) => {
+            crate::library_update::bring_up_to_date(&starter_library::unpack(&pack)?, &root)
+        }
+        None => disk::create_dir_all(&root)?,
     }
     Ok(())
 }

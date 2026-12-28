@@ -1300,3 +1300,15 @@ Entries up to 2026-12-19 are in
 - `docs/cover.py` draws the XIAO in place of the nRF54L15; `cover.png` itself hasn't been drawn again.
 - Left: the toggle switch is approximate, and where `KiCadAntenna` came from isn't known.
 - No saved field. Tests: `tests/starter_library.rs`, which failed on each of these faults first.
+
+### 2026-12-28 — Library updates reach everyone (M2), and the XIAO nRF54L15
+
+- The desktop app copied the starter library once and never again. `library_update::bring_up_to_date` now brings the user's own library up to date as eCad starts, before the first window draws; the web version does it through the same function. A picked folder or a checkout's is never touched.
+- `starter_library::update` gives back what it added, changed and couldn't write, and tries the last again next time. Files are written whole (`fsutil::write_atomic`): half a file would have looked like the user's own.
+- A library with no record is checked against `starter_library/past.txt`: 513 marks, every version of each of the 94 files in git until M1. Frozen, as everyone since has a record.
+- `starter_library::saved_again` keeps the record right through Upgrade Files, which would otherwise make every part look edited.
+- `problems::note` has a window say something that isn't a problem; the message bar shows it for a few seconds.
+- A library folder thrown away is filled again, quietly.
+- `ICs/XIAO-nRF54L15-SMD`: its pins from Seeed's symbol and pinout, laid out as the nRF54LM20A's so pins of the same name are in the same place. It uses the footprint that was already there.
+- Tried on the library of 16 Dec in a made-up home folder: 2 new parts, 1 new footprint and 8 changed; an edited part and one of the user's own left alone; the second start said nothing, and a part deleted in between stayed deleted.
+- No saved field in drawings or parts. Tests: in `starter_library/mod.rs` and `library_update.rs`.

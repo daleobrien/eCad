@@ -3,7 +3,7 @@ name = "ecad-library"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Makes the starter library's parts and footprints from lists (docs/library_plan.md, M3)."
+description = "Makes the starter library's parts and footprints from lists."
 
 [dependencies]
 ecad-core.workspace = true

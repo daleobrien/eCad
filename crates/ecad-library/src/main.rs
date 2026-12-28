@@ -1,5 +1,5 @@
 //! `ecad-library`: makes the starter library's parts and footprints from the
-//! lists in `crates/ecad-library/lists` (`docs/library_plan.md`, M3).
+//! lists in `crates/ecad-library/lists` (`docs/library.md`).
 //!
 //! - `ecad-library build` writes what the lists make into `Library/`,
 //!   leaving a file alone when it already holds the same.

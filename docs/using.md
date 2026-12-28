@@ -78,7 +78,7 @@ description and maker, so `bluetooth` finds the XIAO boards.
 To place a resistor, capacitor or inductor of any value, type the value:
 `4.7k 0603` puts a 0603 resistor of 4.7kΩ at the top of the list, ready to
 drag out with its value filled in. Without a size, each size there is comes
-up, 0805 first. Values can be written `4k7`, `4.7k`, `10R`, `100n`, `0.1uF`
+up, 0805 first, and those on legs too. Values can be written `4k7`, `4.7k`, `10R`, `100n`, `0.1uF`
 or `10 uH`. A value ending in just p, n or u is a capacitor, unless you add
 `inductor`; a number with no letter isn't taken as a value.
 
@@ -999,7 +999,11 @@ Under **File ▸ Export**:
   bottom) and board edge; an Excellon drill file; positions and BOM
   CSVs; and a fabrication note. Circles and arcs on the silkscreen, and the
   corners of round-cornered pads, are true arcs rather than short lines, and
-  filled shapes are filled.
+  filled shapes are filled. The BOM gives the LCSC numbers JLCPCB orders by:
+  a part's own **LCSC** number if it has one, or else one eCad knows for a
+  common value or part (1 % resistors, capacitors rated 16 V or more). Check
+  them before ordering; the rest are blank (see Ordering in
+  [`library.md`](library.md)). Mounting holes and test points aren't listed.
 
 **File ▸ Print…** (**⌘P**) opens the drawing as a PDF in Preview (or the
 system's PDF viewer), ready to print with its Print command.

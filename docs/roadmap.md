@@ -192,11 +192,12 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 17: a starter library for home projects
 
-- [ ] **M1–M6** (M1 to M5 done)**:** the library eCad ships with, grown from 54 parts to about
-  150: passives by value, maker boards (XIAO, Pico, ESP32, Arduino), power,
+- [x] **M1–M6:** the library eCad ships with, grown from 54 parts to
+  234: passives by value, maker boards (XIAO, Pico, ESP32, Arduino), power,
   connectors and everyday chips. First the faults in today's library, and
-  updates that reach people who already have eCad. The plan is
-  [`library_plan.md`](library_plan.md).
+  updates that reach people who already have eCad. Then LCSC numbers for
+  ordering, and a sample board made only from it (`Samples/`). Done
+  2026-12-28 and its plan deleted.
 
 ## Stage 18: neat tracks
 
@@ -233,7 +234,17 @@ Left over from the finished plans, each to be planned when wanted:
   processes.
 - **Board:** adding and deleting corners of the board's outline; editing
   its thickness, copper, mask colour and finish, which the details only show.
-- **Library:** adding a row of numbered pins along a side in one go.
+- **Library:** boards and parts left out for want of a maker's drawing or
+  pinout that could be read (30-pin ESP32 DevKit V1, ESP32-C3 SuperMini,
+  NodeMCU-32S, Arduino Pro Mini, relay and MP1584 modules, Grove socket); the
+  toggle switch's exact footprint; where the unused `KiCadAntenna` footprint
+  came from; keep-outs a footprint can hold (antennas, the microSD's contacts);
+  boards held against their 1:1 prints; the sample made as a real board, and
+  opened from inside the app; LCSC numbers for more than JLCPCB's basic and
+  preferred parts; the relay's and audio jack's contacts tried with a meter.
+  Everything shipped stays MIT-compatible: nothing converted from KiCad's,
+  Espressif's or Seeed's OPL libraries (CC-BY-SA), or SparkFun's (CC-BY).
+  Adding a row of numbered pins along a side in one go.
   Footprints imported from KiCad before format v3 lack the layers and pad
   details dropped then, until they're imported again.
 - **Platforms:** Linux as a real target (a CI job, a `.desktop` file and

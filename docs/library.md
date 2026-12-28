@@ -31,17 +31,22 @@ on the 10 mm grid:
 
 | Folder | Parts |
 | ------ | ----- |
-| Resistors | 100kΩ in 0402, 0603, 0805, 1206 |
-| Capacitors | 1nF to 22µF ceramics in 0402 to 1206, a 100µF electrolytic |
+| Resistors | Any value in 0402, 0603, 0805, 1206 or on legs; a trimmer and a potentiometer |
+| Capacitors | Ceramics of any value in 0402 to 1206 or on legs (5 and 2.5 mm); 10µF, 100µF and 470µF electrolytics |
 | Inductors, Ferrite Beads, Fuses | 2.2µH to 10µH, 600Ω @ 100 MHz, 500mA and 2A |
-| Crystals | 32 MHz (2016), 32.768 kHz (2012) |
-| Diodes | 1N4148W, B5819W Schottky, BZT52C3V3 Zener, red and green LEDs |
-| Transistors, FET | BC817, BC846AB, BC807AB, BC856, 2N7002, BSS138, AO3400A, M15N60 |
-| Switches | push buttons, toggle SPST, slide SPDT |
-| Connectors | 2.54 mm headers, 1x01 to 1x20, 2x02 to 2x10 and 2x20, Cortex SWD 2x05, JST PH, screw terminals |
+| Crystals | 32 MHz (2016), 32.768 kHz (2012), 12 and 16 MHz on legs |
+| Diodes | 1N4148, 1N4007, 1N5819 and SS14; 1N4148W, B5819W Schottky, BZT52C3V3 Zener |
+| Diodes/LED | red, green, yellow, blue and white in 0603, 3 mm and 5 mm; RGB 5 mm; WS2812B |
+| Transistors, FET | 2N3904, 2N3906, BC547, BC557, SS8050, BC817, BC846AB, BC807AB, BC856; 2N7002, BSS138, AO3400A, AO3401A, IRLZ44N, M15N60 |
+| Switches | push buttons, toggle SPST, slide SPDT, rotary encoder, 5 V relay |
+| Connectors | 2.54 mm headers, 1x01 to 1x20, 2x02 to 2x10 and 2x20, sockets for them, Cortex SWD 2x05, JST PH, JST XH 2 to 6 pins, JST SH (Qwiic, STEMMA QT), screw terminals, barrel jack, 3.5 mm audio, microSD |
+| Connectors/USB | USB-C with USB 2.0, USB-C for power only, micro-USB |
 | ICs | Seeed Studio XIAO nRF54L15 and nRF54LM20A, soldered flat |
-| ICs/Timers, Op Amps, Logic | NE555, LM358, MCP6002, 74HC595: each as DIP (through-hole) and SOIC, the 74HC595 as TSSOP too |
-| ICs/Regulators | AP2112K-3.3, AMS1117-3.3 and AMS1117-5.0 |
+| ICs/Timers, Op Amps, Comparators | NE555, LM358, MCP6002, LM393 |
+| ICs/Logic, IO Expanders, Memory | 74HC595, 74HC165, 74AHCT125, TXS0108E, PCF8574, MCP23017, 24LC256 |
+| ICs/Microcontrollers, Clocks, Drivers | ATmega328P, ATtiny85, DS3231, ULN2003A, DRV8833 |
+| ICs/Regulators | AP2112K-3.3, AMS1117-3.3 and -5.0, MCP1700-3.3, L7805 |
+| ICs/Battery Chargers, Protection | TP4056, MCP73831, USBLC6-2 |
 | Boards/Seeed XIAO | 13 XIAOs: SAMD21, RP2040, RP2350, RA4M1, MG24, nRF52840 and Plus, nRF54L15, ESP32-C3, C5, C6, S3 and S3 Plus |
 | Boards/Raspberry Pi | Pico, Pico W, Pico 2, Pico 2 W, and the Pi's 40-pin header |
 | Boards/Arduino | Nano, and an Uno shield |
@@ -50,9 +55,11 @@ on the 10 mm grid:
 | Boards/Adafruit | Feather and QT Py, for any board of that shape |
 | Modules | ESP32-WROOM-32E, ESP32-S3-WROOM-1, ESP32-C3-MINI-1; Adafruit's BME280, MPU-6050, microSD and 0.96" OLED breakouts |
 | Battery | LiPo cell on a JST PH connector |
+| Sensors, Sound | DHT22, DS18B20, photoresistor, thermistor, buzzer |
+| Mechanical | mounting holes for M2, M2.5 and M3, test point |
 
 A chip that comes in several packages is a part for each, named for it:
-`NE555.DIP-8`. The chips, regulators and small MOSFETs link to their
+`NE555.DIP-8` goes through holes, `NE555.SOIC-8` is soldered flat. The chips, regulators and small MOSFETs link to their
 datasheets, and most know what those ask for (supply range, capacitors), which
 Check then looks for. A `/` before a pin's name means it's active low.
 
@@ -74,18 +81,47 @@ are declared, so you can connect them by intent.
 
 Check pinouts against the datasheet before ordering boards. The diodes put
 the cathode on pin 1. LiPo cells aren't all wired the same way round, so check
-yours against the connector: pin 1 is +. The toggle switch's footprint is
-approximate.
+yours against the connector: pin 1 is +. Try these with a meter or a real
+part first, as their makers' drawings leave room for doubt:
+
+- the **relay**: which of its contacts is NO and which NC;
+- the **audio jack**: which pin is the tip and which the ring;
+- the **DHT22**: how deep its body is, and pin 3, which its datasheet calls
+  both unused and ground;
+- the **toggle switch**: its footprint is approximate.
+
+### USB-C
+
+A USB-C socket gives no power from a C to C cable unless CC1 and CC2 each have
+**their own 5.1 kΩ resistor to ground**. Both sockets here need them. The one
+with data has each data pin twice: join both D+, and both D-.
+
+### The sample
+
+[`Samples/XIAO Weather.ecad`](../Samples/XIAO%20Weather.ecad), in eCad's source,
+is a finished board made only from this library: a XIAO ESP32-C3, a BME280
+sensor, a WS2812B, a button and USB-C power. It passes Check, and **File ▸
+Export ▸ Manufacturing Files…** makes the files to order it. Copy it before you
+change it. It hasn't been made as a real board yet.
+
+### Ordering from JLCPCB
+
+The manufacturing files' parts list has an **LCSC Part #** column, which JLCPCB
+reads. eCad fills it in for common resistors and capacitors by their value and
+footprint, and for some diodes, transistors and chips by name. An **LCSC**
+number of your own, in a part's details, always wins; a part with neither is
+left blank, for you to pick at JLCPCB. The numbers were read on 20 November
+2026, so check the stock and the price when you order.
 
 Every part's pins and pads are checked by
 `crates/ecad-core/tests/starter_library.rs`. What came from someone else, and
 its licence, is in [`Library/LICENSES.md`](../Library/LICENSES.md); the rest
 is eCad's, under its MIT licence.
 
-The chips and the headers added since are made from lists,
+Most of the parts are made from lists, in
 `crates/ecad-library/lists`. To add one, write its pins (and its package's
-dimensions, if new) there (boards are in `boards.txt` and
-`board_packages.txt`) with the datasheet they came from, then run
+dimensions, if new) there (chips are in `parts.txt`, boards in `boards.txt`,
+the rest in `everyday.txt`) with the datasheet they came from, then run
 `cargo run -p ecad-library -- build`.
 
 ### Updates

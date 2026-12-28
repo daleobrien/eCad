@@ -1353,3 +1353,15 @@ Entries up to 2026-12-19 are in
 - The app's own library update brought in all 52 parts and 36 footprints. The new parts were looked at as pictures, not on screen in the app.
 - Left out: 30-pin DevKit V1, C3 SuperMini, NodeMCU-32S, Pro Mini and the relay module (see the plan).
 - No saved field. Tests: `ecad-library/tests/carriers.rs` (Check, and the drilled holes against the makers' spacing), `tests/lists.rs`, and in `board.rs`.
+
+### 2026-12-28 — The rest of the library, LCSC numbers and a sample (M6)
+
+- The library is 234 parts and 145 footprints. New: chips and power, transistors, diodes and LEDs, passives and crystals on legs, USB and other sockets, sensors, sound, a relay, mounting holes. They're made from two more lists, `everyday.txt` and `everyday_packages.txt`; `symbol.rs` reads symbols drawn line by line from `symbols.txt`.
+- `gerber/lcsc.rs` looks up an LCSC number by footprint and value, or by name, as the manufacturing BOM is written, from one table read 2026-11-20 (`lcsc.txt`). The part's own LCSC field wins. Nothing is saved in parts or drawings.
+- `part_search::SIZES` has the packages on legs, so a value typed offers them too.
+- `Samples/XIAO Weather.ecad` is a XIAO ESP32-C3, a BME280, a WS2812B, a button and USB-C power, from an empty sheet to manufacturing files using only the library. The routers did all of its tracks and Check says all good.
+- Drawing it found two faults. Each USB-C socket gave its two VBUS (and ground, and data) contacts one pin number, which says they're joined inside, so a track between them was never asked for: every contact now has its own. SOD-123, SOD-323 and the 6x6 button had silkscreen on their pads: it's cut back.
+- Second pass: 16 chips' pins, from the finished files, against their datasheets' tables; all matched. The L7805's was only read from its figure.
+- Not certain, and said in `library.md`: the relay's NO and NC, the audio jack's tip and ring, the DHT22's depth. Not made as a real board, and the new parts were looked at as pictures, not in the running app.
+- Left out: the MP1584 module and the Grove socket (no maker's drawing). The plan is deleted; what's left is in the roadmap's Later.
+- No saved field. Tests: `ecad-library/tests/sample.rs`, `tests/lists.rs`, in `symbol.rs`, `board.rs` and `gerber/lcsc.rs`.

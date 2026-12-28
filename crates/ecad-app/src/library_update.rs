@@ -184,6 +184,22 @@ mod tests {
     }
 
     #[test]
+    fn footprints_put_in_folders_are_told_of() {
+        let dir = scratch("folders");
+        let (root, state) = (dir.join("Library"), dir.join("state"));
+        let loose = files(&[("Footprints/0603.ecadfoot", "1")]);
+        update_in(&loose, &root, &state).unwrap();
+        let sorted = files(&[("Footprints/Passives/0603.ecadfoot", "1")]);
+        let (note, problem) = update_in(&sorted, &root, &state).unwrap();
+        let note = note.unwrap();
+        assert!(note.contains("1 footprint put in"), "{note}");
+        assert_eq!(problem, None);
+        assert!(root.join("Footprints/Passives/0603.ecadfoot").is_file());
+        assert!(!root.join("Footprints/0603.ecadfoot").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_library_thrown_away_is_filled_again() {
         let dir = scratch("again");
         let (root, state) = (dir.join("Library"), dir.join("state"));

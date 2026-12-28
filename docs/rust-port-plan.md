@@ -1375,3 +1375,10 @@ Entries up to 2026-12-19 are in
 - Folded folders are kept with the parts' in the drawing's view, as `Footprints/…`; a drawing that names none opens with them all folded. No saved field.
 - Tried in the app on an older library in a scratch home: 94 footprints moved, one edited kept its changes and one in a folder of its own stayed there; the folders and the chooser's arrows work.
 - Tests: in `footprints.rs`, `starter_library/mod.rs`, `sheet_view/library.rs`; `tests/starter_library.rs`.
+
+### 2026-12-28 — More datasheet links in the library
+
+- 77 more parts link to a datasheet (203 of 234): the SMD transistors and diodes, LEDs, crystals, pin headers and sockets, JST XH and PH, screw terminals, the SWD header and both push buttons. The transistors' pins and the 32 MHz crystal's pads were compared with the sheets, the rest by part, size or pitch. JST refuses scripts, so its PH link was checked from its own page and XH's from distributors' copies.
+- In the lists, a part with a value and no maker can have `datasheet` and `checked` too: a usual maker's (`part::info`). The LEDs are a block for each size now, as each has its own sheet. The hand-drawn parts were changed by a program not kept.
+- Plain passives stay without: `part_search` takes a link to mean one maker's part, and would stop offering them at any value. No saved field.
+- Test: `a_part_of_any_makers_can_link_a_usual_datasheet`.

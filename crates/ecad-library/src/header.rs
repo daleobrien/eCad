@@ -12,6 +12,8 @@ use crate::part::named;
 use crate::Made;
 
 const PITCH: f64 = 2.54;
+/// Samtec's TSW, a usual one: 1 to 50 pins a row, in one row or two.
+const DATASHEET: &str = "https://suddendocs.samtec.com/catalog_english/tsw_th.pdf";
 /// Between pins on the sheet.
 const GRID: f64 = 10.0;
 
@@ -117,6 +119,7 @@ fn part(size: &str, rows: usize, pins: usize, footprint: &str) -> ecad_core::mod
         value: size.to_string(),
         footprint: footprint.to_string(),
         description: format!("Pin header, {rows} {row}, 2.54 mm"),
+        datasheet: DATASHEET.to_string(),
         ..Default::default()
     };
     ecad_core::model::Part::new(items, Some(info))

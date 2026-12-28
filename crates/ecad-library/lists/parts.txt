@@ -6,7 +6,7 @@
 #   part <path>             its folder and name in Library
 #     description <words>
 #     maker <name>
-#     datasheet <link>
+#     datasheet <link>      with no maker, a usual one, if there is one
 #     checked <where>       the datasheet's revision and page its pins are from
 #     prefix <letters>      U unless given
 #     in <package>, …       from packages.txt, or a footprint in the library
@@ -15,7 +15,9 @@
 #                           and `as -` adds nothing to its name
 #     layout board          pins down the sides as they are on the board
 #     value <v>             shown on the sheet; with no maker the part is
-#                           anyone's of that value, and has no name
+#                           anyone's of that value, and has no name. Give a
+#                           resistor, capacitor or inductor like that no
+#                           datasheet: search then offers it at any value
 #     pin <n> <name> <type> input, output, i/o, power, ground, passive, oc, nc
 #                           (~ for a pin with no name)
 #     also <n> <name> <type>   a pin only some of the packages have

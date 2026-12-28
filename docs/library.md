@@ -59,9 +59,21 @@ on the 10 mm grid:
 | Mechanical | mounting holes for M2, M2.5 and M3, test point |
 
 A chip that comes in several packages is a part for each, named for it:
-`NE555.DIP-8` goes through holes, `NE555.SOIC-8` is soldered flat. The chips, regulators and small MOSFETs link to their
-datasheets, and most know what those ask for (supply range, capacitors), which
-Check then looks for. A `/` before a pin's name means it's active low.
+`NE555.DIP-8` goes through holes, `NE555.SOIC-8` is soldered flat. Most chips know what their datasheet asks for (supply
+range, capacitors), which Check then looks for. A `/` before a pin's name means it's active low.
+
+### Datasheets
+
+Most parts link to a datasheet, in **Parameters** when one is selected. A part
+that many makers sell alike (an LED, a pin header, a crystal, a push button)
+links to a usual one, to show its sizes and limits: check the sheet of the one
+you buy. These have none:
+
+- plain resistors, capacitors, inductors, fuses and ferrite beads, which are
+  any maker's;
+- the LiPo cell, the white 3 mm LED, the M15N60 MOSFET, and the slide and toggle
+  switches, as we found no maker's sheet we could be sure of;
+- the mounting holes and test point, which are only copper or a hole.
 
 ### Boards and modules
 

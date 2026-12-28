@@ -135,37 +135,122 @@ part Diodes/Schottky/SS14
 
 part Diodes/LED/LED Red
   description LED, red, drops about 2 V
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf
+  checked a usual one, Kingbright's WP7113ID: its size and colour
   prefix D
   value LED Red
   like Diodes/LED/LED Red.0603
-  in LED 5mm as 5mm, LED 3mm as 3mm
+  in LED 5mm as 5mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Red
+  description LED, red, drops about 2 V
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP710A10ID.pdf
+  checked a usual one, Kingbright's WP710A10ID: its size and colour
+  prefix D
+  value LED Red
+  like Diodes/LED/LED Red.0603
+  in LED 3mm as 3mm
   pin 1 K passive
   pin 2 A passive
 
 part Diodes/LED/LED Green
   description LED, green, drops about 2 V
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP7113GD.pdf
+  checked a usual one, Kingbright's WP7113GD: its size and colour
   prefix D
   value LED Green
   like Diodes/LED/LED Red.0603
-  in LED 5mm as 5mm, LED 3mm as 3mm
+  in LED 5mm as 5mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Green
+  description LED, green, drops about 2 V
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP710A10GD.pdf
+  checked a usual one, Kingbright's WP710A10GD: its size and colour
+  prefix D
+  value LED Green
+  like Diodes/LED/LED Red.0603
+  in LED 3mm as 3mm
   pin 1 K passive
   pin 2 A passive
 
 part Diodes/LED/LED Yellow
   description LED, yellow, drops about 2 V
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP7113YD.pdf
+  checked a usual one, Kingbright's WP7113YD: its size and colour
   prefix D
   value LED Yellow
   like Diodes/LED/LED Red.0603
-  in LED 5mm as 5mm, LED 3mm as 3mm, 0603
+  in LED 5mm as 5mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Yellow
+  description LED, yellow, drops about 2 V
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP710A10YD.pdf
+  checked a usual one, Kingbright's WP710A10YD: its size and colour
+  prefix D
+  value LED Yellow
+  like Diodes/LED/LED Red.0603
+  in LED 3mm as 3mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Yellow
+  description LED, yellow, drops about 2 V
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/APT1608YC.pdf
+  checked a usual one, Kingbright's APT1608YC: its size and colour
+  prefix D
+  value LED Yellow
+  like Diodes/LED/LED Red.0603
+  in 0603
   pin 1 K passive
   pin 2 A passive
 
 part Diodes/LED/LED Blue
   description LED, blue, drops about 3 V: use it on 5 V, or 3.3 V with a small resistor
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP7113QBC-D.pdf
+  checked a usual one, Kingbright's WP7113QBC/D: its size and colour
   prefix D
   value LED Blue
   like Diodes/LED/LED Red.0603
-  in LED 5mm as 5mm, LED 3mm as 3mm, 0603
+  in LED 5mm as 5mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Blue
+  description LED, blue, drops about 3 V: use it on 5 V, or 3.3 V with a small resistor
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP710A10QBC-D.pdf
+  checked a usual one, Kingbright's WP710A10QBC/D: its size and colour
+  prefix D
+  value LED Blue
+  like Diodes/LED/LED Red.0603
+  in LED 3mm as 3mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED Blue
+  description LED, blue, drops about 3 V: use it on 5 V, or 3.3 V with a small resistor
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/APT1608QBC-D.pdf
+  checked a usual one, Kingbright's APT1608QBC/D: its size and colour
+  prefix D
+  value LED Blue
+  like Diodes/LED/LED Red.0603
+  in 0603
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED White
+  description LED, white, drops about 3 V: use it on 5 V, or 3.3 V with a small resistor
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/WP7113QWC-D.pdf
+  checked a usual one, Kingbright's WP7113QWC/D: its size and colour
+  prefix D
+  value LED White
+  like Diodes/LED/LED Red.0603
+  in LED 5mm as 5mm
   pin 1 K passive
   pin 2 A passive
 
@@ -174,7 +259,18 @@ part Diodes/LED/LED White
   prefix D
   value LED White
   like Diodes/LED/LED Red.0603
-  in LED 5mm as 5mm, LED 3mm as 3mm, 0603
+  in LED 3mm as 3mm
+  pin 1 K passive
+  pin 2 A passive
+
+part Diodes/LED/LED White
+  description LED, white, drops about 3 V: use it on 5 V, or 3.3 V with a small resistor
+  datasheet https://www.kingbrightusa.com/images/catalog/SPEC/APT1608QWF-D.pdf
+  checked a usual one, Kingbright's APT1608QWF/D: its size and colour
+  prefix D
+  value LED White
+  like Diodes/LED/LED Red.0603
+  in 0603
   pin 1 K passive
   pin 2 A passive
 
@@ -268,6 +364,8 @@ part Resistors/Variable/Potentiometer
 
 part Crystals/12MHz
   description Crystal, 12 MHz, on legs; each side needs a small capacitor to ground, usually 22 pF
+  datasheet https://abracon.com/Resonators/ABL.pdf
+  checked a usual one, Abracon's ABL, 3.58 to 70 MHz
   prefix Y
   value 12MHz
   like Crystals/32.768kHz.2012
@@ -277,6 +375,8 @@ part Crystals/12MHz
 
 part Crystals/16MHz
   description Crystal, 16 MHz, on legs; each side needs a small capacitor to ground, usually 22 pF
+  datasheet https://abracon.com/Resonators/ABL.pdf
+  checked a usual one, Abracon's ABL, 3.58 to 70 MHz
   prefix Y
   value 16MHz
   like Crystals/32.768kHz.2012
@@ -391,6 +491,8 @@ part Connectors/JST SH/Qwiic
 
 part Connectors/JST XH/JST XH 2P
   description JST XH, 2 pins 2.5 mm apart
+  datasheet https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+  checked JST's XH series, 2.5 mm apart
   prefix J
   value JST XH 2P
   like Connectors/Pin Header 2.54mm/1x02
@@ -400,6 +502,8 @@ part Connectors/JST XH/JST XH 2P
 
 part Connectors/JST XH/JST XH 3P
   description JST XH, 3 pins 2.5 mm apart
+  datasheet https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+  checked JST's XH series, 2.5 mm apart
   prefix J
   value JST XH 3P
   like Connectors/Pin Header 2.54mm/1x03
@@ -410,6 +514,8 @@ part Connectors/JST XH/JST XH 3P
 
 part Connectors/JST XH/JST XH 4P
   description JST XH, 4 pins 2.5 mm apart
+  datasheet https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+  checked JST's XH series, 2.5 mm apart
   prefix J
   value JST XH 4P
   like Connectors/Pin Header 2.54mm/1x04
@@ -421,6 +527,8 @@ part Connectors/JST XH/JST XH 4P
 
 part Connectors/JST XH/JST XH 5P
   description JST XH, 5 pins 2.5 mm apart
+  datasheet https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+  checked JST's XH series, 2.5 mm apart
   prefix J
   value JST XH 5P
   like Connectors/Pin Header 2.54mm/1x05
@@ -433,6 +541,8 @@ part Connectors/JST XH/JST XH 5P
 
 part Connectors/JST XH/JST XH 6P
   description JST XH, 6 pins 2.5 mm apart
+  datasheet https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+  checked JST's XH series, 2.5 mm apart
   prefix J
   value JST XH 6P
   like Connectors/Pin Header 2.54mm/1x06
@@ -446,6 +556,8 @@ part Connectors/JST XH/JST XH 6P
 
 part Connectors/Pin Socket 2.54mm/1x02
   description Female header, 2 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x02 socket
   like Connectors/Pin Header 2.54mm/1x02
@@ -455,6 +567,8 @@ part Connectors/Pin Socket 2.54mm/1x02
 
 part Connectors/Pin Socket 2.54mm/1x03
   description Female header, 3 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x03 socket
   like Connectors/Pin Header 2.54mm/1x03
@@ -465,6 +579,8 @@ part Connectors/Pin Socket 2.54mm/1x03
 
 part Connectors/Pin Socket 2.54mm/1x04
   description Female header, 4 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x04 socket
   like Connectors/Pin Header 2.54mm/1x04
@@ -476,6 +592,8 @@ part Connectors/Pin Socket 2.54mm/1x04
 
 part Connectors/Pin Socket 2.54mm/1x05
   description Female header, 5 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x05 socket
   like Connectors/Pin Header 2.54mm/1x05
@@ -488,6 +606,8 @@ part Connectors/Pin Socket 2.54mm/1x05
 
 part Connectors/Pin Socket 2.54mm/1x06
   description Female header, 6 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x06 socket
   like Connectors/Pin Header 2.54mm/1x06
@@ -501,6 +621,8 @@ part Connectors/Pin Socket 2.54mm/1x06
 
 part Connectors/Pin Socket 2.54mm/1x07
   description Female header, 7 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x07 socket
   like Connectors/Pin Header 2.54mm/1x07
@@ -515,6 +637,8 @@ part Connectors/Pin Socket 2.54mm/1x07
 
 part Connectors/Pin Socket 2.54mm/1x08
   description Female header, 8 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x08 socket
   like Connectors/Pin Header 2.54mm/1x08
@@ -530,6 +654,8 @@ part Connectors/Pin Socket 2.54mm/1x08
 
 part Connectors/Pin Socket 2.54mm/1x10
   description Female header, 10 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x10 socket
   like Connectors/Pin Header 2.54mm/1x10
@@ -547,6 +673,8 @@ part Connectors/Pin Socket 2.54mm/1x10
 
 part Connectors/Pin Socket 2.54mm/1x12
   description Female header, 12 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x12 socket
   like Connectors/Pin Header 2.54mm/1x12
@@ -566,6 +694,8 @@ part Connectors/Pin Socket 2.54mm/1x12
 
 part Connectors/Pin Socket 2.54mm/1x14
   description Female header, 14 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x14 socket
   like Connectors/Pin Header 2.54mm/1x14
@@ -587,6 +717,8 @@ part Connectors/Pin Socket 2.54mm/1x14
 
 part Connectors/Pin Socket 2.54mm/1x15
   description Female header, 15 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x15 socket
   like Connectors/Pin Header 2.54mm/1x15
@@ -609,6 +741,8 @@ part Connectors/Pin Socket 2.54mm/1x15
 
 part Connectors/Pin Socket 2.54mm/1x16
   description Female header, 16 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x16 socket
   like Connectors/Pin Header 2.54mm/1x16
@@ -632,6 +766,8 @@ part Connectors/Pin Socket 2.54mm/1x16
 
 part Connectors/Pin Socket 2.54mm/1x19
   description Female header, 19 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x19 socket
   like Connectors/Pin Header 2.54mm/1x19
@@ -658,6 +794,8 @@ part Connectors/Pin Socket 2.54mm/1x19
 
 part Connectors/Pin Socket 2.54mm/1x20
   description Female header, 20 pins, for a board or module to plug into
+  datasheet https://suddendocs.samtec.com/catalog_english/ssw_th.pdf
+  checked a usual one, Samtec's SSW, 1 to 50 pins a row
   prefix J
   value 1x20 socket
   like Connectors/Pin Header 2.54mm/1x20

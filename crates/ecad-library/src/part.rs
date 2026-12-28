@@ -52,6 +52,9 @@ pub fn make(
     block.allow(&once, &["pin", "also", "port", "fact", "field"])?;
     let plain = is_plain(block);
     if !plain {
+        block.need("maker")?;
+    }
+    if !plain || block.get("datasheet").is_some() {
         block.need("checked")?;
     }
     let name = block.name.rsplit('/').next().unwrap_or_default();
@@ -154,17 +157,16 @@ fn info(block: &Block, name: &str, rows: &[PinRow]) -> Result<PartInfo> {
         let fact = knowledge::parse(line, &pins);
         fact.map_err(|why| anyhow::anyhow!("{name}: fact {line}: {why}"))
     });
-    let made_by = |key: &str| match is_plain(block) {
-        true => Ok(String::new()),
-        false => block.need(key).map(str::to_string),
-    };
     let mut info = PartInfo {
         prefix: block.get("prefix").unwrap_or("U").to_string(),
         name: if is_plain(block) { "" } else { name }.to_string(),
         value: block.get("value").unwrap_or_default().to_string(),
-        manufacturer: made_by("maker")?,
+        manufacturer: block.get("maker").unwrap_or_default().to_string(),
         description: block.need("description")?.to_string(),
-        datasheet: made_by("datasheet")?,
+        datasheet: match is_plain(block) {
+            true => block.get("datasheet").unwrap_or_default().to_string(),
+            false => block.need("datasheet")?.to_string(),
+        },
         facts: facts.collect::<Result<_>>()?,
         ports: ports(block, name, &pins)?,
         ..Default::default()

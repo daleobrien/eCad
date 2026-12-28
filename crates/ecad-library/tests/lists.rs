@@ -153,3 +153,21 @@ fn slips_in_a_board_are_refused() {
     assert!(swap("ports named", "port A I2C SDA=1 SCL=D9").contains("pins are D9"));
     assert!(swap("ports named", "port A I2C SDA=1").contains("missing"));
 }
+
+#[test]
+fn a_part_of_any_makers_can_link_a_usual_datasheet() {
+    let anyones = PART.replace("  maker m\n", "  value v\n");
+    let info = |text: &str| {
+        let made = one(PACKAGES, text).unwrap();
+        part(&made, "A/B.P.ecadpart").info.clone().unwrap()
+    };
+    let linked = info(&anyones);
+    assert_eq!(
+        (linked.datasheet.as_str(), linked.manufacturer.as_str()),
+        ("l", "")
+    );
+    let without = anyones.replace("  datasheet l\n  checked c\n", "");
+    assert_eq!(info(&without).datasheet, "");
+    let unchecked = anyones.replace("  checked c\n", "");
+    assert!(one(PACKAGES, &unchecked).unwrap_err().contains("checked"));
+}

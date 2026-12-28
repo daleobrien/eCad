@@ -39,6 +39,9 @@ impl SheetView {
         if let Some(palette) = &self.command_palette {
             return Some(&palette.edit);
         }
+        if let Some(picker) = &self.examples {
+            return Some(&picker.edit);
+        }
         match &self.library.search {
             Some(search) if search.focused => Some(&search.edit),
             _ => self.editing.as_ref().map(|edit| &edit.buffer),
@@ -48,6 +51,9 @@ impl SheetView {
     fn text_box_mut(&mut self) -> Option<&mut TextEdit> {
         if let Some(palette) = &mut self.command_palette {
             return Some(&mut palette.edit);
+        }
+        if let Some(picker) = &mut self.examples {
+            return Some(&mut picker.edit);
         }
         match &mut self.library.search {
             Some(search) if search.focused => Some(&mut search.edit),
@@ -69,10 +75,13 @@ impl SheetView {
         }
         // A field is one line; a pasted line break would break it.
         edit.insert(&text.replace(['\r', '\n'], " "));
-        match &mut self.command_palette {
-            // The list changed under it: start from the best.
-            Some(palette) => palette.selected = 0,
-            None => self.find_as_typed(),
+        // The list changed under it: start from the best.
+        if let Some(palette) = &mut self.command_palette {
+            palette.selected = 0;
+        } else if let Some(picker) = &mut self.examples {
+            picker.selected = 0;
+        } else {
+            self.find_as_typed();
         }
         self.caret_on = true;
         cx.notify();

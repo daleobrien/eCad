@@ -411,7 +411,7 @@ pub(crate) fn csv(s: &str) -> String {
 /// A primitive as runs of straight lines (arcs/curves flattened).
 /// The runs [`primitive_polylines`] gives, split into dashes or dots for a
 /// dashed, dotted or dash-dotted line or shape.
-pub(crate) fn styled_polylines(p: &Primitive, steps: usize) -> Vec<Vec<Pt>> {
+pub fn styled_polylines(p: &Primitive, steps: usize) -> Vec<Vec<Pt>> {
     let runs = primitive_polylines(p, steps);
     if !p.can_style() || p.line_style.is_solid() {
         return runs;

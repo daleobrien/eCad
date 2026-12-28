@@ -982,6 +982,17 @@ compare the drawing as it is now with it:
   centred, the part selected). The list follows your edits; **Done**
   closes it.
 
+### Examples
+
+**File ▸ Examples…** shows finished boards to open, take apart and make your
+own. Type to find one, by its name or what's in it (`555`, `sensor`); **↑ ↓**
+and **Enter**, or a click, open it. It opens as a copy of your own with no file
+yet, so the example itself never changes. The list comes from the web, so there
+can be new ones without a new eCad. A few come with eCad, and are what's shown
+when the web can't be reached. **Not built yet** means nobody has made that
+board for real: check it before you order one. One that **Needs a newer eCad**
+can't be opened until you update.
+
 ## Exports
 
 Under **File ▸ Export**:
@@ -2012,6 +2023,7 @@ menus are under the button at the left of the toolbar (on Linux too).
   way round.
 - **Open…** (**⌘O**) lists the drawings kept in the browser, each with a
   **Delete** button, and **Open a File…** brings one in from your computer.
+- **Examples…** has the same boards as the Mac app.
 - Exports, and **Print…**, download. The manufacturing files come as one zip.
 - There's one drawing at a time: **File ▸ New Drawing** takes this one's place,
   which stays in the Open list.

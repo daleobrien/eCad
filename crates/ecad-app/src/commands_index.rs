@@ -64,6 +64,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     cmd("new-window", "New Window", "File", Some("⌘N"), Both),
     cmd("new-drawing", "New Drawing", "File", None, Both),
     cmd("open", "Open…", "File", Some("⌘O"), Both),
+    cmd("examples", "Examples…", "File", None, Both),
     cmd("save", "Save", "File", Some("⌘S"), Both),
     cmd("save-as", "Save As…", "File", Some("⇧⌘S"), Both),
     cmd(

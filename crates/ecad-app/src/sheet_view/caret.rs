@@ -347,6 +347,7 @@ impl SheetView {
         if self.editing.is_none()
             && !self.library_search_focused()
             && self.command_palette.is_none()
+            && self.examples.is_none()
         {
             self.caret_blink = None;
             self.caret_on = true;

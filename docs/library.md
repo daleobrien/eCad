@@ -111,11 +111,10 @@ with data has each data pin twice: join both D+, and both D-.
 
 ### The sample
 
-[`Samples/XIAO Weather.ecad`](../Samples/XIAO%20Weather.ecad), in eCad's source,
-is a finished board made only from this library: a XIAO ESP32-C3, a BME280
-sensor, a WS2812B, a button and USB-C power. It passes Check, and **File ▸
-Export ▸ Manufacturing Files…** makes the files to order it. Copy it before you
-change it. It hasn't been made as a real board yet.
+**File ▸ Examples… ▸ XIAO Weather** is a finished board made only from this
+library: a XIAO ESP32-C3, a BME280 sensor, a WS2812B, a button, USB-C power and
+four mounting holes. It passes Check, and **File ▸ Export ▸ Manufacturing
+Files…** makes the files to order it. It hasn't been made as a real board yet.
 
 ### Ordering from JLCPCB
 

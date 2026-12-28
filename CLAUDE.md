@@ -46,7 +46,11 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `parts.txt` and `packages.txt`, boards and modules from `boards.txt` and `board_packages.txt`, everything else
   (sockets, parts on legs, sensors) from `everyday.txt` and `everyday_packages.txt`: after changing a list,
   `cargo run -p ecad-library -- build` (a test fails otherwise). `package.rs` draws
-  footprints, `board.rs` whole boards', `part.rs` symbols, `symbol.rs` those drawn line by line in `symbols.txt`, `header.rs` pin headers. `tests/sample.rs` checks `Samples/XIAO Weather.ecad`. Never edit a file it makes.
+  footprints, `board.rs` whole boards', `part.rs` symbols, `symbol.rs` those drawn line by line in `symbols.txt`, `header.rs` pin headers. `tests/sample.rs` checks `Samples/xiao-weather`; `carrier.rs` puts parts on a sheet and a board from code. Never edit a file it makes.
+- `crates/ecad-examples/` — makes and checks the example boards, kept in a repo of their own
+  (`docs/examples.md`): `draw` from `recipes.rs`, `build` their pictures and `index.json`, `check`.
+  `Samples/` has copies of those built into the app. The app gets them with `examples.rs`
+  and shows them with `sheet_view/examples_picker.rs`; the list is read by `ecad-core`'s `examples.rs`.
 - `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
   the replies and the OpenAPI spec (`spec.rs`). After changing a command
@@ -118,7 +122,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (kept by `route_choice.rs`); its runs are `candidates_card.rs` and `improve_card.rs`.
 - App: the menus are `menus.rs`, and `sheet_view/menu_button.rs` where there's no menu
   bar; text a browser sends is `sheet_view/text_input.rs`.
-- App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs`;
+- App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs` (`overlay.rs` is what it shares with the examples);
   activities and floating palettes are `activity.rs`, `palettes.rs`,
   `sheet_view/activity_bar.rs`, `sheet_view/palette_view.rs`.
 - App: the board's colour themes are `board_theme.rs`, picked in

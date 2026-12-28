@@ -3,15 +3,13 @@
 //! interfaces, pass Check, and the holes made for them are where the makers'
 //! drawings put the pins.
 
-mod common;
-
 use std::collections::HashMap;
 
-use common::{carrier, Item};
 use ecad_core::board::Footprint;
 use ecad_core::geometry::Pt;
 use ecad_core::model::{Drawing, Size};
 use ecad_core::{checks, footprints, gerber};
+use ecad_library::carrier::{carrier, Item};
 use ecad_library::library_folder;
 
 /// A XIAO RP2040 on headers with a temperature sensor.

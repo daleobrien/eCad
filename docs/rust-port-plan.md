@@ -1394,3 +1394,12 @@ Entries up to 2026-12-19 are in
 - `Drawing::board_parts` left out parts with no pins, so `auto_place` took a mounting hole's placement off the board again, and its hole never reached the drill file. A part with details and a footprint counts now, pins or not. A drawing with neither (a logo) still doesn't.
 - Routing: a placed footprint was an obstacle already. The `quick` eval, before and after (27 boards, 4 routers, 5000 steps), differs only in time and memory, so there's no new baseline.
 - No saved field. Test: `a_mounting_hole_goes_on_the_board_and_a_drawing_does_not`.
+
+### 2026-12-28 — Examples to open
+
+- File ▸ Examples… (`sheet_view/examples_picker.rs`, `examples.rs` in `ecad-app`) shows finished boards with pictures, to find by typing. One opens as an unsaved copy. The list comes from a repo of its own, `ecad-examples`, so boards can be added without a new eCad; four are built in for when it can't be reached. How it all fits: `docs/examples.md`.
+- `ecad_core::examples` reads the list: it skips a bad entry, takes no path out of the repo, and marks a drawing from a newer eCad. Files come by `curl` on a desktop and `fetch` in a browser (`web/files.js`), 8 MB and 20 s at most.
+- New crate `ecad-examples`: `draw` makes the first three (555 Blinker, Night Light, ATtiny85 Dice) from `recipes.rs` and routes them, `build` makes the pictures and the list, `check` is for the repo's CI. The XIAO Weather sample moved to `Samples/xiao-weather` and has four mounting holes, which its test looks for in the drill file. `ecad-library`'s `carrier.rs` is what its tests used to share.
+- `sheet_view/overlay.rs` is what the picker shares with the command palette.
+- Tried on a Mac and in a browser with a list on this computer, with the list missing, and with an entry too new. The repo isn't public yet, so not tried from GitHub; the web version does fetch a file from another repo there. None of the boards has been made, and the dice's program hasn't been compiled.
+- No saved field. Tests: in `examples.rs` (both), `examples_picker.rs`, `ecad-examples/src/list.rs`.

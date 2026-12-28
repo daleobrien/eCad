@@ -1,17 +1,15 @@
-//! The sample drawing, `Samples/XIAO Weather.ecad`: a XIAO, a sensor, a
+//! The sample drawing, `Samples/xiao-weather/xiao-weather.ecad`: a XIAO, a sensor, a
 //! WS2812B, a button and USB-C power, all from the library. The first test
 //! draws its sheet from nothing; the second checks the file, whose board was
 //! then routed, up to the files to order it with.
 
-mod common;
-
 use std::collections::{BTreeMap, BTreeSet};
 
-use common::{carrier, Item};
 use ecad_core::geometry::Pt;
 use ecad_core::model::{Drawing, Size};
 use ecad_core::netlist::Netlist;
 use ecad_core::{checks, document, footprints, gerber};
+use ecad_library::carrier::{carrier, Item};
 use ecad_library::library_folder;
 
 /// The sample before it's routed.
@@ -23,6 +21,7 @@ pub fn sample() -> Drawing {
         sheet: Pt::new(sheet.0, sheet.1),
         board: Pt::new(board.0, board.1),
         turns,
+        sheet_turns: 0,
         // The boxes.
         labels: value.is_empty() && sheet.1 >= 130.0,
     };
@@ -159,7 +158,7 @@ fn it_can_be_drawn_with_only_the_library() {
 
 #[test]
 fn its_file_is_ready_to_order() {
-    let file = library_folder().join("../Samples/XIAO Weather.ecad");
+    let file = library_folder().join("../Samples/xiao-weather/xiao-weather.ecad");
     let drawing = document::load_drawing(file).unwrap();
     let footprints = footprints::for_board(&drawing, Some(&library_folder()));
     let report = checks::run(&drawing, &footprints, None);
@@ -192,6 +191,8 @@ fn its_file_is_ready_to_order() {
     for ending in ["-F_Cu.gbr", "-B_Cu.gbr", "-Edge_Cuts.gbr", ".drl"] {
         assert!(!of(ending).is_empty());
     }
+    // The four M3 holes, in the file of holes with no copper.
+    assert!(of("-NPTH.drl").contains("C3.200"));
     let bom = of("-bom.csv");
     for (part, number) in [
         ("5.1kΩ", "C27834"),

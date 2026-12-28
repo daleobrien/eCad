@@ -16,6 +16,7 @@ mod allocator;
 mod board_theme;
 mod commands_index;
 mod datasheet_link;
+mod examples;
 mod file_dialogs;
 mod focus;
 mod fonts;
@@ -61,6 +62,7 @@ gpui::actions!(
         NewWindow,
         NewDrawing,
         Open,
+        Examples,
         Save,
         SaveAs,
         SaveAsText,
@@ -162,6 +164,9 @@ fn main() {
             with_sheet(cx, |view, window, cx| {
                 view.once_saved(window, cx, SheetView::open)
             });
+        });
+        cx.on_action(|_: &Examples, cx| {
+            with_sheet(cx, |view, window, cx| view.open_examples(window, cx));
         });
         cx.on_action(|_: &Save, cx| {
             with_sheet(cx, |view, window, cx| view.save(window, cx));

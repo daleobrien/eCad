@@ -49,6 +49,7 @@ impl SheetView {
             open_menu: None,
             composed: None,
             command_palette: None,
+            examples: None,
             recent_commands: command_palette::load_recent(),
             footprint_cache: HashMap::new(),
             library_edit: None,

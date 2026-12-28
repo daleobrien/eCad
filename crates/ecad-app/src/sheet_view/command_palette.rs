@@ -6,7 +6,7 @@
 //! suit the focus hands the focus over first. The last few run are kept in
 //! the state folder, and head the list while the box is empty.
 
-use super::caret::{click_text, clipboard_key, edit_text, key_mods, FieldSpot};
+use super::caret::{clipboard_key, key_mods};
 use super::*;
 use crate::commands_index::{self as index, Command};
 use crate::toolbar::ToolbarItem;
@@ -50,6 +50,7 @@ fn run_for(id: &str) -> Option<Run> {
         "new-drawing" => action(Box::new(crate::NewDrawing)),
         "new-window" => action(Box::new(crate::NewWindow)),
         "open" => action(Box::new(crate::Open)),
+        "examples" => action(Box::new(crate::Examples)),
         "save" => action(Box::new(crate::Save)),
         "save-as" => action(Box::new(crate::SaveAs)),
         "save-text" => action(Box::new(crate::SaveAsText)),
@@ -242,43 +243,12 @@ impl SheetView {
         let focus = self.focus();
         let list = self.palette_matches();
         let palette = self.command_palette.as_ref()?;
-        let spot = FieldSpot::with_inset(9.0);
-        let text = palette.edit.text().to_string();
-        let shown = edit_text(Some(&palette.edit), text.clone(), self.caret_on, &spot);
-        let field = div()
-            .relative()
-            .px(px(8.0))
-            .py(px(5.0))
-            .border_1()
-            .border_color(rgb(palette::ACCENT))
-            .rounded(px(6.0))
-            .bg(rgb(palette::WHITE))
-            .text_size(px(15.0))
-            .child(shown)
-            .when(text.is_empty(), |field| {
-                field.child(
-                    div()
-                        .absolute()
-                        .top(px(5.0))
-                        .left(px(9.0))
-                        .text_color(rgb(palette::TEXT_QUIET))
-                        .child("Type a command"),
-                )
-            })
-            .child(spot.tracker())
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    if let Some(palette) = this.command_palette.as_mut() {
-                        if let Some(at) = spot.caret_at(palette.edit.text(), ev.position, window) {
-                            click_text(&mut palette.edit, at, ev);
-                        }
-                    }
-                    this.caret_on = true;
-                    cx.notify();
-                }),
-            );
+        let field = self.overlay_field(
+            &palette.edit,
+            "Type a command",
+            |view| view.command_palette.as_mut().map(|p| &mut p.edit),
+            cx,
+        );
 
         let mut rows = div().flex().flex_col().mt(px(4.0));
         if list.is_empty() {
@@ -337,41 +307,10 @@ impl SheetView {
             rows = rows.child(row);
         }
 
-        let left = ((self.viewport.width - WIDTH) / 2.0).max(8.0);
-        let panel = div()
-            .absolute()
-            .top(px(TOOLBAR_HEIGHT + 24.0))
-            .left(px(left))
-            .w(px(WIDTH))
-            .p(px(8.0))
-            .bg(rgb(palette::WHITE))
-            .border_1()
-            .border_color(rgb(palette::BORDER))
-            .rounded(px(8.0))
-            .shadow_lg()
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|_this, _ev: &MouseDownEvent, _window, cx| cx.stop_propagation()),
-            )
-            .child(field)
-            .child(rows);
-        let sheet = div()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .size_full()
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| this.close_palette(cx)),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| this.close_palette(cx)),
-            )
-            .child(panel);
-        Some(deferred(sheet).with_priority(2).into_any_element())
+        let panel = self.overlay_panel(WIDTH, Self::close_palette, cx, |panel| {
+            panel.child(field).child(rows)
+        });
+        Some(panel)
     }
 
     /// Put the palette away.

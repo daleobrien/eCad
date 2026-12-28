@@ -41,6 +41,8 @@ extern "C" {
         suggested: &str,
         taken: &JsValue,
     ) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = ecadPage, js_name = fetched, catch)]
+    async fn fetch_file(address: &str, seconds: u32, most: u32) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = ecadPage)]
     fn download(name: &str, bytes: js_sys::Uint8Array);
     #[wasm_bindgen(js_namespace = ecadPage)]
@@ -122,6 +124,15 @@ pub(crate) fn keep_files(cx: &App) {
     });
     let arrived = Closure::<dyn FnMut(String, JsValue)>::new(arrived);
     listen(&arrived.into_js_value(), &flush.into_js_value());
+}
+
+/// Get the file at `address`, from another site too if it lets pages ask.
+pub(crate) async fn fetched(address: &str, seconds: u32, most: usize) -> Result<Vec<u8>, String> {
+    let most = u32::try_from(most).unwrap_or(u32::MAX);
+    match fetch_file(address, seconds, most).await {
+        Ok(bytes) => Ok(js_sys::Uint8Array::new(&bytes).to_vec()),
+        Err(error) => Err(format!("{error:?}")),
+    }
 }
 
 /// Ask for files of the kinds in `accept` (".kicad_mod,.kicad_sym"). They

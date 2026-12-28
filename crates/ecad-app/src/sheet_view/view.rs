@@ -98,6 +98,7 @@ impl Render for SheetView {
         let palettes = self.palettes_overlay(cx);
         let mini_toolbar = self.mini_toolbar_overlay(cx);
         let command_palette = self.command_palette_overlay(cx);
+        let examples = self.examples_overlay(cx);
         let menu = self.menu_overlay(window, cx);
         #[cfg(target_family = "wasm")]
         let text_input = self.text_input(cx);
@@ -126,6 +127,7 @@ impl Render for SheetView {
             .child(palettes)
             .children(mini_toolbar)
             .children(command_palette)
+            .children(examples)
             .children(menu)
             .children(text_input)
     }

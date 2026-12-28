@@ -5,6 +5,7 @@ members = [
     "crates/ecad-app",
     "crates/ecad-eval",
     "crates/ecad-library",
+    "crates/ecad-examples",
     "crates/ecad-api",
     "crates/ecad-server",
 ]
@@ -18,6 +19,7 @@ license = "MIT"
 # clean (no unused-crate warnings).
 [workspace.dependencies]
 ecad-core = { path = "crates/ecad-core" }
+ecad-library = { path = "crates/ecad-library" }
 ecad-api = { path = "crates/ecad-api" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }

@@ -32,6 +32,7 @@ pub mod draft;
 pub mod draft_edit;
 pub mod draw_track;
 pub mod engine;
+pub mod examples;
 pub mod file_mark;
 mod fnv;
 pub mod follow;

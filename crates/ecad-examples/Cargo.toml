@@ -1,0 +1,14 @@
+[package]
+name = "ecad-examples"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Draws eCad's example boards, and checks and lists a folder of them."
+
+[dependencies]
+ecad-core.workspace = true
+ecad-library.workspace = true
+ecad-api.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true

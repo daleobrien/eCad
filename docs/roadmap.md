@@ -239,14 +239,15 @@ Left over from the finished plans, each to be planned when wanted:
   NodeMCU-32S, Arduino Pro Mini, relay and MP1584 modules, Grove socket); the
   toggle switch's exact footprint; where the unused `KiCadAntenna` footprint
   came from; keep-outs a footprint can hold (antennas, the microSD's contacts);
-  boards held against their 1:1 prints; the sample made as a real board, and
-  opened from inside the app; LCSC numbers for more than JLCPCB's basic and
+  boards held against their 1:1 prints; the sample made as a real board; LCSC numbers for more than JLCPCB's basic and
   preferred parts; the relay's and audio jack's contacts tried with a meter.
   Everything shipped stays MIT-compatible: nothing converted from KiCad's,
   Espressif's or Seeed's OPL libraries (CC-BY-SA), or SparkFun's (CC-BY).
   Adding a row of numbered pins along a side in one go.
   Footprints imported from KiCad before format v3 lack the layers and pad
   details dropped then, until they're imported again.
+- **Examples** (`docs/examples.md`): the repo made public; about twelve more
+  boards; each made as a real board and marked built; the dice's program tried.
 - **Platforms:** Linux as a real target (a CI job, a `.desktop` file and
   MIME type; paths and shortcuts are ready); Finder previews (Quick Look and
   thumbnails); PNG export.

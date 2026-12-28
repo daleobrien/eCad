@@ -61,6 +61,7 @@ impl SheetView {
             || self.routing.sketch.is_some()
             || self.pan_mode
             || self.command_palette.is_some()
+            || self.examples.is_some()
             || self.library_edit.is_some()
             || self.routing.job.is_some()
     }

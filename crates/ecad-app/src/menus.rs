@@ -73,6 +73,7 @@ fn all() -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Open…", Open),
                 open_recent_menu(),
+                MenuItem::action("Examples…", Examples),
                 MenuItem::action("Save", Save),
                 MenuItem::action("Save As…", SaveAs),
                 MenuItem::action("Save as Text (for Version Control)", SaveAsText),

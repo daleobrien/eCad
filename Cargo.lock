@@ -1249,6 +1249,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecad-examples"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ecad-api",
+ "ecad-core",
+ "ecad-library",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ecad-library"
 version = "0.1.0"
 dependencies = [

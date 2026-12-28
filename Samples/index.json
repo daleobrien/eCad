@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "examples": [
+    {
+      "id": "555-blinker",
+      "title": "555 Blinker",
+      "summary": "A red LED that blinks once a second. A good first board: every part is on legs, and easy to solder by hand.",
+      "group": "First boards",
+      "tags": [
+        "timer",
+        "LED",
+        "through-hole",
+        "5 V",
+        "oscillator"
+      ],
+      "built": false,
+      "file": "555-blinker/555-blinker.ecad",
+      "picture": "555-blinker/555-blinker.svg",
+      "version": 3,
+      "revision": 5
+    },
+    {
+      "id": "night-light",
+      "title": "Night Light",
+      "summary": "Three white LEDs that come on as the room gets dark. Shows a sensor in a voltage divider, and a MOSFET as a switch.",
+      "group": "First boards",
+      "tags": [
+        "photoresistor",
+        "LDR",
+        "MOSFET",
+        "LED",
+        "through-hole",
+        "5 V"
+      ],
+      "built": false,
+      "file": "night-light/night-light.ecad",
+      "picture": "night-light/night-light.svg",
+      "version": 3,
+      "revision": 5
+    },
+    {
+      "id": "attiny85-dice",
+      "title": "ATtiny85 Dice",
+      "summary": "Press the button to roll. Shows a bare microcontroller, what it needs beside it, and the header to program it by.",
+      "group": "First boards",
+      "tags": [
+        "microcontroller",
+        "AVR",
+        "Arduino",
+        "button",
+        "LED",
+        "ISP",
+        "through-hole"
+      ],
+      "built": false,
+      "file": "attiny85-dice/attiny85-dice.ecad",
+      "picture": "attiny85-dice/attiny85-dice.svg",
+      "version": 3,
+      "revision": 5
+    },
+    {
+      "id": "xiao-weather",
+      "title": "XIAO Weather",
+      "summary": "Temperature, humidity and pressure over Wi-Fi, from a XIAO ESP32-C3 and a BME280. Shows modules, I²C and USB-C power.",
+      "group": "Sensors",
+      "tags": [
+        "ESP32",
+        "BME280",
+        "WS2812B",
+        "button",
+        "wireless",
+        "SMD"
+      ],
+      "built": false,
+      "file": "xiao-weather/xiao-weather.ecad",
+      "picture": "xiao-weather/xiao-weather.svg",
+      "version": 3,
+      "revision": 5
+    }
+  ]
+}

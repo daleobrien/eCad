@@ -1,0 +1,54 @@
+# Examples
+
+File ▸ Examples… shows finished boards. They're kept in a repo of their own,
+[ecad-examples](https://github.com/daleobrien/ecad-examples), so that one can be
+added without a new eCad. **The repo isn't public yet**: until it is, the app
+shows those built in.
+
+## The repo
+
+- `index.json` is the list the app reads, written by `ecad-examples build`.
+- `order.txt` has the examples' folders, in the order they're listed.
+- Each folder has the drawing (`<id>.ecad`), its picture (`<id>.svg`, made by
+  `build`), what's said of it (`example.json`) and a `README.md`.
+
+Its `README.md` says how to add one. Its CI runs `ecad-examples check` with
+eCad's `main`: every board passes Check with nothing left to route, makes its
+manufacturing files, has no swapped pins left marked, and has the picture and
+list `build` would write.
+
+## The list
+
+`ecad_core::examples` reads it. An entry that's wrong is skipped, and so is a
+path that leads out of the repo. An example whose drawing was saved by a newer
+eCad is listed but can't be opened. A list of a newer `version` is refused, and
+the app shows those built in: raise it only if old apps couldn't read the list.
+
+## The app
+
+- `ecad-app/src/examples.rs` gets the files from `raw.githubusercontent.com`,
+  which lets any web page read them: with `curl` on a desktop, and `fetch` in a
+  browser. GitHub keeps a copy for about five minutes.
+- `Samples/` has copies of the ones built in. After changing one in the repo,
+  copy its `.ecad` and `.svg` and the `index.json`; a test in `ecad-examples`
+  fails if a picture isn't its drawing's. The built-in list must name only what's
+  built in (a test in `examples.rs`).
+- To try a list that isn't pushed, on a desktop:
+
+  ```bash
+  ECAD_EXAMPLES=/full/path/to/ecad-examples cargo run -p ecad-app
+  ```
+
+  It can be a web address too. For the web version it's read when eCad is built,
+  and must be an address that allows other sites to read it.
+
+## Recipes
+
+The first three boards were drawn from code, `ecad-examples/src/recipes.rs`:
+
+```bash
+cargo run --release -p ecad-examples -- draw ../ecad-examples night-light
+```
+
+It draws and routes the board afresh, over what's there. A new example can as
+well be drawn by hand in eCad.

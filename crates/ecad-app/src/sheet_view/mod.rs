@@ -36,6 +36,7 @@ mod edit_tests;
 mod edit_text;
 mod electrical_card;
 mod engine_row;
+mod examples_picker;
 mod file_watch;
 mod files;
 mod find;
@@ -78,6 +79,7 @@ mod note_fade;
 mod nudge_card;
 mod nudge_drag;
 mod open_cards;
+mod overlay;
 mod pad_notch;
 mod pad_select;
 mod palette_view;
@@ -235,6 +237,8 @@ pub struct SheetView {
     composed: Option<std::ops::Range<usize>>,
     /// The command palette (Cmd-K), while it's open.
     command_palette: Option<command_palette::CommandPalette>,
+    /// The examples to pick from, while they're showing.
+    examples: Option<examples_picker::ExamplesPicker>,
     /// The ids of the commands run last, latest first.
     recent_commands: Vec<String>,
     /// Footprint definitions by the name a placement uses, cached after lookup.

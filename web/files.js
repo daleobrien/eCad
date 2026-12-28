@@ -232,6 +232,15 @@ globalThis.ecadPage = {
     askToKeep();
   },
   pick: pickFiles,
+  // A file from the web, with nothing sent that says who's asking.
+  async fetched(address, seconds, most) {
+    const signal = AbortSignal.timeout(seconds * 1000);
+    const answer = await fetch(address, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
+    if (!answer.ok) throw new Error(`${answer.status}`);
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    if (bytes.length > most) throw new Error("too big");
+    return bytes;
+  },
   pickDrawing(title) {
     return ask(title, (form, close) => {
       const drawings = [...changed].filter(([path]) => path.startsWith(DRAWINGS));

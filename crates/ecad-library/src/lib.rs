@@ -3,7 +3,7 @@
 //! `part` makes symbols that are boxes of pins and fills in details,
 //! `symbol` reads those drawn line by line, and `header` makes pin headers,
 //! both halves. [`make`] is all of it; `main.rs`
-//! writes the files.
+//! writes the files. `carrier` draws a board from the library's parts.
 //!
 //! Only the files it makes are its business: parts drawn by hand stay as
 //! they are. Making a file again gives the same content, ids included.
@@ -18,6 +18,7 @@ use ecad_core::footprints;
 use ecad_core::model::Part;
 
 pub mod board;
+pub mod carrier;
 pub mod header;
 pub mod list;
 pub mod package;

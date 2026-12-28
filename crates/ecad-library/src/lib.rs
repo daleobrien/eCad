@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use ecad_core::document;
 use ecad_core::footprint::Footprint;
+use ecad_core::footprints;
 use ecad_core::model::Part;
 
 pub mod board;
@@ -54,9 +55,11 @@ impl Made {
         }
     }
 
-    pub(crate) fn footprint(footprint: Footprint) -> Made {
+    /// `footprint`, in `folder` below the library's `Footprints`.
+    pub(crate) fn footprint(folder: &str, footprint: Footprint) -> Made {
+        let file = format!("{}.{}", footprint.name, footprints::EXTENSION);
         Made {
-            path: format!("Footprints/{}.ecadfoot", footprint.name).into(),
+            path: Path::new(footprints::FOLDER).join(folder).join(file),
             content: Content::Footprint(footprint),
         }
     }
@@ -142,14 +145,22 @@ fn make_all(
 ) -> Result<Vec<Made>> {
     let mut made = Vec::new();
     for (file, text) in footprints {
-        for block in list::read(text).with_context(|| file.to_string())? {
+        for mut block in list::read(text).with_context(|| file.to_string())? {
+            let folder = match block.name.rsplit_once('/') {
+                Some((folder, name)) => {
+                    let (folder, name) = (folder.to_string(), name.to_string());
+                    block.name = name;
+                    folder
+                }
+                None => String::new(),
+            };
             let footprint = match block.kind.as_str() {
                 "board" => board::footprint(&block),
                 _ => package::Package::read(&block).map(|p| p.footprint()),
             };
             let at = block.line;
             let footprint = footprint.with_context(|| format!("{file}, line {at}"))?;
-            made.push(Made::footprint(footprint));
+            made.push(Made::footprint(&folder, footprint));
         }
     }
     let mut symbols = BTreeMap::new();
@@ -173,7 +184,12 @@ fn make_all(
         }
     }
     for (i, file) in made.iter().enumerate() {
-        if made[..i].iter().any(|other| other.path == file.path) {
+        let twice = |other: &Made| match (&other.content, &file.content) {
+            // Parts know a footprint by its name, whatever its folder.
+            (Content::Footprint(a), Content::Footprint(b)) => a.name == b.name,
+            _ => other.path == file.path,
+        };
+        if made[..i].iter().any(twice) {
             bail!("{} is made twice", file.path.display());
         }
     }

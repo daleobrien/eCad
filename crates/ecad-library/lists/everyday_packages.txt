@@ -2,7 +2,7 @@
 # connectors, sensors and parts on legs. packages.txt says how they're
 # written.
 
-board Axial 6.3x2.5
+board Passives/Axial 6.3x2.5
   description Axial, for a 1/4 W resistor lying flat, holes 10.16 mm apart
   from IEC 60115's 0207 size: a body 6.3 x 2.5 mm, leads 0.6 mm
   size 6.3 2.5
@@ -11,7 +11,7 @@ board Axial 6.3x2.5
   line -1.93 1.25 0 1.25
   line 6.3 1.25 8.23 1.25
 
-board DO-35
+board Diodes/DO-35
   description DO-35, a small glass diode lying flat, holes 7.62 mm apart; the band is at pin 1, the cathode
   from Vishay 6.560-5004.12-4, in 81857 rev. 1.6, page 3
   size 3.4 1.75
@@ -21,7 +21,7 @@ board DO-35
   line 3.4 0.875 5.51 0.875
   line 0.612 0 0.612 1.75
 
-board DO-41
+board Diodes/DO-41
   description DO-41, a 1 A diode lying flat, holes 10.16 mm apart; the band is at pin 1, the cathode
   from Vishay DO-41 (DO-204AL), in 88503, page 4
   size 5.2 2.7
@@ -31,7 +31,7 @@ board DO-41
   line 5.2 1.35 7.68 1.35
   line 0.936 0 0.936 2.7
 
-board SMA
+board Diodes/SMA
   description SMA (DO-214AC); the line is at pin 1, the cathode
   from Vishay SMA, in 88746, page 4; pads 0.4 mm longer than its smallest, to solder by hand
   size 4.3 2.7
@@ -39,7 +39,7 @@ board SMA
   pads 0.2 1.35 2.1 1.8 right 1 2
   line 1.7 0 1.7 2.7
 
-board LED 5mm
+board LEDs/LED 5mm
   description LED, round, 5 mm, legs 2.54 mm apart; the flat side is at pin 1, the cathode
   from Kingbright WP7113ID, V.14A, page 1
   size 5.9 5.9
@@ -47,7 +47,7 @@ board LED 5mm
   pitch 2.54
   holes 1.68 2.95 1.8 0.9 right 1 2
 
-board LED 3mm
+board LEDs/LED 3mm
   description LED, round, 3 mm, legs 2.54 mm apart; the flat side is at pin 1, the cathode
   from Vishay 6.544-5255.01-4, in 83006, page 9; its rim, which the drawing doesn't give, is about 3.8 mm
   size 3.8 3.8
@@ -55,7 +55,7 @@ board LED 3mm
   pitch 2.54
   holes 0.63 1.9 1.6 0.9 right 1 2
 
-board LED 5mm 4 pins
+board LEDs/LED 5mm 4 pins
   description LED, round, 5 mm, 4 legs bent out to 2.54 mm; the flat side is at pin 1
   from Kingbright WP154A4, V.12A, page 1
   size 5.9 5.9
@@ -63,7 +63,7 @@ board LED 5mm 4 pins
   pitch 2.54
   holes -0.86 2.95 1.6 0.9 right 1..4
 
-board LED 5050 4 pins
+board LEDs/LED 5050 4 pins
   description LED with 4 pads, 5 x 5 mm; the notched corner is at pin 3
   from Worldsemi WS2812B, page 2
   size 5 5
@@ -72,21 +72,21 @@ board LED 5050 4 pins
   pads 0.05 0.85 1.5 0.9 down 1 2
   pads 4.95 4.15 1.5 0.9 up 3 4
 
-board Ceramic 5mm
+board Passives/Ceramic 5mm
   description Ceramic capacitor on legs 5 mm apart
   from Vishay K series, 45171, page 2: its largest body, 5 x 3.2 mm
   size 5 3.2
   pitch 5
   holes 0 1.6 1.6 0.8 right 1 2
 
-board Ceramic 2.5mm
+board Passives/Ceramic 2.5mm
   description Ceramic capacitor on legs 2.5 mm apart
   from Vishay K series, 45171, page 2: its largest body, 5 x 3.2 mm
   size 5 3.2
   pitch 2.5
   holes 1.25 1.6 1.6 0.8 right 1 2
 
-board Radial 5x11
+board Passives/Radial 5x11
   description Electrolytic capacitor on legs 2 mm apart, 5 mm round; pin 1 is +
   from the usual size for 5 mm cans; not checked against a maker's drawing
   size 5 5
@@ -95,7 +95,7 @@ board Radial 5x11
   holes 1.5 2.5 1.4 0.7 right 1 2
   text -0.6 0.6 +
 
-board Radial 8x11.5
+board Passives/Radial 8x11.5
   description Electrolytic capacitor on legs 3.5 mm apart, 8 mm round; pin 1 is +
   from the usual size for 8 mm cans; not checked against a maker's drawing
   size 8 8
@@ -104,7 +104,7 @@ board Radial 8x11.5
   holes 2.25 4 1.8 0.9 right 1 2
   text -0.6 0.6 +
 
-board Trimmer 3362P
+board Passives/Trimmer 3362P
   description Trimmer, 6.6 x 7 mm, turned from the top
   from Bourns 3362, rev. 03/25, page 2, style P
   size 6.6 6.99
@@ -113,7 +113,7 @@ board Trimmer 3362P
   holes 3.3 0.92 1.6 0.8 right 2
   holes 5.84 3.46 1.6 0.8 right 3
 
-board Potentiometer PTV09A
+board Passives/Potentiometer PTV09A
   description 9 mm potentiometer, its shaft straight up; the tabs only hold it
   from Bourns PTV09, page 1, horizontal mount
   size 10 11
@@ -122,14 +122,14 @@ board Potentiometer PTV09A
   slots 0.6 5.5 2.8 3.2 1.8 2.2 right 0
   slots 9.4 5.5 2.8 3.2 1.8 2.2 right 0
 
-board HC-49S
+board Crystals/HC-49S
   description Crystal in a low metal can, 11.5 x 5 mm
   from Abracon ABL, revised 03-31-23, page 4
   size 11.5 5
   pitch 4.88
   holes 3.31 2.5 1.5 0.8 right 1 2
 
-board USB-C 2.0 USB4105
+board Connectors/USB-C 2.0 USB4105
   description USB-C socket with USB 2.0 data; its mouth, at the bottom, goes at the board's edge
   from GCT USB4105, rev. B4
   size 8.94 7.35
@@ -153,7 +153,7 @@ board USB-C 2.0 USB4105
   hole 1.58 1.07 0.65
   hole 7.36 1.07 0.65
 
-board USB-C power USB4125
+board Connectors/USB-C power USB4125
   description USB-C socket for power only; its mouth, at the bottom, goes at the board's edge
   from GCT USB4125, rev. A6
   size 8.94 6.8
@@ -169,7 +169,7 @@ board USB-C power USB4125
   slots 8.79 0.4 1.1 1.7 0.6 1.2 right 7
   slots 8.79 4.2 1.1 1.7 0.6 1.2 right 7
 
-board Micro-USB USB3076
+board Connectors/Micro-USB USB3076
   description Micro-USB socket; 1.3 mm of its mouth, at the bottom, hangs over the board's edge
   from GCT USB3076, rev. C6
   size 7.4 5.55
@@ -182,7 +182,7 @@ board Micro-USB USB3076
   slots 0.125 2.8 1.05 1.85 0.45 1.25 right 6
   slots 7.275 2.8 1.05 1.85 0.45 1.25 right 6
 
-board microSD MEM2075
+board Connectors/microSD MEM2075
   description microSD card socket, push to eject; the card goes in at the bottom. Run no track under it at the top left, where its contacts are
   from GCT MEM2075, rev. A1
   size 15.05 14.5
@@ -195,7 +195,7 @@ board microSD MEM2075
   hole 3.65 10.52 0.95
   hole 10.45 10.52 0.95
 
-board Barrel Jack 694106301002
+board Connectors/Barrel Jack 694106301002
   description Power jack for a 5.5 x 2.1 mm plug; its mouth is at the bottom
   from Wurth 694106301002, rev. 002.000
   size 9 14.5
@@ -204,7 +204,7 @@ board Barrel Jack 694106301002
   slots 4.5 6.8 3.8 1.7 2.8 0.7 right 2
   slots 9.3 3.95 1.7 3.8 0.7 2.8 right 3
 
-board Audio Jack STX-3000
+board Connectors/Audio Jack STX-3000
   description 3.5 mm stereo jack; its mouth is at the bottom
   from Kycon STX-3000, rev. D5, whose layout is seen from below
   size 7.2 14
@@ -215,7 +215,7 @@ board Audio Jack STX-3000
   hole 3.6 10 1
   hole 3.6 2.5 1
 
-board JST SH 4P side
+board Connectors/JST SH 4P side
   description JST SH, 4 pins 1 mm apart, the plug going in from the side at the bottom (Qwiic, STEMMA QT)
   from JST SH, pages 1 and 3, SM04B-SRSS-TB
   size 6 4.25
@@ -224,63 +224,63 @@ board JST SH 4P side
   pads 0.2 3.55 1.2 1.8 right 0
   pads 5.8 3.55 1.2 1.8 right 0
 
-board JST XH 2P
+board Connectors/JST XH 2P
   description JST XH, 2 pins 2.5 mm apart, the plug going in from the top
   from JST XH, pages 2 and 5, B2B-XH-A
   size 7.4 5.75
   pitch 2.5
   holes 2.45 2.35 1.7 1 right 1..2
 
-board JST XH 3P
+board Connectors/JST XH 3P
   description JST XH, 3 pins 2.5 mm apart, the plug going in from the top
   from JST XH, pages 2 and 5, B3B-XH-A
   size 9.9 5.75
   pitch 2.5
   holes 2.45 2.35 1.7 1 right 1..3
 
-board JST XH 4P
+board Connectors/JST XH 4P
   description JST XH, 4 pins 2.5 mm apart, the plug going in from the top
   from JST XH, pages 2 and 5, B4B-XH-A
   size 12.4 5.75
   pitch 2.5
   holes 2.45 2.35 1.7 1 right 1..4
 
-board JST XH 5P
+board Connectors/JST XH 5P
   description JST XH, 5 pins 2.5 mm apart, the plug going in from the top
   from JST XH, pages 2 and 5, B5B-XH-A
   size 14.9 5.75
   pitch 2.5
   holes 2.45 2.35 1.7 1 right 1..5
 
-board JST XH 6P
+board Connectors/JST XH 6P
   description JST XH, 6 pins 2.5 mm apart, the plug going in from the top
   from JST XH, pages 2 and 5, B6B-XH-A
   size 17.4 5.75
   pitch 2.5
   holes 2.45 2.35 1.7 1 right 1..6
 
-board DHT22
+board Sensors/DHT22
   description Humidity and temperature sensor standing up, its grille towards the bottom edge
   from Aosong AM2302, page 2: 15.1 x 7.7 mm, legs 2.54 mm apart. How far back its legs are isn't given, so the outline is near enough
   size 15.1 7.7
   pitch 2.54
   holes 3.74 3.85 1.7 0.9 right 1..4
 
-board Photoresistor 5mm
+board Sensors/Photoresistor 5mm
   description Photoresistor, 5 mm, legs 3.4 mm apart
   from API PDV-P8001, rev. 3/30/06
   size 5.08 4.29
   pitch 3.4
   holes 0.84 2.145 1.6 0.8 right 1 2
 
-board Thermistor 3mm
+board Sensors/Thermistor 3mm
   description Bead on legs 2.54 mm apart
   from Vishay NTCLE100E3, 29049, page 2
   size 3.8 3
   pitch 2.54
   holes 0.63 1.5 1.6 0.9 right 1 2
 
-board Buzzer 12mm
+board Sound/Buzzer 12mm
   description Buzzer, 12.2 mm round, legs 5 mm apart
   from TDK PS1240P02BT, page 4
   size 12.2 12.2
@@ -288,7 +288,7 @@ board Buzzer 12mm
   pitch 5
   holes 3.6 6.1 1.8 0.9 right 1 2
 
-board Rotary Encoder PEC11
+board Switches/Rotary Encoder PEC11
   description Rotary encoder with a push switch, 12 mm; the tabs only hold it
   from Bourns PEC11, page 2, PEC11-4xxxF-S
   size 12.5 13.2
@@ -299,7 +299,7 @@ board Rotary Encoder PEC11
   slots 0.55 6.6 2.8 3.6 1.8 2.6 right 0
   slots 11.95 6.6 2.8 3.6 1.8 2.6 right 0
 
-board Relay SRD
+board Switches/Relay SRD
   description Relay, 19 x 15.5 mm, with a changeover contact
   from Songle SRD, page 1, its drilling taken as seen from below
   size 19.1 15.5
@@ -310,7 +310,7 @@ board Relay SRD
   holes 15.6 1.75 2.8 1.4 right 4
   holes 3.4 1.75 2.2 1 right 5
 
-board Mounting Hole M2
+board Mechanical/Mounting Hole M2
   description Hole for an M2 screw, with no copper; the ring is about its head's size
   from ISO 273, medium fit: 2.2 to 2.4 mm
   size 4 4
@@ -319,7 +319,7 @@ board Mounting Hole M2
   fitted no
   hole 2 2 2.2
 
-board Mounting Hole M2.5
+board Mechanical/Mounting Hole M2.5
   description Hole for an M2.5 screw, with no copper; the ring is about its head's size
   from ISO 273, medium fit: 2.7 to 2.9 mm
   size 5 5
@@ -328,7 +328,7 @@ board Mounting Hole M2.5
   fitted no
   hole 2.5 2.5 2.7
 
-board Mounting Hole M3
+board Mechanical/Mounting Hole M3
   description Hole for an M3 screw, with no copper; the ring is about its head's size
   from ISO 273, medium fit: 3.2 to 3.4 mm
   size 6 6
@@ -337,7 +337,7 @@ board Mounting Hole M3
   fitted no
   hole 3 3 3.2
 
-board Test Point 1.5mm
+board Mechanical/Test Point 1.5mm
   description Round bare pad to touch with a probe
   from no drawing: a pad 1.5 mm across
   size 1.5 1.5

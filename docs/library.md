@@ -134,6 +134,9 @@ changed, and a message along the bottom says how many. What you've done stays:
 - one you've deleted stays deleted. The first update can't tell a deleted part
   from a new one, so it brings those back once: delete them again;
 - parts taken out of the starter library stay in yours;
+- footprints the starter library now keeps in folders are moved there, with any
+  changes you made; one you've put in a folder of your own stays there, and is
+  still kept up to date;
 - **File ▸ Upgrade Files…** doesn't count as changing them;
 - a folder you picked, or a source checkout's, is never touched.
 
@@ -170,9 +173,17 @@ together as one part.
 ## Footprints
 
 A part's **Footprint** field names a `.ecadfoot` file in the library's
-`Footprints/` folder (`0603` → `Footprints/0603.ecadfoot`; a KiCad-style
-`Library:Name` looks up `Name`). The PCB draws each placement from its
+`Footprints/` folder or any folder in it (`0603` →
+`Footprints/Passives/0603.ecadfoot`; a KiCad-style `Library:Name` looks up
+`Name`). The PCB draws each placement from its
 footprint.
+
+The folders are only for finding things, and show in the Library sidebar as
+the parts' do. Make your own in Finder, or in the dialog as you save a
+footprint, and move files between them as you like: parts name the footprint
+alone, so nothing breaks. eCad sees what you've moved in Finder the next time
+it starts. That also means each footprint needs a name of its own: of two with
+the same name, only one is listed and used, the one in the fewest folders.
 
 A drawing keeps its own copy of each footprint its board uses, saved in the
 drawing, so it opens whole, pads and all, on a machine without your library,
@@ -201,7 +212,8 @@ None row heads the list, and the part's own footprint starts picked and
 scrolled into view. Search narrows the list as ever (every word typed must
 appear, so `sot 23` finds SOT-23-5). Click one or use **↑ ↓** to pick it: it is
 drawn large at the foot of the sidebar (pads, holes and silkscreen) with its
-pad count, size and description. **Save** (or **Enter**, or a double-click)
+pad count, size and description. The arrows pass over folders that are closed;
+search opens them all. **Save** (or **Enter**, or a double-click)
 gives the part the one picked; **Cancel** or **Esc** leaves it as it was.
 Either way the sidebar goes back to how it was. Chosen from either side, the
 footprint changes both, so the schematic part and its PCB placement always
@@ -210,7 +222,8 @@ have the same footprint.
 ## Importing from KiCad
 
 - **File ▸ Import ▸ KiCad Footprint…** adds `.kicad_mod` files to
-  `Library/Footprints`, from KiCad 5 or later. Pads stay on their face (B.Cu
+  `Library/Footprints/Imported` (or over the one of that name, wherever it is),
+  from KiCad 5 or later. Pads stay on their face (B.Cu
   pads on the back), holes, slots and mounting holes keep their drills, and
   the drawing on each face's silkscreen, fab, courtyard and user layers comes
   across with the reference and value text. Footprints imported before
@@ -222,7 +235,7 @@ have the same footprint.
   per unit: import them again, then delete the old `unit A`, `unit B`… files.
 - **File ▸ Import ▸ KiCad Schematic…** opens a `.kicad_sch` as a drawing.
 - **File ▸ Import ▸ KiCad Board…** opens a `.kicad_pcb` as a drawing and saves
-  its footprints in `Library/Footprints`, each named after the board
+  its footprints in `Library/Footprints/Imported/<board>`, each named after the board
   (`<board> R_0603`) so they never overwrite your own. The drawing keeps
   its own copy of them too.
 

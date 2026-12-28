@@ -6,6 +6,7 @@ use super::messages::{counted, with_notes};
 use super::*;
 use crate::file_dialogs::{self, Pick};
 use ecad_core::disk;
+use ecad_core::footprints::path_for;
 
 impl SheetView {
     pub(crate) fn autosave(&mut self) {
@@ -334,10 +335,11 @@ impl SheetView {
                             let mut failed = 0usize;
                             match root.as_ref() {
                                 Some(root) => {
-                                    let dir = root.join("Footprints");
+                                    let folder = format!("Imported/{name}");
+                                    let dir = root.join("Footprints").join(&folder);
                                     let _ = disk::create_dir_all(&dir);
                                     for (footprint_name, footprint) in &imported.footprints {
-                                        let file = dir.join(format!("{footprint_name}.ecadfoot"));
+                                        let file = path_for(root, &folder, footprint_name);
                                         let saved =
                                             ecad_core::document::save_footprint(footprint, file);
                                         failed += usize::from(saved.is_err());

@@ -1,8 +1,10 @@
 //! Finding a footprint file in a library.
 //!
-//! Footprints live in `<library>/Footprints/<Name>.ecadfoot`. A part refers to
-//! one by its Footprint field, which may be KiCad-style `Library:Name`; only the
-//! last segment is matched, case-insensitively, like the Swift
+//! Footprints live in `<library>/Footprints` and the folders in it, as
+//! `<Name>.ecadfoot`. The folders are only for finding one's way ([`list`]):
+//! a part refers to a footprint by its name alone, so a file can move from one
+//! folder to another. Its Footprint field may be KiCad-style `Library:Name`;
+//! only the last segment is matched, case-insensitively, like the Swift
 //! `FootprintLibrary`.
 //!
 //! A drawing also keeps its own copy of each footprint its board uses
@@ -26,23 +28,66 @@ use crate::model::Drawing;
 
 pub const EXTENSION: &str = "ecadfoot";
 
-/// The names of the footprints in `<library_root>/Footprints`, sorted
-/// ignoring case: the choices offered for a part's footprint.
-pub fn names(library_root: &Path) -> Vec<String> {
-    let Ok(paths) = disk::list(library_root.join("Footprints")) else {
-        return Vec::new();
+/// The folder in a library its footprints are in.
+pub const FOLDER: &str = "Footprints";
+
+/// A footprint file in a library.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub name: String,
+    /// The folders it's in and its name, below `Footprints`: `Connectors/USB-C`.
+    pub rel: String,
+    pub path: PathBuf,
+}
+
+/// The footprints in `<library_root>/Footprints` and its folders, in the
+/// order they're shown: each folder's own folders first, then its footprints,
+/// both by name ignoring case. Of two with the same name only the one parts
+/// would get is listed: the one in the fewest folders, or else the first.
+pub fn list(library_root: &Path) -> Vec<Listed> {
+    let mut all = Vec::new();
+    list_into(&library_root.join(FOLDER), "", &mut all);
+    let depth = |listed: &Listed| listed.rel.matches('/').count();
+    let mut first: HashMap<String, (usize, usize)> = HashMap::new();
+    for (i, listed) in all.iter().enumerate() {
+        let this = (depth(listed), i);
+        let best = first.entry(listed.name.to_lowercase()).or_insert(this);
+        *best = this.min(*best);
+    }
+    let mut at = 0..;
+    all.retain(|listed| Some(first[&listed.name.to_lowercase()].1) == at.next());
+    all
+}
+
+fn list_into(dir: &Path, inside: &str, out: &mut Vec<Listed>) {
+    let Ok(mut paths) = disk::list(dir) else {
+        return;
     };
-    let mut names: Vec<String> = paths
-        .iter()
-        .filter(|path| {
-            path.extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
-        })
-        .filter_map(|path| path.file_stem()?.to_str().map(str::to_string))
-        .collect();
-    names.sort_by_key(|name| name.to_lowercase());
-    names
+    let key = |path: &PathBuf| {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        (name.to_lowercase(), path.clone())
+    };
+    paths.sort_by_cached_key(key);
+    let (folders, files): (Vec<_>, Vec<_>) = paths.into_iter().partition(|path| disk::is_dir(path));
+    for folder in folders {
+        if let Some(name) = folder.file_name().and_then(|n| n.to_str()) {
+            list_into(&folder, &format!("{inside}{name}/"), out);
+        }
+    }
+    for path in files {
+        let is_footprint = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION));
+        let name = path.file_stem().and_then(|stem| stem.to_str());
+        if let Some(name) = name.filter(|_| is_footprint) {
+            out.push(Listed {
+                name: name.to_string(),
+                rel: format!("{inside}{name}"),
+                path: path.clone(),
+            });
+        }
+    }
 }
 
 /// The `names` that match a search: every word typed appears somewhere in
@@ -173,7 +218,7 @@ pub fn behind(drawing: &Drawing, name: &str, library: &Footprint) -> bool {
 
 /// The footprints the drawing keeps that the library doesn't have, by the
 /// names the drawing keeps them under: `library` is the library's footprint
-/// names ([`names`]), matched as [`path_of`] matches a file.
+/// names ([`list`]), matched as [`path_of`] matches a file.
 pub fn only_in_drawing(drawing: &Drawing, library: &[String]) -> Vec<String> {
     let last = |key: &str| key.rsplit(':').next().unwrap_or(key).trim().to_lowercase();
     drawing
@@ -201,35 +246,39 @@ fn kept_as(drawing: &Drawing, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// Look up a footprint by name in `<library_root>/Footprints`.
+/// Look up a footprint by name in `<library_root>/Footprints` and its folders.
 pub fn find(library_root: &Path, name: &str) -> Option<Footprint> {
     document::load_footprint(&path_of(library_root, name)?).ok()
 }
 
-/// The file in `<library_root>/Footprints` for the footprint called `name`:
-/// a KiCad-style `Library:Name` looks up `Name`, and case is ignored when
-/// there's no exact match.
+/// The file in `<library_root>/Footprints`, or a folder in it, for the
+/// footprint called `name`: a KiCad-style `Library:Name` looks up `Name`, and
+/// case is ignored. One that's in no folder comes first.
 pub fn path_of(library_root: &Path, name: &str) -> Option<PathBuf> {
     let trimmed = name.trim();
     let base = trimmed.rsplit([':', '/']).next().unwrap_or(trimmed).trim();
     if base.is_empty() {
         return None;
     }
-    let dir = library_root.join("Footprints");
-    let exact = dir.join(format!("{base}.{EXTENSION}"));
+    let exact = library_root
+        .join(FOLDER)
+        .join(format!("{base}.{EXTENSION}"));
     if disk::is_file(&exact) {
         return Some(exact);
     }
-    disk::list(&dir).ok()?.into_iter().find(|path| {
-        let is_footprint = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION));
-        is_footprint
-            && path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .is_some_and(|stem| stem.eq_ignore_ascii_case(base))
+    let base = base.to_lowercase();
+    let mut listed = list(library_root).into_iter();
+    listed
+        .find(|listed| listed.name.to_lowercase() == base)
+        .map(|listed| listed.path)
+}
+
+/// Where to save a new footprint called `name`: over the one there is, in
+/// whichever folder that's in, or else in `folder`, below `Footprints`.
+pub fn path_for(library_root: &Path, folder: &str, name: &str) -> PathBuf {
+    path_of(library_root, name).unwrap_or_else(|| {
+        let folder = library_root.join(FOLDER).join(folder);
+        folder.join(format!("{name}.{EXTENSION}"))
     })
 }
 
@@ -237,21 +286,64 @@ pub fn path_of(library_root: &Path, name: &str) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn footprint_names_are_the_files_sorted_ignoring_case() {
-        let root = std::env::temp_dir().join(format!("ecad-footprints-{}", std::process::id()));
-        let dir = root.join("Footprints");
-        std::fs::create_dir_all(&dir).unwrap();
-        for file in [
-            "sot-23.ecadfoot",
-            "0805.ECADFOOT",
-            "QFN-16.ecadfoot",
-            "notes.txt",
-        ] {
-            std::fs::write(dir.join(file), b"").unwrap();
+    /// A library with `files` in its `Footprints`, each holding nothing.
+    fn library(tag: &str, files: &[&str]) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("ecad-{tag}-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        for file in files {
+            let path = root.join(FOLDER).join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"").unwrap();
         }
-        assert_eq!(names(&root), ["0805", "QFN-16", "sot-23"]);
-        assert!(names(&root.join("missing")).is_empty());
+        root
+    }
+
+    fn rels(root: &Path) -> Vec<String> {
+        list(root).into_iter().map(|listed| listed.rel).collect()
+    }
+
+    #[test]
+    fn footprints_are_listed_folders_first_ignoring_case() {
+        let root = library(
+            "footprints-listed",
+            &[
+                "sot-23.ecadfoot",
+                "0805.ECADFOOT",
+                "QFN-16.ecadfoot",
+                "notes.txt",
+                "chips/DIP-8.ecadfoot",
+                "Boards/XIAO/XIAO-DIP.ecadfoot",
+                "Boards/Nano.ecadfoot",
+            ],
+        );
+        let shown = [
+            "Boards/XIAO/XIAO-DIP",
+            "Boards/Nano",
+            "chips/DIP-8",
+            "0805",
+            "QFN-16",
+            "sot-23",
+        ];
+        assert_eq!(rels(&root), shown);
+        assert!(list(&root.join("missing")).is_empty());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_footprint_is_found_in_any_folder() {
+        let files = ["a/SMA.ecadfoot", "a/b/0603.ecadfoot", "z/0603.ecadfoot"];
+        let root = library("footprints-found", &files);
+        let at = |rel: &str| root.join(FOLDER).join(format!("{rel}.ecadfoot"));
+        assert_eq!(path_of(&root, "Diodes:sma"), Some(at("a/SMA")));
+        // Two by one name: parts get the one in the fewest folders.
+        assert_eq!(path_of(&root, "0603"), Some(at("z/0603")));
+        assert_eq!(rels(&root), ["a/SMA", "z/0603"]);
+        std::fs::write(at("0603"), b"").unwrap();
+        assert_eq!(path_of(&root, "0603"), Some(at("0603")));
+        assert_eq!(rels(&root), ["a/SMA", "0603"]);
+        // A new one goes where it's asked to; one there is stays put.
+        assert_eq!(path_for(&root, "Imported", "SMA"), at("a/SMA"));
+        assert_eq!(path_for(&root, "Imported", "SMB"), at("Imported/SMB"));
         std::fs::remove_dir_all(&root).ok();
     }
 

@@ -382,7 +382,7 @@ impl SheetView {
 
     /// Snapshot the current view, for saving with the drawing.
     pub(crate) fn capture_view(&self) -> ViewState {
-        let mut library_collapsed: Vec<String> = self.library.collapsed.iter().cloned().collect();
+        let mut library_collapsed: Vec<String> = self.collapsed_to_save().iter().cloned().collect();
         library_collapsed.sort();
         let mut selection: Vec<Uuid> = self.selection.iter().copied().collect();
         selection.sort();
@@ -540,6 +540,9 @@ impl SheetView {
         // open greyed out.
         self.in_pcb = !self.activity.suits(Focus::Schematic) && self.board_ref().is_some();
         self.library.collapsed = state.library_collapsed.iter().cloned().collect();
+        // Saved before footprints had folders, or with every one open.
+        let mut folded = state.library_collapsed.iter();
+        self.library.fold_footprints = !folded.any(|rel| rel.starts_with("Footprints/"));
         self.pcb.layers.hidden = match &state.hidden_layers {
             Some(hidden) => hidden.iter().copied().collect(),
             // Older files named the drawing layers shown besides the
@@ -617,6 +620,9 @@ impl SheetView {
         if self.library.default_collapsed {
             self.ensure_library();
             self.fold_library_categories();
+        } else if self.library.fold_footprints {
+            self.ensure_library();
+            self.fold_footprint_folders();
         }
 
         let state = self.capture_view();
@@ -658,6 +664,7 @@ impl SheetView {
                     }
                 }
                 self.library.default_collapsed = false;
+                self.fold_footprint_folders();
             }
             None => self.library.default_collapsed = true,
         }

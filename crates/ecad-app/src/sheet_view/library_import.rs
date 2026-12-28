@@ -8,6 +8,7 @@ use super::messages::{counted, with_notes};
 use super::*;
 use crate::file_dialogs::{self, Pick};
 use ecad_core::disk;
+use ecad_core::footprints::path_for;
 use ecad_core::fsutil::write_atomic;
 
 /// A file to put in the library.
@@ -98,7 +99,7 @@ impl SheetView {
             cx,
         );
         cx.spawn_in(window, async move |this, cx| {
-            let dir = root.join("Footprints");
+            let dir = root.join("Footprints/Imported");
             let (mut files, mut footprints, mut failed) = (Vec::new(), Vec::new(), Vec::new());
             for path in picked.await {
                 let read = disk::read_to_string(&path)
@@ -108,7 +109,7 @@ impl SheetView {
                 match read {
                     Ok((bytes, footprint)) => {
                         files.push(NewFile {
-                            path: dir.join(format!("{}.ecadfoot", plain(&footprint.name))),
+                            path: path_for(&root, "Imported", &plain(&footprint.name)),
                             bytes,
                         });
                         footprints.push(footprint);

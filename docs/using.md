@@ -72,7 +72,7 @@ at the top between **Parts** and **Footprints**, each with its count, which
 stays in view as the list scrolls. The magnifier beside it (or **⌥⌘F**) opens
 a search box: the list shows only the items that hold every word
 typed, in any order and ignoring case, with the matches lit and their folders
-open. Footprints are searched by name; parts by their name, folder, value,
+open. Footprints are searched by name and folder; parts by their name, folder, value,
 description and maker, so `bluetooth` finds the XIAO boards.
 
 To place a resistor, capacitor or inductor of any value, type the value:
@@ -86,8 +86,8 @@ In the search box, Enter or a click elsewhere leaves the search in place;
 **Esc**, the ✕ or the magnifier again closes it. The library's folder is named quietly at
 the foot (hover for its full path); its pencil, or **File ▸ Library
 Folder…**, picks another folder, remembered between launches. **File ▸ Show
-Library Folder** shows it in Finder. Parts show
-the parts folder as a tree; click a folder to fold it away. Every row starts
+Library Folder** shows it in Finder. Both
+lists show their folders as a tree; click a folder to fold it away or open it. Every row starts
 with a small drawing (a part's symbol, or a footprint's pads and silkscreen on
 solder mask) and ends with a pencil that opens it for editing (see below).
 Part rows show the part's name without the `.ecadpart` extension, then
@@ -1949,7 +1949,7 @@ Under **File ▸ Import** (or ⌘K):
 Importing footprints or symbols asks before it replaces a different file of the
 same name in the library: **Replace**, **Keep What's There** or **Cancel**.
 
-- **Import KiCad Footprint…** — adds `.kicad_mod` files to `Library/Footprints`.
+- **Import KiCad Footprint…** — adds `.kicad_mod` files to `Library/Footprints/Imported`.
   Pads with no copper (the paste windows KiCad draws over an exposed pad)
   are left out. A pad whose copper KiCad moves off its hole (a drill offset)
   keeps the hole where KiCad has it; footprints imported before this had the
@@ -1973,7 +1973,7 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
   the board with its outline, tracks, vias, pours and keep-outs, and a
   stand-in schematic (a box per part) after it. A `.kicad_pro` with the same
   name beside it brings in the board's rules (a KiCad 5 board has its own in
-  the file), and a `.kicad_dru` is noted and skipped. The board's footprints are saved in `Library/Footprints` named
+  the file), and a `.kicad_dru` is noted and skipped. The board's footprints are saved in `Library/Footprints/Imported`, in a folder for the board, named
   after the board (`<board> R_0603`), so they never overwrite your own. A gap
   of up to 0.1 mm in the board's edge is closed. What
   didn't come in exactly is reported. It

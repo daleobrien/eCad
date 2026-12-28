@@ -55,12 +55,12 @@ impl LibraryThumbs {
         }
     }
 
-    /// Read the footprint called `name` from the library in `root`, unless it
-    /// has been read already.
-    pub(crate) fn load_footprint(&mut self, root: Option<&Path>, name: &str) {
+    /// Read the footprint called `name` from `file`, unless it has been read
+    /// already.
+    pub(crate) fn load_footprint(&mut self, name: &str, file: Option<&Path>) {
         if !self.footprints.contains_key(name) {
-            let footprint = root
-                .and_then(|root| ecad_core::footprints::find(root, name))
+            let footprint = file
+                .and_then(|file| ecad_core::document::load_footprint(file).ok())
                 .map(Arc::new);
             self.footprints.insert(name.to_string(), footprint);
         }
@@ -260,7 +260,7 @@ impl SheetView {
         if let Some(row) = self.footprint_choice_row(index, depth, cx) {
             return row;
         }
-        let Some(name) = self.library.footprints.get(index) else {
+        let Some(name) = self.library.footprints.get(index).map(|f| &f.name) else {
             return div().into_any_element();
         };
         let edit = self.library_edit.is_none().then(|| {

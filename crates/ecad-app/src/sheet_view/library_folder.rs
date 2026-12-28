@@ -72,6 +72,7 @@ impl SheetView {
                     view.library.entries = None;
                     view.footprint_cache.clear();
                     view.library.collapsed.clear();
+                    view.library.fold_footprints = true;
                     cx.notify();
                 })
                 .ok();

@@ -5,7 +5,11 @@
 //! search (`library_search.rs`) can put plain parts at the top to be given the
 //! value typed.
 
-use super::library_rows::{edit_pencil, library_row, named_row, part_thumb, LibraryTab};
+use std::borrow::Cow;
+
+use super::library_rows::{
+    edit_pencil, library_row, named_row, part_thumb, LibraryTab, LIBRARY_ROW_H,
+};
 use super::library_search::matches_search;
 use super::segmented::{chooser, Choice};
 use super::*;
@@ -73,8 +77,9 @@ struct Folder {
 
 /// The folder tree of library items named by `rels`, their paths within the
 /// library: an item's index in `rels` is filed in its folder, if `keep` keeps
-/// it (a search, say), given its index and path.
-fn build_tree(rels: &[&str], keep: impl Fn(usize, &str) -> bool) -> Folder {
+/// it (a search, say), given its index and path. `inside` is the folder they
+/// are all in, for the folders' own paths.
+fn build_tree(inside: &str, rels: &[&str], keep: impl Fn(usize, &str) -> bool) -> Folder {
     let mut root = Folder::default();
     for (index, rel) in rels.iter().enumerate() {
         if !keep(index, rel) {
@@ -87,7 +92,7 @@ fn build_tree(rels: &[&str], keep: impl Fn(usize, &str) -> bool) -> Folder {
                 node.parts.push(index);
                 break;
             }
-            let rel = segments[..=depth].join("/");
+            let rel = format!("{inside}{}", segments[..=depth].join("/"));
             let pos = match node.folders.iter().position(|f| f.name == *segment) {
                 Some(pos) => pos,
                 None => {
@@ -105,16 +110,20 @@ fn build_tree(rels: &[&str], keep: impl Fn(usize, &str) -> bool) -> Folder {
     root
 }
 
-/// The items of `folder` whose rows are showing, those in folders that
-/// aren't `collapsed`, in the order they're listed.
-fn shown_items(folder: &Folder, collapsed: &HashSet<String>, out: &mut Vec<usize>) {
+/// The rows showing of `folder`, in the order they're listed: `None` for a
+/// folder's own, and the index of an item in one that isn't `collapsed`.
+fn shown_rows(folder: &Folder, collapsed: &HashSet<String>, out: &mut Vec<Option<usize>>) {
     for child in &folder.folders {
+        out.push(None);
         if !collapsed.contains(&child.rel) {
-            shown_items(child, collapsed, out);
+            shown_rows(child, collapsed, out);
         }
     }
-    out.extend_from_slice(&folder.parts);
+    out.extend(folder.parts.iter().copied().map(Some));
 }
+
+/// What the folders of footprints are kept as, being beside the parts' own.
+const IN_FOOTPRINTS: &str = "Footprints/";
 
 /// Draws one item's row, given its index and folder depth.
 type RowOf<'a> = &'a dyn Fn(&SheetView, usize, usize) -> AnyElement;
@@ -127,7 +136,7 @@ impl SheetView {
         let root = crate::library_location::library_root();
         self.library.footprints = root
             .as_deref()
-            .map(ecad_core::footprints::names)
+            .map(ecad_core::footprints::list)
             .unwrap_or_default();
         self.library.thumbs.clear();
         self.library.searched = None;
@@ -135,7 +144,50 @@ impl SheetView {
         self.library.entries = Some(scan_library(root));
         if self.library.default_collapsed {
             self.fold_library_categories();
+        } else if self.library.fold_footprints {
+            self.fold_footprint_folders();
         }
+    }
+
+    /// Fold every folder of footprints.
+    pub(super) fn fold_footprint_folders(&mut self) {
+        for listed in &self.library.footprints {
+            for (at, _) in listed.rel.match_indices('/') {
+                let folder = format!("{IN_FOOTPRINTS}{}", &listed.rel[..at]);
+                self.library.collapsed.insert(folder);
+            }
+        }
+        self.library.fold_footprints = false;
+    }
+
+    /// Open the folders the footprint called `name` is in.
+    pub(super) fn open_folders_of(&mut self, name: &str) {
+        let listed = self.library.footprints.iter().find(|f| f.name == name);
+        let Some(rel) = listed.map(|listed| listed.rel.clone()) else {
+            return;
+        };
+        for (at, _) in rel.match_indices('/') {
+            let folder = format!("{IN_FOOTPRINTS}{}", &rel[..at]);
+            self.library.collapsed.remove(&folder);
+        }
+    }
+
+    /// The folders to list as folded: none while searching, so every one
+    /// holding a match is open.
+    fn folded(&self) -> Cow<'_, HashSet<String>> {
+        match self.library_query() {
+            Some(_) => Cow::Owned(HashSet::new()),
+            None => Cow::Borrowed(&self.library.collapsed),
+        }
+    }
+
+    /// The rows of the Footprints list: `None` for a folder's.
+    pub(super) fn footprint_rows(&self) -> Vec<Option<&str>> {
+        let tree = self.library_tree(LibraryTab::Footprints, None);
+        let mut rows = Vec::new();
+        shown_rows(&tree, &self.folded(), &mut rows);
+        let name = |index: usize| self.library.footprints[index].name.as_str();
+        rows.into_iter().map(|row| row.map(name)).collect()
     }
 
     /// The Library activity's body: the parts and footprints, with their
@@ -152,16 +204,10 @@ impl SheetView {
         };
         let (found, offers) = matches.map_or((None, Vec::new()), |(f, o)| (Some(f), o));
         let tree = self.library_tree(tab, found.as_ref());
-        // While searching, every folder holding a match is open.
         let searching = self.library_query().is_some();
-        let open_all = HashSet::new();
-        let collapsed = if searching {
-            &open_all
-        } else {
-            &self.library.collapsed
-        };
         let mut shown = Vec::new();
-        shown_items(&tree, collapsed, &mut shown);
+        shown_rows(&tree, &self.folded(), &mut shown);
+        let shown: Vec<usize> = shown.into_iter().flatten().collect();
         self.load_thumbs(tab, &shown);
 
         let cx: &Context<Self> = cx;
@@ -271,11 +317,14 @@ impl SheetView {
             LibraryTab::Parts => {
                 let entries = self.library.entries.as_deref().unwrap_or_default();
                 let rels: Vec<&str> = entries.iter().map(|e| e.rel.as_str()).collect();
-                build_tree(&rels, |index, _| found.is_none_or(|f| f.contains(&index)))
+                build_tree("", &rels, |index, _| {
+                    found.is_none_or(|f| f.contains(&index))
+                })
             }
             LibraryTab::Footprints => {
-                let rels: Vec<&str> = self.library.footprints.iter().map(String::as_str).collect();
-                build_tree(&rels, |_, name| matches_search(name, search))
+                let listed = self.library.footprints.iter();
+                let rels: Vec<&str> = listed.map(|f| f.rel.as_str()).collect();
+                build_tree(IN_FOOTPRINTS, &rels, |_, rel| matches_search(rel, search))
             }
         }
     }
@@ -294,15 +343,14 @@ impl SheetView {
                 }
             }
             LibraryTab::Footprints => {
-                let root = crate::library_location::library_root();
-                for &i in shown {
-                    if let Some(name) = self.library.footprints.get(i) {
-                        self.library.thumbs.load_footprint(root.as_deref(), name);
+                let library = &mut self.library;
+                // The footprint picked too, for the large drawing.
+                let picked = library.footprint_choice.as_ref().map(|c| c.picked());
+                for (i, listed) in library.footprints.iter().enumerate() {
+                    if picked == Some(&listed.name) || shown.contains(&i) {
+                        let file = Some(listed.path.as_path());
+                        library.thumbs.load_footprint(&listed.name, file);
                     }
-                }
-                // The footprint picked, for the large drawing.
-                if let Some(name) = self.picked_footprint().map(str::to_string) {
-                    self.library.thumbs.load_footprint(root.as_deref(), &name);
                 }
             }
         }
@@ -325,10 +373,13 @@ impl SheetView {
                 .id(ElementId::Name(
                     format!("library-folder:{}", child.rel).into(),
                 ))
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(px(LIBRARY_ROW_H))
                 .text_sm()
                 .font_weight(FontWeight::MEDIUM)
                 .pl(px(4.0 + depth as f32 * 12.0))
-                .py(px(3.0))
                 .cursor_pointer()
                 .hover(|style| style.bg(rgb(palette::HOVER_BG_PALE)))
                 .child(format!("{marker} {}", child.name))
@@ -536,7 +587,7 @@ fn collect_parts(root: &Path, dir: &Path, out: &mut Vec<LibraryEntry>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_tree, landing_point, part_name, shown_items};
+    use super::{build_tree, landing_point, part_name, shown_rows, IN_FOOTPRINTS};
     use crate::render::View;
     use ecad_core::Pt;
     use gpui::point;
@@ -557,6 +608,7 @@ mod tests {
     #[test]
     fn the_tree_groups_parts_into_their_folders() {
         let tree = build_tree(
+            "",
             &[
                 "Alpha/one.ecadpart",
                 "Alpha/two.ecadpart",
@@ -584,7 +636,7 @@ mod tests {
 
     #[test]
     fn flat_names_are_all_at_the_top() {
-        let tree = build_tree(&["SOT-23", "R_0603", "MX_1u"], |_, _| true);
+        let tree = build_tree(IN_FOOTPRINTS, &["SOT-23", "R_0603", "MX_1u"], |_, _| true);
         assert!(tree.folders.is_empty());
         assert_eq!(tree.parts, vec![0, 1, 2]);
     }
@@ -597,24 +649,29 @@ mod tests {
             "ICs/XIAO",
             "R 0603 loose",
         ];
-        let tree = build_tree(&rels, |_, rel| rel.contains("0603"));
+        let tree = build_tree(IN_FOOTPRINTS, &rels, |_, rel| rel.contains("0603"));
         assert_eq!(tree.parts, vec![3]);
         assert_eq!(tree.folders.len(), 1);
         assert_eq!(tree.folders[0].name, "Passives");
+        assert_eq!(tree.folders[0].rel, "Footprints/Passives");
         assert_eq!(tree.folders[0].parts, vec![0]);
     }
 
     #[test]
     fn only_rows_in_open_folders_are_shown() {
-        let tree = build_tree(&["A/one", "A/two", "B/sub/three", "top"], |_, _| true);
+        let tree = build_tree("", &["A/one", "A/two", "B/sub/three", "top"], |_, _| true);
         let mut all = Vec::new();
-        shown_items(&tree, &HashSet::new(), &mut all);
-        assert_eq!(all, vec![0, 1, 2, 3]);
+        shown_rows(&tree, &HashSet::new(), &mut all);
+        let folder = None;
+        let a = [folder, Some(0), Some(1)];
+        assert_eq!(all[..3], a);
+        assert_eq!(all[3..], [folder, folder, Some(2), Some(3)]);
 
         let closed: HashSet<String> = ["B".to_string()].into_iter().collect();
         let mut open = Vec::new();
-        shown_items(&tree, &closed, &mut open);
-        assert_eq!(open, vec![0, 1, 3]);
+        shown_rows(&tree, &closed, &mut open);
+        assert_eq!(open[..3], a);
+        assert_eq!(open[3..], [folder, Some(3)]);
     }
 
     #[test]

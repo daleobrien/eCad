@@ -77,7 +77,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   from NewStroke, fitting arcs to it (`fit_arcs.py`); `gerber/font.rs` lays text out.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
-- `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`; what isn't ours is in
+- `Library/` — parts (`.ecadpart`), footprints in folders in `Library/Footprints`, found by name alone (`footprints.rs`), so no two share one; what isn't ours is in
   `LICENSES.md`. `ecad-core/tests/starter_library.rs` checks them all. `library_update.rs`
   (`ecad-app`) brings the user's own library up to date from it, as `starter_library/` (`ecad-core`) works out.
 - `Resources/` — macOS bundle `Info.plist` and icon (`eCad.icns`, drawn from

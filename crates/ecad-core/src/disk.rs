@@ -48,6 +48,10 @@ mod desktop {
     pub fn is_dir(path: impl AsRef<Path>) -> bool {
         path.as_ref().is_dir()
     }
+
+    pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
+        std::fs::remove_file(path)
+    }
 }
 
 #[cfg(target_family = "wasm")]

@@ -12,8 +12,13 @@
 //! before there was a record are checked against `past.txt`, in the same
 //! form: every version of every file eCad came with until 28 Dec 2026. It
 //! never needs adding to, as everyone since has a record.
+//!
+//! A footprint is known by its file's name, whichever folder of `Footprints`
+//! it's in ([`Places`]), as parts know it. So one we've put in another folder
+//! since is moved there, with the user's changes, and one the user has moved
+//! is kept up to date where they put it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path};
 
@@ -21,6 +26,7 @@ use anyhow::{Context, Result};
 
 use crate::disk;
 use crate::fnv::Fnv;
+use crate::footprints;
 use crate::fsutil;
 
 /// What eCad came with before it kept a record of what it gave.
@@ -78,6 +84,8 @@ pub struct Updated {
     pub given: String,
     pub added: Vec<String>,
     pub changed: Vec<String>,
+    /// Footprints put in another folder, by their new paths.
+    pub moved: Vec<String>,
     /// Files that couldn't be read or written, and why. Tried again next time.
     pub failed: Vec<(String, io::Error)>,
 }
@@ -99,41 +107,126 @@ fn update_from<B: AsRef<[u8]>>(
     let past = marks(past);
     let mut now = marks(given);
     let mut done = Updated::default();
+    let places = Places::of(root);
+    let gave: HashMap<String, String> = now
+        .keys()
+        .filter_map(|path| Some((footprint_name(path)?, path.clone())))
+        .collect();
     for (name, bytes) in files {
-        let (path, bytes) = (root.join(name), bytes.as_ref());
+        let bytes = bytes.as_ref();
         let new = mark(bytes);
-        let known = now.get(name);
-        if known.is_some_and(|known| known[0] == new) {
+        // Where we put it last: a footprint may have changed folder since.
+        let last = if now.contains_key(name) {
+            Some(name.clone())
+        } else {
+            footprint_name(name).and_then(|footprint| gave.get(&footprint).cloned())
+        };
+        let known = last.as_ref().and_then(|last| now.get(last));
+        // Before there was a record, footprints were in no folder.
+        let first = footprint_name(name).map(|_| {
+            let file = name.rsplit('/').next().unwrap_or(name);
+            format!("{}/{file}", footprints::FOLDER)
+        });
+        let first = first.unwrap_or_else(|| name.clone());
+        let known = known.or_else(|| past.get(&first));
+        let recorded = last.is_some();
+        let last = last.unwrap_or(first);
+        // Where it is now, and where it's to be: the user may have moved it.
+        let at = places.find(name);
+        let moves = known.is_some() && at == last && last != *name;
+        let to = if moves { name.clone() } else { at.clone() };
+        if recorded && !moves && known.is_some_and(|known| known[0] == new) {
+            if last != *name {
+                if let Some(known) = now.remove(&last) {
+                    now.insert(name.clone(), known);
+                }
+            }
             continue;
         }
-        let held = match disk::read(&path) {
-            Ok(held) => Some(mark(&held)),
+        let held = match disk::read(root.join(&at)) {
+            Ok(held) => Some(held),
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             Err(error) => {
                 done.failed.push((name.clone(), error));
                 continue;
             }
         };
-        let ours = match &held {
-            None => known.is_none(),
-            Some(held) => known
-                .or_else(|| past.get(name))
-                .is_some_and(|known| known.contains(held)),
+        let was = held.as_ref().map(|held| mark(held));
+        let ours = match &was {
+            None => !recorded,
+            Some(was) => known.is_some_and(|known| known.contains(was)),
         };
-        if ours && held.as_ref() != Some(&new) {
-            if let Err(error) = put(&path, bytes) {
+        // One saved again in a newer format is ours, and has nothing new.
+        let same = recorded && known.is_some_and(|known| known[0] == new);
+        let changes = ours && !same && was.as_ref() != Some(&new);
+        let moves = moves && held.is_some();
+        if changes || moves {
+            let bytes = if changes {
+                Some(bytes)
+            } else {
+                held.as_deref()
+            };
+            let mut put = put(&root.join(&to), bytes.unwrap_or_default());
+            if moves && put.is_ok() {
+                put = disk::remove_file(root.join(&at));
+            }
+            if let Err(error) = put {
                 done.failed.push((name.clone(), error));
                 continue;
             }
-            match held {
-                None => done.added.push(name.clone()),
-                Some(_) => done.changed.push(name.clone()),
+            if moves {
+                done.moved.push(name.clone());
+            }
+            if changes {
+                let news = if held.is_none() {
+                    &mut done.added
+                } else {
+                    &mut done.changed
+                };
+                news.push(name.clone());
             }
         }
-        now.insert(name.clone(), vec![new]);
+        let marks = match known {
+            Some(known) if same => known.clone(),
+            _ => vec![new],
+        };
+        now.remove(&last);
+        now.insert(name.clone(), marks);
     }
     done.given = record(&now);
     done
+}
+
+/// The name of the footprint in the file at `path` in a library, in small
+/// letters, if that's what it is.
+fn footprint_name(path: &str) -> Option<String> {
+    let inside = path.strip_prefix(footprints::FOLDER)?.strip_prefix('/')?;
+    let file = inside.rsplit('/').next()?;
+    let (name, kind) = file.rsplit_once('.')?;
+    (kind == footprints::EXTENSION).then(|| name.to_lowercase())
+}
+
+/// Where a library's footprints are, by name.
+struct Places(HashMap<String, String>);
+
+impl Places {
+    fn of(root: &Path) -> Self {
+        let listed = footprints::list(root).into_iter();
+        let places = listed.filter_map(|listed| {
+            let path = listed.path.strip_prefix(root).ok()?;
+            let parts = path.iter().map(|part| part.to_str());
+            let path = parts.collect::<Option<Vec<_>>>()?.join("/");
+            Some((listed.name.to_lowercase(), path))
+        });
+        Self(places.collect())
+    }
+
+    /// Where the file we call `path` is: there, unless it's a footprint
+    /// that's in another folder.
+    fn find(&self, path: &str) -> String {
+        let place = footprint_name(path).and_then(|name| self.0.get(&name));
+        place.cloned().unwrap_or_else(|| path.to_string())
+    }
 }
 
 /// Written whole or not at all: half a file would look like the user's own.
@@ -148,7 +241,11 @@ fn put(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// format, and give the record after it: what was still ours stays ours.
 pub fn saved_again<T>(root: &Path, given: &str, save: impl FnOnce() -> T) -> (T, String) {
     let mut now = marks(given);
-    let held = |name: &str| disk::read(root.join(name)).ok().map(|held| mark(&held));
+    let places = Places::of(root);
+    let held = |name: &str| {
+        let held = disk::read(root.join(places.find(name))).ok()?;
+        Some(mark(&held))
+    };
     let ours: BTreeSet<String> = now
         .iter()
         .filter(|(name, known)| held(name).is_some_and(|held| known.contains(&held)))
@@ -302,6 +399,75 @@ mod tests {
         assert_eq!(done.changed, ["ours"]);
         assert_eq!(text(&root, "edited").as_deref(), Some("mine, newer format"));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn footprints_follow_us_to_a_folder_and_stay_where_the_user_puts_them() {
+        let names = ["ours", "edited", "deleted", "sorted", "loose"];
+        for recorded in [true, false] {
+            let root = scratch(if recorded { "moved" } else { "moved_past" });
+            let at = |folder: &str, name: &str| format!("Footprints/{folder}{name}.ecadfoot");
+            let give = |folder: &str, names: &[&str], held: &'static str| {
+                let give = names.iter().map(|n| (at(folder, n), held.as_bytes()));
+                give.collect::<Vec<_>>()
+            };
+            let first = give("", &names, "1");
+            let given = update(&first, &root, "").given;
+            // Without a record, it's known by what eCad came with.
+            let (given, past) = match recorded {
+                true => (given, String::new()),
+                false => (String::new(), given),
+            };
+            let write = |path: String, held: &str| {
+                let path = root.join(path);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, held).unwrap();
+            };
+            let remove = |path: String| std::fs::remove_file(root.join(path)).unwrap();
+            write(at("", "edited"), "mine");
+            remove(at("", "deleted"));
+            remove(at("", "sorted"));
+            write(at("My own/", "sorted"), "1");
+            // The user's own, by the name of one that's new.
+            write(at("", "new"), "mine first");
+
+            let mut second = give("A/", &names[..4], "2");
+            second.extend(give("A/", &["loose"], "1"));
+            second.extend(give("A/", &["new"], "2"));
+            let done = update_from(&second, &root, &given, &past);
+            assert!(done.failed.is_empty());
+            let moved = ["ours", "edited", "loose"].map(|n| at("A/", n));
+            assert_eq!(done.moved, moved);
+            let changed = ["ours", "sorted"].map(|n| at("A/", n));
+            assert_eq!(done.changed, changed);
+            let holds = |path: String| text(&root, &path);
+            assert_eq!(holds(at("A/", "ours")).as_deref(), Some("2"));
+            assert_eq!(holds(at("A/", "loose")).as_deref(), Some("1"));
+            assert_eq!(holds(at("A/", "edited")).as_deref(), Some("mine"));
+            assert_eq!(holds(at("My own/", "sorted")).as_deref(), Some("2"));
+            assert_eq!(holds(at("", "new")).as_deref(), Some("mine first"));
+            for gone in ["ours", "loose", "edited"] {
+                assert_eq!(holds(at("", gone)), None);
+            }
+            assert_eq!(holds(at("A/", "sorted")), None);
+            assert_eq!(holds(at("A/", "new")), None);
+            // Deleted stays so, but without a record can't be told from new.
+            let back = holds(at("A/", "deleted")).is_some();
+            assert_eq!(back, !recorded);
+
+            // Again, there's nothing to do; and a change still arrives.
+            let again = update_from(&second, &root, &done.given, &past);
+            let news = again.added.len() + again.changed.len() + again.moved.len();
+            assert_eq!((news, &again.given), (0, &done.given));
+            assert!(!done.given.contains("Footprints/ours"));
+            let third = give("A/", &names, "3");
+            let done = update_from(&third, &root, &done.given, &past);
+            assert!(done.moved.is_empty());
+            assert_eq!(holds(at("My own/", "sorted")).as_deref(), Some("3"));
+            assert_eq!(holds(at("A/", "loose")).as_deref(), Some("3"));
+            assert_eq!(holds(at("A/", "edited")).as_deref(), Some("mine"));
+            std::fs::remove_dir_all(&root).unwrap();
+        }
     }
 
     #[test]

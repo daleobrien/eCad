@@ -183,6 +183,16 @@ fn a_push_buttons_joined_pins_share_a_number() {
     }
 }
 
+/// A part gives a footprint's name alone, so its folder can't tell two apart.
+#[test]
+fn every_footprint_is_in_a_folder_and_has_a_name_of_its_own() {
+    let listed = footprints::list(&root());
+    let every = files(&root().join("Footprints"), "ecadfoot").len();
+    assert_eq!(listed.len(), every, "two have the same name");
+    let loose: Vec<_> = listed.iter().filter(|f| !f.rel.contains('/')).collect();
+    assert!(loose.is_empty(), "{loose:?}");
+}
+
 #[test]
 fn files_are_named_for_their_footprint_and_in_todays_format() {
     let root = root();

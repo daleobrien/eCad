@@ -9,13 +9,13 @@ These are Seeed Studio's, from
 [OSHW-XIAO-Series](https://github.com/Seeed-Studio/OSHW-XIAO-Series)
 (the first at commit `7a0866f5ac465c1e5637a8c18621ea067ef58051`):
 
-- `Footprints/XIAO-DIP.ecadfoot` (where its holes are)
-- the pads of these in `Footprints/`: `XIAO-ESP32-C3-SMD`, `XIAO-ESP32-C5-SMD`,
+- `Footprints/Boards/Seeed XIAO/XIAO-DIP.ecadfoot` (where its holes are)
+- the pads of these in `Footprints/Boards/Seeed XIAO/`: `XIAO-ESP32-C3-SMD`, `XIAO-ESP32-C5-SMD`,
   `XIAO-ESP32-C6-SMD`, `XIAO-ESP32-S3-SMD`, `XIAO-ESP32-S3-Plus-SMD`,
   `XIAO-MG24-SMD`, `XIAO-RA4M1-SMD`, `XIAO-RP2040-SMD`, `XIAO-RP2350-SMD`,
   `XIAO-SAMD21-SMD`, `XIAO-nRF52840-SMD` and `XIAO-nRF52840-Plus-SMD`
-- `Footprints/XIAO-nRF54LM20A-SMD.ecadfoot`
-- `Footprints/XIAO-nRF54l15-SMD.ecadfoot`
+- `Footprints/Boards/Seeed XIAO/XIAO-nRF54LM20A-SMD.ecadfoot`
+- `Footprints/Boards/Seeed XIAO/XIAO-nRF54l15-SMD.ecadfoot`
 - `ICs/XIAO-nRF54L15-SMD.ecadpart` (its pins)
 - `ICs/XIAO-nRF54LM20A-SMD.ecadpart`
 

@@ -44,6 +44,14 @@ pub(crate) struct FootprintChoice {
     was_shown: bool,
     was_tab: LibraryTab,
     was_activity: Activity,
+    was_collapsed: HashSet<String>,
+}
+
+impl FootprintChoice {
+    /// The name of the footprint picked.
+    pub(crate) fn picked(&self) -> &String {
+        &self.picked
+    }
 }
 
 /// The footprint drawing's size in the Footprint row, in window pixels.
@@ -176,7 +184,8 @@ impl SheetView {
             cx.defer(move |cx| {
                 view.update(cx, |this, cx| {
                     let root = crate::library_location::library_root();
-                    this.library.thumbs.load_footprint(root.as_deref(), &name);
+                    let file = root.and_then(|r| ecad_core::footprints::path_of(&r, &name));
+                    this.library.thumbs.load_footprint(&name, file.as_deref());
                     cx.notify();
                 })
             });
@@ -217,21 +226,34 @@ impl SheetView {
             .unwrap_or_default();
         let current = current.map(str::to_string);
         let pick_from = current.clone().unwrap_or(first);
-        let (was_shown, was_tab, was_activity) = match self.library.footprint_choice.take() {
-            Some(choice) => (choice.was_shown, choice.was_tab, choice.was_activity),
-            None => (self.show_left, self.library.tab, self.activity),
-        };
+        // Folders are folded as the library is read, so read it first.
+        self.ensure_library();
+        let (was_shown, was_tab, was_activity, was_collapsed) =
+            match self.library.footprint_choice.take() {
+                Some(choice) => (
+                    choice.was_shown,
+                    choice.was_tab,
+                    choice.was_activity,
+                    choice.was_collapsed,
+                ),
+                None => (
+                    self.show_left,
+                    self.library.tab,
+                    self.activity,
+                    self.library.collapsed.clone(),
+                ),
+            };
         self.open_activity(Activity::Library);
         self.library.tab = LibraryTab::Footprints;
         self.library.search = None;
-        self.ensure_library();
         let picked = self
             .library
             .footprints
             .iter()
-            .find(|name| same_footprint(name, &pick_from))
-            .cloned()
+            .find(|listed| same_footprint(&listed.name, &pick_from))
+            .map(|listed| listed.name.clone())
             .unwrap_or_default();
+        self.open_folders_of(&picked);
         self.library.footprint_choice = Some(FootprintChoice {
             parts,
             title: format!("Footprint for {whose}").trim().to_string(),
@@ -240,6 +262,7 @@ impl SheetView {
             was_shown,
             was_tab,
             was_activity,
+            was_collapsed,
         });
         self.reveal_picked(true);
         self.update_caret_blink(cx);
@@ -247,16 +270,14 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The footprints the chooser lists, in order: none (while nothing is
-    /// searched for), then those matching the search.
-    fn choice_rows(&self) -> Vec<String> {
-        let query = self.library_query();
-        let none = query.is_none().then(String::new);
-        let found =
-            self.library.footprints.iter().filter(|name| {
-                query.is_none_or(|q| super::library_search::matches_search(name, q))
-            });
-        none.into_iter().chain(found.cloned()).collect()
+    /// The chooser's rows, in order: the empty name for no footprint (while
+    /// nothing is searched for), then the list's, `None` for a folder's.
+    fn choice_rows(&self) -> Vec<Option<String>> {
+        let none = self.library_query().is_none();
+        let none = none.then(|| Some(String::new()));
+        let rows = self.footprint_rows().into_iter();
+        let rows = rows.map(|row| row.map(str::to_string));
+        none.into_iter().chain(rows).collect()
     }
 
     /// Scroll the sidebar's list to the picked footprint: near the top when
@@ -265,7 +286,9 @@ impl SheetView {
         let Some(choice) = self.library.footprint_choice.as_ref() else {
             return;
         };
-        let Some(index) = self.choice_rows().iter().position(|n| *n == choice.picked) else {
+        let rows = self.choice_rows();
+        let picked = Some(&choice.picked);
+        let Some(index) = rows.iter().position(|row| row.as_ref() == picked) else {
             return;
         };
         let top = row_top(index);
@@ -286,9 +309,9 @@ impl SheetView {
     }
 
     /// Pick the footprint `step` rows above (negative) or below the one
-    /// picked, in the chooser's list.
+    /// picked, in the chooser's list; those in folded folders are passed over.
     pub(crate) fn step_footprint_choice(&mut self, step: isize) {
-        let rows = self.choice_rows();
+        let rows: Vec<String> = self.choice_rows().into_iter().flatten().collect();
         let Some(choice) = self.library.footprint_choice.as_mut() else {
             return;
         };
@@ -318,6 +341,13 @@ impl SheetView {
         true
     }
 
+    /// The library's folded folders, as they are to be saved with the
+    /// drawing: as they were before choosing a footprint.
+    pub(crate) fn collapsed_to_save(&self) -> &HashSet<String> {
+        let choice = self.library.footprint_choice.as_ref();
+        choice.map_or(&self.library.collapsed, |choice| &choice.was_collapsed)
+    }
+
     /// Whether the library sidebar is open, and on which list, as it is to
     /// be saved with the drawing: as it was before choosing a footprint.
     pub(crate) fn library_to_save(&self) -> (bool, LibraryTab, Activity) {
@@ -333,6 +363,7 @@ impl SheetView {
             self.show_left = choice.was_shown;
             self.activity = choice.was_activity;
             self.library.tab = choice.was_tab;
+            self.library.collapsed = choice.was_collapsed;
             self.library.search = None;
         }
     }
@@ -430,7 +461,7 @@ impl SheetView {
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
         let choice = self.library.footprint_choice.as_ref()?;
-        let name = self.library.footprints.get(index)?;
+        let name = &self.library.footprints.get(index)?.name;
         let current = choice
             .current
             .as_deref()

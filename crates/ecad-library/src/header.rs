@@ -23,7 +23,7 @@ pub fn make(block: &Block) -> Result<Vec<Made>> {
         let footprint = footprint(size, rows, pins);
         let part = part(size, rows, pins, &footprint.name);
         let path = format!("Connectors/Pin Header 2.54mm/{size}");
-        made.push(Made::footprint(footprint));
+        made.push(Made::footprint("Connectors/Pin Headers", footprint));
         made.push(Made::part(format!("{path}.ecadpart"), named(part, &path)));
     }
     Ok(made)

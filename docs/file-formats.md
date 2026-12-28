@@ -10,7 +10,7 @@ page describes them all. The code that reads and writes the eCad files is in
 | ---- | ------------- | ----- |
 | `.ecad` | A drawing: its sheets, parts, wires and PCB | Anywhere |
 | `.ecadpart` | One library part (a symbol with its details) | Under the library folder |
-| `.ecadfoot` | One PCB footprint | `<library>/Footprints/` |
+| `.ecadfoot` | One PCB footprint | `<library>/Footprints/` and the folders in it |
 
 ## The envelope
 
@@ -199,7 +199,7 @@ or a symbol is a part of several.
 
 A part belongs on the board when it has `info` and at least one pin; its
 `footprint` names the drawing's own copy in `footprints`, or else a file in
-the library's `Footprints/` folder.
+the library's `Footprints/` folder, or any folder in it.
 
 ### Primitives
 
@@ -386,7 +386,7 @@ copy.
 ```
 
 A footprint is named after its file: a part with the footprint `0603` uses
-`Footprints/0603.ecadfoot` (a KiCad-style `Library:0603` looks up `0603`),
+`Footprints/0603.ecadfoot`, in whichever folder below `Footprints` (a KiCad-style `Library:0603` looks up `0603`),
 unless the drawing keeps its own copy (`footprints`, above). A drawing's
 copies are footprints of the current footprint version, so a new footprint
 version must upgrade them too.
@@ -453,6 +453,6 @@ The library folder is chosen at launch as described in
 
 | Import | Becomes |
 | ------ | ------- |
-| **File ▸ Import ▸ KiCad Footprint…** (`.kicad_mod`, KiCad 5 or later) | `.ecadfoot` files in `<library>/Footprints/`, with pads on their faces (F.Cu or B.Cu), holes, slots and pad details, the drawing on each face's silkscreen, fab, courtyard and user layers, the reference and value text, and the attributes. |
+| **File ▸ Import ▸ KiCad Footprint…** (`.kicad_mod`, KiCad 5 or later) | `.ecadfoot` files in `<library>/Footprints/Imported/`, with pads on their faces (F.Cu or B.Cu), holes, slots and pad details, the drawing on each face's silkscreen, fab, courtyard and user layers, the reference and value text, and the attributes. |
 | **File ▸ Import ▸ KiCad Symbols…** (`.kicad_sym`) | `.ecadpart` files in `<library>/Imported/`, one per symbol or per unit. |
 | **File ▸ Import ▸ KiCad Schematic…** (`.kicad_sch`) | A new drawing, including its no-connect flags. |

@@ -107,6 +107,11 @@ fn said(done: &Updated) -> Option<String> {
     if changed > 0 {
         news.push(format!("{changed} changed"));
     }
+    match done.moved.len() {
+        0 => {}
+        1 => news.push("1 footprint put in a folder".into()),
+        n => news.push(format!("{n} footprints put in folders")),
+    }
     let last = news.pop()?;
     let list = if news.is_empty() {
         last

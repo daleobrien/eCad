@@ -1365,3 +1365,13 @@ Entries up to 2026-12-19 are in
 - Not certain, and said in `library.md`: the relay's NO and NC, the audio jack's tip and ring, the DHT22's depth. Not made as a real board, and the new parts were looked at as pictures, not in the running app.
 - Left out: the MP1584 module and the Grove socket (no maker's drawing). The plan is deleted; what's left is in the roadmap's Later.
 - No saved field. Tests: `ecad-library/tests/sample.rs`, `tests/lists.rs`, in `symbol.rs`, `board.rs` and `gerber/lcsc.rs`.
+
+### 2026-12-28 — Footprints in folders
+
+- The library's footprints can be in folders, shown in the sidebar as the parts' are, and in the footprint chooser. A part still names a footprint by its name alone, so no drawing or part changes and files can be moved freely. `footprints::list` walks the folders and `path_of` finds a name in any of them; of two with one name, the one in the fewest folders wins.
+- The starter library's 145 are sorted into 14 folders. In `ecad-library`'s lists a footprint is `package <folder>/<name>`, and two with one name are refused.
+- `starter_library::update` knows a footprint by its file's name: one we've moved is moved in the user's library too, with their changes (`Updated::moved`), and one they've moved is kept up to date where it is.
+- KiCad imports go in `Footprints/Imported`, a board's in a folder of its own there, unless one of that name is somewhere already (`path_for`).
+- Folded folders are kept with the parts' in the drawing's view, as `Footprints/…`; a drawing that names none opens with them all folded. No saved field.
+- Tried in the app on an older library in a scratch home: 94 footprints moved, one edited kept its changes and one in a folder of its own stayed there; the folders and the chooser's arrows work.
+- Tests: in `footprints.rs`, `starter_library/mod.rs`, `sheet_view/library.rs`; `tests/starter_library.rs`.

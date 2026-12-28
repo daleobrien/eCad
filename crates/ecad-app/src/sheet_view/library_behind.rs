@@ -75,10 +75,14 @@ impl SheetView {
     /// parts its copies are linked to.
     pub(crate) fn only_in_drawing_note(&self, tab: LibraryTab) -> Option<Div> {
         let (names, what) = match tab {
-            LibraryTab::Footprints => (
-                ecad_core::footprints::only_in_drawing(&self.drawing, &self.library.footprints),
-                "Kept in this drawing, not in the library",
-            ),
+            LibraryTab::Footprints => {
+                let listed = self.library.footprints.iter();
+                let library: Vec<String> = listed.map(|f| f.name.clone()).collect();
+                (
+                    ecad_core::footprints::only_in_drawing(&self.drawing, &library),
+                    "Kept in this drawing, not in the library",
+                )
+            }
             LibraryTab::Parts => {
                 let library: Vec<&str> = self
                     .library

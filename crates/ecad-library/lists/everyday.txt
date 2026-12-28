@@ -283,3 +283,396 @@ part Crystals/16MHz
   in HC-49S
   pin 1 ~ passive
   pin 2 ~ passive
+
+part Connectors/USB/USB-C
+  description USB-C socket with USB 2.0 data. CC1 and CC2 each need their own 5.1 kΩ to ground, or a C to C cable gives no power
+  maker GCT
+  datasheet https://gct.co/files/drawings/usb4105.pdf
+  checked USB4105, rev. B4
+  prefix J
+  in USB-C 2.0 USB4105 as -
+  pin 1 GND ground
+  pin 2 VBUS passive
+  pin 3 CC1 passive
+  pin 4 D+ passive
+  pin 5 D- passive
+  pin 6 SBU1 passive
+  pin 7 CC2 passive
+  pin 8 SBU2 passive
+  pin 9 SHIELD passive
+  fact pull-down 5.1k on CC1, CC2 | USB Type-C: it asks for 5 V
+
+part Connectors/USB/USB-C power only
+  description USB-C socket for 5 V power, no data. CC1 and CC2 each need their own 5.1 kΩ to ground, or a C to C cable gives no power
+  maker GCT
+  datasheet https://gct.co/files/drawings/usb4125.pdf
+  checked USB4125, rev. A6
+  prefix J
+  in USB-C power USB4125 as -
+  pin 1 GND ground
+  pin 2 VBUS passive
+  pin 3 CC1 passive
+  pin 4 CC2 passive
+  pin 5 SHIELD passive
+  fact pull-down 5.1k on CC1, CC2 | USB Type-C: it asks for 5 V
+
+part Connectors/USB/Micro-USB
+  description Micro-USB socket with data
+  maker GCT
+  datasheet https://gct.co/files/drawings/usb3076.pdf
+  checked USB3076, rev. C6
+  prefix J
+  in Micro-USB USB3076 as -
+  pin 1 VBUS passive
+  pin 2 D- passive
+  pin 3 D+ passive
+  pin 4 ID passive
+  pin 5 GND ground
+  pin 6 SHIELD passive
+
+part Connectors/microSD
+  description microSD card socket, push to eject; CD joins SHIELD when a card is in
+  maker GCT
+  datasheet https://gct.co/files/drawings/mem2075.pdf
+  checked MEM2075, rev. A1
+  prefix J
+  in microSD MEM2075 as -
+  pin 1 DAT2 passive
+  pin 2 DAT3/CS passive
+  pin 3 CMD/DI passive
+  pin 4 VDD power
+  pin 5 CLK passive
+  pin 6 VSS ground
+  pin 7 DAT0/DO passive
+  pin 8 DAT1 passive
+  pin 9 CD passive
+  pin 10 SHIELD passive
+  fact 100nF on VDD | usual; the datasheet gives no size
+
+part Connectors/Barrel Jack
+  description Power jack for a 5.5 x 2.1 mm plug. TIP is the plug's middle, usually +; SWITCH joins SLEEVE until a plug goes in
+  maker Würth Elektronik
+  datasheet https://www.we-online.com/components/products/datasheet/694106301002.pdf
+  checked Rev. 002.000, page 1
+  prefix J
+  in Barrel Jack 694106301002 as -
+  pin 1 TIP passive
+  pin 2 SLEEVE passive
+  pin 3 SWITCH passive
+
+part Connectors/Audio Jack 3.5mm
+  description Stereo headphone jack, 3.5 mm. The maker doesn't name TIP and RING, so left and right may be the other way round
+  maker Kycon
+  datasheet https://www.kycon.com/Pub_Eng_Draw/STX-3000.pdf
+  checked Rev. D5; which of 2 and 3 is the tip is read from its circuit diagram
+  prefix J
+  in Audio Jack STX-3000 as -
+  pin 1 SLEEVE passive
+  pin 2 RING passive
+  pin 3 TIP passive
+
+part Connectors/JST SH/Qwiic
+  description I²C socket for Qwiic and STEMMA QT cables (JST SH, 4 pins), 3.3 V
+  maker JST
+  datasheet https://www.jst-mfg.com/product/pdf/eng/eSH.pdf
+  checked Pages 1 and 3, SM04B-SRSS-TB; the order of the pins is Qwiic's
+  prefix J
+  in JST SH 4P side as -
+  pin 1 GND ground
+  pin 2 3V3 passive
+  pin 3 SDA passive
+  pin 4 SCL passive
+
+part Connectors/JST XH/JST XH 2P
+  description JST XH, 2 pins 2.5 mm apart
+  prefix J
+  value JST XH 2P
+  like Connectors/Pin Header 2.54mm/1x02
+  in JST XH 2P as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Connectors/JST XH/JST XH 3P
+  description JST XH, 3 pins 2.5 mm apart
+  prefix J
+  value JST XH 3P
+  like Connectors/Pin Header 2.54mm/1x03
+  in JST XH 3P as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+
+part Connectors/JST XH/JST XH 4P
+  description JST XH, 4 pins 2.5 mm apart
+  prefix J
+  value JST XH 4P
+  like Connectors/Pin Header 2.54mm/1x04
+  in JST XH 4P as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+
+part Connectors/JST XH/JST XH 5P
+  description JST XH, 5 pins 2.5 mm apart
+  prefix J
+  value JST XH 5P
+  like Connectors/Pin Header 2.54mm/1x05
+  in JST XH 5P as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+
+part Connectors/JST XH/JST XH 6P
+  description JST XH, 6 pins 2.5 mm apart
+  prefix J
+  value JST XH 6P
+  like Connectors/Pin Header 2.54mm/1x06
+  in JST XH 6P as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x02
+  description Female header, 2 pins, for a board or module to plug into
+  prefix J
+  value 1x02 socket
+  like Connectors/Pin Header 2.54mm/1x02
+  in PinHeader_1x02_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x03
+  description Female header, 3 pins, for a board or module to plug into
+  prefix J
+  value 1x03 socket
+  like Connectors/Pin Header 2.54mm/1x03
+  in PinHeader_1x03_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x04
+  description Female header, 4 pins, for a board or module to plug into
+  prefix J
+  value 1x04 socket
+  like Connectors/Pin Header 2.54mm/1x04
+  in PinHeader_1x04_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x05
+  description Female header, 5 pins, for a board or module to plug into
+  prefix J
+  value 1x05 socket
+  like Connectors/Pin Header 2.54mm/1x05
+  in PinHeader_1x05_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x06
+  description Female header, 6 pins, for a board or module to plug into
+  prefix J
+  value 1x06 socket
+  like Connectors/Pin Header 2.54mm/1x06
+  in PinHeader_1x06_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x07
+  description Female header, 7 pins, for a board or module to plug into
+  prefix J
+  value 1x07 socket
+  like Connectors/Pin Header 2.54mm/1x07
+  in PinHeader_1x07_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x08
+  description Female header, 8 pins, for a board or module to plug into
+  prefix J
+  value 1x08 socket
+  like Connectors/Pin Header 2.54mm/1x08
+  in PinHeader_1x08_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+  pin 8 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x10
+  description Female header, 10 pins, for a board or module to plug into
+  prefix J
+  value 1x10 socket
+  like Connectors/Pin Header 2.54mm/1x10
+  in PinHeader_1x10_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+  pin 8 ~ passive
+  pin 9 ~ passive
+  pin 10 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x12
+  description Female header, 12 pins, for a board or module to plug into
+  prefix J
+  value 1x12 socket
+  like Connectors/Pin Header 2.54mm/1x12
+  in PinHeader_1x12_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+  pin 8 ~ passive
+  pin 9 ~ passive
+  pin 10 ~ passive
+  pin 11 ~ passive
+  pin 12 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x14
+  description Female header, 14 pins, for a board or module to plug into
+  prefix J
+  value 1x14 socket
+  like Connectors/Pin Header 2.54mm/1x14
+  in PinHeader_1x14_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+  pin 8 ~ passive
+  pin 9 ~ passive
+  pin 10 ~ passive
+  pin 11 ~ passive
+  pin 12 ~ passive
+  pin 13 ~ passive
+  pin 14 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x15
+  description Female header, 15 pins, for a board or module to plug into
+  prefix J
+  value 1x15 socket
+  like Connectors/Pin Header 2.54mm/1x15
+  in PinHeader_1x15_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+  pin 8 ~ passive
+  pin 9 ~ passive
+  pin 10 ~ passive
+  pin 11 ~ passive
+  pin 12 ~ passive
+  pin 13 ~ passive
+  pin 14 ~ passive
+  pin 15 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x16
+  description Female header, 16 pins, for a board or module to plug into
+  prefix J
+  value 1x16 socket
+  like Connectors/Pin Header 2.54mm/1x16
+  in PinHeader_1x16_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+  pin 8 ~ passive
+  pin 9 ~ passive
+  pin 10 ~ passive
+  pin 11 ~ passive
+  pin 12 ~ passive
+  pin 13 ~ passive
+  pin 14 ~ passive
+  pin 15 ~ passive
+  pin 16 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x19
+  description Female header, 19 pins, for a board or module to plug into
+  prefix J
+  value 1x19 socket
+  like Connectors/Pin Header 2.54mm/1x19
+  in PinHeader_1x19_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+  pin 8 ~ passive
+  pin 9 ~ passive
+  pin 10 ~ passive
+  pin 11 ~ passive
+  pin 12 ~ passive
+  pin 13 ~ passive
+  pin 14 ~ passive
+  pin 15 ~ passive
+  pin 16 ~ passive
+  pin 17 ~ passive
+  pin 18 ~ passive
+  pin 19 ~ passive
+
+part Connectors/Pin Socket 2.54mm/1x20
+  description Female header, 20 pins, for a board or module to plug into
+  prefix J
+  value 1x20 socket
+  like Connectors/Pin Header 2.54mm/1x20
+  in PinHeader_1x20_P2.54mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+  pin 4 ~ passive
+  pin 5 ~ passive
+  pin 6 ~ passive
+  pin 7 ~ passive
+  pin 8 ~ passive
+  pin 9 ~ passive
+  pin 10 ~ passive
+  pin 11 ~ passive
+  pin 12 ~ passive
+  pin 13 ~ passive
+  pin 14 ~ passive
+  pin 15 ~ passive
+  pin 16 ~ passive
+  pin 17 ~ passive
+  pin 18 ~ passive
+  pin 19 ~ passive
+  pin 20 ~ passive

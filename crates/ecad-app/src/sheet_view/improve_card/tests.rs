@@ -363,6 +363,7 @@ fn track_and_vias_are_judged_only_with_as_much_routed() {
         vias,
         bends: 0,
         sharp: 0,
+        shared: 0,
         reference: 100.0,
     };
     let better = |now, then| -> Vec<Option<bool>> {

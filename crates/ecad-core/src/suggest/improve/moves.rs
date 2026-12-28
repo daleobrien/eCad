@@ -8,6 +8,9 @@
 //!   other.
 //! - **Right of way**: a route much longer than straight is taken up with
 //!   the routes across its straight line, and routed before them.
+//! - **A way of its own**: a track between two pads that share a way into
+//!   their pour ([`crate::suggest::sharing`]) is taken up, so that each can
+//!   go straight to it.
 //! - **Clear and reroute** ([`super::Improve::clear`]): the routes nearest
 //!   the straight line of a connection that's open are taken up, it's
 //!   routed, and they are again after it.
@@ -17,7 +20,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use super::whole::{board_of, Whole};
+use super::whole::{board_of, length_of, Whole};
 use super::Try;
 use crate::board::Board;
 use crate::board_copper::BoardCopper;
@@ -95,6 +98,7 @@ pub(super) fn of(now: &Try, whole: &Whole, clear: bool) -> Vec<Move> {
             out.extend(clearings(board, now));
         }
         out.extend(right_of_way(board, &now.loose, &now.copper));
+        out.extend(own_ways(board, now));
     }
     let top = &singles[..singles.len().min(limits.paired)];
     for (i, a) in top.iter().enumerate() {
@@ -242,6 +246,38 @@ pub(super) fn right_of_way(
             })
         })
         .collect()
+}
+
+/// A move for each of the longest routes between two pads that share a way
+/// into their pour: it taken up.
+fn own_ways(board: &Board, now: &Try) -> Vec<Move> {
+    let name = |pad: PadRef| {
+        let mut pads = now.copper.pads.iter();
+        let pad = pads.find(|p| p.placement == pad.placement && p.index == pad.pad)?;
+        Some(format!("{}.{}", pad.reference, pad.number))
+    };
+    let mut found: Vec<(f64, Move)> = Vec::new();
+    for route in &board.routes {
+        let (Some(from), Some(to)) = (route.from_pad, route.to_pad) else {
+            continue;
+        };
+        let rip: HashSet<Uuid> = route.tracks.iter().chain(&route.vias).copied().collect();
+        if rip.is_empty() || !rip.is_subset(&now.sharing) || !rip.is_subset(&now.loose) {
+            continue;
+        }
+        let (Some(from), Some(to)) = (name(from), name(to)) else {
+            continue;
+        };
+        let own = board.tracks.iter().filter(|t| rip.contains(&t.id));
+        let length = own.map(length_of).sum();
+        let text = format!("Join {from} and {to} each to the pour");
+        let key = format!("own:{from}:{to}");
+        let m = Move::rerouting(rip, None);
+        found.push((length, Move { key, text, ..m }));
+    }
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found.truncate(tuning::current().improve.own_ways);
+    found.into_iter().map(|(_, m)| m).collect()
 }
 
 /// Take the tracks and vias `ids` off `drawing`'s board, and the records

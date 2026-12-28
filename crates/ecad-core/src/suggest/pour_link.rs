@@ -3,12 +3,16 @@
 //! the pour reaches it the shortest way it can: a short stub to the pour on
 //! its own layer, a stub to a via down into a pour on another layer, or a
 //! via in the pad itself. The connection goes that way when it costs less
-//! than the track straight across ([`plan_connection`]).
+//! than the track straight across ([`plan_connection`]). A track that would
+//! have two pads share a way into the pour is charged for it
+//! ([`super::shared_pour`]), but for a capacitor and its pin, or a chip's pin
+//! and the pad under it.
 
 use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use super::shared_pour::{under_chip, under_pour, Parts};
 use super::{put, Request, Setup, Why};
 use crate::band::Style;
 use crate::board::{CopperLayer, Via};
@@ -207,7 +211,7 @@ pub fn plan_connection_in(
 }
 
 /// [`plan_connection_in`] with its route across, `direct`, already found:
-/// that, or through the pour where that costs less. With neither, and
+/// that, or through the pour where that's better ([`through_pour`]). With neither, and
 /// `push`, the way pushing aside copper in `push`
 /// ([`super::push::plan_pushing`]); when that fails too, `direct`'s
 /// reason with the pushing reason after it.
@@ -222,7 +226,7 @@ pub(crate) fn plan_connection_with(
     direct: Result<Laying, Why>,
     push: Option<&Pushable>,
 ) -> Result<Laying, Why> {
-    let Some((by_pour, laying)) = pour_way(router, drawing, footprints, netlist, pours, request)
+    let Some((most, laying)) = pour_way(router, drawing, footprints, netlist, pours, request)
     else {
         return match (direct, push) {
             (Err(why), Some(may)) if !may.is_empty() => {
@@ -236,13 +240,13 @@ pub(crate) fn plan_connection_with(
         };
     };
     match direct {
-        Ok(straight) if cost(&straight) <= by_pour => Ok(straight),
+        Ok(straight) if cost(&straight) <= most => Ok(straight),
         _ => Ok(laying),
     }
 }
 
 /// The connection `request` asks for made through a pour of its net, and
-/// what that costs; `None` with no pour on the ends' nets, or as
+/// the most a track across may cost to be laid instead; `None` with no pour on the ends' nets, or as
 /// [`through_pour`] finds none.
 pub(crate) fn pour_way(
     router: &Router,
@@ -291,8 +295,19 @@ struct Reach {
     laying: Option<Laying>,
 }
 
+impl Reach {
+    /// Where its new vias are.
+    fn vias(&self) -> impl Iterator<Item = Pt> + '_ {
+        self.laying.iter().flat_map(|l| &l.vias).map(|v| v.at)
+    }
+}
+
 /// The connection `request` asks for made through a pour of its net, and
-/// what that costs; `None` if its ends aren't pads, its net has no pour,
+/// the most a track across may cost to be laid instead. With a charge for
+/// pads that share a way in, that's what the dearer end's own way costs, less
+/// the charge: the other's is needed whether they share or not. Else (the
+/// dearer end is on the pour already, or no pour lies over it) it's what both
+/// ways cost. `None` if its ends aren't pads, its net has no pour,
 /// or no piece of pour can be reached from both ends.
 fn through_pour(
     router: &Router,
@@ -340,13 +355,52 @@ fn through_pour(
         setup: &setup,
         style: (style, width),
     };
-    let from = end.reaches(a, &pieces);
-    let to = end.reaches(b, &pieces);
-    let (best, (x, y)) = from
+    let from = end.reaches(a, &pieces, &[]);
+    let to = end.reaches(b, &pieces, &[]);
+    let (at, (x, y)) = from
         .into_iter()
         .zip(to)
-        .filter_map(|(x, y)| Some((x.as_ref()?.cost + y.as_ref()?.cost, (x?, y?))))
-        .min_by(|p, q| p.0.total_cmp(&q.0))?;
+        .enumerate()
+        .filter_map(|(i, (x, y))| Some((i, (x?, y?))))
+        .min_by(|(_, p), (_, q)| (p.0.cost + p.1.cost).total_cmp(&(q.0.cost + q.1.cost)))?;
+    // Each end's via was found without the other's. Too near each other, one
+    // end's is found again clear of the other's, whichever way round is less.
+    let (x, y) = if end.vias_clash(&x, &y) {
+        let piece = &pieces[at..=at];
+        let clear_of = |pad: usize, other: &Reach| {
+            let vias: Vec<Pt> = other.vias().collect();
+            end.reaches(pad, piece, &vias).pop().flatten()
+        };
+        let (again_y, again_x) = (clear_of(b, &x), clear_of(a, &y));
+        match (again_x, again_y) {
+            (Some(x2), Some(y2)) if x2.cost + y.cost < x.cost + y2.cost => (x2, y),
+            (_, Some(y2)) => (x, y2),
+            (Some(x2), None) => (x2, y),
+            (None, None) => return None,
+        }
+    } else {
+        (x, y)
+    };
+    let shared = tuning::current().cost.shared_pour;
+    let (pad_a, pad_b) = (&copper.pads[a], &copper.pads[b]);
+    // The pad that would share: not one on the pour already (on another piece
+    // of it, say), nor one with none of it to go to.
+    let dearer = if x.cost >= y.cost { a } else { b };
+    let on_pour = pieces
+        .iter()
+        .any(|piece| piece.group == Some(copper.group[dearer]));
+    let board = drawing.pages[drawing.board_page_index()?].board.as_ref()?;
+    let apart = shared > 0.0
+        && !on_pour
+        && under_pour(board, copper, &copper.pads[dearer])
+        && !under_chip(copper, pad_a, pad_b)
+        && !under_chip(copper, pad_b, pad_a)
+        && !Parts::new(drawing).may_share(drawing, netlist, pad_a, pad_b);
+    let most = if apart {
+        x.cost.max(y.cost) - shared * tuning::current().topo.via_cost
+    } else {
+        x.cost + y.cost
+    };
     let parts: Vec<Laying> = [x.laying, y.laying].into_iter().flatten().collect();
     // Both on one piece already: nothing to add.
     let mut parts = parts.into_iter();
@@ -354,7 +408,7 @@ fn through_pour(
     for part in parts {
         laying.join(part);
     }
-    Some((best, laying))
+    Some((most, laying))
 }
 
 /// What reaching a pour from a pad needs.
@@ -366,8 +420,24 @@ struct End<'a> {
 }
 
 impl End<'_> {
-    /// How pad `p` reaches each of `pieces`, if it can.
-    fn reaches(&self, p: usize, pieces: &[Piece]) -> Vec<Option<Reach>> {
+    /// Whether a via at `at` is as far as the fab needs from vias to be laid
+    /// with it at `others`: copper from copper, and hole from hole.
+    fn clear_of(&self, at: Pt, others: &[Pt]) -> bool {
+        let (diameter, drill) = self.setup.via;
+        let fab = &self.router.limits().fab;
+        let apart = (diameter + fab.via_gap).max(drill + fab.hole_gap);
+        others.iter().all(|o| o.distance(at) >= apart + 1e-6)
+    }
+
+    /// Whether a via of `x` is too near one of `y`.
+    fn vias_clash(&self, x: &Reach, y: &Reach) -> bool {
+        let others: Vec<Pt> = y.vias().collect();
+        !x.vias().all(|at| self.clear_of(at, &others))
+    }
+
+    /// How pad `p` reaches each of `pieces`, if it can, any via clear of
+    /// those at `others`.
+    fn reaches(&self, p: usize, pieces: &[Piece], others: &[Pt]) -> Vec<Option<Reach>> {
         let pad = &self.copper.pads[p];
         let group = self.copper.group[p];
         let on = |piece: &Piece| piece.group == Some(group);
@@ -401,7 +471,10 @@ impl End<'_> {
             &self.setup.outline,
             &self.setup.stack,
         );
-        let ring = self.ring(p);
+        let mut ring = self.ring(p);
+        if !pieces.iter().all(|piece| pad.has_layer(piece.layer)) {
+            ring.retain(|&q| self.clear_of(q, others));
+        }
         pieces
             .iter()
             .map(|piece| {
@@ -411,8 +484,10 @@ impl End<'_> {
                         laying: None,
                     });
                 }
-                self.stub(p, layer, &map, piece, &ring)
-                    .or_else(|| self.in_pad(p, layer, &map, piece))
+                self.stub(p, layer, &map, piece, &ring).or_else(|| {
+                    let clear = self.clear_of(pad.center, others);
+                    clear.then(|| self.in_pad(p, layer, &map, piece)).flatten()
+                })
             })
             .collect()
     }

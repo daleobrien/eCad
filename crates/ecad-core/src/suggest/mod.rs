@@ -21,6 +21,7 @@ mod push;
 mod rematch;
 mod reroute;
 mod rip_up;
+mod shared_pour;
 mod sketch;
 #[cfg(test)]
 mod tests;
@@ -52,6 +53,7 @@ pub use reroute::{
     Reroute,
 };
 pub use rip_up::suggest_rip_up;
+pub use shared_pour::{sharing, Sharing};
 pub use sketch::{picked, sketch, sketch_each, sketch_using};
 
 use std::collections::HashMap;

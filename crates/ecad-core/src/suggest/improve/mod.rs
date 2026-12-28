@@ -5,7 +5,8 @@
 //!
 //! It begins by routing what's open, with each engine from the board given
 //! and then again from the best of those. Then each round tries its moves
-//! ([`moves`]: a swap, two swaps, or a poor route given the right of way)
+//! ([`moves`]: a swap, two swaps, a poor route given the right of way, or a
+//! track between pads that share a way into their pour taken up)
 //! on a copy of the board, routing again only what the move took up, with
 //! the first engine and then the others. Whenever it routes, a route that
 //! breaks a rule is taken up again, so a board isn't lost for one clash.
@@ -255,6 +256,8 @@ struct Try {
     copper: Arc<BoardCopper>,
     /// For each rule broken, the tracks and vias that break it.
     breaks: Vec<Vec<Uuid>>,
+    /// The copper that joins pads sharing a way into their pour.
+    sharing: HashSet<Uuid>,
 }
 
 impl Try {
@@ -267,6 +270,7 @@ impl Try {
             open: seen.open,
             copper: seen.copper,
             breaks: seen.breaks,
+            sharing: seen.sharing,
             drawing,
             swaps,
             steps,

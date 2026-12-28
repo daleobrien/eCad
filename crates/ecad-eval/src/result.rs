@@ -54,6 +54,10 @@ pub struct ResultLine {
     pub bends: usize,
     pub sharp: usize,
     pub worst_detour: f64,
+    /// Pads that share another's way into their pour
+    /// (`ecad_core::suggest::sharing`); `None` from before it was counted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared: Option<usize>,
     pub steps: u64,
     /// Pin and gate swaps it made (Improve).
     #[serde(skip_serializing_if = "is_none_made")]

@@ -212,6 +212,11 @@ pub struct Cost {
     /// much track, millimetres (R16b): of two ways that route as many, the
     /// one that moves less wins.
     pub push_mm: f64,
+    /// A pad that shares another's way into their pour costs as much as this
+    /// many vias (`suggest::shared_pour`), at `via_mm` on a board scored and
+    /// `topo.via_cost` where a connection is routed. Under 1, or a via would
+    /// be better than none; 0 for no charge.
+    pub shared_pour: f64,
 }
 
 impl Default for Cost {
@@ -224,6 +229,7 @@ impl Default for Cost {
             margin: 0.02,
             margin_cap: 0.5,
             push_mm: 2.0,
+            shared_pour: 0.9,
         }
     }
 }
@@ -323,6 +329,9 @@ pub struct Improve {
     pub window: f64,
     /// The most routes taken up for one.
     pub cleared: usize,
+    /// The most tracks between pads that share a way into their pour taken
+    /// up, a round, for each to have its own.
+    pub own_ways: usize,
 }
 
 impl Default for Improve {
@@ -340,6 +349,7 @@ impl Default for Improve {
             clearings: 8,
             window: 3.0,
             cleared: 8,
+            own_ways: 8,
         }
     }
 }
@@ -560,6 +570,7 @@ mod tests {
             (1.5, 0.2, 5.0, 0.2)
         );
         assert_eq!((c.margin, c.margin_cap, c.push_mm), (0.02, 0.5, 2.0));
+        assert_eq!((c.shared_pour, t.improve.own_ways), (0.9, 8));
         let b = &t.best;
         assert_eq!(
             (b.pathfinder_last, b.mcts_most, b.mcts_most_routings),

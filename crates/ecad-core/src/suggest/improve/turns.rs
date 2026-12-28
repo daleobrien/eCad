@@ -146,6 +146,7 @@ fn nothing_worse(score: &BoardScore, than: &BoardScore) -> bool {
         && score.vias <= than.vias
         && score.bends <= than.bends
         && score.sharp <= than.sharp
+        && score.shared <= than.shared
 }
 
 /// The board in `drawing` with its tracks laid more neatly and nothing else

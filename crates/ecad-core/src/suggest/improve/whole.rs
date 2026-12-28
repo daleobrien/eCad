@@ -7,7 +7,7 @@
 //! as it was given with no tracks on it. The gates are much the same: rules
 //! a fab would fail that copper breaks (too close, but also near or off
 //! the board's edge, in a keep-out or too narrow), then connections open.
-//! So are the charges for vias and bends. Two of its terms are left out,
+//! So are the charges for vias, bends and pads sharing a way into a pour. Two of its terms are left out,
 //! since they too are a connection's own: the worst detour (long tracks
 //! count in the length) and the room to spare. A connection open is
 //! charged its straight length, so leaving a long one out never looks
@@ -34,7 +34,9 @@ use crate::pour::{fill_board_with, Fill, FillMemo};
 use crate::rules::NetLimits;
 use crate::suggest::breaks::{about, breaks};
 use crate::suggest::cost::{bends, Cost, Figures};
+use crate::suggest::{sharing, Sharing};
 use crate::trim::clear_tracks_and_vias;
+use crate::tuning;
 
 /// A whole board's figures: all its tracks and vias, whoever laid them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,6 +52,9 @@ pub struct BoardScore {
     pub vias: usize,
     pub bends: usize,
     pub sharp: usize,
+    /// Pads that share another's way into their pour
+    /// ([`crate::suggest::sharing`]); 0 when that isn't charged for.
+    pub shared: usize,
     /// What its length is divided by, the same for every board of a run.
     pub reference: f64,
 }
@@ -68,6 +73,7 @@ impl BoardScore {
             worst_detour: 1.0,
             margin: None,
             moved: 0,
+            shared: self.shared,
         }
         .cost()
     }
@@ -100,6 +106,8 @@ pub(super) struct Seen {
     pub copper: Arc<BoardCopper>,
     /// For each rule broken, the tracks and vias that break it.
     pub breaks: Vec<Vec<Uuid>>,
+    /// The copper that joins pads sharing a way into their pour.
+    pub sharing: HashSet<Uuid>,
 }
 
 /// What every board of a run is scored with.
@@ -200,7 +208,7 @@ impl<'a> Whole<'a> {
     }
 
     pub fn look(&self, drawing: &Drawing) -> Seen {
-        let copper = self.copper(drawing);
+        let (fills, copper) = self.filled(drawing);
         let netlist = Netlist::new(drawing);
         let empty = Board::default();
         let board = board_of(drawing).unwrap_or(&empty);
@@ -215,6 +223,11 @@ impl<'a> Whole<'a> {
         if let Some(within) = &self.within {
             loose.retain(|id| within.has(id));
         }
+        let sharing = if tuning::current().cost.shared_pour > 0.0 {
+            sharing(drawing, &netlist, board, &copper, &fills)
+        } else {
+            Sharing::default()
+        };
         // A sum of nothing is -0.0, which shows as "-0"; adding 0.0 drops the sign.
         let open_length: f64 = unrouted.iter().map(|l| l.from.distance(l.to)).sum();
         let length: f64 = board.tracks.iter().map(length_of).sum();
@@ -226,6 +239,7 @@ impl<'a> Whole<'a> {
             vias: board.vias.len(),
             bends: all,
             sharp,
+            shared: sharing.pads,
             reference: self.reference,
         };
         Seen {
@@ -235,6 +249,7 @@ impl<'a> Whole<'a> {
             loose,
             copper: Arc::new(copper),
             breaks,
+            sharing: sharing.copper,
         }
     }
 }

@@ -1268,3 +1268,25 @@ Entries up to 2026-12-19 are in
 - A pour or via on a net with no name follows it when the made-up names (N1, N2…) are given out again.
 - Nothing puts back pins renumbered before this; `keep_swaps` still keeps them when a part is redrawn.
 - No saved field. Tests: `tests/net_trade.rs`, every way a pin can be joined against every other.
+
+### 2026-12-28 — Each pad its own way into its pour
+
+- Of two near pads on a poured net, one got a via and the other a track to it. Now each goes straight to the pour where there's room. A pad that shares another's way in costs 0.9 of a via (`Tuning`'s `cost.shared_pour`, 0 for no charge), on every poured net. A capacitor and its pin may share on any net but a ground, and a chip's pins and the large pad under it on any net (`shared_pour::under_chip`).
+- `suggest::sharing` (`suggest/shared_pour.rs`) counts those pads, for Route's ways and the whole board's score. `pour_link::through_pour` weighs a track against the dearer pad's own way, less the charge, for PathFinder too. Re-route counts it, and Improve has a new move that takes up a track between two such pads (`moves::own_ways`, at most `improve.own_ways` a round).
+- Found on the way: the two vias of one connection through a pour were placed without a look at each other, and could land on one spot. One is now found again clear of the other. Without that, three four-layer boards lost most of their routes.
+- Improve's card shows **Sharing a via** when there are any, and the eval's lines have `shared`.
+- Measured with Improve, 1,000 steps, M3 Pro, `core` (`shared-off` against `shared-on3`): pads sharing 217 → 85, fewer on 16 of the 18 boards with any and more on none; 34 of the 52 boards come out the same. Clean 31 both, open 403 → 368 (three big boards, `xilinx_5213`, `Z280-SBC` and `carrier`, are 37 fewer; the rest together 2 more), open ratio 0.967, quality ratio 0.997, no rules broken, neatness ratio 1.009. Vias 4,716 → 4,921 (4% more), length 0.8% more, CPU 2% more (but 8 jobs against 4 and 4). Eight boards better, four worse: `Cyclometer_v1`, `BLDCM-MCU` (0 → 1 open), `BLDCM-Power` (2 → 6) and `moco-rd501` (23 → 26).
+- A run before the two exceptions below (`shared-on2`) had six boards worse. On two (`Mitayi-Pico`, `anotter-sensor-hub`) the charge fell where nothing would be shared: on a track between pads already on two pieces of a pour, or a pad no pour lies over. Routing now leaves those out, as the score did, and both are back as they were.
+- The other four, with the charge narrowed. Three were routed seven times each with and without it, with a bend's or via's price nudged: `moco-rd501` is chance (26.3 open on average against 26.1), `BLDCM-Power` 3.3 against 2.3 for 9 pads sharing down to 3 to 5, `ErgoSNM_right` 6.9 against 4.9, where the one decision that differed in a single pass was a chip's ground pin to the pad under it. With those let share it's back to 4.9, the same copper as with no charge; `BLDCM-Power` stays at 3.3. `Cyclometer_v1` costs 6% more for 17 pads sharing down to 2.
+- `BLDCM-MCU` (0 → 1 open) is chance: ten runs each way, nudged the same, leave 1.5 open on average with the charge and 1.8 without (1.8 both, counted on the boards as saved), three of ten fully routed either way; three times the steps leaves none open.
+- Found on the way, and older than this: tidying could leave a pad and a via only just meeting (the next entry). It can also open one connection as it joins another, and nothing routes after it; not fixed.
+- Not run: `train`, `held-out`, the Route button's whole run, and `baseline.json`. 0.9 was chosen by reasoning, not tuned.
+- No saved field. Tests: `tests/shared_pour.rs`, `tests/pour_link.rs`.
+
+### 2026-12-28 — Tidying keeps the track to a via that only just meets its pad
+
+- `improve/spare.rs` took off a track between a pad and a via whose edges met at a point, as that counts as joined. The last digit of a coordinate can change as a drawing is loaded (28.798408000000002 comes back as 28.798408), and the connection came open: `/TMC.WH` at J1.28 of `BLDCM-MCU`, on three of twenty boards.
+- Now a track goes only if what's left overlaps by `MEET`, 0.05 mm (a quarter of the width, for narrow copper). Only there: what counts as joined is the same everywhere else.
+- Measured with Improve, 1,000 steps, `core` (`shared-on3` against `joint-core`, both with the pour charge): 368 open and 31 clean both ways, no rules broken, 17 boards keep a little more or other track, 0.07% more length in all, the same vias. All 52 boards have as many open once saved and loaded as in the eval's line, and so do the two nudged `BLDCM-MCU` runs that didn't.
+- The digit lost on loading is left as it is.
+- Test: `tests/spare_copper.rs`.

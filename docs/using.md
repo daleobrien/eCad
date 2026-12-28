@@ -1174,8 +1174,11 @@ the same control: a grey strip with the chosen option raised in white.
   away first: if the pads are then joined anyway (by a pour round them),
   nothing goes in its place; otherwise it takes the shortest way, which on
   a net with a pour can be a via by the pad off the pour rather than
-  tracks across. The old way stays when the new one costs no less (length,
-  vias and bends counted together), and the note says so; copper that runs
+  tracks across. On a net with a pour, each pad gets its own way into it
+  where there's room, rather than one via and a track between two pads;
+  pads almost touching may still share, and so may a chip's pins and the large pad
+  under it, and a capacitor and its pin on any net but a ground. The old way stays when the new one costs no less (length,
+  vias, bends and pads sharing a via counted together), and the note says so; copper that runs
   too close to something, off the board or into a keep-out, or that goes
   against the routing options (a via in a pad with vias kept out, say), is
   laid again even if the new way is longer. A stub from a pad into a pour (a track, perhaps with a
@@ -1642,7 +1645,7 @@ the same control: a grey strip with the chosen option raised in white.
   keep-out, as Design Check finds them), then the fewest
   connections left open on the board once its pours are filled again (a
   track can cut a pour that joined others), then the lowest score: track length plus 1.5 mm a via, 0.2 mm a
-  bend and 5 mm a sharp bend, over the connections' straight length, with
+  bend, 5 mm a sharp bend and 1.35 mm a pad that shares a via into its pour, over the connections' straight length, with
   a little for the worst detour and for room to spare. A score of 1.00 is
   every connection straight with no vias or bends. Click a row, or press
   **↑**/**↓**, to see it as ghosts instead; **Lay** (or **Return**) lays
@@ -1705,7 +1708,8 @@ the same control: a grey strip with the chosen option raised in white.
   What it hands over is trimmed of copper the board can do without: tracks
   the router laid between things joined some other way, such as by a pour
   you've added since, or that lead nowhere, and the vias that leaves going
-  nowhere. So it's worth running again after placing a pour. Tracks drawn or
+  nowhere. A track to a via whose edge only just meets the pad stays. So it's
+  worth running again after placing a pour. Tracks drawn or
   changed by hand stay (**Trim Dead Copper** takes those that lead nowhere).
   Then its tracks are laid more neatly where that costs nothing: bends in
   line with their neighbours', gaps even, tracks leaving pads straight, and
@@ -1723,8 +1727,8 @@ the same control: a grey strip with the chosen option raised in white.
   to route. That's only to look at, so clicks still find the tracks you had,
   and while you route a track by hand your own board shows. Better means
   fewer rules broken first, then fewer connections left to route, then a
-  lower score (length, vias and bends); it's never worse than the board
-  you had. Tracks drawn or changed by hand stay, so do the routes of nets
+  lower score (length, vias, bends and pads sharing a via into their pour); it's never worse than the board
+  you had. **Sharing a via** in the figures counts those pads, on a board with any. Tracks drawn or changed by hand stay, so do the routes of nets
   with a pair or a length to keep, and parts never move.
   [How it's going](#how-its-going) shows as above, with a bar for each
   part, **Route**, **Improve** and **Combine**, ticked once it's over. A

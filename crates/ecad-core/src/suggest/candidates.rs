@@ -45,7 +45,7 @@ use super::crew::{with_crew, Event, Hear};
 use super::mend::Mender;
 use super::negotiate::negotiated_while;
 use super::rip_up::Pass;
-use super::{bus_bundles, suggest_bus, suggest_mcts, suggest_steered, Suggestion};
+use super::{bus_bundles, sharing, suggest_bus, suggest_mcts, suggest_steered, Suggestion};
 use crate::board::Board;
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
@@ -127,6 +127,9 @@ pub struct Candidate {
     /// Tracks and vias of other nets it pushes aside, all its routes
     /// together.
     pub moved: usize,
+    /// Pads on the whole board that share another's way into their pour
+    /// ([`super::sharing`]).
+    pub shared: usize,
 }
 
 impl Candidate {
@@ -163,6 +166,7 @@ impl Candidate {
             worst_detour: self.worst_detour,
             margin: self.margin,
             moved: self.moved,
+            shared: self.shared,
         }
     }
 
@@ -1038,10 +1042,11 @@ impl<'a> Judge<'a> {
             .filter_map(|s| s.result.as_ref().ok())
             .collect();
         let margin = clearance(&laid, self.footprints, &layings);
+        let (open, shared) = self.filled(&laid);
         Candidate {
             name: name.to_string(),
             routed: suggestions.len() - figures.unrouted,
-            open: self.open(&laid),
+            open,
             length: figures.length,
             vias: figures.vias,
             margin,
@@ -1051,23 +1056,31 @@ impl<'a> Judge<'a> {
             sharp: figures.sharp,
             worst_detour: figures.worst_detour,
             moved: figures.moved,
+            shared,
             suggestions,
         }
     }
 
     /// The connections open on `laid`, a copy of the board with routes put,
-    /// its pours filled.
-    fn open(&mut self, laid: &Drawing) -> usize {
+    /// its pours filled, and the pads sharing a way into them (when that's
+    /// charged for).
+    fn filled(&mut self, laid: &Drawing) -> (usize, usize) {
         let memo = Some(&mut self.memo);
         let fills = fill_board_with(laid, self.footprints, &self.netlist, memo);
-        BoardCopper::with_netlist(laid, self.footprints, Some(&fills), &self.netlist)
-            .unrouted()
-            .len()
+        let copper = BoardCopper::with_netlist(laid, self.footprints, Some(&fills), &self.netlist);
+        let board = laid.board_page_index();
+        let board = board.and_then(|page| laid.pages[page].board.as_ref());
+        let shared = board
+            .filter(|_| tuning::current().cost.shared_pour > 0.0)
+            .map_or(0, |board| {
+                sharing(laid, &self.netlist, board, &copper, &fills).pads
+            });
+        (copper.unrouted().len(), shared)
     }
 }
 
 /// The figures of `suggestions` as a way's: routed, length, vias,
-/// bends, straight length and worst detour; no clashes and no margin
+/// bends, straight length and worst detour; no clashes, margin or pads shared
 /// (`score` adds those).
 pub fn figures_of(suggestions: &[Suggestion]) -> Figures {
     let layings: Vec<_> = suggestions
@@ -1106,6 +1119,7 @@ pub fn figures_of(suggestions: &[Suggestion]) -> Figures {
         worst_detour,
         margin: None,
         moved,
+        shared: 0,
     }
 }
 

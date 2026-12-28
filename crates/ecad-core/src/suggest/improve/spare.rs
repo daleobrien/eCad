@@ -9,6 +9,10 @@
 //! pour can fill otherwise once a track is gone, so the board is looked at
 //! again with them off; where it's worse, with each half of them, down to one.
 //!
+//! Copper whose edges only just meet ([`MEET`]) isn't joined well enough for
+//! the track between them to go, though it counts as joined elsewhere: a
+//! coordinate's last digit, as a drawing is loaded, can part it.
+//!
 //! Only tracks a move may take up go ([`Whole::look`]'s `loose`), so not those
 //! drawn or changed by hand. A route that keeps some of its tracks is recorded
 //! again as those, so it still follows its parts and can be routed again.
@@ -21,10 +25,15 @@ use super::turns::LOOKS;
 use super::whole::{board_of, length_of, Whole};
 use crate::board::{Board, Track, Via};
 use crate::board_copper::BoardCopper;
+use crate::geometry::{segment_distance, Geometry, Pt};
 use crate::laid::{fingerprint, lay_drawn, LaidRoute};
 use crate::model::Drawing;
 use crate::route::Router;
 use crate::trim::stitching_vias;
+
+/// How far two pieces of copper must overlap for a track that also joins
+/// them to go, millimetres; for narrow copper, a quarter of its width.
+const MEET: f64 = 0.05;
 
 /// The board in `drawing` without its spare copper, where `ok` says it's no
 /// worse. `None` when nothing went.
@@ -73,6 +82,8 @@ pub(super) fn without_spare(
 struct Touching<'a> {
     copper: &'a BoardCopper,
     beside: Vec<Vec<usize>>,
+    /// The pairs that overlap by less than [`MEET`], lower index first.
+    barely: HashSet<(usize, usize)>,
     /// The vias in pours of one net on two layers, which stay: a pour only
     /// they reach isn't filled, so it isn't in the graph.
     stitching: HashSet<Uuid>,
@@ -89,10 +100,53 @@ impl<'a> Touching<'a> {
             list.sort_unstable();
             list.dedup();
         }
-        Self {
+        let mut out = Self {
             copper,
             beside,
+            barely: HashSet::new(),
             stitching: HashSet::new(),
+        };
+        let pairs = links.iter().map(|&(a, b)| (a.min(b), a.max(b)));
+        out.barely = pairs.filter(|&(a, b)| out.only_just(a, b)).collect();
+        out
+    }
+
+    /// Whether `a` and `b`, which touch, overlap by less than [`MEET`]. Never
+    /// so of two pads, which don't move, nor of a pour, which is filled again
+    /// once a track is gone.
+    fn only_just(&self, a: usize, b: usize) -> bool {
+        let (a, b) = (a.min(b), a.max(b));
+        let short = |gap: f64, reach: f64, width: f64| reach - gap < MEET.min(width / 4.0);
+        let pad = self.copper.pads.get(a);
+        let legs =
+            |t: &Track| -> Vec<(Pt, Pt)> { t.points.windows(2).map(|w| (w[0], w[1])).collect() };
+        let least = |gaps: &mut dyn Iterator<Item = f64>| gaps.fold(f64::INFINITY, f64::min);
+        match (pad, self.track(a), self.track(b), self.via(b)) {
+            (Some(pad), _, Some(t), _) => {
+                let gap = least(&mut legs(t).iter().map(|l| pad.distance_to_segment(l.0, l.1)));
+                short(gap, t.width / 2.0, t.width)
+            }
+            (Some(pad), _, _, Some(v)) => {
+                let gap = pad.distance_to_segment(v.at, v.at);
+                short(gap, v.diameter / 2.0, v.diameter)
+            }
+            (_, Some(s), Some(t), _) => {
+                let (s_legs, t_legs) = (legs(s), legs(t));
+                let pairs = s_legs
+                    .iter()
+                    .flat_map(|p| t_legs.iter().map(move |q| (p, q)));
+                let gap = least(&mut pairs.map(|(p, q)| segment_distance(p.0, p.1, q.0, q.1)));
+                short(gap, (s.width + t.width) / 2.0, s.width.min(t.width))
+            }
+            (_, Some(t), _, Some(v)) => {
+                let legs = legs(t);
+                let gaps = legs
+                    .iter()
+                    .map(|l| Geometry::distance_to_segment(v.at, l.0, l.1));
+                let gap = gaps.fold(f64::INFINITY, f64::min);
+                short(gap, (t.width + v.diameter) / 2.0, t.width.min(v.diameter))
+            }
+            _ => false,
         }
     }
 
@@ -141,7 +195,7 @@ impl<'a> Touching<'a> {
     }
 
     /// Whether track `t`, one of `gone`, holds together two things that
-    /// have to stay joined.
+    /// have to stay joined: with it gone they'd be apart, or only just meet.
     fn holds(&self, t: usize, gone: &HashSet<usize>, loose: &HashSet<Uuid>) -> bool {
         let matters = |n: usize| {
             n < self.copper.track_base()
@@ -159,7 +213,8 @@ impl<'a> Touching<'a> {
             while let Some(n) = next.pop() {
                 found |= matters(n);
                 for &m in &self.beside[n] {
-                    if !gone.contains(&m) && seen.insert(m) {
+                    let barely = self.barely.contains(&(n.min(m), n.max(m)));
+                    if !gone.contains(&m) && !barely && seen.insert(m) {
                         next.push(m);
                     }
                 }

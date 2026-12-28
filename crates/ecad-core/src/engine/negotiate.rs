@@ -26,8 +26,9 @@ use crate::tuning;
 const MARK_KEYS: usize = 8;
 
 /// One connection to route, and another way to make it that the rounds
-/// can't move (through its pour: what it costs, as `pour_link::cost`
-/// counts, and its copper), if there is one.
+/// can't move (through its pour: the most a way on the grid may cost, as
+/// `pour_link::cost` counts, to go before it, and its copper), if there is
+/// one.
 pub struct Ask {
     pub request: Request,
     pub pour: Option<(f64, Laying)>,
@@ -51,7 +52,7 @@ pub enum Settled {
         runs: Vec<Run>,
         fight: Option<Fight>,
     },
-    /// Its pour costs no more than its way on the grid: made through the
+    /// Its way on the grid costs as much as it may, or more: made through the
     /// pour, its stubs' room held from round 1 on.
     Pour,
     /// No way on the grid even with the board to itself, and no pour.
@@ -855,7 +856,7 @@ impl<'a> Talks<'a> {
             };
             let lane = &mut self.lanes[i];
             match (found, pour) {
-                (Ok(path), Some((cost, laying))) => {
+                (Ok(path), Some((most, laying))) => {
                     let runs = runs_of(
                         &self.crowd.board,
                         &self.job.setup.stack,
@@ -870,7 +871,7 @@ impl<'a> Talks<'a> {
                         .sum();
                     let grid = length
                         + tuning::current().topo.via_cost * runs.len().saturating_sub(1) as f64;
-                    if *cost <= grid {
+                    if *most <= grid {
                         lane.marked = self.crowd.stamps_laying(
                             self.limits,
                             self.via_radius,

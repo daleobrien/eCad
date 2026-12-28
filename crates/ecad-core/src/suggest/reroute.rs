@@ -33,10 +33,10 @@ use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::geometry::polygon_contains;
 use crate::geometry::Pt;
-use crate::laid::LaidRoute;
+use crate::laid::{LaidRoute, Laying};
 use crate::model::Drawing;
 use crate::netlist::Netlist;
-use crate::pour::{outline_of, piece_contains};
+use crate::pour::{fill_board, outline_of, piece_contains};
 use crate::topo::Steer;
 use crate::tuning;
 
@@ -547,7 +547,10 @@ fn lay_again(
         }
     } else if let Some(old) = old {
         let new_cost = way_cost(&laying.tracks, laying.vias.len());
-        if new_cost >= old_cost(old.drawing, now, old.page, re) - 1e-6 {
+        let old_way = old_cost(old.drawing, now, old.page, re);
+        if new_cost >= old_way - 1e-6
+            && new_cost >= old_way + own_way_worth(now, footprints, netlist, &laying, re, &old)
+        {
             if !old.judge {
                 return Ok(true);
             }
@@ -602,6 +605,36 @@ fn old_cost(old: &Drawing, now: &Drawing, page: usize, re: &Reroute) -> f64 {
         .collect();
     let shared = |id: &Uuid| now.vias.iter().any(|v| v.id == *id);
     way_cost(&tracks, re.vias.iter().filter(|id| !shared(id)).count())
+}
+
+/// What `laying`, a way through the pour, is worth over `re`'s old copper for
+/// the pads that no longer share a way into it ([`super::sharing`]),
+/// millimetres. 0 for a way that isn't through a pour.
+fn own_way_worth(
+    now: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    laying: &Laying,
+    re: &Reroute,
+    old: &Old<'_>,
+) -> f64 {
+    let tuning = tuning::current();
+    if laying.route.to_pad.is_some() || tuning.cost.shared_pour <= 0.0 {
+        return 0.0;
+    }
+    let shared = |drawing: &Drawing| {
+        let fills = fill_board(drawing, footprints);
+        let copper = BoardCopper::with_netlist(drawing, footprints, Some(&fills), netlist);
+        let board = drawing.pages[old.page].board.as_ref();
+        board.map_or(0, |board| {
+            super::sharing(drawing, netlist, board, &copper, &fills).pads
+        })
+    };
+    let (mut before, mut after) = (now.clone(), now.clone());
+    re.put_back(old.drawing, &mut before, old.page);
+    super::put(&mut after, laying);
+    let fewer = shared(&before) as f64 - shared(&after) as f64;
+    fewer * tuning.cost.shared_pour * tuning.topo.via_cost
 }
 
 /// Whether Design Check finds something wrong with `re`'s copper on the

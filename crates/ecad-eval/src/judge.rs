@@ -17,8 +17,8 @@ use ecad_core::geometry::Pt;
 use ecad_core::model::Drawing;
 use ecad_core::pour::{fill_board, Fill};
 use ecad_core::suggest::cost::{bends, Figures};
-use ecad_core::suggest::{figures_of, put, Suggestion};
-use ecad_core::{Board, BoardCopper, Track, Via};
+use ecad_core::suggest::{figures_of, put, sharing, Suggestion};
+use ecad_core::{Board, BoardCopper, Netlist, Track, Via};
 use uuid::Uuid;
 
 use crate::board::Ready;
@@ -75,6 +75,8 @@ pub struct Judged {
     pub bends: usize,
     pub sharp: usize,
     pub worst_detour: f64,
+    /// Pads that share another's way into their pour.
+    pub shared: usize,
     pub refill_s: f64,
     /// A hash of the laid copper (see [`copper_hash`]).
     pub copper: String,
@@ -248,6 +250,9 @@ fn judge_laid(board: &Ready, laid: Drawing, figures: Figures, hashed: String) ->
         }
     }
     // 5. Measures.
+    let shared = board_of(&laid).map_or(0, |b| {
+        sharing(&laid, &Netlist::new(&laid), b, &copper, &fill).pads
+    });
     Judged {
         open,
         gate,
@@ -260,6 +265,7 @@ fn judge_laid(board: &Ready, laid: Drawing, figures: Figures, hashed: String) ->
         bends: figures.bends,
         sharp: figures.sharp,
         worst_detour: figures.worst_detour,
+        shared,
         refill_s,
         copper: hashed,
         gate_problems,

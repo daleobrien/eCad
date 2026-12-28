@@ -197,6 +197,7 @@ pub fn route_and_judge(
         bends: judged.bends,
         sharp: judged.sharp,
         worst_detour: rounded(judged.worst_detour, 3),
+        shared: Some(judged.shared),
         steps: routed.steps,
         swaps: routed.swaps,
         route_s: rounded(route_s, 3),

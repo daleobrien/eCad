@@ -2,7 +2,7 @@
 //! Re-route (all through `plan_connection`) join a pad to the pour by the
 //! shortest way (a stub to a via down into it, or a via in the pad) rather
 //! than a long track across, leave a connection the pour already makes,
-//! and still lay a short hop as a track.
+//! and still lay a track between pads that all but touch.
 
 use std::collections::HashMap;
 
@@ -213,12 +213,17 @@ fn without_a_pour_it_is_a_track_across() {
 }
 
 #[test]
-fn a_short_hop_stays_a_track() {
+fn a_short_hop_stays_a_track_only_with_the_pads_almost_touching() {
+    // 0.2 mm between them: a second via would be more bother than it's worth.
+    let touching = Pt::new(11.7, 20.0);
+    let drawing = board(&[(SMD, A), (SMD, touching)], true, Vec::new());
+    let laying = plan(&drawing, A, touching);
+    assert!(laying.vias.is_empty(), "a track straight over");
+    assert!(laying.length() < 2.0);
+    // With room between them, each goes to the pour itself.
     let near = Pt::new(13.0, 20.0);
     let drawing = board(&[(SMD, A), (SMD, near)], true, Vec::new());
-    let laying = plan(&drawing, A, near);
-    assert!(laying.vias.is_empty(), "two vias cost more than 3 mm");
-    assert!(laying.length() < 3.5);
+    assert_eq!(plan(&drawing, A, near).vias.len(), 2);
 }
 
 #[test]

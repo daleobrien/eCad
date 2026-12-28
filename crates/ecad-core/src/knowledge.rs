@@ -382,7 +382,8 @@ struct NetFacts {
     volts: Option<f64>,
 }
 
-fn net_facts(drawing: &Drawing, netlist: &Netlist, net: usize) -> NetFacts {
+/// Whether net `net` is a ground: by a ground symbol on it, or its name.
+pub(crate) fn is_ground(drawing: &Drawing, netlist: &Netlist, net: usize) -> bool {
     let n = &netlist.nets[net];
     let ground_label = n.labels.iter().any(|r| {
         drawing
@@ -400,7 +401,12 @@ fn net_facts(drawing: &Drawing, netlist: &Netlist, net: usize) -> NetFacts {
             })
     });
     let upper = n.name.to_uppercase();
-    let ground = ground_label || upper == "GND" || upper == "VSS" || upper.ends_with("GND");
+    ground_label || upper == "GND" || upper == "VSS" || upper.ends_with("GND")
+}
+
+fn net_facts(drawing: &Drawing, netlist: &Netlist, net: usize) -> NetFacts {
+    let n = &netlist.nets[net];
+    let ground = is_ground(drawing, netlist, net);
     let volts = if ground {
         Some(0.0)
     } else {

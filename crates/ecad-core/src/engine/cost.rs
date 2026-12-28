@@ -5,7 +5,8 @@
 //! that skips the hard ones, or cuts up a pour, would look short). Past the gates, one number in which lower is better:
 //!
 //! ```text
-//! (length + cost.via_mm·vias + cost.bend_mm·bends + cost.sharp_mm·sharp + cost.push_mm·moved) / direct
+//! (length + cost.via_mm·vias + cost.bend_mm·bends + cost.sharp_mm·sharp + cost.push_mm·moved
+//!     + cost.shared_pour·cost.via_mm·shared) / direct
 //!     + cost.detour·(worst detour − 1) − cost.margin·room to spare
 //! ```
 //!
@@ -15,6 +16,8 @@
 //! millimetres of track; a sharp bend (turning more than 90°) traps etchant
 //! and costs far more than a 45°. The worst detour counts apart from the
 //! sum, as one net looping the board matters more than the average says.
+//! A pad that shares another's way into a pour, rather than having its own
+//! (`suggest/shared_pour.rs`), is charged most of a via.
 //! Room to spare beyond the gap needed only breaks near ties.
 
 use std::cmp::Ordering;
@@ -63,6 +66,8 @@ pub struct Figures {
     pub margin: Option<f64>,
     /// Tracks and vias of other nets pushed aside.
     pub moved: usize,
+    /// Pads on the board that share another's way into their pour.
+    pub shared: usize,
 }
 
 impl Figures {
@@ -72,7 +77,8 @@ impl Figures {
             + cost.via_mm * self.vias as f64
             + cost.bend_mm * self.bends as f64
             + cost.sharp_mm * self.sharp as f64
-            + cost.push_mm * self.moved as f64;
+            + cost.push_mm * self.moved as f64
+            + cost.shared_pour * cost.via_mm * self.shared as f64;
         let ratio = if self.direct > 1e-9 {
             charged / self.direct
         } else if charged > 1e-9 {

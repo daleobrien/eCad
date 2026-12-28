@@ -485,6 +485,10 @@ fn figures(
         count("Vias", now.vias, then.vias),
         row("Score", quality(now), quality(then), 3),
     ];
+    // Why more vias can score better: more pads go straight to their pour.
+    if now.shared + then.shared > 0 {
+        rest.insert(2, count("Sharing a via", now.shared, then.shared));
+    }
     if (now.broken, now.open) != (then.broken, then.open) {
         rest.iter_mut().for_each(|row| row.3 = None);
     }

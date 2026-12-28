@@ -1,10 +1,12 @@
 //! What Improve hands over has no copper the board can do without
 //! (`Improved::tidy`): a track between things a pour joins goes, with the
-//! vias it leaves going nowhere; one that's needed, or changed by hand, stays.
+//! vias it leaves going nowhere; one that's needed, or changed by hand, stays,
+//! as does one to a via that only just meets its pad.
 
 use std::collections::HashMap;
 
 use ecad_core::connections::Connections;
+use ecad_core::document::{read_drawing, write_drawing};
 use ecad_core::engine::engines;
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Page, Part, PartInfo, Primitive, PrimitiveKind, Size};
@@ -121,27 +123,12 @@ fn handed_over(drawing: &Drawing) -> Improved {
     found.tidy(drawing, &footprints, None, None)
 }
 
-#[test]
-fn a_track_between_pads_a_pour_joins_goes() {
-    let mut drawing = routed(CopperLayer::Top);
-    let mut same = handed_over(&drawing);
-    assert_eq!(board(&mut same.drawing).tracks.len(), 1, "it's needed");
-
-    pour(&mut drawing);
-    let mut tidy = handed_over(&drawing);
-    assert!(tidy.better());
-    assert_eq!(open_on(&tidy.drawing), 0);
-    let after = board(&mut tidy.drawing);
-    assert!(after.tracks.is_empty() && after.vias.is_empty() && after.routes.is_empty());
-}
-
-#[test]
-fn the_part_of_a_route_a_pour_joins_goes_and_the_rest_still_follows_its_part() {
+/// The pads on opposite faces, and the route between them a track on each
+/// layer that meet at a via at `mid`.
+fn through(mid: Pt) -> Drawing {
     let mut drawing = routed(CopperLayer::Bottom);
-    // The via halfway, so the route has a track on each layer.
     let given = board(&mut drawing);
     let (from, to) = (Pt::new(10.0, 10.0), Pt::new(20.0, 10.0));
-    let mid = Pt::new(15.0, 10.0);
     given.tracks.clear();
     given.vias.truncate(1);
     given.vias[0].at = mid;
@@ -163,6 +150,28 @@ fn the_part_of_a_route_a_pour_joins_goes_and_the_rest_still_follows_its_part() {
     route.tracks = given.tracks.iter().map(|t| t.id).collect();
     route.vias = vec![given.vias[0].id];
     route.fingerprint = ecad_core::laid::fingerprint(&given.tracks, &given.vias);
+    drawing
+}
+
+#[test]
+fn a_track_between_pads_a_pour_joins_goes() {
+    let mut drawing = routed(CopperLayer::Top);
+    let mut same = handed_over(&drawing);
+    assert_eq!(board(&mut same.drawing).tracks.len(), 1, "it's needed");
+
+    pour(&mut drawing);
+    let mut tidy = handed_over(&drawing);
+    assert!(tidy.better());
+    assert_eq!(open_on(&tidy.drawing), 0);
+    let after = board(&mut tidy.drawing);
+    assert!(after.tracks.is_empty() && after.vias.is_empty() && after.routes.is_empty());
+}
+
+#[test]
+fn the_part_of_a_route_a_pour_joins_goes_and_the_rest_still_follows_its_part() {
+    let (mid, to) = (Pt::new(15.0, 10.0), Pt::new(20.0, 10.0));
+    let mut drawing = through(mid);
+    let route = &board(&mut drawing).routes[0];
     let to_pad = route.to_pad;
     assert!(to_pad.is_some());
     pour(&mut drawing);
@@ -213,4 +222,23 @@ fn a_via_left_alone_goes_and_one_that_stitches_two_pours_stays() {
     board(&mut drawing).zones.push(below);
     let mut tidy = handed_over(&drawing);
     assert_eq!(board(&mut tidy.drawing).vias.len(), 1);
+}
+
+#[test]
+fn a_track_to_a_via_that_only_just_meets_its_pad_stays() {
+    // The pad's edge is at 10.75 and the via is 0.3 in radius: edge to edge,
+    // and overlapping by 0.03 and by 0.2.
+    for (x, tracks) in [(11.05, 2), (11.02, 2), (10.85, 1)] {
+        let drawing = through(Pt::new(x, 10.0));
+        assert_eq!(open_on(&drawing), 0);
+        let mut tidy = handed_over(&drawing).drawing;
+        assert_eq!(board(&mut tidy).tracks.len(), tracks, "via at {x}");
+        // The last digit of the via's place is what a loaded file can change.
+        for nudge in [-1e-9, 0.0, 1e-9] {
+            let bytes = write_drawing(&tidy).unwrap();
+            let mut again = read_drawing(&bytes).unwrap();
+            board(&mut again).vias[0].at.x += nudge;
+            assert_eq!(open_on(&again), 0, "via at {x}, moved {nudge}");
+        }
+    }
 }

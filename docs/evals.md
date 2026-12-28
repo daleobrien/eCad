@@ -176,6 +176,10 @@ mean of `(open_new + 1) / (open_base + 1)`), the **quality ratio**
 clean, a lower open ratio, a lower quality ratio. Time is a limit, not a
 score: a time ratio over 1.25 is called out whatever else changed.
 
+**Pads sharing a way into their pour** (`suggest::sharing`) are on each line
+as `shared`. Quality doesn't count them, so a run with fewer can read a little
+longer. `{"cost":{"shared_pour":0}}` in `--settings` routes without the charge.
+
 **Neatness** (`ecad_core::neat`, N1 of [`neat_plan.md`](neat_plan.md)) is on
 each line, with the free play its routes have, and `compare` gives its ratio
 over boards with nothing open in either. Lower is neater. It isn't part of
